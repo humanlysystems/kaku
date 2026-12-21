@@ -1,9 +1,7 @@
 <p align="center">
   <a href="https://getkaku.org">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="brand/kaku-mark-dark-512.png">
-      <img src="brand/kaku-mark-light-512.png" alt="Kaku" width="96" height="96">
-    </picture>
+    <img src="brand/kaku-mark-light-512.png#gh-light-mode-only" alt="Kaku" width="96" height="96">
+    <img src="brand/kaku-mark-dark-512.png#gh-dark-mode-only" alt="Kaku" width="96" height="96">
   </a>
 </p>
 

@@ -1,19 +1,68 @@
 {
   // Kaku Worker. `npm run dev` serves it locally; `npm run deploy` puts it on the account you are signed in to.
+  // The installer writes the real database id, bucket name and site addresses into this file; the
+  // placeholder values below are what local development and the tests use.
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "kaku",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-21",
 
-  // The hello-world build answers on its workers.dev address only. A site's own domain is
-  // attached per install later, through routes or custom domains.
   "workers_dev": true,
   "preview_urls": false,
 
-  // Favicons and other fixed files. The assets service answers these paths before the Worker
-  // runs; every other path reaches the Worker.
+  // Every request reaches the Worker first: public pages come from R2, and the admin's address is a
+  // setting, so the assets service cannot route by path on its own. The Worker hands only /_kaku/*
+  // and the favicons to ASSETS.
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kaku-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "kaku-media" }],
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "PUBLISHER", "class_name": "Publisher" },
+      { "name": "LIMITER", "class_name": "Limiter" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Publisher", "Limiter"] }],
+
+  "queues": {
+    "producers": [
+      { "binding": "PUBLISH_QUEUE", "queue": "kaku-publish" },
+      { "binding": "MAIL_QUEUE", "queue": "kaku-mail" }
+    ],
+    "consumers": [
+      { "queue": "kaku-publish", "max_batch_size": 10, "max_retries": 3 },
+      { "queue": "kaku-mail", "max_batch_size": 10, "max_retries": 3 }
+    ]
+  },
+
+  "send_email": [{ "name": "EMAIL" }],
+  "ai": { "binding": "AI" },
+
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  "vars": {
+    // The admin's hostname, fixed at install before any passkey is registered. It is the WebAuthn
+    // relying party id, and SITE_ORIGIN is the only origin that sign-in and changes are accepted from.
+    "SITE_HOST": "localhost",
+    "SITE_ORIGIN": "http://localhost:8787",
+    // Sender for sign-in codes, invites and notices: an address on an onboarded Email Sending domain.
+    "MAIL_FROM": "ctrl@example.com",
+    // Turnstile's public site key (this one is Cloudflare's always-passes test key). The secret key
+    // is the TURNSTILE_SECRET Worker secret.
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
   },
 
   "observability": {

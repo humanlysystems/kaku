@@ -1,86 +1,38 @@
-// Kaku Worker entry point.
-//
-// This first build only proves the Worker deploys and answers: a public page at "/" and the
-// admin's address at "/ctrl". Publishing, sign-in and storage come in later builds.
+// Kaku Worker entry point: routes each request to Kaku's own assets, the admin, media or the public
+// site, and exports the Durable Objects, the queue consumers and the Cron Trigger.
 
-const ADMIN_PATH = "/ctrl";
+import { DEFAULT_ADMIN_PATH } from "./config";
+import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
+import { errorResponse, htmlResponse } from "./http/respond";
+import { html } from "./lib/html";
+import { isUnderPath } from "./lib/paths";
 
-// Same header set the design gives the public site; the admin adds no-store and noindex.
-const PUBLIC_SECURITY_HEADERS: Record<string, string> = {
-  "Content-Security-Policy":
-    "default-src 'self'; img-src 'self' data:; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-};
+export { Limiter } from "./limiter";
+export { Publisher } from "./publisher/publisher";
 
-const ADMIN_EXTRA_HEADERS: Record<string, string> = {
-  "Cache-Control": "no-store",
-  "X-Robots-Tag": "noindex",
-};
+/** Files the assets service answers: Kaku's own admin bundle and fonts, and the favicons. */
+const ASSET_PATHS = ["/_kaku/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
 
-// Kaku's ensō mark, served from ./public. The black stroke suits light browser tabs and the white
-// stroke dark ones; favicon.ico covers browsers that ignore the media queries.
-const FAVICON_LINKS = `<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-light-32.png" media="(prefers-color-scheme: light)">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-dark-32.png" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">`;
+const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
 
-function htmlPage(title: string, heading: string, body: string): string {
-  // No inline styles or scripts: the CSP above forbids them, and the real themes follow the same rule.
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
-${FAVICON_LINKS}
-</head>
-<body>
-<h1>${heading}</h1>
-<p>${body}</p>
-</body>
-</html>
-`;
-}
-
-function htmlResponse(html: string, status: number, extraHeaders: Record<string, string> = {}): Response {
-  return new Response(html, {
-    status,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      ...PUBLIC_SECURITY_HEADERS,
-      ...extraHeaders,
-    },
-  });
-}
-
-function isAdminPath(pathname: string): boolean {
-  return pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
+async function handleFetch(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (isAssetPath(url.pathname)) return withHeaders(await env.ASSETS.fetch(request), PUBLIC_HEADERS);
+  if (isUnderPath(url.pathname, DEFAULT_ADMIN_PATH)) {
+    // Deferred: sign-in and the admin app arrive in the next milestones; the address answers now so
+    // its headers can be checked.
+    return htmlResponse(html`<!doctype html><title>Kaku</title><p>The admin is not set up yet.</p>`, 503, ADMIN_HEADERS);
+  }
+  // Deferred: public pages are served from the live site version once publishing exists.
+  return htmlResponse(html`<!doctype html><title>Not found</title><p>There is no page at this address.</p>`, 404, { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" });
 }
 
 export default {
-  async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  async fetch(request, env): Promise<Response> {
+    try {
+      return await handleFetch(request, env);
+    } catch (error) {
+      return withHeaders(errorResponse(error), PUBLIC_HEADERS);
     }
-
-    if (url.pathname === "/") {
-      return htmlResponse(htmlPage("Kaku", "Hello, world", "This site runs on Kaku."), 200);
-    }
-
-    if (isAdminPath(url.pathname)) {
-      return htmlResponse(
-        htmlPage("Kaku admin", "Kaku admin", "Sign-in is not built yet."),
-        200,
-        ADMIN_EXTRA_HEADERS,
-      );
-    }
-
-    return htmlResponse(htmlPage("Not found", "Not found", "There is no page at this address."), 404, {
-      "Cache-Control": "no-cache",
-    });
   },
 } satisfies ExportedHandler<Env>;

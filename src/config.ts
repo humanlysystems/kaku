@@ -1,0 +1,94 @@
+// Limits and fixed values from docs/design.md, in one place. Change a number here, not at a call site.
+
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
+
+export const DEFAULT_ADMIN_PATH = "/ctrl";
+/** Paths that no entry, section or redirect may take. The admin path setting is added at run time. */
+export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known"] as const;
+export const GENERATED_PATHS = [
+  "/sitemap.xml",
+  "/robots.txt",
+  "/feed.xml",
+  "/llms.txt",
+  "/llms-full.txt",
+  "/favicon.ico",
+  "/favicon-light-32.png",
+  "/favicon-dark-32.png",
+  "/apple-touch-icon.png",
+] as const;
+
+export const SESSION = {
+  cookieName: "__Host-hp_session",
+  tokenBytes: 32,
+  idleMs: 7 * DAY_MS,
+  absoluteMs: 30 * DAY_MS,
+  /** How long ago a sign-in may be for actions that need a recent one. */
+  recentMs: 10 * MINUTE_MS,
+  /** last_seen_at is written at most this often, so reads don't turn into writes. */
+  touchEveryMs: 5 * MINUTE_MS,
+} as const;
+
+export const SIGN_IN_CODE = { digits: 6, ttlMs: 10 * MINUTE_MS, maxAttempts: 5 } as const;
+export const CHALLENGE_TTL_MS = 5 * MINUTE_MS;
+export const INVITE_TTL_MS = 24 * HOUR_MS;
+export const OWNER_PASSKEY_GRACE_MS = 7 * DAY_MS;
+
+/** Rate limits per IP and per email address, each over one hour. */
+export const RATE_LIMITS = {
+  codeRequest: { limit: 5, windowMs: HOUR_MS },
+  signInAttempt: { limit: 20, windowMs: HOUR_MS },
+  contactMessage: { limit: 5, windowMs: HOUR_MS },
+  comment: { limit: 5, windowMs: HOUR_MS },
+  upload: { limit: 60, windowMs: HOUR_MS },
+} as const;
+export type RateLimitName = keyof typeof RATE_LIMITS;
+
+export const MEDIA_LIMITS = {
+  maxBytes: 10 * 1024 * 1024,
+  maxDimension: 8000,
+  maxFrames: 300,
+  maxTotalPixels: 100_000_000,
+  variantWidths: [2000, 1200, 600],
+} as const;
+
+export const KEEP = {
+  revisionsPerEntry: 50,
+  siteVersions: 20,
+  siteVersionDays: 30,
+  trashDays: 30,
+  auditDays: 365,
+  usedCodesDays: 1,
+  endedSessionsDays: 30,
+} as const;
+
+export const ENTRY_LIMITS = {
+  tagsPerPost: 5,
+  titleChars: 300,
+  bodyChars: 500_000,
+  excerptChars: 1000,
+  seoTitleChars: 120,
+  seoDescriptionChars: 320,
+  slugChars: 120,
+} as const;
+
+export const LLMS_SUMMARY_CHARS = 300;
+export const ADMIN_PAGE_SIZES = [10, 25, 50, 100] as const;
+export const AUTOSAVE_DELAY_MS = 2000;
+
+export const PUBLISH = {
+  /** The live pointer is re-read at most this often per isolate. */
+  pointerTtlMs: 30_000,
+  /** Paths per route file in a site version's list. */
+  routeFilePaths: 2000,
+  /** Route files held in Worker memory, in bytes. */
+  routeCacheBytes: 8 * 1024 * 1024,
+  jobLeaseMs: 2 * MINUTE_MS,
+  resendAfterMs: 2 * MINUTE_MS,
+  maxAttempts: 3,
+  cronBatch: 20,
+} as const;
+
+export const ROLES = ["owner", "editor", "author"] as const;
+export type Role = (typeof ROLES)[number];

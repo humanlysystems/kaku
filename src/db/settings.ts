@@ -1,0 +1,172 @@
+// Site settings, stored as one JSON row per group. Each group has typed defaults; a stored row is
+// merged over them, so a setting added in a later release reads its default until someone saves it.
+
+import { DEFAULT_ADMIN_PATH } from "../config";
+import { nowIso } from "../lib/time";
+
+export interface Section {
+  /** The list's address, such as /blog. */
+  path: string;
+  name: string;
+  /** What the section lists. */
+  type: "post" | "project";
+  layout: string;
+  layoutOptions: Record<string, string | number>;
+  perPage: number | null;
+  showCovers: boolean;
+  showExcerpts: boolean;
+  showDates: boolean;
+}
+
+export type HomeBlock =
+  | { kind: "intro" }
+  | { kind: "latest"; section: string; count: number }
+  | { kind: "projects"; section: string }
+  | { kind: "page"; entryId: string };
+
+export interface SettingsGroups {
+  general: {
+    title: string;
+    tagline: string;
+    language: string;
+    timeZone: string;
+    dateFormat: "d MMMM yyyy" | "MMMM d, yyyy" | "yyyy-MM-dd";
+    iconMediaId: string | null;
+    contactEmail: string;
+    social: Partial<Record<SocialNetwork, string>>;
+    ownerName: string;
+    intro: string;
+  };
+  reading: {
+    postsPerPage: number;
+    readingTime: boolean;
+    feedContent: "full" | "excerpt";
+    sections: Section[];
+    home: HomeBlock[];
+    comments: {
+      enabled: boolean;
+      closeAfterDays: 0 | 30 | 90 | 365;
+      holdFirst: "always" | "none";
+      nestDepth: 0 | 2 | 3 | 4 | 5;
+      notifyOwners: boolean;
+    };
+  };
+  seo: {
+    answerEngines: boolean;
+    trainingCrawlers: boolean;
+    llmsSummary: string;
+    markdownCopies: boolean;
+    noindex: boolean;
+    googleVerification: string;
+    bingVerification: string;
+  };
+  appearance: {
+    theme: ThemeName;
+    mode: "light" | "dark" | "auto";
+    accent: string;
+    headingFont: string;
+    bodyFont: string;
+    textSize: "small" | "medium" | "large";
+    roundedImages: boolean;
+    menuPlacement: "top" | "left" | "right" | "off";
+    footerText: string;
+    showCredit: boolean;
+    showSocial: boolean;
+  };
+  security: {
+    adminPath: string;
+    ownerEmailCodes: boolean;
+    newDeviceEmail: boolean;
+  };
+  integrations: {
+    support: { provider: "buymeacoffee" | "kofi" | "paypal" | "stripe" | "razorpay"; url: string } | null;
+    webAnalyticsToken: string;
+    newsletter: boolean;
+    ai: { provider: AiProvider; model: string; baseUrl: string } | null;
+    aiSpam: { comments: boolean; messages: boolean };
+    akismet: { comments: boolean; messages: boolean };
+  };
+}
+
+export const SOCIAL_NETWORKS = ["github", "mastodon", "linkedin", "instagram", "facebook", "x", "bluesky", "threads", "tumblr", "youtube"] as const;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
+export const THEME_NAMES = ["minimal", "night", "iki", "ma", "satori"] as const;
+export type ThemeName = (typeof THEME_NAMES)[number];
+export const AI_PROVIDERS = ["workers-ai", "claude", "openai", "grok", "gemini", "ollama-cloud", "custom"] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+export type SettingsGroup = keyof SettingsGroups;
+
+export const DEFAULT_SETTINGS: SettingsGroups = {
+  general: {
+    title: "My site",
+    tagline: "",
+    language: "en",
+    timeZone: "UTC",
+    dateFormat: "d MMMM yyyy",
+    iconMediaId: null,
+    contactEmail: "",
+    social: {},
+    ownerName: "",
+    intro: "",
+  },
+  reading: {
+    postsPerPage: 10,
+    readingTime: true,
+    feedContent: "full",
+    sections: [
+      { path: "/blog", name: "Blog", type: "post", layout: "year-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true },
+    ],
+    home: [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }],
+    comments: { enabled: true, closeAfterDays: 0, holdFirst: "always", nestDepth: 5, notifyOwners: true },
+  },
+  seo: {
+    answerEngines: true,
+    trainingCrawlers: false,
+    llmsSummary: "",
+    markdownCopies: true,
+    noindex: false,
+    googleVerification: "",
+    bingVerification: "",
+  },
+  appearance: {
+    theme: "minimal",
+    mode: "auto",
+    accent: "#C2410C",
+    headingFont: "Charter",
+    bodyFont: "Charter",
+    textSize: "medium",
+    roundedImages: false,
+    menuPlacement: "top",
+    footerText: "",
+    showCredit: true,
+    showSocial: true,
+  },
+  security: { adminPath: DEFAULT_ADMIN_PATH, ownerEmailCodes: false, newDeviceEmail: true },
+  integrations: {
+    support: null,
+    webAnalyticsToken: "",
+    newsletter: false,
+    ai: null,
+    aiSpam: { comments: false, messages: false },
+    akismet: { comments: false, messages: false },
+  },
+};
+
+export async function readSettings<G extends SettingsGroup>(db: D1Database, group: G): Promise<SettingsGroups[G]> {
+  const row = await db.prepare("SELECT value_json FROM settings WHERE key = ?").bind(group).first<{ value_json: string }>();
+  return row ? { ...DEFAULT_SETTINGS[group], ...(JSON.parse(row.value_json) as Partial<SettingsGroups[G]>) } : DEFAULT_SETTINGS[group];
+}
+
+export async function readAllSettings(db: D1Database): Promise<SettingsGroups> {
+  const { results } = await db.prepare("SELECT key, value_json FROM settings").all<{ key: string; value_json: string }>();
+  const stored = new Map(results.map((row) => [row.key, JSON.parse(row.value_json) as object]));
+  const all = {} as Record<SettingsGroup, unknown>;
+  for (const group of Object.keys(DEFAULT_SETTINGS) as SettingsGroup[]) all[group] = { ...DEFAULT_SETTINGS[group], ...(stored.get(group) ?? {}) };
+  return all as SettingsGroups;
+}
+
+export const writeSettingsStatement = <G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string | null): D1PreparedStatement =>
+  db
+    .prepare("INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
+    .bind(group, JSON.stringify(value), nowIso(), userId);

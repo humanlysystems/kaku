@@ -1,0 +1,83 @@
+/* Colours, type and spacing from the admin mockups. Every screen uses these names, never raw values. */
+
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+
+:root {
+  --font-ui: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+  --font-writing: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --ground: #f5f5f7;
+  --panel: #ffffff;
+  --panel-hover: #fafafb;
+  --rail: #f0f0f3;
+  --rail-open: rgba(240, 240, 243, 0.86);
+  --line: #e3e3e8;
+  --line-soft: #efeff2;
+  --line-strong: #8e8e93;
+  --chip-line: #c7c7cc;
+  --segment: #e9e9ee;
+  --text: #1d1d1f;
+  --text-2: #3a3a3c;
+  --text-3: #636366;
+  --on-strong: #ffffff;
+  --strong: #1d1d1f;
+  --strong-hover: #000000;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+  --ok: #1f6b37;
+  --ok-soft: #e7f5ec;
+  --warn: #8a4b00;
+  --warn-soft: #fff4e5;
+  --muted-soft: #f0f0f3;
+  --focus: #1d1d1f;
+
+  --radius-panel: 14px;
+  --radius-card: 20px;
+  --radius-field: 9px;
+  --radius-button: 18px;
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 40px rgba(0, 0, 0, 0.06);
+  --shadow-float: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 18px 50px rgba(0, 0, 0, 0.14);
+
+  --rail-closed: 56px;
+  --rail-width: 248px;
+  --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --ground: #1c1c1e;
+  --panel: #28282b;
+  --panel-hover: #2f2f33;
+  --rail: #232326;
+  --rail-open: rgba(35, 35, 38, 0.9);
+  --line: #3a3a3e;
+  --line-soft: #333337;
+  --line-strong: #7c7c82;
+  --chip-line: #4a4a4f;
+  --segment: #3a3a3e;
+  --text: #ececee;
+  --text-2: #c7c7cc;
+  --text-3: #a1a1a6;
+  --on-strong: #1d1d1f;
+  --strong: #ececee;
+  --strong-hover: #ffffff;
+  --accent: #ff9a66;
+  --accent-hover: #ffb48c;
+  --danger: #ff6b61;
+  --danger-soft: #3b201e;
+  --ok: #7bd39a;
+  --ok-soft: #1f3326;
+  --warn: #ffc069;
+  --warn-soft: #3a2c17;
+  --muted-soft: #333337;
+  --focus: #ececee;
+  --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 40px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 50px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}

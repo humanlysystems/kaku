@@ -1,10 +1,12 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
+import { adminShell } from "./admin/shell";
 import { handleApi } from "./api/index";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
 import { errorResponse, htmlResponse } from "./http/respond";
 import { html } from "./lib/html";
 import { isUnderPath, normalizePath, PathError } from "./lib/paths";
+import { serveMedia } from "./media/serve";
 import { livePointer } from "./publisher/pointer";
 
 /** Files the assets service answers: Kaku's own admin bundle and fonts, and the favicons. */
@@ -28,7 +30,8 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   }
   const { adminPath } = await livePointer(env);
   if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);
-  // Deferred: public pages and /media are served from R2 once the publishing milestone lands.
+  if (isUnderPath(path, "/media") && path !== "/media") return (await serveMedia(request, env, path)) ?? notFoundPage();
+  // Deferred: public pages are served from R2 once the publishing milestone lands.
   return notFoundPage();
 }
 
@@ -36,8 +39,8 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
   try {
     const apiPrefix = `${adminPath}/api`;
     if (isUnderPath(path, apiPrefix)) return withHeaders(await handleApi(request, env, ctx, url, adminPath, path.slice(apiPrefix.length) || "/"), ADMIN_HEADERS);
-    // Deferred: the admin app shell is served here once the admin milestone lands.
-    return htmlResponse(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Admin</title><p>The admin app is not installed yet.</p></html>`, 503, ADMIN_HEADERS);
+    if (request.method !== "GET" && request.method !== "HEAD") return withHeaders(new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } }), ADMIN_HEADERS);
+    return adminShell(adminPath);
   } catch (error) {
     return withHeaders(errorResponse(error), ADMIN_HEADERS);
   }

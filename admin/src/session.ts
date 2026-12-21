@@ -1,0 +1,88 @@
+// What the admin knows about the site and the signed-in person. Loaded once at start and refreshed
+// after changes that affect the rail (counts, name, colours).
+
+import { api, ApiError } from "./api";
+
+export type Role = "owner" | "editor" | "author";
+export type AdminTheme = "light" | "dark" | "auto";
+
+export interface SiteConfig {
+  turnstileSiteKey: string;
+  codesAvailable: boolean;
+  siteTitle: string;
+  siteOrigin: string;
+  iconUrl: string | null;
+}
+
+export interface Me {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  adminTheme: AdminTheme;
+  passkeys: number;
+}
+
+export interface RailCounts {
+  posts: number;
+  pages: number;
+  projects: number;
+  media: number;
+  messages: number;
+}
+
+export const session = {
+  config: null as SiteConfig | null,
+  me: null as Me | null,
+  mustAddPasskey: false,
+  counts: { posts: 0, pages: 0, projects: 0, media: 0, messages: 0 } as RailCounts,
+};
+
+const CAPABILITIES: Record<string, Role[]> = {
+  editOthers: ["owner", "editor"],
+  pagesProjects: ["owner", "editor"],
+  menusTheme: ["owner", "editor"],
+  messages: ["owner", "editor"],
+  settings: ["owner"],
+  users: ["owner"],
+};
+
+/** Mirrors the server's role table for showing and hiding controls; the server still checks. */
+export const can = (capability: keyof typeof CAPABILITIES): boolean => Boolean(session.me && CAPABILITIES[capability]?.includes(session.me.role));
+
+export async function loadConfig(): Promise<SiteConfig> {
+  session.config = await api.get<SiteConfig>("/auth/config");
+  return session.config;
+}
+
+/** Loads the signed-in person, or returns null when there is no session. */
+export async function loadMe(): Promise<Me | null> {
+  try {
+    const data = await api.get<{ user: Me; mustAddPasskey: boolean }>("/me");
+    session.me = data.user;
+    session.mustAddPasskey = data.mustAddPasskey;
+    return session.me;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return (session.me = null);
+    throw error;
+  }
+}
+
+interface DashboardCounts {
+  counts: { type: string; status: string; n: number }[];
+  media: number;
+  newMessages: number;
+}
+
+export async function loadCounts(): Promise<RailCounts> {
+  const data = await api.get<DashboardCounts>("/dashboard");
+  const byType = (type: string) => data.counts.filter((row) => row.type === type).reduce((sum, row) => sum + row.n, 0);
+  session.counts = { posts: byType("post"), pages: byType("page"), projects: byType("project"), media: data.media, messages: data.newMessages };
+  return session.counts;
+}
+
+/** Applies the person's admin colours: light, dark or following the system. */
+export function applyTheme(theme: AdminTheme): void {
+  const dark = theme === "dark" || (theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}

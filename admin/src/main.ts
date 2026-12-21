@@ -1,0 +1,75 @@
+// Starts the admin: reads the admin address, loads the site and the signed-in person, and draws the
+// screen for the current address. Signed-out visitors go to the sign-in screen.
+
+import "./styles/app.css";
+import { apiConfig } from "./api";
+import { h, replace } from "./dom";
+import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
+import { applyTheme, loadConfig, loadCounts, loadMe, session } from "./session";
+import { mountScreen } from "./shell";
+
+const PUBLIC_PATHS = ["/login", "/login/code", "/invite"];
+
+route("/login", () => import("./screens/signin"));
+route("/login/code", () => import("./screens/signin-code"));
+route("/invite", () => import("./screens/invite"));
+route("/", () => import("./screens/dashboard"));
+route("/posts", () => import("./screens/posts"));
+route("/posts/:id", () => import("./screens/editor"));
+route("/pages", () => import("./screens/pages"));
+route("/pages/:id", () => import("./screens/editor"));
+route("/projects", () => import("./screens/projects"));
+route("/projects/:id", () => import("./screens/project-editor"));
+route("/media", () => import("./screens/media"));
+route("/messages", () => import("./screens/messages"));
+route("/appearance", () => import("./screens/appearance"));
+route("/appearance/:tab", () => import("./screens/appearance"));
+route("/settings", () => import("./screens/settings"));
+route("/settings/:tab", () => import("./screens/settings"));
+route("/users", () => import("./screens/users"));
+route("/users/:id", () => import("./screens/user"));
+route("/account", () => import("./screens/account"));
+
+async function start(): Promise<void> {
+  const app = document.getElementById("app");
+  if (!app) return;
+  router.base = document.querySelector<HTMLMetaElement>('meta[name="kaku-admin-path"]')?.content || "/ctrl";
+  apiConfig.base = `${router.base}/api`;
+  // Only a session that ends while the admin is open sends the person back to sign in; the first
+  // check for a session at start-up is expected to fail for signed-out visitors.
+  apiConfig.onSignedOut = () => {
+    if (!session.me) return;
+    session.me = null;
+    void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true });
+  };
+  apiConfig.onNeedsPasskey = () => void navigate("/account?add-passkey=1", { replace: true });
+  applyTheme("auto");
+  interceptLinks(app);
+
+  router.mount = async (screen, context) => {
+    const isPublic = PUBLIC_PATHS.includes(adminPath());
+    if (!isPublic && !session.me) return void navigate(`/login?next=${encodeURIComponent(adminPath() + location.search)}`, { replace: true });
+    if (session.mustAddPasskey && !isPublic && adminPath() !== "/account") return void navigate("/account?add-passkey=1", { replace: true });
+    await mountScreen(app, screen, context);
+  };
+  router.notFound = async () => {
+    const screen = (await import("./screens/notfound")).default;
+    await mountScreen(app, session.me ? screen : { ...screen, bare: true }, { params: {}, query: new URLSearchParams(), onLeave: () => {} });
+  };
+
+  try {
+    await loadConfig();
+    const me = await loadMe();
+    if (me) {
+      applyTheme(me.adminTheme);
+      await loadCounts().catch(() => undefined);
+    }
+  } catch {
+    replace(app, h("p", { class: "screen" }, "The admin could not reach the server. Reload the page to try again."));
+    return;
+  }
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(session.me?.adminTheme ?? "auto"));
+  await render();
+}
+
+void start();

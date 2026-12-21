@@ -2,12 +2,16 @@
 // dispatch joins it in the publishing milestone.
 
 import { DAY_MS, KEEP, MINUTE_MS, PUBLISH } from "./config";
-
-const MAIL_REDISPATCH_AFTER_MS = 10 * MINUTE_MS;
 import { isoBefore, nowIso } from "./lib/time";
 import { outboxCleanupStatement, redispatchStuckMail } from "./mail/outbox";
+import { purgeExpiredTrash, removeOrphanFiles } from "./media/cleanup";
 
-export async function runCron(env: Env): Promise<void> {
+const MAIL_REDISPATCH_AFTER_MS = 10 * MINUTE_MS;
+/** The daily jobs run on the first tick after 03:00 UTC. */
+const DAILY_HOUR_UTC = 3;
+const CRON_INTERVAL_MS = 5 * MINUTE_MS;
+
+export async function runCron(env: Env, scheduledTime: number = Date.now()): Promise<void> {
   const { DB } = env;
   const now = nowIso();
   await DB.batch([
@@ -19,4 +23,7 @@ export async function runCron(env: Env): Promise<void> {
     outboxCleanupStatement(DB),
   ]);
   await redispatchStuckMail(env, MAIL_REDISPATCH_AFTER_MS, PUBLISH.cronBatch);
+  await purgeExpiredTrash(env);
+  const sinceDailyHour = scheduledTime - Date.UTC(new Date(scheduledTime).getUTCFullYear(), new Date(scheduledTime).getUTCMonth(), new Date(scheduledTime).getUTCDate(), DAILY_HOUR_UTC);
+  if (sinceDailyHour >= 0 && sinceDailyHour < CRON_INTERVAL_MS) await removeOrphanFiles(env, scheduledTime);
 }

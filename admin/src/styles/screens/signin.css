@@ -1,0 +1,20 @@
+/* Sign in, the emailed code and invites (Login and LoginCode mockups). */
+
+.signin { min-height: 100vh; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+.signin-card { width: 100%; max-width: 400px; padding: 40px 36px 32px; background: var(--panel); border-radius: var(--radius-card); box-shadow: var(--shadow-card); display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.signin-head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.signin-title { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; }
+.signin-text { font-size: 14px; line-height: 1.5; color: var(--text-3); }
+.signin-form { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.signin-form .fld { font-size: 12px; }
+.signin-or { width: 100%; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-3); }
+.signin-or::before, .signin-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.signin-note { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+.signin-links { display: flex; gap: 18px; font-size: 13px; font-weight: 500; }
+.signin-links button { border: 0; background: transparent; padding: 0; font-size: 13px; font-weight: 500; color: var(--accent); cursor: pointer; }
+.signin-error { font-size: 12px; color: var(--danger); text-align: center; }
+.signin-credit { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.signin-credit img { display: block; }
+.code-input { height: 52px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); font-size: 24px; letter-spacing: 0.35em; text-align: center; width: 100%; }
+.code-input[aria-invalid="true"] { border-color: var(--danger); }
+.turnstile-box { min-height: 65px; display: flex; justify-content: center; }

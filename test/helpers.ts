@@ -1,9 +1,10 @@
-// Test helpers: a CBOR encoder and a software authenticator that makes real WebAuthn registrations
-// and assertions with each algorithm Kaku accepts.
+// Test helpers: a CBOR encoder, a software authenticator that makes real WebAuthn registrations
+// and assertions with each algorithm Kaku accepts, and shortcuts for signed-in API calls.
 
 import { env, exports } from "cloudflare:workers";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
-import { base64UrlDecode, base64UrlEncode, sha256 } from "../src/lib/crypto";
+import { expect } from "vitest";
+import { base64UrlDecode, base64UrlEncode, randomId, sha256, sha256Hex } from "../src/lib/crypto";
 import { COSE_ALG } from "../src/auth/cose";
 
 type Cbor = number | string | Uint8Array | boolean | Cbor[] | Map<Cbor, Cbor>;
@@ -127,15 +128,38 @@ export async function makeAssertion(key: SoftKey, credentialId: string, challeng
 
 const randomHex = (): string => crypto.getRandomValues(new Uint16Array(1))[0]!.toString(16);
 
-/** Calls the Worker on the site's own origin, with JSON and an Origin header like a browser. */
-export async function call(path: string, options: { method?: string; body?: unknown; cookie?: string; origin?: string | null; ip?: string } = {}): Promise<Response> {
-  // A fresh documentation-range address per call keeps per-IP limits from leaking between tests.
+/** Calls the Worker on the site's own origin, with JSON (or raw bytes) and an Origin header like a browser. */
+export async function call(path: string, options: { method?: string; body?: unknown; raw?: Uint8Array; cookie?: string; origin?: string | null; ip?: string } = {}): Promise<Response> {
+  // A fresh documentation-range /64 per call keeps per-IP limits from leaking between tests.
   const headers: Record<string, string> = { "CF-Connecting-IP": options.ip ?? `2001:db8:${randomHex()}:${randomHex()}::1` };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.raw !== undefined) headers["Content-Type"] = "application/octet-stream";
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
-  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (options.body === undefined ? "GET" : "POST"), headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) });
+  const body = options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
+  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (body === undefined ? "GET" : "POST"), headers, body });
 }
 
 /** The cookie pair from a Set-Cookie header, ready to send back. */
 export const cookieFrom = (response: Response): string => (response.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+
+export async function addUser(email: string, role: "owner" | "editor" | "author"): Promise<string> {
+  const id = randomId();
+  await env.DB.prepare("INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, email, "Test", role, new Date().toISOString()).run();
+  return id;
+}
+
+export async function inviteToken(email: string, role: "owner" | "editor" | "author"): Promise<string> {
+  const token = `tok${randomId()}`;
+  await env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(randomId(), email, role, await sha256Hex(token), new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
+    .run();
+  return token;
+}
+
+export async function signedInAs(email: string, role: "owner" | "editor" | "author"): Promise<string> {
+  const response = await call("/ctrl/api/auth/invite", { body: { token: await inviteToken(email, role), name: "Test" } });
+  expect(response.status).toBe(200);
+  return cookieFrom(response);
+}
+

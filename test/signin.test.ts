@@ -5,29 +5,9 @@ import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/
 import { RATE_LIMITS } from "../src/config";
 import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
-import { call, cookieFrom, makeAssertion, makeKey, makeRegistration } from "./helpers";
+import { addUser, call, cookieFrom, inviteToken, makeAssertion, makeKey, makeRegistration, signedInAs } from "./helpers";
 
 const rp = () => ({ id: env.SITE_HOST, origin: env.SITE_ORIGIN });
-
-async function addUser(email: string, role: "owner" | "editor" | "author"): Promise<string> {
-  const id = randomId();
-  await env.DB.prepare("INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, email, "Test", role, new Date().toISOString()).run();
-  return id;
-}
-
-async function inviteToken(email: string, role: "owner" | "editor" | "author"): Promise<string> {
-  const token = `tok${randomId()}`;
-  await env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(randomId(), email, role, await sha256Hex(token), new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
-    .run();
-  return token;
-}
-
-async function signedInAs(email: string, role: "owner" | "editor" | "author"): Promise<string> {
-  const response = await call("/ctrl/api/auth/invite", { body: { token: await inviteToken(email, role), name: "Test" } });
-  expect(response.status).toBe(200);
-  return cookieFrom(response);
-}
 
 const latestCode = async (email: string) => {
   const row = await env.DB.prepare("SELECT subject FROM mail_outbox WHERE to_address = ? AND kind = 'sign_in_code' ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(email).first<{ subject: string }>();

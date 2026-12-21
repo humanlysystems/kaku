@@ -26,7 +26,7 @@ export default {
     batch.retryAll();
   },
 
-  async scheduled(_controller, env): Promise<void> {
-    await runCron(env);
+  async scheduled(controller, env): Promise<void> {
+    await runCron(env, controller.scheduledTime);
   },
 } satisfies ExportedHandler<Env>;

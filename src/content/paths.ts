@@ -1,0 +1,53 @@
+// Path ownership for entries' working copies. Posts, projects and pages share one flat address space,
+// so an address is free only if no entry, section, redirect or reserved path holds it. The design's
+// full rules (holds by publications and kept site versions, transfers) are applied by the Publisher;
+// this module covers what the editor needs: checking, claiming and releasing a working copy's path.
+
+import { isReservedPath, isValidSlug } from "../lib/paths";
+import { readSettings } from "../db/settings";
+
+export type PathCheck = { ok: true } | { ok: false; reason: string; suggestion: string };
+
+/** Returns why the path is not free for this entry, or null when it is unowned or the entry's own. */
+async function isFree(db: D1Database, path: string, entryId: string, adminPath: string): Promise<string | null> {
+  if (isReservedPath(path, adminPath)) return "That address is reserved for the site itself.";
+  const sections = (await readSettings(db, "reading")).sections;
+  if (sections.some((section) => section.path === path)) return "A section list uses that address.";
+  const owner = await db.prepare("SELECT owner_kind, owner_id FROM path_owners WHERE path = ?").bind(path).first<{ owner_kind: string; owner_id: string }>();
+  if (owner && !(owner.owner_kind === "entry" && owner.owner_id === entryId)) return "Another entry already uses that address.";
+  return null;
+}
+
+/** Checks a slug for an entry and suggests the next free one when it is taken. */
+export async function checkSlug(db: D1Database, slug: string, entryId: string, adminPath: string): Promise<PathCheck> {
+  if (!isValidSlug(slug)) return { ok: false, reason: "Use lowercase letters, digits and single hyphens.", suggestion: "" };
+  const reason = await isFree(db, `/${slug}`, entryId, adminPath);
+  if (!reason) return { ok: true };
+  for (let suffix = 2; suffix < 200; suffix++) {
+    const candidate = `${slug}-${suffix}`;
+    if (!(await isFree(db, `/${candidate}`, entryId, adminPath))) return { ok: false, reason, suggestion: candidate };
+  }
+  return { ok: false, reason, suggestion: "" };
+}
+
+/**
+ * Statements that move an entry's working-copy claim from `oldPath` to `newPath`. The claim insert
+ * does nothing on conflict; the caller's entry update is guarded on owning the new path, so two
+ * entries racing for one address cannot both get it.
+ */
+export function moveClaimStatements(db: D1Database, entryId: string, oldPath: string | null, newPath: string): D1PreparedStatement[] {
+  const statements = [
+    db.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES (?, 'exact', 'entry', ?) ON CONFLICT (path) DO NOTHING").bind(newPath, entryId),
+    db.prepare("INSERT INTO path_holds (path, holder_kind, holder_id) VALUES (?, 'working', ?) ON CONFLICT DO NOTHING").bind(newPath, entryId),
+  ];
+  if (oldPath && oldPath !== newPath) statements.push(...releaseWorkingStatements(db, entryId, oldPath));
+  return statements;
+}
+
+/** Drops the working copy's hold on a path, and the ownership too once nothing else holds it. */
+export function releaseWorkingStatements(db: D1Database, entryId: string, path: string): D1PreparedStatement[] {
+  return [
+    db.prepare("DELETE FROM path_holds WHERE path = ? AND holder_kind = 'working' AND holder_id = ?").bind(path, entryId),
+    db.prepare("DELETE FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM path_holds WHERE path = ?)").bind(path, entryId, path),
+  ];
+}

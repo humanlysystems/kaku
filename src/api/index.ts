@@ -3,8 +3,13 @@
 
 import { accountRoutes, PASSKEY_SETUP_ROUTES } from "./account";
 import { authRoutes, PUBLIC_API_ROUTES } from "./auth";
+import { entryRoutes } from "./entries";
+import { mediaRoutes } from "./media";
+import { settingsRoutes } from "./settings";
+import { inboxRoutes } from "./inbox";
 import type { ApiContext } from "./context";
 import { OWNER_PASSKEY_GRACE_MS } from "../config";
+import { readSettings } from "../db/settings";
 import { mustAddPasskey, readSession } from "../auth/sessions";
 import { assertSameOrigin, clientIp, isChangeMethod } from "../http/request";
 import { forbidden, HttpError, json, notFound, unauthorized } from "../http/respond";
@@ -13,7 +18,22 @@ import { Router } from "../http/router";
 const router = new Router<ApiContext>();
 authRoutes(router);
 accountRoutes(router);
-router.get("/auth/config", (context) => json({ turnstileSiteKey: context.env.TURNSTILE_SITE_KEY, codesAvailable: Boolean(context.env.TURNSTILE_SECRET) }));
+entryRoutes(router);
+mediaRoutes(router);
+settingsRoutes(router);
+inboxRoutes(router);
+router.get("/auth/config", async (context) => {
+  // The sign-in screen and the rail show the site's own name and icon, which are public anyway.
+  const general = await readSettings(context.env.DB, "general");
+  const icon = general.iconMediaId ? await context.env.DB.prepare("SELECT r2_key FROM media WHERE id = ? AND trashed_at IS NULL").bind(general.iconMediaId).first<{ r2_key: string }>() : null;
+  return json({
+    turnstileSiteKey: context.env.TURNSTILE_SITE_KEY,
+    codesAvailable: Boolean(context.env.TURNSTILE_SECRET),
+    siteTitle: general.title,
+    siteOrigin: context.env.SITE_ORIGIN,
+    iconUrl: icon ? `/${icon.r2_key}` : null,
+  });
+});
 
 /** Registers more routes; each milestone's module adds its own. */
 export const apiRouter = router;

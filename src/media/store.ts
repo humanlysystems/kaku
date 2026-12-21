@@ -1,0 +1,129 @@
+// Media files in R2 and their rows in D1. The server picks every key, and a key never changes once
+// written. Files go to R2 first and then get their row; if the row fails, the file is deleted.
+
+import { MEDIA_LIMITS } from "../config";
+import { randomId, sha256Hex } from "../lib/crypto";
+import { slugify } from "../lib/paths";
+import { nowIso } from "../lib/time";
+import { MediaError, type SniffResult, sniffMedia } from "./sniff";
+
+export interface MediaRow {
+  id: string;
+  r2_key: string;
+  folder: string;
+  filename: string;
+  mime: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  alt: string;
+  sha256: string;
+  variants_json: string;
+  uploaded_by: string;
+  uploaded_at: string;
+  trashed_at: string | null;
+}
+
+/** Reads a request body up to the size limit, counting bytes as they stream in. */
+export async function readCapped(body: ReadableStream<Uint8Array> | null, maxBytes: number = MEDIA_LIMITS.maxBytes): Promise<Uint8Array> {
+  if (!body) throw new MediaError("The upload was empty.");
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new MediaError(`Files may be at most ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+    }
+    chunks.push(value);
+  }
+  if (total === 0) throw new MediaError("The upload was empty.");
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) bytes.set(chunk, offset), (offset += chunk.byteLength);
+  return bytes;
+}
+
+/**
+ * The R2 prefix for an upload. Uploads into an entry go under its section and slug, Media uploads
+ * under the month. Each part is reduced to lowercase slug characters, so a key never needs escaping.
+ */
+export function keyPrefix(place: { kind: "library" } | { kind: "home" } | { kind: "projects" } | { kind: "entry"; type: string; slug: string }, now: Date = new Date()): string {
+  if (place.kind === "library") return `media/library/${now.toISOString().slice(0, 7)}/`;
+  if (place.kind === "home") return "media/home/";
+  if (place.kind === "projects") return "media/projects/";
+  return `media/${place.type}s/${slugify(place.slug, 120) || "untitled"}/`;
+}
+
+/** A readable, unique file name: the uploaded name as a slug plus a short random suffix. */
+export function fileKey(prefix: string, filename: string, extension: string): string {
+  const stem = slugify(filename.replace(/\.[A-Za-z0-9]{1,5}$/, ""), 60) || "file";
+  return `${prefix}${stem}-${randomId().slice(0, 6)}.${extension}`;
+}
+
+export const folderOf = (prefix: string): string => prefix.replace(/^media\//, "").replace(/\/$/, "");
+
+const httpMetadata = (sniffed: SniffResult, filename: string): R2HTTPMetadata => ({
+  contentType: sniffed.mime,
+  cacheControl: "public, max-age=31536000, immutable",
+  ...(sniffed.kind === "pdf" ? { contentDisposition: `attachment; filename="${slugify(filename, 60) || "file"}.pdf"` } : {}),
+});
+
+export async function storeUpload(env: Env, bytes: Uint8Array, filename: string, prefix: string, userId: string): Promise<MediaRow> {
+  const sniffed = sniffMedia(bytes);
+  const key = fileKey(prefix, filename, sniffed.extension);
+  await env.MEDIA.put(key, bytes, { httpMetadata: httpMetadata(sniffed, filename) });
+  const row: MediaRow = {
+    id: randomId(),
+    r2_key: key,
+    folder: folderOf(prefix),
+    filename: filename.slice(0, 200),
+    mime: sniffed.mime,
+    bytes: bytes.byteLength,
+    width: sniffed.width,
+    height: sniffed.height,
+    alt: "",
+    sha256: await sha256Hex(bytes),
+    variants_json: "[]",
+    uploaded_by: userId,
+    uploaded_at: nowIso(),
+    trashed_at: null,
+  };
+  try {
+    await env.DB.prepare("INSERT INTO media (id, r2_key, folder, filename, mime, bytes, width, height, alt, sha256, variants_json, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(row.id, row.r2_key, row.folder, row.filename, row.mime, row.bytes, row.width, row.height, row.alt, row.sha256, row.variants_json, row.uploaded_by, row.uploaded_at)
+      .run();
+  } catch (error) {
+    await env.MEDIA.delete(key);
+    throw error;
+  }
+  return row;
+}
+
+/** The key of a resized WebP copy, next to its original. */
+export const variantKey = (originalKey: string, width: number): string => `${originalKey.replace(/\.[a-z0-9]+$/, "")}-${width}.webp`;
+
+/**
+ * Stores a browser-made WebP copy at one of the fixed widths. The copy must be a WebP no wider than
+ * asked for and no wider than the original, so a copy cannot be used to slip in a different file.
+ */
+export async function storeVariant(env: Env, media: MediaRow, width: number, bytes: Uint8Array): Promise<number[]> {
+  if (!(MEDIA_LIMITS.variantWidths as readonly number[]).includes(width)) throw new MediaError("That size is not used.");
+  if (!media.width || media.mime === "application/pdf") throw new MediaError("Only images have sized copies.");
+  const sniffed = sniffMedia(bytes);
+  if (sniffed.kind !== "webp" || (sniffed.width ?? 0) > width || (sniffed.width ?? 0) > media.width) throw new MediaError("A sized copy must be a WebP no wider than its size.");
+  await env.MEDIA.put(variantKey(media.r2_key, width), bytes, { httpMetadata: httpMetadata(sniffed, media.filename) });
+  const widths = [...new Set([...(JSON.parse(media.variants_json) as number[]), width])].sort((a, b) => b - a);
+  await env.DB.prepare("UPDATE media SET variants_json = ? WHERE id = ?").bind(JSON.stringify(widths), media.id).run();
+  return widths;
+}
+
+/** Deletes a file and its sized copies from R2 and then its row. */
+export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key" | "variants_json">): Promise<void> {
+  const widths = JSON.parse(media.variants_json) as number[];
+  await env.MEDIA.delete([media.r2_key, ...widths.map((width) => variantKey(media.r2_key, width))]);
+  await env.DB.prepare("DELETE FROM media WHERE id = ?").bind(media.id).run();
+}

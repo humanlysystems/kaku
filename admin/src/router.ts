@@ -1,0 +1,90 @@
+// Client-side routing under the admin address. Each route loads its screen module on demand, so
+// the editor's ProseMirror code is fetched only when the editor opens.
+
+export interface ScreenContext {
+  params: Record<string, string>;
+  query: URLSearchParams;
+  /** Called when the user leaves the screen; screens register clean-up here. */
+  onLeave: (cleanup: () => void) => void;
+}
+
+export interface Screen {
+  /** Draws the screen into the main area. */
+  render(context: ScreenContext): Promise<Node> | Node;
+  /** The rail item to highlight. */
+  rail?: string;
+  /** Screens without the rail: sign-in, invite and the full-width editor. */
+  bare?: boolean;
+  /** Asked before leaving; return a message to ask the user to confirm. */
+  leaveWarning?: () => string | null;
+}
+
+interface Route {
+  pattern: RegExp;
+  keys: string[];
+  load: () => Promise<{ default: Screen }>;
+}
+
+const routes: Route[] = [];
+
+/** Registers a route such as "/posts/:id". */
+export function route(path: string, load: () => Promise<{ default: Screen }>): void {
+  const keys: string[] = [];
+  const pattern = new RegExp(`^${path.replace(/:([a-zA-Z]+)/g, (_match, key: string) => (keys.push(key), "([^/]+)"))}/?$`);
+  routes.push({ pattern, keys, load });
+}
+
+export const router = {
+  base: "/ctrl",
+  /** Draws a screen; set by the shell, which decides about the rail. */
+  mount: async (_screen: Screen, _context: ScreenContext): Promise<void> => {},
+  notFound: async (): Promise<void> => {},
+  current: null as Screen | null,
+  cleanups: [] as (() => void)[],
+};
+
+/** The path inside the admin, such as "/posts/abc". */
+export const adminPath = (): string => location.pathname.slice(router.base.length) || "/";
+
+/** The full address of an admin path. */
+export const href = (path: string): string => `${router.base}${path === "/" ? "" : path}`;
+
+export async function navigate(path: string, options: { replace?: boolean } = {}): Promise<void> {
+  const warning = router.current?.leaveWarning?.();
+  if (warning && !window.confirm(warning)) return;
+  if (options.replace) history.replaceState(null, "", href(path));
+  else history.pushState(null, "", href(path));
+  await render();
+}
+
+export async function render(): Promise<void> {
+  for (const cleanup of router.cleanups.splice(0)) cleanup();
+  const path = adminPath();
+  for (const item of routes) {
+    const match = item.pattern.exec(path);
+    if (!match) continue;
+    const params = Object.fromEntries(item.keys.map((key, index) => [key, decodeURIComponent(match[index + 1] ?? "")]));
+    const screen = (await item.load()).default;
+    router.current = screen;
+    await router.mount(screen, { params, query: new URLSearchParams(location.search), onLeave: (cleanup) => router.cleanups.push(cleanup) });
+    return;
+  }
+  router.current = null;
+  await router.notFound();
+}
+
+/** Makes in-admin links navigate without a page load. */
+export function interceptLinks(root: HTMLElement): void {
+  root.addEventListener("click", (event) => {
+    const link = (event.target as Element).closest("a");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || !(url.pathname === router.base || url.pathname.startsWith(`${router.base}/`))) return;
+    event.preventDefault();
+    void navigate(url.pathname.slice(router.base.length) + url.search || "/");
+  });
+  window.addEventListener("popstate", () => void render());
+  window.addEventListener("beforeunload", (event) => {
+    if (router.current?.leaveWarning?.()) event.preventDefault();
+  });
+}

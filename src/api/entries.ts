@@ -1,0 +1,233 @@
+// Posts, pages and projects: list, create, read, save (autosave), delete drafts, revisions and
+// restore. Publishing is in src/api/publishing.ts. Each action accepts only the fields the caller's
+// role may set (docs/design.md, "Data model").
+
+import type { ApiContext } from "./context";
+import { auditFor, requestMeta, requireCapability, requireSession } from "./context";
+import { ENTRY_LIMITS } from "../config";
+import { can } from "../auth/permissions";
+import type { Session } from "../auth/sessions";
+import { checkSlug } from "../content/paths";
+import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { readSettings } from "../db/settings";
+import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
+import type { Router } from "../http/router";
+import { asBody, type Body, int, oneOf, stringList, text } from "../http/validate";
+import { isValidSlug } from "../lib/paths";
+
+const ENTRY_TYPES = ["post", "page", "project"] as const satisfies readonly EntryType[];
+const STATUSES = ["all", "draft", "scheduled", "published"] as const;
+const PAGE_SIZE = 20;
+const SAVE_BODY_BYTES = 1_200_000;
+
+/** Throws unless the session may work on entries of this type at all. */
+function assertTypeAllowed(session: Session, type: EntryType): void {
+  if (type !== "post" && !can(session.user.role, "pages_projects")) throw forbidden();
+}
+
+/** Throws unless the session may change this entry: its own post, or anyone's with edit_others. */
+export function assertMayEdit(session: Session, entry: EntryRow): void {
+  assertTypeAllowed(session, entry.type);
+  if (entry.created_by !== session.user.id && !can(session.user.role, "edit_others")) throw forbidden();
+}
+
+async function loadEditable(context: ApiContext, id: string | undefined): Promise<{ session: Session; entry: EntryRow }> {
+  const session = requireCapability(context, "write_own");
+  const entry = id ? await getEntry(context.env.DB, id) : null;
+  if (!entry) throw notFound();
+  assertMayEdit(session, entry);
+  return { session, entry };
+}
+
+async function listEntries(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "write_own");
+  const params = context.url.searchParams;
+  const type = (ENTRY_TYPES as readonly string[]).includes(params.get("type") ?? "") ? (params.get("type") as EntryType) : "post";
+  assertTypeAllowed(session, type);
+  const status = (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as (typeof STATUSES)[number]) : "all";
+  const query = (params.get("q") ?? "").trim().slice(0, 100);
+  const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
+  const conditions = ["e.type = ?", "e.deleted_at IS NULL"];
+  const bindings: unknown[] = [type];
+  if (status !== "all") conditions.push("e.status = ?"), bindings.push(status);
+  const category = (params.get("category") ?? "").slice(0, 60);
+  if (category) conditions.push("EXISTS (SELECT 1 FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category' AND t.slug = ?)"), bindings.push(category);
+  const section = (params.get("section") ?? "").slice(0, 120);
+  if (section) conditions.push("e.section = ?"), bindings.push(section);
+  if (query) conditions.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
+  // Authors see only their own entries.
+  if (!can(session.user.role, "edit_others")) conditions.push("e.created_by = ?"), bindings.push(session.user.id);
+  const where = conditions.join(" AND ");
+  const order = type === "post" ? "COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : "e.menu_order, e.title";
+  const [rows, total, counts] = await context.env.DB.batch<Record<string, unknown>>([
+    context.env.DB.prepare(
+      `SELECT e.id, e.type, e.title, e.slug, e.public_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, u.name AS author,
+         (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category') AS category
+       FROM entries e LEFT JOIN users u ON u.id = e.created_by WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ).bind(...bindings, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+    context.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e WHERE ${where}`).bind(...bindings),
+    context.env.DB.prepare(`SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ? AND e.deleted_at IS NULL ${can(session.user.role, "edit_others") ? "" : "AND e.created_by = ?"} GROUP BY status`).bind(
+      ...(can(session.user.role, "edit_others") ? [type] : [type, session.user.id]),
+    ),
+  ]);
+  return json({ entries: rows?.results ?? [], total: Number(total?.results[0]?.n ?? 0), page, pageSize: PAGE_SIZE, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
+}
+
+const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
+
+async function createEntry(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "write_own");
+  const body = asBody(await readJson(context.request, 4_000));
+  const type = oneOf(body, "type", ENTRY_TYPES, "post");
+  assertTypeAllowed(session, type);
+  const sections = (await readSettings(context.env.DB, "reading")).sections;
+  const section = type === "post" ? (sections.find((candidate) => candidate.type === "post")?.path ?? null) : null;
+  const id = await createDraft(context.env.DB, type, session.user.id, section);
+  await auditFor(context, { action: "entry_created", target: id, outcome: "done" }).run();
+  return json({ id }, 201);
+}
+
+async function readEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry } = await loadEditable(context, params.id);
+  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)) });
+}
+
+const postSectionPaths = async (db: D1Database): Promise<string[]> => (await readSettings(db, "reading")).sections.filter((item) => item.type === "post").map((item) => item.path);
+
+function postSection(body: Body, allowed: string[]): string {
+  const section = text(body, "section", { max: 120 });
+  if (!allowed.includes(section)) throw badRequest("Pick one of the site's post sections.", { field: "section" });
+  return section;
+}
+
+/** Builds the next working copy from the request: fields the role may not set keep their stored value. */
+function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSections: string[]): WorkingCopy {
+  const fields = body.fields === undefined ? entry.fields_json : JSON.stringify(asBody(body.fields));
+  if (fields.length > 20_000) throw badRequest("fields is too large.", { field: "fields" });
+  const slug = body.slug === undefined ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();
+  if (!isValidSlug(slug)) throw badRequest("Use lowercase letters, digits and single hyphens in the address.", { field: "slug" });
+  const optionalText = (field: keyof WorkingCopy, max: number, trim = true): string =>
+    body[field] === undefined ? (entry[field] as string) : text(body, field, { max, optional: true, trim });
+  const editorOnly = can(session.user.role, "edit_others");
+  return {
+    title: optionalText("title", ENTRY_LIMITS.titleChars),
+    subtitle: optionalText("subtitle", ENTRY_LIMITS.titleChars),
+    body_md: optionalText("body_md", ENTRY_LIMITS.bodyChars, false),
+    excerpt: optionalText("excerpt", ENTRY_LIMITS.excerptChars),
+    cover_media_id: body.cover_media_id === undefined ? entry.cover_media_id : body.cover_media_id === null ? null : text(body, "cover_media_id", { max: 64 }),
+    seo_title: optionalText("seo_title", ENTRY_LIMITS.seoTitleChars),
+    seo_description: optionalText("seo_description", ENTRY_LIMITS.seoDescriptionChars),
+    preview_title: optionalText("preview_title", ENTRY_LIMITS.seoTitleChars),
+    preview_description: optionalText("preview_description", ENTRY_LIMITS.seoDescriptionChars),
+    fields_json: fields,
+    slug,
+    section: entry.type === "post" && body.section !== undefined ? postSection(body, postSections) : entry.section,
+    // An author cannot pin a post or reorder pages and projects.
+    menu_order: editorOnly && body.menu_order !== undefined ? (int(body, "menu_order", { min: -10_000, max: 10_000 }) ?? 0) : entry.menu_order,
+    pinned: editorOnly && body.pinned !== undefined ? (body.pinned === true ? 1 : 0) : entry.pinned,
+  };
+}
+
+/** Tags and category from the request; either one left out keeps its stored value. Only posts have them. */
+async function nextLabels(db: D1Database, entry: EntryRow, body: Body): Promise<EntryLabels> {
+  const current = await entryLabels(db, entry.id);
+  if (entry.type !== "post") return { tags: [], category: null };
+  const tags = body.tags === undefined ? current.tags : stringList(body, "tags", { maxItems: ENTRY_LIMITS.tagsPerPost, maxLength: 60 }).map((tag) => tag.trim()).filter(Boolean);
+  const category = body.category === undefined ? current.category : body.category === null ? null : text(body, "category", { max: 60, optional: true }) || null;
+  return { tags, category };
+}
+
+async function listTerms(context: ApiContext): Promise<Response> {
+  requireCapability(context, "write_own");
+  const kind = context.url.searchParams.get("kind") === "tag" ? "tag" : "category";
+  const { results } = await context.env.DB.prepare("SELECT t.id, t.name, t.slug, (SELECT COUNT(*) FROM entry_terms et WHERE et.term_id = t.id) AS uses FROM terms t WHERE t.kind = ? ORDER BY t.name LIMIT 500").bind(kind).all();
+  return json({ terms: results });
+}
+
+async function saveEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { session, entry } = await loadEditable(context, params.id);
+  const body = asBody(await readJson(context.request, SAVE_BODY_BYTES));
+  const postSections = await postSectionPaths(context.env.DB);
+  const expectedVersion = int(body, "version", { min: 1, max: Number.MAX_SAFE_INTEGER }) ?? 0;
+  const next = nextWorkingCopy(session, entry, body, postSections);
+  const labels = await nextLabels(context.env.DB, entry, body);
+  if (next.slug !== entry.slug) {
+    const check = await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath);
+    if (!check.ok) throw conflict(check.reason, { field: "slug", suggestion: check.suggestion });
+  }
+  if (next.cover_media_id) {
+    const cover = await context.env.DB.prepare("SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL").bind(next.cover_media_id).first();
+    if (!cover) throw badRequest("That cover image is not in Media.", { field: "cover_media_id" });
+  }
+  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_saved" });
+  if (!result.ok) {
+    const current = await getEntry(context.env.DB, entry.id);
+    throw conflict("Someone saved a newer version.", { code: "stale_version", version: current?.version, updatedBy: current?.updated_by, updatedAt: current?.updated_at });
+  }
+  return json({ version: result.version, updatedAt: new Date().toISOString() });
+}
+
+async function removeEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry } = await loadEditable(context, params.id);
+  // Published and scheduled entries are unpublished first; only a draft goes straight to the bin.
+  if (!(await deleteDraft(context.env.DB, entry))) throw conflict("Unpublish this entry before deleting it.");
+  await auditFor(context, { action: "entry_deleted", target: entry.id, outcome: "done" }).run();
+  return json({ ok: true });
+}
+
+async function listRevisions(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry } = await loadEditable(context, params.id);
+  const { results } = await context.env.DB.prepare(
+    "SELECT r.id, r.version, r.saved_at, u.name AS saved_by_name, length(r.snapshot_json) AS size FROM entry_revisions r LEFT JOIN users u ON u.id = r.saved_by WHERE r.entry_id = ? ORDER BY r.saved_at DESC, r.version DESC",
+  )
+    .bind(entry.id)
+    .all();
+  return json({ revisions: results });
+}
+
+async function readRevision(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry } = await loadEditable(context, params.id);
+  const row = await context.env.DB.prepare("SELECT id, version, snapshot_json, saved_at FROM entry_revisions WHERE id = ? AND entry_id = ?").bind(params.revisionId, entry.id).first<{ snapshot_json: string }>();
+  if (!row) throw notFound();
+  return json({ revision: { ...row, snapshot_json: undefined, snapshot: JSON.parse(row.snapshot_json) as unknown } });
+}
+
+async function restoreRevision(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { session, entry } = await loadEditable(context, params.id);
+  const body = asBody(await readJson(context.request, 2_000));
+  const expectedVersion = int(body, "version", { min: 1, max: Number.MAX_SAFE_INTEGER }) ?? 0;
+  const row = await context.env.DB.prepare("SELECT snapshot_json FROM entry_revisions WHERE id = ? AND entry_id = ?").bind(params.revisionId, entry.id).first<{ snapshot_json: string }>();
+  if (!row) throw notFound();
+  const snapshot = asBody(JSON.parse(row.snapshot_json));
+  // A restore goes through the same field rules and checks as a save, so an old snapshot cannot
+  // bring back a value the caller may not set.
+  const next = nextWorkingCopy(session, entry, { ...snapshot, section: undefined, fields: snapshot.fields_json === undefined ? undefined : JSON.parse(String(snapshot.fields_json)) }, []);
+  if (next.slug !== entry.slug && !(await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath)).ok) next.slug = entry.slug;
+  const labels: EntryLabels = {
+    tags: Array.isArray(snapshot.tags) ? (snapshot.tags as unknown[]).filter((tag): tag is string => typeof tag === "string").slice(0, ENTRY_LIMITS.tagsPerPost) : [],
+    category: typeof snapshot.category === "string" ? snapshot.category.slice(0, 60) : null,
+  };
+  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_restored" });
+  if (!result.ok) throw conflict("Someone saved a newer version.", { code: "stale_version" });
+  return json({ version: result.version });
+}
+
+async function slugCheck(context: ApiContext): Promise<Response> {
+  requireSession(context);
+  const slug = (context.url.searchParams.get("slug") ?? "").slice(0, ENTRY_LIMITS.slugChars);
+  const entryId = (context.url.searchParams.get("entry") ?? "").slice(0, 64);
+  return json(await checkSlug(context.env.DB, slug, entryId, context.adminPath));
+}
+
+export function entryRoutes(router: Router<ApiContext>): void {
+  router.get("/entries", listEntries);
+  router.post("/entries", createEntry);
+  router.get("/entries/:id", readEntry);
+  router.put("/entries/:id", saveEntry);
+  router.delete("/entries/:id", removeEntry);
+  router.get("/entries/:id/revisions", listRevisions);
+  router.get("/entries/:id/revisions/:revisionId", readRevision);
+  router.post("/entries/:id/revisions/:revisionId/restore", restoreRevision);
+  router.get("/slug-check", slugCheck);
+  router.get("/terms", listTerms);
+}

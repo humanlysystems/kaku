@@ -1,0 +1,181 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { KEEP, MEDIA_LIMITS } from "../src/config";
+import { sniffMedia } from "../src/media/sniff";
+import { call, signedInAs } from "./helpers";
+
+const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
+
+async function newPost(cookie: string, type = "post"): Promise<{ id: string; version: number }> {
+  const created = await call("/ctrl/api/entries", { body: { type }, cookie });
+  expect(created.status).toBe(201);
+  const { id } = await json<{ id: string }>(created);
+  const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
+  return { id, version: entry.version };
+}
+
+const png = (width: number, height: number): Uint8Array => {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  return bytes;
+};
+const GIF_1X1 = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
+const jpeg = (width: number, height: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+const webp = (width: number, height: number): Uint8Array => {
+  const bytes = new Uint8Array(30);
+  bytes.set(new TextEncoder().encode("RIFF"), 0);
+  bytes.set(new TextEncoder().encode("WEBPVP8L"), 8);
+  bytes[16] = 5;
+  bytes[20] = 0x2f;
+  new DataView(bytes.buffer).setUint32(21, (width - 1) | ((height - 1) << 14), true);
+  return bytes;
+};
+
+describe("media type and size checks", () => {
+  it("reads sizes from the file and refuses SVG and oversized images", () => {
+    expect(sniffMedia(png(640, 480))).toMatchObject({ kind: "png", width: 640, height: 480 });
+    expect(sniffMedia(GIF_1X1)).toMatchObject({ kind: "gif", width: 1, height: 1, frames: 1 });
+    expect(sniffMedia(jpeg(1200, 800))).toMatchObject({ kind: "jpeg", width: 1200, height: 800 });
+    expect(sniffMedia(webp(600, 400))).toMatchObject({ kind: "webp", width: 600, height: 400 });
+    expect(() => sniffMedia(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toThrow("SVG");
+    expect(() => sniffMedia(png(MEDIA_LIMITS.maxDimension + 1, 10))).toThrow("at most");
+  });
+
+  it("stops counting GIF frames at the limit", () => {
+    const frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+    const frames = Array.from({ length: MEDIA_LIMITS.maxFrames + 1 }, () => frame).flat();
+    const gif = new Uint8Array([...GIF_1X1.subarray(0, 13), ...frames, 0x3b]);
+    expect(() => sniffMedia(gif)).toThrow("frames");
+  });
+});
+
+describe("entries", () => {
+  it("creates, autosaves and refuses a stale save", async () => {
+    const cookie = await signedInAs("writer@site.example", "editor");
+    const { id, version } = await newPost(cookie);
+    const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, title: "Slow mornings", slug: "slow-mornings", body_md: "Hello", tags: ["Life", "Notes"] }, cookie });
+    expect(saved.status).toBe(200);
+    const { version: next } = await json<{ version: number }>(saved);
+    expect(next).toBe(version + 1);
+    const stale = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, title: "Other" }, cookie });
+    expect(stale.status).toBe(409);
+    const read = await json<{ entry: { title: string; public_path: string }; tags: string[] }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
+    expect(read.entry).toMatchObject({ title: "Slow mornings", public_path: "/slow-mornings" });
+    expect(read.tags).toEqual(["Life", "Notes"]);
+    const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'entry_saved' AND target = ?").bind(id).first<{ n: number }>();
+    expect(audit?.n).toBe(1);
+  });
+
+  it("refuses an address another entry, a section or the site uses, and frees an old one", async () => {
+    const cookie = await signedInAs("paths@site.example", "editor");
+    const first = await newPost(cookie);
+    const second = await newPost(cookie);
+    expect((await call(`/ctrl/api/entries/${first.id}`, { method: "PUT", body: { version: first.version, slug: "taken-name" }, cookie })).status).toBe(200);
+    const clash = await call(`/ctrl/api/entries/${second.id}`, { method: "PUT", body: { version: second.version, slug: "taken-name" }, cookie });
+    expect(clash.status).toBe(409);
+    expect(await json<{ suggestion: string }>(clash)).toMatchObject({ suggestion: "taken-name-2" });
+    expect((await call(`/ctrl/api/entries/${second.id}`, { method: "PUT", body: { version: second.version, slug: "blog" }, cookie })).status).toBe(409);
+    expect((await call(`/ctrl/api/entries/${second.id}`, { method: "PUT", body: { version: second.version, slug: "media" }, cookie })).status).toBe(409);
+    // The first entry moves away; its old address becomes free.
+    expect((await call(`/ctrl/api/entries/${first.id}`, { method: "PUT", body: { version: first.version + 1, slug: "new-name" }, cookie })).status).toBe(200);
+    expect((await call(`/ctrl/api/entries/${second.id}`, { method: "PUT", body: { version: second.version, slug: "taken-name" }, cookie })).status).toBe(200);
+  });
+
+  it("keeps authors to their own posts and the fields they may set", async () => {
+    const editor = await signedInAs("ed@site.example", "editor");
+    const author = await signedInAs("au@site.example", "author");
+    const editorsPost = await newPost(editor);
+    expect((await call(`/ctrl/api/entries/${editorsPost.id}`, { cookie: author })).status).toBe(403);
+    expect((await call("/ctrl/api/entries", { body: { type: "page" }, cookie: author })).status).toBe(403);
+    const own = await newPost(author);
+    await call(`/ctrl/api/entries/${own.id}`, { method: "PUT", body: { version: own.version, pinned: true, title: "Mine" }, cookie: author });
+    const row = await env.DB.prepare("SELECT pinned, title FROM entries WHERE id = ?").bind(own.id).first<{ pinned: number; title: string }>();
+    expect(row).toEqual({ pinned: 0, title: "Mine" });
+    const list = await json<{ entries: { id: string }[] }>(await call("/ctrl/api/entries?type=post", { cookie: author }));
+    expect(list.entries.map((entry) => entry.id)).toEqual([own.id]);
+  });
+
+  it("keeps the last 50 revisions and restores one", async () => {
+    const cookie = await signedInAs("revs@site.example", "owner");
+    const post = await newPost(cookie);
+    const id = post.id;
+    let version = post.version;
+    for (let save = 0; save < KEEP.revisionsPerEntry + 3; save++) {
+      const response = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, title: `Title ${save}` }, cookie });
+      version = (await json<{ version: number }>(response)).version;
+    }
+    const { revisions } = await json<{ revisions: { id: string; version: number }[] }>(await call(`/ctrl/api/entries/${id}/revisions`, { cookie }));
+    expect(revisions).toHaveLength(KEEP.revisionsPerEntry);
+    const target = revisions.find((revision) => revision.version === version - 5)!;
+    const restored = await call(`/ctrl/api/entries/${id}/revisions/${target.id}/restore`, { body: { version }, cookie });
+    expect(restored.status).toBe(200);
+    const { entry } = await json<{ entry: { title: string } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
+    expect(entry.title).toBe(`Title ${KEEP.revisionsPerEntry + 3 - 1 - 5}`);
+  });
+
+  it("deletes a draft and frees its address", async () => {
+    const cookie = await signedInAs("deleter@site.example", "editor");
+    const post = await newPost(cookie);
+    await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", body: { version: post.version, slug: "short-lived" }, cookie });
+    expect((await call(`/ctrl/api/entries/${post.id}`, { method: "DELETE", cookie })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT 1 FROM path_owners WHERE path = '/short-lived'").first()).toBeNull();
+  });
+});
+
+describe("media library", () => {
+  it("uploads, serves with its own type, refuses SVG and keeps files in use", async () => {
+    const cookie = await signedInAs("media@site.example", "editor");
+    const uploaded = await call("/ctrl/api/media?filename=Flags%20At%20Dawn.PNG&place=library", { raw: png(2400, 1600), cookie });
+    expect(uploaded.status).toBe(201);
+    const { media } = await json<{ media: { id: string; url: string; mime: string; width: number } }>(uploaded);
+    expect(media).toMatchObject({ mime: "image/png", width: 2400 });
+    expect(media.url).toMatch(/^\/media\/library\/\d{4}-\d{2}\/flags-at-dawn-[0-9a-f]{6}\.png$/);
+
+    const served = await call(media.url);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("Content-Type")).toBe("image/png");
+    expect(served.headers.get("Cache-Control")).toContain("immutable");
+    expect(served.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    await served.arrayBuffer();
+
+    expect((await call("/ctrl/api/media?filename=x.svg", { raw: new TextEncoder().encode("<svg></svg>"), cookie })).status).toBe(400);
+
+    const variant = await call(`/ctrl/api/media/${media.id}/variants/1200`, { raw: webp(1200, 800), cookie });
+    expect(await json<{ variants: number[] }>(variant)).toEqual({ variants: [1200] });
+    expect((await call(`/ctrl/api/media/${media.id}/variants/600`, { raw: webp(1200, 800), cookie })).status).toBe(400);
+
+    const post = await newPost(cookie);
+    await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", body: { version: post.version, cover_media_id: media.id }, cookie });
+    expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(409);
+    await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", body: { version: post.version + 1, cover_media_id: null }, cookie });
+    expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(200);
+  });
+
+  it("lets an author delete only their own uploads", async () => {
+    const editor = await signedInAs("media-ed@site.example", "editor");
+    const author = await signedInAs("media-au@site.example", "author");
+    const { media } = await json<{ media: { id: string } }>(await call("/ctrl/api/media?filename=a.gif", { raw: GIF_1X1, cookie: editor }));
+    expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie: author })).status).toBe(403);
+  });
+});
+
+describe("settings and appearance", () => {
+  it("saves a valid group and refuses bad values", async () => {
+    const cookie = await signedInAs("settings@site.example", "owner");
+    const { settings } = await json<{ settings: { general: Record<string, unknown> } }>(await call("/ctrl/api/settings", { cookie }));
+    const ok = await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, title: "Field notes", timeZone: "Asia/Kolkata" }, cookie });
+    expect(ok.status).toBe(200);
+    expect((await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, timeZone: "Mars/Olympus" }, cookie })).status).toBe(400);
+    expect((await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, social: { github: "javascript:alert(1)" } }, cookie })).status).toBe(400);
+  });
+
+  it("keeps editors out of Settings but lets them change menus", async () => {
+    const cookie = await signedInAs("menus@site.example", "editor");
+    expect((await call("/ctrl/api/settings", { cookie })).status).toBe(403);
+    const saved = await call("/ctrl/api/menus/header", { method: "PUT", body: { items: [{ label: "About", url: "/about", children: [{ label: "Now", url: "/now" }] }] }, cookie });
+    expect(saved.status).toBe(200);
+    expect((await call("/ctrl/api/menus/header", { method: "PUT", body: { items: [{ label: "Bad", url: "javascript:alert(1)" }] }, cookie })).status).toBe(400);
+  });
+});

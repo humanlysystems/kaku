@@ -1,0 +1,147 @@
+// The media library: upload, sized copies, list, alt text, where a file is used, trash and restore.
+
+import type { ApiContext } from "./context";
+import { auditFor, requireCapability } from "./context";
+import { MEDIA_LIMITS } from "../config";
+import { can } from "../auth/permissions";
+import { getEntry } from "../content/entries";
+import { badRequest, conflict, forbidden, json, notFound, readJson, tooMany } from "../http/respond";
+import type { Router } from "../http/router";
+import { asBody, text } from "../http/validate";
+import { rateLimit } from "../limiter";
+import { nowIso } from "../lib/time";
+import { MediaError } from "../media/sniff";
+import { keyPrefix, type MediaRow, readCapped, storeUpload, storeVariant } from "../media/store";
+import { assertMayEdit } from "./entries";
+
+const PAGE_SIZE = 40;
+
+const asMediaError = (error: unknown): never => {
+  if (error instanceof MediaError) throw badRequest(error.message);
+  throw error;
+};
+
+/** Where an upload goes: the library, the home page, project icons, or one entry's own folder. */
+async function uploadPrefix(context: ApiContext, place: string, entryId: string): Promise<string> {
+  if (place === "library") return keyPrefix({ kind: "library" });
+  if (place === "home") return keyPrefix({ kind: "home" });
+  if (place === "projects") return keyPrefix({ kind: "projects" });
+  if (place !== "entry") throw badRequest("Unknown upload place.");
+  const entry = await getEntry(context.env.DB, entryId);
+  if (!entry) throw notFound();
+  assertMayEdit(context.session!, entry);
+  return keyPrefix({ kind: "entry", type: entry.type, slug: entry.slug });
+}
+
+async function upload(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "upload_media");
+  if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
+  const declared = Number(context.request.headers.get("Content-Length") ?? "0");
+  if (declared > MEDIA_LIMITS.maxBytes) throw badRequest(`Files may be at most ${MEDIA_LIMITS.maxBytes / 1024 / 1024} MB.`);
+  const params = context.url.searchParams;
+  const filename = (params.get("filename") ?? "file").slice(0, 200);
+  const prefix = await uploadPrefix(context, params.get("place") ?? "library", params.get("entry") ?? "");
+  const bytes = await readCapped(context.request.body).catch(asMediaError);
+  const row = await storeUpload(context.env, bytes, filename, prefix, session.user.id).catch(asMediaError);
+  await auditFor(context, { action: "media_uploaded", target: row.id, outcome: "done" }).run();
+  return json({ media: present(row) }, 201);
+}
+
+async function uploadVariant(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireCapability(context, "upload_media");
+  const media = await findMedia(context, params.id);
+  if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  const bytes = await readCapped(context.request.body).catch(asMediaError);
+  const widths = await storeVariant(context.env, media, Number(params.width), bytes).catch(asMediaError);
+  return json({ variants: widths });
+}
+
+async function findMedia(context: ApiContext, id: string | undefined): Promise<MediaRow> {
+  const row = id ? await context.env.DB.prepare("SELECT * FROM media WHERE id = ?").bind(id).first<MediaRow>() : null;
+  if (!row) throw notFound();
+  return row;
+}
+
+/** The row as the admin sees it, with its public address and sized copies. */
+const present = (row: MediaRow) => ({ ...row, url: `/${row.r2_key}`, variants: JSON.parse(row.variants_json) as number[], variants_json: undefined });
+
+async function listMedia(context: ApiContext): Promise<Response> {
+  requireCapability(context, "upload_media");
+  const params = context.url.searchParams;
+  const trash = params.get("trash") === "1";
+  const folder = (params.get("folder") ?? "").slice(0, 200);
+  const query = (params.get("q") ?? "").trim().slice(0, 100);
+  const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
+  const conditions = [trash ? "m.trashed_at IS NOT NULL" : "m.trashed_at IS NULL"];
+  const bindings: unknown[] = [];
+  if (folder) conditions.push("(m.folder = ? OR m.folder LIKE ? ESCAPE '\\')"), bindings.push(folder, `${folder.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`);
+  if (query) conditions.push("(m.filename LIKE ? ESCAPE '\\' OR m.alt LIKE ? ESCAPE '\\')"), bindings.push(...Array(2).fill(`%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
+  const where = conditions.join(" AND ");
+  const [rows, total, folders] = await context.env.DB.batch<Record<string, unknown>>([
+    context.env.DB.prepare(`SELECT m.*, (SELECT COUNT(*) FROM media_refs r WHERE r.media_id = m.id) AS uses FROM media m WHERE ${where} ORDER BY m.uploaded_at DESC LIMIT ? OFFSET ?`).bind(...bindings, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+    context.env.DB.prepare(`SELECT COUNT(*) AS n FROM media m WHERE ${where}`).bind(...bindings),
+    context.env.DB.prepare("SELECT folder, COUNT(*) AS n FROM media WHERE trashed_at IS NULL GROUP BY folder ORDER BY folder"),
+  ]);
+  return json({
+    media: (rows?.results ?? []).map((row) => ({ ...present(row as unknown as MediaRow), uses: row.uses })),
+    total: Number(total?.results[0]?.n ?? 0),
+    page,
+    pageSize: PAGE_SIZE,
+    folders: folders?.results ?? [],
+  });
+}
+
+async function readMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "upload_media");
+  const media = await findMedia(context, params.id);
+  const { results } = await context.env.DB.prepare(
+    `SELECT r.ref_kind, r.ref_id, e.title, e.type FROM media_refs r LEFT JOIN entries e ON e.id = r.ref_id AND r.ref_kind IN ('working', 'publication')
+     WHERE r.media_id = ? ORDER BY r.ref_kind LIMIT 100`,
+  )
+    .bind(media.id)
+    .all();
+  return json({ media: present(media), usedIn: results });
+}
+
+async function updateMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireCapability(context, "upload_media");
+  const media = await findMedia(context, params.id);
+  if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  const body = asBody(await readJson(context.request, 4_000));
+  const alt = text(body, "alt", { max: 500, optional: true });
+  await context.env.DB.prepare("UPDATE media SET alt = ? WHERE id = ?").bind(alt, media.id).run();
+  return json({ ok: true });
+}
+
+async function trashMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireCapability(context, "upload_media");
+  const media = await findMedia(context, params.id);
+  if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  // The use check and the trash mark are one statement, so a file cannot be trashed between a new
+  // reference being written and this check.
+  const trashed = await context.env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ? AND trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = ?) RETURNING id")
+    .bind(nowIso(), media.id, media.id)
+    .first();
+  if (!trashed) throw conflict("This file is in use. Remove it from the posts and pages that use it first.");
+  await auditFor(context, { action: "media_trashed", target: media.id, outcome: "done" }).run();
+  return json({ ok: true });
+}
+
+async function restoreMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireCapability(context, "upload_media");
+  const media = await findMedia(context, params.id);
+  if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  await context.env.DB.prepare("UPDATE media SET trashed_at = NULL WHERE id = ?").bind(media.id).run();
+  await auditFor(context, { action: "media_restored", target: media.id, outcome: "done" }).run();
+  return json({ ok: true });
+}
+
+export function mediaRoutes(router: Router<ApiContext>): void {
+  router.post("/media", upload);
+  router.get("/media", listMedia);
+  router.get("/media/:id", readMedia);
+  router.put("/media/:id", updateMedia);
+  router.delete("/media/:id", trashMedia);
+  router.post("/media/:id/restore", restoreMedia);
+  router.post("/media/:id/variants/:width", uploadVariant);
+}

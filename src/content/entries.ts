@@ -1,0 +1,194 @@
+// Entries' working copies: posts, pages and projects. A save is one D1 batch whose first statement
+// updates the entry only if its version still matches and stamps a new random save id; every later
+// statement runs only where the entry carries that save id, so a stale save changes no row at all.
+
+import { ENTRY_LIMITS, KEEP } from "../config";
+import { randomId } from "../lib/crypto";
+import { slugify } from "../lib/paths";
+import { nowIso } from "../lib/time";
+import { moveClaimStatements, releaseWorkingStatements } from "./paths";
+
+export type EntryType = "post" | "page" | "project";
+
+export interface WorkingCopy {
+  title: string;
+  subtitle: string;
+  body_md: string;
+  excerpt: string;
+  cover_media_id: string | null;
+  seo_title: string;
+  seo_description: string;
+  preview_title: string;
+  preview_description: string;
+  fields_json: string;
+  slug: string;
+  section: string | null;
+  menu_order: number;
+  pinned: number;
+}
+
+export interface EntryRow extends WorkingCopy {
+  id: string;
+  type: EntryType;
+  public_path: string;
+  status: "draft" | "scheduled" | "published";
+  published_publication_id: string | null;
+  published_at: string | null;
+  scheduled_publication_id: string | null;
+  scheduled_for: string | null;
+  schedule_revision: number;
+  version: number;
+  save_id: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  updated_by: string;
+}
+
+export const WORKING_FIELDS = ["title", "subtitle", "body_md", "excerpt", "cover_media_id", "seo_title", "seo_description", "preview_title", "preview_description", "fields_json", "slug", "section", "menu_order", "pinned"] as const;
+
+export const getEntry = (db: D1Database, id: string): Promise<EntryRow | null> =>
+  db.prepare("SELECT * FROM entries WHERE id = ? AND deleted_at IS NULL").bind(id).first<EntryRow>();
+
+/** A post's labels: up to 5 tags and at most one category, as in WordPress. */
+export interface EntryLabels {
+  tags: string[];
+  category: string | null;
+}
+
+export async function entryLabels(db: D1Database, entryId: string): Promise<EntryLabels> {
+  const { results } = await db.prepare("SELECT t.kind, t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = ? ORDER BY t.name").bind(entryId).all<{ kind: string; name: string }>();
+  return { tags: results.filter((row) => row.kind === "tag").map((row) => row.name), category: results.find((row) => row.kind === "category")?.name ?? null };
+}
+
+/** Creates an empty draft with a placeholder address of its own. */
+export async function createDraft(db: D1Database, type: EntryType, userId: string, section: string | null): Promise<string> {
+  const id = randomId();
+  const slug = `draft-${id.slice(0, 8)}`;
+  const now = nowIso();
+  await db.batch([
+    db
+      .prepare("INSERT INTO entries (id, type, public_path, section, slug, save_id, created_by, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, type, `/${slug}`, type === "post" ? section : null, slug, randomId(), userId, now, now, userId),
+    ...moveClaimStatements(db, id, null, `/${slug}`),
+  ]);
+  return id;
+}
+
+/** Media ids that a working copy points at: its cover and every /media/ address in its body. */
+function mediaKeysIn(body: string): string[] {
+  const keys = new Set<string>();
+  for (const match of body.matchAll(/\/media\/([A-Za-z0-9._\-/]{1,300})/g)) if (match[1]) keys.add(match[1]);
+  return [...keys].slice(0, 200);
+}
+
+export interface SaveResult {
+  ok: boolean;
+  version: number;
+}
+
+/**
+ * Saves a working copy if `expectedVersion` is still current. Returns ok=false when someone else saved
+ * first or the new address was taken in the meantime; nothing is written in either case.
+ */
+export interface SaveMeta {
+  userId: string;
+  ipPrefix: string;
+  userAgent: string;
+  /** Audit action name: "entry_saved" for edits, "entry_restored" for a revision restore. */
+  action: string;
+}
+
+export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: WorkingCopy, labels: EntryLabels, expectedVersion: number, meta: SaveMeta): Promise<SaveResult> {
+  const userId = meta.userId;
+  const saveId = randomId();
+  const now = nowIso();
+  const newPath = `/${next.slug}`;
+  const guard = "EXISTS (SELECT 1 FROM entries WHERE id = ? AND save_id = ?)";
+  const pathChanged = newPath !== entry.public_path;
+  const snapshot = JSON.stringify({ ...pick(next), ...labels });
+  const statements: D1PreparedStatement[] = [
+    // Claim the new path first, so the entry update below can require owning it.
+    ...(pathChanged ? [db.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES (?, 'exact', 'entry', ?) ON CONFLICT (path) DO NOTHING").bind(newPath, entry.id)] : []),
+    db
+      .prepare(
+        `UPDATE entries SET title = ?, subtitle = ?, body_md = ?, excerpt = ?, cover_media_id = ?, seo_title = ?, seo_description = ?, preview_title = ?, preview_description = ?,
+           fields_json = ?, slug = ?, section = ?, menu_order = ?, pinned = ?, public_path = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
+         WHERE id = ? AND version = ? AND deleted_at IS NULL
+           AND EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)`,
+      )
+      .bind(next.title, next.subtitle, next.body_md, next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.menu_order, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id),
+    ...(pathChanged ? pathMoveStatements(db, entry.id, guard, saveId) : []),
+    db.prepare(`INSERT INTO entry_revisions (id, entry_id, version, snapshot_json, saved_by, saved_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${guard}`).bind(randomId(), entry.id, expectedVersion + 1, snapshot, userId, now, entry.id, saveId),
+    db.prepare(`DELETE FROM entry_revisions WHERE entry_id = ? AND ${guard} AND id NOT IN (SELECT id FROM entry_revisions WHERE entry_id = ? ORDER BY saved_at DESC, version DESC LIMIT ?)`).bind(entry.id, entry.id, saveId, entry.id, KEEP.revisionsPerEntry),
+    ...labelStatements(db, entry.id, labels, guard, saveId),
+    ...mediaRefStatements(db, entry.id, next, guard, saveId),
+    db
+      .prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, 'done', ?, ?, ? WHERE ${guard}`)
+      .bind(randomId(), userId, meta.action, entry.id, meta.ipPrefix, meta.userAgent, now, entry.id, saveId),
+  ];
+  await db.batch(statements);
+  const saved = await db.prepare("SELECT version FROM entries WHERE id = ? AND save_id = ?").bind(entry.id, saveId).first<{ version: number }>();
+  if (!saved && pathChanged) {
+    // The claim insert ran before the guarded update; drop it if this entry did not end up there.
+    await db.batch(releaseWorkingStatements(db, entry.id, newPath).slice(1));
+  }
+  return saved ? { ok: true, version: saved.version } : { ok: false, version: entry.version };
+}
+
+function pick(copy: WorkingCopy): WorkingCopy {
+  const out = {} as Record<string, unknown>;
+  for (const field of WORKING_FIELDS) out[field] = copy[field];
+  return out as unknown as WorkingCopy;
+}
+
+/**
+ * After a save that changed the address: hold the new path, and let go of the old one unless a
+ * publication or kept site version still holds it. Each runs only for the save that won.
+ */
+function pathMoveStatements(db: D1Database, entryId: string, guard: string, saveId: string): D1PreparedStatement[] {
+  return [
+    db.prepare(`INSERT INTO path_holds (path, holder_kind, holder_id) SELECT public_path, 'working', id FROM entries WHERE id = ? AND save_id = ? ON CONFLICT DO NOTHING`).bind(entryId, saveId),
+    db.prepare(`DELETE FROM path_holds WHERE holder_kind = 'working' AND holder_id = ? AND ${guard} AND path != (SELECT public_path FROM entries WHERE id = ?)`).bind(entryId, entryId, saveId, entryId),
+    db
+      .prepare(`DELETE FROM path_owners WHERE owner_kind = 'entry' AND owner_id = ? AND ${guard} AND path != (SELECT public_path FROM entries WHERE id = ?) AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)`)
+      .bind(entryId, entryId, saveId, entryId),
+  ];
+}
+
+function labelStatements(db: D1Database, entryId: string, labels: EntryLabels, guard: string, saveId: string): D1PreparedStatement[] {
+  const statements = [db.prepare(`DELETE FROM entry_terms WHERE entry_id = ? AND ${guard}`).bind(entryId, entryId, saveId)];
+  const terms = [...labels.tags.slice(0, ENTRY_LIMITS.tagsPerPost).map((name) => ({ kind: "tag", name })), ...(labels.category ? [{ kind: "category", name: labels.category }] : [])];
+  for (const { kind, name } of terms) {
+    const slug = slugify(name, 60);
+    statements.push(
+      db.prepare(`INSERT INTO terms (id, kind, slug, name) SELECT ?, ?, ?, ? WHERE ${guard} ON CONFLICT (kind, slug) DO NOTHING`).bind(randomId(), kind, slug, name, entryId, saveId),
+      db.prepare(`INSERT INTO entry_terms (entry_id, term_id) SELECT ?, id FROM terms WHERE kind = ? AND slug = ? AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, kind, slug, entryId, saveId),
+    );
+  }
+  return statements;
+}
+
+function mediaRefStatements(db: D1Database, entryId: string, copy: WorkingCopy, guard: string, saveId: string): D1PreparedStatement[] {
+  const keys = mediaKeysIn(copy.body_md);
+  const statements = [
+    db.prepare(`DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ? AND ${guard}`).bind(entryId, entryId, saveId),
+    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE id = ? AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, copy.cover_media_id ?? "", entryId, saveId),
+  ];
+  if (keys.length > 0) {
+    const placeholders = keys.map(() => "?").join(", ");
+    statements.push(db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE r2_key IN (${placeholders}) AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, ...keys.map((key) => `media/${key}`), entryId, saveId));
+  }
+  return statements;
+}
+
+/** Moves a never-published draft to the bin and frees its address. */
+export async function deleteDraft(db: D1Database, entry: EntryRow): Promise<boolean> {
+  const deleted = await db
+    .prepare("UPDATE entries SET deleted_at = ? WHERE id = ? AND published_publication_id IS NULL AND scheduled_publication_id IS NULL AND deleted_at IS NULL RETURNING id")
+    .bind(nowIso(), entry.id)
+    .first();
+  if (!deleted) return false;
+  await db.batch([...releaseWorkingStatements(db, entry.id, entry.public_path), db.prepare("DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ?").bind(entry.id)]);
+  return true;
+}

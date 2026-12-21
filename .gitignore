@@ -2,3 +2,6 @@ node_modules/
 .wrangler/
 .dev.vars
 .DS_Store
+public/_kaku/
+.claude/
+wrangler.local.jsonc

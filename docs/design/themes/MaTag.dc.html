@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tagged habits (Ma theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+a:focus-visible{outline:2px solid #111;outline-offset:3px}
+@media (prefers-reduced-motion: no-preference){.rise{animation:rise .8s ease-out both}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #FFFFFF; color: #111111; font-family: 'Jost', system-ui, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.6">
+  <header style="flex: 1 1 200px; max-width: 240px; box-sizing: border-box; padding: 48px 0 48px 48px; display: flex; flex-direction: column; gap: 72px">
+    <a href="MaHome.dc.html" style="font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Sam Lee</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-direction: column; gap: 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B"><li><a href="MaProjects.dc.html">Work</a></li><li><a href="#" aria-current="page" style="color: #111111; border-left: 1px solid {{accent}}; padding-left: 10px">Journal</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    <ul style="margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #6B6B6B"><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li><li>© 2026 · Built with Kaku</li></ul>
+  </header>
+  <main style="flex: 999 1 640px; min-width: 0; box-sizing: border-box; padding: 168px 64px 120px 24px; display: flex; flex-direction: column; gap: 64px">
+    <div style="display: flex; flex-direction: column; gap: 12px; "><h1 style="margin: 0; font-size: 56px; line-height: 1.05; font-weight: 300; text-transform: uppercase; letter-spacing: 0.22em; letter-spacing: 0.12em">Tagged “habits”</h1><p style="margin: 0; color: #6B6B6B">14 posts · page 2 of 3</p></div>
+    <ul style="display: flex; flex-direction: column; border-bottom: 1px solid #E6E6E6"><li><a href="MaPost.dc.html" style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid #E6E6E6"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B">Aug 3, 2026</span><span class="t" style="font-size: 18px; font-weight: 300">Why I stopped using a to-do app</span></a></li><li><a href="MaPost.dc.html" style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid #E6E6E6"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B">May 21, 2026</span><span class="t" style="font-size: 18px; font-weight: 300">Small tools that do one thing</span></a></li><li><a href="MaPost.dc.html" style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid #E6E6E6"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B">Sep 14, 2025</span><span class="t" style="font-size: 18px; font-weight: 300">Writing every day for a month</span></a></li><li><a href="MaPost.dc.html" style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid #E6E6E6"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B">Jun 9, 2025</span><span class="t" style="font-size: 18px; font-weight: 300">On keeping a reading list</span></a></li><li><a href="MaPost.dc.html" style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid #E6E6E6"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B">Mar 1, 2025</span><span class="t" style="font-size: 18px; font-weight: 300">Fixing an old bicycle</span></a></li><li><a href="MaPost.dc.html" style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid #E6E6E6"><span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B">Nov 20, 2024</span><span class="t" style="font-size: 18px; font-weight: 300">The first notebook</span></a></li></ul>
+    <nav aria-label="Pages" style="display: flex; justify-content: space-between; gap: 16px; font-size: 14px"><a href="#" style="color: #6B6B6B">← Newer</a><span style="color: #6B6B6B">Page 2 of 3</span><a href="#" style="color: {{accent}}; font-weight: 500">Older →</a></nav>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#111111","options":["#111111", "#B4532A", "#2E5E8C", "#5A6B3B"]},"$preview":{"width":1440,"height":930}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#111111' }; }
+}
+</script>
+</body>
+</html>

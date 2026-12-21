@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contact (Ma theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+a:focus-visible{outline:2px solid #111;outline-offset:3px}
+@media (prefers-reduced-motion: no-preference){.rise{animation:rise .8s ease-out both}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #FFFFFF; color: #111111; font-family: 'Jost', system-ui, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.6">
+  <header style="flex: 1 1 200px; max-width: 240px; box-sizing: border-box; padding: 48px 0 48px 48px; display: flex; flex-direction: column; gap: 72px">
+    <a href="MaHome.dc.html" style="font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Sam Lee</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-direction: column; gap: 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B"><li><a href="MaProjects.dc.html">Work</a></li><li><a href="#">Journal</a></li><li><a href="#">About</a></li><li><a href="#" aria-current="page" style="color: #111111; border-left: 1px solid {{accent}}; padding-left: 10px">Contact</a></li></ul></nav>
+    <ul style="margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #6B6B6B"><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li><li>© 2026 · Built with Kaku</li></ul>
+  </header>
+  <main style="flex: 999 1 640px; min-width: 0; box-sizing: border-box; padding: 168px 64px 120px 24px; display: flex; flex-direction: column; gap: 64px">
+    <div style="display: flex; flex-direction: column; gap: 12px; "><h1 style="margin: 0; font-size: 56px; line-height: 1.05; font-weight: 300; text-transform: uppercase; letter-spacing: 0.22em; letter-spacing: 0.12em">Contact</h1><p style="margin: 0; color: #6B6B6B">Messages come straight to my inbox. I reply within a few days.</p></div>
+    <form style="width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px"><label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 500">Name<input type="text" autocomplete="name" required style="box-sizing: border-box; min-height: 48px; padding: 12px 14px; border: 1px solid #BDBDBD; border-radius: 0; background: #FFFFFF; color: #111111; font: inherit"></label><label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 500">Email<input type="email" autocomplete="email" required style="box-sizing: border-box; min-height: 48px; padding: 12px 14px; border: 1px solid #BDBDBD; border-radius: 0; background: #FFFFFF; color: #111111; font: inherit"></label></div>
+      <label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 500">Message<textarea rows="7" required style="box-sizing: border-box; min-height: 48px; padding: 12px 14px; border: 1px solid #BDBDBD; border-radius: 0; background: #FFFFFF; color: #111111; font: inherit; line-height: 1.5; resize: vertical"></textarea></label>
+      <div role="group" aria-label="Cloudflare Turnstile check" style="width: 300px; height: 65px; box-sizing: border-box; border: 1px solid #D0D0D5; border-radius: 4px; background: #FAFAFA; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-family: system-ui, sans-serif; font-size: 14px; color: #1D1D1F"><span style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 12px; background: #1F7A3A; color: #FFFFFF; display: flex; align-items: center; justify-content: center">✓</span>Success!</span><span style="font-size: 10px; opacity: 0.7">Cloudflare</span></div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px"><button type="submit" style="min-height: 48px; padding: 0 32px; border: 0; border-radius: 0; background: #111111; color: #FFFFFF; font: inherit; font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em">Send message</button><span style="font-size: 13px; color: #6B6B6B">Your email is used only to reply.</span></div>
+    </form>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#111111","options":["#111111", "#B4532A", "#2E5E8C", "#5A6B3B"]},"$preview":{"width":1440,"height":890}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#111111' }; }
+}
+</script>
+</body>
+</html>

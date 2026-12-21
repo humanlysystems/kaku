@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your Site · Home, dark (Minimal theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid #F2F2F4;outline-offset:3px;border-radius:4px}
+ul,ol{list-style:none;margin:0;padding:0}
+.prose p{margin:0;font-family:Charter, 'Iowan Old Style', Georgia, serif;font-size:19px;line-height:1.7}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #121214; color: #F2F2F4; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 40px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <a href="Main.dc.html" aria-label="Your Site, home" style="width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #F2F2F4; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">YS</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: #A1A1A6"><li><a href="MinimalBlog.dc.html">Writing</a></li><li><a href="MinimalProjects.dc.html">Projects</a></li><li><a href="MinimalPage.dc.html">About</a></li><li><a href="MinimalContact.dc.html">Contact</a></li></ul></nav>
+  </header>
+  <main style="flex: 1; width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 72px 24px 80px; display: flex; flex-direction: column; gap: 64px">
+    <section aria-label="Introduction" style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 16px; font-weight: 600">Sam Lee</h1>
+      <p style="margin: 0; font-size: 16px; color: #A1A1A6">Writer and designer</p>
+      <p style="margin: 20px 0 0; max-width: 520px; font-size: 17px; line-height: 1.6">I write about slow work, small tools and the places I walk to. This is where the longer notes live, along with the projects I keep coming back to.</p>
+    </section>
+    <section aria-labelledby="writing-h" style="display: flex; flex-direction: column; gap: 28px">
+      <h2 id="writing-h" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A1A1A6">Writing</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <h3 style="margin: 0; font-size: 15px; font-weight: 600">2026</h3>
+        <ol style="display: flex; flex-direction: column"><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Dec 18</time><a href="MinimalPost.dc.html">Notes on slow mornings</a></li><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Nov 30</time><a href="MinimalPost.dc.html">A year of paper notebooks</a></li><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Oct 12</time><a href="MinimalPost.dc.html">Walking the coast path in five days</a></li><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Aug 3</time><a href="MinimalPost.dc.html">Why I stopped using a to-do app</a></li><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">May 21</time><a href="MinimalPost.dc.html">Small tools that do one thing</a></li></ol>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <h3 style="margin: 0; font-size: 15px; font-weight: 600">2025</h3>
+        <ol style="display: flex; flex-direction: column"><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Dec 2</time><a href="MinimalPost.dc.html">What the garden taught me this year</a></li><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Sep 14</time><a href="MinimalPost.dc.html">Writing every day for a month</a></li><li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0"><time style="color: #A1A1A6; font-variant-numeric: tabular-nums">Jun 9</time><a href="MinimalPost.dc.html">On keeping a reading list</a></li></ol>
+      </div>
+      <a href="MinimalBlog.dc.html" style="align-self: flex-start; font-size: 14px; font-weight: 500; color: {{accent}}">All writing →</a>
+    </section>
+    <section aria-labelledby="projects-h" style="display: flex; flex-direction: column; gap: 16px">
+      <h2 id="projects-h" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A1A1A6">Projects</h2>
+      <ul><li style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid #2C2C2E"><a href="MinimalProjects.dc.html" style="font-weight: 500">Field Notes</a><span style="font-size: 13px; color: #A1A1A6">Active</span><span style="grid-column: 1 / -1; color: #A1A1A6">A pocket journal for walks, printed twice a year.</span></li><li style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid #2C2C2E"><a href="MinimalProjects.dc.html" style="font-weight: 500">Quiet Timer</a><span style="font-size: 13px; color: #A1A1A6">Active</span><span style="grid-column: 1 / -1; color: #A1A1A6">A focus timer with no sounds and no streaks.</span></li><li style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid #2C2C2E; border-bottom: 1px solid #2C2C2E"><a href="MinimalProjects.dc.html" style="font-weight: 500">Coast Path Guide</a><span style="font-size: 13px; color: #A1A1A6">Finished</span><span style="grid-column: 1 / -1; color: #A1A1A6">Five days of walking, mapped stage by stage.</span></li></ul>
+      <a href="MinimalProjects.dc.html" style="align-self: flex-start; font-size: 14px; font-weight: 500; color: {{accent}}">All projects →</a>
+    </section>
+  </main>
+  <footer style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 24px 24px 40px; border-top: 1px solid #2C2C2E; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #A1A1A6">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 18px"><li><a href="MinimalPage.dc.html">Now</a></li><li><a href="MinimalContact.dc.html">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">GitHub</a></li><li><a href="#">Mastodon</a></li></ul></nav>
+    <span>© 2026 Sam Lee · Built with Kaku</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FB923C","options":["#FB923C","#1D4ED8","#1F6B37","#F2F2F4"]},"$preview":{"width":1440,"height":1360}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#FB923C' }; }
+}
+</script>
+</body>
+</html>

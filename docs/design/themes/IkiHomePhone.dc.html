@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your Site · Home, phone (Iki theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;1,6..96,400&family=Jost:wght@400;500&family=Lora:ital@0;1&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+a:focus-visible{outline:2px solid #1A1A1A;outline-offset:3px}
+.drop::first-letter{float:left;font-family:'Bodoni Moda',serif;font-size:76px;line-height:0.86;padding:6px 10px 0 0}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FAF8F5; color: #1A1A1A; font-family: 'Jost', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid #E4DFD8"><a href="#" aria-label="Open menu" style="min-width: 44px; min-height: 44px; display: inline-flex; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 7h14M3 13h14"/></svg></a><a href="IkiHome.dc.html" style="font-family: 'Bodoni Moda', Didot, Georgia, serif; font-size: 24px; letter-spacing: 0.04em">YOUR SITE</a><span style="width: 44px"></span></header>
+  <main style="flex: 1; padding: 28px 20px 64px; display: flex; flex-direction: column; gap: 48px">
+    <section aria-label="Lead story" style="display: flex; flex-direction: column; gap: 16px">
+      <div data-picture-slot style="width: 100%; aspect-ratio: 4 / 5; border-radius: 0px; background: #ECE7E0; display: flex; align-items: center; justify-content: center; color: #6F6962; font-size: 13px; ">Lead photo</div>
+      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: {{accent}}">Style</span>
+      <h1 style="margin: 0; font-family: 'Bodoni Moda', Didot, Georgia, serif; font-size: 36px; line-height: 1.1; font-weight: 400"><a href="IkiPost.dc.html">Best street style from the autumn shows</a></h1>
+      <p style="margin: 0; font-family: 'Lora', Georgia, serif; font-size: 17px; color: #6F6962">Wool coats, borrowed scarves and one very good pair of boots.</p>
+    </section>
+    <section aria-labelledby="l" style="display: flex; flex-direction: column; gap: 20px"><h2 id="l" style="margin: 0; font-family: 'Bodoni Moda', Didot, Georgia, serif; font-size: 26px; font-weight: 400; border-bottom: 1px solid #1A1A1A; padding-bottom: 10px">Latest stories</h2>
+      <ul style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px"><li><a href="IkiPost.dc.html" style="display: flex; flex-direction: column; gap: 12px"><div data-picture-slot style="width: 100%; aspect-ratio: 3 / 4; border-radius: 0px; background: #ECE7E0; display: flex; align-items: center; justify-content: center; color: #6F6962; font-size: 13px; ">Photo</div><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: {{accent}}">Style</span><span class="t" style="font-family: 'Bodoni Moda', Didot, Georgia, serif; font-size: 22px; line-height: 1.25">Winter accessories worth keeping</span></a></li><li><a href="IkiPost.dc.html" style="display: flex; flex-direction: column; gap: 12px"><div data-picture-slot style="width: 100%; aspect-ratio: 3 / 4; border-radius: 0px; background: #ECE7E0; display: flex; align-items: center; justify-content: center; color: #6F6962; font-size: 13px; ">Photo</div><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: {{accent}}">Travel</span><span class="t" style="font-family: 'Bodoni Moda', Didot, Georgia, serif; font-size: 22px; line-height: 1.25">A week of linen in Lisbon</span></a></li></ul></section>
+  </main>
+  <footer style="background: #1A1A1A; color: #EDE8E1"><div style="max-width: 1240px; margin: 0 auto; padding: 32px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px"><span style="font-family: 'Bodoni Moda', Didot, Georgia, serif; font-size: 20px; letter-spacing: 0.06em">YOUR SITE</span><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase"><li><a href="#">About</a></li><li><a href="#">Contact</a></li><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li></ul><span style="color: #B9B2A8">© 2026 Your Site · Built with Kaku</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#A8432B","options":["#A8432B", "#1A1A1A", "#7A5C3E", "#2F4A3A"]},"$preview":{"width":390,"height":1920}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#A8432B' }; }
+}
+</script>
+</body>
+</html>

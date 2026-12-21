@@ -1,6 +1,6 @@
 # Kaku screen designs
 
-These are the screen designs for the Kaku admin at `/ctrl` and for the two bundled themes, Minimal and Night. The behaviour behind them is described in [the design document](../design.md).
+These are the screen designs for the Kaku admin at `/ctrl`. The five bundled public themes, Minimal, Night, Iki, Ma and Satori, have their own screens in [themes/](themes/README.md). The behaviour behind them is described in [the design document](../design.md).
 
 Each screen is one `.dc.html` file. `canvas.json` places the screens on a single design canvas, with their titles and notes. The files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
 

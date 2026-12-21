@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page not found (Night theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:4px}
+a:focus-visible{outline:2px solid #F1F2F6;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #0E1220; color: #F1F2F6; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+  <header style="border-bottom: 1px solid #262C42">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 22px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <a href="NightHome.dc.html" style="font-family: 'Playfair Display', Georgia, serif; font-size: 26px; font-weight: 700">Your Site</a>
+      <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 14px; color: #A3A9BC"><li><a href="NightHome.dc.html">Home</a></li><li><a href="NightSection.dc.html">Stories</a></li><li><a href="#">Projects</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </div>
+  </header>
+  <main style="flex: 1; width: 100%; max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 56px 32px 96px; display: flex; flex-direction: column; gap: 40px">
+    <div style="padding: 80px 0; display: flex; flex-direction: column; gap: 20px; "><p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A3A9BC">404</p><h1 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 48px; line-height: 1.1; font-weight: 700">This page isn’t here</h1><p style="margin: 0; font-size: 18px; line-height: 1.75; color: #DADDE6; max-width: 520px">It may have moved, or the link has a typo. Everything else is where it was.</p><ul style="display: flex; flex-wrap: wrap; gap: 10px 28px; color: {{accent}}"><li><a href="NightHome.dc.html">Home →</a></li><li><a href="NightSection.dc.html">Stories →</a></li><li><a href="NightProjects.dc.html">Projects →</a></li></ul></div>
+  </main>
+  <footer style="border-top: 1px solid #262C42"><div style="max-width: 1200px; margin: 0 auto; padding: 28px 32px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #A3A9BC"><ul style="display: flex; flex-wrap: wrap; gap: 6px 20px"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul><span>© 2026 Your Site · Built with Kaku</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#F97362","options":["#F97362", "#F5B83D", "#5EC2B7", "#A78BFA"]},"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#F97362' }; }
+}
+</script>
+</body>
+</html>

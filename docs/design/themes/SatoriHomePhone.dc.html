@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>yoursite · Home, phone (Satori theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:5px}
+a:focus-visible{outline:2px solid #E2B43F;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(circle at 19% 28%, rgba(238,228,207,0.055), transparent 28%), radial-gradient(circle at 75% 30%, rgba(226,180,63,0.035), transparent 28%), #07060A; color: #EEE4CF; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 16px; line-height: 1.62; letter-spacing: -0.02em">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid rgba(238,228,207,0.18)"><a href="SatoriHome.dc.html" style="display: inline-flex; align-items: center; gap: 10px; font-size: 19px"><span aria-hidden="true" style="width: 16px; height: 16px; border: 1.5px solid #EEE4CF; border-radius: 50%"></span>yoursite</a><a href="#" aria-label="Open menu" style="min-height: 44px; display: inline-flex; align-items: center; font-size: 15px">menu_</a></header>
+  <main style="flex: 1; padding: 48px 20px 64px; display: flex; flex-direction: column; gap: 48px">
+    <section aria-label="Introduction" style="display: flex; flex-direction: column; gap: 16px"><h1 style="margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 56px; line-height: 0.95; font-weight: 400">yoursite_</h1><p style="margin: 0; font-size: 18px">/ notes, things i make, and photographs</p><p style="margin: 0"><span style="border-bottom: 1px solid {{accent}}">what was made. what was seen. what was kept.</span></p><a href="#" style="color: {{accent}}">+ explore</a></section>
+    <ul style="display: flex; flex-direction: column; border-top: 1px solid rgba(238,228,207,0.18)"><li style="border-bottom: 1px solid rgba(238,228,207,0.18)"><a href="SatoriSection.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px"><span><span style="color: #A69C88">01.</span> writing_</span><span aria-hidden="true" style="color: {{accent}}">→</span></a></li><li style="border-bottom: 1px solid rgba(238,228,207,0.18)"><a href="SatoriSection.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px"><span><span style="color: #A69C88">02.</span> projects_</span><span aria-hidden="true" style="color: {{accent}}">→</span></a></li><li style="border-bottom: 1px solid rgba(238,228,207,0.18)"><a href="SatoriSection.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px"><span><span style="color: #A69C88">03.</span> photos_</span><span aria-hidden="true" style="color: {{accent}}">→</span></a></li><li style="border-bottom: 1px solid rgba(238,228,207,0.18)"><a href="SatoriSection.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 72px"><span><span style="color: #A69C88">04.</span> about_</span><span aria-hidden="true" style="color: {{accent}}">→</span></a></li></ul>
+  </main>
+  <footer style="border-top: 1px solid rgba(238,228,207,0.18)"><div style="max-width: 1280px; margin: 0 auto; padding: 28px 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: #A69C88"><ul style="display: flex; gap: 22px"><li><a href="#">feed</a></li><li><a href="#">github</a></li><li><a href="#">contact</a></li></ul><span>© 2026 yoursite · built with kaku</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#E2B43F","options":["#E2B43F", "#7FB8A4", "#D98C6C", "#B9A6E8"]},"$preview":{"width":390,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#E2B43F' }; }
+}
+</script>
+</body>
+</html>

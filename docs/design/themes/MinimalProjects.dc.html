@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Projects · Your Site (Minimal theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid #1D1D1F;outline-offset:3px;border-radius:4px}
+ul,ol{list-style:none;margin:0;padding:0}
+.prose p{margin:0;font-family:Charter, 'Iowan Old Style', Georgia, serif;font-size:19px;line-height:1.7}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1D1F; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 40px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <a href="Main.dc.html" aria-label="Your Site, home" style="width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #1D1D1F; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">YS</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: #6E6E73"><li><a href="MinimalBlog.dc.html">Writing</a></li><li><a href="MinimalProjects.dc.html" aria-current="page" style="color: #1D1D1F">Projects</a></li><li><a href="MinimalPage.dc.html">About</a></li><li><a href="MinimalContact.dc.html">Contact</a></li></ul></nav>
+  </header>
+  <main style="flex: 1; width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 72px 24px 80px; display: flex; flex-direction: column; gap: 64px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em">Projects</h1>
+      <p style="margin: 0; font-size: 16px; color: #6E6E73">Things I make and look after.</p>
+    </div>
+    <section aria-labelledby="g1" style="display: flex; flex-direction: column; gap: 6px">
+      <h2 id="g1" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6E73">Making now</h2>
+      <ul>
+        <li style="display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid #E5E5EA">
+          <span aria-hidden="true" style="grid-row: span 3; width: 56px; height: 56px; border-radius: 12px; background: #EEF0F2"></span>
+          <span style="font-size: 17px; font-weight: 600">Field Notes</span><span style="font-size: 13px; color: #6E6E73">Active</span>
+          <span style="grid-column: 2 / -1; color: #6E6E73">A pocket journal for walks, printed twice a year.</span>
+          <span style="grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px"><a href="#" style="color: #6E6E73; text-decoration: underline; text-underline-offset: 3px">Shop</a><a href="#" style="color: #6E6E73; text-decoration: underline; text-underline-offset: 3px">Instagram</a><a href="#" style="color: {{accent}}; font-weight: 500">Read more →</a></span>
+        </li>
+        <li style="display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid #E5E5EA">
+          <span aria-hidden="true" style="grid-row: span 3; width: 56px; height: 56px; border-radius: 12px; background: #EEF0F2"></span>
+          <span style="font-size: 17px; font-weight: 600">Quiet Timer</span><span style="font-size: 13px; color: #6E6E73">Active</span>
+          <span style="grid-column: 2 / -1; color: #6E6E73">A focus timer with no sounds and no streaks.</span>
+          <span style="grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px"><a href="#" style="color: #6E6E73; text-decoration: underline; text-underline-offset: 3px">Website</a><a href="#" style="color: #6E6E73; text-decoration: underline; text-underline-offset: 3px">Source</a></span>
+        </li>
+      </ul>
+    </section>
+    <section aria-labelledby="g2" style="display: flex; flex-direction: column; gap: 6px">
+      <h2 id="g2" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6E73">Finished</h2>
+      <ul>
+        <li style="display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid #E5E5EA">
+          <span aria-hidden="true" style="grid-row: span 3; width: 56px; height: 56px; border-radius: 12px; background: #EEF0F2"></span>
+          <span style="font-size: 17px; font-weight: 600">Coast Path Guide</span><span style="font-size: 13px; color: #6E6E73">Finished</span>
+          <span style="grid-column: 2 / -1; color: #6E6E73">Five days of walking, mapped stage by stage.</span>
+          <span style="grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px"><a href="#" style="color: #6E6E73; text-decoration: underline; text-underline-offset: 3px">Download</a><a href="#" style="color: {{accent}}; font-weight: 500">Read more →</a></span>
+        </li>
+        <li style="display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid #E5E5EA">
+          <span aria-hidden="true" style="grid-row: span 3; width: 56px; height: 56px; border-radius: 12px; background: #EEF0F2"></span>
+          <span style="font-size: 17px; font-weight: 600">Kettle Clock</span><span style="font-size: 13px; color: #6E6E73">Finished</span>
+          <span style="grid-column: 2 / -1; color: #6E6E73">A clock that only shows the hours.</span>
+          <span style="grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px"><a href="#" style="color: #6E6E73; text-decoration: underline; text-underline-offset: 3px">Source</a></span>
+        </li>
+      </ul>
+    </section>
+  </main>
+  <footer style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 24px 24px 40px; border-top: 1px solid #E5E5EA; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #6E6E73">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 18px"><li><a href="MinimalPage.dc.html">Now</a></li><li><a href="MinimalContact.dc.html">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">GitHub</a></li><li><a href="#">Mastodon</a></li></ul></nav>
+    <span>© 2026 Sam Lee · Built with Kaku</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C2410C","options":["#C2410C","#1D4ED8","#1F6B37","#1D1D1F"]},"$preview":{"width":1440,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#C2410C' }; }
+}
+</script>
+</body>
+</html>

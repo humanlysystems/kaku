@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>About · Your Site (Minimal theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid #1D1D1F;outline-offset:3px;border-radius:4px}
+ul,ol{list-style:none;margin:0;padding:0}
+.prose p{margin:0;font-family:Charter, 'Iowan Old Style', Georgia, serif;font-size:19px;line-height:1.7}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1D1F; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 40px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <a href="Main.dc.html" aria-label="Your Site, home" style="width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #1D1D1F; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">YS</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: #6E6E73"><li><a href="MinimalBlog.dc.html">Writing</a></li><li><a href="MinimalProjects.dc.html">Projects</a></li><li><a href="MinimalPage.dc.html" aria-current="page" style="color: #1D1D1F">About</a></li><li><a href="MinimalContact.dc.html">Contact</a></li></ul></nav>
+  </header>
+  <main style="flex: 1; width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 72px 24px 80px; display: flex; flex-direction: column; gap: 64px">
+    <article style="display: flex; flex-direction: column; gap: 28px">
+      <h1 style="margin: 0; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 40px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">About</h1>
+      <div style="width: 160px"><div data-picture-slot style="width: 100%; aspect-ratio: 1 / 1; border-radius: 80px; background: #EEF0F2; display: flex; align-items: center; justify-content: center; color: #6E6E73; font-size: 13px">Portrait</div></div>
+      <div class="prose" style="display: flex; flex-direction: column; gap: 22px">
+        <p>I am Sam Lee, a writer and designer living by the sea. I spent ten years making software for other people, and now I make small things for myself and write about how they turn out.</p>
+        <p>This site is where the longer notes live. It has no ads and no tracking, and it works fine without JavaScript.</p>
+        <h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Now</h2>
+        <ul style="display: flex; flex-direction: column; gap: 8px; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 19px; line-height: 1.6; padding-left: 22px; list-style: disc">
+          <li>Printing the spring issue of Field Notes</li><li>Reading slowly through a book on gardens</li><li>Walking the second half of the coast path</li>
+        </ul>
+        <p>If you want to say hello, the <a href="MinimalContact.dc.html" style="color: {{accent}}; text-decoration: underline; text-underline-offset: 3px">contact page</a> reaches me directly.</p>
+      </div>
+    </article>
+  </main>
+  <footer style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 24px 24px 40px; border-top: 1px solid #E5E5EA; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #6E6E73">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 18px"><li><a href="MinimalPage.dc.html">Now</a></li><li><a href="MinimalContact.dc.html">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">GitHub</a></li><li><a href="#">Mastodon</a></li></ul></nav>
+    <span>© 2026 Sam Lee · Built with Kaku</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C2410C","options":["#C2410C","#1D4ED8","#1F6B37","#1D1D1F"]},"$preview":{"width":1440,"height":1010}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#C2410C' }; }
+}
+</script>
+</body>
+</html>

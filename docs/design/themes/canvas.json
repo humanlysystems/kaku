@@ -1,0 +1,664 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-21T18:00:00Z"
+ },
+ "title": "Kaku themes",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1360,
+   "title": "Minimal \u00b7 Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPost.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 2620,
+   "title": "Minimal \u00b7 Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalBlog.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1120,
+   "title": "Minimal \u00b7 Writing, list layout (default)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalBlogCards.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1240,
+   "title": "Minimal \u00b7 Writing, cards layout",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalBlogMasonry.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 1750,
+   "title": "Minimal \u00b7 Section, masonry layout",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPage.dc.html": {
+   "x": 0,
+   "y": 3040,
+   "w": 1440,
+   "h": 1010,
+   "title": "Minimal \u00b7 Page (About)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalProjects.dc.html": {
+   "x": 1520,
+   "y": 3040,
+   "w": 1440,
+   "h": 1020,
+   "title": "Minimal \u00b7 Projects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalContact.dc.html": {
+   "x": 3040,
+   "y": 3040,
+   "w": 1440,
+   "h": 880,
+   "title": "Minimal \u00b7 Contact",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalTag.dc.html": {
+   "x": 4560,
+   "y": 3040,
+   "w": 1440,
+   "h": 780,
+   "title": "Minimal \u00b7 Tag archive, page 2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalNotFound.dc.html": {
+   "x": 6080,
+   "y": 3040,
+   "w": 1440,
+   "h": 580,
+   "title": "Minimal \u00b7 404",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalHomeDark.dc.html": {
+   "x": 0,
+   "y": 4400,
+   "w": 1440,
+   "h": 1360,
+   "title": "Minimal \u00b7 Home, dark",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostDark.dc.html": {
+   "x": 1520,
+   "y": 4400,
+   "w": 1440,
+   "h": 1480,
+   "title": "Minimal \u00b7 Post, dark",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalHomePhone.dc.html": {
+   "x": 3040,
+   "y": 4400,
+   "w": 390,
+   "h": 1330,
+   "title": "Minimal \u00b7 Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalMenuPhone.dc.html": {
+   "x": 3510,
+   "y": 4400,
+   "w": 390,
+   "h": 844,
+   "title": "Minimal \u00b7 Menu open, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostPhone.dc.html": {
+   "x": 3980,
+   "y": 4400,
+   "w": 390,
+   "h": 1340,
+   "title": "Minimal \u00b7 Post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalMenuLeft.dc.html": {
+   "x": 4560,
+   "y": 4400,
+   "w": 1440,
+   "h": 1260,
+   "title": "Minimal \u00b7 Home, header menu on the left",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightHome.dc.html": {
+   "x": 0,
+   "y": 6500,
+   "w": 1440,
+   "h": 1520,
+   "title": "Night \u00b7 Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightSection.dc.html": {
+   "x": 1520,
+   "y": 6500,
+   "w": 1440,
+   "h": 1250,
+   "title": "Night \u00b7 Section, cards layout",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightPost.dc.html": {
+   "x": 3040,
+   "y": 6500,
+   "w": 1440,
+   "h": 1960,
+   "title": "Night \u00b7 Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightHomePhone.dc.html": {
+   "x": 4560,
+   "y": 6500,
+   "w": 390,
+   "h": 1730,
+   "title": "Night \u00b7 Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiHome.dc.html": {
+   "x": 0,
+   "y": 10350,
+   "w": 1440,
+   "h": 2190,
+   "title": "Iki \u00b7 Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiSection.dc.html": {
+   "x": 1520,
+   "y": 10350,
+   "w": 1440,
+   "h": 2630,
+   "title": "Iki \u00b7 Section, alternating layout",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiPost.dc.html": {
+   "x": 3040,
+   "y": 10350,
+   "w": 1440,
+   "h": 3130,
+   "title": "Iki \u00b7 Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiHomePhone.dc.html": {
+   "x": 4560,
+   "y": 10350,
+   "w": 390,
+   "h": 1920,
+   "title": "Iki \u00b7 Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaHome.dc.html": {
+   "x": 0,
+   "y": 15780,
+   "w": 1440,
+   "h": 2570,
+   "title": "Ma \u00b7 Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaProjects.dc.html": {
+   "x": 1520,
+   "y": 15780,
+   "w": 1440,
+   "h": 2950,
+   "title": "Ma \u00b7 Projects, offset grid",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaProject.dc.html": {
+   "x": 3040,
+   "y": 15780,
+   "w": 1440,
+   "h": 2970,
+   "title": "Ma \u00b7 Project page",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaHomePhone.dc.html": {
+   "x": 4560,
+   "y": 15780,
+   "w": 390,
+   "h": 1660,
+   "title": "Ma \u00b7 Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriHome.dc.html": {
+   "x": 0,
+   "y": 20810,
+   "w": 1440,
+   "h": 1170,
+   "title": "Satori \u00b7 Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriSection.dc.html": {
+   "x": 1520,
+   "y": 20810,
+   "w": 1440,
+   "h": 1060,
+   "title": "Satori \u00b7 Section list",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriPost.dc.html": {
+   "x": 3040,
+   "y": 20810,
+   "w": 1440,
+   "h": 1580,
+   "title": "Satori \u00b7 Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriHomePhone.dc.html": {
+   "x": 4560,
+   "y": 20810,
+   "w": 390,
+   "h": 980,
+   "title": "Satori \u00b7 Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightAbout.dc.html": {
+   "x": 0,
+   "y": 8580,
+   "w": 1440,
+   "h": 810,
+   "title": "Night \u00b7 Page (About)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightProjects.dc.html": {
+   "x": 1520,
+   "y": 8580,
+   "w": 1440,
+   "h": 910,
+   "title": "Night \u00b7 Projects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightContact.dc.html": {
+   "x": 3040,
+   "y": 8580,
+   "w": 1440,
+   "h": 890,
+   "title": "Night \u00b7 Contact",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightTag.dc.html": {
+   "x": 4560,
+   "y": 8580,
+   "w": 1440,
+   "h": 1350,
+   "title": "Night \u00b7 Tag archive, page 2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightNotFound.dc.html": {
+   "x": 6080,
+   "y": 8580,
+   "w": 1440,
+   "h": 700,
+   "title": "Night \u00b7 404",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightPostPhone.dc.html": {
+   "x": 7600,
+   "y": 8580,
+   "w": 390,
+   "h": 1270,
+   "title": "Night \u00b7 Post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NightMenuPhone.dc.html": {
+   "x": 8070,
+   "y": 8580,
+   "w": 390,
+   "h": 850,
+   "title": "Night \u00b7 Menu open, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiAbout.dc.html": {
+   "x": 0,
+   "y": 13600,
+   "w": 1440,
+   "h": 930,
+   "title": "Iki \u00b7 Page (About)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiProjects.dc.html": {
+   "x": 1520,
+   "y": 13600,
+   "w": 1440,
+   "h": 1660,
+   "title": "Iki \u00b7 Projects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiContact.dc.html": {
+   "x": 3040,
+   "y": 13600,
+   "w": 1440,
+   "h": 1000,
+   "title": "Iki \u00b7 Contact",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiTag.dc.html": {
+   "x": 4560,
+   "y": 13600,
+   "w": 1440,
+   "h": 1760,
+   "title": "Iki \u00b7 Tag archive, page 2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiNotFound.dc.html": {
+   "x": 6080,
+   "y": 13600,
+   "w": 1440,
+   "h": 790,
+   "title": "Iki \u00b7 404",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiPostPhone.dc.html": {
+   "x": 7600,
+   "y": 13600,
+   "w": 390,
+   "h": 1420,
+   "title": "Iki \u00b7 Post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IkiMenuPhone.dc.html": {
+   "x": 8070,
+   "y": 13600,
+   "w": 390,
+   "h": 850,
+   "title": "Iki \u00b7 Menu open, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaJournal.dc.html": {
+   "x": 0,
+   "y": 18870,
+   "w": 1440,
+   "h": 1290,
+   "title": "Ma \u00b7 Journal, list layout",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaPost.dc.html": {
+   "x": 1520,
+   "y": 18870,
+   "w": 1440,
+   "h": 1520,
+   "title": "Ma \u00b7 Journal post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaAbout.dc.html": {
+   "x": 3040,
+   "y": 18870,
+   "w": 1440,
+   "h": 790,
+   "title": "Ma \u00b7 Page (About)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaContact.dc.html": {
+   "x": 4560,
+   "y": 18870,
+   "w": 1440,
+   "h": 890,
+   "title": "Ma \u00b7 Contact",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaTag.dc.html": {
+   "x": 6080,
+   "y": 18870,
+   "w": 1440,
+   "h": 930,
+   "title": "Ma \u00b7 Tag archive, page 2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaNotFound.dc.html": {
+   "x": 7600,
+   "y": 18870,
+   "w": 1440,
+   "h": 670,
+   "title": "Ma \u00b7 404",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaPostPhone.dc.html": {
+   "x": 9120,
+   "y": 18870,
+   "w": 390,
+   "h": 1050,
+   "title": "Ma \u00b7 Post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MaMenuPhone.dc.html": {
+   "x": 9590,
+   "y": 18870,
+   "w": 390,
+   "h": 850,
+   "title": "Ma \u00b7 Menu open, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriAbout.dc.html": {
+   "x": 0,
+   "y": 22510,
+   "w": 1440,
+   "h": 890,
+   "title": "Satori \u00b7 Page (About)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriProjects.dc.html": {
+   "x": 1520,
+   "y": 22510,
+   "w": 1440,
+   "h": 1160,
+   "title": "Satori \u00b7 Projects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriContact.dc.html": {
+   "x": 3040,
+   "y": 22510,
+   "w": 1440,
+   "h": 960,
+   "title": "Satori \u00b7 Contact",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriTag.dc.html": {
+   "x": 4560,
+   "y": 22510,
+   "w": 1440,
+   "h": 900,
+   "title": "Satori \u00b7 Tag archive, page 2",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriNotFound.dc.html": {
+   "x": 6080,
+   "y": 22510,
+   "w": 1440,
+   "h": 690,
+   "title": "Satori \u00b7 404",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriPostPhone.dc.html": {
+   "x": 7600,
+   "y": 22510,
+   "w": 390,
+   "h": 1300,
+   "title": "Satori \u00b7 Post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SatoriMenuPhone.dc.html": {
+   "x": 8070,
+   "y": 22510,
+   "w": 390,
+   "h": 850,
+   "title": "Satori \u00b7 Menu open, phone",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "MinimalPost.dc.html",
+  "MinimalBlog.dc.html",
+  "MinimalBlogCards.dc.html",
+  "MinimalBlogMasonry.dc.html",
+  "MinimalPage.dc.html",
+  "MinimalProjects.dc.html",
+  "MinimalContact.dc.html",
+  "MinimalTag.dc.html",
+  "MinimalNotFound.dc.html",
+  "MinimalHomeDark.dc.html",
+  "MinimalPostDark.dc.html",
+  "MinimalHomePhone.dc.html",
+  "MinimalMenuPhone.dc.html",
+  "MinimalPostPhone.dc.html",
+  "MinimalMenuLeft.dc.html",
+  "NightHome.dc.html",
+  "NightSection.dc.html",
+  "NightPost.dc.html",
+  "NightHomePhone.dc.html",
+  "IkiHome.dc.html",
+  "IkiSection.dc.html",
+  "IkiPost.dc.html",
+  "IkiHomePhone.dc.html",
+  "MaHome.dc.html",
+  "MaProjects.dc.html",
+  "MaProject.dc.html",
+  "MaHomePhone.dc.html",
+  "SatoriHome.dc.html",
+  "SatoriSection.dc.html",
+  "SatoriPost.dc.html",
+  "SatoriHomePhone.dc.html",
+  "NightAbout.dc.html",
+  "NightProjects.dc.html",
+  "NightContact.dc.html",
+  "NightTag.dc.html",
+  "NightNotFound.dc.html",
+  "NightPostPhone.dc.html",
+  "NightMenuPhone.dc.html",
+  "IkiAbout.dc.html",
+  "IkiProjects.dc.html",
+  "IkiContact.dc.html",
+  "IkiTag.dc.html",
+  "IkiNotFound.dc.html",
+  "IkiPostPhone.dc.html",
+  "IkiMenuPhone.dc.html",
+  "MaJournal.dc.html",
+  "MaPost.dc.html",
+  "MaAbout.dc.html",
+  "MaContact.dc.html",
+  "MaTag.dc.html",
+  "MaNotFound.dc.html",
+  "MaPostPhone.dc.html",
+  "MaMenuPhone.dc.html",
+  "SatoriAbout.dc.html",
+  "SatoriProjects.dc.html",
+  "SatoriContact.dc.html",
+  "SatoriTag.dc.html",
+  "SatoriNotFound.dc.html",
+  "SatoriPostPhone.dc.html",
+  "SatoriMenuPhone.dc.html"
+ ],
+ "notes": {
+  "minimal": {
+   "x": 0,
+   "y": -300,
+   "text": "Minimal: text-first, light, dark or the visitor's setting",
+   "kind": "title1",
+   "maxW": 7520
+  },
+  "night": {
+   "x": 0,
+   "y": 6200,
+   "text": "Night: dark magazine, image-led",
+   "kind": "title1",
+   "maxW": 10000
+  },
+  "iki": {
+   "x": 0,
+   "y": 10050,
+   "text": "Iki: editorial, photo-led, drop caps and pull quotes",
+   "kind": "title1",
+   "maxW": 10000
+  },
+  "ma": {
+   "x": 0,
+   "y": 15480,
+   "text": "Ma: airy portfolio, menu on the left",
+   "kind": "title1",
+   "maxW": 10000
+  },
+  "satori": {
+   "x": 0,
+   "y": 20510,
+   "text": "Satori: dark, typewriter type, gold accent",
+   "kind": "title1",
+   "maxW": 10000
+  }
+ },
+ "designSystems": []
+}

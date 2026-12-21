@@ -127,7 +127,7 @@
 "x": 3040,
 "y": 1300,
 "w": 1440,
-"h": 940,
+"h": 900,
 "title": "06 · Appearance › Themes",
 "expand": "fill",
 "is_interactive": true
@@ -545,6 +545,15 @@
 "title": "Public post with comments, Night theme",
 "expand": "fill",
 "is_interactive": true
+},
+"AppearanceLayoutsIki.dc.html": {
+"x": 7600,
+"y": 2620,
+"w": 1440,
+"h": 720,
+"title": "06 · Appearance › Layouts, Iki theme",
+"expand": "fill",
+"is_interactive": true
 }
 },
 "order": [
@@ -571,6 +580,7 @@
 "AppearanceMenus.dc.html",
 "AppearanceStyle.dc.html",
 "AppearanceLayouts.dc.html",
+"AppearanceLayoutsIki.dc.html",
 "Integrations.dc.html",
 "IntegrationManage.dc.html",
 "IntegrationAI.dc.html",

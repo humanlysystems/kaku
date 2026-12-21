@@ -259,8 +259,13 @@ Everything search engines and AI answer engines read is generated on publish, so
 
 A theme is a folder in the code (`themes/<name>/`): TypeScript functions that turn entries into HTML, one stylesheet, optional small scripts, and its fonts. Appearance picks between the bundled themes and sets their few options; a theme change triggers a full rebuild.
 
-- **Night**: dark only. Strong type and a projects-first home page by default.
-- **Minimal** (working name; the final name is still open): light, dark, or follow the visitor’s setting, which is its default. Plain type, posts-first home page by default.
+Kaku ships five themes. Their screens are in [design/themes/](design/themes/README.md).
+
+- **Minimal**: light, dark, or follow the visitor’s setting, which is its default. Text-first: posts grouped by year as a date and a title, a serif reading column, posts-first home page.
+- **Night**: dark only. A magazine: tall photo cards with the headline over the photo, serif headlines, a list of recent stories with thumbnails.
+- **Iki**: light only. Editorial and photo-led: a centred masthead, Bodoni headlines, drop caps, large pull quotes, and story lists where photo and text swap sides.
+- **Ma**: light only. A portfolio: the header menu on the left, wide-spaced capital headings, offset photo grids and a projects-first home page. Photos fade in as they scroll into view, except when the visitor has reduced motion on.
+- **Satori**: dark only. Typewriter type with a serif for large titles, a gold accent, lowercase labels ending in an underscore, and the home page's sections as numbered columns.
 
 Templates are compiled into the Worker, so no template code is evaluated at run time. Themes are trusted code from the repository and receive only the entry data passed to them, never the bindings. A theme’s public CSS, scripts and fonts are copied into R2 as content-named objects when a site version is built and listed in it, so an earlier site version keeps the exact files it was built with after the Worker is updated.
 
@@ -272,7 +277,18 @@ Sections are created by the owner in Settings › Reading (for example a blog at
 
 Each theme is a folder in the repository, `themes/<name>/`, with four parts: `theme.json`, TypeScript template functions, one CSS file and its bundled fonts. Wrangler bundles all of it into the Worker, so nothing is parsed or loaded at request time.
 
-- **`theme.json`** is data the admin reads without running theme code. It declares the colour modes and the default, the accent colours, the heading and body fonts on offer, the list layouts, the default home page blocks and where social links go. Appearance builds its choices from it.
+- **`theme.json`** is data the admin reads without running theme code. Appearance builds its choices from it, and shows nothing the active theme does not declare. It declares:
+  - `modes` and `defaultMode`: the colour modes the theme draws and the one a new site starts with.
+  - `accents`: the accent colours on offer; the first is the default.
+  - `fonts`: the heading and body fonts on offer.
+  - `layouts`: the list layouts, each with an id, a label and its options. An option is a named choice with a fixed set of values, for example `imageSide` on the alternating layout: alternate, left or right. The first layout is the default for a new section.
+  - `imageShape`: the photo shape the layouts crop to, such as `3:2` or `3:4`.
+  - `noImage`: what a list shows for an entry without a photo: `text-card` keeps a card with the title and excerpt, `hide-image` drops the photo area.
+  - `menuDefault`: where the header menu starts on a new site: `top`, `left`, `right` or `off`.
+  - `textCase`: `as-written` or `lower`. With `lower`, the theme sets labels and headings in lowercase through CSS; stored text is never changed.
+  - `motion`: `none` or `fade-in`. Motion always stops when the visitor has reduced motion on.
+  - `homeDefault`: the default home page blocks.
+  - `socialLinks`: where the owner's social links go.
 - **Templates** are TypeScript functions that take typed data and return HTML through the one escaping helper. There is no template language: themes are first-party only, so a sandboxed language buys nothing, and the type checker catches a missing field before it ships. Every theme provides the same set of page templates, its own 404 page among them: the site’s name and header menu, a short message, a link to the home page and the footer menu, drawn in the theme’s own look. Each site version builds its 404 page with the theme it was built with.
 - **CSS** reads Style settings as CSS variables (accent, fonts, text size, corner rounding), so changing one rewrites a small generated stylesheet rather than every page.
 - **Shared core helpers** build what every theme needs the same way: head tags, structured data, feeds, pagination, menus and social links. A theme owns only its look and its layouts.
@@ -284,19 +300,36 @@ Each theme is a folder in the repository, `themes/<name>/`, with four parts: `th
   "defaultMode": "auto",
   "accents": ["#C2410C", "#1D4ED8", "#1F6B37", "#1D1D1F"],
   "fonts": { "heading": ["Charter", "IBM Plex Sans"], "body": ["Charter", "IBM Plex Serif"] },
-  "layouts": ["list", "cards", "masonry"],
+  "layouts": [
+    { "id": "year-list", "label": "List by year" },
+    { "id": "cards", "label": "Cards", "options": { "columns": [2, 3] } },
+    { "id": "masonry", "label": "Masonry" }
+  ],
+  "imageShape": "3:2",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
   "homeDefault": ["intro", "latest:blog", "projects:work"],
   "socialLinks": "footer"
 }
 ```
 
+| Theme | Modes (default) | Layouts (default first) | Menu | Image shape | Text case | Motion |
+| --- | --- | --- | --- | --- | --- | --- |
+| Minimal | light, dark, auto (auto) | list by year, cards, masonry | top | 3:2 | as written | none |
+| Night | dark | photo cards, list with thumbnails | top | 3:2 | as written | none |
+| Iki | light | alternating (photo side: alternate, left, right), photo grid | top | 3:4 | as written | none |
+| Ma | light | offset grid, alternating, journal list | left | 4:5 | as written | fade-in |
+| Satori | dark | numbered list, plain list | top | 3:2 | lower | none |
+
 Menus work the same in every theme, so the owner always has the same choices: a header menu and a footer menu, each a list of links, and the header menu placed at the top, on the left, on the right, or off. Every theme must draw all four; on phones a side menu folds into a menu button. With the header menu off, the footer menu is the site’s navigation, still marked up as a navigation landmark, and Kaku warns if both menus are empty. Switching theme changes nothing about the menus. The header menu can hold one level of sub-items: in Appearance › Menus the owner drags an item right to put it under the item above, and left to take it back out (with the keyboard, the right and left arrows on its handle). A top menu shows sub-items in a drop-down, a side menu shows them indented, and the footer menu stays flat. Nesting changes only the menu, never a page’s address.
 
 ### Appearance settings
 
-Appearance has four tabs. **Themes** picks the theme. **Style** holds the colour mode (only the modes the theme declares; Night shows Dark only), one accent colour from the theme’s set, heading and body fonts from those bundled with the theme, text size (small, medium, large) and rounded image corners. **Menus** holds the header menu, the footer menu, the footer text, the Built with Kaku credit and whether the owner’s social links show; items are reordered by dragging a handle or with Move up and Move down. **Layouts** sets, per section, the list layout (list, cards in rows, masonry or grid), items per page and which details show (covers, excerpts, dates; for projects, icons, one-line descriptions, status).
+Appearance has four tabs. **Themes** picks the theme. **Style** holds the colour mode (only the modes the theme declares; a one-mode theme shows “Dark only” or “Light only”), one accent colour from the theme’s set, heading and body fonts from those bundled with the theme, text size (small, medium, large) and rounded image corners. **Menus** holds the header menu, the footer menu, the footer text, the Built with Kaku credit and whether the owner’s social links show; items are reordered by dragging a handle or with Move up and Move down. **Layouts** sets, per section, the list layout from those the active theme declares, that layout's options (such as which side the photo sits on), items per page and which details show (covers, excerpts, dates; for projects, icons, one-line descriptions, status).
 
-Each theme declares the layouts it supports. Switching theme maps each section to the nearest layout the new theme offers (masonry to cards, grid to cards, cards to list) and lists those changes before the rebuild. Settings › Reading holds the site-wide defaults: posts per page, reading time on posts, feed content and the home page blocks; a section’s Layouts value overrides the per-page default. A single item changes its look only in its Publish step: a post’s cover (full width, inline, none) and a page’s width (standard, wide, full). All of these are site settings, published like any other change.
+Each theme declares the layouts it supports. Switching theme maps each section to the nearest layout the new theme offers, by kind: photo layouts (cards, photo cards, photo grid, offset grid, masonry, alternating) map to the new theme's first photo layout, and text layouts (list by year, plain list, numbered list, journal list, list with thumbnails) to its first text layout. A theme with only one kind takes its default layout. Kaku lists those changes before the rebuild. The colour mode changes to the new theme's default when the old mode is not one it draws, and the menu placement the owner chose is kept. Settings › Reading holds the site-wide defaults: posts per page, reading time on posts, feed content and the home page blocks; a section’s Layouts value overrides the per-page default. A single item changes its look only in its Publish step: a post’s cover (full width, inline, none) and a page’s width (standard, wide, full). All of these are site settings, published like any other change.
 
 ### Owner profile and admin details
 

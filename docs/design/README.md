@@ -46,6 +46,7 @@ Appearance
 | Style | `AppearanceStyle.dc.html` |
 | Menus | `AppearanceMenus.dc.html` |
 | Layouts | `AppearanceLayouts.dc.html` |
+| Layouts with a theme that has layout options (Iki) | `AppearanceLayoutsIki.dc.html` |
 
 Messages and comments
 

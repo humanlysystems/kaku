@@ -286,6 +286,10 @@ async function hashedAsset(files: Map<string, RenderedFile>, name: string, body:
   return path;
 }
 
+/** The theme's stylesheet with each asset(name) pointing at its address, or at nothing when the asset is missing. */
+const themeCss = (theme: Theme, assetUrls: ReadonlyMap<string, string>): string =>
+  theme.css.replace(/asset\(([a-z0-9._-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
+
 /** Copies the theme's files and stylesheet into the site version and returns the stylesheet links. */
 async function themeFiles(theme: Theme, site: SiteData, files: Map<string, RenderedFile>, loadAsset: AssetLoader): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
   const assetUrls = new Map<string, string>();
@@ -294,8 +298,25 @@ async function themeFiles(theme: Theme, site: SiteData, files: Map<string, Rende
     // A missing font leaves the CSS fallback stack in charge rather than failing the whole build.
     if (bytes) assetUrls.set(name, await hashedAsset(files, name, bytes, asset.contentType));
   }
-  const css = theme.css.replace(/asset\(([a-z0-9._-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
+  const css = themeCss(theme, assetUrls);
   return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance), "text/css; charset=utf-8")], assetUrls };
+}
+
+/**
+ * The draft preview's stylesheets, keyed by their address under `prefix`. They are the build's two
+ * stylesheets with each theme asset pointing at the static copy Kaku already serves under /_kaku/,
+ * so a preview has its styles and fonts before the first publish and right after a theme change,
+ * when no site version holds the content-named copies yet. The name is the content hash, so a page
+ * drawn under one theme never picks up a stylesheet rendered for another.
+ */
+export async function previewStylesheets(input: BuildInput, prefix: string): Promise<Map<string, string>> {
+  const theme = themeFor(input.settings.appearance.theme);
+  const assetUrls = new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source]));
+  const sheets = new Map<string, string>();
+  for (const css of [themeCss(theme, assetUrls), styleVariables(siteData(input).appearance)]) {
+    sheets.set(`${prefix}${(await sha256Hex(new TextEncoder().encode(css))).slice(0, HASHED_NAME_CHARS)}.css`, css);
+  }
+  return sheets;
 }
 
 /** Reads one of Kaku's static files; null when it is missing. */
@@ -313,11 +334,17 @@ interface RenderBase {
   contextFor: (path: string) => PageContext;
 }
 
-async function renderBase(input: BuildInput, loadAsset: AssetLoader): Promise<RenderBase> {
+/** Where a render's theme files come from: stored with the site version, or served for the preview. */
+type ThemeSource = { kind: "build"; loadAsset: AssetLoader } | { kind: "preview"; prefix: string };
+
+async function renderBase(input: BuildInput, source: ThemeSource): Promise<RenderBase> {
   const files = new Map<string, RenderedFile>();
   const site = siteData(input);
   const theme = themeFor(input.settings.appearance.theme);
-  const { stylesheets, assetUrls } = await themeFiles(theme, site, files, loadAsset);
+  const { stylesheets, assetUrls } =
+    source.kind === "build"
+      ? await themeFiles(theme, site, files, source.loadAsset)
+      : { stylesheets: [...(await previewStylesheets(input, source.prefix)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
   const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
   const formatDate = dateFormatter(site);
   return {
@@ -354,7 +381,7 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
 }
 
 export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
-  const base = await renderBase(input, loadAsset);
+  const base = await renderBase(input, { kind: "build", loadAsset });
   const { files, site, theme, stylesheets, entries, sections, defaults, contextFor } = base;
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   const analyticsFlag = site.webAnalyticsToken ? { analytics: true } : {};
@@ -415,11 +442,12 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
 /**
  * The draft preview: one entry's page drawn from a build input with `working` in place of that
  * entry's published copy, or added when it has none. It uses the same theme, settings and page code
- * as renderSite, so the stylesheet links match the live site version's content-named theme files.
+ * as renderSite; its stylesheet links point under `stylesheetPrefix`, where previewStylesheets
+ * answers them, so they never depend on what the live site version stored.
  */
-export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, loadAsset: AssetLoader): Promise<RenderedFile> {
+export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string): Promise<RenderedFile> {
   const substituted: BuildInput = { ...input, entries: [...input.entries.filter((publication) => publication.entryId !== working.entryId), working] };
-  const base = await renderBase(substituted, loadAsset);
+  const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix });
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
   if (!entry) throw new Error("The previewed entry is missing from its own build input.");
   const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), true);

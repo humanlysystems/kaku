@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeCentralHeader, encodeDataDescriptor, encodeEnd, ZipWriter } from "../src/export/zip";
+import { encodeCentralHeader, encodeDataDescriptor, encodeEnd, encodeLocalHeader, ZipWriter } from "../src/export/zip";
 
 const GB = 1024 * 1024 * 1024;
 
@@ -164,6 +164,36 @@ describe("ZIP64 export archives", () => {
     const sizeOnly = new DataView(encodeCentralHeader({ name: new Uint8Array([0x61]), crc: 1, size, offset: 10, time: 0, day: 0 }).buffer);
     expect(sizeOnly.getUint16(30, true)).toBe(4 + 16);
     expect(readCentralHeader(sizeOnly, 0)).toMatchObject({ size, offset: 10 });
+  });
+
+  it("puts a ZIP64 extra field in the local header of a file declared at 4 GB or more, matching its 8-byte descriptor", async () => {
+    const local = new DataView(encodeLocalHeader(new TextEncoder().encode("big.mov"), 0, 0, true).buffer);
+    expect(local.getUint16(4, true)).toBe(45);
+    expect(local.getUint32(18, true)).toBe(0xffffffff);
+    expect(local.getUint32(22, true)).toBe(0xffffffff);
+    expect(local.getUint16(28, true)).toBe(20);
+    expect(local.getUint16(30 + 7, true)).toBe(0x0001);
+    expect(local.getUint16(30 + 9, true)).toBe(16);
+    expect(encodeLocalHeader(new Uint8Array([0x61]), 0, 0, false).length).toBe(31);
+
+    // A stream declared past 4 GB (the size D1 records) gets the field before any byte is written,
+    // and its descriptor and central header use 8-byte sizes even though this one is short.
+    const body = new Uint8Array([1, 2, 3]);
+    const bytes = await writeArchive(0, (zip) => zip.add("big.mov", new Blob([body]).stream(), new Date(), 5 * GB));
+    const view = new DataView(bytes.buffer);
+    expect(view.getUint16(4, true)).toBe(45);
+    expect(view.getUint16(28, true)).toBe(20);
+    const dataStart = 30 + "big.mov".length + 20;
+    expect(bytes.subarray(dataStart, dataStart + 3)).toEqual(body);
+    const descriptor = dataStart + 3;
+    expect(view.getUint32(descriptor, true)).toBe(0x08074b50);
+    expect(Number(view.getBigUint64(descriptor + 8, true))).toBe(3);
+    expect(Number(view.getBigUint64(descriptor + 16, true))).toBe(3);
+    expect(readCentralHeader(view, descriptor + 24)).toMatchObject({ name: "big.mov", size: 3, version: 45 });
+
+    // An ordinary file stays plain.
+    const plain = await writeArchive(0, (zip) => zip.add("small.txt", new Blob([body]).stream(), new Date(), 3));
+    expect(new DataView(plain.buffer).getUint16(28, true)).toBe(0);
   });
 
   it("encodes the end records with markers only for the fields that overflow", () => {

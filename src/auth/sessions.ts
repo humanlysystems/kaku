@@ -104,8 +104,36 @@ export const isRecentSignIn = (session: Session, now: number = Date.now()): bool
 export const endSessionStatement = (db: D1Database, tokenHash: string): D1PreparedStatement =>
   db.prepare("UPDATE sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL").bind(nowIso(), tokenHash);
 
-export const endAllSessionsStatement = (db: D1Database, userId: string): D1PreparedStatement =>
-  db.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL").bind(nowIso(), userId);
+/**
+ * Ends every session of a person and cancels their pending email change in the same batch. Ending all
+ * sessions means the account may be in the wrong hands (a lost device, Log out everywhere, a disabled
+ * account, an owner reset), and a pending change asked for from one of those sessions must not
+ * survive to move the account to an address the attacker holds.
+ */
+export const endAllSessionsStatements = (db: D1Database, userId: string): D1PreparedStatement[] => {
+  const now = nowIso();
+  return [
+    db.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL").bind(now, userId),
+    db.prepare("UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(now, userId),
+  ];
+};
+
+/**
+ * Moves a live session to a new token, keeping its sign-in time, method and expiry. The old row is
+ * ended by the caller's batch (it ends every session but the new one), so the old cookie stops
+ * working the moment the new one exists.
+ */
+export async function rotateSessionStatement(db: D1Database, oldTokenHash: string): Promise<{ token: string; tokenHash: string; statement: D1PreparedStatement }> {
+  const token = randomToken(SESSION.tokenBytes);
+  const tokenHash = await sha256Hex(token);
+  const statement = db
+    .prepare(
+      `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix)
+       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix FROM sessions WHERE token_hash = ? AND ended_at IS NULL`,
+    )
+    .bind(tokenHash, nowIso(), oldTokenHash);
+  return { token, tokenHash, statement };
+}
 
 /** Re-stamps the sign-in time after a fresh passkey or code check, for actions that need a recent sign-in. */
 export const markReauthenticatedStatement = (db: D1Database, tokenHash: string, method: SignInMethod): D1PreparedStatement =>

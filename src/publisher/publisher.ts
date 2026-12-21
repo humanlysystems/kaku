@@ -344,6 +344,7 @@ export class Publisher extends DurableObject<Env> {
       ]);
       this.check(runnerId);
     }
+    await this.settleAbandonedVersions(runnerId);
     await this.prunePublications(runnerId, kept);
     const cutoff = Date.now() - OBJECT_GRACE_MS;
     let deletions = 0;
@@ -358,6 +359,22 @@ export class Publisher extends DurableObject<Env> {
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
+  }
+
+  /**
+   * A version still marked building at clean-up was left by a runner that lost its lease: this
+   * runner holds the lease now, so nothing is building it, and it never goes live (the next run
+   * builds afresh). The lease-time margin keeps a version whose runner only just stopped out of it.
+   * Marking it failed lets its publications be pruned, and a failed version's publication rows go
+   * too, since Make live never brings a failed version back.
+   */
+  private async settleAbandonedVersions(runnerId: string): Promise<void> {
+    const db = this.env.DB;
+    await db.batch([
+      db.prepare("UPDATE site_versions SET status = 'failed', error = COALESCE(error, 'The build stopped before it finished.') WHERE status = 'building' AND started_at < ?").bind(isoBefore(PUBLISH.jobLeaseMs)),
+      db.prepare("DELETE FROM site_version_publications WHERE version_id IN (SELECT id FROM site_versions WHERE status = 'failed')"),
+    ]);
+    this.check(runnerId);
   }
 
   /**
@@ -402,16 +419,28 @@ export class Publisher extends DurableObject<Env> {
            AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'entry:%' AND json_extract(s.value_json, '$') = p.id)
            AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'schedule:%' AND json_extract(s.value_json, '$.publicationId') = p.id)
            AND NOT EXISTS (SELECT 1 FROM site_ops o WHERE o.seq > (SELECT CAST(value_json AS INTEGER) FROM published_state WHERE key = ?) AND json_extract(o.payload_json, '$.publicationId') = p.id)
-           AND NOT EXISTS (SELECT 1 FROM site_version_publications r JOIN site_versions v ON v.id = r.version_id WHERE r.publication_id = p.id AND v.status IN ('live', 'replaced', 'building'))
+           AND NOT EXISTS (SELECT 1 FROM site_version_publications r JOIN site_versions v ON v.id = r.version_id WHERE r.publication_id = p.id AND (v.status IN ('live', 'replaced') OR (v.status = 'building' AND v.started_at >= ?)))
          LIMIT ?`,
       )
-      .bind(isoBefore(OBJECT_GRACE_MS), WATERMARK_KEY, PUBLICATION_PRUNE_BATCH)
+      .bind(isoBefore(OBJECT_GRACE_MS), WATERMARK_KEY, isoBefore(PUBLISH.jobLeaseMs), PUBLICATION_PRUNE_BATCH)
       .all<{ id: string }>();
     this.check(runnerId);
     if (results.length === 0) return;
     const ids = JSON.stringify(results.map((row) => row.id));
     await db.batch([
       db.prepare("DELETE FROM media_refs WHERE ref_kind = 'publication' AND ref_id IN (SELECT value FROM json_each(?))").bind(ids),
+      // When these publications hold an address for their entry and nothing else does, the entry lets
+      // go of it, so another entry can take it. It runs before the holds go, while they still say
+      // which entry and address each pruned publication held.
+      db
+        .prepare(
+          `DELETE FROM path_owners WHERE owner_kind = 'entry'
+             AND EXISTS (SELECT 1 FROM path_holds h JOIN entry_publications p ON p.id = h.holder_id
+                         WHERE h.holder_kind = 'publication' AND h.holder_id IN (SELECT value FROM json_each(?)) AND h.path = path_owners.path AND p.entry_id = path_owners.owner_id)
+             AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path AND NOT (h.holder_kind = 'publication' AND h.holder_id IN (SELECT value FROM json_each(?))))
+             AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_owners.path)`,
+        )
+        .bind(ids, ids),
       // A hold on an address the site still answers as a redirect stays: the entry keeps owning it.
       db
         .prepare("DELETE FROM path_holds WHERE holder_kind = 'publication' AND holder_id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)")

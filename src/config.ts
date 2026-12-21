@@ -57,6 +57,8 @@ export const RATE_LIMITS = {
   upload: { limit: 60, windowMs: HOUR_MS },
   /** Publish, unpublish, schedule and make-live calls; each one starts a site build. */
   publish: { limit: 120, windowMs: HOUR_MS },
+  /** Draft previews per signed-in user; each one reads the whole build input and renders a page. */
+  preview: { limit: 120, windowMs: HOUR_MS },
   /** Wrong sign-in codes per address. Past this, codes stop working for the address until the window clears (NIST SP 800-63B: at most 100 failures). */
   codeFailure: { limit: 100, windowMs: 30 * DAY_MS },
 } as const;

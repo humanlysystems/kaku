@@ -126,4 +126,57 @@ describe("publication pruning", () => {
     expect((await call("/covered")).status).toBe(200);
     expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(200);
   });
+
+  it("ignores a site version left building, and drops the publication rows of failed versions", async () => {
+    const cookie = await signedInAs("prune-abandoned@site.example", "owner");
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    const abandonedPublication = await orphanPublication(id);
+    const abandoned = randomId();
+    const failed = randomId();
+    const recentBuild = randomId();
+    const recentPublication = await orphanPublication(id);
+    const version = (versionId: string, status: string, startedAt: string) =>
+      env.DB.prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at, publications_recorded) VALUES (?, 0, ?, ?, 0, ?, ?, 1)").bind(versionId, `x/${versionId}`, `y/${versionId}`, status, startedAt);
+    await env.DB.batch([
+      version(abandoned, "building", longAgo()),
+      version(failed, "failed", longAgo()),
+      version(recentBuild, "building", new Date().toISOString()),
+      env.DB.prepare("INSERT INTO site_version_publications (version_id, publication_id) VALUES (?, ?), (?, ?), (?, ?)").bind(abandoned, abandonedPublication, failed, abandonedPublication, recentBuild, recentPublication),
+    ]);
+
+    await cleanUp();
+    expect(await env.DB.prepare("SELECT status FROM site_versions WHERE id = ?").bind(abandoned).first<{ status: string }>()).toEqual({ status: "failed" });
+    expect(await publicationExists(abandonedPublication)).toBe(false);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM site_version_publications WHERE version_id IN (?, ?)").bind(abandoned, failed).first<{ n: number }>())?.n).toBe(0);
+    // A build still within its lease may yet go live, so what it was built from stays.
+    expect(await env.DB.prepare("SELECT status FROM site_versions WHERE id = ?").bind(recentBuild).first<{ status: string }>()).toEqual({ status: "building" });
+    expect(await publicationExists(recentPublication)).toBe(true);
+    await env.DB.prepare("UPDATE site_versions SET status = 'failed' WHERE id = ?").bind(recentBuild).run();
+  });
+
+  it("releases an address when its last publication hold is pruned, but keeps one the site answers as a redirect", async () => {
+    const cookie = await signedInAs("prune-owner@site.example", "owner");
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    const held = async (path: string) => {
+      const publication = await orphanPublication(id);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES (?, 'exact', 'entry', ?)").bind(path, id),
+        env.DB.prepare("INSERT INTO path_holds (path, holder_kind, holder_id) VALUES (?, 'publication', ?)").bind(path, publication),
+      ]);
+      return publication;
+    };
+    const owner = async (path: string) => env.DB.prepare("SELECT owner_id FROM path_owners WHERE path = ?").bind(path).first<{ owner_id: string }>();
+    const released = await held("/released-address");
+    const redirected = await held("/redirected-address");
+    await env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('redirect:/redirected-address', ?, 0)").bind(JSON.stringify(id)).run();
+    const stillWorking = await held("/working-address");
+    await env.DB.prepare("INSERT INTO path_holds (path, holder_kind, holder_id) VALUES ('/working-address', 'working', ?)").bind(id).run();
+
+    await cleanUp();
+    for (const publication of [released, redirected, stillWorking]) expect(await publicationExists(publication)).toBe(false);
+    expect(await owner("/released-address")).toBeNull();
+    expect(await owner("/redirected-address")).toEqual({ owner_id: id });
+    expect(await owner("/working-address")).toEqual({ owner_id: id });
+    await env.DB.prepare("DELETE FROM published_state WHERE key = 'redirect:/redirected-address'").run();
+  });
 });

@@ -20,6 +20,12 @@ let heldBytes = 0;
 /** Keeps the value in memory, dropping the oldest ones past the budget. Map order is insertion order. */
 function remember(cacheKey: string, value: StoredVersionList | RouteFile): void {
   const bytes = JSON.stringify(value).length;
+  // A key stored twice (two loads that both missed) would otherwise count its bytes twice for good.
+  const replaced = held.get(cacheKey);
+  if (replaced) {
+    held.delete(cacheKey);
+    heldBytes -= replaced.bytes;
+  }
   held.set(cacheKey, { value, bytes });
   heldBytes += bytes;
   for (const [key, entry] of held) {
@@ -29,13 +35,53 @@ function remember(cacheKey: string, value: StoredVersionList | RouteFile): void 
   }
 }
 
+/**
+ * Loads in progress, so requests that miss the same key at once share one R2 read. A load belongs to
+ * the request that started it, and if that request is cancelled its read may never settle, so a
+ * request waits on another's load for at most SHARED_LOAD_WAIT_MS and then reads for itself.
+ */
+const loading = new Map<string, { promise: Promise<StoredVersionList | RouteFile | null>; startedAt: number }>();
+const SHARED_LOAD_WAIT_MS = 2_000;
+const GAVE_UP = Symbol("gave up");
+
+async function joinLoad(pending: Promise<StoredVersionList | RouteFile | null>, waitMs: number): Promise<StoredVersionList | RouteFile | null | typeof GAVE_UP> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const gaveUp = new Promise<typeof GAVE_UP>((resolve) => {
+    timer = setTimeout(() => resolve(GAVE_UP), waitMs);
+  });
+  try {
+    return await Promise.race([pending, gaveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function cached<T extends StoredVersionList | RouteFile>(cacheKey: string, load: () => Promise<T | null>): Promise<T | null> {
   const entry = held.get(cacheKey);
   if (entry) return entry.value as T;
-  const value = await load();
-  if (value) remember(cacheKey, value);
-  return value;
+  const pending = loading.get(cacheKey);
+  const waitMs = pending ? SHARED_LOAD_WAIT_MS - (Date.now() - pending.startedAt) : 0;
+  if (pending && waitMs > 0) {
+    const shared = await joinLoad(pending.promise, waitMs);
+    if (shared !== GAVE_UP) return shared as T | null;
+  }
+  const own = {
+    promise: load().then((value) => {
+      if (value) remember(cacheKey, value);
+      return value;
+    }),
+    startedAt: Date.now(),
+  };
+  loading.set(cacheKey, own);
+  try {
+    return await own.promise;
+  } finally {
+    if (loading.get(cacheKey) === own) loading.delete(cacheKey);
+  }
 }
+
+/** The bytes the held values count against the budget. Used by tests. */
+export const heldListBytes = (): number => heldBytes;
 
 interface Match {
   object?: ListedObject;
@@ -134,5 +180,6 @@ export async function servePublic(request: Request, env: Env, path: string, rawP
 /** Drops the indexes and route files held in this isolate. Used by tests. */
 export const forgetLists = (): void => {
   held.clear();
+  loading.clear();
   heldBytes = 0;
 };

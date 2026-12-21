@@ -4,14 +4,14 @@
 import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireSession } from "./context";
 import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
 import { createInvite } from "../auth/invites";
-import { confirmEmailChange, requestEmailChange } from "../auth/email-change";
+import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
-import { endAllSessionsStatement, mustAddPasskey } from "../auth/sessions";
+import { endAllSessionsStatements, mustAddPasskey, rotateSessionStatement, sessionCookie } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
 import { readSettings } from "../db/settings";
 import { rateLimit } from "../limiter";
 import { nowIso } from "../lib/time";
-import { queueMail } from "../mail/outbox";
+import { outboxInsert, queueMail } from "../mail/outbox";
 import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
 import { asBody, bool, email, oneOf, text } from "../http/validate";
 import type { Router } from "../http/router";
@@ -145,7 +145,8 @@ const EMAIL_CHANGE_REFUSALS = {
 /**
  * Opened from the link in the new mailbox, signed in or not: the token alone proves the mailbox, and
  * the request behind it needed a recent sign-in. Ends every session of the account except the one
- * confirming, when that one belongs to the same person.
+ * confirming, when that one belongs to the same person; that one continues under a new token, so a
+ * cookie copied before the change stops working. The old address hears that the change is done.
  */
 async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
   if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
@@ -155,12 +156,20 @@ async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
     throw badRequest(EMAIL_CHANGE_REFUSALS[outcome.reason]);
   }
   const { DB } = context.env;
-  const keep = context.session?.user.id === outcome.userId ? context.session.tokenHash : "";
+  const keptHash = context.session?.user.id === outcome.userId ? context.session.tokenHash : null;
+  const rotated = keptHash ? await rotateSessionStatement(DB, keptHash) : null;
+  const keep = rotated?.tokenHash ?? "";
+  const siteName = (await readSettings(DB, "general")).title;
+  const notice = outboxInsert(DB, emailChangedNotice(siteName, outcome.oldEmail, outcome.newEmail));
   await DB.batch([
+    ...(rotated ? [rotated.statement] : []),
     DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ?").bind(nowIso(), outcome.userId, keep),
+    notice.statement,
     auditFor(context, { userId: outcome.userId, action: "email_changed", target: outcome.userId, outcome: "done" }),
   ]);
-  return json({ ok: true, email: outcome.newEmail, signedIn: keep !== "" });
+  await context.env.MAIL_QUEUE.send({ outboxId: notice.id });
+  const body = { ok: true, email: outcome.newEmail, signedIn: rotated !== null };
+  return rotated ? json(body, 200, { "Set-Cookie": sessionCookie(rotated.token) }) : json(body);
 }
 
 // Users (owners only)
@@ -232,7 +241,7 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
   if (!updated) throw conflict(`${target.name || target.email} is the only owner, so this can’t change. Invite another owner first.`);
   const changed = role !== target.role || disabled !== (target.disabled_at !== null);
   await DB.batch([
-    ...(changed ? [endAllSessionsStatement(DB, target.id)] : []),
+    ...(changed ? endAllSessionsStatements(DB, target.id) : []),
     auditFor(context, { action: "user_updated", target: `${target.id}:${role}${disabled ? ":disabled" : ""}`, outcome: "done" }),
   ]);
   return json({ ok: true });
@@ -272,7 +281,7 @@ async function removeUserPasskey(context: ApiContext, params: Record<string, str
   }
   // A removed passkey usually means a lost device, so whoever holds it loses the sessions it opened.
   // passkey_required is already set from their first registration, so the next sign-in asks for a new one.
-  await DB.batch([endAllSessionsStatement(DB, params.id ?? ""), auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" })]);
+  await DB.batch([...endAllSessionsStatements(DB, params.id ?? ""), auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" })]);
   await noticePasskeyChange(context, "removed", target.email);
   return json({ ok: true });
 }
@@ -280,7 +289,7 @@ async function removeUserPasskey(context: ApiContext, params: Record<string, str
 async function logOutEverywhere(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (params.id !== session.user.id) requireCapability(context, "users");
-  await context.env.DB.batch([endAllSessionsStatement(context.env.DB, params.id ?? ""), auditFor(context, { action: "log_out_everywhere", target: params.id ?? "", outcome: "done" })]);
+  await context.env.DB.batch([...endAllSessionsStatements(context.env.DB, params.id ?? ""), auditFor(context, { action: "log_out_everywhere", target: params.id ?? "", outcome: "done" })]);
   return json({ ok: true });
 }
 

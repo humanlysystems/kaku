@@ -187,15 +187,21 @@ export async function readRouteFile(env: Env, key: string): Promise<RouteFile> {
   return (await object.json()) as RouteFile;
 }
 
+const ROUTE_READS_AT_ONCE = 8;
+
 /** A site version's whole list, every route file loaded. Used to compare site versions and to clean up. */
 export async function readVersionList(env: Env, versionId: string): Promise<VersionList | null> {
   const stored = await readStoredList(env, versionId);
   if (!stored || !isVersionIndex(stored)) return stored;
   const list: VersionList = { id: stored.id, paths: {}, redirects: {}, notFound: stored.notFound, routeFiles: stored.routes.map((route) => route.key) };
-  for (const route of stored.routes) {
-    const file = await readRouteFile(env, route.key);
-    Object.assign(list.paths, file.paths);
-    Object.assign(list.redirects, file.redirects);
+  // Batches of ROUTE_READS_AT_ONCE keep a large site's reads quick without holding many R2 bodies open at once.
+  for (let start = 0; start < stored.routes.length; start += ROUTE_READS_AT_ONCE) {
+    const files = await Promise.all(stored.routes.slice(start, start + ROUTE_READS_AT_ONCE).map((route) => readRouteFile(env, route.key)));
+    // Merged in index order, so the result is the same as reading the files one by one.
+    for (const file of files) {
+      Object.assign(list.paths, file.paths);
+      Object.assign(list.redirects, file.redirects);
+    }
   }
   return list;
 }

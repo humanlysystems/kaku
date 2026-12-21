@@ -6,7 +6,7 @@ import { randomId, randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
 import { outboxInsert } from "../mail/outbox";
 import { conflict } from "../http/respond";
-import { endAllSessionsStatement } from "./sessions";
+import { endAllSessionsStatements } from "./sessions";
 
 export const inviteLink = (env: Env, adminPath: string, token: string): string => `${env.SITE_ORIGIN}${adminPath}/invite#${token}`;
 
@@ -55,7 +55,7 @@ export async function acceptInvite(db: D1Database, token: string, name: string):
     await db.batch([
       db.prepare("UPDATE users SET disabled_at = NULL, role = ?, passkey_required = 1 WHERE id = ?").bind(invite.role, existing.id),
       db.prepare("DELETE FROM passkeys WHERE user_id = ?").bind(existing.id),
-      endAllSessionsStatement(db, existing.id),
+      ...endAllSessionsStatements(db, existing.id),
     ]);
     return existing.id;
   }

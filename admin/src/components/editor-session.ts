@@ -272,12 +272,17 @@ export class EditorSession {
   /**
    * Opens the draft preview (src/admin/preview.ts) in a new tab. The tab opens inside the click so a
    * pop-up blocker lets it through, and gets its address once the latest typing is saved, because the
-   * preview draws the saved working copy.
+   * preview draws the saved working copy. When the save fails, the blank tab closes: a preview of
+   * the older saved copy would look like the latest text and mislead.
    */
   private async preview(): Promise<void> {
     const tab = window.open("", "_blank");
     if (tab) tab.opener = null;
-    await this.autosave.flush();
+    if (!(await this.autosave.flush())) {
+      tab?.close();
+      toast("Your latest changes could not be saved, so the preview was not opened.", "error");
+      return;
+    }
     const url = `${router.base}/preview/${encodeURIComponent(this.entry.id)}`;
     if (tab) tab.location.href = url;
     else toast("The preview could not open. Allow pop-ups for this site and try again.", "error");

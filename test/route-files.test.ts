@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PUBLISH } from "../src/config";
 import { randomId } from "../src/lib/crypto";
 import { readVersionList } from "../src/publisher/build";
 import { forgetPointer, POINTER_KEY } from "../src/publisher/pointer";
-import { forgetLists } from "../src/publisher/serve";
+import { forgetLists, heldListBytes } from "../src/publisher/serve";
 import { routeFor, splitRoutes, versionListKey, type ListedObject, type RouteFile, type VersionIndex, type VersionList } from "../src/publisher/version";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { forgetLists as forgetHeldLists } from "../src/publisher/serve";
@@ -106,6 +106,65 @@ describe("route files", () => {
     const reused = next.routes.filter((route) => index.routes.some((old) => old.key === route.key)).length;
     expect(reused).toBeGreaterThan(0);
     expect((await call("/route-second")).status).toBe(200);
+  }, 30_000); // builds 2,200 pages twice; under a full parallel run that passes the 5 s default
+
+  it("reads a site version's index once when requests miss together, and counts its bytes once", async () => {
+    await publishEntry(await signedInAs("routes-shared@site.example", "owner"), "post", "shared-load");
+    await settleSite();
+    const indexKey = versionListKey(await liveVersion());
+    forgetLists();
+    expect((await call("/shared-load")).status).toBe(200);
+    const alone = heldListBytes();
+    expect(alone).toBeGreaterThan(0);
+
+    forgetLists();
+    const reads = vi.spyOn(env.MEDIA, "get");
+    try {
+      const pages = await Promise.all(Array.from({ length: 5 }, () => call("/shared-load")));
+      for (const page of pages) expect(page.status).toBe(200);
+      expect(reads.mock.calls.filter(([key]) => key === indexKey)).toHaveLength(1);
+    } finally {
+      reads.mockRestore();
+    }
+    expect(heldListBytes()).toBe(alone);
+  });
+
+  it("reads a whole list's route files at most eight at a time, merged in index order", async () => {
+    const versionId = randomId();
+    const object = (name: string): ListedObject => ({ key: `site/objects/${name}`, type: "text/html; charset=utf-8" });
+    const routes: VersionIndex["routes"] = [];
+    for (let index = 0; index < 20; index++) {
+      const key = `site/objects/test-route-${versionId}-${index}`;
+      // Each file also names /shared, so a later file must win as it does when read one by one.
+      const file: RouteFile = { paths: { [`/page-${String(index).padStart(2, "0")}`]: object(`p${index}`), "/shared": object(`shared${index}`) }, redirects: {} };
+      await env.MEDIA.put(key, JSON.stringify(file));
+      routes.push({ first: `/page-${String(index).padStart(2, "0")}`, key });
+    }
+    const index: VersionIndex = { id: versionId, routes, notFound: object("missing") };
+    await env.MEDIA.put(versionListKey(versionId), JSON.stringify(index));
+
+    let inFlight = 0;
+    let most = 0;
+    const original = env.MEDIA.get.bind(env.MEDIA);
+    const reads = vi.spyOn(env.MEDIA, "get").mockImplementation((async (key: string) => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      try {
+        return await original(key);
+      } finally {
+        inFlight--;
+      }
+    }) as typeof env.MEDIA.get);
+    try {
+      const list = (await readVersionList(env, versionId))!;
+      expect(Object.keys(list.paths)).toHaveLength(21);
+      expect(list.paths["/shared"]?.key).toBe("site/objects/shared19");
+      expect(list.routeFiles).toEqual(routes.map((route) => route.key));
+    } finally {
+      reads.mockRestore();
+    }
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(8);
   });
 
   it("still reads and serves a list written as one object, before route files", async () => {

@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { describe, expect, it, vi } from "vitest";
+import { writeArchive } from "../src/api/export";
 import { call, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -46,6 +48,26 @@ describe("export", () => {
     expect(markdown).toContain("The phone waits.");
     expect(files.has("settings.json")).toBe(true);
     expect(files.get(media.url.slice(1))).toEqual(png);
+  });
+
+  it("logs a structured error when the archive is cut short", async () => {
+    let writes = 0;
+    // A download cancelled after the first file: every later write rejects.
+    const stream = new WritableStream<Uint8Array>({
+      write: () => {
+        writes++;
+        if (writes > 3) throw new Error("download cancelled");
+      },
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await writeArchive(env, stream.getWriter());
+      const line = logged.mock.calls.map(([message]) => String(message)).find((message) => message.includes("export_cut_short"));
+      expect(line).toBeTruthy();
+      expect(JSON.parse(line!)).toMatchObject({ event: "export_cut_short", stage: "menus", files: 1, message: "download cancelled" });
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("is for owners only", async () => {

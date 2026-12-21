@@ -9,7 +9,7 @@ import { readSettings } from "../src/db/settings";
 import { sha256Hex } from "../src/lib/crypto";
 import { monthKey, monthStartIso } from "../src/lib/month";
 import { deliverOutboxMail, outboxInsert } from "../src/mail/outbox";
-import { call, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
+import { call, cookieFrom, inviteToken, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
 
 const BUTTONDOWN_KEY = "buttondown-test-key";
 const ANALYTICS_TOKEN = "0123456789abcdef0123456789abcdef";
@@ -101,12 +101,8 @@ describe("changing the sign-in email", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM email_changes WHERE old_email = 'change-me@site.example' AND used_at IS NULL").first<{ n: number }>())?.n).toBe(1);
   });
 
-  it("refuses an address another account has, the current address and an old sign-in", async () => {
+  it("refuses the current address and an old sign-in", async () => {
     const cookie = await signedInAs("keep-me@site.example", "editor");
-    await signedInAs("taken@site.example", "author");
-    const taken = await call("/ctrl/api/account/email", { cookie, body: { email: "TAKEN@site.example" } });
-    expect(taken.status).toBe(409);
-    expect(((await taken.json()) as { field: string }).field).toBe("email");
     expect((await call("/ctrl/api/account/email", { cookie, body: { email: "keep-me@site.example" } })).status).toBe(400);
     await env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = ?").bind(new Date(Date.now() - 3600_000).toISOString(), await userIdOf("keep-me@site.example")).run();
     const stale = await call("/ctrl/api/account/email", { cookie, body: { email: "elsewhere@site.example" } });
@@ -124,13 +120,23 @@ describe("changing the sign-in email", () => {
     expect(confirmed.status).toBe(200);
     expect(await confirmed.json()).toEqual({ ok: true, email: "after@site.example", signedIn: true });
     expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>())?.email).toBe("after@site.example");
-    expect((await call("/ctrl/api/me", { cookie })).status).toBe(200);
+    // The confirming session continues under a new cookie; the one it had before stops working.
+    const rotated = cookieFrom(confirmed);
+    expect(rotated).toMatch(/^__Host-hp_session=/);
+    expect(rotated).not.toBe(cookie);
+    expect((await call("/ctrl/api/me", { cookie: rotated })).status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(401);
     expect((await call("/ctrl/api/me", { cookie: otherDevice })).status).toBe(401);
     const audited = await env.DB.prepare("SELECT outcome FROM audit_log WHERE action = 'email_changed' AND user_id = ?").bind(userId).first<{ outcome: string }>();
     expect(audited?.outcome).toBe("done");
+    // The old address hears that the change is done and the other sessions were signed out.
+    const notice = await env.DB.prepare("SELECT kind, subject, body_text FROM mail_outbox WHERE to_address = 'before@site.example' AND subject LIKE '%changed'").first<{ kind: string; body_text: string }>();
+    expect(notice?.kind).toBe("email_change_notice");
+    expect(notice?.body_text).toContain("after@site.example");
+    expect(notice?.body_text).toContain("signed out");
 
     // The link works once.
-    expect((await call("/ctrl/api/account/email/confirm", { cookie, body: { token } })).status).toBe(400);
+    expect((await call("/ctrl/api/account/email/confirm", { cookie: rotated, body: { token } })).status).toBe(400);
   });
 
   it("works signed out, and fails closed on expired, stale, taken and malformed links", async () => {
@@ -150,8 +156,89 @@ describe("changing the sign-in email", () => {
     await signedInAs("already-here@site.example", "author");
     const taken = await pendingChange(userId, "signed-out-new@site.example", "already-here@site.example");
     expect((await call("/ctrl/api/account/email/confirm", { body: { token: taken } })).status).toBe(400);
+    // An open invite holds its address too, since accepting it creates an account with it.
+    await inviteToken("invited-here@site.example", "author");
+    const invited = await pendingChange(userId, "signed-out-new@site.example", "invited-here@site.example");
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token: invited } })).status).toBe(400);
     expect((await call("/ctrl/api/account/email/confirm", { body: { token: "short" } })).status).toBe(400);
     expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>())?.email).toBe("signed-out-new@site.example");
+  });
+});
+
+describe("email change hardening", () => {
+  const mailsTo = async (address: string) =>
+    (await env.DB.prepare("SELECT kind, subject, body_text FROM mail_outbox WHERE to_address = ? ORDER BY created_at, rowid").bind(address).all<{ kind: string; subject: string; body_text: string }>()).results;
+  const pendingFor = async (userId: string) => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_changes WHERE user_id = ? AND used_at IS NULL").bind(userId).first<{ n: number }>())?.n;
+
+  it("answers an address another account or an open invite holds as if it were free, and mails a notice instead of a link", async () => {
+    const cookie = await signedInAs("prober@site.example", "editor");
+    const userId = await userIdOf("prober@site.example");
+    await signedInAs("has-account@site.example", "author");
+    await inviteToken("has-invite@site.example", "author");
+
+    const free = await call("/ctrl/api/account/email", { cookie, body: { email: "free-address@site.example" } });
+    expect(free.status).toBe(200);
+    const freeBody = await free.json();
+    expect(await pendingFor(userId)).toBe(1);
+
+    for (const address of ["HAS-ACCOUNT@site.example", "has-invite@site.example"]) {
+      const response = await call("/ctrl/api/account/email", { cookie, body: { email: address } });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(freeBody);
+      const mails = await mailsTo(address.toLowerCase());
+      const latest = mails.at(-1);
+      expect(latest?.kind).toBe("email_change_notice");
+      expect(latest?.body_text).toContain("Nothing changed");
+      expect(latest?.body_text).not.toContain("/confirm-email#");
+    }
+    // No link exists for a taken address, and the earlier request is replaced as a free one would be.
+    expect(await pendingFor(userId)).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM email_changes WHERE new_email IN ('has-account@site.example', 'has-invite@site.example')").first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("still counts taken addresses against the hourly limit", async () => {
+    const cookie = await signedInAs("limited-prober@site.example", "editor");
+    await signedInAs("limit-taken@site.example", "author");
+    for (let attempt = 0; attempt < 5; attempt++) expect((await call("/ctrl/api/account/email", { cookie, body: { email: "limit-taken@site.example" } })).status).toBe(200);
+    expect((await call("/ctrl/api/account/email", { cookie, body: { email: "limit-taken@site.example" } })).status).toBe(429);
+  });
+
+  it("cancels a pending change whenever every session of the account ends", async () => {
+    const owner = await signedInAs("cancel-owner@site.example", "owner");
+    const cases: Array<{ email: string; end: (userId: string) => Promise<Response> }> = [
+      { email: "cancel-logout@site.example", end: (userId) => call(`/ctrl/api/users/${userId}/log-out-everywhere`, { cookie: owner, body: {} }) },
+      { email: "cancel-disable@site.example", end: (userId) => call(`/ctrl/api/users/${userId}`, { method: "PUT", cookie: owner, body: { disabled: true } }) },
+      {
+        email: "cancel-passkey@site.example",
+        end: async (userId) => {
+          await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, label, created_at) VALUES (?, ?, ?, 'key', -7, 0, 'Lost', ?)")
+            .bind(`pk-${userId}`, userId, `cred-${userId}`, new Date().toISOString())
+            .run();
+          return call(`/ctrl/api/users/${userId}/passkeys/pk-${userId}`, { method: "DELETE", cookie: owner });
+        },
+      },
+    ];
+    for (const { email, end } of cases) {
+      await signedInAs(email, "author");
+      const userId = await userIdOf(email);
+      const token = await pendingChange(userId, email, `moved-${email}`);
+      expect(await pendingFor(userId)).toBe(1);
+      expect((await end(userId)).status).toBe(200);
+      expect(await pendingFor(userId)).toBe(0);
+      expect((await call("/ctrl/api/account/email/confirm", { body: { token } })).status).toBe(400);
+    }
+  });
+
+  it("cancels a pending change when an owner reset signs the owner in again", async () => {
+    await signedInAs("reset-pending@site.example", "owner");
+    const userId = await userIdOf("reset-pending@site.example");
+    await pendingChange(userId, "reset-pending@site.example", "attacker-held@site.example");
+    const token = `reset${crypto.randomUUID().replaceAll("-", "")}`;
+    await env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, delivery_status, expires_at, invited_by, created_at) VALUES (?, ?, 'owner', ?, 'printed', ?, NULL, ?)")
+      .bind(crypto.randomUUID(), "reset-pending@site.example", await sha256Hex(token), new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
+      .run();
+    expect((await call("/ctrl/api/auth/invite", { body: { token, name: "Owner" } })).status).toBe(200);
+    expect(await pendingFor(userId)).toBe(0);
   });
 });
 

@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { call, settleSite, signedInAs } from "./helpers";
+import { RATE_LIMITS } from "../src/config";
+import { rateLimit } from "../src/limiter";
 import { diffVersionLists } from "../src/publisher/summary";
 import type { VersionList } from "../src/publisher/version";
 
@@ -50,11 +52,10 @@ describe("draft preview", () => {
     expect(page).toContain('name="robots" content="noindex');
     // The comment form stays closed in a preview, so nothing on it posts.
     expect(page).not.toContain('action="/_kaku/forms/comment"');
-    // The stylesheet links are the live site version's content-named theme files.
+    // The stylesheet links point at the preview's own stylesheets, not at whatever the live site version stored.
+    expect(page).not.toContain("/_kaku/site/");
+    expect(page).toMatch(/href="\/ctrl\/preview-styles\/[a-f0-9]{20}\.css"/);
     const live = await (await call("/preview-walk")).text();
-    const stylesheet = /href="(\/_kaku\/site\/[a-f0-9]+\.css)"/.exec(live)?.[1];
-    expect(stylesheet).toBeTruthy();
-    expect(page).toContain(stylesheet!);
     expect(live).toContain("The published words.");
   });
 
@@ -79,6 +80,71 @@ describe("draft preview", () => {
     expect(refused.status).toBe(403);
     expect(await refused.text()).not.toContain("Secret words.");
     expect((await call("/ctrl/preview/0123456789abcdef", { cookie: owner })).status).toBe(404);
+  });
+});
+
+const previewStylesheetLinks = (page: string): string[] => [...page.matchAll(/href="(\/ctrl\/preview-styles\/[a-f0-9]{20}\.css)"/g)].map((match) => match[1]!);
+
+describe("draft preview hardening", () => {
+  it("bylines the entry's author, not the person previewing", async () => {
+    const author = await signedInAs("byline-author@example.com", "author");
+    await env.DB.prepare("UPDATE users SET name = 'Ada Writer' WHERE email = 'byline-author@example.com'").run();
+    const post = await draft(author, "Whose words", "whose-words");
+    const editor = await signedInAs("byline-editor@example.com", "editor");
+    await env.DB.prepare("UPDATE users SET name = 'Eve Editor' WHERE email = 'byline-editor@example.com'").run();
+    const page = await (await call(`/ctrl/preview/${post.id}`, { cookie: editor })).text();
+    expect(page).toContain("Ada Writer");
+    expect(page).not.toContain("Eve Editor");
+  });
+
+  it("limits previews per person", async () => {
+    const cookie = await signedInAs("preview-limit@example.com", "owner");
+    const post = await draft(cookie, "Many looks", "many-looks");
+    const userId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'preview-limit@example.com'").first<{ id: string }>())!.id;
+    for (let hit = 0; hit < RATE_LIMITS.preview.limit; hit++) await rateLimit(env, "preview", [{ user: userId }]);
+    const refused = await call(`/ctrl/preview/${post.id}`, { cookie });
+    expect(refused.status).toBe(429);
+    expect(await refused.text()).not.toContain("Some words here.");
+  });
+
+  it("has its stylesheet and fonts before the first publish and after a theme change", async () => {
+    const cookie = await signedInAs("preview-styles@example.com", "owner");
+    const post = await draft(cookie, "Styled draft", "styled-draft");
+    const first = previewStylesheetLinks(await (await call(`/ctrl/preview/${post.id}`, { cookie })).text());
+    expect(first).toHaveLength(2);
+    const sheets = await Promise.all(first.map(async (href) => {
+      const response = await call(href, { cookie });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toContain("text/css");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      return response.text();
+    }));
+    const fontUrl = /url\("(\/_kaku\/fonts\/[^"]+)"\)/.exec(sheets.join("\n"))?.[1];
+    expect(fontUrl).toBeTruthy();
+    const font = await call(fontUrl!);
+    expect(font.status).toBe(200);
+    expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+    // Signed out, the stylesheets are not served, and an unknown name answers 404.
+    expect((await call(first[0]!)).status).toBe(401);
+    expect((await call("/ctrl/preview-styles/0123456789abcdef0123.css", { cookie })).status).toBe(404);
+
+    // Switching the theme in the published settings changes the links at once, with no site version built.
+    const published = await env.DB.prepare("SELECT value_json FROM published_state WHERE key = 'settings'").first<{ value_json: string }>();
+    const current = published ? (JSON.parse(published.value_json) as { settings: { appearance: { theme: string } } }).settings.appearance.theme : "";
+    const other = current === "night" ? "minimal" : "night";
+    if (published) {
+      const value = JSON.parse(published.value_json) as { settings: { appearance: Record<string, unknown> } };
+      value.settings.appearance = { ...value.settings.appearance, theme: other };
+      await env.DB.prepare("UPDATE published_state SET value_json = ? WHERE key = 'settings'").bind(JSON.stringify(value)).run();
+    } else {
+      const appearance = await env.DB.prepare("SELECT value_json FROM settings WHERE key = 'appearance'").first<{ value_json: string }>();
+      const value = { ...(appearance ? (JSON.parse(appearance.value_json) as Record<string, unknown>) : {}), theme: other };
+      await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('appearance', ?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(value), new Date().toISOString()).run();
+    }
+    const after = previewStylesheetLinks(await (await call(`/ctrl/preview/${post.id}`, { cookie })).text());
+    expect(after[0]).not.toBe(first[0]);
+    expect((await call(after[0]!, { cookie })).status).toBe(200);
+    if (published) await env.DB.prepare("UPDATE published_state SET value_json = ? WHERE key = 'settings'").bind(published.value_json).run();
   });
 });
 

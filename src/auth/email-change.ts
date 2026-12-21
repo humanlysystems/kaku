@@ -7,8 +7,7 @@
 import { EMAIL_CHANGE_TTL_MS } from "../config";
 import { randomId, randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
-import { outboxInsert } from "../mail/outbox";
-import { conflict } from "../http/respond";
+import { type OutgoingMail, outboxInsert } from "../mail/outbox";
 
 /** The token in the confirm link: the same alphabet and length bounds as an invite token. */
 export const EMAIL_CHANGE_TOKEN = /^[A-Za-z0-9_-]{20,100}$/;
@@ -24,23 +23,50 @@ export interface EmailChangeRequest {
   siteName: string;
 }
 
-const addressTaken = async (db: D1Database, email: string): Promise<boolean> => Boolean(await db.prepare("SELECT 1 FROM users WHERE lower(email) = lower(?)").bind(email).first());
-
 /**
- * Stores the change and queues both mails in one batch, replacing any earlier unused request of the
- * same person. Returns the request id. Throws a 409 when another account already has the address.
+ * True when the address belongs to another account or to an invite that can still be accepted. An
+ * open invite counts because accepting it creates an account with that address.
  */
-export async function requestEmailChange(env: Env, request: EmailChangeRequest): Promise<string> {
-  if (await addressTaken(env.DB, request.newEmail)) throw conflict("Another account already uses that email address.", { field: "email" });
-  const token = randomToken();
-  const id = randomId();
-  const confirmMail = outboxInsert(env.DB, {
+const addressTaken = async (db: D1Database, email: string): Promise<boolean> =>
+  Boolean(
+    await db
+      .prepare("SELECT 1 FROM users WHERE lower(email) = lower(?) UNION ALL SELECT 1 FROM invites WHERE lower(email) = lower(?) AND used_at IS NULL AND expires_at > ? LIMIT 1")
+      .bind(email, email, nowIso())
+      .first(),
+  );
+
+/** The mail to the new address: a confirm link, or a notice that nothing changed when the address is taken. */
+function newAddressMail(env: Env, request: EmailChangeRequest, taken: boolean, token: string, id: string): OutgoingMail {
+  if (taken) {
+    return {
+      kind: "email_change_notice",
+      to: request.newEmail,
+      subject: `Someone tried to use this address on ${request.siteName}`,
+      text: `Someone tried to use this address for a Kaku account on ${request.siteName}. Nothing changed.\n\nIf you were not expecting this, you can ignore it.\n`,
+      relatedId: id,
+    };
+  }
+  return {
     kind: "email_change",
     to: request.newEmail,
     subject: `Confirm your new email for ${request.siteName}`,
     text: `Someone signed in to ${request.siteName} asked to use this address to sign in.\n\nOpen this link within 24 hours to confirm it:\n${emailChangeLink(env, request.adminPath, token)}\n\nThe link works once. Until it is opened, the account keeps its current address. If you were not expecting this, you can ignore it.\n`,
     relatedId: id,
-  });
+  };
+}
+
+/**
+ * Queues the mails and, when the address is free, stores the change; any earlier unused request of
+ * the same person is replaced either way. Returns the request id. An address that another account or
+ * an open invite holds gets a short notice instead of a link, and the caller answers exactly as for a
+ * free address, so the form never tells a signed-in person which addresses have accounts.
+ */
+export async function requestEmailChange(env: Env, request: EmailChangeRequest): Promise<string> {
+  const taken = await addressTaken(env.DB, request.newEmail);
+  const token = randomToken();
+  const id = randomId();
+  const newMail = outboxInsert(env.DB, newAddressMail(env, request, taken, token, id));
+  // The old address hears about every request, taken or not, so its inbox does not reveal the difference either.
   const noticeMail = outboxInsert(env.DB, {
     kind: "email_change_notice",
     to: request.oldEmail,
@@ -48,23 +74,36 @@ export async function requestEmailChange(env: Env, request: EmailChangeRequest):
     text: `At ${new Date().toUTCString()} your account on ${request.siteName} asked to sign in with ${request.newEmail} from now on.\n\nNothing changes until someone opens the link sent to that address. If this was not you, sign in, check your passkeys and use Log out everywhere, then ask an owner for help.\n`,
     relatedId: id,
   });
+  const store = taken
+    ? []
+    : [
+        env.DB.prepare("INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+          id,
+          request.userId,
+          request.oldEmail,
+          request.newEmail,
+          await sha256Hex(token),
+          isoAfter(EMAIL_CHANGE_TTL_MS),
+          nowIso(),
+        ),
+      ];
   await env.DB.batch([
     env.DB.prepare("UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(nowIso(), request.userId),
-    env.DB.prepare("INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
-      id,
-      request.userId,
-      request.oldEmail,
-      request.newEmail,
-      await sha256Hex(token),
-      isoAfter(EMAIL_CHANGE_TTL_MS),
-      nowIso(),
-    ),
-    confirmMail.statement,
+    ...store,
+    newMail.statement,
     noticeMail.statement,
   ]);
-  await env.MAIL_QUEUE.sendBatch([{ body: { outboxId: confirmMail.id } }, { body: { outboxId: noticeMail.id } }]);
+  await env.MAIL_QUEUE.sendBatch([{ body: { outboxId: newMail.id } }, { body: { outboxId: noticeMail.id } }]);
   return id;
 }
+
+/** The notice to the address a confirmed change replaced. */
+export const emailChangedNotice = (siteName: string, oldEmail: string, newEmail: string): OutgoingMail => ({
+  kind: "email_change_notice",
+  to: oldEmail,
+  subject: `Your sign-in email for ${siteName} changed`,
+  text: `At ${new Date().toUTCString()} your account on ${siteName} changed its sign-in email to ${newEmail}. Every other session of the account was signed out.\n\nIf this was not you, ask an owner for help at once.\n`,
+});
 
 export type EmailChangeOutcome = { ok: true; userId: string; oldEmail: string; newEmail: string } | { ok: false; reason: "invalid" | "stale" | "taken" };
 
@@ -72,7 +111,7 @@ export type EmailChangeOutcome = { ok: true; userId: string; oldEmail: string; n
  * Spends the token and changes the address. The token is marked used in the statement that reads it,
  * so two confirmations cannot both pass. The change is then refused when the account is gone or
  * disabled, when its address changed since the request (an older link must not undo a newer change),
- * or when another account took the new address meanwhile; the update itself repeats those checks, so
+ * or when another account or an open invite took the new address meanwhile; the update itself repeats those checks, so
  * nothing between the read and the write can slip past them.
  */
 export async function confirmEmailChange(db: D1Database, token: string): Promise<EmailChangeOutcome> {

@@ -5,7 +5,8 @@
 //
 // Plain ZIP counts files in 16 bits and sizes and offsets in 32. Past either limit the writer uses
 // ZIP64 (APPNOTE 4.3.9, 4.4.3, 4.5.3): a file larger than 4 GB gets 8-byte sizes in its data
-// descriptor and a ZIP64 extra field in its central header, a file starting past 4 GB gets its
+// descriptor and a ZIP64 extra field in its central header, and also in its local header when its
+// size is known before its bytes are written, a file starting past 4 GB gets its
 // offset in that extra field, and the archive ends with a ZIP64 end record and its locator before the
 // plain end record. An archive inside the plain limits is written exactly as plain ZIP, so it opens
 // everywhere.
@@ -27,6 +28,8 @@ export const ZIP32_LIMIT = 0xffff_ffff;
 /** A 16-bit file count holding this says the real count is in the ZIP64 end record. */
 export const ZIP16_LIMIT = 0xffff;
 
+// The table CRC stays because wrangler.jsonc does not turn on nodejs_compat, so node:zlib's crc32 is
+// not available to the Worker.
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let index = 0; index < 256; index++) {
@@ -59,14 +62,20 @@ export interface CentralRecord {
   offset: number;
   time: number;
   day: number;
+  /** The local header carried a ZIP64 extra field, so every record of the file uses 8-byte sizes. */
+  zip64?: boolean;
 }
 
 /** A field reaches the plain limit at the marker value itself, since that value means "see ZIP64". */
 const overflows32 = (value: number): boolean => value >= ZIP32_LIMIT;
 
-/** The data descriptor: 16 bytes, or 24 with 8-byte sizes once the file passes 4 GB. */
-export function encodeDataDescriptor(crc: number, size: number): Uint8Array {
-  const wide = overflows32(size);
+/**
+ * The data descriptor: 16 bytes, or 24 with 8-byte sizes once the file passes 4 GB or its local
+ * header carried a ZIP64 extra field. A streaming reader picks the descriptor's width from the local
+ * header, so the two must agree even when the file turned out smaller than declared.
+ */
+export function encodeDataDescriptor(crc: number, size: number, zip64 = false): Uint8Array {
+  const wide = zip64 || overflows32(size);
   const view = new DataView(new ArrayBuffer(wide ? 24 : 16));
   view.setUint32(0, DATA_DESCRIPTOR, true);
   view.setUint32(4, crc, true);
@@ -86,7 +95,7 @@ export function encodeDataDescriptor(crc: number, size: number): Uint8Array {
  * order APPNOTE gives: uncompressed size, compressed size, offset.
  */
 export function encodeCentralHeader(record: CentralRecord): Uint8Array {
-  const wideSize = overflows32(record.size);
+  const wideSize = record.zip64 === true || overflows32(record.size);
   const wideOffset = overflows32(record.offset);
   const extraValues = [...(wideSize ? [record.size, record.size] : []), ...(wideOffset ? [record.offset] : [])];
   const extraLength = extraValues.length > 0 ? 4 + 8 * extraValues.length : 0;
@@ -148,6 +157,38 @@ export function encodeEnd(count: number, directoryStart: number, directorySize: 
   return bytes;
 }
 
+/**
+ * A local file header. With `zip64` (a file declared at 4 GB or more), both 32-bit sizes carry the
+ * marker and a ZIP64 extra field follows the name with both sizes. Bit 3 is set, so the sizes there
+ * are zero (APPNOTE 4.4.4) and the real ones follow the data in the 8-byte data descriptor; the
+ * field's presence is what tells a streaming reader to expect that wider descriptor.
+ */
+export function encodeLocalHeader(name: Uint8Array, time: number, day: number, zip64: boolean): Uint8Array {
+  const extraLength = zip64 ? 4 + 16 : 0;
+  const bytes = new Uint8Array(30 + name.length + extraLength);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, LOCAL_HEADER, true);
+  view.setUint16(4, zip64 ? VERSION_ZIP64 : VERSION, true);
+  view.setUint16(6, FLAGS, true);
+  view.setUint16(8, 0, true);
+  view.setUint16(10, time, true);
+  view.setUint16(12, day, true);
+  if (zip64) {
+    view.setUint32(18, ZIP32_LIMIT, true);
+    view.setUint32(22, ZIP32_LIMIT, true);
+  }
+  view.setUint16(26, name.length, true);
+  view.setUint16(28, extraLength, true);
+  bytes.set(name, 30);
+  if (zip64) {
+    const extra = 30 + name.length;
+    view.setUint16(extra, ZIP64_EXTRA_TAG, true);
+    view.setUint16(extra + 2, 16, true);
+    // Both sizes stay zero: bit 3 puts the real ones in the data descriptor.
+  }
+  return bytes;
+}
+
 export class ZipWriter {
   private offset: number;
   private readonly records: CentralRecord[] = [];
@@ -159,26 +200,32 @@ export class ZipWriter {
    */
   constructor(
     private readonly writer: WritableStreamDefaultWriter<Uint8Array>,
-    startOffset = 0,
+    private readonly startOffset = 0,
   ) {
     this.offset = startOffset;
   }
 
-  /** Adds one file from bytes or a stream. Names use forward slashes and never start with one. */
-  async add(path: string, content: Uint8Array | ReadableStream<Uint8Array>, modified: Date = new Date()): Promise<void> {
+  /** Files written so far, for the log when an export stops early. */
+  get filesWritten(): number {
+    return this.records.length;
+  }
+
+  /** Bytes written so far, counted from `startOffset`. */
+  get bytesWritten(): number {
+    return this.offset - this.startOffset;
+  }
+
+  /**
+   * Adds one file from bytes or a stream. Names use forward slashes and never start with one.
+   * `declaredSize` is the size known before writing (media rows record it); at 4 GB or more the
+   * local header gets a ZIP64 extra field to match the 8-byte data descriptor.
+   */
+  async add(path: string, content: Uint8Array | ReadableStream<Uint8Array>, modified: Date = new Date(), declaredSize = 0): Promise<void> {
     const name = this.encoder.encode(path.replace(/^\/+/, ""));
     const { time, day } = dosDateTime(modified);
     const offset = this.offset;
-    const header = new DataView(new ArrayBuffer(30));
-    header.setUint32(0, LOCAL_HEADER, true);
-    header.setUint16(4, VERSION, true);
-    header.setUint16(6, FLAGS, true);
-    header.setUint16(8, 0, true);
-    header.setUint16(10, time, true);
-    header.setUint16(12, day, true);
-    header.setUint16(26, name.length, true);
-    await this.write(new Uint8Array(header.buffer));
-    await this.write(name);
+    const zip64 = overflows32(content instanceof Uint8Array ? content.length : declaredSize);
+    await this.write(encodeLocalHeader(name, time, day, zip64));
 
     let crc = 0;
     let size = 0;
@@ -196,8 +243,8 @@ export class ZipWriter {
         await this.write(value);
       }
     }
-    await this.write(encodeDataDescriptor(crc, size));
-    this.records.push({ name, crc, size, offset, time, day });
+    await this.write(encodeDataDescriptor(crc, size, zip64));
+    this.records.push({ name, crc, size, offset, time, day, zip64 });
   }
 
   /** Writes the central directory and closes the stream. */

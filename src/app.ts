@@ -1,7 +1,7 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
 import { adminShell } from "./admin/shell";
-import { previewEntryId, servePreview } from "./admin/preview";
+import { isPreviewStylesheet, previewEntryId, servePreview, servePreviewStylesheet } from "./admin/preview";
 import { handleApi } from "./api/index";
 import { maintenanceOn } from "./publisher/maintenance";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
@@ -26,11 +26,12 @@ const FORM_HANDLERS = new Map<string, (request: Request, env: Env) => Promise<Re
 ]);
 
 /**
- * Files the assets service answers: the admin bundle and the favicons. Theme files under
- * /_kaku/site/ belong to a site version and come from R2; the font sources under /_kaku/fonts/ are
- * read only by the Publisher.
+ * Files the assets service answers: the admin bundle, the favicons and the theme font sources. Theme
+ * files under /_kaku/site/ belong to a site version and come from R2; the Publisher copies the font
+ * sources into each site version, and the draft preview links them directly, so a preview has its
+ * fonts before any site version holds them.
  */
-const ASSET_PATHS = ["/_kaku/admin/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
+const ASSET_PATHS = ["/_kaku/admin/", "/_kaku/fonts/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
 const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
 
 const notFoundPage = () =>
@@ -68,6 +69,7 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
     if (request.method !== "GET" && request.method !== "HEAD") return withHeaders(new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } }), ADMIN_HEADERS);
     const previewId = previewEntryId(path, adminPath);
     if (previewId) return await servePreview(request, env, adminPath, previewId);
+    if (isPreviewStylesheet(path, adminPath)) return await servePreviewStylesheet(request, env, adminPath, path);
     return adminShell(adminPath);
   } catch (error) {
     return withHeaders(errorResponse(error), ADMIN_HEADERS);

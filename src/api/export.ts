@@ -88,31 +88,44 @@ async function writeEntries(env: Env, zip: ZipWriter): Promise<void> {
 async function writeMedia(env: Env, zip: ZipWriter): Promise<void> {
   let after = "";
   for (;;) {
-    const { results } = await env.DB.prepare("SELECT r2_key, uploaded_at FROM media WHERE trashed_at IS NULL AND r2_key > ? ORDER BY r2_key LIMIT ?").bind(after, ENTRY_PAGE).all<{ r2_key: string; uploaded_at: string }>();
+    const { results } = await env.DB.prepare("SELECT r2_key, uploaded_at, bytes FROM media WHERE trashed_at IS NULL AND r2_key > ? ORDER BY r2_key LIMIT ?").bind(after, ENTRY_PAGE).all<{ r2_key: string; uploaded_at: string; bytes: number }>();
     for (const row of results) {
       const object = await env.MEDIA.get(row.r2_key);
-      // A file missing from R2 is skipped rather than failing the whole export.
-      if (object) await zip.add(row.r2_key, object.body, new Date(row.uploaded_at));
+      // A file missing from R2 is skipped rather than failing the whole export. R2's own size is
+      // used when it differs from the row, since it is what the stream delivers.
+      if (object) await zip.add(row.r2_key, object.body, new Date(row.uploaded_at), Math.max(object.size, row.bytes));
     }
     if (results.length < ENTRY_PAGE) return;
     after = results[results.length - 1]!.r2_key;
   }
 }
 
-async function writeArchive(env: Env, writer: WritableStreamDefaultWriter<Uint8Array>): Promise<void> {
+/**
+ * Streams the archive into `writer`. When it stops before the end (a failed read, or the download
+ * cancelled so a write rejects), the download is already under way and the only signal left is a
+ * broken archive, so the log records the stage reached and how much was written.
+ */
+export async function writeArchive(env: Env, writer: WritableStreamDefaultWriter<Uint8Array>): Promise<void> {
   const zip = new ZipWriter(writer);
+  let stage = "settings";
   try {
     const encoder = new TextEncoder();
     await zip.add("settings.json", encoder.encode(`${JSON.stringify(await readAllSettings(env.DB), null, 2)}\n`));
+    stage = "menus";
     const { results: menus } = await env.DB.prepare("SELECT * FROM menus").all();
     await zip.add("menus.json", encoder.encode(`${JSON.stringify(menus, null, 2)}\n`));
+    stage = "entries";
     await writeEntries(env, zip);
+    stage = "media";
     await writeMedia(env, zip);
+    stage = "directory";
     await zip.finish();
   } catch (error) {
-    // The download is already under way, so the only signal left is a broken archive; log why.
-    console.error(JSON.stringify({ event: "export_failed", message: error instanceof Error ? error.message : String(error) }));
-    await writer.abort(error);
+    console.error(
+      JSON.stringify({ event: "export_cut_short", stage, files: zip.filesWritten, bytes: zip.bytesWritten, message: error instanceof Error ? error.message : String(error) }),
+    );
+    // A cancelled download has already errored the stream, so aborting it again can throw too.
+    await writer.abort(error).catch(() => undefined);
   }
 }
 

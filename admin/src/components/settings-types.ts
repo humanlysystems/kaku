@@ -1,0 +1,71 @@
+// The settings groups as GET /settings returns them (src/db/settings.ts holds the server's copy),
+// and what each Settings tab hands back to the screen.
+
+export const SOCIAL_NETWORKS = ["github", "mastodon", "linkedin", "instagram", "facebook", "x", "bluesky", "threads", "tumblr", "youtube"] as const;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
+
+export type DateFormat = "d MMMM yyyy" | "MMMM d, yyyy" | "yyyy-MM-dd";
+
+export interface Section {
+  path: string;
+  name: string;
+  type: "post" | "project";
+  layout: string;
+  layoutOptions: Record<string, string | number>;
+  perPage: number | null;
+  showCovers: boolean;
+  showExcerpts: boolean;
+  showDates: boolean;
+}
+
+export type HomeBlock = { kind: "intro" } | { kind: "latest"; section: string; count: number } | { kind: "projects"; section: string } | { kind: "page"; entryId: string };
+
+export interface SettingsGroups {
+  general: {
+    title: string;
+    tagline: string;
+    language: string;
+    timeZone: string;
+    dateFormat: DateFormat;
+    iconMediaId: string | null;
+    contactEmail: string;
+    social: Partial<Record<SocialNetwork, string>>;
+    ownerName: string;
+    intro: string;
+  };
+  reading: {
+    postsPerPage: number;
+    readingTime: boolean;
+    feedContent: "full" | "excerpt";
+    sections: Section[];
+    home: HomeBlock[];
+    comments: { enabled: boolean; closeAfterDays: 0 | 30 | 90 | 365; holdFirst: "always" | "none"; nestDepth: 0 | 2 | 3 | 4 | 5; notifyOwners: boolean };
+  };
+  seo: {
+    searchTitle: string;
+    defaultDescription: string;
+    shareImageMediaId: string | null;
+    answerEngines: boolean;
+    trainingCrawlers: boolean;
+    llmsTxt: boolean;
+    llmsSummary: string;
+    markdownCopies: boolean;
+    noindex: boolean;
+    googleVerification: string;
+    bingVerification: string;
+  };
+  email: { contactForm: boolean; notifyUserId: string | null; translateMessages: boolean };
+  security: { adminPath: string; ownerEmailCodes: boolean; newDeviceEmail: boolean };
+}
+
+export interface SettingsData {
+  settings: SettingsGroups;
+  mailFrom: string;
+}
+
+/** One tab's page, and how its Save changes button stores it. Site versions has no save. */
+export interface SettingsTab {
+  element: HTMLElement;
+  /** Resolves true once the group is stored; false when a field error or a cancelled check stopped it. */
+  save?: (button: HTMLButtonElement) => Promise<boolean>;
+}

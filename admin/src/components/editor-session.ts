@@ -1,0 +1,440 @@
+// One open entry in the editor: the writing column, autosave, and the Revisions, compare and Publish
+// views that take its place. The screen module (screens/editor.ts) loads the entry and hands it here.
+
+import { api, ApiError } from "../api";
+import { h, replace, uid } from "../dom";
+import { navigate } from "../router";
+import { can, session } from "../session";
+import { Autosave, type SaveState } from "./editor-autosave";
+import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
+import { conflictPanel } from "./editor-conflict";
+import { pickFromMedia } from "./editor-media-picker";
+import { createProseEditor, type ProseEditor } from "./editor-prosemirror";
+import { publishPanel, type PublishDraft } from "./editor-publish";
+import { revisionsPanel } from "./editor-revisions";
+import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, sectionName } from "./editor-types";
+import { confirmDialog, errorMessage, toast } from "./ui";
+import { type MediaItem, pickFiles, uploadFile } from "./upload";
+
+type Mode = "edit" | "revisions" | "conflict" | "publish";
+
+const IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/avif";
+const STATUS_WORD: Record<Entry["status"], string> = { draft: "Draft", scheduled: "Scheduled", published: "Published" };
+
+function draftFrom(data: EntryResponse): PublishDraft {
+  const { entry } = data;
+  return {
+    title: entry.title,
+    excerpt: entry.excerpt,
+    preview_title: entry.preview_title,
+    preview_description: entry.preview_description,
+    seo_title: entry.seo_title,
+    seo_description: entry.seo_description,
+    cover_media_id: entry.cover_media_id,
+    slug: entry.slug,
+    tags: data.tags,
+    category: data.category,
+    section: entry.section,
+    sectionChanged: false,
+    pinned: entry.pinned === 1,
+    fields: parseFields(entry.fields_json),
+  };
+}
+
+const hasUnpublishedChanges = (entry: Entry): boolean => Boolean(entry.published_at && entry.updated_at > entry.published_at);
+
+/** Sizes a textarea to its text; the height is the one value set from script, as it depends on the text. */
+function fitHeight(field: HTMLTextAreaElement): void {
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight}px`;
+}
+
+/** A textarea that grows with its text, for the title and subtitle. */
+function growingField(className: string, value: string, attributes: Record<string, string>, onEnter: () => void): HTMLTextAreaElement {
+  const field = h("textarea", { class: className, rows: 1, value, ...attributes });
+  field.addEventListener("input", () => fitHeight(field));
+  // Titles are one paragraph: Enter moves on instead of starting a new line.
+  field.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    onEnter();
+  });
+  requestAnimationFrame(() => fitHeight(field));
+  return field;
+}
+
+export class EditorSession {
+  readonly root: HTMLElement;
+  private entry: Entry;
+  private draft: PublishDraft;
+  private mode: Mode = "edit";
+  private readonly type: EntryType;
+  private readonly bar: Bar;
+  private readonly article: HTMLElement;
+  private readonly titleField: HTMLTextAreaElement;
+  private readonly subtitleField: HTMLTextAreaElement;
+  private readonly prose: ProseEditor;
+  private readonly autosave: Autosave;
+  private readonly sections: PostSection[];
+  private readonly keydown = (event: KeyboardEvent) => this.onKey(event);
+  /** Whether the working copy differs from what visitors see, for "changes not published yet". */
+  private unpublishedChanges: boolean;
+
+  constructor(data: EntryResponse, sections: PostSection[]) {
+    this.entry = data.entry;
+    this.type = data.entry.type === "page" ? "page" : "post";
+    this.draft = draftFrom(data);
+    this.sections = sections;
+    this.unpublishedChanges = hasUnpublishedChanges(data.entry);
+    const listPath = this.type === "page" ? "/pages" : "/posts";
+    this.bar = editorBar({
+      listPath,
+      listName: this.type === "page" ? "pages" : "posts",
+      onBack: (event) => {
+        if (!this.autosave.unsaved) return;
+        event.preventDefault();
+        void this.autosave.flush().then(() => navigate(listPath));
+      },
+      onPublish: () => void this.openPublish(),
+      menuEntries: () => this.menuEntries(),
+    });
+    this.titleField = growingField("ed-title", data.entry.title, { placeholder: "Title", id: uid("title") }, () => this.subtitleField.focus());
+    this.subtitleField = growingField("ed-subtitle", data.entry.subtitle, { placeholder: "Add a subtitle", "aria-label": "Subtitle" }, () => this.prose.view.focus());
+    for (const field of [this.titleField, this.subtitleField]) field.addEventListener("input", () => this.changed());
+    const body = h("div", { class: "ed-body" });
+    this.article = h(
+      "article",
+      { class: ["ed-writing", "ed-article"] },
+      h("div", { class: "ed-title-wrap" }, h("label", { class: "ed-side-label", for: this.titleField.id }, "Title"), this.titleField),
+      this.subtitleField,
+      body,
+    );
+    this.prose = createProseEditor({
+      mount: body,
+      markdown: data.entry.body_md,
+      label: this.type === "page" ? "Page text" : "Post text",
+      sources: { fromMedia: () => pickFromMedia(), upload: () => this.upload() },
+      onChange: () => this.changed(),
+    });
+    this.autosave = new Autosave({
+      entryId: data.entry.id,
+      version: data.entry.version,
+      collect: () => this.payload(),
+      onState: (state) => this.showSave(state),
+      onConflict: () => void this.openConflict(),
+      onError: (error) => toast(errorMessage(error), "error"),
+    });
+    this.root = h("div", { class: "ed-root" });
+    document.addEventListener("keydown", this.keydown);
+    this.showSave("saved");
+    this.showPlace();
+    this.setMode("edit");
+  }
+
+  // ----- saving -----
+
+  private changed(): void {
+    this.draft.title = this.titleField.value;
+    this.unpublishedChanges = true;
+    this.autosave.changed();
+    this.updateDocumentTitle();
+  }
+
+  private payload(): Record<string, unknown> {
+    const { draft } = this;
+    const isPost = this.type === "post";
+    return {
+      title: this.titleField.value,
+      subtitle: this.subtitleField.value,
+      body_md: this.prose.markdown(),
+      excerpt: draft.excerpt,
+      preview_title: draft.preview_title,
+      preview_description: draft.preview_description,
+      seo_title: draft.seo_title,
+      seo_description: draft.seo_description,
+      cover_media_id: draft.cover_media_id,
+      slug: draft.slug,
+      fields: draft.fields,
+      ...(isPost ? { tags: draft.tags, category: draft.category } : {}),
+      ...(isPost && draft.sectionChanged ? { section: draft.section } : {}),
+      ...(isPost && can("editOthers") ? { pinned: draft.pinned } : {}),
+    };
+  }
+
+  private showSave(state: SaveState): void {
+    const changesWaiting = this.entry.status === "published" && this.unpublishedChanges;
+    this.bar.setSave(state, changesWaiting ? "Saved · changes not published yet" : "Saved");
+    this.updatePublishButton();
+  }
+
+  private showPlace(): void {
+    const status = STATUS_WORD[this.entry.status];
+    this.bar.setPlace(this.type === "post" ? [`${status} in `, h("strong", {}, sectionName(this.draft.section, this.sections) || "Posts")] : [`${status} page`]);
+  }
+
+  private updatePublishButton(): void {
+    const hidden = this.mode === "revisions" || this.mode === "conflict";
+    const label = this.entry.status === "published" ? "Publish changes" : "Publish";
+    this.bar.setPublish(hidden ? null : label, this.autosave.current === "conflict");
+  }
+
+  private updateDocumentTitle(): void {
+    document.title = `${this.titleField.value.trim() || "Untitled"} · ${session.config?.siteTitle ?? "Admin"}`;
+  }
+
+  /** Whether leaving now would lose typing; the router asks before navigating away. */
+  leaveWarning(): string | null {
+    return this.autosave.unsaved ? "Your latest changes are not saved yet. Leave anyway?" : null;
+  }
+
+  // ----- views -----
+
+  private setMode(mode: Mode, content?: HTMLElement): void {
+    this.mode = mode;
+    this.bar.closeMenu();
+    if (mode === "publish" && content) replace(this.root, content);
+    else replace(this.root, this.bar.element, mode === "edit" ? this.article : content);
+    this.root.classList.toggle("ed-root-publish", mode === "publish");
+    this.updatePublishButton();
+    if (mode === "edit") this.updateDocumentTitle();
+    window.scrollTo(0, 0);
+  }
+
+  focus(): void {
+    (this.titleField.value ? this.prose.view : this.titleField).focus();
+  }
+
+  private backToEditing = (): void => {
+    this.setMode("edit");
+    this.prose.view.focus();
+  };
+
+  private onKey(event: KeyboardEvent): void {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      void this.autosave.flush();
+      return;
+    }
+    // A dialog handles its own Escape.
+    if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (this.bar.closeMenu()) return;
+    if (this.mode === "publish" || this.mode === "revisions") return this.backToEditing();
+    if (this.mode === "edit") this.prose.closePanels();
+  }
+
+  /** Picks one file and uploads it into this entry's own folder in Media. */
+  private async upload(accept?: string): Promise<MediaItem | null> {
+    const [file] = await pickFiles(false, accept);
+    if (!file) return null;
+    toast(`Uploading ${file.name}…`);
+    try {
+      return await uploadFile(file, { place: "entry", entry: this.entry.id });
+    } catch (error) {
+      toast(errorMessage(error), "error");
+      return null;
+    }
+  }
+
+  private menuEntries(): MenuEntry[] {
+    const live = this.entry.status === "published";
+    const entries: MenuEntry[] = [
+      // Deferred: Preview from the PostUnpublish mockup needs the draft preview route of the publishing
+      // milestone; until then the menu starts at Revisions.
+      { label: "Revisions", run: () => void this.openRevisions() },
+    ];
+    if (live) entries.push({ label: "Copy link", run: () => void this.copyLink() });
+    if (live || this.entry.status === "scheduled") entries.push({ label: "Unpublish…", separated: true, run: () => void this.unpublish() });
+    entries.push({ label: "Move to trash…", danger: true, separated: !live && this.entry.status !== "scheduled", run: () => void this.trash() });
+    return entries;
+  }
+
+  private async copyLink(): Promise<void> {
+    const url = new URL(this.entry.public_path, session.config?.siteOrigin ?? location.origin).toString();
+    await navigator.clipboard.writeText(url).then(
+      () => toast("Link copied."),
+      () => toast("The link could not be copied.", "error"),
+    );
+  }
+
+  // ----- revisions -----
+
+  private async openRevisions(): Promise<void> {
+    await this.autosave.flush();
+    this.setMode(
+      "revisions",
+      revisionsPanel({
+        entryId: this.entry.id,
+        current: () => ({ title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.markdown(), version: this.autosave.version }),
+        publishedAt: this.entry.published_at,
+        onBack: this.backToEditing,
+        onRestore: (revision) => this.restore(revision),
+      }),
+    );
+  }
+
+  private async restore(revision: RevisionSummary): Promise<void> {
+    if (!(await this.autosave.flush())) throw new ApiError(0, { error: "not_saved", message: "Your latest changes are not saved yet, so the revision was not restored. Try again." });
+    await api.post(`/entries/${this.entry.id}/revisions/${revision.id}/restore`, { version: this.autosave.version });
+    await this.reload();
+    toast("Revision restored. It is not published until you publish.");
+    this.backToEditing();
+  }
+
+  /** Loads the entry again and puts it in the editor, dropping nothing unsaved (callers flush first). */
+  async reload(): Promise<void> {
+    this.apply(await api.get<EntryResponse>(`/entries/${this.entry.id}`), false);
+  }
+
+  private apply(data: EntryResponse, keepChanges: boolean): void {
+    this.entry = data.entry;
+    this.unpublishedChanges = keepChanges || hasUnpublishedChanges(data.entry);
+    if (!keepChanges) {
+      this.draft = draftFrom(data);
+      this.titleField.value = data.entry.title;
+      this.subtitleField.value = data.entry.subtitle;
+      this.prose.load(data.entry.body_md);
+      fitHeight(this.titleField);
+      fitHeight(this.subtitleField);
+    }
+    this.autosave.resume(data.entry.version, keepChanges);
+    if (keepChanges) void this.autosave.flush();
+    this.showPlace();
+  }
+
+  // ----- conflict -----
+
+  private async openConflict(): Promise<void> {
+    try {
+      const [theirs, revisions] = await Promise.all([api.get<EntryResponse>(`/entries/${this.entry.id}`), api.get<{ revisions: RevisionSummary[] }>(`/entries/${this.entry.id}/revisions`)]);
+      this.setMode(
+        "conflict",
+        conflictPanel({
+          kind: this.type,
+          mine: { title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.markdown() },
+          theirs: { title: theirs.entry.title, subtitle: theirs.entry.subtitle, body: theirs.entry.body_md },
+          theirName: revisions.revisions[0]?.saved_by_name ?? null,
+          savedAt: theirs.entry.updated_at,
+          onKeepMine: async () => {
+            this.apply(theirs, true);
+            this.backToEditing();
+          },
+          onUseTheirs: async () => {
+            this.apply(theirs, false);
+            this.backToEditing();
+          },
+        }),
+      );
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
+  // ----- publishing -----
+
+  private async openPublish(): Promise<void> {
+    this.draft.title = this.titleField.value;
+    this.setMode(
+      "publish",
+      publishPanel({
+        entry: this.entry,
+        draft: this.draft,
+        changed: () => {
+          this.unpublishedChanges = true;
+          this.autosave.changed();
+        },
+        canPin: can("editOthers"),
+        canChangeSection: can("menusTheme"),
+        sections: this.sections,
+        fromMedia: () => pickFromMedia("Choose a cover"),
+        upload: () => this.upload(IMAGE_TYPES),
+        onClose: () => {
+          this.showPlace();
+          this.backToEditing();
+        },
+        publish: (scheduledFor) => this.publish(scheduledFor),
+        cancelSchedule: () => this.cancelSchedule(),
+        unpublish: () => void this.unpublish(),
+        reload: () => void this.reload().then(() => this.backToEditing()),
+      }),
+    );
+  }
+
+  private async saveFirst(action: string): Promise<void> {
+    if (!(await this.autosave.flush())) throw new ApiError(0, { error: "not_saved", message: `Your latest changes are not saved yet, so nothing was ${action}. Try again.` });
+  }
+
+  private settle(result: { version: number; status: Entry["status"] }, scheduledFor: string | null): void {
+    this.autosave.resume(result.version, false);
+    this.entry = { ...this.entry, status: result.status, scheduled_for: result.status === "scheduled" ? scheduledFor : null };
+    if (result.status === "published" && scheduledFor === null) {
+      this.entry.published_at = new Date().toISOString();
+      this.unpublishedChanges = false;
+    }
+    if (result.status === "draft") this.entry.published_at = null;
+    this.showPlace();
+    this.showSave(this.autosave.current);
+  }
+
+  private async publish(scheduledFor: string | null): Promise<void> {
+    await this.saveFirst(scheduledFor ? "scheduled" : "published");
+    const result = await api.post<{ version: number; status: Entry["status"] }>(`/entries/${this.entry.id}/publish`, { version: this.autosave.version, scheduledFor });
+    this.settle(result, scheduledFor);
+    toast(result.status === "scheduled" ? "Scheduled." : "Published. The site updates in a moment.");
+  }
+
+  private async cancelSchedule(): Promise<void> {
+    await this.saveFirst("changed");
+    const result = await api.post<{ version: number; status: Entry["status"] }>(`/entries/${this.entry.id}/unschedule`, { version: this.autosave.version });
+    this.settle(result, null);
+    toast("Schedule cancelled.");
+    this.backToEditing();
+  }
+
+  private async unpublish(): Promise<void> {
+    const title = this.titleField.value.trim() || "Untitled";
+    const host = new URL(session.config?.siteOrigin ?? location.origin).host;
+    const where = this.type === "post" ? `the ${sectionName(this.draft.section, this.sections) || "posts"} list, the home page, its tag pages, the feed and the sitemap` : "the menus that link to it, the feed and the sitemap";
+    const ok = await confirmDialog({
+      title: `Unpublish “${title}”?`,
+      text: h(
+        "div",
+        { class: "ed-dialog-text" },
+        h("p", {}, `Its page at ${host}${this.entry.public_path} is removed, and it leaves ${where} in the next site version.`),
+        h("p", {}, `The ${this.type} goes back to Drafts with your text, cover and settings kept. Links to it will show the not-found page until you publish it again.`),
+      ),
+      confirm: "Unpublish",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await this.saveFirst("unpublished");
+      const result = await api.post<{ version: number; status: Entry["status"] }>(`/entries/${this.entry.id}/unpublish`, { version: this.autosave.version });
+      this.settle(result, null);
+      toast("Unpublished. It is back in Drafts.");
+      if (this.mode === "publish") this.backToEditing();
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
+  private async trash(): Promise<void> {
+    const title = this.titleField.value.trim() || "Untitled";
+    const ok = await confirmDialog({ title: `Move “${title}” to trash?`, text: `The ${this.type} leaves ${this.type === "page" ? "Pages" : "Posts"} and its address is freed.`, confirm: "Move to trash", danger: true });
+    if (!ok) return;
+    try {
+      await api.delete(`/entries/${this.entry.id}`);
+      this.autosave.dispose();
+      this.autosave.resume(this.autosave.version, false);
+      toast("Moved to trash.");
+      await navigate(this.type === "page" ? "/pages" : "/posts");
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
+  dispose(): void {
+    document.removeEventListener("keydown", this.keydown);
+    this.autosave.dispose();
+    this.prose.destroy();
+  }
+}

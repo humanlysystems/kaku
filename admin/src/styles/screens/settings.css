@@ -1,1 +1,120 @@
-/* Styles for the settings screens. */
+/* Settings tabs and the grouped panels of rows that Settings, Users and Your account share
+   (SettingsGeneral, SettingsReading, Settings, SettingsEmail, SettingsVersions, VersionsMakeLive,
+   SettingsSecurity and LoadingSettings mockups), plus the "Confirm it's you" dialog. */
+
+.set-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.set-columns { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.set-main { flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px; }
+.set-main-wide { flex: 3 1 560px; max-width: none; gap: 24px; }
+.set-aside { flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
+.set-aside-wide { max-width: 400px; }
+
+/* A group: grey heading, white card of rows, note under it. */
+.set-group { display: flex; flex-direction: column; gap: 8px; }
+.set-group-title { margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.set-card { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
+.set-note { margin: 0 16px; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.set-note-link { color: var(--text); text-decoration: underline; }
+
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
+.set-card > .set-row:last-child { border-bottom: 0; }
+.set-row-top { align-items: flex-start; }
+.set-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; font-weight: 400; color: var(--text); }
+.set-hint { font-size: 12px; line-height: 1.4; color: var(--text-3); }
+.set-value { font-size: 14px; color: var(--text-2); text-align: right; }
+.set-inline { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+/* Controls line up on the right; the wrapper holds a field error under its control. */
+.set-control { width: 55%; flex-shrink: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.set-control-wide { width: 60%; }
+.set-control:has(> .set-input-narrow) { width: 40%; }
+.set-control:has(> select) { width: auto; max-width: 55%; }
+.set-input { height: 34px; text-align: right; }
+.set-input-narrow, textarea.set-input { text-align: left; }
+textarea.set-input { height: auto; }
+.set-input[readonly] { background: var(--ground); color: var(--text-2); }
+.set-select { height: 34px; padding: 0 8px; width: auto; max-width: 100%; }
+
+.set-row-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; transition: transform 100ms ease-out; }
+.set-row-btn:hover { background: var(--panel-hover); }
+.set-row-btn:active { transform: scale(0.97); }
+.set-row-btn[disabled] { opacity: 0.5; cursor: default; transform: none; }
+.set-row-btn-danger { border-color: var(--danger); color: var(--danger); font-size: 13px; font-weight: 500; min-height: 34px; }
+.set-add { border: 0; background: transparent; padding: 0; min-height: 32px; color: var(--accent); font-size: 14px; cursor: pointer; }
+.set-add:hover { color: var(--accent-hover); }
+.set-icon-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.set-icon-btn:hover { background: var(--muted-soft); }
+.set-icon-btn:disabled { color: var(--chip-line); background: transparent; cursor: default; }
+
+/* Right-hand cards. */
+.set-aside-card { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.set-aside-title { font-size: 13px; font-weight: 600; color: var(--text-3); }
+
+/* General: icon, preview and social profiles. */
+.set-icon-mark .site-mark { width: 40px; height: 40px; border-radius: 11px; font-size: 17px; }
+.set-preview { display: flex; align-items: center; gap: 12px; }
+.set-preview-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-preview-title { font-size: 16px; font-weight: 600; }
+.set-preview-tagline { font-size: 13px; color: var(--text-3); }
+.set-social-name { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.set-social-mark { width: 24px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text); }
+.set-social-badge { width: 20px; height: 20px; border-radius: 5px; background: var(--text); color: var(--panel); font-size: 12px; font-weight: 700; letter-spacing: -0.5px; display: flex; align-items: center; justify-content: center; }
+.set-affix { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--panel); }
+.set-affix:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.set-affix-prefix { font-size: 13px; color: var(--text-3); white-space: nowrap; }
+.set-affix-input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; font-size: 14px; color: var(--text); background: transparent; }
+.set-affix-input[aria-invalid="true"] { color: var(--danger); }
+
+/* Reading: home page blocks. */
+.set-block { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.set-block-number { width: 24px; height: 24px; flex-shrink: 0; border-radius: 12px; background: var(--muted-soft); color: var(--text-2); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.set-block-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+/* SEO previews. */
+.set-search { display: flex; flex-direction: column; gap: 3px; }
+.set-search-host { font-size: 12px; color: var(--text-2); }
+.set-search-title { font-size: 17px; color: var(--accent); }
+.set-search-text { font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.set-link-preview { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.set-share-image { aspect-ratio: 1200 / 630; background: var(--muted-soft); }
+.set-share-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.set-link-preview-text { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.set-link-preview-host { font-size: 11px; color: var(--text-3); }
+.set-link-preview-title { font-size: 13px; font-weight: 600; }
+.set-files { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; }
+.set-files li { font-family: var(--font-mono); font-size: 13px; color: var(--text-2); }
+
+/* Site versions. */
+.set-wide { max-width: 1080px; }
+.set-stats { display: flex; flex-wrap: wrap; gap: 12px; max-width: 1080px; }
+.set-stat { flex: 1 1 160px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.set-stat-label { font-size: 12px; color: var(--text-3); }
+.set-stat-value { font-size: 20px; font-weight: 700; }
+.set-explain { font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.set-pill-live { background: var(--strong); color: var(--on-strong); }
+
+/* Dialogs: Make live, its refusal, and the block and section forms. */
+.set-dialog-wide { width: min(520px, calc(100vw - 32px)); }
+.set-dialog-text { font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.set-dialog-subtitle { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.set-dialog-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.set-dialog-note { padding: 10px 12px; border-radius: 10px; background: var(--ground); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.set-dialog-fields { display: flex; flex-direction: column; gap: 14px; }
+
+/* Loading (LoadingSettings mockup). */
+.set-skeleton-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.set-skeleton-tabs { display: flex; gap: 6px; }
+.set-skeleton-heading { margin-left: 16px; }
+
+/* "Confirm it's you" (UserManage mockup). */
+.reauth { width: min(380px, calc(100vw - 32px)); border-radius: 18px; }
+.reauth-body { padding: 26px 26px 22px; }
+.reauth .dialog-title { font-size: 20px; }
+.reauth-text { font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.reauth-btn { min-height: 42px; width: 100%; }
+
+@media (max-width: 720px) {
+  .set-row { flex-wrap: wrap; }
+  .set-control, .set-control-wide, .set-control:has(> .set-input-narrow) { width: 100%; }
+  .set-input { text-align: left; }
+}

@@ -1,8 +1,105 @@
-// Deferred: placeholder until this screen is built in the admin milestone.
+// Appearance (Appearance, AppearanceStyle, AppearanceMenus and AppearanceLayouts mockups), for
+// owners and editors: four tabs over one draft, saved together with Save changes.
 
-import { pageHead } from "../components/ui";
-import type { Screen } from "../router";
+import { AppearanceStore } from "../components/appearance-state";
+import { layoutsTab } from "../components/appearance-layouts-tab";
+import { menusTab } from "../components/appearance-menus-tab";
+import { styleTab } from "../components/appearance-style-tab";
+import { themesTab } from "../components/appearance-themes-tab";
+import { busy, button, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
+import { h, replace } from "../dom";
+import { adminPath, href, render, type Screen } from "../router";
+import { can } from "../session";
 
-const screen: Screen = { rail: "appearance", render: () => pageHead("Appearance") };
+type TabKey = "themes" | "style" | "menus" | "layouts";
+
+const TABS: { key: TabKey; label: string; path: string; draw: (store: AppearanceStore) => HTMLElement }[] = [
+  { key: "themes", label: "Themes", path: "/appearance", draw: themesTab },
+  { key: "style", label: "Style", path: "/appearance/style", draw: styleTab },
+  { key: "menus", label: "Menus", path: "/appearance/menus", draw: menusTab },
+  { key: "layouts", label: "Layouts", path: "/appearance/layouts", draw: layoutsTab },
+];
+
+const SKELETON_CARDS = 3;
+
+/** The draft lives as long as the person stays on Appearance, so switching tabs keeps their changes. */
+let store: AppearanceStore | null = null;
+
+const isAppearancePath = (path: string): boolean => path === "/appearance" || path.startsWith("/appearance/");
+
+const tabNav = (current: TabKey) => tabs("Appearance sections", TABS.map((tab) => ({ label: tab.label, to: tab.path, current: tab.key === current })));
+
+/**
+ * Links between the tabs change the address without asking about unsaved changes: the router asks
+ * before every navigation, but these keep the draft. Back and Forward go through the router too.
+ */
+function keepDraftOnAppearanceLinks(event: MouseEvent): void {
+  const link = (event.target as Element).closest("a");
+  if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+  const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin || !isAppearancePath(url.pathname.slice(href("/").length) || "/")) return;
+  event.preventDefault();
+  history.pushState(null, "", url.pathname);
+  void render();
+}
+
+async function save(control: HTMLButtonElement, current: AppearanceStore): Promise<void> {
+  const changes = current.themeChanges();
+  if (changes.length) {
+    const confirmed = await confirmDialog({
+      title: `Change the theme to ${current.theme.label}?`,
+      text: h("div", { class: "ap-confirm" }, h("p", {}, "Changing theme rebuilds every page. These settings change:"), h("ul", { class: "ap-confirm-list" }, changes.map((line) => h("li", {}, line)))),
+      confirm: "Change theme",
+    });
+    if (!confirmed) return;
+  }
+  const done = await busy(control, async () => {
+    await current.save();
+    return true;
+  });
+  if (!done) return;
+  toast("Appearance saved.");
+  await render();
+}
+
+function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[number]): void {
+  current.clearListeners();
+  const saveButton = button("Save changes", () => void save(saveButton, current));
+  const sync = () => (saveButton.disabled = !current.dirty());
+  sync();
+  current.onChange(sync);
+  replace(holder, pageHead("Appearance", { actions: [saveButton] }), tabNav(tab.key), tab.draw(current));
+}
+
+function loading(tab: TabKey): HTMLElement[] {
+  return [pageHead("Appearance"), tabNav(tab), h("div", { class: "ap-themes", "aria-hidden": "true" }, Array.from({ length: SKELETON_CARDS }, () => h("div", { class: ["panel", "panel-pad"] }, skeleton("100%", 120), skeleton("50%"), skeleton("80%")))), h("p", { class: "vh", role: "status" }, "Loading appearance")];
+}
+
+const screen: Screen = {
+  rail: "appearance",
+  leaveWarning: () => (store?.dirty() ? "Your Appearance changes are not saved. Leave without saving them?" : null),
+  render(context) {
+    if (!can("menusTheme")) return h("div", { class: "panels" }, pageHead("Appearance"), h("div", { class: "panel" }, emptyState("Owners and editors only", "Ask an owner or editor to change the theme, menus or layouts.")));
+    const tab = TABS.find((item) => item.key === (context.params.tab ?? "themes"));
+    if (!tab) return h("div", { class: "panels" }, pageHead("Appearance"), tabNav("themes"), h("div", { class: "panel" }, emptyState("No such tab", "Appearance has Themes, Style, Menus and Layouts.")));
+    // The router runs clean-ups after the address has changed, so this sees where the person went.
+    context.onLeave(() => {
+      if (!isAppearancePath(adminPath())) store = null;
+    });
+    const holder = h("div", { class: "panels", onclick: keepDraftOnAppearanceLinks });
+    if (store) {
+      draw(holder, store, tab);
+      return holder;
+    }
+    replace(holder, ...loading(tab.key));
+    AppearanceStore.load()
+      .then((loaded) => {
+        store = loaded;
+        draw(holder, loaded, tab);
+      })
+      .catch((error: unknown) => replace(holder, pageHead("Appearance"), tabNav(tab.key), notice(errorMessage(error), "danger", "warning")));
+    return holder;
+  },
+};
 
 export default screen;

@@ -1,8 +1,212 @@
-// Deferred: placeholder until this screen is built in the admin milestone.
+// Users at /users (Users mockup): everyone who can sign in and every open invite, inviting someone,
+// the owners' emailed-codes rule, and what each role can do. Owners only.
 
-import { pageHead } from "../components/ui";
-import type { Screen } from "../router";
+import { api } from "../api";
+import { displayName, ROLE_CHOICES, ROLE_LABEL, shortWhen } from "../components/people-format";
+import { withRecentSignIn } from "../components/reauth";
+import { saveSecurity } from "../components/settings-security";
+import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, switchRow, twoColumns } from "../components/settings-rows";
+import type { SettingsData } from "../components/settings-types";
+import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
+import { h, replace } from "../dom";
+import { href, navigate, type Screen } from "../router";
+import { can, type Role, session } from "../session";
 
-const screen: Screen = { rail: "users", render: () => pageHead("Users") };
+interface Person {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  created_at: string;
+  disabled_at: string | null;
+  passkeys: number;
+  last_seen_at: string | null;
+}
+
+interface Invite {
+  id: string;
+  email: string;
+  role: Role;
+  delivery_status: "queued" | "sent" | "failed" | "printed";
+  expires_at: string;
+  created_at: string;
+}
+
+interface UsersData {
+  users: Person[];
+  invites: Invite[];
+}
+
+const ROLE_RIGHTS: [string, boolean, boolean, boolean][] = [
+  ["Write and publish own posts", true, true, true],
+  ["Edit others’ entries, pages, projects", true, true, false],
+  ["Menus and theme", true, true, false],
+  ["Settings, users, export, site versions", true, false, false],
+];
+
+const personCell = (name: string, email: string) => h("span", { class: "ppl-person" }, avatar(name), h("span", { class: "ppl-person-text" }, h("span", { class: "ppl-person-name" }, name), name !== email ? h("span", { class: "ppl-person-email" }, email) : null));
+
+const signsInWith = (count: number) => (count === 0 ? "Emailed code" : `${count} ${count === 1 ? "passkey" : "passkeys"}`);
+
+function personRow(person: Person): HTMLElement {
+  const name = displayName(person);
+  const isMe = person.id === session.me?.id;
+  return h(
+    "tr",
+    {},
+    h("td", {}, personCell(name, person.email)),
+    h("td", {}, ROLE_LABEL[person.role]),
+    h("td", {}, signsInWith(person.passkeys)),
+    h("td", { class: "nowrap" }, person.last_seen_at ? shortWhen(person.last_seen_at) : "—"),
+    h("td", {}, person.disabled_at ? h("span", { class: ["pill", "pill-muted"] }, "Disabled") : h("span", { class: ["pill", "pill-ok"] }, "Active")),
+    h("td", { class: "end" }, isMe ? h("a", { class: "link", href: href("/account") }, "Your account") : h("a", { class: "link", href: href(`/users/${person.id}`), "aria-label": `Manage ${name}` }, "Manage")),
+  );
+}
+
+const inviteStatus = (invite: Invite) => (invite.delivery_status === "failed" ? h("span", { class: ["pill", "pill-danger"] }, "Invite not delivered") : h("span", { class: ["pill", "pill-muted"] }, "Invited"));
+
+async function resendInvite(invite: Invite, control: HTMLButtonElement | null, reload: () => void): Promise<void> {
+  await busy(control, async () => {
+    const result = await withRecentSignIn(() => api.post(`/invites/${invite.id}/resend`), "Sending an invite");
+    if (!result) return;
+    toast(`Invite sent again to ${invite.email}.`);
+    reload();
+  });
+}
+
+async function cancelInvite(invite: Invite, control: HTMLButtonElement, reload: () => void): Promise<void> {
+  await busy(control, async () => {
+    await api.delete(`/invites/${invite.id}`);
+    toast(`Invite to ${invite.email} cancelled.`);
+    reload();
+  });
+}
+
+function inviteRow(invite: Invite, reload: () => void): HTMLElement {
+  const resend: HTMLButtonElement = button("Resend", () => void resendInvite(invite, resend, reload), { kind: "btn2", extraClass: "ppl-small-btn" });
+  resend.setAttribute("aria-label", `Resend invite to ${invite.email}`);
+  const cancel: HTMLButtonElement = button("Cancel", () => void cancelInvite(invite, cancel, reload), { kind: "btn-quiet", extraClass: "ppl-small-btn" });
+  cancel.setAttribute("aria-label", `Cancel invite to ${invite.email}`);
+  return h("tr", {}, h("td", {}, personCell(invite.email, invite.email)), h("td", {}, ROLE_LABEL[invite.role]), h("td", {}, "—"), h("td", {}, "—"), h("td", {}, inviteStatus(invite)), h("td", { class: "end" }, h("span", { class: "ppl-actions" }, resend, cancel)));
+}
+
+/** The red note under the table for an invite whose email did not go through. */
+function failedInviteNote(invite: Invite, reload: () => void): HTMLElement {
+  const resend: HTMLButtonElement = button("Resend invite", () => void resendInvite(invite, resend, reload));
+  return h("div", { class: "ppl-failed", role: "alert" }, h("strong", {}, `${invite.email}’s invite wasn’t delivered.`), " The email could not be delivered. Check the address for a typo, then resend the invite.", h("span", { class: "ppl-failed-actions" }, resend));
+}
+
+function peopleTable(data: UsersData, reload: () => void): HTMLElement {
+  const failed = data.invites.filter((invite) => invite.delivery_status === "failed");
+  return h(
+    "section",
+    { class: ["panel", "panel-scroll"], "aria-label": "People" },
+    h(
+      "table",
+      { class: "tbl" },
+      h("caption", { class: "vh" }, "People who can sign in"),
+      h("thead", {}, h("tr", {}, ["Person", "Role", "Signs in with", "Last sign-in", "Status"].map((title) => h("th", { scope: "col" }, title)), h("th", { scope: "col" }, h("span", { class: "vh" }, "Actions")))),
+      h("tbody", {}, data.users.map(personRow), data.invites.map((invite) => inviteRow(invite, reload))),
+    ),
+    failed.map((invite) => failedInviteNote(invite, reload)),
+  );
+}
+
+function inviteForm(reload: () => void): HTMLElement {
+  const email = inputRow("Email address", undefined, "", { type: "email", placeholder: "name@example.com", autocomplete: "off", max: 254 });
+  const role = selectRow("Role", undefined, "author", ROLE_CHOICES);
+  const send = button("Send invite", () => undefined, { type: "submit" });
+  const form: HTMLFormElement = h(
+    "form",
+    {
+      class: "set-group",
+      "aria-label": "Invite someone",
+      onsubmit: (event: SubmitEvent) => {
+        event.preventDefault();
+        if (!(email.input as HTMLInputElement).reportValidity()) return;
+        void busy(send, async () => {
+          try {
+            const result = await withRecentSignIn(() => api.post("/users/invite", { email: email.input.value.trim(), role: role.select.value }), "Inviting someone");
+            if (!result) return;
+            toast(`Invite sent to ${email.input.value.trim()}.`);
+            reload();
+          } catch (error) {
+            if (!showFieldError(form, error, { email: email.input, role: role.select })) throw error;
+          }
+        });
+      },
+    },
+    h("h2", { class: "set-group-title" }, "Invite someone"),
+    h("div", { class: "set-card" }, email.element, role.element, h("div", { class: "set-row" }, h("span", { class: "set-hint" }, "Inviting needs a sign-in in the last 10 minutes."), send)),
+    h("p", { class: "set-note" }, "The invite works once and lasts 24 hours."),
+  );
+  return form;
+}
+
+/** The emailed-codes switch from Settings › Security, saved as soon as it changes. */
+function signInRules(data: SettingsData): HTMLElement {
+  const codes = switchRow("Emailed codes for owners", "Off: owners sign in with a passkey only. Editors and authors can always use emailed codes.", data.settings.security.ownerEmailCodes);
+  codes.input.addEventListener("change", () => {
+    const wanted = codes.input.checked;
+    codes.input.disabled = true;
+    saveSecurity({ ...data.settings.security, ownerEmailCodes: wanted })
+      .then((stored) => {
+        if (stored) {
+          data.settings.security = stored;
+          toast(wanted ? "Owners can sign in with emailed codes." : "Owners sign in with a passkey only.");
+        } else codes.input.checked = !wanted;
+      })
+      .catch((error: unknown) => {
+        codes.input.checked = !wanted;
+        toast(errorMessage(error), "error");
+      })
+      .finally(() => (codes.input.disabled = false));
+  });
+  return group("Sign-in rules", [codes.element]);
+}
+
+function rolesCard(): HTMLElement {
+  const mark = (allowed: boolean) => h("td", {}, allowed ? "✓" : "—");
+  return h(
+    "section",
+    { class: ["set-aside-card", "ppl-roles"], "aria-label": "What each role can do" },
+    h("h2", { class: "set-aside-title" }, "What each role can do"),
+    h(
+      "table",
+      { class: "tbl" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "vh" }, "Permission")), h("th", { scope: "col" }, "Owner"), h("th", { scope: "col" }, "Editor"), h("th", { scope: "col" }, "Author"))),
+      h("tbody", {}, ROLE_RIGHTS.map(([right, owner, editor, author]) => h("tr", {}, h("td", {}, right), mark(owner), mark(editor), mark(author)))),
+    ),
+  );
+}
+
+function asideCards(): HTMLElement[] {
+  const owner = session.me ? displayName(session.me) : "The owner";
+  return [
+    rolesCard(),
+    asideCard("There is always an owner", h("span", { class: "ppl-aside-text" }, "Kaku won’t change the role of, disable or remove the last owner. Trying shows:"), h("span", { class: "ppl-quote", role: "note" }, `“${owner} is the only owner, so this can’t change. Invite another owner first.”`)),
+    h("a", { class: "ppl-link-card", href: href("/account") }, h("span", { class: "ppl-link-card-text" }, h("strong", {}, "Your passkeys and sessions"), h("span", { class: "set-hint" }, "In Your account, for every role")), h("span", { "aria-hidden": "true" }, "→")),
+  ];
+}
+
+const screen: Screen = {
+  rail: "users",
+  render() {
+    if (!can("users")) return h("div", { class: "panels" }, pageHead("Users"), h("section", { class: "panel" }, emptyState("Only owners manage users", "Your own passkeys and sessions are in Your account.")));
+    const holder = h("div", { class: "set-stack" });
+    const reload = () => void navigate("/users", { replace: true });
+    const stopLoading = loadingAfterDelay(holder, "Loading users", groupsSkeleton);
+    Promise.all([api.get<UsersData>("/users"), api.get<SettingsData>("/settings")])
+      .then(([people, settings]) => {
+        stopLoading();
+        replace(holder, pageHead("Users"), twoColumns([peopleTable(people, reload), inviteForm(reload), signInRules(settings)], asideCards(), { wide: true }));
+      })
+      .catch((error: unknown) => {
+        stopLoading();
+        replace(holder, pageHead("Users"), notice(errorMessage(error), "danger"));
+      });
+    return holder;
+  },
+};
 
 export default screen;

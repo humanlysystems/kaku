@@ -1,0 +1,153 @@
+// Scheduling (PublishSchedule mockup): choosing a date and time in the site's time zone, the card for
+// a post that is already scheduled, and the answer when a cancel arrives after it went live.
+
+import { api, ApiError } from "../api";
+import { h, uid } from "../dom";
+import { can } from "../session";
+import { busy, button, notice } from "./ui";
+
+const DEFAULT_HOUR = "09:00";
+const MS_PER_DAY = 86_400_000;
+
+/** The site's time zone for owners, who can read Settings; everyone else schedules in their own. */
+export async function scheduleZone(): Promise<{ zone: string; isSite: boolean }> {
+  const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!can("settings")) return { zone: own, isSite: false };
+  const data = await api.get<{ settings: { general: { timeZone: string } } }>("/settings").catch(() => null);
+  return data?.settings.general.timeZone ? { zone: data.settings.general.timeZone, isSite: true } : { zone: own, isSite: false };
+}
+
+function wallClockParts(instant: number, zone: string): Record<string, number> {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(instant));
+  return Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]));
+}
+
+/** How far a zone's clock is ahead of UTC at an instant, in milliseconds. */
+function zoneOffset(instant: number, zone: string): number {
+  const parts = wallClockParts(instant, zone);
+  return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!) - instant;
+}
+
+/** "2026-12-24" and "09:00" on the clocks of `zone`, as a UTC ISO time. */
+export function zonedToIso(date: string, time: string, zone: string): string | null {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  if (!year || !month || !day || hour === undefined || minute === undefined || Number.isNaN(hour) || Number.isNaN(minute)) return null;
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  // Twice, so a time near a daylight-saving change settles on the offset in force at that moment.
+  const first = wall - zoneOffset(wall, zone);
+  return new Date(wall - zoneOffset(first, zone)).toISOString();
+}
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+/** The date and time of an instant on the clocks of `zone`, as input values. */
+function zonedInputs(iso: string, zone: string): { date: string; time: string } {
+  const parts = wallClockParts(Date.parse(iso), zone);
+  return { date: `${parts.year}-${pad(parts.month!)}-${pad(parts.day!)}`, time: `${pad(parts.hour!)}:${pad(parts.minute!)}` };
+}
+
+/** "24 Dec at 09:00" in the given zone. */
+export function zonedLabel(iso: string, zone: string): string {
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short" }).format(new Date(iso));
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  return `${date} at ${time}`;
+}
+
+export interface ChooseTimeOptions {
+  title: string;
+  zone: { zone: string; isSite: boolean };
+  initial: string | null;
+  onSchedule: (iso: string) => Promise<void>;
+  onCancel: () => void;
+}
+
+/** Card 1: choose a time. */
+export function chooseTimeCard(options: ChooseTimeOptions): HTMLElement {
+  const start = options.initial ? zonedInputs(options.initial, options.zone.zone) : { ...zonedInputs(new Date(Date.now() + MS_PER_DAY).toISOString(), options.zone.zone), time: DEFAULT_HOUR };
+  const dateId = uid("date");
+  const timeId = uid("time");
+  const dateInput = h("input", { id: dateId, class: "inp", type: "date", value: start.date, required: true });
+  const timeInput = h("input", { id: timeId, class: "inp", type: "time", value: start.time, required: true });
+  const error = h("div", {});
+  const schedule = button("Schedule", () => {
+    const iso = zonedToIso(dateInput.value, timeInput.value, options.zone.zone);
+    if (!iso || Date.parse(iso) <= Date.now()) return error.replaceChildren(notice("Pick a time in the future.", "danger"));
+    error.replaceChildren();
+    void busy(schedule, () => options.onSchedule(iso));
+  });
+  return h(
+    "div",
+    { class: "ed-sched-card" },
+    h("h2", { class: "ed-sched-title" }, options.title),
+    h("div", { class: "fld-row" }, h("div", { class: "fld" }, h("label", { for: dateId }, "Date"), dateInput), h("div", { class: "fld" }, h("label", { for: timeId }, "Time"), timeInput)),
+    h("span", { class: "hint" }, options.zone.isSite ? `Site time zone: ${options.zone.zone}. Change it in Settings › General.` : `Your time zone: ${options.zone.zone}.`),
+    h("p", { class: "ed-sched-text" }, `Kaku saves the changes exactly as they are now. Edits you make after scheduling stay unpublished at that time unless you schedule again.`),
+    error,
+    h("div", { class: "ed-sched-actions" }, schedule, button("Cancel", options.onCancel, { kind: "btn2" })),
+  );
+}
+
+export interface ScheduledOptions {
+  title: string;
+  scheduledFor: string;
+  zone: { zone: string; isSite: boolean };
+  sectionName: string;
+  liveSince: string | null;
+  onAgain: () => Promise<void>;
+  onChangeTime: () => void;
+  onPublishNow: () => Promise<void>;
+  onCancelSchedule: () => Promise<void>;
+  onUnpublish: () => void;
+  /** After a cancel that came too late: reload the entry, which is now published. */
+  onKeepPublished: () => void;
+}
+
+/** Card 3: the cancel reached the site after the changes went live. */
+function tooLateCard(title: string, onKeep: () => void, onUnpublish: () => void): HTMLElement {
+  const titleId = uid("late");
+  const bodyId = `${titleId}-body`;
+  return h(
+    "div",
+    { class: "ed-sched-card", role: "alertdialog", "aria-labelledby": titleId, "aria-describedby": bodyId },
+    h("h2", { class: "ed-sched-title", id: titleId }, `The changes to “${title}” were already published`),
+    h("p", { class: "ed-sched-text", id: bodyId }, "They went live before the cancel reached the site, so the schedule could not be cancelled. To go back, restore the earlier version from Revisions and publish it, or unpublish the post."),
+    h("div", { class: "ed-sched-actions" }, button("Keep it published", onKeep), button("Unpublish…", onUnpublish, { kind: "btn2" })),
+  );
+}
+
+/** Card 2: already scheduled. */
+export function scheduledCard(options: ScheduledOptions): HTMLElement {
+  // Deferred: the "edited since you scheduled" note needs the time the scheduled copy was saved,
+  // which the publishing milestone adds to the entry; until then the card does not show it.
+  const card = h("div", { class: "ed-sched-card" });
+  const again = button("Schedule again with edits", () => void busy(again, options.onAgain));
+  const now = button("Publish now", () => void busy(now, options.onPublishNow), { kind: "btn2" });
+  const cancel = button(
+    "Cancel schedule",
+    () =>
+      void busy(cancel, async () => {
+        try {
+          await options.onCancelSchedule();
+        } catch (error) {
+          if (!(error instanceof ApiError && error.body.code === "already_published")) throw error;
+          card.replaceWith(tooLateCard(options.title, options.onKeepPublished, options.onUnpublish));
+        }
+      }),
+    { kind: "btn2", extraClass: "ed-danger-text" },
+  );
+  card.append(
+    h("div", { class: "ed-sched-head" }, h("h2", { class: "ed-sched-title" }, options.title), h("span", { class: ["pill", "pill-scheduled"] }, "Scheduled")),
+    h(
+      "p",
+      { class: "ed-sched-text" },
+      "Publishes on ",
+      h("strong", {}, zonedLabel(options.scheduledFor, options.zone.zone)),
+      ` (${options.zone.zone})${options.sectionName ? ` in ${options.sectionName}` : ""}. `,
+      options.liveSince ? `Until then visitors see the version live since ${options.liveSince}.` : "Until then it is not on the site.",
+    ),
+    h("div", { class: "ed-sched-actions" }, again, button("Change time", options.onChangeTime, { kind: "btn2" }), now, cancel),
+    h("span", { class: "hint" }, options.liveSince ? "Cancelling keeps the live version and leaves your changes unpublished." : "Cancelling leaves the post as a draft."),
+  );
+  return card;
+}

@@ -1,0 +1,141 @@
+// Settings › SEO (Settings mockup): the site's search title, description and share image, the
+// crawler switches, llms.txt and Markdown copies, verification codes, and previews of how the
+// home page looks in search results and link previews.
+
+import { api } from "../api";
+import { h } from "../dom";
+import { session } from "../session";
+import { asideCard, group, inputRow, rowButton, switchRow, twoColumns, valueRow } from "./settings-rows";
+import type { SettingsGroups, SettingsTab } from "./settings-types";
+import { busy, showFieldError, toast } from "./ui";
+import { type MediaItem, pickFiles, uploadFile } from "./upload";
+
+type Seo = SettingsGroups["seo"];
+
+const SUMMARY_MAX = 300;
+const SHARE_IMAGE_TYPES = "image/png,image/jpeg,image/webp";
+const GENERATED_FILES = ["/sitemap.xml", "/robots.txt", "/feed.xml", "/llms.txt", "/llms-full.txt", "/<address>.md for each entry", "/.well-known/security.txt"];
+
+const siteHost = (): string => {
+  try {
+    return new URL(session.config?.siteOrigin ?? location.origin).host;
+  } catch {
+    return location.host;
+  }
+};
+
+export function seoTab(settings: SettingsGroups): SettingsTab {
+  const initial = settings.seo;
+  let shareImageMediaId = initial.shareImageMediaId;
+
+  const searchTitle = inputRow("Search title", "Shown as the home page’s title in search results", initial.searchTitle, { max: 120, placeholder: settings.general.title });
+  const description = inputRow("Default description", "Used when a page has no description of its own", initial.defaultDescription, { rows: 3, max: 300 });
+  const answerEngines = switchRow("Let AI answer engines read and cite the site", "OAI-SearchBot, Claude-SearchBot, PerplexityBot and others that link back to you in their answers", initial.answerEngines);
+  const training = switchRow("Let AI companies train on the site", "GPTBot, ClaudeBot, Google-Extended, CCBot and others. Off asks them not to, in robots.txt", initial.trainingCrawlers);
+  const noindex = switchRow("Hide the whole site from search", "Adds noindex to every page, for a site that isn’t ready yet", initial.noindex);
+  const llmsTxt = switchRow("Publish llms.txt and llms-full.txt", "A plain-text guide to the site for AI tools, rebuilt on every publish", initial.llmsTxt);
+  const summary = inputRow("Site summary for AI", `The opening of llms.txt, and what AI tools quote when they describe the site. Up to ${SUMMARY_MAX} characters`, initial.llmsSummary, { rows: 3, max: SUMMARY_MAX });
+  const markdown = switchRow("Markdown copy of every post and page", "Each entry also at its address plus .md, such as /notes-on-slow-mornings.md. When off, llms.txt links the pages instead", initial.markdownCopies);
+  const google = inputRow("Google Search Console", undefined, initial.googleVerification, { placeholder: "Verification code", max: 100 });
+  const bing = inputRow("Bing Webmaster Tools", undefined, initial.bingVerification, { placeholder: "Verification code", max: 100 });
+
+  const resultTitle = h("span", { class: "set-search-title" });
+  const resultText = h("span", { class: "set-search-text" });
+  const shareImage = h("div", { class: "set-share-image", "aria-hidden": "true" });
+  const drawPreviews = () => {
+    resultTitle.textContent = searchTitle.input.value.trim() || settings.general.title;
+    resultText.textContent = description.input.value.trim() || settings.general.tagline;
+  };
+  const showShareImage = (media: Pick<MediaItem, "url"> | null) => shareImage.replaceChildren(media ? h("img", { src: media.url, alt: "" }) : "");
+  searchTitle.input.addEventListener("input", drawPreviews);
+  description.input.addEventListener("input", drawPreviews);
+  drawPreviews();
+  if (shareImageMediaId) void api.get<{ media: MediaItem }>(`/media/${shareImageMediaId}`).then((data) => showShareImage(data.media), () => showShareImage(null));
+
+  const chooseImage = rowButton(
+    "Choose image",
+    () =>
+      void pickFiles(false, SHARE_IMAGE_TYPES).then(([file]) => {
+        if (!file) return;
+        void busy(chooseImage, async () => {
+          const media = await uploadFile(file, { place: "library" });
+          shareImageMediaId = media.id;
+          showShareImage(media);
+          chooseImage.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      }),
+    { ariaLabel: "Choose share image" },
+  );
+
+  const form = h(
+    "form",
+    { class: "set-form", onsubmit: (event: SubmitEvent) => event.preventDefault() },
+    twoColumns(
+      [
+        group("Site identity", [searchTitle.element, description.element, valueRow("Share image", "1200 × 630, used when a page has no cover", chooseImage)]),
+        group("Search engines and AI answers", [
+          answerEngines.element,
+          training.element,
+          noindex.element,
+          valueRow("Structured data", "Person with your social profiles and WebSite on the home page; BlogPosting with author, published and updated dates on posts; BreadcrumbList on section pages", "Always on"),
+        ]),
+        group(
+          "AI answers (GEO and AEO)",
+          [llmsTxt.element, summary.element, markdown.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", "Always on")],
+          "All of this is rebuilt on every publish, so AI tools never read an old copy.",
+        ),
+        group("Verification", [google.element, bing.element]),
+      ],
+      [
+        asideCard("Search result", h("div", { class: "set-search" }, h("span", { class: "set-search-host" }, siteHost()), resultTitle, resultText)),
+        asideCard(
+          "Link preview in messages and social apps",
+          h("div", { class: "set-link-preview" }, shareImage, h("div", { class: "set-link-preview-text" }, h("span", { class: "set-link-preview-host" }, siteHost().toUpperCase()), h("span", { class: "set-link-preview-title" }, settings.general.title))),
+        ),
+        asideCard(
+          "Generated on every publish",
+          h("ul", { class: "set-files" }, GENERATED_FILES.map((file) => h("li", {}, file))),
+          h("span", { class: "set-hint" }, "The feed is Atom. llms.txt opens with the site summary and links each entry’s Markdown copy; llms-full.txt holds the text of every post and page. These paths can’t be redirected."),
+        ),
+      ],
+    ),
+  );
+
+  async function save(saveButton: HTMLButtonElement): Promise<boolean> {
+    const body: Seo = {
+      searchTitle: searchTitle.input.value.trim(),
+      defaultDescription: description.input.value.trim(),
+      shareImageMediaId,
+      answerEngines: answerEngines.input.checked,
+      trainingCrawlers: training.input.checked,
+      noindex: noindex.input.checked,
+      llmsTxt: llmsTxt.input.checked,
+      llmsSummary: summary.input.value.trim(),
+      markdownCopies: markdown.input.checked,
+      googleVerification: google.input.value.trim(),
+      bingVerification: bing.input.value.trim(),
+    };
+    const fields: Record<string, HTMLElement> = {
+      searchTitle: searchTitle.input,
+      defaultDescription: description.input,
+      shareImageMediaId: chooseImage,
+      llmsSummary: summary.input,
+      googleVerification: google.input,
+      bingVerification: bing.input,
+    };
+    const saved = await busy(saveButton, async () => {
+      try {
+        const { settings: stored } = await api.put<{ settings: Seo }>("/settings/seo", body);
+        Object.assign(initial, stored);
+        toast("Settings saved.");
+        return true;
+      } catch (error) {
+        if (!showFieldError(form, error, fields)) throw error;
+        return false;
+      }
+    });
+    return saved === true;
+  }
+
+  return { element: form, save };
+}

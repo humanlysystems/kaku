@@ -1,8 +1,202 @@
-// Deferred: placeholder until this screen is built in the admin milestone.
+// The media library (Media mockup): files by folder, the ones missing alt text, and the trash; a grid
+// of previews beside the selected file's panel. Upload with the button or by dropping files anywhere
+// on the screen; each file shows as a tile until it is in.
 
-import { pageHead } from "../components/ui";
+import { api, query } from "../api";
+import { fileSize } from "../components/format";
+import { mediaSkeleton, whileLoading } from "../components/lists-loading";
+import { pager } from "../components/lists-pager";
+import { intParam, listPath, type QueryValues, writeListQuery } from "../components/lists-query";
+import { mediaDetail, TRASH_DAYS } from "../components/media-detail";
+import { mediaTile, type MediaRow, type PendingUpload, uploadTile } from "../components/media-grid";
+import { emptyState, errorMessage, notice, toast } from "../components/ui";
+import { pickFiles, uploadFile } from "../components/upload";
+import { h, replace, s } from "../dom";
 import type { Screen } from "../router";
+import { refreshRail } from "../shell";
 
-const screen: Screen = { rail: "media", render: () => pageHead("Media") };
+/** R2's included storage (docs/design.md, "Install, open source and cost"), shown as the room there is. */
+const INCLUDED_STORAGE = "10 GB";
+const DEFAULTS: QueryValues = { show: "all", page: 1 };
+
+interface MediaListing {
+  media: MediaRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  folders: { folder: string; n: number }[];
+  library: { files: number; bytes: number; missingAlt: number };
+}
+
+/** What the grid shows: everything, one top folder ("folder:posts"), files missing alt text, or the trash. */
+interface MediaView {
+  show: string;
+  page: number;
+  selectedId: string | null;
+}
+
+function listQuery(view: MediaView): string {
+  const folder = view.show.startsWith("folder:") ? view.show.slice("folder:".length) : undefined;
+  return `/media${query({ folder, missingAlt: view.show === "missing" ? 1 : undefined, trash: view.show === "trash" ? 1 : undefined, page: view.page })}`;
+}
+
+/** Entry folders such as "posts/notes-on-slow-mornings" group under their top folder, "posts/". */
+function topFolders(folders: MediaListing["folders"]): string[] {
+  return [...new Set(folders.map((row) => row.folder.split("/")[0] ?? "").filter(Boolean))];
+}
+
+const uploadIcon = () => s("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2.4, "aria-hidden": "true" }, s("path", { d: "M12 19V6M6 11l6-6 6 6" }));
+
+class MediaLibrary {
+  private data: MediaListing | null = null;
+  private uploads: PendingUpload[] = [];
+  private uploadKey = 0;
+  private latestRequest = 0;
+  private readonly usage = h("span", { class: "media-usage" });
+  private readonly filters = h("div", { class: "media-filters", role: "group", "aria-label": "Show files from" });
+  private readonly grid = h("section", { class: "media-grid", "aria-label": "Files" });
+  private readonly detail = h("div", { class: "media-detail-holder" });
+  private readonly footer = h("div");
+
+  constructor(private view: MediaView) {}
+
+  /** The whole screen, with dropping files anywhere on it starting an upload. */
+  render(): HTMLElement[] {
+    const header = h(
+      "header",
+      { class: "page-head" },
+      h("div", { class: "page-head-text" }, h("h1", { class: "page-title" }, "Media"), this.usage),
+      h("button", { type: "button", class: "btn", onclick: () => void pickFiles().then((files) => this.upload(files)) }, uploadIcon(), "Upload"),
+    );
+    return [header, this.filters, h("div", { class: "media-body" }, h("div", { class: "media-main" }, this.grid, this.footer), this.detail)];
+  }
+
+  async load(): Promise<void> {
+    const request = ++this.latestRequest;
+    this.grid.setAttribute("aria-busy", "true");
+    try {
+      const data = await api.get<MediaListing>(listQuery(this.view));
+      if (request !== this.latestRequest) return;
+      this.data = data;
+      if (!data.media.some((item) => item.id === this.view.selectedId)) this.view.selectedId = data.media[0]?.id ?? null;
+      this.draw();
+    } catch (error) {
+      if (request === this.latestRequest) replace(this.grid, notice(errorMessage(error), "danger"));
+    } finally {
+      if (request === this.latestRequest) this.grid.removeAttribute("aria-busy");
+    }
+  }
+
+  private draw(): void {
+    const data = this.data;
+    if (!data) return;
+    this.usage.textContent = `${data.library.files} ${data.library.files === 1 ? "file" : "files"} · ${fileSize(data.library.bytes)} used of ${INCLUDED_STORAGE}`;
+    this.drawFilters(data);
+    this.drawGrid(data);
+    replace(
+      this.footer,
+      pager({
+        total: data.total,
+        page: this.view.page,
+        perPage: data.pageSize,
+        noun: "files",
+        label: "Pages of files",
+        pathFor: (page) => listPath({ show: this.view.show, page }, DEFAULTS),
+        onPage: (page) => this.change({ page }),
+      }),
+    );
+    this.drawDetail();
+  }
+
+  private drawFilters(data: MediaListing): void {
+    const choices = [{ value: "all", label: "All" }, ...topFolders(data.folders).map((folder) => ({ value: `folder:${folder}`, label: `${folder}/` })), { value: "missing", label: `Missing alt text · ${data.library.missingAlt}` }, { value: "trash", label: "Trash" }];
+    replace(
+      this.filters,
+      choices.map((choice) => h("button", { type: "button", class: "media-filter", "aria-pressed": this.view.show === choice.value ? "true" : "false", onclick: () => this.change({ show: choice.value, page: 1 }) }, choice.label)),
+    );
+  }
+
+  private drawGrid(data: MediaListing): void {
+    const tiles = data.media.map((item) => mediaTile(item, item.id === this.view.selectedId, (chosen) => this.select(chosen.id)));
+    const pending = this.uploads.map(uploadTile);
+    if (tiles.length || pending.length) return replace(this.grid, pending, tiles);
+    const empty: Record<string, [string, string]> = {
+      trash: ["The trash is empty", `Files moved to the trash stay here for ${TRASH_DAYS} days.`],
+      missing: ["Every image has alt text", "Images without a description show up here."],
+    };
+    const [title, text] = empty[this.view.show] ?? ["No files here yet", "Upload images or PDFs, or drop them on this page."];
+    replace(this.grid, h("div", { class: "media-empty" }, emptyState(title, text)));
+  }
+
+  private drawDetail(): void {
+    const item = this.data?.media.find((candidate) => candidate.id === this.view.selectedId);
+    replace(this.detail, item ? mediaDetail(item, { moved: () => void this.afterMove() }) : null);
+  }
+
+  private select(id: string): void {
+    this.view.selectedId = id;
+    this.grid.querySelectorAll<HTMLButtonElement>(".media-tile[data-id]").forEach((tile) => tile.setAttribute("aria-pressed", tile.dataset.id === id ? "true" : "false"));
+    this.drawDetail();
+  }
+
+  private change(next: Partial<MediaView>): void {
+    this.view = { ...this.view, ...next };
+    writeListQuery({ show: this.view.show, page: this.view.page }, DEFAULTS, "push");
+    void this.load();
+  }
+
+  private async afterMove(): Promise<void> {
+    this.view.selectedId = null;
+    await Promise.all([this.load(), refreshRail()]);
+  }
+
+  /** Uploads one file after another; the server limits uploads per hour, so they never race. */
+  async upload(files: File[]): Promise<void> {
+    const queued = files.map((file) => ({ file, pending: { key: ++this.uploadKey, name: file.name } }));
+    this.uploads.push(...queued.map((entry) => entry.pending));
+    if (this.data) this.drawGrid(this.data);
+    for (const { file, pending } of queued) {
+      try {
+        const media = await uploadFile(file, { place: "library" });
+        this.view.selectedId = media.id;
+      } catch (error) {
+        toast(`${file.name}: ${errorMessage(error)}`, "error");
+      }
+      this.uploads = this.uploads.filter((upload) => upload.key !== pending.key);
+      await this.load();
+    }
+    await refreshRail();
+  }
+}
+
+/** Lets files dropped anywhere on the screen upload, with an outline while they are held over it. */
+function acceptDrops(area: HTMLElement, library: MediaLibrary): void {
+  const holdsFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+  area.addEventListener("dragover", (event) => {
+    if (!holdsFiles(event)) return;
+    event.preventDefault();
+    area.classList.add("media-dropping");
+  });
+  area.addEventListener("dragleave", (event) => {
+    if (!area.contains(event.relatedTarget as Node | null)) area.classList.remove("media-dropping");
+  });
+  area.addEventListener("drop", (event) => {
+    if (!holdsFiles(event)) return;
+    event.preventDefault();
+    area.classList.remove("media-dropping");
+    void library.upload(Array.from(event.dataTransfer?.files ?? []));
+  });
+}
+
+const screen: Screen = {
+  rail: "media",
+  render(context) {
+    const loading = whileLoading("Loading media", mediaSkeleton, "lists-screen media-screen");
+    const library = new MediaLibrary({ show: context.query.get("show") ?? "all", page: intParam(context.query, "page", 1), selectedId: null });
+    acceptDrops(loading.element, library);
+    void library.load().then(() => loading.done(...library.render()));
+    return loading.element;
+  },
+};
 
 export default screen;

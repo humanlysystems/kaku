@@ -1,8 +1,52 @@
-// Deferred: placeholder until this screen is built in the admin milestone.
+// Pages (Pages mockup): each page with its address, status, the menus that link to it and when it
+// was last changed.
 
-import { pageHead } from "../components/ui";
-import type { Screen } from "../router";
+import { formatDayMonth } from "../components/format";
+import { type Column, entryListScreen, type EntryRow, type ListLookups } from "../components/lists-entries";
+import { statusPill } from "../components/ui";
+import { h } from "../dom";
+import { href, type Screen } from "../router";
 
-const screen: Screen = { rail: "pages", render: () => pageHead("Pages") };
+type MenuLinks = ListLookups["menus"]["header"];
+
+const linksTo = (items: MenuLinks, path: string): boolean => items.some((item) => item.url === path || linksTo(item.children, path));
+
+/** "Header", "Footer", "Header, footer" or a dash, as in the mockup. */
+function menuPlaces(row: EntryRow, lookups: ListLookups): string {
+  const places = [linksTo(lookups.menus.header, row.public_path) && "header", linksTo(lookups.menus.footer, row.public_path) && "footer"].filter((place): place is string => Boolean(place));
+  const text = places.join(", ");
+  return text ? text[0]!.toUpperCase() + text.slice(1) : "—";
+}
+
+const COLUMNS: Column[] = [
+  { label: "Page", cell: (row) => h("th", { scope: "row" }, h("a", { class: "lists-title", href: href(`/pages/${row.id}`) }, row.title || "Untitled")) },
+  { label: "Address", cell: (row) => h("td", { class: ["mono", "muted"] }, row.public_path) },
+  { label: "Status", cell: (row) => h("td", {}, statusPill(row.status)) },
+  { label: "In menu", cell: (row, lookups) => h("td", { class: "lists-menu" }, menuPlaces(row, lookups)) },
+  { label: "Updated", cell: (row) => h("td", { class: "muted" }, formatDayMonth(row.updated_at)) },
+];
+
+const screen: Screen = {
+  rail: "pages",
+  render: (context) =>
+    entryListScreen(
+      {
+        type: "page",
+        title: "Pages",
+        many: "pages",
+        one: "page",
+        newLabel: "New page",
+        newPath: "/pages/new",
+        statuses: [
+          { value: "all", label: "All" },
+          { value: "published", label: "Published" },
+          { value: "draft", label: "Drafts" },
+        ],
+        filters: false,
+        columns: COLUMNS,
+      },
+      context,
+    ),
+};
 
 export default screen;

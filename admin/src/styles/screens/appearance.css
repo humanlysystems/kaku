@@ -1,1 +1,188 @@
-/* Styles for the appearance screens. */
+/* Appearance (Appearance, AppearanceStyle, AppearanceMenus, AppearanceLayouts, AppearanceLayoutsIki
+   mockups). Theme preview tiles take the theme's own colours from --tp-bg, --tp-ink and --tp-accent,
+   which the screen sets from the theme catalogue; everything else uses the admin tokens. */
+
+/* Grouped rows, shared by Style and Menus. */
+.ap-section { display: flex; flex-direction: column; gap: 8px; }
+.ap-section-title { margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.ap-aside-card .ap-section-title { margin: 0; }
+/* Every row draws a line under itself; the group clips the last one, whatever wraps the rows. */
+.ap-group { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); overflow: hidden; }
+.ap-group > :last-child { margin-bottom: -1px; }
+.ap-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
+.ap-row-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--text); min-width: 0; }
+.ap-row-hint { font-size: 12px; font-weight: 400; color: var(--text-3); line-height: 1.45; }
+.ap-row .switch-text { font-size: 14px; font-weight: 400; }
+.ap-note { margin: 0 16px; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.ap-intro { max-width: 760px; margin-top: -4px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+
+.ap-columns { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.ap-main { flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px; }
+.ap-main-wide { flex-basis: 560px; max-width: 820px; gap: 16px; }
+.ap-aside { flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; }
+.ap-aside-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.ap-aside-text { font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.ap-select { width: auto; height: 32px; padding: 0 8px; }
+
+/* Themes tab. */
+.ap-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 340px)); gap: 16px; }
+.ap-theme { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel), 0 0 0 1px var(--line); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.ap-theme-chosen { box-shadow: 0 0 0 2px var(--strong); }
+.ap-theme-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ap-theme-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ap-theme-text { display: flex; flex-direction: column; gap: 2px; }
+.ap-theme-name { font-size: 14px; font-weight: 600; }
+.ap-small-button { min-height: 32px; padding: 0 14px; font-size: 12px; }
+.ap-facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px; }
+.ap-facts dt { color: var(--text-3); }
+.ap-facts dd { margin: 0; color: var(--text); }
+.ap-mode-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; background: var(--muted-soft); color: var(--text); }
+.ap-mode-pill-dark { background: var(--strong); color: var(--on-strong); }
+
+.ap-tile { height: 150px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; background: var(--tp-bg); color: var(--tp-ink); }
+.ap-tile-side { flex-direction: row; gap: 14px; }
+.ap-tile-name { font-size: 18px; font-weight: 700; }
+.ap-tile-lines { flex: 1; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.ap-tile-line { width: 70%; height: 8px; border-radius: 4px; background: var(--tp-ink); opacity: 0.22; }
+.ap-tile-line-short { width: 55%; }
+.ap-tile-button { margin-top: auto; width: 64px; height: 18px; border-radius: 9px; background: var(--tp-accent); }
+
+/* Each theme's typeface in its previews; the faces are not loaded in the admin, so the fallbacks show. */
+.ap-face-minimal { font-family: var(--font-ui); }
+.ap-face-night { font-family: "Playfair Display", Georgia, serif; }
+.ap-face-iki { font-family: "Bodoni Moda", Didot, Georgia, serif; }
+.ap-face-ma { font-family: Jost, var(--font-ui); }
+.ap-face-satori { font-family: "Courier Prime", "Courier New", var(--font-mono); }
+.ap-face-iki.ap-tile { align-items: center; }
+.ap-face-iki .ap-tile-name, .ap-face-satori .ap-tile-name { font-weight: 400; }
+.ap-face-ma .ap-tile-name { font-size: 13px; font-weight: 400; letter-spacing: 0.2em; }
+.ap-face-iki .ap-tile-button, .ap-face-ma .ap-tile-button, .ap-face-satori .ap-tile-button { border-radius: 0; }
+
+/* Style tab. */
+.ap-swatches { display: flex; gap: 10px; }
+.ap-swatch { position: relative; cursor: pointer; }
+.ap-swatch-input { position: absolute; opacity: 0; pointer-events: none; }
+.ap-swatch-dot { display: block; width: 24px; height: 24px; border-radius: 12px; background: var(--swatch); }
+.ap-swatch-input:checked + .ap-swatch-dot { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--strong); }
+.ap-swatch-input:focus-visible + .ap-swatch-dot { outline: 2px solid var(--focus); outline-offset: 4px; }
+
+.ap-style-preview { padding: 16px; border-radius: 10px; background: var(--tp-bg); color: var(--tp-ink); display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ap-style-preview-title { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.ap-style-preview-meta { font-size: 11px; opacity: 0.7; }
+.ap-style-preview-body { font-size: 15px; line-height: 1.6; }
+.ap-size-small .ap-style-preview-title { font-size: 20px; }
+.ap-size-small .ap-style-preview-body { font-size: 14px; }
+.ap-size-large .ap-style-preview-title { font-size: 25px; }
+.ap-size-large .ap-style-preview-body { font-size: 17px; }
+.ap-style-preview-link { color: var(--tp-accent); text-decoration: underline; }
+.ap-font-charter { font-family: var(--font-writing); }
+.ap-font-ibm-plex-sans { font-family: var(--font-ui); }
+.ap-font-ibm-plex-serif { font-family: "IBM Plex Serif", Georgia, serif; }
+.ap-font-ibm-plex-mono { font-family: "IBM Plex Mono", var(--font-mono); }
+.ap-font-system { font-family: -apple-system, system-ui, sans-serif; }
+
+/* Menus tab. */
+.ap-menu { list-style: none; margin: 0; padding: 0; }
+.ap-menu-row { position: relative; background: var(--panel); }
+.ap-menu-child { margin-left: 36px; }
+.ap-menu-item { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ap-menu-actions { display: flex; align-items: center; gap: 2px; }
+.ap-grip { display: flex; align-items: center; justify-content: center; width: 24px; height: 32px; flex-shrink: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: grab; touch-action: none; }
+.ap-grip:hover { background: var(--muted-soft); }
+.ap-grip:active { cursor: grabbing; }
+.ap-move { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
+.ap-move:hover { background: var(--muted-soft); }
+.ap-move:disabled { color: var(--chip-line); cursor: default; background: transparent; }
+.ap-add { border: 0; background: transparent; padding: 0; color: var(--accent); font-size: 14px; cursor: pointer; }
+.ap-menu-dragging { z-index: 1; border-radius: 10px; box-shadow: var(--shadow-float); }
+.ap-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.ap-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.ap-drop-child.ap-drop-before { box-shadow: inset 36px 0 0 var(--panel), inset 0 2px 0 var(--accent); }
+.ap-drop-child.ap-drop-after { box-shadow: inset 36px 0 0 var(--panel), inset 0 -2px 0 var(--accent); }
+.ap-footer-text { width: 60%; height: 34px; }
+
+/* Layouts tab. */
+.ap-layout-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.ap-layout-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ap-layout-title { font-size: 16px; font-weight: 600; }
+.ap-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ap-lay-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ap-lay { display: flex; flex-direction: column; gap: 6px; cursor: pointer; min-width: 0; position: relative; }
+.ap-lay-input { position: absolute; opacity: 0; pointer-events: none; }
+.ap-lay-thumb { display: block; height: 60px; overflow: hidden; padding: 8px; border-radius: 10px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow 160ms ease; }
+.ap-lay:hover .ap-lay-thumb { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.ap-lay:has(.ap-lay-input:checked) .ap-lay-thumb { box-shadow: inset 0 0 0 2px var(--strong); background: var(--panel); }
+.ap-lay:has(.ap-lay-input:focus-visible) .ap-lay-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ap-lay-label { font-size: 12px; font-weight: 500; }
+
+.ap-options { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 10px; background: var(--ground); }
+.ap-options-title { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.ap-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ap-option-label { font-size: 13px; font-weight: 500; color: var(--text); }
+.ap-details { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.ap-inline-field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.ap-select-small { width: auto; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; }
+.ap-check-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.ap-check { width: 16px; height: 16px; margin: 0; accent-color: var(--strong); }
+
+/* Layout thumbnails. */
+.ap-th-rows { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; }
+.ap-th-row { display: flex; gap: 4px; align-items: center; }
+.ap-th-reverse { flex-direction: row-reverse; }
+.ap-th-block { display: block; background: var(--line); border-radius: 3px; }
+.ap-th-bar { display: block; flex: 1; height: 4px; background: var(--chip-line); border-radius: 2px; }
+.ap-th-square { width: 10px; height: 10px; }
+.ap-th-number { flex: 0 0 8px; }
+.ap-th-short { flex: 0 0 60%; }
+.ap-th-wide { width: 22px; height: 12px; }
+.ap-th-lines { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ap-th-grid { display: grid; gap: 4px; align-content: center; height: 100%; overflow: hidden; }
+.ap-th-grid-3 { grid-template-columns: repeat(3, 1fr); }
+.ap-th-grid-2 { grid-template-columns: repeat(2, 1fr); }
+.ap-th-card, .ap-th-column { display: flex; flex-direction: column; gap: 2px; }
+.ap-th-masonry .ap-th-column { gap: 3px; }
+.ap-th-photo { height: 14px; }
+.ap-th-tall { height: 26px; }
+.ap-th-caption { flex: none; height: 3px; width: 80%; }
+.ap-th-h-s { height: 10px; }
+.ap-th-h-m { height: 14px; }
+.ap-th-h-l { height: 18px; }
+.ap-th-h-xl { height: 28px; }
+.ap-th-offset { padding-top: 10px; }
+
+/* Layouts preview. */
+.ap-pv { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.ap-pv-chrome { display: flex; align-items: center; gap: 5px; padding: 7px 9px; background: var(--ground); border-bottom: 1px solid var(--line); }
+.ap-pv-dot { width: 7px; height: 7px; border-radius: 4px; background: var(--chip-line); }
+.ap-pv-address { margin-left: 8px; font-size: 9px; color: var(--text-3); }
+.ap-pv-page { padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--tp-bg); color: var(--tp-ink); }
+.ap-pv-lower { text-transform: lowercase; }
+.ap-pv-heading { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.ap-face-iki .ap-pv-heading { text-align: center; font-size: 20px; font-weight: 400; }
+.ap-pv-list { display: flex; flex-direction: column; gap: 8px; }
+.ap-pv-line { display: flex; align-items: center; gap: 8px; }
+.ap-pv-number { font-size: 10px; color: var(--tp-accent); }
+.ap-pv-title { flex: 1; font-size: 10px; font-weight: 600; line-height: 1.25; }
+.ap-pv-date { font-size: 9px; opacity: 0.65; }
+.ap-pv-photo { display: block; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--tp-ink); opacity: 0.16; }
+.ap-face-iki .ap-pv-photo { aspect-ratio: 3 / 4; border-radius: 0; }
+.ap-face-ma .ap-pv-photo { aspect-ratio: 4 / 5; border-radius: 0; }
+.ap-pv-thumb { flex: 0 0 36px; }
+.ap-pv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; align-items: start; }
+.ap-pv-card { display: flex; flex-direction: column; gap: 5px; }
+.ap-pv-photo-tall { aspect-ratio: 3 / 4; }
+.ap-pv-offset .ap-pv-card:nth-child(even) { margin-top: 18px; }
+.ap-pv-alt { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.ap-pv-alt-reverse { flex-direction: row-reverse; }
+.ap-pv-alt-photo { flex: 0 0 45%; }
+.ap-pv-alt-text { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+
+/* The list in the theme change confirmation. */
+.ap-confirm { display: flex; flex-direction: column; gap: 8px; }
+.ap-confirm-list { margin: 0; padding-left: 18px; color: var(--text-2); }
+
+@media (max-width: 720px) {
+  .ap-lay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ap-aside { position: static; }
+  .ap-footer-text { width: 55%; }
+}

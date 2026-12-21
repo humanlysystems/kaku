@@ -22,6 +22,9 @@ export function normalizePath(raw: string): string {
   let path = decoded.normalize("NFC").toLowerCase().replace(/\/{2,}/g, "/");
   if (!path.startsWith("/")) path = `/${path}`;
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  // A % left after the one decode would decode into something else later, so the same address
+  // could pass a check now and mean a reserved path after a second normalization.
+  if (path.includes("%")) throw new PathError("The address cannot contain %.");
   if (path.split("/").some((segment) => segment === "." || segment === "..")) {
     throw new PathError("The address cannot contain . or .. parts.");
   }
@@ -45,7 +48,7 @@ export const isValidSlug = (slug: string): boolean => /^[a-z0-9]+(?:-[a-z0-9]+)*
 
 /** True for the admin, media, Kaku's own assets, well-known files and generated files. */
 export function isReservedPath(path: string, adminPath: string): boolean {
-  const prefixes = [...RESERVED_PATH_PREFIXES, adminPath];
+  const prefixes = [...RESERVED_PATH_PREFIXES, normalizePath(adminPath)];
   if (prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true;
   return (GENERATED_PATHS as readonly string[]).includes(path) || path.endsWith(".md");
 }

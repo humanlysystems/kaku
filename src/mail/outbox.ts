@@ -1,0 +1,87 @@
+// Outgoing mail. A request writes an outbox row and nudges the mail queue, so no answer ever waits
+// on delivery and the time taken does not depend on whether an address is known. The row is the
+// record; the queue message carries only its id. Bodies can hold sign-in codes and invite links, so
+// a body is blanked as soon as it is sent, and the Cron Trigger deletes rows after a day.
+
+import { KEEP, DAY_MS } from "../config";
+import { randomId } from "../lib/crypto";
+import { isoBefore, nowIso } from "../lib/time";
+
+export type MailKind = "sign_in_code" | "invite" | "new_device" | "comments_waiting" | "contact_message";
+
+export interface OutgoingMail {
+  kind: MailKind;
+  to: string;
+  subject: string;
+  text: string;
+  relatedId?: string;
+}
+
+export interface MailQueueMessage {
+  outboxId: string;
+}
+
+export function outboxInsert(db: D1Database, mail: OutgoingMail): { id: string; statement: D1PreparedStatement } {
+  const id = randomId();
+  const statement = db
+    .prepare("INSERT INTO mail_outbox (id, kind, to_address, subject, body_text, related_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, mail.kind, mail.to, mail.subject, mail.text, mail.relatedId ?? null, nowIso());
+  return { id, statement };
+}
+
+export async function queueMail(env: Env, mail: OutgoingMail): Promise<string> {
+  const { id, statement } = outboxInsert(env.DB, mail);
+  await statement.run();
+  await env.MAIL_QUEUE.send({ outboxId: id } satisfies MailQueueMessage);
+  return id;
+}
+
+interface OutboxRow {
+  id: string;
+  kind: MailKind;
+  to_address: string;
+  subject: string;
+  body_text: string;
+  status: string;
+  related_id: string | null;
+}
+
+/** Sends one queued mail. Throws on a delivery failure so the queue retries it. */
+export async function deliverOutboxMail(env: Env, outboxId: string): Promise<void> {
+  const row = await env.DB.prepare("SELECT id, kind, to_address, subject, body_text, status, related_id FROM mail_outbox WHERE id = ?").bind(outboxId).first<OutboxRow>();
+  if (!row || row.status !== "queued") return;
+  try {
+    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 300) : "Send failed";
+    await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ? WHERE id = ?").bind(message, row.id).run();
+    throw error;
+  }
+  const statements = [env.DB.prepare("UPDATE mail_outbox SET status = 'sent', sent_at = ?, body_text = '', error = NULL WHERE id = ?").bind(nowIso(), row.id)];
+  if (row.kind === "invite" && row.related_id) statements.push(env.DB.prepare("UPDATE invites SET delivery_status = 'sent' WHERE id = ?").bind(row.related_id));
+  await env.DB.batch(statements);
+}
+
+/** Marks a mail failed after the queue has given up on it, and shows it in Users for invites. */
+export async function markOutboxFailed(env: Env, outboxId: string): Promise<void> {
+  const row = await env.DB.prepare("UPDATE mail_outbox SET status = 'failed', body_text = '' WHERE id = ? AND status = 'queued' RETURNING kind, related_id").bind(outboxId).first<{ kind: MailKind; related_id: string | null }>();
+  if (row?.kind === "invite" && row.related_id) await env.DB.prepare("UPDATE invites SET delivery_status = 'failed' WHERE id = ?").bind(row.related_id).run();
+}
+
+export async function handleMailBatch(batch: MessageBatch<MailQueueMessage>, env: Env): Promise<void> {
+  for (const message of batch.messages) {
+    try {
+      await deliverOutboxMail(env, message.body.outboxId);
+      message.ack();
+    } catch (error) {
+      console.error(JSON.stringify({ event: "mail_send_failed", outboxId: message.body.outboxId, attempt: message.attempts, message: error instanceof Error ? error.message : String(error) }));
+      if (message.attempts >= 3) {
+        await markOutboxFailed(env, message.body.outboxId);
+        message.ack();
+      } else message.retry({ delaySeconds: 30 * message.attempts });
+    }
+  }
+}
+
+export const outboxCleanupStatement = (db: D1Database): D1PreparedStatement =>
+  db.prepare("DELETE FROM mail_outbox WHERE created_at < ?").bind(isoBefore(KEEP.mailOutboxDays * DAY_MS));

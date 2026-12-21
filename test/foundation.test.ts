@@ -5,7 +5,7 @@ import { html, jsonForScript, raw, safeUrl } from "../src/lib/html";
 import { isReservedPath, normalizePath, PathError, slugify } from "../src/lib/paths";
 import { Router } from "../src/http/router";
 import { ipPrefix } from "../src/http/request";
-import { rateLimit } from "../src/limiter";
+import { limitKey, rateLimit } from "../src/limiter";
 
 describe("normalizePath", () => {
   it("lowercases, decodes once, collapses slashes and drops the trailing slash", () => {
@@ -14,9 +14,8 @@ describe("normalizePath", () => {
     expect(normalizePath("/caf\u0065\u0301")).toBe("/caf\u00e9");
   });
   it("refuses dot segments, backslashes and control characters", () => {
-    for (const bad of ["/a/../b", "/./x", "/a\\b", "/a%00b", "/%E0%A4%A"]) expect(() => normalizePath(bad)).toThrow(PathError);
+    for (const bad of ["/a/../b", "/./x", "/a\\b", "/a%00b", "/%E0%A4%A", "/%2563trl"]) expect(() => normalizePath(bad)).toThrow(PathError);
   });
-  it("decodes only once", () => expect(normalizePath("/a%252Fb")).toBe("/a%2fb"));
 });
 
 describe("reserved paths", () => {
@@ -44,6 +43,7 @@ describe("html escaping", () => {
     expect(safeUrl("//evil.example")).toBeNull();
     expect(safeUrl("/\\evil.example")).toBeNull();
     expect(safeUrl("data:text/html,x")).toBeNull();
+    for (const sneaky of ["/\t/evil.example", "/\n\\evil.example", "/\r\\evil.example"]) expect(safeUrl(sneaky)).toBeNull();
     expect(safeUrl("/about")).toBe("/about");
     expect(safeUrl("https://example.com/a")).toBe("https://example.com/a");
     expect(safeUrl("mailto:a@example.com")).toBe("mailto:a@example.com");
@@ -82,14 +82,23 @@ describe("ipPrefix", () => {
   it("keeps the /24 or /48 only", () => {
     expect(ipPrefix("203.0.113.77")).toBe("203.0.113.0/24");
     expect(ipPrefix("2001:db8:abcd:12::1")).toBe("2001:db8:abcd::/48");
+    expect(ipPrefix("2001:db8::1")).toBe("2001:db8:0::/48");
+    expect(ipPrefix("::1")).toBe("0:0:0::/48");
+    expect(ipPrefix("2001:0db8:0000:0:0:0:0:1")).toBe("2001:db8:0::/48");
+    expect(ipPrefix("not-an-ip")).toBe("");
   });
 });
 
 describe("Limiter", () => {
   it("refuses once a subject passes its window and keeps counting every subject", async () => {
-    for (let attempt = 0; attempt < 5; attempt++) expect(await rateLimit(env, "codeRequest", ["ip-1", `mail-${attempt}`])).toBe(true);
-    expect(await rateLimit(env, "codeRequest", ["ip-1", "mail-new"])).toBe(false);
-    expect(await rateLimit(env, "codeRequest", ["ip-2", "mail-new"])).toBe(true);
+    for (let attempt = 0; attempt < 5; attempt++) expect(await rateLimit(env, "codeRequest", [{ ip: "2001:db8:1:2::5" }, { email: `m${attempt}@x.example` }])).toBe(true);
+    // Another address in the same /64 shares the window.
+    expect(await rateLimit(env, "codeRequest", [{ ip: "2001:db8:1:2::9" }, { email: "new@x.example" }])).toBe(false);
+    expect(await rateLimit(env, "codeRequest", [{ ip: "2001:db8:1:3::9" }, { email: "other@x.example" }])).toBe(true);
+  });
+  it("counts an email in its normalized form", () => {
+    expect(limitKey({ email: " Victim@X.example " })).toBe(limitKey({ email: "victim@x.example" }));
+    expect(limitKey({ ip: "2001:db8::1" })).toBe("ip6:2001:db8:0:0::/64");
   });
 });
 
@@ -97,19 +106,27 @@ describe("schema", () => {
   it("applies every migration", async () => {
     const { results } = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
     const names = results.map((row) => row.name);
+    await expect(env.DB.prepare("INSERT INTO audit_log (id, action, outcome, at) VALUES ('a', 'x', 'done', 'now')").run()).resolves.toBeTruthy();
+    await expect(env.DB.prepare("UPDATE audit_log SET action = 'y' WHERE id = 'a'").run()).rejects.toThrow();
     for (const table of ["entries", "path_owners", "site_ops", "publish_jobs", "passkeys", "sessions", "comments", "audit_log"]) expect(names).toContain(table);
   });
 });
 
 describe("worker", () => {
+  it("answers only on the site's own host", async () => {
+    expect((await exports.default.fetch("https://kaku.example.workers.dev/ctrl")).status).toBe(404);
+  });
+  it("routes the admin on the normalized path", async () => {
+    expect((await exports.default.fetch("http://localhost//CTRL/")).headers.get("X-Robots-Tag")).toBe("noindex");
+  });
   it("sends the admin headers on the admin path", async () => {
-    const response = await exports.default.fetch("https://example.com/ctrl");
+    const response = await exports.default.fetch("http://localhost/ctrl");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
     expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
   });
   it("sends the public headers on a missing page", async () => {
-    const response = await exports.default.fetch("https://example.com/nope");
+    const response = await exports.default.fetch("http://localhost/nope");
     expect(response.status).toBe(404);
     expect(response.headers.get("Content-Security-Policy")).toContain("youtube-nocookie");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");

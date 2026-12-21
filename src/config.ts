@@ -61,6 +61,8 @@ export const KEEP = {
   auditDays: 365,
   usedCodesDays: 1,
   endedSessionsDays: 30,
+  /** Sent or failed mail rows; the body is blanked as soon as the mail is sent. */
+  mailOutboxDays: 1,
 } as const;
 
 export const ENTRY_LIMITS = {

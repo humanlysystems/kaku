@@ -40,6 +40,9 @@ const ALLOWED_SCHEMES = new Set(["https:", "http:", "mailto:"]);
  */
 export function safeUrl(value: string): string | null {
   const trimmed = value.trim();
+  // Browsers drop tabs and newlines inside URLs, which would turn "/\t/host" into "//host".
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
   if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")) return trimmed;
   if (trimmed.startsWith("#")) return trimmed;
   try {

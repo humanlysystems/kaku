@@ -1,0 +1,32 @@
+// The admin API under <admin>/api. Every request is checked for its origin when it changes data,
+// for a session unless the route is a sign-in step, and for a pending passkey setup.
+
+import { accountRoutes, PASSKEY_SETUP_ROUTES } from "./account";
+import { authRoutes, PUBLIC_API_ROUTES } from "./auth";
+import type { ApiContext } from "./context";
+import { OWNER_PASSKEY_GRACE_MS } from "../config";
+import { mustAddPasskey, readSession } from "../auth/sessions";
+import { assertSameOrigin, clientIp, isChangeMethod } from "../http/request";
+import { forbidden, HttpError, json, notFound, unauthorized } from "../http/respond";
+import { Router } from "../http/router";
+
+const router = new Router<ApiContext>();
+authRoutes(router);
+accountRoutes(router);
+router.get("/auth/config", (context) => json({ turnstileSiteKey: context.env.TURNSTILE_SITE_KEY, codesAvailable: Boolean(context.env.TURNSTILE_SECRET) }));
+
+/** Registers more routes; each milestone's module adds its own. */
+export const apiRouter = router;
+
+export async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, apiPath: string): Promise<Response> {
+  if (isChangeMethod(request.method)) assertSameOrigin(request, env.SITE_ORIGIN);
+  const match = router.match(request.method, apiPath);
+  if (match === "method_not_allowed") throw new HttpError(405, "method_not_allowed", "That method is not allowed here.");
+  if (!match) throw notFound();
+  const session = await readSession(env.DB, request);
+  if (!session && !PUBLIC_API_ROUTES.has(apiPath)) throw unauthorized();
+  if (session && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) && !PASSKEY_SETUP_ROUTES.has(apiPath) && !PUBLIC_API_ROUTES.has(apiPath)) {
+    throw forbidden("Add a passkey to keep using the admin.");
+  }
+  return match.handler({ request, env, ctx, url, adminPath, session, ip: clientIp(request) }, match.params);
+}

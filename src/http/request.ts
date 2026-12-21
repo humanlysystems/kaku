@@ -10,9 +10,24 @@ export const clientIp = (request: Request): string => request.headers.get("CF-Co
  * can show where a sign-in came from without storing the full address.
  */
 export function ipPrefix(ip: string): string {
-  if (ip.includes(":")) return `${ip.split(":").slice(0, 3).join(":")}::/48`;
+  if (ip.includes(":")) {
+    const groups = expandIpv6(ip);
+    return groups ? `${groups.slice(0, 3).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/48` : "";
+  }
   const parts = ip.split(".");
   return parts.length === 4 ? `${parts.slice(0, 3).join(".")}.0/24` : "";
+}
+
+/** Expands `::` so an IPv6 address has all eight groups, or returns null when it is not one. */
+function expandIpv6(ip: string): string[] | null {
+  const halves = ip.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  return groups.every((group) => /^[0-9a-f]{1,4}$/i.test(group)) ? groups.map((group) => group.toLowerCase()) : null;
 }
 
 export const userAgent = (request: Request): string => (request.headers.get("User-Agent") ?? "").slice(0, 300);

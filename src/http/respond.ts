@@ -40,7 +40,8 @@ export function errorResponse(error: unknown): Response {
 export async function readJson<T = unknown>(request: Request, maxBytes = 1_000_000): Promise<T> {
   const declared = Number(request.headers.get("Content-Length") ?? "0");
   if (declared > maxBytes) throw new HttpError(413, "too_large", "The request is too large.");
-  if (!(request.headers.get("Content-Type") ?? "").includes("application/json")) throw badRequest("Send JSON.");
+  const mediaType = (request.headers.get("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase();
+  if (mediaType !== "application/json") throw badRequest("Send JSON.");
   const text = await readTextCapped(request, maxBytes);
   try {
     return JSON.parse(text) as T;

@@ -1,9 +1,9 @@
-// The Limiter Durable Object counts attempts in a sliding window. Each counted key (for example the
-// code requests from one IP) is its own object, so limits never contend with each other.
+// The Limiter Durable Object counts attempts in a sliding window. Each counted subject (for example
+// the code requests from one network) is its own object, so limits never contend with each other.
 
 import { DurableObject } from "cloudflare:workers";
 import { RATE_LIMITS, type RateLimitName } from "./config";
-import { sha256Hex } from "./lib/crypto";
+import { keyedHash, normalizeEmail } from "./lib/crypto";
 
 export interface LimitResult {
   allowed: boolean;
@@ -31,16 +31,32 @@ export class Limiter extends DurableObject<Env> {
   }
 }
 
+export type LimitSubject = { ip: string } | { email: string };
+
+/**
+ * The key a subject is counted under. An IPv6 client usually holds a whole /64, so it is counted
+ * per /64; an email address is counted in its one normalized form.
+ */
+export function limitKey(subject: LimitSubject): string {
+  if ("email" in subject) return `email:${normalizeEmail(subject.email)}`;
+  if (!subject.ip.includes(":")) return `ip:${subject.ip}`;
+  const [head = "", tail = ""] = subject.ip.toLowerCase().split("::");
+  const groups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const full = subject.ip.includes("::") ? [...groups, ...Array<string>(8 - groups.length - tailGroups.length).fill("0"), ...tailGroups] : groups;
+  return `ip6:${full.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 /**
  * Counts one attempt against every subject (such as an IP and an email address). All subjects are
- * counted even after one refuses, so trying several addresses from one IP still fills that IP's
- * window. Subjects are hashed so object names never hold an address in the clear.
+ * counted even after one refuses, so trying several addresses from one network still fills that
+ * network's window. Object names are keyed hashes, so they never hold an address in the clear.
  */
-export async function rateLimit(env: Env, name: RateLimitName, subjects: string[]): Promise<boolean> {
+export async function rateLimit(env: Env, name: RateLimitName, subjects: LimitSubject[]): Promise<boolean> {
   const { limit, windowMs } = RATE_LIMITS[name];
   const results = await Promise.all(
     subjects.map(async (subject) => {
-      const stub = env.LIMITER.getByName(`${name}:${await sha256Hex(subject)}`) as DurableObjectStub<Limiter>;
+      const stub = env.LIMITER.getByName(`${name}:${await keyedHash(env.HASH_SECRET, limitKey(subject))}`) as DurableObjectStub<Limiter>;
       return stub.hit(limit, windowMs);
     }),
   );

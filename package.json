@@ -24,5 +24,8 @@
   "dependencies": {
     "@noble/post-quantum": "0.8.0",
     "markdown-it": "15.2.0"
+  },
+  "bin": {
+    "kaku": "bin/kaku.mjs"
   }
 }

@@ -1,0 +1,138 @@
+// Test helpers: a CBOR encoder and a software authenticator that makes real WebAuthn registrations
+// and assertions with each algorithm Kaku accepts.
+
+import { env, exports } from "cloudflare:workers";
+import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
+import { base64UrlDecode, base64UrlEncode, sha256 } from "../src/lib/crypto";
+import { COSE_ALG } from "../src/auth/cose";
+
+type Cbor = number | string | Uint8Array | boolean | Cbor[] | Map<Cbor, Cbor>;
+
+function head(major: number, length: number): number[] {
+  if (length < 24) return [(major << 5) | length];
+  if (length < 256) return [(major << 5) | 24, length];
+  if (length < 65536) return [(major << 5) | 25, length >> 8, length & 0xff];
+  return [(major << 5) | 26, (length >>> 24) & 0xff, (length >> 16) & 0xff, (length >> 8) & 0xff, length & 0xff];
+}
+
+export function encodeCbor(value: Cbor): Uint8Array {
+  const out: number[] = [];
+  const write = (item: Cbor): void => {
+    if (typeof item === "number") out.push(...(item >= 0 ? head(0, item) : head(1, -1 - item)));
+    else if (typeof item === "boolean") out.push(item ? 0xf5 : 0xf4);
+    else if (typeof item === "string") {
+      const bytes = new TextEncoder().encode(item);
+      out.push(...head(3, bytes.length), ...bytes);
+    } else if (item instanceof Uint8Array) out.push(...head(2, item.length), ...item);
+    else if (Array.isArray(item)) {
+      out.push(...head(4, item.length));
+      item.forEach(write);
+    } else {
+      out.push(...head(5, item.size));
+      for (const [key, entry] of item) {
+        write(key);
+        write(entry);
+      }
+    }
+  };
+  write(value);
+  return new Uint8Array(out);
+}
+
+function derFromRaw(raw: Uint8Array): Uint8Array {
+  const integer = (bytes: Uint8Array): number[] => {
+    let start = 0;
+    while (start < bytes.length - 1 && bytes[start] === 0) start++;
+    const trimmed = Array.from(bytes.subarray(start));
+    if ((trimmed[0] ?? 0) & 0x80) trimmed.unshift(0);
+    return [0x02, trimmed.length, ...trimmed];
+  };
+  const body = [...integer(raw.subarray(0, 32)), ...integer(raw.subarray(32))];
+  return new Uint8Array([0x30, body.length, ...body]);
+}
+
+const ML_DSA = { [COSE_ALG.MLDSA44]: ml_dsa44, [COSE_ALG.MLDSA65]: ml_dsa65, [COSE_ALG.MLDSA87]: ml_dsa87 } as const;
+
+export interface SoftKey {
+  algorithm: number;
+  coseKey: Uint8Array;
+  sign(message: Uint8Array): Promise<Uint8Array>;
+}
+
+export async function makeKey(algorithm: number): Promise<SoftKey> {
+  if (algorithm === COSE_ALG.ES256) {
+    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const raw = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
+    const coseKey = encodeCbor(new Map<Cbor, Cbor>([[1, 2], [3, -7], [-1, 1], [-2, raw.subarray(1, 33)], [-3, raw.subarray(33)]]));
+    return { algorithm, coseKey, sign: async (message) => derFromRaw(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, message))) };
+  }
+  if (algorithm === COSE_ALG.EdDSA) {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const raw = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
+    const coseKey = encodeCbor(new Map<Cbor, Cbor>([[1, 1], [3, -8], [-1, 6], [-2, raw]]));
+    return { algorithm, coseKey, sign: async (message) => new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, message)) };
+  }
+  if (algorithm === COSE_ALG.RS256) {
+    const pair = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const jwk = (await crypto.subtle.exportKey("jwk", pair.publicKey)) as JsonWebKey;
+    const coseKey = encodeCbor(new Map<Cbor, Cbor>([[1, 3], [3, -257], [-1, base64UrlDecode(jwk.n ?? "")], [-2, base64UrlDecode(jwk.e ?? "")]]));
+    return { algorithm, coseKey, sign: async (message) => new Uint8Array(await crypto.subtle.sign({ name: "RSASSA-PKCS1-v1_5" }, pair.privateKey, message)) };
+  }
+  const scheme = ML_DSA[algorithm as keyof typeof ML_DSA];
+  const keys = scheme.keygen();
+  const coseKey = encodeCbor(new Map<Cbor, Cbor>([[1, 7], [3, algorithm], [-1, keys.publicKey]]));
+  return { algorithm, coseKey, sign: async (message) => scheme.sign(message, keys.secretKey) };
+}
+
+export interface CeremonyOptions {
+  rpId?: string;
+  origin?: string;
+  flags?: number;
+  signCount?: number;
+  type?: string;
+}
+
+const clientData = (type: string, challenge: string, origin: string) => new TextEncoder().encode(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+
+async function authData(rpId: string, flags: number, signCount: number, attested?: { credentialId: Uint8Array; coseKey: Uint8Array }): Promise<Uint8Array> {
+  const parts = [...(await sha256(rpId)), flags, (signCount >>> 24) & 0xff, (signCount >> 16) & 0xff, (signCount >> 8) & 0xff, signCount & 0xff];
+  if (attested) parts.push(...new Uint8Array(16), attested.credentialId.length >> 8, attested.credentialId.length & 0xff, ...attested.credentialId, ...attested.coseKey);
+  return new Uint8Array(parts);
+}
+
+export async function makeRegistration(key: SoftKey, challenge: string, options: CeremonyOptions = {}) {
+  const credentialId = crypto.getRandomValues(new Uint8Array(16));
+  const data = await authData(options.rpId ?? env.SITE_HOST, options.flags ?? 0x45, options.signCount ?? 0, { credentialId, coseKey: key.coseKey });
+  const attestationObject = encodeCbor(new Map<Cbor, Cbor>([["fmt", "none"], ["attStmt", new Map()], ["authData", data]]));
+  return {
+    credentialId: base64UrlEncode(credentialId),
+    response: { clientDataJSON: base64UrlEncode(clientData(options.type ?? "webauthn.create", challenge, options.origin ?? env.SITE_ORIGIN)), attestationObject: base64UrlEncode(attestationObject), transports: ["internal"] },
+  };
+}
+
+export async function makeAssertion(key: SoftKey, credentialId: string, challenge: string, userId: string | null, options: CeremonyOptions = {}) {
+  const data = await authData(options.rpId ?? env.SITE_HOST, options.flags ?? 0x05, options.signCount ?? 0);
+  const client = clientData(options.type ?? "webauthn.get", challenge, options.origin ?? env.SITE_ORIGIN);
+  const message = new Uint8Array([...data, ...(await sha256(client))]);
+  return {
+    id: credentialId,
+    response: {
+      clientDataJSON: base64UrlEncode(client),
+      authenticatorData: base64UrlEncode(data),
+      signature: base64UrlEncode(await key.sign(message)),
+      userHandle: userId ? base64UrlEncode(new TextEncoder().encode(userId)) : null,
+    },
+  };
+}
+
+/** Calls the Worker on the site's own origin, with JSON and an Origin header like a browser. */
+export async function call(path: string, options: { method?: string; body?: unknown; cookie?: string; origin?: string | null } = {}): Promise<Response> {
+  const headers: Record<string, string> = { "CF-Connecting-IP": "198.51.100.7" };
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.cookie) headers.Cookie = options.cookie;
+  if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
+  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (options.body === undefined ? "GET" : "POST"), headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) });
+}
+
+/** The cookie pair from a Set-Cookie header, ready to send back. */
+export const cookieFrom = (response: Response): string => (response.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";

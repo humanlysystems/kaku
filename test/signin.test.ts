@@ -1,0 +1,162 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
+import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
+import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
+import { call, cookieFrom, makeAssertion, makeKey, makeRegistration } from "./helpers";
+
+const rp = () => ({ id: env.SITE_HOST, origin: env.SITE_ORIGIN });
+
+async function addUser(email: string, role: "owner" | "editor" | "author"): Promise<string> {
+  const id = randomId();
+  await env.DB.prepare("INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, email, "Test", role, new Date().toISOString()).run();
+  return id;
+}
+
+async function inviteToken(email: string, role: "owner" | "editor" | "author"): Promise<string> {
+  const token = `tok${randomId()}`;
+  await env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(randomId(), email, role, await sha256Hex(token), new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
+    .run();
+  return token;
+}
+
+async function signedInAs(email: string, role: "owner" | "editor" | "author"): Promise<string> {
+  const response = await call("/ctrl/api/auth/invite", { body: { token: await inviteToken(email, role), name: "Test" } });
+  expect(response.status).toBe(200);
+  return cookieFrom(response);
+}
+
+const latestCode = async (email: string) => {
+  const row = await env.DB.prepare("SELECT subject FROM mail_outbox WHERE to_address = ? AND kind = 'sign_in_code' ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(email).first<{ subject: string }>();
+  return row?.subject.match(/\d{6}/)?.[0] ?? null;
+};
+
+describe("WebAuthn ceremonies", () => {
+  it("offers classical algorithms before post-quantum ones", () => {
+    expect(PASSKEY_ALGORITHMS.slice(0, 3)).toEqual([COSE_ALG.ES256, COSE_ALG.EdDSA, COSE_ALG.RS256]);
+    expect(PASSKEY_ALGORITHMS.slice(3).sort()).toEqual([COSE_ALG.MLDSA44, COSE_ALG.MLDSA65, COSE_ALG.MLDSA87].sort());
+  });
+
+  for (const [name, algorithm] of Object.entries(COSE_ALG)) {
+    it(`registers and signs in with ${name}`, async () => {
+      const key = await makeKey(algorithm);
+      const registration = await makeRegistration(key, "reg-challenge");
+      const verified = await verifyRegistration(registration.response, "reg-challenge", rp());
+      expect(verified.key.algorithm).toBe(algorithm);
+      const assertion = await makeAssertion(key, registration.credentialId, "get-challenge", null, { signCount: 3 });
+      expect(await verifyAssertion(assertion.response, "get-challenge", rp(), { publicKey: verified.key.encoded, signCount: 1 })).toBe(3);
+    });
+  }
+
+  it("refuses a wrong origin, relying party, ceremony type or missing user verification", async () => {
+    const key = await makeKey(COSE_ALG.ES256);
+    const cases = [{ origin: "https://evil.example" }, { rpId: "evil.example" }, { type: "webauthn.get" }, { flags: 0x41 }];
+    for (const options of cases) await expect(verifyRegistration((await makeRegistration(key, "c", options)).response, "c", rp())).rejects.toThrow(WebAuthnError);
+    await expect(verifyRegistration((await makeRegistration(key, "c")).response, "other", rp())).rejects.toThrow(WebAuthnError);
+  });
+
+  it("refuses a forged signature and a counter that goes backwards", async () => {
+    const key = await makeKey(COSE_ALG.MLDSA65);
+    const other = await makeKey(COSE_ALG.MLDSA65);
+    const stored = (await verifyRegistration((await makeRegistration(key, "c")).response, "c", rp())).key.encoded;
+    const forged = await makeAssertion(other, "id", "g", null);
+    await expect(verifyAssertion(forged.response, "g", rp(), { publicKey: stored, signCount: 0 })).rejects.toThrow("Signature");
+    const replayed = await makeAssertion(key, "id", "g", null, { signCount: 5 });
+    await expect(verifyAssertion(replayed.response, "g", rp(), { publicKey: stored, signCount: 5 })).rejects.toThrow("counter");
+  });
+});
+
+describe("sign-in over the API", () => {
+  it("gives the same answer for invited and unknown addresses and mails only the invited", async () => {
+    await addUser("known@site.example", "editor");
+    const known = await call("/ctrl/api/auth/code", { body: { email: "Known@Site.example", turnstileToken: "t" } });
+    const unknown = await call("/ctrl/api/auth/code", { body: { email: "nobody@site.example", turnstileToken: "t" } });
+    expect(await known.json()).toEqual(await unknown.json());
+    expect(await latestCode("known@site.example")).toMatch(/^\d{6}$/);
+    expect(await latestCode("nobody@site.example")).toBeNull();
+  });
+
+  it("signs in with a correct code once, and locks a code after 5 wrong tries", async () => {
+    await addUser("coder@site.example", "author");
+    await call("/ctrl/api/auth/code", { body: { email: "coder@site.example", turnstileToken: "t" } });
+    const code = (await latestCode("coder@site.example")) as string;
+    const ok = await call("/ctrl/api/auth/code/verify", { body: { email: "coder@site.example", code } });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("Set-Cookie")).toMatch(/^__Host-hp_session=.+; Path=\/; HttpOnly; Secure; SameSite=Strict/);
+    expect((await call("/ctrl/api/auth/code/verify", { body: { email: "coder@site.example", code } })).status).toBe(401);
+
+    await call("/ctrl/api/auth/code", { body: { email: "coder@site.example", turnstileToken: "t" } });
+    const fresh = (await latestCode("coder@site.example")) as string;
+    const wrong = fresh === "000000" ? "111111" : "000000";
+    for (let attempt = 0; attempt < 5; attempt++) expect((await call("/ctrl/api/auth/code/verify", { body: { email: "coder@site.example", code: wrong } })).status).toBe(401);
+    expect((await call("/ctrl/api/auth/code/verify", { body: { email: "coder@site.example", code: fresh } })).status).toBe(401);
+  });
+
+  it("stops mailing codes to an owner who has a passkey", async () => {
+    const id = await addUser("owner-pk@site.example", "owner");
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), id, randomId(), new Date().toISOString()).run();
+    await call("/ctrl/api/auth/code", { body: { email: "owner-pk@site.example", turnstileToken: "t" } });
+    expect(await latestCode("owner-pk@site.example")).toBeNull();
+  });
+
+  it("refuses changes without the site's Origin", async () => {
+    expect((await call("/ctrl/api/auth/code", { body: { email: "a@b.example", turnstileToken: "t" }, origin: null })).status).toBe(403);
+    expect((await call("/ctrl/api/auth/code", { body: { email: "a@b.example", turnstileToken: "t" }, origin: "https://evil.example" })).status).toBe(403);
+  });
+});
+
+describe("invites, passkeys and sessions", () => {
+  it("accepts an invite once and signs the person in", async () => {
+    const token = await inviteToken("new@site.example", "editor");
+    const first = await call("/ctrl/api/auth/invite", { body: { token, name: "New" } });
+    expect(first.status).toBe(200);
+    const me = await call("/ctrl/api/me", { cookie: cookieFrom(first) });
+    expect(((await me.json()) as { user: { role: string } }).user.role).toBe("editor");
+    expect((await call("/ctrl/api/auth/invite", { body: { token, name: "Again" } })).status).toBe(400);
+  });
+
+  it("registers a post-quantum passkey and signs in with it", async () => {
+    const cookie = await signedInAs("pq@site.example", "owner");
+    const options = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string; pubKeyCredParams: { alg: number }[]; user: { id: string } };
+    expect(options.pubKeyCredParams[0]?.alg).toBe(COSE_ALG.ES256);
+    const key = await makeKey(COSE_ALG.MLDSA65);
+    const registration = await makeRegistration(key, options.challenge);
+    const added = await call("/ctrl/api/me/passkeys", { body: { credential: { id: registration.credentialId, response: registration.response }, label: "Laptop" }, cookie });
+    expect(added.status).toBe(200);
+    expect(((await added.json()) as { algorithm: number }).algorithm).toBe(COSE_ALG.MLDSA65);
+
+    const signInStart = await call("/ctrl/api/auth/passkey/options", { body: {} });
+    const flow = cookieFrom(signInStart);
+    const { challenge } = (await signInStart.json()) as { challenge: string };
+    const userId = new TextDecoder().decode(base64UrlDecode(options.user.id));
+    const assertion = await makeAssertion(key, registration.credentialId, challenge, userId, { signCount: 1 });
+    const signedIn = await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow });
+    expect(signedIn.status).toBe(200);
+    // The same challenge cannot be used twice.
+    expect((await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow })).status).toBe(401);
+  });
+
+  it("keeps at least one active owner", async () => {
+    const cookie = await signedInAs("solo-owner@site.example", "owner");
+    const { results } = await env.DB.prepare("SELECT id FROM users WHERE role = 'owner' AND disabled_at IS NULL").all<{ id: string }>();
+    // Leave only the signed-in owner active, then try to demote them.
+    const me = ((await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string } }).user.id;
+    for (const row of results) if (row.id !== me) await env.DB.prepare("UPDATE users SET disabled_at = ? WHERE id = ?").bind(new Date().toISOString(), row.id).run();
+    expect((await call(`/ctrl/api/users/${me}`, { method: "PUT", body: { role: "editor" }, cookie })).status).toBe(409);
+  });
+
+  it("ends the session on log out and blocks an author from Users", async () => {
+    const cookie = await signedInAs("author@site.example", "author");
+    expect((await call("/ctrl/api/users", { cookie })).status).toBe(403);
+    expect((await call("/ctrl/api/auth/logout", { body: {}, cookie })).status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(401);
+  });
+
+  it("limits someone who lost every passkey to adding one", async () => {
+    const cookie = await signedInAs("lost@site.example", "editor");
+    await env.DB.prepare("UPDATE users SET passkey_required = 1 WHERE email = 'lost@site.example'").run();
+    expect((await call("/ctrl/api/users", { cookie })).status).toBe(403);
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(200);
+  });
+});

@@ -1,0 +1,200 @@
+// Your account (every role) and Users (owners): name, admin theme, passkeys, sessions, invites,
+// roles and log out everywhere.
+
+import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireSession } from "./context";
+import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
+import { createInvite } from "../auth/invites";
+import { finishRegistration, registrationOptions } from "../auth/passkeys";
+import { endAllSessionsStatement, mustAddPasskey } from "../auth/sessions";
+import { WebAuthnError } from "../auth/webauthn";
+import { readSettings } from "../db/settings";
+import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
+import { asBody, bool, email, oneOf, text } from "../http/validate";
+import type { Router } from "../http/router";
+
+async function me(context: ApiContext): Promise<Response> {
+  const session = requireSession(context);
+  return json({ user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) });
+}
+
+async function updateMe(context: ApiContext): Promise<Response> {
+  const session = requireSession(context);
+  const body = asBody(await readJson(context.request, 8_000));
+  const name = text(body, "name", { max: 100 });
+  const adminTheme = oneOf(body, "adminTheme", ["light", "dark", "auto"] as const);
+  await context.env.DB.prepare("UPDATE users SET name = ?, admin_theme = ? WHERE id = ?").bind(name, adminTheme, session.user.id).run();
+  return json({ ok: true });
+}
+
+async function listPasskeys(context: ApiContext): Promise<Response> {
+  const session = requireSession(context);
+  const { results } = await context.env.DB.prepare("SELECT id, label, algorithm, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at").bind(session.user.id).all();
+  return json({ passkeys: results });
+}
+
+/** Adding a passkey needs a sign-in within the last 10 minutes, which an invite or code sign-in just gave. */
+const requirePasskeyChange = (context: ApiContext) => requireRecentSignIn(context);
+
+async function passkeyRegistrationOptions(context: ApiContext): Promise<Response> {
+  const session = requirePasskeyChange(context);
+  const siteName = (await readSettings(context.env.DB, "general")).title;
+  return json(await registrationOptions(context.env, session.tokenHash, session.user, siteName));
+}
+
+async function addPasskey(context: ApiContext): Promise<Response> {
+  const session = requirePasskeyChange(context);
+  const body = asBody(await readJson(context.request, 64_000));
+  const credential = asBody(body.credential);
+  const response = asBody(credential.response);
+  const transports = Array.isArray(response.transports) ? response.transports.filter((item): item is string => typeof item === "string").slice(0, 8) : [];
+  try {
+    const added = await finishRegistration(
+      context.env,
+      session.tokenHash,
+      session.user.id,
+      { clientDataJSON: text(response, "clientDataJSON", { max: 4096 }), attestationObject: text(response, "attestationObject", { max: 16_384 }), transports },
+      text(body, "label", { max: 60, optional: true }) || "Passkey",
+    );
+    await auditFor(context, { action: "passkey_added", target: added.id, outcome: "done" }).run();
+    return json({ ok: true, ...added });
+  } catch (error) {
+    if (!(error instanceof WebAuthnError)) throw error;
+    await auditFor(context, { action: "passkey_added", outcome: "refused" }).run();
+    throw badRequest(error.message);
+  }
+}
+
+async function removePasskey(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireRecentSignIn(context);
+  const security = await readSettings(context.env.DB, "security");
+  // An owner whose emailed codes are off would lock themself out by removing their last passkey.
+  if (session.user.role === "owner" && session.user.passkeys <= 1 && !security.ownerEmailCodes) throw conflict("Add another passkey before removing your last one.");
+  const removed = await context.env.DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ? RETURNING id").bind(params.id, session.user.id).first();
+  if (!removed) throw notFound();
+  await auditFor(context, { action: "passkey_removed", target: params.id, outcome: "done" }).run();
+  return json({ ok: true });
+}
+
+async function listMySessions(context: ApiContext): Promise<Response> {
+  const session = requireSession(context);
+  const { results } = await context.env.DB.prepare("SELECT token_hash, created_at, last_seen_at, user_agent, ip_prefix, method FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 50")
+    .bind(session.user.id, new Date().toISOString())
+    .all<{ token_hash: string; created_at: string; last_seen_at: string; user_agent: string; ip_prefix: string; method: string }>();
+  // The hash identifies a session to end it; it is not the cookie and cannot sign anyone in.
+  return json({ sessions: results.map((row) => ({ ...row, id: row.token_hash.slice(0, 16), current: row.token_hash === session.tokenHash })) });
+}
+
+async function endMySession(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireSession(context);
+  if (!/^[0-9a-f]{16}$/.test(params.id ?? "")) throw notFound();
+  await context.env.DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND substr(token_hash, 1, 16) = ? AND ended_at IS NULL").bind(new Date().toISOString(), session.user.id, params.id).run();
+  return json({ ok: true });
+}
+
+// Users (owners only)
+
+async function listUsers(context: ApiContext): Promise<Response> {
+  requireCapability(context, "users");
+  const { DB } = context.env;
+  const users = await DB.prepare(
+    `SELECT u.id, u.email, u.name, u.role, u.created_at, u.disabled_at,
+            (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
+            (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen_at
+     FROM users u ORDER BY u.created_at`,
+  ).all();
+  const invites = await DB.prepare("SELECT id, email, role, delivery_status, expires_at, created_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC").bind(new Date().toISOString()).all();
+  return json({ users: users.results, invites: invites.results });
+}
+
+async function inviteUser(context: ApiContext): Promise<Response> {
+  requireCapability(context, "users");
+  const session = requireRecentSignIn(context);
+  const body = asBody(await readJson(context.request, 8_000));
+  const address = email(body, "email");
+  const role = oneOf(body, "role", ROLES);
+  const siteName = (await readSettings(context.env.DB, "general")).title;
+  const id = await createInvite(context.env, { email: address, role, invitedBy: session.user.id, adminPath: context.adminPath, siteName });
+  await auditFor(context, { action: "invite", target: `${role}:${id}`, outcome: "done" }).run();
+  return json({ ok: true, id });
+}
+
+async function resendInvite(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "users");
+  const session = requireRecentSignIn(context);
+  const invite = await context.env.DB.prepare("SELECT email, role FROM invites WHERE id = ? AND used_at IS NULL").bind(params.id).first<{ email: string; role: Role }>();
+  if (!invite) throw notFound();
+  const siteName = (await readSettings(context.env.DB, "general")).title;
+  const id = await createInvite(context.env, { email: invite.email, role: invite.role, invitedBy: session.user.id, adminPath: context.adminPath, siteName });
+  await auditFor(context, { action: "invite_resent", target: id, outcome: "done" }).run();
+  return json({ ok: true, id });
+}
+
+async function cancelInvite(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "users");
+  await context.env.DB.prepare("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(new Date().toISOString(), params.id).run();
+  return json({ ok: true });
+}
+
+/** Changes a person's role or disables them. The last active owner cannot lose that role. */
+async function updateUser(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "users");
+  requireRecentSignIn(context);
+  const { DB } = context.env;
+  const body = asBody(await readJson(context.request, 8_000));
+  const target = await DB.prepare("SELECT id, role, disabled_at FROM users WHERE id = ?").bind(params.id).first<{ id: string; role: Role; disabled_at: string | null }>();
+  if (!target) throw notFound();
+  const role = oneOf(body, "role", ROLES, target.role);
+  const disabled = bool(body, "disabled", target.disabled_at !== null);
+  const losesOwner = target.role === "owner" && (role !== "owner" || disabled);
+  // The guard sits in the statement itself, so two owners demoting each other at once cannot both succeed.
+  const updated = await DB.prepare(
+    `UPDATE users SET role = ?, disabled_at = ? WHERE id = ?
+       AND (? = 0 OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND disabled_at IS NULL AND id != ?) > 0)
+     RETURNING id`,
+  )
+    .bind(role, disabled ? (target.disabled_at ?? new Date().toISOString()) : null, target.id, losesOwner ? 1 : 0, target.id)
+    .first();
+  if (!updated) throw conflict("The site needs at least one active owner.");
+  const changed = role !== target.role || disabled !== (target.disabled_at !== null);
+  await DB.batch([
+    ...(changed ? [endAllSessionsStatement(DB, target.id)] : []),
+    auditFor(context, { action: "user_updated", target: `${target.id}:${role}${disabled ? ":disabled" : ""}`, outcome: "done" }),
+  ]);
+  return json({ ok: true });
+}
+
+async function logOutEverywhere(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireSession(context);
+  if (params.id !== session.user.id) requireCapability(context, "users");
+  await context.env.DB.batch([endAllSessionsStatement(context.env.DB, params.id ?? ""), auditFor(context, { action: "log_out_everywhere", target: params.id ?? "", outcome: "done" })]);
+  return json({ ok: true });
+}
+
+async function signInHistory(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireSession(context);
+  if (params.id !== session.user.id) requireCapability(context, "users");
+  const { results } = await context.env.DB.prepare("SELECT action, target, outcome, ip_prefix, user_agent, at FROM audit_log WHERE user_id = ? AND action = 'sign_in' ORDER BY at DESC LIMIT 50").bind(params.id).all();
+  return json({ signIns: results });
+}
+
+export function accountRoutes(router: Router<ApiContext>): void {
+  router
+    .get("/me", me)
+    .put("/me", updateMe)
+    .get("/me/passkeys", listPasskeys)
+    .post("/me/passkeys/options", passkeyRegistrationOptions)
+    .post("/me/passkeys", addPasskey)
+    .delete("/me/passkeys/:id", removePasskey)
+    .get("/me/sessions", listMySessions)
+    .delete("/me/sessions/:id", endMySession)
+    .get("/users", listUsers)
+    .post("/users/invite", inviteUser)
+    .post("/invites/:id/resend", resendInvite)
+    .delete("/invites/:id", cancelInvite)
+    .put("/users/:id", updateUser)
+    .post("/users/:id/log-out-everywhere", logOutEverywhere)
+    .get("/users/:id/sign-ins", signInHistory);
+}
+
+/** Routes someone who must add a passkey may still call. */
+export const PASSKEY_SETUP_ROUTES = new Set(["/me", "/me/passkeys", "/me/passkeys/options", "/auth/logout"]);

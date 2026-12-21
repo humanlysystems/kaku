@@ -1,0 +1,107 @@
+// Passkey ceremonies: issuing challenges and storing and checking credentials. A challenge is tied
+// to its purpose and to the session or sign-in flow it was issued for, lasts 5 minutes and works once.
+
+import { CHALLENGE_TTL_MS } from "../config";
+import { PASSKEY_ALGORITHMS } from "./cose";
+import { type AssertionResponse, type RegistrationResponse, type RelyingParty, verifyAssertion, verifyRegistration, WebAuthnError } from "./webauthn";
+import { base64UrlDecode, base64UrlEncode, randomBytes, randomId } from "../lib/crypto";
+import { isoAfter, nowIso } from "../lib/time";
+
+export const relyingParty = (env: Env): RelyingParty => ({ id: env.SITE_HOST, origin: env.SITE_ORIGIN });
+
+const TIMEOUT_MS = CHALLENGE_TTL_MS;
+const TRANSPORTS = new Set(["usb", "nfc", "ble", "smart-card", "hybrid", "internal"]);
+
+async function storeChallenge(db: D1Database, purpose: "register" | "sign_in", bindingId: string, userId: string | null): Promise<string> {
+  const challenge = base64UrlEncode(randomBytes(32));
+  await db
+    .prepare("INSERT INTO auth_challenges (id, purpose, session_id, user_id, challenge, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(randomId(), purpose, bindingId, userId, challenge, isoAfter(CHALLENGE_TTL_MS))
+    .run();
+  return challenge;
+}
+
+/** Marks the challenge used and returns it, or null if it is unknown, expired, used or bound elsewhere. */
+async function takeChallenge(db: D1Database, purpose: "register" | "sign_in", bindingId: string, challenge: string): Promise<{ user_id: string | null } | null> {
+  return db
+    .prepare("UPDATE auth_challenges SET used_at = ? WHERE challenge = ? AND purpose = ? AND session_id = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id")
+    .bind(nowIso(), challenge, purpose, bindingId, nowIso())
+    .first<{ user_id: string | null }>();
+}
+
+/** The challenge the browser signed, read from its client data so it can be looked up. */
+function challengeFromClientData(clientDataJSON: unknown): string {
+  if (typeof clientDataJSON !== "string" || clientDataJSON.length > 4096) throw new WebAuthnError("Bad client data");
+  let parsed: { challenge?: unknown };
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(base64UrlDecode(clientDataJSON))) as { challenge?: unknown };
+  } catch {
+    throw new WebAuthnError("Bad client data");
+  }
+  if (typeof parsed.challenge !== "string") throw new WebAuthnError("Client data has no challenge");
+  return parsed.challenge;
+}
+
+export async function registrationOptions(env: Env, sessionTokenHash: string, user: { id: string; email: string; name: string }, siteName: string) {
+  const { results } = await env.DB.prepare("SELECT credential_id, transports FROM passkeys WHERE user_id = ?").bind(user.id).all<{ credential_id: string; transports: string }>();
+  const challenge = await storeChallenge(env.DB, "register", sessionTokenHash, user.id);
+  return {
+    challenge,
+    rp: { id: env.SITE_HOST, name: siteName },
+    user: { id: base64UrlEncode(new TextEncoder().encode(user.id)), name: user.email, displayName: user.name || user.email },
+    pubKeyCredParams: PASSKEY_ALGORITHMS.map((alg) => ({ type: "public-key", alg })),
+    authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+    attestation: "none",
+    excludeCredentials: results.map((row) => ({ type: "public-key", id: row.credential_id, transports: JSON.parse(row.transports) as string[] })),
+    timeout: TIMEOUT_MS,
+  };
+}
+
+export async function finishRegistration(env: Env, sessionTokenHash: string, userId: string, response: RegistrationResponse, label: string): Promise<{ id: string; algorithm: number }> {
+  const challenge = challengeFromClientData(response.clientDataJSON);
+  const taken = await takeChallenge(env.DB, "register", sessionTokenHash, challenge);
+  if (!taken || taken.user_id !== userId) throw new WebAuthnError("This passkey request has expired. Try again.");
+  const verified = await verifyRegistration(response, challenge, relyingParty(env));
+  const transports = (response.transports ?? []).filter((transport) => TRANSPORTS.has(transport));
+  const id = randomId();
+  try {
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, transports, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, userId, base64UrlEncode(verified.credentialId), base64UrlEncode(verified.key.encoded), verified.key.algorithm, verified.signCount, JSON.stringify(transports), label, nowIso())
+      .run();
+    await env.DB.prepare("UPDATE users SET passkey_required = 1 WHERE id = ?").bind(userId).run();
+  } catch {
+    throw new WebAuthnError("This passkey is already registered."); // credential_id is unique
+  }
+  return { id, algorithm: verified.key.algorithm };
+}
+
+/** Options for a discoverable-credential sign-in: no account is named, so nothing hints at who exists. */
+export async function signInOptions(env: Env, flowId: string) {
+  return { challenge: await storeChallenge(env.DB, "sign_in", flowId, null), rpId: env.SITE_HOST, userVerification: "required", timeout: TIMEOUT_MS, allowCredentials: [] };
+}
+
+interface PasskeyRow {
+  id: string;
+  user_id: string;
+  public_key: string;
+  sign_count: number;
+}
+
+export interface SignInAssertion extends AssertionResponse {
+  id: string;
+}
+
+/** Checks a passkey sign-in and returns the user it belongs to. */
+export async function finishSignIn(env: Env, flowId: string, response: SignInAssertion): Promise<string> {
+  const challenge = challengeFromClientData(response.clientDataJSON);
+  if (!(await takeChallenge(env.DB, "sign_in", flowId, challenge))) throw new WebAuthnError("This sign-in request has expired. Try again.");
+  const row = await env.DB.prepare("SELECT p.id, p.user_id, p.public_key, p.sign_count FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.credential_id = ? AND u.disabled_at IS NULL")
+    .bind(response.id)
+    .first<PasskeyRow>();
+  if (!row) throw new WebAuthnError("This passkey is not registered here.");
+  if (response.userHandle && new TextDecoder().decode(base64UrlDecode(response.userHandle)) !== row.user_id) throw new WebAuthnError("This passkey belongs to someone else.");
+  const signCount = await verifyAssertion(response, challenge, relyingParty(env), { publicKey: base64UrlDecode(row.public_key), signCount: row.sign_count });
+  // The counter only moves forward: a concurrent sign-in with an older counter changes nothing.
+  await env.DB.prepare("UPDATE passkeys SET sign_count = MAX(sign_count, ?), last_used_at = ? WHERE id = ?").bind(signCount, nowIso(), row.id).run();
+  return row.user_id;
+}

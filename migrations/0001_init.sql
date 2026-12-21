@@ -3,18 +3,20 @@
 
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   name TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK (role IN ('owner', 'editor', 'author')),
   admin_theme TEXT NOT NULL DEFAULT 'auto' CHECK (admin_theme IN ('light', 'dark', 'auto')),
   first_sign_in_at TEXT,
+  -- Set once the person registers a passkey: from then on, losing every passkey means adding a new one.
+  passkey_required INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   disabled_at TEXT
 );
 
 CREATE TABLE invites (
   id TEXT PRIMARY KEY,
-  email TEXT NOT NULL,
+  email TEXT NOT NULL COLLATE NOCASE,
   role TEXT NOT NULL CHECK (role IN ('owner', 'editor', 'author')),
   token_hash TEXT NOT NULL UNIQUE,
   delivery_status TEXT NOT NULL DEFAULT 'queued' CHECK (delivery_status IN ('queued', 'sent', 'failed', 'printed')),
@@ -316,3 +318,8 @@ CREATE TABLE mail_outbox (
   sent_at TEXT
 );
 CREATE INDEX mail_outbox_status ON mail_outbox (status, created_at);
+
+-- Rows that the design says never change are protected in the database itself.
+CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log rows never change'); END;
+CREATE TRIGGER site_ops_no_update BEFORE UPDATE ON site_ops BEGIN SELECT RAISE(ABORT, 'site_ops rows never change'); END;
+CREATE TRIGGER entry_publications_no_update BEFORE UPDATE ON entry_publications BEGIN SELECT RAISE(ABORT, 'publications never change'); END;

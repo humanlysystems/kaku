@@ -1,0 +1,44 @@
+// Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
+
+import { handleApi } from "./api/index";
+import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
+import { errorResponse, htmlResponse } from "./http/respond";
+import { html } from "./lib/html";
+import { isUnderPath, normalizePath, PathError } from "./lib/paths";
+import { livePointer } from "./publisher/pointer";
+
+/** Files the assets service answers: Kaku's own admin bundle and fonts, and the favicons. */
+const ASSET_PATHS = ["/_kaku/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
+const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
+
+const notFoundPage = () =>
+  htmlResponse(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Not found</title><p>There is no page at this address.</p></html>`, 404, { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" });
+
+export async function handleRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  // The site answers only on its own host, so the workers.dev address and stray hosts never show it.
+  if (url.hostname !== env.SITE_HOST) return new Response("Not found", { status: 404, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store" } });
+  if (isAssetPath(url.pathname)) return withHeaders(await env.ASSETS.fetch(request), PUBLIC_HEADERS);
+  let path: string;
+  try {
+    path = normalizePath(url.pathname);
+  } catch (error) {
+    if (error instanceof PathError) return notFoundPage();
+    throw error;
+  }
+  const { adminPath } = await livePointer(env);
+  if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);
+  // Deferred: public pages and /media are served from R2 once the publishing milestone lands.
+  return notFoundPage();
+}
+
+async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, path: string): Promise<Response> {
+  try {
+    const apiPrefix = `${adminPath}/api`;
+    if (isUnderPath(path, apiPrefix)) return withHeaders(await handleApi(request, env, ctx, url, adminPath, path.slice(apiPrefix.length) || "/"), ADMIN_HEADERS);
+    // Deferred: the admin app shell is served here once the admin milestone lands.
+    return htmlResponse(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Admin</title><p>The admin app is not installed yet.</p></html>`, 503, ADMIN_HEADERS);
+  } catch (error) {
+    return withHeaders(errorResponse(error), ADMIN_HEADERS);
+  }
+}

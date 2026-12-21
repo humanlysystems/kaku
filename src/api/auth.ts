@@ -1,0 +1,131 @@
+// Sign-in, sign-out and invite routes under <admin>/api/auth. Answers never say whether an address
+// is invited, and every failure is written to the audit log.
+
+import { type ApiContext, auditFor, requestMeta } from "./context";
+import { issueSignInCode, redeemSignInCode } from "../auth/codes";
+import { acceptInvite } from "../auth/invites";
+import { finishSignIn, type SignInAssertion, signInOptions } from "../auth/passkeys";
+import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInMethod } from "../auth/sessions";
+import { verifyTurnstile } from "../auth/turnstile";
+import { WebAuthnError } from "../auth/webauthn";
+import { readSettings } from "../db/settings";
+import { rateLimit } from "../limiter";
+import { randomToken, sha256Hex } from "../lib/crypto";
+import { queueMail } from "../mail/outbox";
+import { badRequest, json, readJson, tooMany, unauthorized } from "../http/respond";
+import { asBody, email, text } from "../http/validate";
+import type { Router } from "../http/router";
+
+const FLOW_COOKIE = "__Host-hp_flow";
+const SAME_ANSWER = { ok: true, message: "If that address is invited, a code is on its way. It works for 10 minutes." };
+const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
+
+async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
+  const old = readCookie(context.request, "__Host-hp_session");
+  if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
+  await notifyNewDevice(context, userId);
+  const token = await createSession(context.env.DB, userId, method, requestMeta(context));
+  await auditFor(context, { userId, action: "sign_in", target: method, outcome: "done" }).run();
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token) });
+}
+
+/** Emails an owner when their account signs in from a browser it has not used before. */
+async function notifyNewDevice(context: ApiContext, userId: string): Promise<void> {
+  const { DB } = context.env;
+  const user = await DB.prepare("SELECT email, role FROM users WHERE id = ?").bind(userId).first<{ email: string; role: string }>();
+  if (user?.role !== "owner" || !(await readSettings(DB, "security")).newDeviceEmail) return;
+  const meta = requestMeta(context);
+  const seen = await DB.prepare("SELECT 1 FROM sessions WHERE user_id = ? AND user_agent = ? LIMIT 1").bind(userId, meta.userAgent).first();
+  const firstEver = !(await DB.prepare("SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1").bind(userId).first());
+  if (seen || firstEver) return;
+  const when = new Date().toUTCString();
+  await queueMail(context.env, {
+    kind: "new_device",
+    to: user.email,
+    subject: "New sign-in to your site",
+    text: `Your account signed in on a browser it has not used before.\n\nWhen: ${when}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Log out everywhere under Users, then check your passkeys.\n`,
+  });
+}
+
+async function requestCode(context: ApiContext): Promise<Response> {
+  const body = asBody(await readJson(context.request, 8_000));
+  const address = email(body, "email");
+  await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
+  // Over the limit, the answer stays the same and nothing is stored or sent.
+  if (await rateLimit(context.env, "codeRequest", [{ ip: context.ip }, { email: address }])) await issueSignInCode(context.env, address);
+  return json(SAME_ANSWER);
+}
+
+async function verifyCode(context: ApiContext): Promise<Response> {
+  const body = asBody(await readJson(context.request, 8_000));
+  const address = email(body, "email");
+  const code = text(body, "code", { max: 12 }).replace(/\s/g, "");
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }, { email: address }]))) throw tooMany();
+  const userId = await redeemSignInCode(context.env, address, code);
+  if (!userId) {
+    await auditFor(context, { action: "sign_in", target: "code", outcome: "refused" }).run();
+    throw unauthorized(WRONG_CODE);
+  }
+  return startSession(context, userId, "code");
+}
+
+async function passkeyOptions(context: ApiContext): Promise<Response> {
+  const flow = randomToken();
+  const options = await signInOptions(context.env, await sha256Hex(flow));
+  return json(options, 200, { "Set-Cookie": `${FLOW_COOKIE}=${flow}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=300` });
+}
+
+async function passkeyVerify(context: ApiContext): Promise<Response> {
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  const flow = readCookie(context.request, FLOW_COOKIE);
+  const body = asBody(await readJson(context.request, 64_000));
+  const credential = asBody(body.credential);
+  const response = asBody(credential.response);
+  const assertion: SignInAssertion = {
+    id: text(credential, "id", { max: 1400 }),
+    clientDataJSON: text(response, "clientDataJSON", { max: 4096 }),
+    authenticatorData: text(response, "authenticatorData", { max: 4096 }),
+    signature: text(response, "signature", { max: 8192 }),
+    userHandle: text(response, "userHandle", { max: 200, optional: true }) || null,
+  };
+  try {
+    if (!flow) throw new WebAuthnError("This sign-in request has expired. Try again.");
+    const userId = await finishSignIn(context.env, await sha256Hex(flow), assertion);
+    return startSession(context, userId, "passkey");
+  } catch (error) {
+    if (!(error instanceof WebAuthnError)) throw error;
+    await auditFor(context, { action: "sign_in", target: "passkey", outcome: "refused" }).run();
+    throw unauthorized("That passkey did not sign you in. Try again, or use an emailed code.");
+  }
+}
+
+async function acceptInviteRoute(context: ApiContext): Promise<Response> {
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  const body = asBody(await readJson(context.request, 8_000));
+  const userId = await acceptInvite(context.env.DB, text(body, "token", { max: 100 }), text(body, "name", { max: 100, optional: true }));
+  if (!userId) {
+    await auditFor(context, { action: "accept_invite", outcome: "refused" }).run();
+    throw badRequest("This invite link has expired or was already used. Ask an owner for a new one.");
+  }
+  return startSession(context, userId, "invite");
+}
+
+async function logout(context: ApiContext): Promise<Response> {
+  if (context.session) {
+    await context.env.DB.batch([endSessionStatement(context.env.DB, context.session.tokenHash), auditFor(context, { action: "log_out", outcome: "done" })]);
+  }
+  return json({ ok: true }, 200, { "Set-Cookie": clearedSessionCookie() });
+}
+
+export function authRoutes(router: Router<ApiContext>): void {
+  router
+    .post("/auth/code", requestCode)
+    .post("/auth/code/verify", verifyCode)
+    .post("/auth/passkey/options", passkeyOptions)
+    .post("/auth/passkey/verify", passkeyVerify)
+    .post("/auth/invite", acceptInviteRoute)
+    .post("/auth/logout", logout);
+}
+
+/** Routes a signed-out visitor may call. Everything else under the API needs a session. */
+export const PUBLIC_API_ROUTES = new Set(["/auth/code", "/auth/code/verify", "/auth/passkey/options", "/auth/passkey/verify", "/auth/invite", "/auth/logout", "/auth/config"]);

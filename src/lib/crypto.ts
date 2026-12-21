@@ -58,3 +58,22 @@ export function base64UrlDecode(text: string): Uint8Array {
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   return bytes;
 }
+
+const hmacKeys = new Map<string, Promise<CryptoKey>>();
+
+/**
+ * HMAC-SHA-256 in hex, keyed with the install's HASH_SECRET. Used for sign-in codes, email addresses
+ * and IP addresses, whose plain SHA-256 could be reversed by trying every value.
+ */
+export async function keyedHash(secret: string | undefined, value: string): Promise<string> {
+  if (!secret || secret.length < 32) throw new Error("HASH_SECRET is missing or shorter than 32 characters");
+  let key = hmacKeys.get(secret);
+  if (!key) {
+    key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    hmacKeys.set(secret, key);
+  }
+  return bytesToHex(new Uint8Array(await crypto.subtle.sign("HMAC", await key, encoder.encode(value))));
+}
+
+/** Lowercases and trims an email address, the one form stored, hashed and compared. */
+export const normalizeEmail = (email: string): string => email.trim().toLowerCase();

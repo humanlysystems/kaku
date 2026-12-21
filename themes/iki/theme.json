@@ -1,0 +1,50 @@
+{
+  "name": "Iki",
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#A8432B",
+    "#1A1A1A",
+    "#7A5C3E",
+    "#2F4A3A"
+  ],
+  "fonts": {
+    "heading": [
+      "Bodoni Moda"
+    ],
+    "body": [
+      "Lora"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "alternating",
+      "label": "Alternating",
+      "kind": "photo",
+      "options": {
+        "imageSide": [
+          "alternate",
+          "left",
+          "right"
+        ]
+      }
+    },
+    {
+      "id": "photo-grid",
+      "label": "Photo grid",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "3:4",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:blog",
+    "intro"
+  ],
+  "socialLinks": "footer"
+}

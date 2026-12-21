@@ -11,6 +11,7 @@ import { can } from "../auth/permissions";
 
 const MESSAGE_STATUSES = ["new", "read", "spam", "archived"] as const;
 const PAGE_SIZE = 30;
+const SEARCH_MAX = 100;
 
 async function listMessages(context: ApiContext): Promise<Response> {
   requireCapability(context, "messages");
@@ -18,8 +19,16 @@ async function listMessages(context: ApiContext): Promise<Response> {
   const status = (MESSAGE_STATUSES as readonly string[]).includes(params.get("status") ?? "") ? params.get("status") : null;
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
   // The inbox shows new and read together; spam and archived are separate tabs.
-  const where = status === null ? "status IN ('new', 'read')" : "status = ?";
-  const bindings = status === null ? [] : [status];
+  const conditions = [status === null ? "status IN ('new', 'read')" : "status = ?"];
+  const bindings: unknown[] = status === null ? [] : [status];
+  // Search looks in the sender's name and address and in the message, original or translated.
+  const search = (params.get("q") ?? "").trim().slice(0, SEARCH_MAX);
+  if (search) {
+    conditions.push("(name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR COALESCE(body_translated, '') LIKE ? ESCAPE '\\')");
+    const pattern = `%${search.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+    bindings.push(pattern, pattern, pattern, pattern);
+  }
+  const where = conditions.join(" AND ");
   const [rows, counts] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(`SELECT id, name, email, body, body_translated, language, spam_score, status, note, created_at FROM messages WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...bindings, PAGE_SIZE, (page - 1) * PAGE_SIZE),
     context.env.DB.prepare("SELECT status, COUNT(*) AS n FROM messages GROUP BY status"),

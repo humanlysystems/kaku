@@ -1,0 +1,309 @@
+// Renders a whole site version from its build input: every page, list, tag archive, Markdown copy and
+// generated file, plus the theme's stylesheet and fonts as content-named files. The result maps each
+// public path to its bytes; the Publisher stores each under its hash.
+
+import { GENERATED_PATHS } from "../config";
+import { html } from "../lib/html";
+import { isReservedPath, slugify } from "../lib/paths";
+import { sha256Hex } from "../lib/crypto";
+import { renderDocument, styleVariables, markCurrent, type HeadInfo } from "./document";
+import { atomFeed, llmsFull, llmsIndex, robotsTxt, securityTxt, sitemapXml } from "./generated";
+import type { BuildInput, MediaInfo, PublicationData } from "./input";
+import { renderMarkdown } from "./markdown";
+import { projectIconId } from "../content/entries";
+import { socialLabel, socialUrl } from "./social";
+import type { SocialNetwork } from "../db/settings";
+import { themeFor } from "../../themes/index";
+import type { HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, SectionInfo, SiteData, TermRef, Theme } from "./types";
+
+export interface RenderedFile {
+  body: string | Uint8Array;
+  contentType: string;
+  /** Pages answer `no-cache`; theme files are content-named and can be kept for good. */
+  immutable?: boolean;
+}
+
+export interface RenderedSite {
+  files: Map<string, RenderedFile>;
+  notFound: RenderedFile;
+  redirects: Map<string, { to: string; code: 301 | 302 }>;
+}
+
+const HTML_TYPE = "text/html; charset=utf-8";
+const FEED_ENTRIES = 20;
+const ASSET_PREFIX = "/_kaku/site/";
+const HASHED_NAME_CHARS = 20;
+
+export const mediaRef = (media: MediaInfo | undefined): MediaRef | null =>
+  media
+    ? { url: media.url, alt: media.alt, width: media.width, height: media.height, mime: media.mime, srcset: media.variants.map((width) => `${media.url.replace(/\.[a-z0-9]+$/i, "")}-${width}.webp ${width}w`).join(", ") }
+    : null;
+
+function parseFields(json: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(json) as unknown;
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const tagRef = (name: string): TermRef => ({ kind: "tag", name, slug: slugify(name, 60), path: `/tag/${slugify(name, 60)}` });
+
+function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>): PublishedEntry {
+  const fields = parseFields(publication.fields_json);
+  const { html: body, readingMinutes } = renderMarkdown(publication.body_md, (url) => mediaRef(byUrl.get(url)));
+  // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
+  const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
+  const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
+  return {
+    id: publication.entryId,
+    type: publication.type,
+    path: publication.path,
+    section: publication.section,
+    title: publication.title || "Untitled",
+    subtitle: publication.subtitle,
+    html: body,
+    markdown: publication.body_md,
+    excerpt: publication.excerpt,
+    // A project without a cover shows its icon, so themes have one image field to draw.
+    cover: mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]),
+    coverStyle,
+    pageWidth,
+    seoTitle: publication.seo_title,
+    seoDescription: publication.seo_description,
+    previewTitle: publication.preview_title,
+    previewDescription: publication.preview_description,
+    fields,
+    tags: publication.tags.map(tagRef),
+    category: publication.category ? { kind: "category", name: publication.category, slug: slugify(publication.category, 60), path: null } : null,
+    author: publication.author,
+    publishedAt: publication.published_at,
+    updatedAt: publication.updated_at,
+    pinned: publication.pinned === 1,
+    menuOrder: publication.menu_order,
+    readingMinutes,
+  };
+}
+
+function siteData(input: BuildInput): SiteData {
+  const { general, reading, seo, appearance } = input.settings;
+  return {
+    title: general.title,
+    tagline: general.tagline,
+    language: general.language,
+    origin: input.origin,
+    ownerName: general.ownerName,
+    intro: general.intro,
+    icon: general.iconMediaId ? mediaRef(input.media[general.iconMediaId]) : null,
+    social: Object.entries(general.social).flatMap(([network, handle]) => {
+      const url = typeof handle === "string" && handle ? socialUrl(network as SocialNetwork, handle) : null;
+      return url ? [{ network: network as SocialNetwork, label: socialLabel(network as SocialNetwork), url }] : [];
+    }),
+    menus: input.menus,
+    appearance,
+    reading: { postsPerPage: reading.postsPerPage, readingTime: reading.readingTime, feedContent: reading.feedContent, sections: reading.sections },
+    seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification, markdownCopies: seo.markdownCopies },
+    dateFormat: general.dateFormat,
+    timeZone: general.timeZone,
+  };
+}
+
+const DATE_OPTIONS: Record<SiteData["dateFormat"], Intl.DateTimeFormatOptions> = {
+  "d MMMM yyyy": { day: "numeric", month: "long", year: "numeric" },
+  "MMMM d, yyyy": { month: "long", day: "numeric", year: "numeric" },
+  "yyyy-MM-dd": { year: "numeric", month: "2-digit", day: "2-digit" },
+};
+
+function dateFormatter(site: SiteData): (iso: string) => string {
+  const locale = site.dateFormat === "MMMM d, yyyy" ? "en-US" : site.dateFormat === "yyyy-MM-dd" ? "en-CA" : "en-GB";
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Intl.DateTimeFormat(locale, { ...DATE_OPTIONS[site.dateFormat], timeZone: site.timeZone });
+  } catch {
+    format = new Intl.DateTimeFormat(locale, { ...DATE_OPTIONS[site.dateFormat], timeZone: "UTC" });
+  }
+  return (iso) => format.format(new Date(iso));
+}
+
+const newestFirst = (a: PublishedEntry, b: PublishedEntry) => b.publishedAt.localeCompare(a.publishedAt);
+const byMenuOrder = (a: PublishedEntry, b: PublishedEntry) => a.menuOrder - b.menuOrder || a.title.localeCompare(b.title);
+
+function sectionEntries(section: SectionInfo, entries: PublishedEntry[]): PublishedEntry[] {
+  if (section.type === "project") return entries.filter((entry) => entry.type === "project").sort(byMenuOrder);
+  return entries.filter((entry) => entry.type === "post" && entry.section === section.path).sort(newestFirst);
+}
+
+/** Splits a list into pages at `/base`, `/base/page/2` and so on. */
+function paginate(base: string, entries: PublishedEntry[], perPage: number): { path: string; list: ListData }[] {
+  const pages = Math.max(1, Math.ceil(entries.length / perPage));
+  const pathFor = (page: number) => (page === 1 ? base : `${base === "/" ? "" : base}/page/${page}`);
+  return Array.from({ length: pages }, (_, index) => ({
+    path: pathFor(index + 1),
+    list: { entries: entries.slice(index * perPage, (index + 1) * perPage), pagination: { page: index + 1, pages, previous: index > 0 ? pathFor(index) : null, next: index + 1 < pages ? pathFor(index + 2) : null } },
+  }));
+}
+
+function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: PublishedEntry[]): HomeBlockData[] {
+  const blocks: HomeBlockData[] = [];
+  for (const block of input.settings.reading.home) {
+    if (block.kind === "intro") blocks.push({ kind: "intro", text: input.settings.general.intro });
+    else if (block.kind === "page") {
+      const entry = entries.find((candidate) => candidate.id === block.entryId);
+      if (entry) blocks.push({ kind: "page", entry });
+    } else {
+      const section = sections.find((candidate) => candidate.path === block.section);
+      if (!section) continue;
+      const listed = sectionEntries(section, entries);
+      const ordered = block.kind === "latest" ? [...listed.filter((entry) => entry.pinned), ...listed.filter((entry) => !entry.pinned)].slice(0, block.count) : listed;
+      blocks.push(block.kind === "latest" ? { kind: "latest", section, entries: ordered } : { kind: "projects", section, entries: ordered });
+    }
+  }
+  return blocks;
+}
+
+function entryHead(site: SiteData, entry: PublishedEntry): HeadInfo {
+  const description = entry.seoDescription || entry.previewDescription || entry.excerpt || site.tagline;
+  const url = `${site.origin}${entry.path}`;
+  const jsonLd =
+    entry.type === "post"
+      ? [{ "@context": "https://schema.org", "@type": "BlogPosting", headline: entry.title, description, url, datePublished: entry.publishedAt, dateModified: entry.updatedAt, author: { "@type": "Person", name: entry.author || site.ownerName }, ...(entry.cover ? { image: `${site.origin}${entry.cover.url}` } : {}) }]
+      : [{ "@context": "https://schema.org", "@type": "WebPage", name: entry.title, description, url, dateModified: entry.updatedAt }];
+  return {
+    title: entry.seoTitle || entry.previewTitle || `${entry.title} · ${site.title}`,
+    description,
+    path: entry.path,
+    image: entry.cover,
+    type: entry.type === "post" ? "article" : "website",
+    jsonLd,
+    markdownPath: site.seo.markdownCopies && entry.type !== "project" ? `${entry.path}.md` : null,
+  };
+}
+
+function homeHead(site: SiteData): HeadInfo {
+  const sameAs = site.social.map((link) => link.url);
+  return {
+    title: site.tagline ? `${site.title} · ${site.tagline}` : site.title,
+    description: site.tagline || site.intro.slice(0, 160),
+    path: "/",
+    image: site.icon,
+    jsonLd: [
+      { "@context": "https://schema.org", "@type": "WebSite", name: site.title, url: `${site.origin}/` },
+      ...(site.ownerName ? [{ "@context": "https://schema.org", "@type": "Person", name: site.ownerName, url: `${site.origin}/`, ...(sameAs.length ? { sameAs } : {}) }] : []),
+    ],
+  };
+}
+
+function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[]): HeadInfo {
+  return {
+    title: `${title} · ${site.title}`,
+    description: `${title} on ${site.title}`,
+    path,
+    jsonLd: [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: `${site.origin}${crumb.path}` })) }],
+  };
+}
+
+/** The entry's Markdown copy: title, excerpt as the short answer, author and update, then the body. */
+function markdownCopy(site: SiteData, entry: PublishedEntry): string {
+  const lines = [`# ${entry.title}`, ""];
+  if (entry.excerpt) lines.push(`> ${entry.excerpt.replace(/\n+/g, " ")}`, "");
+  lines.push(`By ${entry.author || site.ownerName || site.title}. Updated ${entry.updatedAt.slice(0, 10)}. ${site.origin}${entry.path}`, "", entry.markdown.trim(), "");
+  return lines.join("\n");
+}
+
+async function hashedAsset(files: Map<string, RenderedFile>, name: string, body: string | Uint8Array, contentType: string): Promise<string> {
+  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+  const path = `${ASSET_PREFIX}${(await sha256Hex(bytes)).slice(0, HASHED_NAME_CHARS)}${extension}`;
+  files.set(path, { body: bytes, contentType, immutable: true });
+  return path;
+}
+
+/** Copies the theme's files and stylesheet into the site version and returns the stylesheet links. */
+async function themeFiles(theme: Theme, site: SiteData, files: Map<string, RenderedFile>, loadAsset: AssetLoader): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
+  const assetUrls = new Map<string, string>();
+  for (const [name, asset] of Object.entries(theme.assets)) {
+    const bytes = await loadAsset(asset.source);
+    // A missing font leaves the CSS fallback stack in charge rather than failing the whole build.
+    if (bytes) assetUrls.set(name, await hashedAsset(files, name, bytes, asset.contentType));
+  }
+  const css = theme.css.replace(/asset\(([a-z0-9._-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
+  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance), "text/css; charset=utf-8")], assetUrls };
+}
+
+/** Reads one of Kaku's static files; null when it is missing. */
+export type AssetLoader = (source: string) => Promise<Uint8Array | null>;
+
+export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
+  const files = new Map<string, RenderedFile>();
+  const site = siteData(input);
+  const theme = themeFor(input.settings.appearance.theme);
+  const { stylesheets, assetUrls } = await themeFiles(theme, site, files, loadAsset);
+  const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
+  const entries = input.entries.map((publication) => toEntry(publication, input, byUrl));
+  const sections: SectionInfo[] = input.settings.reading.sections.map((section) => ({ ...section }));
+  const formatDate = dateFormatter(site);
+  const contextFor = (path: string): PageContext => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path), footer: markCurrent(site.menus.footer, path) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" });
+  const page = (path: string, head: HeadInfo, render: (context: PageContext) => ReturnType<Theme["notFound"]>) => {
+    const context = contextFor(path);
+    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE });
+  };
+
+  page("/", homeHead(site), (context) => theme.home(context, homeBlocks(input, sections, entries)));
+  for (const entry of entries) {
+    page(entry.path, entryHead(site, entry), (context) => theme.entry(context, entry));
+    if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
+  }
+  for (const section of sections) {
+    const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
+    for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
+      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }]), (context) => theme.section(context, section, list));
+    }
+  }
+  const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();
+  for (const entry of entries.filter((candidate) => candidate.type === "post")) {
+    for (const term of entry.tags) {
+      const group = tags.get(term.slug) ?? { term, entries: [] };
+      group.entries.push(entry);
+      tags.set(term.slug, group);
+    }
+  }
+  for (const { term, entries: tagged } of tags.values()) {
+    for (const { path, list } of paginate(term.path ?? `/tag/${term.slug}`, tagged.sort(newestFirst), site.reading.postsPerPage)) {
+      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }]), (context) => theme.tag(context, term, list));
+    }
+  }
+
+  const posts = entries.filter((entry) => entry.type === "post").sort(newestFirst);
+  files.set("/feed.xml", { body: atomFeed(site, posts.slice(0, FEED_ENTRIES), input.builtAt), contentType: "application/atom+xml; charset=utf-8" });
+  files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), entries), contentType: "application/xml; charset=utf-8" });
+  files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
+  files.set("/llms.txt", { body: llmsIndex(site, input.settings.seo.llmsSummary, entries), contentType: "text/plain; charset=utf-8" });
+  files.set("/llms-full.txt", { body: llmsFull(site, entries), contentType: "text/plain; charset=utf-8" });
+  const security = securityTxt(site, input.settings.general.contactEmail, input.builtAt);
+  if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
+
+  const notFoundContext = contextFor("/404");
+  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets }), contentType: HTML_TYPE };
+
+  return { files, notFound, redirects: resolveRedirects(input, entries, files) };
+}
+
+/**
+ * Old addresses point at their entry's current address. A redirect is dropped when its entry is not
+ * published, when it would point at itself, or when the old address is reserved or now a page.
+ */
+function resolveRedirects(input: BuildInput, entries: PublishedEntry[], files: Map<string, RenderedFile>): RenderedSite["redirects"] {
+  const pathOf = new Map(entries.map((entry) => [entry.id, entry.path]));
+  const redirects: RenderedSite["redirects"] = new Map();
+  for (const { from, entryId } of input.redirects) {
+    const to = pathOf.get(entryId);
+    if (!to || to === from || files.has(from) || isReservedPath(from, input.adminPath) || (GENERATED_PATHS as readonly string[]).includes(from)) continue;
+    redirects.set(from, { to, code: 301 });
+  }
+  return redirects;
+}
+
+/** A minimal page for a site with nothing published yet. */
+export const EMPTY_SITE_PAGE = html`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nothing here yet</title><p>Nothing is published here yet.</p></html>`.toString();
+

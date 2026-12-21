@@ -1,0 +1,70 @@
+// Single entries: a post (date and reading time, serif title, the excerpt as a short answer, cover,
+// body, author and last update, tags), a page at its chosen width, and a project's own page.
+
+import { html, type SafeHtml } from "../../src/lib/html";
+import { picture } from "../../src/render/document";
+import type { PageContext, PublishedEntry } from "../../src/render/types";
+import { projectFields } from "./lists";
+
+/** The cover as the post asks for it: across the wide column, inside the text column, or not at all. */
+function cover(entry: PublishedEntry): { full: SafeHtml | ""; inline: SafeHtml | "" } {
+  if (!entry.cover || entry.coverStyle === "none") return { full: "", inline: "" };
+  if (entry.coverStyle === "inline") return { full: "", inline: html`<figure class="cover cover-inline">${picture(entry.cover, "(min-width: 680px) 632px, 100vw", { eager: true })}</figure>` };
+  return { full: html`<figure class="cover cover-full">${picture(entry.cover, "(min-width: 960px) 912px, 100vw", { eager: true })}</figure>`, inline: "" };
+}
+
+/** The opening short answer: the excerpt, or the subtitle when there is no excerpt. */
+function standfirst(entry: PublishedEntry): SafeHtml | "" {
+  const text = entry.excerpt || entry.subtitle;
+  return text ? html`<p class="standfirst">${text}</p>` : "";
+}
+
+function postMeta(context: PageContext, entry: PublishedEntry): SafeHtml {
+  const minutes = context.site.reading.readingTime ? html` · ${entry.readingMinutes} min read` : "";
+  return html`<p class="post-meta"><time datetime="${entry.publishedAt}">${context.formatDate(entry.publishedAt)}</time>${minutes}</p>`;
+}
+
+/** Author and last update in the text, as answer engines read them alongside the structured data. */
+function byline(context: PageContext, entry: PublishedEntry): SafeHtml {
+  const author = entry.author || context.site.ownerName || context.site.title;
+  return html`<p class="byline">By ${author} · Updated <time datetime="${entry.updatedAt}">${context.formatDate(entry.updatedAt)}</time></p>`;
+}
+
+function tagList(entry: PublishedEntry): SafeHtml | "" {
+  const tags = entry.tags.filter((term) => term.path);
+  if (tags.length === 0) return "";
+  return html`<ul class="tags" aria-label="Tags">${tags.map((term) => html`<li><a href="${term.path ?? ""}">${term.name}</a></li>`)}</ul>`;
+}
+
+// Deferred: comments and the older/newer links under a post. Comments arrive with comments and
+// messages; older/newer need the neighbouring posts, which the entry template does not receive.
+export function postBody(context: PageContext, entry: PublishedEntry): SafeHtml {
+  const { full, inline } = cover(entry);
+  return html`<article class="post">
+<header class="col entry-head">${postMeta(context, entry)}<h1 class="entry-title">${entry.title}</h1>${standfirst(entry)}</header>
+${full}
+<div class="col prose">${inline}${entry.html}</div>
+<footer class="col post-foot">${byline(context, entry)}${tagList(entry)}</footer>
+</article>`;
+}
+
+// Deferred: the contact form arrives with comments and messages. A page holding one, such as a
+// contact page, shows its body only.
+export function pageBody(entry: PublishedEntry): SafeHtml {
+  const { full, inline } = cover(entry);
+  return html`<article class="page-entry">
+<header class="col entry-head">${entry.subtitle ? html`<h1 class="entry-title">${entry.title}</h1><p class="standfirst">${entry.subtitle}</p>` : html`<h1 class="entry-title">${entry.title}</h1>`}</header>
+${full}
+<div class="col prose">${inline}${entry.html}</div>
+</article>`;
+}
+
+export function projectBody(entry: PublishedEntry): SafeHtml {
+  const project = projectFields(entry);
+  const icon = entry.cover ? picture({ ...entry.cover, alt: "" }, "56px", { className: "project-icon", eager: true }) : "";
+  const links = project.links.map((link) => html`<a class="project-link" href="${link.url}" rel="noopener">${link.label}</a>`);
+  return html`<article class="project-entry">
+<header class="col entry-head">${icon}<p class="post-meta">${project.status}</p><h1 class="entry-title">${entry.title}</h1>${project.line ? html`<p class="standfirst">${project.line}</p>` : ""}${links.length ? html`<p class="project-links">${links}</p>` : ""}</header>
+<div class="col prose">${entry.html}</div>
+</article>`;
+}

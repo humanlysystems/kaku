@@ -33,6 +33,7 @@ export interface SettingsGroups {
     dateFormat: "d MMMM yyyy" | "MMMM d, yyyy" | "yyyy-MM-dd";
     iconMediaId: string | null;
     contactEmail: string;
+    /** Handles without the address part, such as "yoursite" for GitHub or "@name@server" for Mastodon. */
     social: Partial<Record<SocialNetwork, string>>;
     ownerName: string;
     intro: string;
@@ -52,13 +53,28 @@ export interface SettingsGroups {
     };
   };
   seo: {
+    /** The home page's title in search results; empty falls back to the site title. */
+    searchTitle: string;
+    /** Used by pages without a description of their own. */
+    defaultDescription: string;
+    /** Shared when a page has no cover. */
+    shareImageMediaId: string | null;
     answerEngines: boolean;
     trainingCrawlers: boolean;
+    /** Publish llms.txt and llms-full.txt. */
+    llmsTxt: boolean;
     llmsSummary: string;
     markdownCopies: boolean;
     noindex: boolean;
     googleVerification: string;
     bingVerification: string;
+  };
+  email: {
+    /** The contact form on /contact. */
+    contactForm: boolean;
+    /** The owner or editor who gets new messages by email; null sends them to every owner. */
+    notifyUserId: string | null;
+    translateMessages: boolean;
   };
   appearance: {
     theme: ThemeName;
@@ -121,14 +137,19 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     comments: { enabled: true, closeAfterDays: 0, holdFirst: "always", nestDepth: 5, notifyOwners: true },
   },
   seo: {
+    searchTitle: "",
+    defaultDescription: "",
+    shareImageMediaId: null,
     answerEngines: true,
     trainingCrawlers: false,
+    llmsTxt: true,
     llmsSummary: "",
     markdownCopies: true,
     noindex: false,
     googleVerification: "",
     bingVerification: "",
   },
+  email: { contactForm: true, notifyUserId: null, translateMessages: true },
   appearance: {
     theme: "minimal",
     mode: "auto",

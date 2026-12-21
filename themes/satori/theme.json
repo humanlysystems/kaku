@@ -1,0 +1,45 @@
+{
+  "name": "Satori",
+  "modes": [
+    "dark"
+  ],
+  "defaultMode": "dark",
+  "accents": [
+    "#E2B43F",
+    "#7FB8A4",
+    "#D98C6C",
+    "#B9A6E8"
+  ],
+  "fonts": {
+    "heading": [
+      "Georgia",
+      "Courier Prime"
+    ],
+    "body": [
+      "Courier Prime"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "numbered-list",
+      "label": "Numbered list",
+      "kind": "text"
+    },
+    {
+      "id": "plain-list",
+      "label": "Plain list",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "lower",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:blog",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

@@ -15,6 +15,8 @@ import { keyPrefix, type MediaRow, readCapped, storeUpload, storeVariant } from 
 import { assertMayEdit } from "./entries";
 
 const PAGE_SIZE = 40;
+/** Images that still need alt text; PDFs have none to give. */
+const MISSING_ALT = "(m.mime LIKE 'image/%' AND TRIM(m.alt) = '')";
 
 const asMediaError = (error: unknown): never => {
   if (error instanceof MediaError) throw badRequest(error.message);
@@ -71,23 +73,29 @@ async function listMedia(context: ApiContext): Promise<Response> {
   const trash = params.get("trash") === "1";
   const folder = (params.get("folder") ?? "").slice(0, 200);
   const query = (params.get("q") ?? "").trim().slice(0, 100);
+  const missingAlt = params.get("missingAlt") === "1";
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
   const conditions = [trash ? "m.trashed_at IS NOT NULL" : "m.trashed_at IS NULL"];
   const bindings: unknown[] = [];
   if (folder) conditions.push("(m.folder = ? OR m.folder LIKE ? ESCAPE '\\')"), bindings.push(folder, `${folder.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`);
   if (query) conditions.push("(m.filename LIKE ? ESCAPE '\\' OR m.alt LIKE ? ESCAPE '\\')"), bindings.push(...Array(2).fill(`%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
+  if (missingAlt) conditions.push(MISSING_ALT);
   const where = conditions.join(" AND ");
-  const [rows, total, folders] = await context.env.DB.batch<Record<string, unknown>>([
+  const [rows, total, folders, library] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(`SELECT m.*, (SELECT COUNT(*) FROM media_refs r WHERE r.media_id = m.id) AS uses FROM media m WHERE ${where} ORDER BY m.uploaded_at DESC LIMIT ? OFFSET ?`).bind(...bindings, PAGE_SIZE, (page - 1) * PAGE_SIZE),
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM media m WHERE ${where}`).bind(...bindings),
     context.env.DB.prepare("SELECT folder, COUNT(*) AS n FROM media WHERE trashed_at IS NULL GROUP BY folder ORDER BY folder"),
+    // Library totals for the page header and the Missing alt text filter, whatever filter is on.
+    context.env.DB.prepare(`SELECT COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes, COALESCE(SUM(CASE WHEN ${MISSING_ALT} THEN 1 ELSE 0 END), 0) AS missingAlt FROM media m WHERE m.trashed_at IS NULL`),
   ]);
+  const totals = library?.results[0] ?? {};
   return json({
     media: (rows?.results ?? []).map((row) => ({ ...present(row as unknown as MediaRow), uses: row.uses })),
     total: Number(total?.results[0]?.n ?? 0),
     page,
     pageSize: PAGE_SIZE,
     folders: folders?.results ?? [],
+    library: { files: Number(totals.files ?? 0), bytes: Number(totals.bytes ?? 0), missingAlt: Number(totals.missingAlt ?? 0) },
   });
 }
 

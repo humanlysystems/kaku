@@ -1,0 +1,107 @@
+// Publishing routes: publish now or on a schedule, cancel a schedule, unpublish, and the site
+// versions list with Make live. Each change is one D1 batch with its numbered site operation; the
+// Publisher does the rest.
+
+import { MINUTE_MS } from "../config";
+import { cancelSchedule, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
+import { getEntry, type EntryRow } from "../content/entries";
+import { asBody, int, text } from "../http/validate";
+import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
+import type { Router } from "../http/router";
+import { randomId } from "../lib/crypto";
+import { recordOp, sendJob } from "../publisher/ops";
+import { versionListKey } from "../publisher/version";
+import { assertMayEdit } from "./entries";
+import { auditFor, requestMeta, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
+
+const BODY_LIMIT = 4_000;
+const SITE_VERSIONS_LISTED = 40;
+/** A schedule this close to now is publishing now with extra steps; ask for a later time. */
+const MIN_SCHEDULE_LEAD_MS = MINUTE_MS;
+
+async function loadForPublishing(context: ApiContext, id: string | undefined): Promise<{ entry: EntryRow; version: number; body: Record<string, unknown> }> {
+  const session = requireCapability(context, "write_own");
+  const entry = id ? await getEntry(context.env.DB, id) : null;
+  if (!entry) throw notFound();
+  assertMayEdit(session, entry);
+  const body = asBody(await readJson(context.request, BODY_LIMIT));
+  return { entry, version: int(body, "version", { min: 1, max: Number.MAX_SAFE_INTEGER }) ?? 0, body };
+}
+
+const actorOf = (context: ApiContext) => {
+  const session = requireCapability(context, "write_own");
+  return { userId: session.user.id, userName: session.user.name, ...requestMeta(context) };
+};
+
+async function answer(context: ApiContext, entryId: string, outcome: PublishOutcome): Promise<Response> {
+  if (!outcome.ok) {
+    if (outcome.reason === "stale") throw conflict("Someone saved a newer version.", { code: "stale_version" });
+    if (outcome.reason === "already_published") throw conflict("This post was already published on schedule. Unpublish it to take it down.", { code: "already_published" });
+    throw conflict(outcome.reason === "not_published" ? "This entry is not published." : "This entry has no schedule.", { code: outcome.reason });
+  }
+  await sendJob(context.env, outcome.jobId);
+  const entry = await getEntry(context.env.DB, entryId);
+  return json({ version: outcome.version, status: entry?.status, publishedAt: entry?.published_at, scheduledFor: entry?.scheduled_for });
+}
+
+function dueTime(body: Record<string, unknown>): string | null {
+  const value = text(body, "scheduledFor", { max: 40, optional: true });
+  if (!value) return null;
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) throw badRequest("Pick a valid date and time.", { field: "scheduledFor" });
+  if (time < Date.now() + MIN_SCHEDULE_LEAD_MS) throw badRequest("Pick a time at least a minute from now, or publish now.", { field: "scheduledFor" });
+  return new Date(time).toISOString();
+}
+
+async function publishRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry, version, body } = await loadForPublishing(context, params.id);
+  if (!entry.title.trim()) throw badRequest("Add a title before publishing.", { field: "title" });
+  if (entry.slug.startsWith("draft-")) throw badRequest("Pick an address (URL slug) before publishing.", { field: "slug" });
+  const due = dueTime(body);
+  const actor = actorOf(context);
+  return answer(context, entry.id, due ? await schedule(context.env.DB, entry, version, due, actor) : await publishNow(context.env.DB, entry, version, actor));
+}
+
+async function unpublishRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry, version } = await loadForPublishing(context, params.id);
+  return answer(context, entry.id, await unpublish(context.env.DB, entry, version, actorOf(context)));
+}
+
+async function unscheduleRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { entry, version } = await loadForPublishing(context, params.id);
+  return answer(context, entry.id, await cancelSchedule(context.env.DB, entry, version, actorOf(context)));
+}
+
+async function listSiteVersions(context: ApiContext): Promise<Response> {
+  requireCapability(context, "site_versions");
+  const db = context.env.DB;
+  const [versions, scheduled] = await db.batch([
+    db.prepare("SELECT id, generation, status, started_at, live_at, error FROM site_versions WHERE status IN ('live', 'replaced', 'failed') ORDER BY started_at DESC LIMIT ?").bind(SITE_VERSIONS_LISTED),
+    db.prepare("SELECT id, title, type, scheduled_for FROM entries WHERE scheduled_publication_id IS NOT NULL AND deleted_at IS NULL ORDER BY scheduled_for"),
+  ]);
+  return json({ versions: versions?.results ?? [], scheduled: scheduled?.results ?? [] });
+}
+
+/** Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. */
+async function makeLive(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "site_versions");
+  const session = requireRecentSignIn(context);
+  const db = context.env.DB;
+  const target = await db.prepare("SELECT id, status FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; status: string }>();
+  if (!target || (target.status !== "live" && target.status !== "replaced")) throw notFound("That site version is no longer kept.");
+  if (target.status === "live") throw conflict("That site version is already live.", { code: "already_live" });
+  if (!(await context.env.MEDIA.head(versionListKey(target.id)))) throw notFound("That site version is no longer kept.");
+  const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id);
+  await db.batch([...recorded.statements, auditFor(context, { action: "make_live", target: target.id, outcome: "done" })]);
+  await sendJob(context.env, recorded.jobId);
+  const { results: scheduled } = await db.prepare("SELECT id, title, scheduled_for FROM entries WHERE scheduled_publication_id IS NOT NULL AND deleted_at IS NULL ORDER BY scheduled_for").all();
+  return json({ ok: true, scheduled }, 202);
+}
+
+export function publishRoutes(router: Router<ApiContext>): void {
+  router.post("/entries/:id/publish", publishRoute);
+  router.post("/entries/:id/unpublish", unpublishRoute);
+  router.post("/entries/:id/unschedule", unscheduleRoute);
+  router.get("/site-versions", listSiteVersions);
+  router.post("/site-versions/:id/make-live", makeLive);
+}

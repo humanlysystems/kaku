@@ -1,0 +1,142 @@
+// One site version's build: read the published state in one D1 read transaction, store it as the
+// build input, render, upload the objects that are new, write the list and check every new object is
+// there. Switching the pointer is separate (switch.ts), so a failure here leaves the live site alone.
+
+import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
+import { sha256Hex } from "../lib/crypto";
+import { nowIso } from "../lib/time";
+import type { BuildInput, MediaInfo, PublicationData, PublicSettings } from "../render/input";
+import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
+import type { MenuLink } from "../render/types";
+import { WATERMARK_KEY } from "./state";
+import { buildInputKey, OBJECT_PREFIX, versionListKey, type ListedObject, type VersionList } from "./version";
+
+const PUBLIC_GROUPS = ["general", "reading", "seo", "appearance"] as const;
+
+interface StateRow {
+  key: string;
+  value_json: string;
+}
+
+interface MediaRow {
+  id: string;
+  r2_key: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  variants_json: string;
+  mime: string;
+}
+
+function adminSettings(rows: StateRow[]): SettingsGroups {
+  const stored = new Map(rows.map((row) => [row.key, JSON.parse(row.value_json) as object]));
+  const all = {} as Record<SettingsGroup, unknown>;
+  for (const group of Object.keys(DEFAULT_SETTINGS) as SettingsGroup[]) all[group] = { ...DEFAULT_SETTINGS[group], ...(stored.get(group) ?? {}) };
+  return all as SettingsGroups;
+}
+
+const pickPublic = (settings: SettingsGroups): PublicSettings => Object.fromEntries(PUBLIC_GROUPS.map((group) => [group, settings[group]])) as PublicSettings;
+
+/**
+ * Reads everything the site version shows in one batch, which D1 runs as one transaction. Until the
+ * first settings or menus operation is applied, the admin's copies are what visitors get.
+ */
+export async function readBuildInput(env: Env): Promise<BuildInput> {
+  const db = env.DB;
+  const [state, publications, media, settings, menus] = await db.batch([
+    db.prepare("SELECT key, value_json FROM published_state"),
+    db.prepare("SELECT p.id, p.data_json FROM entry_publications p WHERE p.id IN (SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%')"),
+    db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
+    db.prepare("SELECT key, value_json FROM settings"),
+    db.prepare("SELECT location, items_json FROM menus"),
+  ]);
+  const stateRows = (state?.results ?? []) as StateRow[];
+  const stateMap = new Map(stateRows.map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
+  const admin = adminSettings((settings?.results ?? []) as StateRow[]);
+  const publishedSettings = stateMap.get("settings") as { settings: PublicSettings; adminPath: string } | undefined;
+  const menuRows = (menus?.results ?? []) as { location: string; items_json: string }[];
+  const adminMenus = { header: [] as MenuLink[], footer: [] as MenuLink[] };
+  for (const row of menuRows) if (row.location === "header" || row.location === "footer") adminMenus[row.location] = JSON.parse(row.items_json) as MenuLink[];
+
+  const mediaMap: Record<string, MediaInfo> = {};
+  for (const row of (media?.results ?? []) as MediaRow[]) {
+    mediaMap[row.id] = { id: row.id, url: `/${row.r2_key}`, alt: row.alt, width: row.width, height: row.height, variants: JSON.parse(row.variants_json) as number[], mime: row.mime };
+  }
+  return {
+    appliedSeq: Number(stateMap.get(WATERMARK_KEY) ?? 0),
+    builtAt: nowIso(),
+    origin: env.SITE_ORIGIN,
+    adminPath: publishedSettings?.adminPath ?? admin.security.adminPath,
+    settings: publishedSettings?.settings ?? pickPublic(admin),
+    menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
+    entries: ((publications?.results ?? []) as { id: string; data_json: string }[]).map((row) => ({ ...(JSON.parse(row.data_json) as PublicationData), publicationId: row.id })),
+    media: mediaMap,
+    redirects: stateRows.filter((row) => row.key.startsWith("redirect:")).map((row) => ({ from: row.key.slice("redirect:".length), entryId: JSON.parse(row.value_json) as string })),
+  };
+}
+
+export interface BuiltVersion {
+  list: VersionList;
+  /** Object keys this site version uses for the first time. */
+  newKeys: string[];
+}
+
+/** Picks the object key for content; a retired name (see the Publisher's clean-up) gets a fresh one. */
+export type ObjectNamer = (hash: string) => string;
+
+const toBytes = (body: string | Uint8Array) => (typeof body === "string" ? new TextEncoder().encode(body) : body);
+
+async function storeObject(env: Env, file: RenderedFile, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<ListedObject> {
+  const bytes = toBytes(file.body);
+  const key = `${OBJECT_PREFIX}${namer(await sha256Hex(bytes))}`;
+  if (!known.has(key)) {
+    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: file.contentType } });
+    known.add(key);
+    newKeys.push(key);
+  }
+  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}) };
+}
+
+/**
+ * Renders the site version and uploads what it needs. `previous` is the live list: objects it already
+ * uses were checked when an earlier site version first used them, so they are not uploaded again.
+ * `checkRunner` is called after every write so a runner whose lease has passed stops at once.
+ */
+export async function buildVersion(env: Env, versionId: string, input: BuildInput, previous: VersionList | null, namer: ObjectNamer, loadAsset: AssetLoader, checkRunner: () => void): Promise<BuiltVersion> {
+  await env.MEDIA.put(buildInputKey(versionId), JSON.stringify(input), { httpMetadata: { contentType: "application/json" } });
+  checkRunner();
+  const rendered = await renderSite(input, loadAsset);
+  const known = new Set<string>([...Object.values(previous?.paths ?? {}).map((object) => object.key), ...(previous ? [previous.notFound.key] : [])]);
+  const newKeys: string[] = [];
+  const paths: VersionList["paths"] = {};
+  for (const [path, file] of rendered.files) {
+    paths[path] = await storeObject(env, file, known, namer, newKeys);
+    checkRunner();
+  }
+  const notFound = await storeObject(env, rendered.notFound, known, namer, newKeys);
+  const list: VersionList = { id: versionId, paths, redirects: Object.fromEntries(rendered.redirects), notFound };
+  await env.MEDIA.put(versionListKey(versionId), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
+  checkRunner();
+  for (const key of newKeys) {
+    if (!(await env.MEDIA.head(key))) throw new Error(`Object ${key} is missing after upload.`);
+  }
+  return { list, newKeys };
+}
+
+export async function readVersionList(env: Env, versionId: string): Promise<VersionList | null> {
+  const object = await env.MEDIA.get(versionListKey(versionId));
+  return object ? ((await object.json()) as VersionList) : null;
+}
+
+export async function readStoredInput(env: Env, versionId: string): Promise<BuildInput | null> {
+  const object = await env.MEDIA.get(buildInputKey(versionId));
+  return object ? ((await object.json()) as BuildInput) : null;
+}
+
+/** Reads Kaku's static files (theme fonts) through the assets binding. */
+export const assetLoader =
+  (env: Env): AssetLoader =>
+  async (source) => {
+    const response = await env.ASSETS.fetch(new Request(`https://assets.invalid${source}`));
+    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+  };

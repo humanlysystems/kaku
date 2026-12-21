@@ -17,3 +17,4 @@ interface Env extends KakuSecrets {}
 declare namespace Cloudflare {
   interface Env extends KakuSecrets {}
 }
+

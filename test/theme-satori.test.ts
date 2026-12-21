@@ -1,0 +1,156 @@
+// Renders a small site with the Satori theme and checks the pages it draws: every page type, one h1
+// each, nothing the public CSP would block, the phone menu, both layouts and the menu placements.
+
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS } from "../src/db/settings";
+import type { BuildInput, PublicationData } from "../src/render/input";
+import { renderSite, type RenderedSite } from "../src/render/site";
+
+const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
+  publicationId: `pub-${overrides.entryId}`,
+  section: null,
+  subtitle: "",
+  body_md: "A paragraph of text.\n\n## A heading\n\n> A quoted line.\n\nMore text.",
+  excerpt: "",
+  cover_media_id: null,
+  seo_title: "",
+  seo_description: "",
+  preview_title: "",
+  preview_description: "",
+  fields_json: "{}",
+  pinned: 0,
+  menu_order: 0,
+  tags: [],
+  category: null,
+  author: "Owner",
+  published_at: "2026-03-01T09:00:00.000Z",
+  updated_at: "2026-03-02T09:00:00.000Z",
+  ...overrides,
+});
+
+function buildInput(appearance: Partial<BuildInput["settings"]["appearance"]> = {}, layout = "numbered-list"): BuildInput {
+  return {
+    appliedSeq: 1,
+    builtAt: "2026-12-21T00:00:00.000Z",
+    origin: "https://example.com",
+    adminPath: "/ctrl",
+    settings: {
+      general: { ...DEFAULT_SETTINGS.general, title: "Example Site", ownerName: "Alex Example", tagline: "Notes", intro: "First paragraph.\n\nSecond paragraph.", social: { github: "example", mastodon: "@alex@example.social" } },
+      reading: {
+        ...DEFAULT_SETTINGS.reading,
+        sections: [
+          { path: "/blog", name: "Stories", type: "post", layout, layoutOptions: {}, perPage: 1, showCovers: true, showExcerpts: true, showDates: true },
+          { path: "/work", name: "Projects", type: "project", layout: "numbered-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true },
+        ],
+        home: [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }, { kind: "projects", section: "/work" }, { kind: "page", entryId: "pg" }],
+      },
+      seo: DEFAULT_SETTINGS.seo,
+      appearance: { ...DEFAULT_SETTINGS.appearance, theme: "satori", mode: "dark", accent: "#E2B43F", ...appearance },
+    },
+    menus: {
+      header: [
+        { label: "Stories", url: "/blog", children: [] },
+        { label: "More", url: "/about", children: [{ label: "Projects", url: "/work", children: [] }] },
+      ],
+      footer: [{ label: "About", url: "/about", children: [] }],
+    },
+    entries: [
+      publication({ entryId: "p1", type: "post", path: "/first-post", section: "/blog", title: "First post", excerpt: "The short answer.", cover_media_id: "m1", tags: ["walking", "notes"], published_at: "2025-06-09T09:00:00.000Z" }),
+      publication({ entryId: "p2", type: "post", path: "/second-post", section: "/blog", title: "Second post", tags: ["walking"], published_at: "2026-12-18T09:00:00.000Z", fields_json: JSON.stringify({ cover: "none" }) }),
+      publication({ entryId: "pg", type: "page", path: "/about", title: "About", excerpt: "Who writes here.", fields_json: JSON.stringify({ width: "wide" }) }),
+      publication({ entryId: "pr", type: "project", path: "/a-project", title: "A project", fields_json: JSON.stringify({ line: "One line about it.", status: "active", links: [{ label: "Source", url: "https://example.com/src" }, { label: "Bad", url: "javascript:alert(1)" }], ownPage: true }) }),
+    ],
+    media: { m1: { id: "m1", url: "/media/m1.jpg", alt: "A harbour at dawn", width: 1600, height: 1067, variants: [800], mime: "image/jpeg" } },
+    redirects: [],
+  };
+}
+
+const pageText = (site: RenderedSite, path: string): string => {
+  const file = site.files.get(path);
+  if (!file) throw new Error(`No page at ${path}`);
+  return String(file.body);
+};
+
+const htmlPages = (site: RenderedSite): [string, string][] => [
+  ...[...site.files].filter(([, file]) => file.contentType.startsWith("text/html")).map(([path, file]): [string, string] => [path, String(file.body)]),
+  ["/404", String(site.notFound.body)],
+];
+
+const stylesheets = (site: RenderedSite): string[] =>
+  [...site.files.values()].filter((file) => file.contentType.startsWith("text/css")).map((file) => (typeof file.body === "string" ? file.body : new TextDecoder().decode(file.body)));
+
+describe("Satori theme", () => {
+  it("renders every page type within the public CSP with one h1 each", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const pages = htmlPages(site);
+    for (const path of ["/", "/first-post", "/about", "/a-project", "/blog", "/blog/page/2", "/work", "/tag/walking", "/404"]) expect(pages.map(([page]) => page)).toContain(path);
+    for (const [path, body] of pages) {
+      expect(body.match(/<h1[\s>]/g)?.length, `${path} h1 count`).toBe(1);
+      expect(body, `${path} style attribute`).not.toMatch(/\sstyle=/);
+      expect(body, `${path} style element`).not.toMatch(/<style[\s>]/);
+      expect(body.match(/<script(?![^>]*type="application\/ld\+json")/g), `${path} script`).toBeNull();
+      expect(body, `${path} skip link`).toContain('href="#main"');
+      expect(body, `${path} main landmark`).toContain('<main id="main"');
+    }
+    expect(pageText(site, "/")).toContain('<details class="phone-menu">');
+    expect(stylesheets(site).some((css) => css.includes(".phone-menu") && css.includes('[data-menu="left"]'))).toBe(true);
+  });
+
+  it("draws the home page as an intro and numbered columns", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const home = pageText(site, "/");
+    expect(home).toContain('<h1 class="hero-title" id="hero-title">Example Site</h1>');
+    expect(home).toContain('<span class="marked">Second paragraph.</span>');
+    expect(home).toContain('class="columns columns-3"');
+    expect(home).toMatch(/01\.<\/span><h2 class="column-heading"><a href="\/blog">Stories<\/a>[\s\S]*02\.[\s\S]*03\./);
+    expect(home).toContain('href="https://github.com/example"');
+    expect(home).toContain('href="https://example.social/@alex"');
+  });
+
+  it("draws the post with its details, short answer, author, update and tags", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const post = pageText(site, "/first-post");
+    expect(post).toContain('&lt;- back to Stories');
+    expect(post).toContain('aria-label="Post details"');
+    expect(post).toContain('<p class="standfirst">The short answer.</p>');
+    expect(post).toContain("<dt>By</dt><dd>Owner</dd>");
+    expect(post).toContain("min read");
+    expect(post).toContain("Last updated");
+    expect(post).toContain('href="/tag/notes"');
+    expect(post).toContain('alt="A harbour at dawn"');
+    expect(pageText(site, "/second-post")).not.toContain("post-cover");
+  });
+
+  it("draws projects and pages, numbered from the header menu", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const work = pageText(site, "/work");
+    expect(work).toContain('class="project-list"');
+    expect(work).toContain('<a class="project-name" href="/a-project">A project</a>');
+    expect(work).toContain('<span class="status">Active</span>');
+    expect(work).toContain('href="https://example.com/src"');
+    expect(work).not.toContain("javascript:");
+    expect(pageText(site, "/blog")).toContain('<span class="number">01.</span><h1 class="list-title">Stories</h1>');
+    expect(pageText(site, "/about")).toContain('<span class="number">02.</span>');
+    expect(pageText(site, "/about")).toContain('class="page-layout width-wide"');
+  });
+
+  it("uses the chosen layout and falls back to the numbered list", async () => {
+    expect(pageText(await renderSite(buildInput(), async () => null), "/blog")).toContain('<ol class="row-list">');
+    expect(pageText(await renderSite(buildInput({}, "plain-list"), async () => null), "/blog")).toContain('<ul class="row-list">');
+    expect(pageText(await renderSite(buildInput({}, "photo-cards"), async () => null), "/blog")).toContain('<ol class="row-list">');
+  });
+
+  it("sets labels and headings lowercase in CSS without changing the stored text", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    expect(pageText(site, "/blog")).toContain(">Stories</h1>");
+    expect(stylesheets(site).some((css) => /h1,h2,h3[^{]*\{text-transform:lowercase\}/.test(css))).toBe(true);
+  });
+
+  it("makes the footer menu the main navigation when the header menu is off", async () => {
+    const site = await renderSite(buildInput({ menuPlacement: "off" }), async () => null);
+    const home = pageText(site, "/");
+    expect(home).toContain('data-menu="off"');
+    expect(home).not.toContain("phone-menu");
+    expect(home).toContain('<nav aria-label="Main"><ul>');
+  });
+});

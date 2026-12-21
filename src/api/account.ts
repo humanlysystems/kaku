@@ -173,7 +173,7 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
   requireRecentSignIn(context);
   const { DB } = context.env;
   const body = asBody(await readJson(context.request, 8_000));
-  const target = await DB.prepare("SELECT id, role, disabled_at FROM users WHERE id = ?").bind(params.id).first<{ id: string; role: Role; disabled_at: string | null }>();
+  const target = await DB.prepare("SELECT id, name, email, role, disabled_at FROM users WHERE id = ?").bind(params.id).first<{ id: string; name: string; email: string; role: Role; disabled_at: string | null }>();
   if (!target) throw notFound();
   const role = oneOf(body, "role", ROLES, target.role);
   const disabled = bool(body, "disabled", target.disabled_at !== null);
@@ -186,12 +186,49 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
   )
     .bind(role, disabled ? (target.disabled_at ?? new Date().toISOString()) : null, target.id, losesOwner ? 1 : 0, target.id)
     .first();
-  if (!updated) throw conflict("The site needs at least one active owner.");
+  if (!updated) throw conflict(`${target.name || target.email} is the only owner, so this can’t change. Invite another owner first.`);
   const changed = role !== target.role || disabled !== (target.disabled_at !== null);
   await DB.batch([
     ...(changed ? [endAllSessionsStatement(DB, target.id)] : []),
     auditFor(context, { action: "user_updated", target: `${target.id}:${role}${disabled ? ":disabled" : ""}`, outcome: "done" }),
   ]);
+  return json({ ok: true });
+}
+
+/** One person for Manage a user: their details, passkeys and how many sessions are open. */
+async function readUser(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "users");
+  const { DB } = context.env;
+  const user = await DB.prepare("SELECT id, email, name, role, created_at, disabled_at FROM users WHERE id = ?").bind(params.id).first();
+  if (!user) throw notFound();
+  const [passkeys, sessions] = await DB.batch<Record<string, unknown>>([
+    DB.prepare("SELECT id, label, algorithm, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at").bind(params.id),
+    DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ?").bind(params.id, new Date().toISOString()),
+  ]);
+  return json({ user, passkeys: passkeys?.results ?? [], sessions: Number(sessions?.results[0]?.n ?? 0) });
+}
+
+/**
+ * An owner removes someone else's passkey, for a lost device. An owner who cannot use emailed codes
+ * keeps their last one, checked inside the DELETE as for Your account.
+ */
+async function removeUserPasskey(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "users");
+  requireRecentSignIn(context);
+  const { DB } = context.env;
+  const target = await DB.prepare("SELECT role FROM users WHERE id = ?").bind(params.id).first<{ role: Role }>();
+  if (!target) throw notFound();
+  const security = await readSettings(DB, "security");
+  const keepOne = target.role === "owner" && !security.ownerEmailCodes ? 1 : 0;
+  const removed = await DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ? AND (? = 0 OR (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1) RETURNING id")
+    .bind(params.passkeyId, params.id, keepOne, params.id)
+    .first();
+  if (!removed) {
+    const exists = await DB.prepare("SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?").bind(params.passkeyId, params.id).first();
+    throw exists ? conflict("An owner keeps their last passkey while emailed codes for owners are off.") : notFound();
+  }
+  // passkey_required is already set from their first registration, so the next sign-in asks for a new one.
+  await auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" }).run();
   return json({ ok: true });
 }
 
@@ -223,7 +260,9 @@ export function accountRoutes(router: Router<ApiContext>): void {
     .post("/users/invite", inviteUser)
     .post("/invites/:id/resend", resendInvite)
     .delete("/invites/:id", cancelInvite)
+    .get("/users/:id", readUser)
     .put("/users/:id", updateUser)
+    .delete("/users/:id/passkeys/:passkeyId", removeUserPasskey)
     .post("/users/:id/log-out-everywhere", logOutEverywhere)
     .get("/users/:id/sign-ins", signInHistory);
 }

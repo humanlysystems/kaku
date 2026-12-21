@@ -1,0 +1,49 @@
+{
+  "name": "Ma",
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#111111",
+    "#B4532A",
+    "#2E5E8C",
+    "#5A6B3B"
+  ],
+  "fonts": {
+    "heading": [
+      "Jost"
+    ],
+    "body": [
+      "Jost"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "offset-grid",
+      "label": "Offset grid",
+      "kind": "photo"
+    },
+    {
+      "id": "alternating",
+      "label": "Alternating",
+      "kind": "photo"
+    },
+    {
+      "id": "journal-list",
+      "label": "Journal list",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "4:5",
+  "noImage": "hide-image",
+  "menuDefault": "left",
+  "textCase": "as-written",
+  "motion": "fade-in",
+  "homeDefault": [
+    "intro",
+    "projects:work",
+    "latest:blog"
+  ],
+  "socialLinks": "footer"
+}

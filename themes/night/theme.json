@@ -1,0 +1,43 @@
+{
+  "name": "Night",
+  "modes": [
+    "dark"
+  ],
+  "defaultMode": "dark",
+  "accents": [
+    "#F97362",
+    "#F5B83D",
+    "#5EC2B7",
+    "#A78BFA"
+  ],
+  "fonts": {
+    "heading": [
+      "Playfair Display"
+    ],
+    "body": [
+      "IBM Plex Sans"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "photo-cards",
+      "label": "Photo cards",
+      "kind": "photo"
+    },
+    {
+      "id": "thumb-list",
+      "label": "List with thumbnails",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "3:2",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:blog",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

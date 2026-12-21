@@ -5,7 +5,10 @@
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { RESERVED_PATH_PREFIXES } from "../config";
-import { readAllSettings, readSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, THEME_NAMES, writeSettingsStatement } from "../db/settings";
+import { menusChange, settingsChange } from "../publisher/site-changes";
+import { sendJob } from "../publisher/ops";
+import { readAllSettings, readSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
+import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
 import { badRequest, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
@@ -16,9 +19,12 @@ import { nowIso } from "../lib/time";
 const SETTINGS_BODY_BYTES = 64_000;
 const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-const FONTS = ["Charter", "IBM Plex Sans", "IBM Plex Serif", "IBM Plex Mono", "System"] as const;
 const MAX_SECTIONS = 12;
 const MAX_MENU_ITEMS = 40;
+/** The site summary opens llms.txt; the spec keeps it to 300 characters. */
+const LLMS_SUMMARY_MAX = 300;
+const SOCIAL_HANDLE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const MASTODON_HANDLE = /^@[A-Za-z0-9_]{1,30}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 const pathField = (body: Body, field: string): string => {
   try {
@@ -31,19 +37,27 @@ const pathField = (body: Body, field: string): string => {
   }
 };
 
-const urlField = (body: Body, field: string, optional = true): string => {
-  const value = text(body, field, { max: 500, optional });
-  if (value && (!safeUrl(value) || !/^https:\/\//.test(value))) throw badRequest(`${field} must be an https:// address.`, { field });
+/**
+ * A social profile is stored as a handle only; themes add the address part from a fixed table
+ * (docs/design.md, "Owner profile and admin details"), so no stored value can point anywhere else.
+ */
+function socialHandle(social: Body, network: SocialNetwork): string {
+  const value = text(social, network, { max: 100, optional: true }).replace(/^@(?=[^@]*$)/, "");
+  if (!value) return "";
+  const pattern = network === "mastodon" ? MASTODON_HANDLE : SOCIAL_HANDLE;
+  if (!pattern.test(value)) {
+    throw badRequest(network === "mastodon" ? "Enter the Mastodon handle as @name@server." : `Enter the ${network} handle only, without the address.`, { field: `social.${network}` });
+  }
   return value;
-};
+}
 
 function general(body: Body): SettingsGroups["general"] {
   const social = asBody(body.social ?? {});
   const links: SettingsGroups["general"]["social"] = {};
   for (const network of Object.keys(social)) {
     if (!(SOCIAL_NETWORKS as readonly string[]).includes(network)) throw badRequest(`Unknown social network ${network}.`, { field: "social" });
-    const value = urlField(social, network);
-    if (value) links[network as keyof typeof links] = value;
+    const value = socialHandle(social, network as SocialNetwork);
+    if (value) links[network as SocialNetwork] = value;
   }
   const language = text(body, "language", { max: 35 });
   if (!LANGUAGE_TAG.test(language)) throw badRequest("language must be a language tag such as en or pt-BR.", { field: "language" });
@@ -81,7 +95,7 @@ function section(value: unknown): Section {
     path: pathField(body, "path"),
     name: text(body, "name", { max: 60, min: 1 }),
     type: oneOf(body, "type", ["post", "project"] as const),
-    // Deferred: layouts are checked against the active theme's theme.json once themes are built.
+    // Checked against the active theme's theme.json by fitLayouts before saving.
     layout,
     layoutOptions,
     perPage: int(body, "perPage", { min: 1, max: 100, optional: true }),
@@ -89,6 +103,15 @@ function section(value: unknown): Section {
     showExcerpts: bool(body, "showExcerpts", true),
     showDates: bool(body, "showDates", true),
   };
+}
+
+/** Moves each section onto a layout the theme declares and drops options it does not. */
+function fitLayouts(sections: Section[], theme: ThemeName): Section[] {
+  const manifest = manifestFor(theme);
+  return sections.map((item) => {
+    const layout = nearestLayout(manifest, item.layout);
+    return { ...item, layout, layoutOptions: validLayoutOptions(manifest, layout, item.layoutOptions) };
+  });
 }
 
 function homeBlock(value: unknown): SettingsGroups["reading"]["home"][number] {
@@ -140,9 +163,13 @@ function seo(body: Body): SettingsGroups["seo"] {
     return value;
   };
   return {
+    searchTitle: text(body, "searchTitle", { max: 120, optional: true }),
+    defaultDescription: text(body, "defaultDescription", { max: 300, optional: true }),
+    shareImageMediaId: body.shareImageMediaId == null ? null : text(body, "shareImageMediaId", { max: 64 }),
     answerEngines: bool(body, "answerEngines"),
     trainingCrawlers: bool(body, "trainingCrawlers"),
-    llmsSummary: text(body, "llmsSummary", { max: 2000, optional: true }),
+    llmsTxt: bool(body, "llmsTxt", true),
+    llmsSummary: text(body, "llmsSummary", { max: LLMS_SUMMARY_MAX, optional: true }),
     markdownCopies: bool(body, "markdownCopies"),
     noindex: bool(body, "noindex"),
     googleVerification: verification("googleVerification"),
@@ -150,15 +177,21 @@ function seo(body: Body): SettingsGroups["seo"] {
   };
 }
 
+/**
+ * Theme and style. The mode, accent and fonts must be ones the chosen theme declares in theme.json;
+ * Appearance shows nothing else, so anything outside them is a stale or hand-made request.
+ */
 function appearance(body: Body): SettingsGroups["appearance"] {
+  const theme = oneOf(body, "theme", THEME_NAMES);
+  const manifest = manifestFor(theme);
   const accent = text(body, "accent", { max: 7 });
-  if (!HEX_COLOUR.test(accent)) throw badRequest("accent must be a colour such as #C2410C.", { field: "accent" });
+  if (!HEX_COLOUR.test(accent) || !manifest.accents.some((offered) => offered.toLowerCase() === accent.toLowerCase())) throw badRequest(`${manifest.name} offers the accents ${manifest.accents.join(", ")}.`, { field: "accent" });
   return {
-    theme: oneOf(body, "theme", THEME_NAMES),
-    mode: oneOf(body, "mode", ["light", "dark", "auto"] as const),
+    theme,
+    mode: oneOf(body, "mode", manifest.modes),
     accent,
-    headingFont: oneOf(body, "headingFont", FONTS),
-    bodyFont: oneOf(body, "bodyFont", FONTS),
+    headingFont: oneOf(body, "headingFont", manifest.fonts.heading),
+    bodyFont: oneOf(body, "bodyFont", manifest.fonts.body),
     textSize: oneOf(body, "textSize", ["small", "medium", "large"] as const),
     roundedImages: bool(body, "roundedImages"),
     menuPlacement: oneOf(body, "menuPlacement", ["top", "left", "right", "off"] as const),
@@ -175,9 +208,22 @@ function security(body: Body): SettingsGroups["security"] {
   return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes"), newDeviceEmail: bool(body, "newDeviceEmail") };
 }
 
+/** Email and forms. The person who gets new messages must be an active owner or editor. */
+async function emailGroup(body: Body, db: D1Database): Promise<SettingsGroups["email"]> {
+  const notifyUserId = body.notifyUserId == null ? null : text(body, "notifyUserId", { max: 64 });
+  if (notifyUserId) {
+    const person = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role IN ('owner', 'editor') AND disabled_at IS NULL").bind(notifyUserId).first();
+    if (!person) throw badRequest("Choose an owner or editor who can sign in.", { field: "notifyUserId" });
+  }
+  // Deferred: the public contact form and message translation read this group with the comments
+  // and AI milestone; until then the stored values are shown and kept.
+  return { contactForm: bool(body, "contactForm"), notifyUserId, translateMessages: bool(body, "translateMessages") };
+}
+
 async function readAll(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
-  return json({ settings: await readAllSettings(context.env.DB) });
+  // The sending address is fixed at install (MAIL_FROM), so Email and forms shows it read-only.
+  return json({ settings: await readAllSettings(context.env.DB), mailFrom: context.env.MAIL_FROM });
 }
 
 /** Saves one settings group. Security and the admin address need a recent sign-in. */
@@ -187,19 +233,25 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   const group = params.group;
   let value: SettingsGroups[keyof SettingsGroups];
   if (group === "general") value = general(body);
-  else if (group === "reading") value = reading(body, context.adminPath);
+  else if (group === "reading") {
+    const parsed = reading(body, context.adminPath);
+    value = { ...parsed, sections: fitLayouts(parsed.sections, (await readSettings(context.env.DB, "appearance")).theme) };
+  }
   else if (group === "seo") value = seo(body);
+  else if (group === "email") value = await emailGroup(body, context.env.DB);
   else if (group === "appearance") value = appearance(body);
   else if (group === "security") {
     requireRecentSignIn(context);
+    // A new admin address takes effect when the Publisher writes it into the next live pointer.
     value = security(body);
-    // Deferred: a new admin address reaches visitors' routing when the Publisher writes the next
-    // live pointer (publishing milestone). Until then the stored value is shown but /ctrl stays.
   } else throw badRequest("Unknown settings group.");
+  const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
   await context.env.DB.batch([
     writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id),
+    ...change.statements,
     auditFor(context, { action: "settings_saved", target: group, outcome: "done" }),
   ]);
+  await sendJob(context.env, change.jobId);
   return json({ settings: value });
 }
 
@@ -212,15 +264,26 @@ async function readAppearance(context: ApiContext): Promise<Response> {
   ]);
   const menuMap: Record<string, unknown> = { header: [], footer: [] };
   for (const row of menus.results) menuMap[row.location] = JSON.parse(row.items_json);
-  return json({ appearance: appearanceSettings, sections: readingSettings.sections, menus: menuMap });
+  return json({ appearance: appearanceSettings, sections: readingSettings.sections, postsPerPage: readingSettings.postsPerPage, menus: menuMap });
 }
 
 /** Theme and style, for owners and editors (Appearance). */
 async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const value = appearance(asBody(await readJson(context.request, SETTINGS_BODY_BYTES)));
-  await context.env.DB.batch([writeSettingsStatement(context.env.DB, "appearance", value, session.user.id), auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" })]);
-  return json({ appearance: value });
+  // A theme switch moves each section to the nearest layout the new theme offers, in the same save.
+  const reading = await readSettings(context.env.DB, "reading");
+  const nextReading = { ...reading, sections: fitLayouts(reading.sections, value.theme) };
+  const readingChanged = JSON.stringify(nextReading.sections) !== JSON.stringify(reading.sections);
+  const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
+  await context.env.DB.batch([
+    writeSettingsStatement(context.env.DB, "appearance", value, session.user.id),
+    ...(readingChanged ? [writeSettingsStatement(context.env.DB, "reading", nextReading, session.user.id)] : []),
+    ...change.statements,
+    auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
+  ]);
+  await sendJob(context.env, change.jobId);
+  return json({ appearance: value, sections: nextReading.sections });
 }
 
 /** Section layouts, for owners and editors: changes only the layout fields of existing sections. */
@@ -234,11 +297,15 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
     const update = updates.get(item.path);
     return update ? { ...item, layout: update.layout, layoutOptions: update.layoutOptions, showCovers: update.showCovers, showExcerpts: update.showExcerpts, showDates: update.showDates, perPage: update.perPage } : item;
   });
+  const fitted = fitLayouts(sections, (await readSettings(context.env.DB, "appearance")).theme);
+  const change = await settingsChange(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id);
   await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "reading", { ...current, sections }, session.user.id),
+    writeSettingsStatement(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id),
+    ...change.statements,
     auditFor(context, { action: "layouts_saved", target: "reading", outcome: "done" }),
   ]);
-  return json({ sections });
+  await sendJob(context.env, change.jobId);
+  return json({ sections: fitted });
 }
 
 interface MenuItem {
@@ -264,6 +331,7 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
   if (location !== "header" && location !== "footer") throw badRequest("Unknown menu.");
   const items = menuItems(asBody(await readJson(context.request, SETTINGS_BODY_BYTES)).items, 0);
   if (items.reduce((count, item) => count + 1 + item.children.length, 0) > MAX_MENU_ITEMS) throw badRequest(`Menus hold at most ${MAX_MENU_ITEMS} links.`);
+  const change = await menusChange(context.env.DB, location, items, session.user.id);
   await context.env.DB.batch([
     context.env.DB.prepare("INSERT INTO menus (location, items_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (location) DO UPDATE SET items_json = excluded.items_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by").bind(
       location,
@@ -271,8 +339,10 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
       nowIso(),
       session.user.id,
     ),
+    ...change.statements,
     auditFor(context, { action: "menu_saved", target: location, outcome: "done" }),
   ]);
+  await sendJob(context.env, change.jobId);
   return json({ items });
 }
 

@@ -6,6 +6,8 @@ import { runCron } from "./cron";
 import { PUBLIC_HEADERS, withHeaders } from "./http/headers";
 import { errorResponse } from "./http/respond";
 import { handleMailBatch, type MailQueueMessage } from "./mail/outbox";
+import { handlePublishBatch } from "./publisher/dispatch";
+import type { PublishMessage } from "./publisher/ops";
 
 export { Limiter } from "./limiter";
 export { Publisher } from "./publisher/publisher";
@@ -21,9 +23,9 @@ export default {
 
   async queue(batch, env): Promise<void> {
     if (batch.queue === "kaku-mail") return handleMailBatch(batch as MessageBatch<MailQueueMessage>, env);
-    // Deferred: the kaku-publish consumer hands jobs to the Publisher in the publishing milestone.
-    // Until then messages are retried, and publish_jobs rows remain the record either way.
-    batch.retryAll();
+    if (batch.queue === "kaku-publish") return handlePublishBatch(batch as MessageBatch<PublishMessage>, env);
+    console.error(JSON.stringify({ message: "message from an unknown queue", queue: batch.queue }));
+    batch.ackAll();
   },
 
   async scheduled(controller, env): Promise<void> {

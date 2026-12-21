@@ -137,7 +137,7 @@ export async function call(path: string, options: { method?: string; body?: unkn
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
   const body = options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
-  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (body === undefined ? "GET" : "POST"), headers, body });
+  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (body === undefined ? "GET" : "POST"), headers, body, redirect: "manual" });
 }
 
 /** The cookie pair from a Set-Cookie header, ready to send back. */

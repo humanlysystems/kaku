@@ -13,11 +13,14 @@ import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, int, oneOf, stringList, text } from "../http/validate";
+import { safeUrl } from "../lib/html";
 import { isValidSlug } from "../lib/paths";
 
 const ENTRY_TYPES = ["post", "page", "project"] as const satisfies readonly EntryType[];
 const STATUSES = ["all", "draft", "scheduled", "published"] as const;
 const PAGE_SIZE = 20;
+/** The row counts an admin list may ask for (docs/design.md, "Admin at /ctrl"); others get PAGE_SIZE. */
+const PAGE_SIZES = [10, 25, 50, 100] as const;
 const SAVE_BODY_BYTES = 1_200_000;
 
 /** Throws unless the session may work on entries of this type at all. */
@@ -47,6 +50,8 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const status = (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as (typeof STATUSES)[number]) : "all";
   const query = (params.get("q") ?? "").trim().slice(0, 100);
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
+  const requestedSize = Number.parseInt(params.get("perPage") ?? "", 10);
+  const pageSize = (PAGE_SIZES as readonly number[]).includes(requestedSize) ? requestedSize : PAGE_SIZE;
   const conditions = ["e.type = ?", "e.deleted_at IS NULL"];
   const bindings: unknown[] = [type];
   if (status !== "all") conditions.push("e.status = ?"), bindings.push(status);
@@ -61,16 +66,17 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const order = type === "post" ? "COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : "e.menu_order, e.title";
   const [rows, total, counts] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(
-      `SELECT e.id, e.type, e.title, e.slug, e.public_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, u.name AS author,
+      `SELECT e.id, e.type, e.title, e.slug, e.public_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, e.version, u.name AS author,
+         (SELECT '/' || m.r2_key FROM media m WHERE m.id = json_extract(e.fields_json, '$.iconMediaId') AND m.trashed_at IS NULL) AS icon_url,
          (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category') AS category
        FROM entries e LEFT JOIN users u ON u.id = e.created_by WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    ).bind(...bindings, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+    ).bind(...bindings, pageSize, (page - 1) * pageSize),
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e WHERE ${where}`).bind(...bindings),
     context.env.DB.prepare(`SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ? AND e.deleted_at IS NULL ${can(session.user.role, "edit_others") ? "" : "AND e.created_by = ?"} GROUP BY status`).bind(
       ...(can(session.user.role, "edit_others") ? [type] : [type, session.user.id]),
     ),
   ]);
-  return json({ entries: rows?.results ?? [], total: Number(total?.results[0]?.n ?? 0), page, pageSize: PAGE_SIZE, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
+  return json({ entries: rows?.results ?? [], total: Number(total?.results[0]?.n ?? 0), page, pageSize, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
 }
 
 const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
@@ -100,8 +106,19 @@ function postSection(body: Body, allowed: string[]): string {
   return section;
 }
 
+/** A project's links go onto public pages, so each address must be one a page may link to. */
+function checkProjectLinks(fields: Body): void {
+  if (fields.links === undefined) return;
+  if (!Array.isArray(fields.links)) throw badRequest("links must be a list.", { field: "links" });
+  for (const link of fields.links) {
+    const url = asBody(link).url;
+    if (typeof url !== "string" || !safeUrl(url)) throw badRequest(`${String(url)} is not an address a project can link to.`, { field: "links" });
+  }
+}
+
 /** Builds the next working copy from the request: fields the role may not set keep their stored value. */
 function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSections: string[]): WorkingCopy {
+  if (entry.type === "project" && body.fields !== undefined) checkProjectLinks(asBody(body.fields));
   const fields = body.fields === undefined ? entry.fields_json : JSON.stringify(asBody(body.fields));
   if (fields.length > 20_000) throw badRequest("fields is too large.", { field: "fields" });
   const slug = body.slug === undefined ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();

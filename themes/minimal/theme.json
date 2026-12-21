@@ -1,0 +1,59 @@
+{
+  "name": "Minimal",
+  "modes": [
+    "light",
+    "dark",
+    "auto"
+  ],
+  "defaultMode": "auto",
+  "accents": [
+    "#C2410C",
+    "#1D4ED8",
+    "#1F6B37",
+    "#1D1D1F"
+  ],
+  "fonts": {
+    "heading": [
+      "Charter",
+      "IBM Plex Sans"
+    ],
+    "body": [
+      "Charter",
+      "IBM Plex Sans"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "year-list",
+      "label": "List by year",
+      "kind": "text"
+    },
+    {
+      "id": "cards",
+      "label": "Cards",
+      "kind": "photo",
+      "options": {
+        "columns": [
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "id": "masonry",
+      "label": "Masonry",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "3:2",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:blog",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

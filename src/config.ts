@@ -6,7 +6,7 @@ export const DAY_MS = 24 * HOUR_MS;
 
 export const DEFAULT_ADMIN_PATH = "/ctrl";
 /** Paths that no entry, section or redirect may take. The admin path setting is added at run time. */
-export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known"] as const;
+export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known", "/tag"] as const;
 export const GENERATED_PATHS = [
   "/sitemap.xml",
   "/robots.txt",

@@ -1,12 +1,286 @@
-// The Publisher Durable Object builds site versions one at a time and switches the live pointer.
-// See docs/design.md, "Building a site version".
+// The Publisher Durable Object: one per site, it applies site_ops in number order, builds site
+// versions one at a time, switches the live pointer and cleans up old objects. See docs/design.md,
+// "Building a site version" and "Scheduling and undo".
+//
+// Only one runner works at a time. The runner holds a phase record (idle, building, switching or
+// cleaning) with a runner id and a lease in this object's storage, and checks it after every call to
+// R2 or D1, so a runner whose lease has passed stops before it writes anything more.
 
 import { DurableObject } from "cloudflare:workers";
+import { KEEP, MINUTE_MS, PUBLISH, DAY_MS } from "../config";
+import { randomId } from "../lib/crypto";
+import { isoBefore, nowIso } from "../lib/time";
+import { assetLoader, buildVersion, readBuildInput, readStoredInput, readVersionList } from "./build";
+import type { SiteOp } from "./ops";
+import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
+import { applyOp, WATERMARK_KEY, type StateReader } from "./state";
+import { buildInputKey, OBJECT_PREFIX, versionListKey, type VersionList } from "./version";
+
+type PhaseName = "idle" | "building" | "switching" | "cleaning";
+
+interface Phase {
+  phase: PhaseName;
+  runnerId: string;
+  leaseUntil: number;
+}
+
+interface Activation {
+  versionId: string;
+  generation: number;
+  appliedSeq: number;
+}
+
+const PHASE_KEY = "phase";
+const ACTIVATION_KEY = "activation";
+const DELETING_PREFIX = "deleting:";
+const RETIRED_PREFIX = "retired:";
+const OPS_PER_RUN = 200;
+const SWITCH_ATTEMPTS = 3;
+const RETRY_DELAY_MS = MINUTE_MS;
+const CLEANUP_DELETES_PER_RUN = 200;
+const CLEANUP_LIST_PAGE = 500;
+const OBJECT_GRACE_MS = KEEP.siteVersionDays * DAY_MS;
+
+class LeaseLost extends Error {}
 
 export class Publisher extends DurableObject<Env> {
-  // Deferred: the build, switch and clean-up runner arrives with the publishing milestone. Until then
-  // the object exists so its binding and storage migration are in place from the first install.
-  async status(): Promise<{ phase: string }> {
-    return { phase: this.ctx.storage.kv.get<string>("phase") ?? "idle" };
+  /** Asks for a run soon. Called by the publish queue consumer and the Cron Trigger. */
+  async wake(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  async status(): Promise<{ phase: PhaseName }> {
+    return { phase: this.phase()?.phase ?? "idle" };
+  }
+
+  async alarm(): Promise<void> {
+    const runnerId = this.takeLease();
+    if (!runnerId) {
+      await this.ctx.storage.setAlarm(this.phase()?.leaseUntil ?? Date.now() + PUBLISH.jobLeaseMs);
+      return;
+    }
+    try {
+      await this.run(runnerId);
+    } finally {
+      if (this.phase()?.runnerId === runnerId) this.ctx.storage.kv.put<Phase>(PHASE_KEY, { phase: "idle", runnerId: "", leaseUntil: 0 });
+    }
+  }
+
+  private phase(): Phase | undefined {
+    return this.ctx.storage.kv.get<Phase>(PHASE_KEY);
+  }
+
+  /** Takes the lease when no live runner holds it. Storage writes here are one transaction. */
+  private takeLease(): string | null {
+    const current = this.phase();
+    if (current && current.phase !== "idle" && current.leaseUntil > Date.now()) return null;
+    const runnerId = randomId();
+    this.ctx.storage.kv.put<Phase>(PHASE_KEY, { phase: "building", runnerId, leaseUntil: Date.now() + PUBLISH.jobLeaseMs });
+    return runnerId;
+  }
+
+  private enter(runnerId: string, phase: PhaseName): void {
+    this.check(runnerId);
+    this.ctx.storage.kv.put<Phase>(PHASE_KEY, { phase, runnerId, leaseUntil: Date.now() + PUBLISH.jobLeaseMs });
+  }
+
+  private check(runnerId: string): void {
+    const current = this.phase();
+    if (!current || current.runnerId !== runnerId || current.leaseUntil < Date.now()) throw new LeaseLost("The Publisher lease passed to another runner.");
+  }
+
+  private async run(runnerId: string): Promise<void> {
+    this.resolveUnansweredDeletions();
+    await this.reconcileActivation();
+    const applied = await this.applyPendingOps(runnerId);
+    const { results: jobs } = await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
+    try {
+      if (jobs.length > 0) await this.buildAndSwitch(runnerId, applied);
+      await this.cleanUp(runnerId);
+    } catch (error) {
+      if (error instanceof LeaseLost) return;
+      await this.recordFailure(error);
+      return;
+    }
+    // Jobs that arrived while this run was building get their own run straight away.
+    const later = await this.env.DB.prepare("SELECT 1 FROM publish_jobs WHERE status IN ('waiting', 'building') LIMIT 1").first();
+    if (later) await this.ctx.storage.setAlarm(Date.now() + 1000);
+  }
+
+  /** Applies every operation numbered after the watermark, in order. Returns the new watermark. */
+  private async applyPendingOps(runnerId: string): Promise<number> {
+    const db = this.env.DB;
+    await db.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES (?, '0', 0) ON CONFLICT (key) DO NOTHING").bind(WATERMARK_KEY).run();
+    let applied = Number((await db.prepare("SELECT value_json FROM published_state WHERE key = ?").bind(WATERMARK_KEY).first<{ value_json: string }>())?.value_json ?? 0);
+    const { results } = await db.prepare("SELECT seq, payload_json FROM site_ops WHERE seq > ? ORDER BY seq LIMIT ?").bind(applied, OPS_PER_RUN).all<{ seq: number; payload_json: string }>();
+    for (const row of results) {
+      this.check(runnerId);
+      if (!(await applyOp(db, this.reader(), JSON.parse(row.payload_json) as SiteOp, row.seq, applied))) break;
+      applied = row.seq;
+    }
+    // More operations than one run applies: come back for the rest straight after this build.
+    if (results.length === OPS_PER_RUN) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    return applied;
+  }
+
+  private reader(): StateReader {
+    const db = this.env.DB;
+    return {
+      get: async (key) => {
+        const row = await db.prepare("SELECT value_json FROM published_state WHERE key = ?").bind(key).first<{ value_json: string }>();
+        return row ? (JSON.parse(row.value_json) as unknown) : undefined;
+      },
+      publicationPath: async (id) => (await db.prepare("SELECT json_extract(data_json, '$.path') AS path FROM entry_publications WHERE id = ?").bind(id).first<{ path: string }>())?.path ?? null,
+      buildInput: (siteVersionId) => readStoredInput(this.env, siteVersionId),
+    };
+  }
+
+  private async readPointer(): Promise<{ pointer: LivePointer; etag: string | null }> {
+    const object = await this.env.MEDIA.get(POINTER_KEY);
+    return object ? { pointer: (await object.json()) as LivePointer, etag: object.etag } : { pointer: EMPTY_POINTER, etag: null };
+  }
+
+  private async buildAndSwitch(runnerId: string, applied: number): Promise<void> {
+    const db = this.env.DB;
+    const now = nowIso();
+    await db.prepare("UPDATE publish_jobs SET status = 'building', lease_until = ?, updated_at = ? WHERE status = 'waiting' AND op_seq <= ?").bind(new Date(Date.now() + PUBLISH.jobLeaseMs).toISOString(), now, applied).run();
+    for (let attempt = 1; attempt <= SWITCH_ATTEMPTS; attempt++) {
+      this.enter(runnerId, "building");
+      const { pointer, etag } = await this.readPointer();
+      const previous = pointer.versionId ? await readVersionList(this.env, pointer.versionId) : null;
+      const versionId = randomId();
+      const input = await readBuildInput(this.env);
+      await db
+        .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, ?, ?, ?, ?, 'building', ?)")
+        .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, nowIso())
+        .run();
+      await buildVersion(this.env, versionId, input, previous, (hash) => this.objectName(hash), assetLoader(this.env), () => this.check(runnerId));
+      this.enter(runnerId, "switching");
+      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath };
+      // R2 answers null, not an error, when the pointer changed since it was read: build again on top of it.
+      const written = await this.env.MEDIA.put(POINTER_KEY, JSON.stringify(next), { httpMetadata: { contentType: "application/json" }, ...(etag ? { onlyIf: { etagMatches: etag } } : {}) });
+      if (!written) {
+        await db.prepare("UPDATE site_versions SET status = 'failed', error = 'The live site changed during the build.' WHERE id = ?").bind(versionId).run();
+        continue;
+      }
+      this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, { versionId, generation: next.generation, appliedSeq: input.appliedSeq });
+      await forgetPointer();
+      await this.markLive({ versionId, generation: next.generation, appliedSeq: input.appliedSeq });
+      return;
+    }
+    throw new Error("The live site kept changing during the build.");
+  }
+
+  /** Brings D1 in line with the activation this object recorded. Safe to repeat. */
+  private async markLive(activation: Activation): Promise<void> {
+    const db = this.env.DB;
+    const now = nowIso();
+    await db.batch([
+      db.prepare("UPDATE site_versions SET status = 'replaced' WHERE status = 'live' AND id != ?").bind(activation.versionId),
+      db.prepare("UPDATE site_versions SET status = 'live', generation = ?, live_at = COALESCE(live_at, ?), error = NULL WHERE id = ?").bind(activation.generation, now, activation.versionId),
+      db.prepare("UPDATE publish_jobs SET status = 'done', lease_until = NULL, error = NULL, updated_at = ? WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(now, activation.appliedSeq),
+    ]);
+  }
+
+  /** If D1 failed after a switch, the recorded activation is replayed into D1 on the next run. */
+  private async reconcileActivation(): Promise<void> {
+    const activation = this.ctx.storage.kv.get<Activation>(ACTIVATION_KEY);
+    if (!activation) return;
+    const row = await this.env.DB.prepare("SELECT status FROM site_versions WHERE id = ?").bind(activation.versionId).first<{ status: string }>();
+    if (row && row.status !== "live" && row.status !== "replaced") await this.markLive(activation);
+  }
+
+  private async recordFailure(error: unknown): Promise<void> {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(JSON.stringify({ message: "site version build failed", error: message }));
+    const now = nowIso();
+    const db = this.env.DB;
+    await db.batch([
+      db.prepare("UPDATE site_versions SET status = 'failed', error = ? WHERE status = 'building'").bind(message.slice(0, 500)),
+      db
+        .prepare("UPDATE publish_jobs SET attempts = attempts + 1, error = ?, lease_until = NULL, status = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'waiting' END, updated_at = ? WHERE status IN ('waiting', 'building')")
+        .bind(message.slice(0, 500), PUBLISH.maxAttempts, now),
+    ]);
+    const waiting = await db.prepare("SELECT 1 FROM publish_jobs WHERE status = 'waiting' LIMIT 1").first();
+    if (waiting) await this.ctx.storage.setAlarm(Date.now() + RETRY_DELAY_MS);
+  }
+
+  /** The object name for content. A name retired by an unanswered deletion is never written again. */
+  private objectName(hash: string): string {
+    const generation = this.ctx.storage.kv.get<number>(`${RETIRED_PREFIX}${hash}`);
+    return generation ? `${hash}.g${generation}` : hash;
+  }
+
+  private retire(key: string): void {
+    const hash = key.slice(OBJECT_PREFIX.length).split(".g")[0] ?? "";
+    const current = this.ctx.storage.kv.get<number>(`${RETIRED_PREFIX}${hash}`) ?? 0;
+    this.ctx.storage.kv.put(`${RETIRED_PREFIX}${hash}`, current + 1);
+  }
+
+  /** A deletion sent with no recorded answer (a crash or restart) retires that name for good. */
+  private resolveUnansweredDeletions(): void {
+    for (const [record] of this.ctx.storage.kv.list({ prefix: DELETING_PREFIX })) {
+      this.retire(record.slice(DELETING_PREFIX.length));
+      this.ctx.storage.kv.delete(record);
+    }
+  }
+
+  /** Site versions kept with their pages: the last 20 and any from the last 30 days. */
+  private async keptVersions(): Promise<{ kept: string[]; dropped: string[] }> {
+    const { results } = await this.env.DB.prepare("SELECT id, started_at, status FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC").all<{ id: string; started_at: string; status: string }>();
+    const since = isoBefore(KEEP.siteVersionDays * DAY_MS);
+    const kept: string[] = [];
+    const dropped: string[] = [];
+    results.forEach((row, index) => (index < KEEP.siteVersions || row.started_at >= since || row.status === "live" ? kept : dropped).push(row.id));
+    return { kept, dropped };
+  }
+
+  /**
+   * Mark and sweep: objects used by a kept site version are marked; an object is deleted only after
+   * 30 days unmarked. Each deletion is recorded here before it is sent and settled when R2 answers.
+   */
+  private async cleanUp(runnerId: string): Promise<void> {
+    this.enter(runnerId, "cleaning");
+    const { kept, dropped } = await this.keptVersions();
+    const marked = new Set<string>();
+    for (const versionId of kept) {
+      const list: VersionList | null = await readVersionList(this.env, versionId);
+      this.check(runnerId);
+      if (!list) continue;
+      for (const object of Object.values(list.paths)) marked.add(object.key);
+      marked.add(list.notFound.key);
+    }
+    for (const versionId of dropped) {
+      await this.env.MEDIA.delete([versionListKey(versionId), buildInputKey(versionId)]);
+      await this.env.DB.prepare("DELETE FROM site_versions WHERE id = ? AND status = 'replaced'").bind(versionId).run();
+      this.check(runnerId);
+    }
+    const cutoff = Date.now() - OBJECT_GRACE_MS;
+    let deletions = 0;
+    let cursor: string | undefined;
+    do {
+      const page = await this.env.MEDIA.list({ prefix: OBJECT_PREFIX, cursor, limit: CLEANUP_LIST_PAGE });
+      for (const object of page.objects) {
+        if (marked.has(object.key) || object.uploaded.getTime() > cutoff) continue;
+        if (deletions++ >= CLEANUP_DELETES_PER_RUN) return;
+        this.check(runnerId);
+        await this.deleteObject(object.key);
+      }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    // Deferred: publications that nothing refers to any more are kept; pruning them is not built.
+  }
+
+  private async deleteObject(key: string): Promise<void> {
+    const record = `${DELETING_PREFIX}${key}`;
+    this.ctx.storage.kv.put(record, nowIso());
+    try {
+      await this.env.MEDIA.delete(key);
+    } catch (error) {
+      // An unclear answer may still delete the object later; the name is never used again.
+      console.error(JSON.stringify({ message: "object deletion failed; name retired", key, error: String(error) }));
+      this.retire(key);
+    }
+    this.ctx.storage.kv.delete(record);
   }
 }

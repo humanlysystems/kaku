@@ -59,7 +59,11 @@ export async function livePointer(env: Env, now: number = Date.now()): Promise<L
   return refresh(env, now);
 }
 
-/** Drops the copy in this isolate, so the next read goes to the cache or R2. Used after a switch and in tests. */
-export const forgetPointer = (): void => {
+/**
+ * Drops the copy in this isolate and in this location's cache, so the next read goes to R2. The
+ * Publisher calls it after a switch; elsewhere the 30-second expiry applies.
+ */
+export async function forgetPointer(): Promise<void> {
   held = null;
-};
+  await caches.default.delete(CACHE_URL);
+}

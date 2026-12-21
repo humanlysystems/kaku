@@ -1,0 +1,107 @@
+// The shared core that every theme uses the same way: the document head (title, description,
+// canonical, Open Graph, structured data, verification codes), menus, pagination and the small
+// stylesheet generated from Style settings. A theme owns only the <body>.
+
+import { html, jsonForScript, raw, safeUrl, type SafeHtml } from "../lib/html";
+import type { MenuLink, PageContext, Pagination, RenderedBody } from "./types";
+
+export interface HeadInfo {
+  title: string;
+  description: string;
+  /** The page's own path; the canonical URL is the site origin plus this. */
+  path: string;
+  image?: { url: string; width: number | null; height: number | null; alt: string } | null;
+  type?: "website" | "article";
+  jsonLd?: object[];
+  /** The page's Markdown copy, linked as an alternate for answer engines. */
+  markdownPath?: string | null;
+  noindex?: boolean;
+}
+
+export interface DocumentAssets {
+  /** Stylesheets in order: the theme's, then the one generated from Style settings. */
+  stylesheets: string[];
+}
+
+const absolute = (origin: string, path: string): string => (path.startsWith("http") ? path : `${origin}${path}`);
+
+function headTags(context: PageContext, head: HeadInfo): SafeHtml {
+  const { site } = context;
+  const canonical = absolute(site.origin, head.path);
+  const image = head.image ? absolute(site.origin, head.image.url) : null;
+  const robots = site.seo.noindex || head.noindex ? html`<meta name="robots" content="noindex">` : "";
+  return html`<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${head.title}</title>
+<meta name="description" content="${head.description}">
+<link rel="canonical" href="${canonical}">
+${robots}
+<meta property="og:site_name" content="${site.title}">
+<meta property="og:title" content="${head.title}">
+<meta property="og:description" content="${head.description}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:type" content="${head.type ?? "website"}">
+${image ? html`<meta property="og:image" content="${image}">${head.image?.width ? html`<meta property="og:image:width" content="${head.image.width}"><meta property="og:image:height" content="${head.image.height ?? ""}">` : ""}<meta property="og:image:alt" content="${head.image?.alt ?? ""}">` : ""}
+<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">
+${site.seo.googleVerification ? html`<meta name="google-site-verification" content="${site.seo.googleVerification}">` : ""}
+${site.seo.bingVerification ? html`<meta name="msvalidate.01" content="${site.seo.bingVerification}">` : ""}
+<link rel="alternate" type="application/atom+xml" title="${site.title}" href="/feed.xml">
+${head.markdownPath ? html`<link rel="alternate" type="text/markdown" href="${head.markdownPath}">` : ""}
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+${(head.jsonLd ?? []).map((data) => html`<script type="application/ld+json">${jsonForScript(data)}</script>`)}`;
+}
+
+/** Wraps a theme's body in the full HTML document. */
+export function renderDocument(context: PageContext, head: HeadInfo, rendered: RenderedBody, assets: DocumentAssets): string {
+  const { appearance } = context.site;
+  return html`<!doctype html>
+<html lang="${context.site.language}" data-mode="${appearance.mode}" data-text-size="${appearance.textSize}" data-menu="${appearance.menuPlacement}"${appearance.roundedImages ? raw(' data-rounded=""') : ""}>
+<head>
+${headTags(context, head)}
+${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
+</head>
+<body${rendered.bodyClass ? html` class="${rendered.bodyClass}"` : ""}>
+${rendered.body}
+</body>
+</html>
+`.toString();
+}
+
+/** CSS variables from Style settings; themes read these instead of fixed values. */
+export function styleVariables(appearance: PageContext["site"]["appearance"]): string {
+  const quote = (font: string) => `"${font.replace(/["\\]/g, "")}"`;
+  return `:root{--accent:${/^#[0-9a-f]{6}$/i.test(appearance.accent) ? appearance.accent : "#C2410C"};--font-heading:${quote(appearance.headingFont)};--font-body:${quote(appearance.bodyFont)};}\n`;
+}
+
+/** A menu as nested lists. Links that fail safeUrl are dropped rather than written. */
+export function menuList(items: readonly MenuLink[], options: { nested: boolean; className?: string }): SafeHtml {
+  const item = (link: MenuLink): SafeHtml | "" => {
+    const url = safeUrl(link.url);
+    if (!url) return "";
+    const children = options.nested && link.children.length > 0 ? html`<ul>${link.children.map(item)}</ul>` : "";
+    return html`<li${link.children.length && options.nested ? raw(' class="has-children"') : ""}><a href="${url}"${link.current ? raw(' aria-current="page"') : ""}>${link.label}</a>${children}</li>`;
+  };
+  return html`<ul${options.className ? html` class="${options.className}"` : ""}>${items.map(item)}</ul>`;
+}
+
+/** Previous and next links for a paged list, or nothing on a single page. */
+export function paginationNav(pagination: Pagination, labels = { previous: "Newer", next: "Older" }): SafeHtml {
+  if (pagination.pages <= 1) return html``;
+  return html`<nav class="pagination" aria-label="Pages">
+${pagination.previous ? html`<a rel="prev" href="${pagination.previous}">${labels.previous}</a>` : html`<span></span>`}
+<span class="pagination-count">Page ${pagination.page} of ${pagination.pages}</span>
+${pagination.next ? html`<a rel="next" href="${pagination.next}">${labels.next}</a>` : html`<span></span>`}
+</nav>`;
+}
+
+/** An <img> for a media file, with its size and WebP copies so the browser picks the right one. */
+export function picture(media: { url: string; alt: string; width: number | null; height: number | null; srcset: string }, sizes: string, options: { eager?: boolean; className?: string } = {}): SafeHtml {
+  return html`<img src="${media.url}" alt="${media.alt}"${media.width && media.height ? html` width="${media.width}" height="${media.height}"` : ""}${media.srcset ? html` srcset="${media.srcset}" sizes="${sizes}"` : ""}${options.eager ? raw(' fetchpriority="high"') : raw(' loading="lazy"')} decoding="async"${options.className ? html` class="${options.className}"` : ""}>`;
+}
+
+/** Marks the menu links that lead to the current page. */
+export function markCurrent(items: readonly MenuLink[], path: string): MenuLink[] {
+  const matches = (url: string) => url === path || (url !== "/" && path.startsWith(`${url}/`));
+  return items.map((link) => ({ ...link, current: matches(link.url), children: markCurrent(link.children, path) }));
+}

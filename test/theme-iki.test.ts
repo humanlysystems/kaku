@@ -1,0 +1,148 @@
+// Renders a small site with the Iki theme and checks the pages it draws: every page type, one h1
+// each, nothing the public CSP would block, the phone menu, the layouts and their photo side option.
+
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS } from "../src/db/settings";
+import type { BuildInput, PublicationData } from "../src/render/input";
+import { renderSite, type RenderedSite } from "../src/render/site";
+
+const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
+  publicationId: `pub-${overrides.entryId}`,
+  section: null,
+  subtitle: "",
+  body_md: "A paragraph of text.\n\n## A heading\n\nMore text.",
+  excerpt: "",
+  cover_media_id: null,
+  seo_title: "",
+  seo_description: "",
+  preview_title: "",
+  preview_description: "",
+  fields_json: "{}",
+  pinned: 0,
+  menu_order: 0,
+  tags: [],
+  category: null,
+  author: "Owner",
+  published_at: "2026-03-01T09:00:00.000Z",
+  updated_at: "2026-03-02T09:00:00.000Z",
+  ...overrides,
+});
+
+function buildInput(appearance: Partial<BuildInput["settings"]["appearance"]> = {}, layout = "alternating", layoutOptions: Record<string, string | number> = {}): BuildInput {
+  return {
+    appliedSeq: 1,
+    builtAt: "2026-12-21T00:00:00.000Z",
+    origin: "https://example.com",
+    adminPath: "/ctrl",
+    settings: {
+      general: { ...DEFAULT_SETTINGS.general, title: "Example Site", ownerName: "Alex Example", tagline: "Notes", intro: "First paragraph.\n\nSecond paragraph.", social: { github: "example", mastodon: "@alex@example.social" } },
+      reading: {
+        ...DEFAULT_SETTINGS.reading,
+        sections: [
+          { path: "/blog", name: "Writing", type: "post", layout, layoutOptions, perPage: 1, showCovers: true, showExcerpts: true, showDates: true },
+          { path: "/work", name: "Projects", type: "project", layout: "photo-grid", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true },
+        ],
+        home: [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }, { kind: "projects", section: "/work" }],
+      },
+      seo: DEFAULT_SETTINGS.seo,
+      appearance: { ...DEFAULT_SETTINGS.appearance, theme: "iki", ...appearance },
+    },
+    menus: {
+      header: [
+        { label: "Writing", url: "/blog", children: [] },
+        { label: "More", url: "/about", children: [{ label: "Projects", url: "/work", children: [] }] },
+      ],
+      footer: [{ label: "About", url: "/about", children: [] }],
+    },
+    entries: [
+      publication({ entryId: "p1", type: "post", path: "/first-post", section: "/blog", title: "First post", excerpt: "The short answer.", tags: ["walking", "notes"], published_at: "2025-06-09T09:00:00.000Z" }),
+      publication({ entryId: "p2", type: "post", path: "/second-post", section: "/blog", title: "Second post", tags: ["walking"], published_at: "2026-12-18T09:00:00.000Z" }),
+      publication({ entryId: "pg", type: "page", path: "/about", title: "About", fields_json: JSON.stringify({ width: "wide" }) }),
+      publication({ entryId: "pr", type: "project", path: "/a-project", title: "A project", fields_json: JSON.stringify({ line: "One line about it.", group: "Making now", status: "active", links: [{ label: "Source", url: "https://example.com/src" }], ownPage: true }) }),
+    ],
+    media: {},
+    redirects: [],
+  };
+}
+
+const pageText = (site: RenderedSite, path: string): string => {
+  const file = site.files.get(path);
+  if (!file) throw new Error(`No page at ${path}`);
+  return String(file.body);
+};
+
+const htmlPages = (site: RenderedSite): [string, string][] => [
+  ...[...site.files].filter(([, file]) => file.contentType.startsWith("text/html")).map(([path, file]): [string, string] => [path, String(file.body)]),
+  ["/404", String(site.notFound.body)],
+];
+
+
+const themeCss = (site: RenderedSite): string =>
+  [...site.files.values()].filter((file) => file.contentType.startsWith("text/css")).map((file) => (typeof file.body === "string" ? file.body : new TextDecoder().decode(file.body))).join("\n");
+
+describe("Iki theme", () => {
+  it("renders every page type within the public CSP with one h1 each", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const pages = htmlPages(site);
+    for (const path of ["/", "/first-post", "/about", "/a-project", "/blog", "/blog/page/2", "/work", "/tag/walking", "/404"]) expect(pages.map(([page]) => page)).toContain(path);
+    for (const [path, body] of pages) {
+      expect(body.match(/<h1[\s>]/g)?.length, `${path} h1 count`).toBe(1);
+      expect(body, `${path} style attribute`).not.toMatch(/\sstyle=/);
+      expect(body, `${path} style element`).not.toMatch(/<style[\s>]/);
+      expect(body.match(/<script(?![^>]*type="application\/ld\+json")/g), `${path} script`).toBeNull();
+      expect(body, `${path} skip link`).toContain('href="#main"');
+    }
+    expect(pageText(site, "/")).toContain('<details class="menu-phone">');
+    expect(themeCss(site)).toContain(".menu-phone");
+  });
+
+  it("draws the post with its short answer, author, update, reading time and tags", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const post = pageText(site, "/first-post");
+    expect(post).toContain('<p class="standfirst">The short answer.</p>');
+    expect(post).toContain("By Owner");
+    expect(post).toContain("Updated <time");
+    expect(post).toContain("min read");
+    expect(post).toContain('href="/tag/walking"');
+  });
+
+  it("links the social profiles and reads the project's one line", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    expect(pageText(site, "/")).toContain('href="https://github.com/example"');
+    expect(pageText(site, "/a-project")).toContain("One line about it.");
+  });
+
+  it("makes the footer menu the main navigation when the header menu is off", async () => {
+    const site = await renderSite(buildInput({ menuPlacement: "off" }), async () => null);
+    const home = pageText(site, "/");
+    expect(home).toContain('data-menu="off"');
+    expect(home).not.toContain("menu-phone");
+    expect(home).toMatch(/<nav[^>]*aria-label="Main"><ul><li><a href="\/about"/);
+  });
+
+  it("puts the newest post up front as the home page's heading", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    expect(pageText(site, "/")).toMatch(/<h1 class="lead-title"><a class="t" href="\/second-post">Second post<\/a><\/h1>/);
+  });
+
+  it("alternates the photo side, or keeps it on one side, and falls back to the first layout", async () => {
+    const withCover = (input: BuildInput): BuildInput => ({
+      ...input,
+      media: { m1: { id: "m1", url: "/media/one.jpg", alt: "A photo", width: 1200, height: 800, variants: [], mime: "image/jpeg" } },
+      entries: input.entries.map((entry) => (entry.type === "post" ? { ...entry, cover_media_id: "m1" } : entry)),
+    });
+    const sideOf = async (options: Record<string, string>, path: string) => pageText(await renderSite(withCover(buildInput({}, "alternating", options)), async () => null), path);
+    expect(await sideOf({}, "/blog")).toContain('class="row photo-left"');
+    expect(await sideOf({ imageSide: "right" }, "/blog")).toContain('class="row photo-right"');
+    expect(await sideOf({ imageSide: "left" }, "/blog/page/2")).toContain('class="row photo-left"');
+    expect(pageText(await renderSite(buildInput({}, "photo-grid"), async () => null), "/blog")).toContain('class="cards cards-3"');
+    expect(pageText(await renderSite(buildInput({}, "year-list"), async () => null), "/blog")).toContain('class="rows"');
+  });
+
+  it("serves only the fonts it uses", async () => {
+    const site = await renderSite(buildInput(), async (source) => (source.endsWith(".woff2") ? new Uint8Array([1, 2, 3]) : null));
+    const css = themeCss(site);
+    expect(css).not.toContain("asset(");
+    expect(css).not.toContain("local(none)");
+  });
+});

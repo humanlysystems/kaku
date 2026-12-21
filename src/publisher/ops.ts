@@ -1,0 +1,90 @@
+// Numbered site operations. Every change to what visitors see is one site_ops row, written in the same
+// D1 batch as the change itself, plus a publish_jobs row when it needs a build. Rows never change once
+// written; the Publisher applies them strictly in number order. See docs/design.md, "Building a site
+// version" and "Scheduling and undo".
+
+import { randomId } from "../lib/crypto";
+import { nowIso } from "../lib/time";
+import type { MenuLink } from "../render/types";
+import type { PublicSettings } from "../render/input";
+
+export type SiteOp =
+  | { kind: "publish"; entryId: string; publicationId: string }
+  | { kind: "unpublish"; entryId: string }
+  | { kind: "schedule"; entryId: string; publicationId: string; revision: number; dueAt: string }
+  | { kind: "cancel_schedule"; entryId: string; revision: number }
+  | { kind: "due_publish"; entryId: string; publicationId: string; revision: number }
+  | { kind: "settings"; settings: PublicSettings; adminPath: string }
+  | { kind: "menus"; menus: { header: MenuLink[]; footer: MenuLink[] } }
+  | { kind: "make_live"; siteVersionId: string }
+  | { kind: "rebuild" };
+
+/** The publish_jobs kind for an operation that needs a build; null for one that only changes order. */
+const JOB_KIND: Record<SiteOp["kind"], "publish" | "unpublish" | "rebuild" | "make_live" | null> = {
+  publish: "publish",
+  due_publish: "publish",
+  unpublish: "unpublish",
+  schedule: null,
+  cancel_schedule: null,
+  settings: "rebuild",
+  menus: "rebuild",
+  make_live: "make_live",
+  rebuild: "rebuild",
+};
+
+export interface Guard {
+  /** A condition the batch's earlier statement made true, such as the entry carrying a new save id. */
+  sql: string;
+  binds: unknown[];
+}
+
+export interface RecordedOp {
+  statements: D1PreparedStatement[];
+  /** Set when the operation needs a build; send it to the publish queue after the batch commits. */
+  jobId: string | null;
+}
+
+/**
+ * Statements that record an operation and its job. With a guard, both rows are written only when the
+ * guard holds, so a refused change records nothing. The idempotency key makes a repeated request a no-op.
+ */
+export function recordOp(db: D1Database, op: SiteOp, idempotencyKey: string, userId: string | null, guard?: Guard): RecordedOp {
+  const now = nowIso();
+  const where = guard ? `WHERE ${guard.sql}` : "WHERE 1";
+  const statements = [
+    db.prepare(`INSERT INTO site_ops (kind, idempotency_key, payload_json, created_by, created_at) SELECT ?, ?, ?, ?, ? ${where} ON CONFLICT (idempotency_key) DO NOTHING`).bind(op.kind, idempotencyKey, JSON.stringify(op), userId, now, ...(guard?.binds ?? [])),
+  ];
+  const jobKind = JOB_KIND[op.kind];
+  if (!jobKind) return { statements, jobId: null };
+  const jobId = randomId();
+  const entryId = "entryId" in op ? op.entryId : null;
+  const publicationId = "publicationId" in op ? op.publicationId : null;
+  const siteVersionId = op.kind === "make_live" ? op.siteVersionId : null;
+  statements.push(
+    db
+      .prepare("INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ? ON CONFLICT (idempotency_key) DO NOTHING")
+      .bind(jobId, jobKind, entryId, publicationId, siteVersionId, now, now, idempotencyKey),
+  );
+  if (op.kind === "make_live") {
+    // Make live is a barrier: builds asked for before it are covered by it, not run on their own.
+    statements.push(db.prepare("UPDATE publish_jobs SET status = 'superseded', updated_at = ? WHERE status = 'waiting' AND op_seq < (SELECT seq FROM site_ops WHERE idempotency_key = ?)").bind(now, idempotencyKey));
+  }
+  return { statements, jobId };
+}
+
+export interface PublishMessage {
+  jobId: string;
+}
+
+/**
+ * Nudges the Publisher through the queue. A lost send loses nothing: the job row is the record, and
+ * the Cron Trigger re-sends jobs still waiting after two minutes.
+ */
+export async function sendJob(env: Env, jobId: string | null): Promise<void> {
+  if (!jobId) return;
+  try {
+    await env.PUBLISH_QUEUE.send({ jobId } satisfies PublishMessage);
+  } catch (error) {
+    console.error(JSON.stringify({ message: "publish queue send failed; the cron re-sends it", jobId, error: String(error) }));
+  }
+}

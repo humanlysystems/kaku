@@ -76,6 +76,16 @@ export async function createDraft(db: D1Database, type: EntryType, userId: strin
 }
 
 /** Media ids that a working copy points at: its cover and every /media/ address in its body. */
+/** A project's icon lives in its fields, so it counts as a use of that file like a cover does. */
+export function projectIconId(fieldsJson: string): string | null {
+  try {
+    const id = (JSON.parse(fieldsJson) as { iconMediaId?: unknown }).iconMediaId;
+    return typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 function mediaKeysIn(body: string): string[] {
   const keys = new Set<string>();
   for (const match of body.matchAll(/\/media\/([A-Za-z0-9._\-/]{1,300})/g)) if (match[1]) keys.add(match[1]);
@@ -173,7 +183,7 @@ function mediaRefStatements(db: D1Database, entryId: string, copy: WorkingCopy, 
   const keys = mediaKeysIn(copy.body_md);
   const statements = [
     db.prepare(`DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ? AND ${guard}`).bind(entryId, entryId, saveId),
-    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE id = ? AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, copy.cover_media_id ?? "", entryId, saveId),
+    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE id IN (?, ?) AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, copy.cover_media_id ?? "", projectIconId(copy.fields_json) ?? "", entryId, saveId),
   ];
   if (keys.length > 0) {
     const placeholders = keys.map(() => "?").join(", ");

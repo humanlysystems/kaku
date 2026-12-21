@@ -122,6 +122,21 @@ describe("entries", () => {
     expect((await call(`/ctrl/api/entries/${post.id}`, { method: "DELETE", cookie })).status).toBe(200);
     expect(await env.DB.prepare("SELECT 1 FROM path_owners WHERE path = '/short-lived'").first()).toBeNull();
   });
+
+  it("lists with an allowed page size, each row's version and a project's icon address", async () => {
+    const cookie = await signedInAs("lister@site.example", "editor");
+    const project = await newPost(cookie, "project");
+    const { media } = await json<{ media: { id: string; url: string } }>(await call("/ctrl/api/media?filename=icon.png&place=projects", { raw: png(256, 256), cookie }));
+    await call(`/ctrl/api/entries/${project.id}`, { method: "PUT", body: { version: project.version, title: "Lantern", fields: { iconMediaId: media.id, group: "Apps" } }, cookie });
+    const listed = await json<{ entries: { id: string; version: number; icon_url: string | null }[]; pageSize: number }>(await call("/ctrl/api/entries?type=project&perPage=10", { cookie }));
+    expect(listed.pageSize).toBe(10);
+    expect(listed.entries.find((entry) => entry.id === project.id)).toMatchObject({ version: project.version + 1, icon_url: media.url });
+    const refused = await call(`/ctrl/api/entries/${project.id}`, { method: "PUT", body: { version: project.version + 1, fields: { links: [{ label: "Site", url: "javascript:alert(1)" }] } }, cookie });
+    expect(refused.status).toBe(400);
+    expect(await json<{ field: string }>(refused)).toMatchObject({ field: "links" });
+    // A size the admin does not offer falls back to the default.
+    expect((await json<{ pageSize: number }>(await call("/ctrl/api/entries?type=project&perPage=7", { cookie }))).pageSize).toBe(20);
+  });
 });
 
 describe("media library", () => {
@@ -158,6 +173,22 @@ describe("media library", () => {
     const author = await signedInAs("media-au@site.example", "author");
     const { media } = await json<{ media: { id: string } }>(await call("/ctrl/api/media?filename=a.gif", { raw: GIF_1X1, cookie: editor }));
     expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie: author })).status).toBe(403);
+  });
+
+  it("filters images without alt text and reports library totals", async () => {
+    const cookie = await signedInAs("alt@site.example", "editor");
+    const upload = async (name: string) => (await json<{ media: { id: string } }>(await call(`/ctrl/api/media?filename=${name}&place=library`, { raw: png(64, 64), cookie }))).media.id;
+    const described = await upload("described.png");
+    const bare = await upload("bare.png");
+    await call(`/ctrl/api/media/${described}`, { method: "PUT", body: { alt: "A lamp on a desk" }, cookie });
+    type Listing = { media: { id: string }[]; total: number; library: { files: number; bytes: number; missingAlt: number } };
+    const all = await json<Listing>(await call("/ctrl/api/media", { cookie }));
+    const missing = await json<Listing>(await call("/ctrl/api/media?missingAlt=1", { cookie }));
+    expect(missing.media.map((item) => item.id)).toContain(bare);
+    expect(missing.media.map((item) => item.id)).not.toContain(described);
+    expect(missing.library).toEqual(all.library);
+    expect(all.library.missingAlt).toBe(missing.total);
+    expect(all.library.bytes).toBeGreaterThan(0);
   });
 });
 

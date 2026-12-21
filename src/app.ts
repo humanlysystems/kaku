@@ -8,9 +8,14 @@ import { html } from "./lib/html";
 import { isUnderPath, normalizePath, PathError } from "./lib/paths";
 import { serveMedia } from "./media/serve";
 import { livePointer } from "./publisher/pointer";
+import { servePublic } from "./publisher/serve";
 
-/** Files the assets service answers: Kaku's own admin bundle and fonts, and the favicons. */
-const ASSET_PATHS = ["/_kaku/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
+/**
+ * Files the assets service answers: the admin bundle and the favicons. Theme files under
+ * /_kaku/site/ belong to a site version and come from R2; the font sources under /_kaku/fonts/ are
+ * read only by the Publisher.
+ */
+const ASSET_PATHS = ["/_kaku/admin/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
 const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
 
 const notFoundPage = () =>
@@ -31,8 +36,7 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   const { adminPath } = await livePointer(env);
   if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);
   if (isUnderPath(path, "/media") && path !== "/media") return (await serveMedia(request, env, path)) ?? notFoundPage();
-  // Deferred: public pages are served from R2 once the publishing milestone lands.
-  return notFoundPage();
+  return servePublic(request, env, path, url.pathname);
 }
 
 async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, path: string): Promise<Response> {

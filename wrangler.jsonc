@@ -1,0 +1,17 @@
+{
+  // Kaku Worker. `npm run dev` serves it locally; `npm run deploy` puts it on the account you are signed in to.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kaku",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+
+  // The hello-world build answers on its workers.dev address only. A site's own domain is
+  // attached per install later, through routes or custom domains.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  }
+}

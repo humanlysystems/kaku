@@ -5,6 +5,7 @@
 import type { ApiContext } from "./context";
 import { adminPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
+import { installDetailsRoutes } from "./install-details";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
@@ -354,4 +355,5 @@ export function settingsRoutes(router: Router<ApiContext>): void {
   router.put("/appearance", saveAppearance);
   router.put("/appearance/layouts", saveLayouts);
   router.put("/menus/:location", saveMenu);
+  installDetailsRoutes(router);
 }

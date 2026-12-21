@@ -3,7 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
-import { commentsSection, contactForm, supportButton } from "../shared/forms";
+import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
 import { alternatingRows, cardGrid, photoGrid } from "./lists";
 import { authorName, entryHref, frame, joinDots, kicker, kickerText, photo, projectLine, projectLinks, tagList, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
@@ -62,7 +62,7 @@ export function home(context: PageContext, blocks: HomeBlockData[]): RenderedBod
   const leadBlock = blocks.find((block): block is LatestBlock => block.kind === "latest" && block.entries.length > 0);
   // Without a lead story the site title is the page's one h1, kept for screen readers and search.
   const hiddenTitle = leadBlock ? "" : html`<h1 class="visually-hidden">${context.site.title}</h1>`;
-  return { body: frame(context, html`${hiddenTitle}<div class="home-blocks">${blocks.map((block, index) => homeBlock(context, block, index, leadBlock))}</div>`), bodyClass: "is-home" };
+  return { body: frame(context, html`${hiddenTitle}<div class="home-blocks">${blocks.map((block, index) => homeBlock(context, block, index, leadBlock))}</div>${newsletterSignup(context, "light")}`), bodyClass: "is-home" };
 }
 
 /* Entries */
@@ -96,7 +96,7 @@ ${fullCover ? html`<figure class="cover-full">${photo(fullCover, "21x9", "100vw"
 <div class="prose-column">
 ${inlineCover ? html`<figure class="cover-inline">${photo(inlineCover, "3x2", "(min-width: 721px) 600px, 100vw", true)}</figure>` : ""}
 <div class="prose prose-drop">${entry.html}</div>
-${supportButton(context.site)}
+${supportButton(context.site)}${newsletterSignup(context, "light")}
 ${tagList(entry)}
 ${related.comments ? commentsSection(context, related.comments, "light") : ""}
 </div>

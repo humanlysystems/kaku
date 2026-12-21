@@ -46,6 +46,16 @@ async function fakeAkismet(request: Request): Promise<Response> {
   return new Response("Thanks for making the web a better place.");
 }
 
+/** The only Buttondown key the fake accepts; an address starting "already" answers as already subscribed. */
+const FAKE_BUTTONDOWN_KEY = "buttondown-test-key";
+
+async function fakeButtondown(request: Request): Promise<Response> {
+  if (request.headers.get("Authorization") !== `Token ${FAKE_BUTTONDOWN_KEY}`) return Response.json({ detail: "Invalid token." }, { status: 401 });
+  const body = (await request.json()) as { email_address?: string };
+  if (body.email_address?.startsWith("already")) return Response.json({ code: "email_already_exists" }, { status: 400 });
+  return Response.json({ id: "subscriber-test", email_address: body.email_address }, { status: 201 });
+}
+
 /** Turnstile always passes, except for two tokens that stand for an answer that is not JSON and an unreachable service. */
 async function fakeTurnstile(request: Request): Promise<Response> {
   const token = (await request.formData()).get("response");
@@ -70,6 +80,7 @@ export default defineConfig(async () => {
             if (host === "api.anthropic.com") return fakeClaude(request);
             if (host === "llm.example.com") return fakeOpenAiCompatible(request);
             if (host === "rest.akismet.com") return fakeAkismet(request);
+            if (host === "api.buttondown.com") return fakeButtondown(request);
             if (host === "redirect.example.com") return new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } });
             return new Response("No network in tests", { status: 502 });
           },

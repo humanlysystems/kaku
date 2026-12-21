@@ -13,6 +13,8 @@ import type { Router } from "../http/router";
 import { randomId } from "../lib/crypto";
 import { recordOp, sendJob } from "../publisher/ops";
 import { versionListKey } from "../publisher/version";
+import { readVersionList } from "../publisher/build";
+import { diffVersionLists, fillSummaries, type ListedVersion } from "../publisher/summary";
 import { assertMayEdit } from "./entries";
 import { auditFor, requestMeta, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
 
@@ -84,10 +86,40 @@ async function listSiteVersions(context: ApiContext): Promise<Response> {
   requireCapability(context, "site_versions");
   const db = context.env.DB;
   const [versions, scheduled] = await db.batch([
-    db.prepare("SELECT id, generation, status, started_at, live_at, error FROM site_versions WHERE status IN ('live', 'replaced', 'failed') ORDER BY started_at DESC LIMIT ?").bind(SITE_VERSIONS_LISTED),
+    db.prepare("SELECT id, generation, applied_seq, status, started_at, live_at, error, summary FROM site_versions WHERE status IN ('live', 'replaced', 'failed') ORDER BY started_at DESC LIMIT ?").bind(SITE_VERSIONS_LISTED),
     db.prepare("SELECT id, title, type, scheduled_for FROM entries WHERE scheduled_publication_id IS NOT NULL AND deleted_at IS NULL ORDER BY scheduled_for"),
   ]);
-  return json({ versions: versions?.results ?? [], scheduled: scheduled?.results ?? [] });
+  // Summaries are worked out here the first time a version is listed after it went live, so the
+  // Publisher's build path stays as it is.
+  const listed = await fillSummaries(db, (versions?.results ?? []) as unknown as (ListedVersion & Record<string, unknown>)[]);
+  return json({ versions: listed.map(({ applied_seq: _seq, ...version }) => version), scheduled: scheduled?.results ?? [] });
+}
+
+/** Paths listed with a title at most; the rest of a large diff shows as a count. */
+const DIFF_TITLES = 200;
+
+/**
+ * What Make live would change: the paths added, removed and changed between the live version and
+ * this one, plus the current title of each entry at one of those paths.
+ */
+async function siteVersionDiff(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "site_versions");
+  const db = context.env.DB;
+  const [target, live] = await db.batch<{ id: string; status: string }>([
+    db.prepare("SELECT id, status FROM site_versions WHERE id = ?").bind(params.id ?? ""),
+    db.prepare("SELECT id, status FROM site_versions WHERE status = 'live' ORDER BY generation DESC LIMIT 1"),
+  ]);
+  const targetRow = target?.results[0];
+  if (!targetRow || (targetRow.status !== "live" && targetRow.status !== "replaced")) throw notFound("That site version is no longer kept.");
+  const liveId = live?.results[0]?.id ?? null;
+  const [targetList, liveList] = await Promise.all([readVersionList(context.env, targetRow.id), liveId ? readVersionList(context.env, liveId) : Promise.resolve(null)]);
+  if (!targetList) throw notFound("That site version is no longer kept.");
+  const diff = diffVersionLists(liveList, targetList);
+  const paths = [...diff.added, ...diff.removed, ...diff.changed].slice(0, DIFF_TITLES);
+  const { results } = paths.length
+    ? await db.prepare("SELECT public_path, title FROM entries WHERE deleted_at IS NULL AND public_path IN (SELECT value FROM json_each(?))").bind(JSON.stringify(paths)).all<{ public_path: string; title: string }>()
+    : { results: [] };
+  return json({ liveId, ...diff, titles: Object.fromEntries(results.map((row) => [row.public_path, row.title])) });
 }
 
 /** Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. */
@@ -115,5 +147,6 @@ export function publishRoutes(router: Router<ApiContext>): void {
   router.post("/entries/:id/unpublish", unpublishRoute);
   router.post("/entries/:id/unschedule", unscheduleRoute);
   router.get("/site-versions", listSiteVersions);
+  router.get("/site-versions/:id/diff", siteVersionDiff);
   router.post("/site-versions/:id/make-live", makeLive);
 }

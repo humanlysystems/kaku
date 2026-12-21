@@ -33,10 +33,18 @@ export interface Entry {
   updated_by: string;
 }
 
+/** The copy a schedule holds, from GET /entries/:id (src/api/entries.ts, scheduledCopy). */
+export interface ScheduledCopy {
+  savedAt: string;
+  /** The working copy was saved again after scheduling, so the scheduled copy leaves those edits out. */
+  editedSince: boolean;
+}
+
 export interface EntryResponse {
   entry: Entry;
   tags: string[];
   category: string | null;
+  scheduledCopy?: ScheduledCopy | null;
 }
 
 export interface RevisionSummary {

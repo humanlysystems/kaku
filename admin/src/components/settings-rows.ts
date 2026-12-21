@@ -89,6 +89,19 @@ export const rowButton = (label: string, onclick: (event: MouseEvent) => void, o
 /** A card in the right-hand column (Preview, Search result). */
 export const asideCard = (title: string, ...children: Child[]): HTMLElement => h("section", { class: "set-aside-card", "aria-label": title }, h("h2", { class: "set-aside-title" }, title), children);
 
+/**
+ * A right-hand card of short facts, one per line (About this install, This month), filled in once
+ * `load` answers. Until then it reads "Loading…"; a failed load says so in the card rather than
+ * stopping the rest of the tab.
+ */
+export function factsCard(title: string, load: () => Promise<string[]>): HTMLElement {
+  const lines = h("span", { class: "set-aside-lines" }, "Loading…");
+  load()
+    .then((facts) => lines.replaceChildren(...facts.map((fact) => h("span", {}, fact))))
+    .catch(() => lines.replaceChildren("Couldn’t load these details. Reload to try again."));
+  return asideCard(title, lines);
+}
+
 /** The two columns: grouped panels on the left, preview cards on the right. `wide` lets the left column grow past 760 px, for tables. */
 export const twoColumns = (main: Child[], aside: Child[] = [], options: { wide?: boolean } = {}): HTMLElement =>
   h("div", { class: "set-columns" }, h("div", { class: ["set-main", options.wide && "set-main-wide"] }, main), aside.length ? h("aside", { class: ["set-aside", options.wide && "set-aside-wide"] }, aside) : null);

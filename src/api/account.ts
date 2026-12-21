@@ -4,12 +4,15 @@
 import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireSession } from "./context";
 import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
 import { createInvite } from "../auth/invites";
+import { confirmEmailChange, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
 import { endAllSessionsStatement, mustAddPasskey } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
 import { readSettings } from "../db/settings";
+import { rateLimit } from "../limiter";
+import { nowIso } from "../lib/time";
 import { queueMail } from "../mail/outbox";
-import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
+import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
 import { asBody, bool, email, oneOf, text } from "../http/validate";
 import type { Router } from "../http/router";
 
@@ -117,6 +120,47 @@ async function endMySession(context: ApiContext, params: Record<string, string>)
     auditFor(context, { action: "session_ended", target: params.id ?? "", outcome: "done" }),
   ]);
   return json({ ok: true });
+}
+
+// Changing the sign-in email (src/auth/email-change.ts)
+
+/** Mails a confirm link to the new address and a notice to the current one; nothing changes yet. */
+async function requestEmailChangeRoute(context: ApiContext): Promise<Response> {
+  const session = requireRecentSignIn(context);
+  const address = email(asBody(await readJson(context.request, 8_000)), "email");
+  if (address === session.user.email.toLowerCase()) throw badRequest("That is already your sign-in email.", { field: "email" });
+  if (!(await rateLimit(context.env, "emailChange", [{ user: session.user.id }]))) throw tooMany("Too many email changes in the last hour. Wait a while and try again.");
+  const siteName = (await readSettings(context.env.DB, "general")).title;
+  const id = await requestEmailChange(context.env, { userId: session.user.id, oldEmail: session.user.email, newEmail: address, adminPath: context.adminPath, siteName });
+  await auditFor(context, { action: "email_change_requested", target: id, outcome: "done" }).run();
+  return json({ ok: true });
+}
+
+const EMAIL_CHANGE_REFUSALS = {
+  invalid: "This link has expired or was already used. Ask for a new one from Your account.",
+  stale: "This link is for an address change that no longer applies. Ask for a new one from Your account.",
+  taken: "Another account already uses that email address.",
+} as const;
+
+/**
+ * Opened from the link in the new mailbox, signed in or not: the token alone proves the mailbox, and
+ * the request behind it needed a recent sign-in. Ends every session of the account except the one
+ * confirming, when that one belongs to the same person.
+ */
+async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  const outcome = await confirmEmailChange(context.env.DB, text(asBody(await readJson(context.request, 8_000)), "token", { max: 100 }));
+  if (!outcome.ok) {
+    await auditFor(context, { action: "email_changed", target: outcome.reason, outcome: "refused" }).run();
+    throw badRequest(EMAIL_CHANGE_REFUSALS[outcome.reason]);
+  }
+  const { DB } = context.env;
+  const keep = context.session?.user.id === outcome.userId ? context.session.tokenHash : "";
+  await DB.batch([
+    DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ?").bind(nowIso(), outcome.userId, keep),
+    auditFor(context, { userId: outcome.userId, action: "email_changed", target: outcome.userId, outcome: "done" }),
+  ]);
+  return json({ ok: true, email: outcome.newEmail, signedIn: keep !== "" });
 }
 
 // Users (owners only)
@@ -257,6 +301,8 @@ export function accountRoutes(router: Router<ApiContext>): void {
     .delete("/me/passkeys/:id", removePasskey)
     .get("/me/sessions", listMySessions)
     .delete("/me/sessions/:id", endMySession)
+    .post("/account/email", requestEmailChangeRoute)
+    .post("/account/email/confirm", confirmEmailChangeRoute)
     .get("/users", listUsers)
     .post("/users/invite", inviteUser)
     .post("/invites/:id/resend", resendInvite)
@@ -270,3 +316,6 @@ export function accountRoutes(router: Router<ApiContext>): void {
 
 /** Routes someone who must add a passkey may still call. */
 export const PASSKEY_SETUP_ROUTES = new Set(["/me", "/me/passkeys", "/me/passkeys/options", "/auth/logout"]);
+
+/** Account routes a signed-out visitor may call: confirming a new email from the link in its mailbox. */
+export const PUBLIC_ACCOUNT_ROUTES = new Set(["/account/email/confirm"]);

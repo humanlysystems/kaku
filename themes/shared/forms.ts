@@ -1,4 +1,5 @@
-// The markup every theme uses for comments, the contact form and the support button. Each form posts
+// The markup every theme uses for comments, the contact form, the newsletter signup and the support
+// button. Each form posts
 // the same fields the shared core's handlers read (src/render/comments.ts), so the themes differ only
 // in their stylesheets: each sets the --form-* variables and its own type for the shared rules in
 // ./forms-style.ts. Nothing here needs a script. Reply and Cancel reply are labels for the form's
@@ -9,7 +10,7 @@
 
 import { html, type SafeHtml } from "../../src/lib/html";
 import { HONEYPOT_FIELD } from "../../src/render/comments";
-import type { CommentsData, CommentView, ContactFormData, FormNotice, PageContext, SiteData } from "../../src/render/types";
+import type { CommentsData, CommentView, ContactFormData, FormNotice, NewsletterFormData, PageContext, SiteData } from "../../src/render/types";
 
 /** Turnstile draws its widget in light or dark; a theme picks the one that sits on its background. */
 export type TurnstileTheme = "light" | "dark" | "auto";
@@ -18,7 +19,7 @@ const TURNSTILE_SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api
 
 // The public CSP allows scripts from challenges.cloudflare.com, and the page carrying a form is the
 // only one that loads this one.
-const turnstileWidget = (siteKey: string, action: "comment" | "contact", theme: TurnstileTheme): SafeHtml =>
+const turnstileWidget = (siteKey: string, action: "comment" | "contact" | "newsletter", theme: TurnstileTheme): SafeHtml =>
   html`<div class="cf-turnstile form-turnstile" data-sitekey="${siteKey}" data-action="${action}" data-theme="${theme}"></div><script src="${TURNSTILE_SCRIPT_URL}" async defer></script>`;
 
 /** The field a script fills and a person never sees: kept out of sight and out of the tab order. */
@@ -114,4 +115,24 @@ export function supportButton(site: SiteData): SafeHtml | "" {
   const support = site.support;
   if (!support || support.placement !== "end-of-post") return "";
   return html`<p class="support"><a class="support-link support-${support.provider}" href="${support.url}" rel="noopener">${support.buttonText}</a></p>`;
+}
+
+function newsletterForm(context: PageContext, data: NewsletterFormData, turnstileTheme: TurnstileTheme): SafeHtml {
+  return html`<form class="newsletter" id="newsletter" method="post" action="${data.action}" aria-labelledby="newsletter-title">
+<h2 class="newsletter-title" id="newsletter-title">Get new posts by email</h2>
+${noticeList(data.notices)}
+<input type="hidden" name="page" value="${context.path}">
+<div class="newsletter-row">${field("Email", html`<input id="newsletter-email" name="email" type="email" required maxlength="254" autocomplete="email">`)}<button class="form-button" type="submit">Subscribe</button></div>
+${honeypot()}${turnstileWidget(data.turnstileSiteKey, "newsletter", turnstileTheme)}
+<p class="form-note">${data.note}</p>
+</form>`;
+}
+
+/**
+ * The newsletter signup, at the end of a post (after the support button) and at the end of the home
+ * page, when Integrations has it on. The page it sits on travels in a hidden field so the handler can
+ * send the visitor back there with a notice.
+ */
+export function newsletterSignup(context: PageContext, turnstileTheme: TurnstileTheme): SafeHtml | "" {
+  return context.site.newsletter ? newsletterForm(context, context.site.newsletter, turnstileTheme) : "";
 }

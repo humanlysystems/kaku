@@ -219,7 +219,7 @@ a.project-name:hover{color:var(--accent-color)}
    lowercase, square outlined fields on the page's own background, and a bracketed accent button.
    Names and comment text keep their case. */
 ${formsCss}
-.comments,.comment-form,.contact-form,.support{
+.comments,.comment-form,.contact-form,.support,.newsletter{
   --form-text:var(--text);--form-muted:var(--muted);--form-line:var(--line);
   --form-field-bg:transparent;--form-field-border:rgba(238,228,207,.35);--form-radius:0;--form-field-height:46px;
   --form-button-bg:transparent;--form-button-text:var(--accent-color);--form-button-border:1px solid var(--accent-color);--form-button-radius:0;

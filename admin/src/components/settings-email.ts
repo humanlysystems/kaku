@@ -5,7 +5,7 @@ import { api } from "../api";
 import { h } from "../dom";
 import { href } from "../router";
 import { session } from "../session";
-import { group, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { factsCard, group, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
 import type { SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 
@@ -22,6 +22,22 @@ interface Person {
 async function messageReaders(): Promise<Person[]> {
   const { users } = await api.get<{ users: Person[] }>("/users");
   return users.filter((person) => (person.role === "owner" || person.role === "editor") && !person.disabled_at);
+}
+
+/** What GET /email/this-month answers (src/api/install-details.ts). */
+interface MonthCounts {
+  month: string;
+  messages: number;
+  spam: number;
+  codesSent: number;
+}
+
+const count = (value: number, one: string, many: string): string => `${value.toLocaleString("en-GB")} ${value === 1 ? one : many}`;
+
+/** "7 messages · 2 marked spam" and "12 sign-in codes sent", counted in the site's time zone. */
+async function monthFacts(): Promise<string[]> {
+  const month = await api.get<MonthCounts>("/email/this-month");
+  return [`${count(month.messages, "message", "messages")} · ${month.spam.toLocaleString("en-GB")} marked spam`, `${count(month.codesSent, "sign-in code", "sign-in codes")} sent`];
 }
 
 export function emailTab(data: SettingsData): SettingsTab {
@@ -60,7 +76,7 @@ export function emailTab(data: SettingsData): SettingsTab {
           "Kaku doesn’t send automatic replies, so the form can’t be used to send mail to addresses a visitor types in.",
         ),
       ],
-      // Deferred: the "This month" card (messages, spam and codes sent) needs a monthly count endpoint.
+      [factsCard("This month", monthFacts)],
     ),
   );
 

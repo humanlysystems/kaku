@@ -3,16 +3,29 @@
 // whole archive in memory. Each file's CRC and size follow its data in a data descriptor, which
 // every common unzip tool reads.
 //
-// Plain ZIP offsets are 32-bit, so one archive holds at most 4 GB; the caller checks the total first.
+// Plain ZIP counts files in 16 bits and sizes and offsets in 32. Past either limit the writer uses
+// ZIP64 (APPNOTE 4.3.9, 4.4.3, 4.5.3): a file larger than 4 GB gets 8-byte sizes in its data
+// descriptor and a ZIP64 extra field in its central header, a file starting past 4 GB gets its
+// offset in that extra field, and the archive ends with a ZIP64 end record and its locator before the
+// plain end record. An archive inside the plain limits is written exactly as plain ZIP, so it opens
+// everywhere.
 
 const LOCAL_HEADER = 0x04034b50;
 const DATA_DESCRIPTOR = 0x08074b50;
 const CENTRAL_HEADER = 0x02014b50;
 const END_OF_CENTRAL = 0x06054b50;
+const ZIP64_END_OF_CENTRAL = 0x06064b50;
+const ZIP64_LOCATOR = 0x07064b50;
+const ZIP64_EXTRA_TAG = 0x0001;
 /** Bit 3: sizes and CRC come after the data. Bit 11: names are UTF-8. */
 const FLAGS = 0x0808;
 const VERSION = 20;
-export const ZIP_MAX_BYTES = 0xffff_ffff;
+/** The version a reader needs for ZIP64 fields. */
+const VERSION_ZIP64 = 45;
+/** A 32-bit field holding this says the real value is in the ZIP64 extra field or end record. */
+export const ZIP32_LIMIT = 0xffff_ffff;
+/** A 16-bit file count holding this says the real count is in the ZIP64 end record. */
+export const ZIP16_LIMIT = 0xffff;
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -39,7 +52,7 @@ function dosDateTime(date: Date): { time: number; day: number } {
   };
 }
 
-interface CentralRecord {
+export interface CentralRecord {
   name: Uint8Array;
   crc: number;
   size: number;
@@ -48,12 +61,108 @@ interface CentralRecord {
   day: number;
 }
 
+/** A field reaches the plain limit at the marker value itself, since that value means "see ZIP64". */
+const overflows32 = (value: number): boolean => value >= ZIP32_LIMIT;
+
+/** The data descriptor: 16 bytes, or 24 with 8-byte sizes once the file passes 4 GB. */
+export function encodeDataDescriptor(crc: number, size: number): Uint8Array {
+  const wide = overflows32(size);
+  const view = new DataView(new ArrayBuffer(wide ? 24 : 16));
+  view.setUint32(0, DATA_DESCRIPTOR, true);
+  view.setUint32(4, crc, true);
+  if (wide) {
+    view.setBigUint64(8, BigInt(size), true);
+    view.setBigUint64(16, BigInt(size), true);
+  } else {
+    view.setUint32(8, size, true);
+    view.setUint32(12, size, true);
+  }
+  return new Uint8Array(view.buffer);
+}
+
+/**
+ * One central directory header with its name and, when the size or offset passes 4 GB, a ZIP64
+ * extra field. The extra field holds only the values whose plain fields carry the marker, in the
+ * order APPNOTE gives: uncompressed size, compressed size, offset.
+ */
+export function encodeCentralHeader(record: CentralRecord): Uint8Array {
+  const wideSize = overflows32(record.size);
+  const wideOffset = overflows32(record.offset);
+  const extraValues = [...(wideSize ? [record.size, record.size] : []), ...(wideOffset ? [record.offset] : [])];
+  const extraLength = extraValues.length > 0 ? 4 + 8 * extraValues.length : 0;
+  const bytes = new Uint8Array(46 + record.name.length + extraLength);
+  const view = new DataView(bytes.buffer);
+  const version = extraLength > 0 ? VERSION_ZIP64 : VERSION;
+  view.setUint32(0, CENTRAL_HEADER, true);
+  view.setUint16(4, version, true);
+  view.setUint16(6, version, true);
+  view.setUint16(8, FLAGS, true);
+  view.setUint16(12, record.time, true);
+  view.setUint16(14, record.day, true);
+  view.setUint32(16, record.crc, true);
+  view.setUint32(20, wideSize ? ZIP32_LIMIT : record.size, true);
+  view.setUint32(24, wideSize ? ZIP32_LIMIT : record.size, true);
+  view.setUint16(28, record.name.length, true);
+  view.setUint16(30, extraLength, true);
+  view.setUint32(42, wideOffset ? ZIP32_LIMIT : record.offset, true);
+  bytes.set(record.name, 46);
+  if (extraLength > 0) {
+    const extra = 46 + record.name.length;
+    view.setUint16(extra, ZIP64_EXTRA_TAG, true);
+    view.setUint16(extra + 2, extraLength - 4, true);
+    extraValues.forEach((value, index) => view.setBigUint64(extra + 4 + 8 * index, BigInt(value), true));
+  }
+  return bytes;
+}
+
+/**
+ * The end of the archive: the ZIP64 end record and locator when the count, the directory's size or
+ * its offset passes the plain limits, then the plain end record, whose fields then carry the markers.
+ * `endOffset` is where these records start, which is where the ZIP64 end record sits.
+ */
+export function encodeEnd(count: number, directoryStart: number, directorySize: number, endOffset: number): Uint8Array {
+  const zip64 = count >= ZIP16_LIMIT || overflows32(directoryStart) || overflows32(directorySize);
+  const bytes = new Uint8Array((zip64 ? 56 + 20 : 0) + 22);
+  const view = new DataView(bytes.buffer);
+  let at = 0;
+  if (zip64) {
+    view.setUint32(0, ZIP64_END_OF_CENTRAL, true);
+    // The record's size counts the bytes after this field: 56 - 12.
+    view.setBigUint64(4, 44n, true);
+    view.setUint16(12, VERSION_ZIP64, true);
+    view.setUint16(14, VERSION_ZIP64, true);
+    view.setBigUint64(24, BigInt(count), true);
+    view.setBigUint64(32, BigInt(count), true);
+    view.setBigUint64(40, BigInt(directorySize), true);
+    view.setBigUint64(48, BigInt(directoryStart), true);
+    view.setUint32(56, ZIP64_LOCATOR, true);
+    view.setBigUint64(56 + 8, BigInt(endOffset), true);
+    view.setUint32(56 + 16, 1, true);
+    at = 76;
+  }
+  view.setUint32(at, END_OF_CENTRAL, true);
+  view.setUint16(at + 8, Math.min(count, ZIP16_LIMIT), true);
+  view.setUint16(at + 10, Math.min(count, ZIP16_LIMIT), true);
+  view.setUint32(at + 12, Math.min(directorySize, ZIP32_LIMIT), true);
+  view.setUint32(at + 16, Math.min(directoryStart, ZIP32_LIMIT), true);
+  return bytes;
+}
+
 export class ZipWriter {
-  private offset = 0;
+  private offset: number;
   private readonly records: CentralRecord[] = [];
   private readonly encoder = new TextEncoder();
 
-  constructor(private readonly writer: WritableStreamDefaultWriter<Uint8Array>) {}
+  /**
+   * `startOffset` is where the first byte lands in the archive. It is 0 for a whole archive; tests set
+   * it past 4 GB to see the ZIP64 records without writing gigabytes.
+   */
+  constructor(
+    private readonly writer: WritableStreamDefaultWriter<Uint8Array>,
+    startOffset = 0,
+  ) {
+    this.offset = startOffset;
+  }
 
   /** Adds one file from bytes or a stream. Names use forward slashes and never start with one. */
   async add(path: string, content: Uint8Array | ReadableStream<Uint8Array>, modified: Date = new Date()): Promise<void> {
@@ -87,43 +196,15 @@ export class ZipWriter {
         await this.write(value);
       }
     }
-    if (this.offset > ZIP_MAX_BYTES) throw new Error("The export passed 4 GB, the most one ZIP file holds.");
-
-    const descriptor = new DataView(new ArrayBuffer(16));
-    descriptor.setUint32(0, DATA_DESCRIPTOR, true);
-    descriptor.setUint32(4, crc, true);
-    descriptor.setUint32(8, size, true);
-    descriptor.setUint32(12, size, true);
-    await this.write(new Uint8Array(descriptor.buffer));
+    await this.write(encodeDataDescriptor(crc, size));
     this.records.push({ name, crc, size, offset, time, day });
   }
 
   /** Writes the central directory and closes the stream. */
   async finish(): Promise<void> {
     const start = this.offset;
-    for (const record of this.records) {
-      const entry = new DataView(new ArrayBuffer(46));
-      entry.setUint32(0, CENTRAL_HEADER, true);
-      entry.setUint16(4, VERSION, true);
-      entry.setUint16(6, VERSION, true);
-      entry.setUint16(8, FLAGS, true);
-      entry.setUint16(12, record.time, true);
-      entry.setUint16(14, record.day, true);
-      entry.setUint32(16, record.crc, true);
-      entry.setUint32(20, record.size, true);
-      entry.setUint32(24, record.size, true);
-      entry.setUint16(28, record.name.length, true);
-      entry.setUint32(42, record.offset, true);
-      await this.write(new Uint8Array(entry.buffer));
-      await this.write(record.name);
-    }
-    const end = new DataView(new ArrayBuffer(22));
-    end.setUint32(0, END_OF_CENTRAL, true);
-    end.setUint16(8, this.records.length, true);
-    end.setUint16(10, this.records.length, true);
-    end.setUint32(12, this.offset - start, true);
-    end.setUint32(16, start, true);
-    await this.write(new Uint8Array(end.buffer));
+    for (const record of this.records) await this.write(encodeCentralHeader(record));
+    await this.write(encodeEnd(this.records.length, start, this.offset - start, this.offset));
     await this.writer.close();
   }
 

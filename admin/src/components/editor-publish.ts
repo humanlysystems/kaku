@@ -10,7 +10,7 @@ import { formatDateTime } from "./format";
 import { type Menus, menuPlaceField, type MenuPlace } from "./editor-page-menus";
 import { counterField, searchPreview, SEO_GUIDANCE, SEO_LIMITS, slugField, slugFromTitle, tagField, underlineField } from "./editor-publish-fields";
 import { chooseTimeCard, scheduledCard, scheduleZone } from "./editor-schedule";
-import { type Entry, type EntryFields, type PostSection, sectionName, siteHost } from "./editor-types";
+import { type Entry, type EntryFields, type PostSection, type ScheduledCopy, sectionName, siteHost } from "./editor-types";
 import { busy, button, errorMessage, notice, segmented, switchRow } from "./ui";
 import { type MediaItem, srcset } from "./upload";
 
@@ -36,6 +36,8 @@ export interface PublishDraft {
 export interface PublishOptions {
   entry: Entry;
   draft: PublishDraft;
+  /** The schedule's frozen copy, for the "edited since you scheduled" note; null when not scheduled. */
+  scheduledCopy: ScheduledCopy | null;
   /** Marks the working copy changed, so autosave sends it. */
   changed: () => void;
   canPin: boolean;
@@ -277,6 +279,7 @@ function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null): HTML
           zone: await zone,
           sectionName: entry.type === "post" ? sectionName(draft.section, options.sections) : "",
           liveSince: entry.published_at ? formatDateTime(entry.published_at) : null,
+          editedSince: options.scheduledCopy?.editedSince ? { savedAt: formatDateTime(options.scheduledCopy.savedAt), noun: entry.type === "page" ? "page" : "post" } : null,
           onAgain: () => run(scheduledFor),
           onChangeTime: () => void showChooser(scheduledFor),
           onPublishNow: () => run(null),

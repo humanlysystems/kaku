@@ -6,37 +6,89 @@
 
 <p align="center"><a href="https://getkaku.org">getkaku.org</a></p>
 
-Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing system for personal sites that runs on your own Cloudflare account. The site is served by one Worker, and the admin lives at `/ctrl`.
+Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing system for personal sites that runs on your own Cloudflare account. One Worker serves the site and the admin, which lives at `/ctrl`.
 
-## Run it
+Posts, pages and projects are written in Markdown in a plain editor, and each publish builds a frozen site version in R2, so the public site makes no database calls. Sign-in uses passkeys, with emailed codes as a fallback. Five themes ship with it: Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
+
+## Install
+
+You need Node.js 20 or newer, a Cloudflare account on the Workers Paid plan, and a domain on that account. Sign Wrangler in first:
+
+```bash
+npx wrangler login
+```
+
+Then, from this folder, on macOS or Linux:
+
+```bash
+./install.sh
+```
+
+On Windows:
+
+```powershell
+.\install.ps1
+```
+
+The installer asks for the site's domain, your email address and a Turnstile site and secret key (create the widget in the Cloudflare dashboard under Turnstile). It creates the D1 database, the R2 bucket and the queues, turns on Email Sending for the domain (inbound Email Routing stays off, so your MX records are untouched), writes the values into `wrangler.jsonc`, applies the migrations, deploys and prints a one-time owner invite that works for 24 hours. Open it and add a passkey.
+
+Each step checks for what it would create, so running the installer again picks up where it stopped. `./install.sh --dry-run` prints every step without changing anything. If your login can see more than one account, set `CLOUDFLARE_ACCOUNT_ID` first.
+
+## Update
+
+Pull a newer release, then:
+
+```bash
+npm ci
+npm run deploy
+```
+
+`npm run deploy` builds the admin, applies new migrations and deploys. Migrations only add tables and columns. Downgrades are not supported.
+
+## Lost every passkey
+
+Anyone who can reach the Cloudflare account can print a new owner invite:
+
+```bash
+node bin/kaku.mjs reset-owner --email you@example.com
+```
+
+## Export and backups
+
+Settings › Site versions › Export everything downloads a zip with every entry as Markdown with front matter, the settings and menus as JSON, and every media file. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
+
+To restore the database:
+
+1. Turn on maintenance mode in Settings › Site versions › Recovery. Admin changes, the public forms, the Cron Trigger, the publish queue and clean-up stop.
+2. Restore D1 with Time Travel, which overwrites it in place, and apply any migrations the restored copy lacks: `npx wrangler d1 migrations apply DB --remote`.
+3. Raise the recovery number in the same panel.
+4. Make live a site version from the time you restored to.
+5. Turn maintenance mode off.
+
+## Develop
 
 ```bash
 npm install
 npm run dev
 ```
 
-The site is then at http://localhost:8787.
-
-## Deploy
+The site is then at http://localhost:8787. `wrangler dev` with the AI binding needs a remote session; to work offline, copy `wrangler.jsonc` to `wrangler.local.jsonc` without the `"ai"` line and run `npx wrangler dev -c wrangler.local.jsonc`. Local secrets go in `.dev.vars` (`HASH_SECRET`, and `TURNSTILE_SECRET` set to Cloudflare's test secret).
 
 ```bash
-npm run deploy
-```
-
-If your Cloudflare login can see more than one account, set `CLOUDFLARE_ACCOUNT_ID` first. The Worker answers on its `workers.dev` address.
-
-## Checks
-
-```bash
+npm test
 npm run check
 ```
 
-This confirms the generated binding types match `wrangler.jsonc` and type-checks the code.
+`npm test` runs the Worker tests in the Workers runtime. `npm run check` confirms the generated binding types match `wrangler.jsonc` and type-checks the Worker, the tests and the admin.
 
 ## Design
 
-[docs/design.md](docs/design.md) describes how Kaku works, and [docs/design/](docs/design/README.md) holds the screen designs.
+[docs/design.md](docs/design.md) describes how Kaku works, and [docs/design/](docs/design/README.md) holds the screen designs and theme mocks.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## Licence
 
-Apache 2.0. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE). Copyright Humanly Systems LLC.

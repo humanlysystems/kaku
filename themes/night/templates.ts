@@ -3,7 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav, picture } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
-import { commentsSection, contactForm, supportButton } from "../shared/forms";
+import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
 import { frame } from "./frame";
 import manifest from "./theme.json";
 import {
@@ -85,7 +85,7 @@ export function home(context: PageContext, blocks: HomeBlockData[]): RenderedBod
   const split = columnParts.some(Boolean) || aside ? html`<div class="home-split"><div class="home-column">${columnParts}</div>${aside}</div>` : "";
   // Without a lead block the page still needs one h1, so the site name carries it out of sight.
   const heading = lead ? leadCards(context, lead) : html`<h1 class="visually-hidden">${context.site.title}</h1>`;
-  return { body: frame(context, html`${intro}${heading}${split}`, "main main-home") };
+  return { body: frame(context, html`${intro}${heading}${split}${newsletterSignup(context, "dark")}`, "main main-home") };
 }
 
 function postHeader(context: PageContext, entry: PublishedEntry): SafeHtml {
@@ -111,7 +111,7 @@ ${fullCover ? "" : html`<header class="post-head">${postHeader(context, entry)}<
 ${inlineCover ? html`<figure class="post-cover">${picture(inlineCover, "(max-width: 759px) 100vw, 700px", { eager: true })}</figure>` : ""}
 ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 <div class="prose">${entry.html}</div>
-${supportButton(context.site)}
+${supportButton(context.site)}${newsletterSignup(context, "dark")}
 ${entry.tags.length ? html`<div class="post-tags">${tagPills(entry.tags)}</div>` : ""}
 ${updatedLine(context, entry)}
 ${postNav(related)}

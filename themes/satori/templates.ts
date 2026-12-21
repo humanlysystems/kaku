@@ -3,7 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav, picture } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
-import { commentsSection, contactForm, supportButton } from "../shared/forms";
+import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
 import { frame, menuNumber } from "./frame";
 import manifest from "./theme.json";
 import {
@@ -87,7 +87,7 @@ export function home(context: PageContext, blocks: HomeBlockData[]): RenderedBod
   const firstColumn = columnBlocks[0] ? columnOf(columnBlocks[0]).href : null;
   // Without an intro block the page still needs one h1, so the site name carries it out of sight.
   const hero = intro ? homeHero(context, intro.text, firstColumn) : html`<h1 class="visually-hidden">${context.site.title}</h1>`;
-  return { body: frame(context, html`${hero}${homeColumns(columnBlocks)}`, "main main-home") };
+  return { body: frame(context, html`${hero}${homeColumns(columnBlocks)}${newsletterSignup(context, "dark")}`, "main main-home") };
 }
 
 /** Answer engines read the last update from the text as well as the structured data. */
@@ -136,7 +136,7 @@ ${postMetaLine(context, entry)}
 ${cover ? html`<figure class="post-cover cover-${entry.coverStyle}">${picture(cover, "(max-width: 759px) 100vw, 760px", { eager: true })}</figure>` : ""}
 ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 <div class="prose">${entry.html}</div>
-${supportButton(context.site)}
+${supportButton(context.site)}${newsletterSignup(context, "dark")}
 ${tagLinks(entry.tags)}
 ${updatedLine(context, entry)}
 ${postNav(related)}

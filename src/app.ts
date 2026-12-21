@@ -1,6 +1,7 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
 import { adminShell } from "./admin/shell";
+import { previewEntryId, servePreview } from "./admin/preview";
 import { handleApi } from "./api/index";
 import { maintenanceOn } from "./publisher/maintenance";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
@@ -12,6 +13,8 @@ import { livePointer } from "./publisher/pointer";
 import { servePublic } from "./publisher/serve";
 import { handleCommentForm } from "./forms/comment";
 import { handleContactForm } from "./forms/contact";
+import { handleNewsletterForm } from "./forms/newsletter";
+import { NEWSLETTER_FORM_ACTION } from "./render/newsletter";
 import { cheapFormRefusal } from "./forms/common";
 import { COMMENT_FORM_ACTION, CONTACT_FORM_ACTION } from "./render/comments";
 
@@ -19,6 +22,7 @@ import { COMMENT_FORM_ACTION, CONTACT_FORM_ACTION } from "./render/comments";
 const FORM_HANDLERS = new Map<string, (request: Request, env: Env) => Promise<Response>>([
   [COMMENT_FORM_ACTION, handleCommentForm],
   [CONTACT_FORM_ACTION, handleContactForm],
+  [NEWSLETTER_FORM_ACTION, handleNewsletterForm],
 ]);
 
 /**
@@ -62,6 +66,8 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
     const apiPrefix = `${adminPath}/api`;
     if (isUnderPath(path, apiPrefix)) return withHeaders(await handleApi(request, env, ctx, url, adminPath, path.slice(apiPrefix.length) || "/"), ADMIN_HEADERS);
     if (request.method !== "GET" && request.method !== "HEAD") return withHeaders(new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } }), ADMIN_HEADERS);
+    const previewId = previewEntryId(path, adminPath);
+    if (previewId) return await servePreview(request, env, adminPath, previewId);
     return adminShell(adminPath);
   } catch (error) {
     return withHeaders(errorResponse(error), ADMIN_HEADERS);

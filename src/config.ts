@@ -33,6 +33,8 @@ export const SESSION = {
 export const SIGN_IN_CODE = { digits: 6, ttlMs: 10 * MINUTE_MS, maxAttempts: 5 } as const;
 export const CHALLENGE_TTL_MS = 5 * MINUTE_MS;
 export const INVITE_TTL_MS = 24 * HOUR_MS;
+/** How long the link that confirms a new sign-in email works. */
+export const EMAIL_CHANGE_TTL_MS = 24 * HOUR_MS;
 export const OWNER_PASSKEY_GRACE_MS = 7 * DAY_MS;
 
 /**
@@ -43,6 +45,10 @@ export const RATE_LIMITS = {
   codeRequest: { limit: 5, windowMs: HOUR_MS },
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
   contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
+  /** Newsletter signups per visitor; each one is a call to Buttondown with the owner's key. */
+  newsletterSignup: { limit: 3, windowMs: 10 * MINUTE_MS },
+  /** Requests to change one's sign-in email; each one mails an address the person typed. */
+  emailChange: { limit: 5, windowMs: HOUR_MS },
   comment: { limit: 5, windowMs: 10 * MINUTE_MS },
   /** Test connection, list models and Check key in Integrations, per user; each is a call to a provider. */
   integrationTest: { limit: 30, windowMs: HOUR_MS },

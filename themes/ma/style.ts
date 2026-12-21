@@ -230,7 +230,7 @@ p.label{margin:0}
 /* Comments, the contact form and the support button, as in MaContact: Jost throughout, light
    headings in spaced capitals, square grey fields and an ink button. */
 ${formsCss}
-.comments,.comment-form,.contact-form,.support{
+.comments,.comment-form,.contact-form,.support,.newsletter{
   --form-size:calc(15px * var(--ma-scale));
   --form-text:var(--ma-ink);--form-muted:var(--ma-muted);--form-line:var(--ma-line);
   --form-field-bg:#FFFFFF;--form-field-border:#BDBDBD;--form-radius:var(--ma-radius);--form-field-height:48px;

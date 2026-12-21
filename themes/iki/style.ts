@@ -223,7 +223,7 @@ p.kicker{margin:0}
 /* Comments, the contact form and the support button, as in IkiContact: Bodoni headings, Lora comment
    text, Jost labels, square warm-grey fields and an ink button in spaced capitals. */
 ${formsCss}
-.comments,.comment-form,.contact-form,.support{
+.comments,.comment-form,.contact-form,.support,.newsletter{
   --form-size:calc(15px * var(--iki-scale));
   --form-text:var(--iki-ink);--form-muted:var(--iki-muted);--form-line:var(--iki-line);
   --form-field-bg:#FFFFFF;--form-field-border:#BDB5AB;--form-radius:var(--iki-radius);--form-field-height:48px;

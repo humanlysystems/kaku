@@ -1,0 +1,274 @@
+// About this install, the "This month" counts, changing the sign-in email, Cloudflare Web Analytics
+// and the newsletter signup.
+
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { version as packageVersion } from "../package.json";
+import { createSession } from "../src/auth/sessions";
+import { readSettings } from "../src/db/settings";
+import { sha256Hex } from "../src/lib/crypto";
+import { monthKey, monthStartIso } from "../src/lib/month";
+import { deliverOutboxMail, outboxInsert } from "../src/mail/outbox";
+import { call, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
+
+const BUTTONDOWN_KEY = "buttondown-test-key";
+const ANALYTICS_TOKEN = "0123456789abcdef0123456789abcdef";
+const location = (response: Response) => response.headers.get("Location") ?? "";
+const userIdOf = async (email: string) => (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!.id;
+
+describe("about this install", () => {
+  it("tells owners the version, host, database, media and site versions, and no one else", async () => {
+    const owner = await signedInAs("about-owner@site.example", "owner");
+    const editor = await signedInAs("about-editor@site.example", "editor");
+    await env.DB.prepare("INSERT INTO media (id, r2_key, filename, mime, bytes, sha256, uploaded_by, uploaded_at) VALUES ('m-about-1', 'media/a.png', 'a.png', 'image/png', 1500, 'x', 'u', ?), ('m-about-2', 'media/b.png', 'b.png', 'image/png', 500, 'y', 'u', ?)")
+      .bind(new Date().toISOString(), new Date().toISOString())
+      .run();
+    const response = await call("/ctrl/api/about", { cookie: owner });
+    expect(response.status).toBe(200);
+    const about = (await response.json()) as { version: string; siteHost: string; databaseBytes: number | null; media: { files: number; bytes: number }; siteVersions: number };
+    expect(about.version).toBe(packageVersion);
+    expect(about.siteHost).toBe(env.SITE_HOST);
+    expect(about.databaseBytes).toBeGreaterThan(0);
+    expect(about.media.files).toBeGreaterThanOrEqual(2);
+    expect(about.media.bytes).toBeGreaterThanOrEqual(2000);
+    expect(about.siteVersions).toBeGreaterThanOrEqual(0);
+    expect((await call("/ctrl/api/about", { cookie: editor })).status).toBe(403);
+  });
+});
+
+describe("this month on Settings › Email", () => {
+  it("finds the start of the month in the site's time zone", () => {
+    const lateOnTheLastDay = Date.parse("2026-11-30T23:30:00Z");
+    expect(monthKey("UTC", lateOnTheLastDay)).toBe("2026-11");
+    // Already 1 December in Tokyo (UTC+9), whose month began at 15:00 UTC on 30 November.
+    expect(monthKey("Asia/Tokyo", lateOnTheLastDay)).toBe("2026-12");
+    expect(monthStartIso("Asia/Tokyo", lateOnTheLastDay)).toBe("2026-11-30T15:00:00.000Z");
+    expect(monthStartIso("America/New_York", Date.parse("2026-07-15T12:00:00Z"))).toBe("2026-07-01T04:00:00.000Z");
+    expect(monthStartIso("Not/AZone", lateOnTheLastDay)).toBe("2026-11-01T00:00:00.000Z");
+  });
+
+  it("counts this month's messages, spam and sign-in codes sent", async () => {
+    const owner = await signedInAs("month-owner@site.example", "owner");
+    const now = new Date().toISOString();
+    const lastYear = new Date(Date.now() - 400 * 24 * 3600_000).toISOString();
+    await env.DB.prepare("INSERT INTO messages (id, name, email, email_hash, body, status, created_at, ip_hash) VALUES ('mm1', 'A', 'a@x.example', 'h', 'Hi', 'new', ?, 'i'), ('mm2', 'B', 'b@x.example', 'h', 'Hi', 'spam', ?, 'i'), ('mm3', 'C', 'c@x.example', 'h', 'Hi', 'spam', ?, 'i')")
+      .bind(now, now, lastYear)
+      .run();
+    const before = (await (await call("/ctrl/api/email/this-month", { cookie: owner })).json()) as { codesSent: number };
+
+    // A sent sign-in code adds one to this month's count, after the row is marked sent.
+    const mail = outboxInsert(env.DB, { kind: "sign_in_code", to: "someone@x.example", subject: "Code", text: "123456" });
+    await mail.statement.run();
+    await deliverOutboxMail(env, mail.id);
+
+    const response = await call("/ctrl/api/email/this-month", { cookie: owner });
+    expect(response.status).toBe(200);
+    const counts = (await response.json()) as { month: string; messages: number; spam: number; codesSent: number };
+    const { timeZone } = await readSettings(env.DB, "general");
+    expect(counts.month).toBe(monthKey(timeZone));
+    expect(counts.messages).toBe(2);
+    expect(counts.spam).toBe(1);
+    expect(counts.codesSent).toBe(before.codesSent + 1);
+    expect((await call("/ctrl/api/email/this-month", { cookie: await signedInAs("month-editor@site.example", "editor") })).status).toBe(403);
+  });
+});
+
+/** Stores a pending change with a known token, as requestEmailChange does with a random one. */
+async function pendingChange(userId: string, oldEmail: string, newEmail: string, options: { expiresAt?: string } = {}): Promise<string> {
+  const token = `chg${crypto.randomUUID().replaceAll("-", "")}`;
+  await env.DB.prepare("INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), userId, oldEmail, newEmail, await sha256Hex(token), options.expiresAt ?? new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
+    .run();
+  return token;
+}
+
+describe("changing the sign-in email", () => {
+  it("mails a link to the new address and a notice to the old one, and changes nothing yet", async () => {
+    const cookie = await signedInAs("change-me@site.example", "author");
+    const response = await call("/ctrl/api/account/email", { cookie, body: { email: "Changed@Site.example" } });
+    expect(response.status).toBe(200);
+    const mails = await env.DB.prepare("SELECT kind, to_address FROM mail_outbox WHERE to_address IN ('changed@site.example', 'change-me@site.example') ORDER BY kind").all<{ kind: string; to_address: string }>();
+    expect(mails.results).toEqual([
+      { kind: "email_change", to_address: "changed@site.example" },
+      { kind: "email_change_notice", to_address: "change-me@site.example" },
+    ]);
+    const stored = await env.DB.prepare("SELECT new_email, token_hash, used_at FROM email_changes WHERE old_email = 'change-me@site.example'").first<{ new_email: string; token_hash: string; used_at: string | null }>();
+    expect(stored).toMatchObject({ new_email: "changed@site.example", used_at: null });
+    expect(stored?.token_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await env.DB.prepare("SELECT 1 FROM users WHERE email = 'change-me@site.example'").first()).not.toBeNull();
+    // A second request replaces the first.
+    expect((await call("/ctrl/api/account/email", { cookie, body: { email: "second@site.example" } })).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM email_changes WHERE old_email = 'change-me@site.example' AND used_at IS NULL").first<{ n: number }>())?.n).toBe(1);
+  });
+
+  it("refuses an address another account has, the current address and an old sign-in", async () => {
+    const cookie = await signedInAs("keep-me@site.example", "editor");
+    await signedInAs("taken@site.example", "author");
+    const taken = await call("/ctrl/api/account/email", { cookie, body: { email: "TAKEN@site.example" } });
+    expect(taken.status).toBe(409);
+    expect(((await taken.json()) as { field: string }).field).toBe("email");
+    expect((await call("/ctrl/api/account/email", { cookie, body: { email: "keep-me@site.example" } })).status).toBe(400);
+    await env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = ?").bind(new Date(Date.now() - 3600_000).toISOString(), await userIdOf("keep-me@site.example")).run();
+    const stale = await call("/ctrl/api/account/email", { cookie, body: { email: "elsewhere@site.example" } });
+    expect(stale.status).toBe(403);
+    expect(((await stale.json()) as { error: string }).error).toBe("recent_sign_in");
+  });
+
+  it("changes the address once from the link, keeps the confirming session and ends the others", async () => {
+    const cookie = await signedInAs("before@site.example", "editor");
+    const userId = await userIdOf("before@site.example");
+    const otherDevice = `__Host-hp_session=${await createSession(env.DB, userId, "passkey", { userAgent: "Other", ipPrefix: "" })}`;
+    const token = await pendingChange(userId, "before@site.example", "after@site.example");
+
+    const confirmed = await call("/ctrl/api/account/email/confirm", { cookie, body: { token } });
+    expect(confirmed.status).toBe(200);
+    expect(await confirmed.json()).toEqual({ ok: true, email: "after@site.example", signedIn: true });
+    expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>())?.email).toBe("after@site.example");
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie: otherDevice })).status).toBe(401);
+    const audited = await env.DB.prepare("SELECT outcome FROM audit_log WHERE action = 'email_changed' AND user_id = ?").bind(userId).first<{ outcome: string }>();
+    expect(audited?.outcome).toBe("done");
+
+    // The link works once.
+    expect((await call("/ctrl/api/account/email/confirm", { cookie, body: { token } })).status).toBe(400);
+  });
+
+  it("works signed out, and fails closed on expired, stale, taken and malformed links", async () => {
+    await signedInAs("signed-out@site.example", "author");
+    const userId = await userIdOf("signed-out@site.example");
+    const token = await pendingChange(userId, "signed-out@site.example", "signed-out-new@site.example");
+    const confirmed = await call("/ctrl/api/account/email/confirm", { body: { token } });
+    expect(confirmed.status).toBe(200);
+    expect(((await confirmed.json()) as { signedIn: boolean }).signedIn).toBe(false);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND ended_at IS NULL").bind(userId).first<{ n: number }>())?.n).toBe(0);
+
+    const expired = await pendingChange(userId, "signed-out-new@site.example", "later@site.example", { expiresAt: new Date(Date.now() - 1000).toISOString() });
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token: expired } })).status).toBe(400);
+    // A link asked for under an address the account no longer has must not undo the newer change.
+    const stale = await pendingChange(userId, "signed-out@site.example", "older-request@site.example");
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token: stale } })).status).toBe(400);
+    await signedInAs("already-here@site.example", "author");
+    const taken = await pendingChange(userId, "signed-out-new@site.example", "already-here@site.example");
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token: taken } })).status).toBe(400);
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token: "short" } })).status).toBe(400);
+    expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>())?.email).toBe("signed-out-new@site.example");
+  });
+});
+
+describe("Cloudflare Web Analytics", () => {
+  it("stores the token from the snippet, adds the beacon and widens the policy only while it is on", async () => {
+    const owner = await signedInAs("analytics-owner@site.example", "owner");
+    await publishEntry(owner, "page", "analytics-page");
+    await settleSite();
+    const before = await call("/analytics-page");
+    expect(before.headers.get("Content-Security-Policy")).not.toContain("cloudflareinsights.com");
+    expect(await before.text()).not.toContain("beacon.min.js");
+
+    expect((await call("/ctrl/api/integrations/web-analytics", { method: "PUT", cookie: owner, body: { token: "not a token" } })).status).toBe(400);
+    const snippet = `<script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "${ANALYTICS_TOKEN}"}'></script>`;
+    const saved = await call("/ctrl/api/integrations/web-analytics", { method: "PUT", cookie: owner, body: { token: snippet } });
+    expect(saved.status).toBe(200);
+    expect((await readSettings(env.DB, "integrations")).webAnalyticsToken).toBe(ANALYTICS_TOKEN);
+    await settleSite();
+
+    const page = await call("/analytics-page");
+    const policy = page.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain("script-src 'self' https://static.cloudflareinsights.com");
+    expect(policy).toContain("connect-src 'self' https://cloudflareinsights.com");
+    expect(await page.text()).toContain(`<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{&quot;token&quot;:&quot;${ANALYTICS_TOKEN}&quot;}"></script>`);
+    const missing = await call("/no-such-page-here");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Content-Security-Policy")).toContain("cloudflareinsights.com");
+
+    expect((await call("/ctrl/api/integrations/web-analytics", { method: "DELETE", cookie: owner })).status).toBe(200);
+    await settleSite();
+    const after = await call("/analytics-page");
+    expect(after.headers.get("Content-Security-Policy")).not.toContain("cloudflareinsights.com");
+    expect(await after.text()).not.toContain("beacon.min.js");
+  });
+});
+
+describe("newsletter signup", () => {
+  const signup = (fields: Record<string, string> = {}) => ({ email: "reader@mail.example", page: "/news-post", website: "", "cf-turnstile-response": "test-token", ...fields });
+
+  it("needs a key to turn on, keeps the key sealed and never returns it", async () => {
+    const owner = await signedInAs("newsletter-key@site.example", "owner");
+    await env.DB.prepare("DELETE FROM integration_keys WHERE name = 'buttondown'").run();
+    const refused = await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: owner, body: { enabled: true } });
+    expect(refused.status).toBe(400);
+    const saved = await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: owner, body: { enabled: true, key: BUTTONDOWN_KEY } });
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).not.toContain(BUTTONDOWN_KEY);
+    const overview = await (await call("/ctrl/api/integrations", { cookie: owner })).text();
+    expect(overview).not.toContain(BUTTONDOWN_KEY);
+    expect(JSON.parse(overview).newsletter).toEqual({ enabled: true, hasKey: true });
+    const row = await env.DB.prepare("SELECT ciphertext FROM integration_keys WHERE name = 'buttondown'").first<{ ciphertext: ArrayBuffer }>();
+    expect(new TextDecoder().decode(new Uint8Array(row!.ciphertext))).not.toContain(BUTTONDOWN_KEY);
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: await signedInAs("newsletter-editor@site.example", "editor"), body: { enabled: false } })).status).toBe(403);
+  });
+
+  it("subscribes through Buttondown and sends the visitor back to the page with a notice", async () => {
+    const owner = await signedInAs("newsletter-owner@site.example", "owner");
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: owner, body: { enabled: true, key: BUTTONDOWN_KEY } })).status).toBe(200);
+    const sent = await postForm("/_kaku/forms/newsletter", signup());
+    expect(sent.status).toBe(303);
+    expect(location(sent)).toBe("/news-post?newsletter=sent#newsletter-sent");
+    // An address already on the list gets the same answer, so the form says nothing about who subscribes.
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ email: "already@mail.example" })))).toBe("/news-post?newsletter=sent#newsletter-sent");
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ email: "bot@mail.example", website: "x" })))).toBe("/news-post?newsletter=sent#newsletter-sent");
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ email: "nope" })))).toBe("/news-post?newsletter-error=invalid#newsletter-error-invalid");
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ "cf-turnstile-response": "" })))).toContain("newsletter-error=turnstile_failed");
+    // A page that could lead off the site sends the visitor home instead.
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ page: "//elsewhere.example/x" })))).toBe("/elsewhere.example/x?newsletter=sent#newsletter-sent");
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ page: "https://elsewhere.example/" })))).toMatch(/^\/[^/]/);
+    expect(location(await postForm("/_kaku/forms/newsletter", signup({ page: "/a?b#c" })))).toBe("/?newsletter=sent#newsletter-sent");
+
+    const ip = "2001:db8:cccc:3::1";
+    for (let attempt = 0; attempt < 3; attempt++) expect(location(await postForm("/_kaku/forms/newsletter", signup({ email: `limit${attempt}@mail.example` }), { ip }))).toContain("newsletter=sent");
+    expect(location(await postForm("/_kaku/forms/newsletter", signup(), { ip }))).toContain("newsletter-error=rate_limited");
+    expect((await postForm("/_kaku/forms/newsletter", signup(), { origin: "https://elsewhere.example" })).status).toBe(403);
+  });
+
+  it("answers unavailable when Buttondown refuses the key, and 404 once the signup is off", async () => {
+    const owner = await signedInAs("newsletter-off@site.example", "owner");
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: owner, body: { enabled: true, key: "wrong-key" } })).status).toBe(200);
+    expect(location(await postForm("/_kaku/forms/newsletter", signup()))).toBe("/news-post?newsletter-error=unavailable#newsletter-error-unavailable");
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "DELETE", cookie: owner })).status).toBe(200);
+    expect((await postForm("/_kaku/forms/newsletter", signup())).status).toBe(404);
+    expect(await env.DB.prepare("SELECT 1 FROM integration_keys WHERE name = 'buttondown'").first()).toBeNull();
+  });
+
+  it("puts the form on posts and the home page with the Turnstile policy, and leaves pages alone", async () => {
+    const owner = await signedInAs("newsletter-pages@site.example", "owner");
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: owner, body: { enabled: true, key: BUTTONDOWN_KEY } })).status).toBe(200);
+    const postId = await publishEntry(owner, "post", "news-post");
+    await publishEntry(owner, "page", "news-page");
+    await settleSite();
+    const postPath = (await env.DB.prepare("SELECT public_path FROM entries WHERE id = ?").bind(postId).first<{ public_path: string }>())!.public_path;
+    const post = await call(postPath);
+    expect(post.status).toBe(200);
+    expect(post.headers.get("Content-Security-Policy")).toContain("challenges.cloudflare.com");
+    const postHtml = await post.text();
+    expect(postHtml).toContain('action="/_kaku/forms/newsletter"');
+    expect(postHtml).toContain('data-action="newsletter"');
+    expect(postHtml).toContain(`name="page" value="${postPath}"`);
+    expect(postHtml).toContain('id="newsletter-sent"');
+    const home = await call("/");
+    expect(home.headers.get("Content-Security-Policy")).toContain("challenges.cloudflare.com");
+    expect(await home.text()).toContain('action="/_kaku/forms/newsletter"');
+    const page = await call("/news-page");
+    expect(page.headers.get("Content-Security-Policy")).not.toContain("challenges.cloudflare.com");
+    expect(await page.text()).not.toContain("/_kaku/forms/newsletter");
+  });
+});
+
+describe("newsletter settings", () => {
+  it("publishes only whether the form shows, never the key", async () => {
+    const owner = await signedInAs("newsletter-publish@site.example", "owner");
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "PUT", cookie: owner, body: { enabled: false } })).status).toBe(200);
+    await settleSite();
+    const published = await env.DB.prepare("SELECT value_json FROM published_state WHERE key = 'settings'").first<{ value_json: string }>();
+    expect(published?.value_json).not.toContain(BUTTONDOWN_KEY);
+    expect(JSON.parse(published?.value_json ?? "{}").settings.integrations.newsletter).toBeUndefined();
+  });
+});

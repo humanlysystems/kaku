@@ -3,7 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
-import { commentsSection, contactForm, supportButton } from "../shared/forms";
+import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
 import { ALL_DETAILS, featureRows, journalList, offsetGrid, plainRows } from "./lists";
 import { authorName, entryHref, frame, groupOf, joinDots, photo, projectLine, projectLinks, sectionOf, tagList, textField, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
@@ -45,7 +45,7 @@ export function home(context: PageContext, blocks: HomeBlockData[]): RenderedBod
   const hasIntro = blocks.some((block) => block.kind === "intro");
   // Without the intro block the site title is the page's one h1, kept for screen readers and search.
   const hiddenTitle = hasIntro ? "" : html`<h1 class="visually-hidden">${context.site.title}</h1>`;
-  return { body: frame(context, html`${hiddenTitle}<div class="home-blocks">${blocks.map((block, index) => homeBlock(context, block, index))}</div>`), bodyClass: "is-home" };
+  return { body: frame(context, html`${hiddenTitle}<div class="home-blocks">${blocks.map((block, index) => homeBlock(context, block, index))}</div>${newsletterSignup(context, "light")}`), bodyClass: "is-home" };
 }
 
 /* Entries */
@@ -75,7 +75,7 @@ ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 </header>
 ${fullCover ? photo(fullCover, "16x9", "(min-width: 1100px) 75vw, 100vw", true) : ""}
 <div class="prose">${inlineCover ? html`<figure>${photo(inlineCover, "3x2", "(min-width: 721px) 640px, 100vw", true)}</figure>` : ""}${entry.html}</div>
-${supportButton(context.site)}
+${supportButton(context.site)}${newsletterSignup(context, "light")}
 ${tagList(entry)}
 ${related.comments ? commentsSection(context, related.comments, "light") : ""}
 ${backLink(context, entry)}

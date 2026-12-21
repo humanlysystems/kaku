@@ -90,6 +90,10 @@ export interface SiteData {
   timeZone: string;
   /** The support button from Integrations, only when it is on; `placement` says whether it ends every post or only shows where the editor's Support block is. */
   support?: PublicSupportLink;
+  /** Cloudflare Web Analytics' site token, only when Integrations has it on; the shared core adds the beacon. */
+  webAnalyticsToken?: string;
+  /** The newsletter signup form, only when Integrations has it on; themes place it at the end of posts and on the home page. */
+  newsletter?: NewsletterFormData;
 }
 
 export interface SectionInfo {
@@ -205,6 +209,18 @@ export interface ContactFormData {
   /** Which outside services check the message and what each receives; null when no outside check is on. */
   checkedBy: string | null;
   /** Fields posted, by name: name, email, body, website (the hidden honeypot) and cf-turnstile-response. Render every notice, hidden unless targeted. */
+  notices: FormNotice[];
+}
+
+/**
+ * The newsletter signup form. Fields posted, by name: email, page (the path to come back to, hidden),
+ * website (the hidden honeypot) and cf-turnstile-response. Render every notice, hidden unless targeted.
+ */
+export interface NewsletterFormData {
+  action: "/_kaku/forms/newsletter";
+  turnstileSiteKey: string;
+  /** The line under the field about where the address goes. */
+  note: string;
   notices: FormNotice[];
 }
 

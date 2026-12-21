@@ -49,6 +49,7 @@ textarea.set-input { height: auto; }
 /* Right-hand cards. */
 .set-aside-card { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .set-aside-title { font-size: 13px; font-weight: 600; color: var(--text-3); }
+.set-aside-lines { display: flex; flex-direction: column; font-size: 13px; line-height: 1.6; color: var(--text-2); }
 
 /* General: icon, preview and social profiles. */
 .set-icon-mark .site-mark { width: 40px; height: 40px; border-radius: 11px; font-size: 17px; }

@@ -94,6 +94,8 @@ export interface ScheduledOptions {
   zone: { zone: string; isSite: boolean };
   sectionName: string;
   liveSince: string | null;
+  /** Set when the working copy was saved after scheduling: when the scheduled copy was saved, and what the entry is. */
+  editedSince: { savedAt: string; noun: string } | null;
   onAgain: () => Promise<void>;
   onChangeTime: () => void;
   onPublishNow: () => Promise<void>;
@@ -118,8 +120,6 @@ function tooLateCard(title: string, onKeep: () => void, onUnpublish: () => void)
 
 /** Card 2: already scheduled. */
 export function scheduledCard(options: ScheduledOptions): HTMLElement {
-  // Deferred: the "edited since you scheduled" note needs the time the scheduled copy was saved,
-  // which the publishing milestone adds to the entry; until then the card does not show it.
   const card = h("div", { class: "ed-sched-card" });
   const again = button("Schedule again with edits", () => void busy(again, options.onAgain));
   const now = button("Publish now", () => void busy(now, options.onPublishNow), { kind: "btn2" });
@@ -146,6 +146,9 @@ export function scheduledCard(options: ScheduledOptions): HTMLElement {
       ` (${options.zone.zone})${options.sectionName ? ` in ${options.sectionName}` : ""}. `,
       options.liveSince ? `Until then visitors see the version live since ${options.liveSince}.` : "Until then it is not on the site.",
     ),
+    options.editedSince
+      ? h("p", { class: "ed-sched-text" }, `You have edited the ${options.editedSince.noun} since you scheduled the changes. The scheduled copy is the one saved on ${options.editedSince.savedAt}; schedule again to include your edits.`)
+      : "",
     h("div", { class: "ed-sched-actions" }, again, button("Change time", options.onChangeTime, { kind: "btn2" }), now, cancel),
     h("span", { class: "hint" }, options.liveSince ? "Cancelling keeps the live version and leaves your changes unpublished." : "Cancelling leaves the post as a draft."),
   );

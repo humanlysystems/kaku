@@ -1,8 +1,7 @@
 // Integrations at /integrations (Integrations and IntegrationsNoModel mockups), for owners: support
-// links, spam protection and AI models as cards, each with its state and a Set up or Manage link.
-//
-// Deferred: the Site group (Cloudflare Web Analytics, Newsletter signup) needs its own settings and
-// endpoints, so it is not shown. Payments on the site itself are out of scope (docs/design.md).
+// links, the Site group (Cloudflare Web Analytics, Newsletter signup), spam protection and AI models
+// as cards, each with its state and a Set up or Manage link. Payments on the site itself are out of
+// scope (docs/design.md).
 
 import { api } from "../api";
 import { integrationMark, type MarkName } from "../components/integration-marks";
@@ -115,6 +114,15 @@ function spamCards(data: IntegrationsData): HTMLElement[] {
   ];
 }
 
+function siteCards(data: IntegrationsData): HTMLElement[] {
+  const analyticsOn = data.webAnalytics.token !== "";
+  const newsletterOn = data.newsletter.hasKey && data.newsletter.enabled;
+  return [
+    card({ mark: "cloudflare", title: "Cloudflare Web Analytics", state: analyticsOn ? "on" : "off", description: "Visits and top pages, without cookies or a consent banner.", action: { label: analyticsOn ? "Manage" : "Set up", to: "/integrations/web-analytics" } }),
+    card({ mark: "buttondown", title: "Newsletter signup", state: newsletterOn ? "on" : "off", description: "A signup block that sends new addresses to Buttondown.", action: { label: data.newsletter.hasKey ? "Manage" : "Set up", to: "/integrations/newsletter" } }),
+  ];
+}
+
 function draw(data: IntegrationsData): HTMLElement[] {
   return [
     cardGroup(
@@ -122,6 +130,7 @@ function draw(data: IntegrationsData): HTMLElement[] {
       SUPPORT_PROVIDERS.map((provider) => supportCard(provider, data)),
       { note: "These are links only: payment happens on the provider’s site, so no card data or keys touch Kaku. One support link shows at a time." },
     ),
+    cardGroup("Site", siteCards(data)),
     cardGroup("Spam protection", spamCards(data), { intro: "Turnstile, a hidden field and a rate limit always guard the comment and contact forms. These checks add to them." }),
     cardGroup("AI models", aiCards(data), {
       id: "ai-models",

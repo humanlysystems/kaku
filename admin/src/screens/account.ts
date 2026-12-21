@@ -1,5 +1,6 @@
-// Your account at /account (Account mockup), for every role: name, passkeys, where you are signed
-// in, and the admin's colours. Someone who must add a passkey lands here with the add-a-passkey
+// Your account at /account (Account mockup), for every role: name, sign-in email, passkeys, where
+// you are signed in, and the admin's colours. A new email takes effect only from the link mailed to
+// it (src/auth/email-change.ts). Someone who must add a passkey lands here with the add-a-passkey
 // panel first (from ?add-passkey=1 or the session), and the rest of the admin waits until they do.
 
 import { api } from "../api";
@@ -40,6 +41,7 @@ const COLOURS: { value: AdminTheme; label: string; icon: IconName }[] = [
 ];
 
 let nameChanged = false;
+let emailChanged = false;
 
 /** Redraws the rail. Someone who must add a passkey may not read the rail's counts yet, so it waits. */
 const refreshRailIfAllowed = async (): Promise<void> => {
@@ -160,13 +162,14 @@ function coloursGroup(): HTMLElement {
 function draw(holder: HTMLElement, passkeys: Passkey[], sessions: SignedInSession[], addFirst: boolean): void {
   const me = session.me!;
   const nameField = inputRow("Name", "Shown on your posts", me.name, { max: 100, autocomplete: "name" });
-  // Deferred: changing the sign-in email needs a confirm-by-email step on the server; it shows read-only.
-  const emailField = inputRow("Email", "Where sign-in codes and alerts go", me.email, { type: "email", readonly: true });
+  const emailField = inputRow("Email", "Where sign-in codes and alerts go", me.email, { type: "email", max: 254, autocomplete: "email" });
   nameField.input.addEventListener("input", () => (nameChanged = nameField.input.value.trim() !== me.name));
+  emailField.input.addEventListener("input", () => (emailChanged = emailField.input.value.trim().toLowerCase() !== me.email.toLowerCase()));
   const addButton: HTMLButtonElement = button("Add a passkey", () => void addPasskey(addButton), { disabled: !passkeysSupported() });
   const save: HTMLButtonElement = button("Save changes", () =>
     void busy(save, async () => {
       const name = nameField.input.value.trim();
+      const newEmail = emailField.input.value.trim().toLowerCase();
       try {
         await api.put("/me", { name, adminTheme: me.adminTheme });
       } catch (error) {
@@ -176,7 +179,19 @@ function draw(holder: HTMLElement, passkeys: Passkey[], sessions: SignedInSessio
       me.name = name;
       nameChanged = false;
       await refreshRailIfAllowed();
-      toast("Saved.");
+      if (!emailChanged) return toast("Saved.");
+      // The address changes only once the link mailed to it is opened, so the field goes back to the
+      // current one and the toast says where to look.
+      try {
+        const requested = await withRecentSignIn(() => api.post("/account/email", { email: newEmail }), "Changing your sign-in email");
+        if (!requested) return;
+      } catch (error) {
+        if (showFieldError(holder, error, { email: emailField.input })) return;
+        throw error;
+      }
+      emailField.input.value = me.email;
+      emailChanged = false;
+      toast(`Saved. Open the link we sent to ${newEmail} to finish changing your email.`);
     }),
   );
   const profile = group("Profile", [nameField.element, emailField.element]);
@@ -187,9 +202,10 @@ function draw(holder: HTMLElement, passkeys: Passkey[], sessions: SignedInSessio
 
 const screen: Screen = {
   rail: "account",
-  leaveWarning: () => (nameChanged ? "Your name change is not saved. Leave without saving?" : null),
+  leaveWarning: () => (nameChanged || emailChanged ? "Your changes are not saved. Leave without saving?" : null),
   render({ query }) {
     nameChanged = false;
+    emailChanged = false;
     const holder = h("div", { class: "set-stack" });
     if (!session.me) return holder;
     const addFirst = session.mustAddPasskey || query.get("add-passkey") === "1";

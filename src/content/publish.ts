@@ -20,7 +20,8 @@ interface Actor {
 
 const savedGuard = (entryId: string, saveId: string): Guard => ({ sql: "EXISTS (SELECT 1 FROM entries WHERE id = ? AND save_id = ?)", binds: [entryId, saveId] });
 
-async function publicationData(db: D1Database, entry: EntryRow, author: string, publishedAt: string, now: string): Promise<PublicationData> {
+/** The frozen copy of a working copy, as a publication stores it and the draft preview draws it. */
+export async function publicationData(db: D1Database, entry: EntryRow, author: string, publishedAt: string, now: string): Promise<PublicationData> {
   const labels = await entryLabels(db, entry.id);
   return {
     entryId: entry.id,

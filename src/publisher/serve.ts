@@ -1,35 +1,57 @@
 // Serves the public site from the live site version. A request reads the live pointer, loads that
-// site version's list (it never changes, so it is held in memory for good, within a byte budget),
-// matches the path and streams the object. Pages answer `no-cache` with the object's hash as ETag,
-// so an unchanged page costs a 304; theme files are content-named and cached for a year.
+// site version's index and the one route file its path falls in (both never change, so they are held
+// in memory for good, within a byte budget), matches the path and streams the object. Pages answer
+// `no-cache` with the object's hash as ETag, so an unchanged page costs a 304; theme files are
+// content-named and cached for a year.
 
 import { PUBLISH } from "../config";
-import { PUBLIC_FORM_HEADERS, PUBLIC_HEADERS } from "../http/headers";
+import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
 import { livePointer } from "./pointer";
-import { readVersionList } from "./build";
-import { OBJECT_PREFIX, type ListedObject, type VersionList } from "./version";
+import { readRouteFile, readStoredList } from "./build";
+import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type ListedRedirect, type RouteFile, type StoredVersionList } from "./version";
 
-const lists = new Map<string, { list: VersionList; bytes: number }>();
+/**
+ * Indexes keyed by site version and route files keyed by object name share one budget. Route files
+ * are content-named, so one held for the previous site version serves the next one too.
+ */
+const held = new Map<string, { value: StoredVersionList | RouteFile; bytes: number }>();
 let heldBytes = 0;
 
-/** Keeps the list in memory, dropping the oldest ones past the budget. Map order is insertion order. */
-function remember(versionId: string, list: VersionList): void {
-  const bytes = JSON.stringify(list).length;
-  lists.set(versionId, { list, bytes });
+/** Keeps the value in memory, dropping the oldest ones past the budget. Map order is insertion order. */
+function remember(cacheKey: string, value: StoredVersionList | RouteFile): void {
+  const bytes = JSON.stringify(value).length;
+  held.set(cacheKey, { value, bytes });
   heldBytes += bytes;
-  for (const [key, held] of lists) {
-    if (heldBytes <= PUBLISH.routeCacheBytes || key === versionId) break;
-    lists.delete(key);
-    heldBytes -= held.bytes;
+  for (const [key, entry] of held) {
+    if (heldBytes <= PUBLISH.routeCacheBytes || key === cacheKey) break;
+    held.delete(key);
+    heldBytes -= entry.bytes;
   }
 }
 
-async function listFor(env: Env, versionId: string): Promise<VersionList | null> {
-  const held = lists.get(versionId);
-  if (held) return held.list;
-  const list = await readVersionList(env, versionId);
-  if (list) remember(versionId, list);
-  return list;
+async function cached<T extends StoredVersionList | RouteFile>(cacheKey: string, load: () => Promise<T | null>): Promise<T | null> {
+  const entry = held.get(cacheKey);
+  if (entry) return entry.value as T;
+  const value = await load();
+  if (value) remember(cacheKey, value);
+  return value;
+}
+
+interface Match {
+  object?: ListedObject;
+  redirect?: ListedRedirect;
+  notFound: ListedObject;
+}
+
+/** Finds a path in a site version's list, reading only the route file it falls in. Null when the list is gone. */
+async function matchPath(env: Env, versionId: string, path: string): Promise<Match | null> {
+  const stored = await cached(`version:${versionId}`, () => readStoredList(env, versionId));
+  if (!stored) return null;
+  // A list written before route files holds every path itself.
+  if (!isVersionIndex(stored)) return { object: stored.paths[path], redirect: stored.redirects[path], notFound: stored.notFound };
+  const route = stored.routes[routeFor(stored, path)];
+  const file = route ? await cached(`route:${route.key}`, () => readRouteFile(env, route.key)) : null;
+  return { object: file?.paths[path], redirect: file?.redirects[path], notFound: stored.notFound };
 }
 
 const NO_CACHE = { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" };
@@ -37,7 +59,7 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 
 async function serveObject(request: Request, env: Env, object: ListedObject, status: number): Promise<Response> {
   const etag = `"${object.key.slice(object.key.lastIndexOf("/") + 1)}"`;
-  const headers: Record<string, string> = { ...NO_CACHE, ...(object.forms ? PUBLIC_FORM_HEADERS : {}), "Content-Type": object.type, ETag: etag, ...(object.immutable ? { "Cache-Control": IMMUTABLE } : {}) };
+  const headers: Record<string, string> = { ...NO_CACHE, ...publicPageHeaders(object), "Content-Type": object.type, ETag: etag, ...(object.immutable ? { "Cache-Control": IMMUTABLE } : {}) };
   if (status === 200 && request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
   const body = await env.MEDIA.get(object.key);
   if (!body) {
@@ -99,19 +121,18 @@ export async function servePublic(request: Request, env: Env, path: string, rawP
   // A trailing slash goes to the address without one, so each page has one address.
   if (rawPath.length > 1 && rawPath.endsWith("/")) return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: path } });
   const { versionId } = await livePointer(env);
-  const list = versionId ? await listFor(env, versionId) : null;
-  if (!list) return emptySite();
-  const object = list.paths[path];
+  const match = versionId ? await matchPath(env, versionId, path) : null;
+  if (!match) return emptySite();
+  const { object, redirect } = match;
   if (object) return serveObject(request, env, object, 200);
-  const redirect = list.redirects[path];
   if (redirect) return new Response(null, { status: redirect.code, headers: { ...NO_CACHE, Location: redirect.to } });
   const retained = await retainedThemeFile(request, env, path);
   if (retained) return retained;
-  return serveObject(request, env, list.notFound, 404);
+  return serveObject(request, env, match.notFound, 404);
 }
 
-/** Drops the lists held in this isolate. Used by tests. */
+/** Drops the indexes and route files held in this isolate. Used by tests. */
 export const forgetLists = (): void => {
-  lists.clear();
+  held.clear();
   heldBytes = 0;
 };

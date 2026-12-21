@@ -4,10 +4,12 @@
 // a body is blanked as soon as it is sent, and the Cron Trigger deletes rows after a day.
 
 import { KEEP, DAY_MS } from "../config";
+import { readSettings } from "../db/settings";
 import { randomId } from "../lib/crypto";
+import { monthKey } from "../lib/month";
 import { isoBefore, nowIso } from "../lib/time";
 
-export type MailKind = "sign_in_code" | "invite" | "new_device" | "comments_waiting" | "contact_message";
+export type MailKind = "sign_in_code" | "invite" | "new_device" | "comments_waiting" | "contact_message" | "email_change" | "email_change_notice";
 
 export interface OutgoingMail {
   kind: MailKind;
@@ -60,6 +62,24 @@ export async function deliverOutboxMail(env: Env, outboxId: string): Promise<voi
   const statements = [env.DB.prepare("UPDATE mail_outbox SET status = 'sent', sent_at = ?, body_text = '', error = NULL WHERE id = ?").bind(nowIso(), row.id)];
   if (row.kind === "invite" && row.related_id) statements.push(env.DB.prepare("UPDATE invites SET delivery_status = 'sent' WHERE id = ?").bind(row.related_id));
   await env.DB.batch(statements);
+  await countSentMail(env, row.kind);
+}
+
+/** The monthly_counts name under which sent mail of one kind is counted. */
+export const sentMailCountName = (kind: MailKind): string => `mail_sent:${kind}`;
+
+/**
+ * Adds one to this month's count of sent mail of this kind (Settings › Email, "This month"). It runs
+ * after the row is marked sent and swallows its own failure: a lost count must never make the queue
+ * send the same mail again.
+ */
+async function countSentMail(env: Env, kind: MailKind): Promise<void> {
+  try {
+    const { timeZone } = await readSettings(env.DB, "general");
+    await env.DB.prepare("INSERT INTO monthly_counts (month, name, count) VALUES (?, ?, 1) ON CONFLICT (month, name) DO UPDATE SET count = count + 1").bind(monthKey(timeZone), sentMailCountName(kind)).run();
+  } catch (error) {
+    console.error(JSON.stringify({ event: "mail_count_failed", kind, message: error instanceof Error ? error.message : String(error) }));
+  }
 }
 
 /** Marks a mail failed after the queue has given up on it, and shows it in Users for invites. */

@@ -52,6 +52,16 @@ ${head.markdownPath ? html`<link rel="alternate" type="text/markdown" href="${he
 ${(head.jsonLd ?? []).map((data) => html`<script type="application/ld+json">${jsonForScript(data)}</script>`)}`;
 }
 
+const WEB_ANALYTICS_BEACON = "https://static.cloudflareinsights.com/beacon.min.js";
+
+/**
+ * Cloudflare Web Analytics' beacon, as Cloudflare's own snippet writes it. Only when the owner set a
+ * site token; the page is then served with the policy that allows this script (src/http/headers.ts).
+ * The token is letters and digits only (checked when it is saved and again when it is published).
+ */
+const analyticsBeacon = (token: string | undefined): SafeHtml | "" =>
+  token ? html`<script defer src="${WEB_ANALYTICS_BEACON}" data-cf-beacon="${JSON.stringify({ token })}"></script>` : "";
+
 /** Wraps a theme's body in the full HTML document. */
 export function renderDocument(context: PageContext, head: HeadInfo, rendered: RenderedBody, assets: DocumentAssets): string {
   const { appearance } = context.site;
@@ -62,7 +72,7 @@ ${headTags(context, head)}
 ${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 </head>
 <body${rendered.bodyClass ? html` class="${rendered.bodyClass}"` : ""}>
-${rendered.body}
+${rendered.body}${analyticsBeacon(context.site.webAnalyticsToken)}
 </body>
 </html>
 `.toString();

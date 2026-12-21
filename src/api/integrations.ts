@@ -1,5 +1,6 @@
-// Integrations (owners): AI models, spam protection and the support link. Keys are write-only: a
-// request may set or replace one, and every answer says only whether one is stored (hasKey).
+// Integrations (owners): AI models, spam protection, the support link, Cloudflare Web Analytics and
+// the newsletter signup. Keys are write-only: a request may set or replace one, and every answer
+// says only whether one is stored (hasKey).
 //
 // Every change here needs a sign-in in the last 10 minutes, as security settings do: these routes
 // store keys that cost money and choose where visitors' text is sent. Calls that reach a provider
@@ -15,6 +16,8 @@ import { ProviderError } from "../ai/http";
 import { deleteIntegrationKey, saveIntegrationKey } from "../ai/keys";
 import { CLAUDE_MODEL_LABELS, DEFAULT_MODELS, MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
+import { BUTTONDOWN_KEY_NAME, readButtondownKey } from "../forms/buttondown";
+import { WEB_ANALYTICS_TOKEN } from "../render/input";
 import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
 import { badRequest, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
@@ -325,6 +328,54 @@ async function deleteAkismet(context: ApiContext): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// Site: Cloudflare Web Analytics and the newsletter signup
+
+/** The token from the snippet Cloudflare shows (`data-cf-beacon='{"token": "…"}'`) or the token alone. */
+function webAnalyticsToken(body: Body): string {
+  const pasted = text(body, "token", { max: 2000, min: 1 });
+  const token = /"token"\s*:\s*"([^"]*)"/.exec(pasted)?.[1] ?? pasted;
+  if (!WEB_ANALYTICS_TOKEN.test(token)) throw badRequest("Paste the site token from Cloudflare › Web Analytics, or the whole snippet it shows.", { field: "token" });
+  return token;
+}
+
+async function putWebAnalytics(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const token = webAnalyticsToken(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)));
+  const current = await readSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, current, { ...current, webAnalyticsToken: token }, { action: "web_analytics_saved", target: "webAnalytics" });
+  return json({ webAnalytics: { token } });
+}
+
+async function deleteWebAnalytics(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const current = await readSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, current, { ...current, webAnalyticsToken: "" }, { action: "web_analytics_removed", target: "webAnalytics" });
+  return json({ ok: true });
+}
+
+/** Saves the Buttondown key (sealed, as the Akismet key is) and whether the signup form shows. */
+async function putNewsletter(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
+  const enabled = bool(body, "enabled");
+  const newKey = apiKeyField(body, "key");
+  if (newKey) await saveIntegrationKey(context.env, BUTTONDOWN_KEY_NAME, newKey);
+  const hasKey = Boolean(newKey) || Boolean(await readButtondownKey(context.env));
+  if (enabled && !hasKey) throw badRequest("Enter your Buttondown API key.", { field: "key" });
+  const current = await readSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, current, { ...current, newsletter: enabled }, { action: "newsletter_saved", target: "newsletter" });
+  return json({ newsletter: { enabled, hasKey } });
+}
+
+async function deleteNewsletter(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  await deleteIntegrationKey(context.env.DB, BUTTONDOWN_KEY_NAME);
+  const current = await readSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, current, { ...current, newsletter: false }, { action: "newsletter_removed", target: "newsletter" });
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Overview
 
 async function listIntegrations(context: ApiContext): Promise<Response> {
@@ -342,6 +393,9 @@ async function listIntegrations(context: ApiContext): Promise<Response> {
     aiSpam: integrations.aiSpam,
     akismet: { ...integrations.akismet, hasKey: Boolean(await readAkismetKey(context.env)) },
     support: storedSupport(integrations.support),
+    // The analytics token is public anyway (every page carries it); the Buttondown key never leaves.
+    webAnalytics: { token: integrations.webAnalyticsToken },
+    newsletter: { enabled: integrations.newsletter, hasKey: Boolean(await readButtondownKey(context.env)) },
   });
 }
 
@@ -358,4 +412,8 @@ export function integrationRoutes(router: Router<ApiContext>): void {
   router.post("/integrations/akismet/verify", verifyAkismet);
   router.put("/integrations/support", putSupport);
   router.delete("/integrations/support", deleteSupport);
+  router.put("/integrations/web-analytics", putWebAnalytics);
+  router.delete("/integrations/web-analytics", deleteWebAnalytics);
+  router.put("/integrations/newsletter", putNewsletter);
+  router.delete("/integrations/newsletter", deleteNewsletter);
 }

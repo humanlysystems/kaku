@@ -9,11 +9,12 @@ import { applyTheme, loadConfig, loadCounts, loadMe, session } from "./session";
 import { loadMaintenance } from "./components/maintenance";
 import { mountScreen, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
 
-const PUBLIC_PATHS = ["/login", "/login/code", "/invite"];
+const PUBLIC_PATHS = ["/login", "/login/code", "/invite", "/confirm-email"];
 
 route("/login", () => import("./screens/signin"));
 route("/login/code", () => import("./screens/signin-code"));
 route("/invite", () => import("./screens/invite"));
+route("/confirm-email", () => import("./screens/confirm-email"));
 route("/", () => import("./screens/dashboard"));
 route("/posts", () => import("./screens/posts"));
 route("/posts/:id", () => import("./screens/editor"));
@@ -30,6 +31,8 @@ route("/integrations/ai/:provider", () => import("./screens/integration"));
 route("/integrations/support/:provider", () => import("./screens/integration"));
 route("/integrations/spam-ai", () => import("./screens/integration"));
 route("/integrations/akismet", () => import("./screens/integration"));
+route("/integrations/web-analytics", () => import("./screens/integration"));
+route("/integrations/newsletter", () => import("./screens/integration"));
 route("/settings", () => import("./screens/settings"));
 route("/settings/:tab", () => import("./screens/settings"));
 route("/users", () => import("./screens/users"));

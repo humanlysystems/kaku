@@ -75,7 +75,14 @@ export interface PublicIntegrationSettings {
   support: PublicSupportLink | null;
   /** Absent in site versions built before the forms named their checks. */
   checks?: { comments: FormCheckServices; messages: FormCheckServices };
+  /** Cloudflare Web Analytics' site token when it is on. Absent when off, and in site versions built before it existed. */
+  webAnalyticsToken?: string;
+  /** True when the newsletter signup form shows. Absent when off, and in site versions built before it existed. */
+  newsletter?: boolean;
 }
+
+/** A Cloudflare Web Analytics site token: letters and digits only, so it is safe in a script attribute. */
+export const WEB_ANALYTICS_TOKEN = /^[A-Za-z0-9]{16,64}$/;
 
 export const publicEmailSettings = (email: SettingsGroups["email"]): PublicEmailSettings => ({ contactForm: email.contactForm });
 
@@ -84,11 +91,16 @@ export function publicIntegrationSettings(integrations: SettingsGroups["integrat
     comments: { akismet: integrations.akismet.comments, ai: integrations.aiSpam.comments },
     messages: { akismet: integrations.akismet.messages, ai: integrations.aiSpam.messages },
   };
+  // Only set fields are written, so a site with neither on publishes exactly what it did before they existed.
+  const siteServices: Pick<PublicIntegrationSettings, "webAnalyticsToken" | "newsletter"> = {
+    ...(WEB_ANALYTICS_TOKEN.test(integrations.webAnalyticsToken ?? "") ? { webAnalyticsToken: integrations.webAnalyticsToken } : {}),
+    ...(integrations.newsletter ? { newsletter: true } : {}),
+  };
   const support = integrations.support;
   // A switched-off link, or one whose address is not https, is never published.
   const url = support && support.enabled !== false ? safeUrl(support.url) : null;
-  if (!support || !url || !url.startsWith("https://")) return { support: null, checks };
-  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" }, checks };
+  if (!support || !url || !url.startsWith("https://")) return { support: null, checks, ...siteServices };
+  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" }, checks, ...siteServices };
 }
 
 /**

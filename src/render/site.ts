@@ -1,6 +1,7 @@
 // Renders a whole site version from its build input: every page, list, tag archive, Markdown copy and
 // generated file, plus the theme's stylesheet and fonts as content-named files. The result maps each
-// public path to its bytes; the Publisher stores each under its hash.
+// public path to its bytes; the Publisher stores each under its hash. The draft preview draws one
+// entry page with the same code (renderEntryPreview).
 
 import { GENERATED_PATHS } from "../config";
 import { html } from "../lib/html";
@@ -11,6 +12,7 @@ import { atomFeed, llmsFull, llmsIndex, robotsTxt, securityTxt, sitemapXml } fro
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderMarkdown } from "./markdown";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
+import { newsletterFormData } from "./newsletter";
 import { DEFAULT_SETTINGS } from "../db/settings";
 import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
@@ -26,6 +28,8 @@ export interface RenderedFile {
   immutable?: boolean;
   /** The page carries a comment or contact form and is served with the CSP that allows Turnstile. */
   forms?: boolean;
+  /** The page carries the Cloudflare Web Analytics beacon and is served with the CSP that allows it. */
+  analytics?: boolean;
 }
 
 export interface RenderedSite {
@@ -112,7 +116,19 @@ function siteData(input: BuildInput): SiteData {
     dateFormat: general.dateFormat,
     timeZone: general.timeZone,
     ...(input.settings.integrations?.support ? { support: input.settings.integrations.support } : {}),
+    ...(input.settings.integrations?.webAnalyticsToken ? { webAnalyticsToken: input.settings.integrations.webAnalyticsToken } : {}),
+    // The form needs Turnstile like the other forms, so without a site key it is left out rather than drawn broken.
+    ...(input.settings.integrations?.newsletter && input.turnstileSiteKey ? { newsletter: newsletterFormData(input.turnstileSiteKey) } : {}),
   };
+}
+
+/**
+ * The draft preview shows unpublished text to one signed-in person under the admin's policy, so it
+ * carries no form that posts and no analytics beacon that would count the visit.
+ */
+function withoutVisitorServices(context: PageContext): PageContext {
+  const { webAnalyticsToken: _analytics, newsletter: _newsletter, ...site } = context.site;
+  return { ...context, site };
 }
 
 const DATE_OPTIONS: Record<SiteData["dateFormat"], Intl.DateTimeFormatOptions> = {
@@ -285,36 +301,77 @@ async function themeFiles(theme: Theme, site: SiteData, files: Map<string, Rende
 /** Reads one of Kaku's static files; null when it is missing. */
 export type AssetLoader = (source: string) => Promise<Uint8Array | null>;
 
-export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
+/** What every page of one render shares: the site, its theme files and the entries as themes see them. */
+interface RenderBase {
+  files: Map<string, RenderedFile>;
+  site: SiteData;
+  theme: Theme;
+  stylesheets: string[];
+  entries: PublishedEntry[];
+  sections: SectionInfo[];
+  defaults: HeadDefaults;
+  contextFor: (path: string) => PageContext;
+}
+
+async function renderBase(input: BuildInput, loadAsset: AssetLoader): Promise<RenderBase> {
   const files = new Map<string, RenderedFile>();
   const site = siteData(input);
   const theme = themeFor(input.settings.appearance.theme);
   const { stylesheets, assetUrls } = await themeFiles(theme, site, files, loadAsset);
   const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
-  const entries = input.entries.map((publication) => toEntry(publication, input, byUrl));
-  const sections: SectionInfo[] = input.settings.reading.sections.map((section) => ({ ...section }));
   const formatDate = dateFormatter(site);
-  const contextFor = (path: string): PageContext => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path), footer: markCurrent(site.menus.footer, path) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" });
-  const page = (path: string, head: HeadInfo, render: (context: PageContext) => ReturnType<Theme["notFound"]>, forms = false) => {
+  return {
+    files,
+    site,
+    theme,
+    stylesheets,
+    entries: input.entries.map((publication) => toEntry(publication, input, byUrl)),
+    sections: input.settings.reading.sections.map((section) => ({ ...section })),
+    defaults: headDefaults(input),
+    contextFor: (path) => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path), footer: markCurrent(site.menus.footer, path) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
+  };
+}
+
+type PageRender = (context: PageContext) => ReturnType<Theme["notFound"]>;
+
+/**
+ * One entry's page, as the site version and the draft preview both draw it. A preview shows the
+ * entry's comments with the form closed and leaves the contact form out, so the page posts nothing.
+ */
+function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): { head: HeadInfo; render: PageRender; forms: boolean } {
+  const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
+  const formChecks = input.settings.integrations?.checks;
+  const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments);
+  const comments = found && preview ? { ...found, open: false } : found;
+  const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages) : undefined;
+  const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}) };
+  const head = entryHead(base.site, entry, base.defaults);
+  return {
+    head: preview ? { ...head, noindex: true } : head,
+    render: (context) => base.theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related),
+    forms: Boolean(comments?.open || contactForm),
+  };
+}
+
+export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
+  const base = await renderBase(input, loadAsset);
+  const { files, site, theme, stylesheets, entries, sections, defaults, contextFor } = base;
+  // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
+  const analyticsFlag = site.webAnalyticsToken ? { analytics: true } : {};
+  const page = (path: string, head: HeadInfo, render: PageRender, forms = false) => {
     const context = contextFor(path);
-    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}) });
+    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlag });
   };
 
-  const defaults = headDefaults(input);
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
-  page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)));
+  page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)), Boolean(site.newsletter));
   const commentsByEntry = groupComments(input.comments ?? []);
-  const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
-  const turnstileSiteKey = input.turnstileSiteKey ?? "";
-  const builtAt = Date.parse(input.builtAt);
-  const formChecks = input.settings.integrations?.checks;
   for (const entry of standalone) {
-    const comments = commentsData(entry, commentsByEntry.get(entry.id) ?? [], commentSettings, turnstileSiteKey, builtAt, formChecks?.comments);
-    const contactForm = entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(turnstileSiteKey, input.settings.general.contactEmail, formChecks?.messages) : undefined;
-    const related = { ...relatedTo(entry, entries), ...(comments ? { comments } : {}) };
-    page(entry.path, entryHead(site, entry, defaults), (context) => theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related), Boolean(comments?.open || contactForm));
+    const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], false);
+    // Themes put the newsletter form at the end of every post.
+    page(entry.path, view.head, view.render, view.forms || (Boolean(site.newsletter) && entry.type === "post"));
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }
   for (const section of sections) {
@@ -350,9 +407,24 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
 
   const notFoundContext = contextFor("/404");
-  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets }), contentType: HTML_TYPE };
+  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets }), contentType: HTML_TYPE, ...analyticsFlag };
 
   return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
+}
+
+/**
+ * The draft preview: one entry's page drawn from a build input with `working` in place of that
+ * entry's published copy, or added when it has none. It uses the same theme, settings and page code
+ * as renderSite, so the stylesheet links match the live site version's content-named theme files.
+ */
+export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, loadAsset: AssetLoader): Promise<RenderedFile> {
+  const substituted: BuildInput = { ...input, entries: [...input.entries.filter((publication) => publication.entryId !== working.entryId), working] };
+  const base = await renderBase(substituted, loadAsset);
+  const entry = base.entries.find((candidate) => candidate.id === working.entryId);
+  if (!entry) throw new Error("The previewed entry is missing from its own build input.");
+  const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), true);
+  const context = withoutVisitorServices(base.contextFor(entry.path));
+  return { body: renderDocument(context, view.head, view.render(context), { stylesheets: base.stylesheets }), contentType: HTML_TYPE };
 }
 
 /**

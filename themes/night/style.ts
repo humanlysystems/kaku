@@ -216,7 +216,7 @@ a.project-name:hover{text-decoration:underline;text-underline-offset:4px}
 /* Comments, the contact form and the support button: Playfair headings over Plex, card-coloured
    fields and an accent pill, as in PostCommentsNight and NightContact. */
 ${formsCss}
-.comments,.comment-form,.contact-form,.support{
+.comments,.comment-form,.contact-form,.support,.newsletter{
   --form-text:var(--text);--form-muted:var(--muted);--form-line:var(--line);
   --form-field-bg:var(--card);--form-field-border:var(--field);--form-radius:8px;--form-field-height:46px;
   --form-button-bg:var(--accent-color);--form-button-text:var(--bg);--form-button-radius:23px;

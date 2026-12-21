@@ -11,10 +11,11 @@ import { KEEP, MINUTE_MS, PUBLISH, DAY_MS } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
 import { LAST_ERASE_KEY } from "../db/site-state";
-import { assetLoader, buildVersion, readBuildInput, readStoredInput, readVersionList } from "./build";
+import { assetLoader, buildVersion, listedKeys, readBuildInput, readStoredInput, readVersionList } from "./build";
 import type { SiteOp } from "./ops";
 import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
 import { applyOp, WATERMARK_KEY, type StateReader } from "./state";
+import { fillSummaries } from "./summary";
 import { buildInputKey, OBJECT_PREFIX, versionListKey, type VersionList } from "./version";
 
 type PhaseName = "idle" | "building" | "switching" | "cleaning";
@@ -42,6 +43,10 @@ const RETRY_DELAY_MS = MINUTE_MS;
 const CLEANUP_DELETES_PER_RUN = 200;
 const CLEANUP_LIST_PAGE = 500;
 const OBJECT_GRACE_MS = KEEP.siteVersionDays * DAY_MS;
+/** Publications removed per clean-up run; each is one row in three tables. */
+const PUBLICATION_PRUNE_BATCH = 100;
+/** Publication ids per statement when a site version's publications are recorded; one JSON array each. */
+const RECORD_CHUNK = 500;
 
 class LeaseLost extends Error {}
 
@@ -219,6 +224,8 @@ export class Publisher extends DurableObject<Env> {
         .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, ?, ?, ?, ?, 'building', ?)")
         .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, nowIso())
         .run();
+      await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
+      this.check(runnerId);
       await buildVersion(this.env, versionId, input, previous, (hash) => this.objectName(hash), assetLoader(this.env), () => this.check(runnerId));
       this.enter(runnerId, "switching");
       const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath };
@@ -231,6 +238,9 @@ export class Publisher extends DurableObject<Env> {
       this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, { versionId, generation: next.generation, appliedSeq: input.appliedSeq });
       await forgetPointer();
       await this.markLive({ versionId, generation: next.generation, appliedSeq: input.appliedSeq });
+      // The summary is written once the version is live, so Site versions never has to work it out
+      // on a page load; a failure here leaves it null and the list fills it in on its next load.
+      await fillSummaries(this.env.DB, [{ id: versionId, generation: next.generation, applied_seq: input.appliedSeq, status: "live", summary: null }]).catch((error) => console.error("Site version summary failed", error));
       return;
     }
     throw new Error("The live site kept changing during the build.");
@@ -324,14 +334,17 @@ export class Publisher extends DurableObject<Env> {
       const list: VersionList | null = await readVersionList(this.env, versionId);
       this.check(runnerId);
       if (!list) continue;
-      for (const object of Object.values(list.paths)) marked.add(object.key);
-      marked.add(list.notFound.key);
+      for (const key of listedKeys(list)) marked.add(key);
     }
     for (const versionId of dropped) {
       await this.env.MEDIA.delete([versionListKey(versionId), buildInputKey(versionId)]);
-      await this.env.DB.prepare("DELETE FROM site_versions WHERE id = ? AND status = 'replaced'").bind(versionId).run();
+      await this.env.DB.batch([
+        this.env.DB.prepare("DELETE FROM site_version_publications WHERE version_id = ? AND EXISTS (SELECT 1 FROM site_versions WHERE id = ? AND status = 'replaced')").bind(versionId, versionId),
+        this.env.DB.prepare("DELETE FROM site_versions WHERE id = ? AND status = 'replaced'").bind(versionId),
+      ]);
       this.check(runnerId);
     }
+    await this.prunePublications(runnerId, kept);
     const cutoff = Date.now() - OBJECT_GRACE_MS;
     let deletions = 0;
     let cursor: string | undefined;
@@ -345,7 +358,67 @@ export class Publisher extends DurableObject<Env> {
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
-    // Deferred: publications that nothing refers to any more are kept; pruning them is not built.
+  }
+
+  /**
+   * Fills site_version_publications for kept site versions built before it existed, from their
+   * stored build input. A version whose input is gone cannot be made live again (Make live reads
+   * it), so it needs no publication and is marked recorded with none.
+   */
+  private async recordOlderVersions(runnerId: string, kept: string[]): Promise<void> {
+    if (kept.length === 0) return;
+    const { results } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE publications_recorded = 0 AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(kept)).all<{ id: string }>();
+    for (const { id } of results) {
+      const input = await readStoredInput(this.env, id);
+      this.check(runnerId);
+      await recordPublications(this.env.DB, id, input?.entries.map((entry) => entry.publicationId) ?? []);
+      this.check(runnerId);
+    }
+  }
+
+  /**
+   * Deletes publications nothing can show again, with their media references and address holds, so
+   * media they alone used become trashable. A publication stays while an entry points at it
+   * (published or scheduled), while the published state names it (an entry on the site or a
+   * schedule waiting), while an operation not yet applied names it, while a kept site version was
+   * built from it, and for the same 30 days of grace that site version objects get. Runs only once
+   * every kept site version's publications are recorded, so a version built before the record
+   * existed never loses one. Bounded per run; the next run takes the rest.
+   */
+  private async prunePublications(runnerId: string, kept: string[]): Promise<void> {
+    await this.recordOlderVersions(runnerId, kept);
+    const db = this.env.DB;
+    // A version left building by a lost lease never goes live (the next run builds afresh), so only
+    // live and replaced versions must be recorded before anything is pruned.
+    const unrecorded = await db.prepare("SELECT 1 FROM site_versions WHERE status IN ('live', 'replaced') AND publications_recorded = 0 LIMIT 1").first();
+    this.check(runnerId);
+    if (unrecorded) return;
+    const { results } = await db
+      .prepare(
+        `SELECT p.id FROM entry_publications p
+         WHERE p.published_at < ?
+           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.published_publication_id = p.id)
+           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.scheduled_publication_id = p.id)
+           AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'entry:%' AND json_extract(s.value_json, '$') = p.id)
+           AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'schedule:%' AND json_extract(s.value_json, '$.publicationId') = p.id)
+           AND NOT EXISTS (SELECT 1 FROM site_ops o WHERE o.seq > (SELECT CAST(value_json AS INTEGER) FROM published_state WHERE key = ?) AND json_extract(o.payload_json, '$.publicationId') = p.id)
+           AND NOT EXISTS (SELECT 1 FROM site_version_publications r JOIN site_versions v ON v.id = r.version_id WHERE r.publication_id = p.id AND v.status IN ('live', 'replaced', 'building'))
+         LIMIT ?`,
+      )
+      .bind(isoBefore(OBJECT_GRACE_MS), WATERMARK_KEY, PUBLICATION_PRUNE_BATCH)
+      .all<{ id: string }>();
+    this.check(runnerId);
+    if (results.length === 0) return;
+    const ids = JSON.stringify(results.map((row) => row.id));
+    await db.batch([
+      db.prepare("DELETE FROM media_refs WHERE ref_kind = 'publication' AND ref_id IN (SELECT value FROM json_each(?))").bind(ids),
+      // A hold on an address the site still answers as a redirect stays: the entry keeps owning it.
+      db
+        .prepare("DELETE FROM path_holds WHERE holder_kind = 'publication' AND holder_id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)")
+        .bind(ids),
+      db.prepare("DELETE FROM entry_publications WHERE id IN (SELECT value FROM json_each(?))").bind(ids),
+    ]);
+    this.check(runnerId);
   }
 
   private async deleteObject(key: string): Promise<void> {
@@ -360,4 +433,16 @@ export class Publisher extends DurableObject<Env> {
     }
     this.ctx.storage.kv.delete(record);
   }
+}
+
+/** Records the publications a site version was built from, and marks the version recorded, in one batch. */
+async function recordPublications(db: D1Database, versionId: string, publicationIds: string[]): Promise<void> {
+  const statements: D1PreparedStatement[] = [];
+  for (let start = 0; start < publicationIds.length; start += RECORD_CHUNK) {
+    statements.push(
+      db.prepare("INSERT INTO site_version_publications (version_id, publication_id) SELECT ?, value FROM json_each(?) WHERE true ON CONFLICT DO NOTHING").bind(versionId, JSON.stringify(publicationIds.slice(start, start + RECORD_CHUNK))),
+    );
+  }
+  statements.push(db.prepare("UPDATE site_versions SET publications_recorded = 1 WHERE id = ?").bind(versionId));
+  await db.batch(statements);
 }

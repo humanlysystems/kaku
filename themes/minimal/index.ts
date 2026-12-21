@@ -6,6 +6,7 @@ import type { HomeBlockData, ListData, PageContext, PublishedEntry, SectionInfo,
 import { pageBody, postBody, projectBody } from "./entry";
 import { cards, datedList, masonry, projectList, projectRows, yearList } from "./lists";
 import { frame, numberedPagination, paragraphs } from "./parts";
+import { newsletterSignup } from "../shared/forms";
 import { css } from "./style";
 import manifest from "./theme.json";
 
@@ -42,7 +43,7 @@ function homeBlock(context: PageContext, block: HomeBlockData, index: number): S
 function home(context: PageContext, blocks: HomeBlockData[]): SafeHtml {
   // The intro block carries the page's h1; without it the site title is the h1, for screen readers.
   const hasIntro = blocks.some((block) => block.kind === "intro");
-  return html`<div class="stack">${hasIntro ? "" : html`<h1 class="visually-hidden">${context.site.title}</h1>`}${blocks.map((block, index) => homeBlock(context, block, index))}</div>`;
+  return html`<div class="stack">${hasIntro ? "" : html`<h1 class="visually-hidden">${context.site.title}</h1>`}${blocks.map((block, index) => homeBlock(context, block, index))}${newsletterSignup(context, context.site.appearance.mode)}</div>`;
 }
 
 function sectionList(context: PageContext, section: SectionInfo, entries: PublishedEntry[]): SafeHtml {

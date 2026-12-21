@@ -3,19 +3,15 @@
 // source and cost"). Working copies are exported, so drafts come too.
 //
 // The archive is streamed: entries are read in pages and media straight from R2 into the response,
-// so memory stays flat however large the library is.
+// so memory stays flat however large the library is. An archive past 4 GB or 65,535 files is written
+// as ZIP64 (src/export/zip.ts), so no site is too large for one export.
 
 import { auditFor, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
 import { readAllSettings } from "../db/settings";
-import { conflict } from "../http/respond";
 import type { Router } from "../http/router";
-import { ZIP_MAX_BYTES, ZipWriter } from "../export/zip";
+import { ZipWriter } from "../export/zip";
 
 const ENTRY_PAGE = 100;
-/** Room for the Markdown files and JSON on top of the media bytes the database reports. */
-const TEXT_ALLOWANCE_BYTES = 256 * 1024 * 1024;
-/** Plain ZIP counts files in 16 bits. */
-const MAX_FILES = 65_000;
 
 interface ExportEntry {
   id: string;
@@ -124,11 +120,6 @@ async function exportSite(context: ApiContext): Promise<Response> {
   requireCapability(context, "export");
   requireRecentSignIn(context);
   const { env } = context;
-  const totals = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM entries WHERE deleted_at IS NULL) + (SELECT COUNT(*) FROM media WHERE trashed_at IS NULL) AS files, (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE trashed_at IS NULL) AS bytes").first<{ files: number; bytes: number }>();
-  if (Number(totals?.bytes ?? 0) + TEXT_ALLOWANCE_BYTES > ZIP_MAX_BYTES || Number(totals?.files ?? 0) > MAX_FILES) {
-    // Deferred: ZIP64 for exports over 4 GB or 65,000 files is not built; such a site copies its media with `wrangler r2 object get`.
-    throw conflict("This site is too large for one export file. Its media can be copied from R2 with Wrangler.");
-  }
   await auditFor(context, { action: "site_exported", outcome: "done" }).run();
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   context.ctx.waitUntil(writeArchive(env, writable.getWriter()));

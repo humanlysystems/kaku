@@ -93,9 +93,34 @@ async function createEntry(context: ApiContext): Promise<Response> {
   return json({ id }, 201);
 }
 
+/** The scheduled copy's save time, and whether the working copy was saved again after scheduling. */
+export interface ScheduledCopy {
+  /** When the copy now waiting was saved: the last save before scheduling, or the scheduling itself. */
+  savedAt: string;
+  editedSince: boolean;
+}
+
+/**
+ * Every save writes a revision, so a revision newer than the scheduled publication means the working
+ * copy changed after scheduling. Scheduling and saving stamp times from the same clock in one Worker.
+ */
+async function scheduledCopy(db: D1Database, entry: EntryRow): Promise<ScheduledCopy | null> {
+  if (!entry.scheduled_publication_id) return null;
+  const row = await db
+    .prepare(
+      `SELECT p.published_at AS scheduled_at,
+         (SELECT MAX(r.saved_at) FROM entry_revisions r WHERE r.entry_id = p.entry_id AND r.saved_at <= p.published_at) AS copy_saved_at,
+         EXISTS (SELECT 1 FROM entry_revisions r WHERE r.entry_id = p.entry_id AND r.saved_at > p.published_at) AS edited_since
+       FROM entry_publications p WHERE p.id = ? AND p.entry_id = ?`,
+    )
+    .bind(entry.scheduled_publication_id, entry.id)
+    .first<{ scheduled_at: string; copy_saved_at: string | null; edited_since: number }>();
+  return row ? { savedAt: row.copy_saved_at ?? row.scheduled_at, editedSince: row.edited_since === 1 } : null;
+}
+
 async function readEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry } = await loadEditable(context, params.id);
-  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)) });
+  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)), scheduledCopy: await scheduledCopy(context.env.DB, entry) });
 }
 
 const postSectionPaths = async (db: D1Database): Promise<string[]> => (await readSettings(db, "reading")).sections.filter((item) => item.type === "post").map((item) => item.path);

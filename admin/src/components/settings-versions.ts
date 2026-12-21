@@ -20,8 +20,17 @@ interface SiteVersion {
   started_at: string;
   live_at: string | null;
   error: string | null;
-  /** Deferred: a one-line summary of what changed, if the publishing milestone adds one. */
-  summary?: string;
+  /** What the version applied, such as “Published “X”” or “3 changes”; null for one that never went live. */
+  summary: string | null;
+}
+
+/** GET /site-versions/:id/diff: what making a version live changes, by public path. */
+interface VersionDiff {
+  added: string[];
+  removed: string[];
+  changed: string[];
+  /** The current title of each entry at one of those paths. */
+  titles: Record<string, string>;
 }
 
 /** An entry waiting for its schedule; Make live leaves it scheduled. */
@@ -146,16 +155,42 @@ function scheduleLines(scheduled: Scheduled[]): string[] {
   });
 }
 
+/** Entries named one by one in the dialog; the rest of a large change shows as a count. */
+const DIFF_LINES_NAMED = 8;
+
+/**
+ * The entry-by-entry lines of the VersionsMakeLive mockup. Paths with an entry's title are named;
+ * lists, tag pages, feeds and other generated files are counted in one closing line.
+ */
+function diffLines(diff: VersionDiff, name: string): string[] {
+  const named: string[] = [];
+  let others = 0;
+  const add = (paths: string[], line: (title: string) => string) => {
+    for (const path of paths) {
+      const title = diff.titles[path];
+      if (title === undefined) others++;
+      else named.push(line(title || "Untitled"));
+    }
+  };
+  add(diff.removed, (title) => `“${title}” comes off the site; it wasn’t published yet in ${name}.`);
+  add(diff.added, (title) => `“${title}” comes back to the site as it was in ${name}.`);
+  add(diff.changed, (title) => `“${title}” goes back to its text in ${name}.`);
+  const lines = named.slice(0, DIFF_LINES_NAMED);
+  const unnamed = others + Math.max(0, named.length - DIFF_LINES_NAMED);
+  if (unnamed) lines.push(`${unnamed} other ${unnamed === 1 ? "page or file changes" : "pages and files change"} with them, such as lists, tag pages and feeds.`);
+  if (!lines.length) lines.push(`Every page is the same in ${name} as on the site now.`);
+  return lines;
+}
+
 async function confirmMakeLive(version: SiteVersion, scheduled: Scheduled[]): Promise<boolean> {
   const when = new Date(version.live_at ?? version.started_at);
   const name = versionName(version);
-  // Deferred: the entry-by-entry list of what changes needs a diff endpoint from the publishing
-  // milestone; until then the dialog lists what is true of every Make live.
+  const diff = await api.get<VersionDiff>(`/site-versions/${version.id}/diff`).catch(() => null);
   return versionDialog(
     `Make ${name} live?`,
     [
       h("p", { class: "set-dialog-text" }, `Visitors see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}, within about 30 seconds.`),
-      ...listSection("What changes on the site", [`Posts, pages and projects go back to how they were in ${name}.`, `Site settings go back to how they were in ${name}.`, "Changes that were waiting to publish before now are replaced by this version and are not published."]),
+      ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), `Site settings go back to how they were in ${name}.`, "Changes that were waiting to publish before now are replaced by this version and are not published."]),
       ...listSection("What stays", ["Drafts and everyone’s unsaved work.", ...scheduleLines(scheduled), "Anything published after this is added on top, as usual."]),
       await signInNote(),
     ],

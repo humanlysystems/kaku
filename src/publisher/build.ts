@@ -8,8 +8,9 @@ import { nowIso } from "../lib/time";
 import { type BuildInput, type MediaInfo, type PublicationData, type PublicSettings, publicEmailSettings, publicIntegrationSettings, type StoredComment } from "../render/input";
 import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
 import type { MenuLink } from "../render/types";
+import { PUBLISH } from "../config";
 import { WATERMARK_KEY } from "./state";
-import { buildInputKey, OBJECT_PREFIX, versionListKey, type ListedObject, type VersionList } from "./version";
+import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type ListedObject, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
 
 const PUBLIC_GROUPS = ["general", "reading", "seo", "appearance"] as const;
 
@@ -121,16 +122,23 @@ export type ObjectNamer = (hash: string) => string;
 
 const toBytes = (body: string | Uint8Array) => (typeof body === "string" ? new TextEncoder().encode(body) : body);
 
-async function storeObject(env: Env, file: RenderedFile, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<ListedObject> {
-  const bytes = toBytes(file.body);
+async function storeBytes(env: Env, bytes: Uint8Array, contentType: string, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<string> {
   const key = `${OBJECT_PREFIX}${namer(await sha256Hex(bytes))}`;
   if (!known.has(key)) {
-    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: file.contentType } });
+    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType } });
     known.add(key);
     newKeys.push(key);
   }
-  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}) };
+  return key;
 }
+
+async function storeObject(env: Env, file: RenderedFile, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<ListedObject> {
+  const key = await storeBytes(env, toBytes(file.body), file.contentType, known, namer, newKeys);
+  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}), ...(file.analytics ? { analytics: true } : {}) };
+}
+
+/** Every object key a list uses, its route files included. Clean-up marks these; a build skips uploading them. */
+export const listedKeys = (list: VersionList): string[] => [...Object.values(list.paths).map((object) => object.key), list.notFound.key, ...(list.routeFiles ?? [])];
 
 /**
  * Renders the site version and uploads what it needs. `previous` is the live list: objects it already
@@ -141,7 +149,7 @@ export async function buildVersion(env: Env, versionId: string, input: BuildInpu
   await env.MEDIA.put(buildInputKey(versionId), JSON.stringify(input), { httpMetadata: { contentType: "application/json" } });
   checkRunner();
   const rendered = await renderSite(input, loadAsset);
-  const known = new Set<string>([...Object.values(previous?.paths ?? {}).map((object) => object.key), ...(previous ? [previous.notFound.key] : [])]);
+  const known = new Set<string>(previous ? listedKeys(previous) : []);
   const newKeys: string[] = [];
   const paths: VersionList["paths"] = {};
   for (const [path, file] of rendered.files) {
@@ -149,18 +157,47 @@ export async function buildVersion(env: Env, versionId: string, input: BuildInpu
     checkRunner();
   }
   const notFound = await storeObject(env, rendered.notFound, known, namer, newKeys);
-  const list: VersionList = { id: versionId, paths, redirects: Object.fromEntries(rendered.redirects), notFound };
-  await env.MEDIA.put(versionListKey(versionId), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
+  const redirects: VersionList["redirects"] = Object.fromEntries(rendered.redirects);
+  // Route files go up before the index that names them, so a reader never finds a name with no object.
+  const routes: VersionIndex["routes"] = [];
+  for (const { first, file } of splitRoutes(paths, redirects, PUBLISH.routeFilePaths)) {
+    routes.push({ first, key: await storeBytes(env, toBytes(JSON.stringify(file)), "application/json", known, namer, newKeys) });
+    checkRunner();
+  }
+  const index: VersionIndex = { id: versionId, routes, notFound };
+  await env.MEDIA.put(versionListKey(versionId), JSON.stringify(index), { httpMetadata: { contentType: "application/json" } });
   checkRunner();
+  const list: VersionList = { id: versionId, paths, redirects, notFound, routeFiles: routes.map((route) => route.key) };
   for (const key of newKeys) {
     if (!(await env.MEDIA.head(key))) throw new Error(`Object ${key} is missing after upload.`);
   }
   return { list, newKeys };
 }
 
-export async function readVersionList(env: Env, versionId: string): Promise<VersionList | null> {
+/** What `site/versions/<id>.json` holds: an index of route files, or a whole list written before them. */
+export async function readStoredList(env: Env, versionId: string): Promise<StoredVersionList | null> {
   const object = await env.MEDIA.get(versionListKey(versionId));
-  return object ? ((await object.json()) as VersionList) : null;
+  return object ? ((await object.json()) as StoredVersionList) : null;
+}
+
+/** One route file. A missing one is an error: the index naming it was written only after it was. */
+export async function readRouteFile(env: Env, key: string): Promise<RouteFile> {
+  const object = await env.MEDIA.get(key);
+  if (!object) throw new Error(`Route file ${key} is missing.`);
+  return (await object.json()) as RouteFile;
+}
+
+/** A site version's whole list, every route file loaded. Used to compare site versions and to clean up. */
+export async function readVersionList(env: Env, versionId: string): Promise<VersionList | null> {
+  const stored = await readStoredList(env, versionId);
+  if (!stored || !isVersionIndex(stored)) return stored;
+  const list: VersionList = { id: stored.id, paths: {}, redirects: {}, notFound: stored.notFound, routeFiles: stored.routes.map((route) => route.key) };
+  for (const route of stored.routes) {
+    const file = await readRouteFile(env, route.key);
+    Object.assign(list.paths, file.paths);
+    Object.assign(list.redirects, file.redirects);
+  }
+  return list;
 }
 
 export async function readStoredInput(env: Env, versionId: string): Promise<BuildInput | null> {

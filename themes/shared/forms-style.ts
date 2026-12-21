@@ -1,12 +1,12 @@
-// The layout every theme shares for comments, the contact form and the support button, from
-// docs/design/PostComments.dc.html and the themes' contact mocks. Colours, fonts and corners come from
-// --form-* variables that each theme sets in its own stylesheet, along with any rule that gives the
-// forms the theme's own type. Sizes are in em from --form-size (15px in the mocks) so each theme's
+// The layout every theme shares for comments, the contact form, the newsletter signup and the support
+// button, from docs/design/PostComments.dc.html and the themes' contact mocks. Colours, fonts and
+// corners come from --form-* variables that each theme sets in its own stylesheet, along with any rule
+// that gives the forms the theme's own type. Sizes are in em from --form-size (15px in the mocks) so each theme's
 // text size setting scales them.
 
 export const formsCss = String.raw`
-/* Comments, contact form and support button: shared layout */
-.comments,.comment-form,.contact-form,.support{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}
+/* Comments, contact form, newsletter signup and support button: shared layout */
+.comments,.comment-form,.contact-form,.support,.newsletter{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}
 .comments{display:flex;flex-direction:column;gap:4px;color:var(--form-text)}
 .comments-title{margin:0 0 6px;font-family:var(--form-title-font);font-size:1.6em;font-weight:var(--form-title-weight,700);line-height:1.2}
 .comment-list,.comment-replies{list-style:none;margin:0;padding:0}
@@ -54,6 +54,12 @@ export const formsCss = String.raw`
 .form-notice-error{border-color:var(--form-error,#B42318)}
 .contact-email{margin:0;font-size:.9333em;color:var(--form-muted)}
 .contact-email a{color:var(--form-text);text-decoration:underline;text-underline-offset:3px}
+
+.newsletter{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:32px 0 0;padding-top:18px;border-top:1px solid var(--form-line);color:var(--form-text)}
+.newsletter-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+.newsletter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.newsletter-row .form-field{flex:1 1 240px}
+.newsletter .form-note{margin:0}
 
 .support{margin:0}
 .support-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font-size:.8667em;font-weight:600;text-decoration:none}

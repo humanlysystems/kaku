@@ -4,7 +4,7 @@
 import { html, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
 import type { PageContext, PublishedEntry, RelatedEntries } from "../../src/render/types";
-import { commentsSection, contactForm, supportButton } from "../shared/forms";
+import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
 import { projectFields } from "./lists";
 import { entryHref } from "./parts";
 
@@ -54,7 +54,7 @@ export function postBody(context: PageContext, entry: PublishedEntry, related: R
 <header class="col entry-head">${postMeta(context, entry)}<h1 class="entry-title">${entry.title}</h1>${standfirst(entry)}</header>
 ${full}
 <div class="col prose">${inline}${entry.html}</div>
-<footer class="col post-foot">${supportButton(context.site)}${byline(context, entry)}${tagList(entry)}${moreWriting(related)}</footer>
+<footer class="col post-foot">${supportButton(context.site)}${newsletterSignup(context, context.site.appearance.mode)}${byline(context, entry)}${tagList(entry)}${moreWriting(related)}</footer>
 </article>
 ${comments}`;
 }

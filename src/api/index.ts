@@ -1,7 +1,7 @@
 // The admin API under <admin>/api. Every request is checked for its origin when it changes data,
 // for a session unless the route is a sign-in step, and for a pending passkey setup.
 
-import { accountRoutes, PASSKEY_SETUP_ROUTES } from "./account";
+import { accountRoutes, PASSKEY_SETUP_ROUTES, PUBLIC_ACCOUNT_ROUTES } from "./account";
 import { authRoutes, PUBLIC_API_ROUTES } from "./auth";
 import { entryRoutes } from "./entries";
 import { mediaRoutes } from "./media";
@@ -57,8 +57,9 @@ export async function handleApi(request: Request, env: Env, ctx: ExecutionContex
   if (match === "method_not_allowed") throw new HttpError(405, "method_not_allowed", "That method is not allowed here.");
   if (!match) throw notFound();
   const session = await readSession(env.DB, request);
-  if (!session && !PUBLIC_API_ROUTES.has(apiPath)) throw unauthorized();
-  if (session && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) && !PASSKEY_SETUP_ROUTES.has(apiPath) && !PUBLIC_API_ROUTES.has(apiPath)) {
+  const isPublicRoute = PUBLIC_API_ROUTES.has(apiPath) || PUBLIC_ACCOUNT_ROUTES.has(apiPath);
+  if (!session && !isPublicRoute) throw unauthorized();
+  if (session && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) && !PASSKEY_SETUP_ROUTES.has(apiPath) && !isPublicRoute) {
     throw forbidden("Add a passkey to keep using the admin.");
   }
   // Changes stop during maintenance, apart from signing in and turning maintenance off.

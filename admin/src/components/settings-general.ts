@@ -5,9 +5,10 @@ import { api } from "../api";
 import { h } from "../dom";
 import { session } from "../session";
 import { refreshRail } from "../shell";
-import { asideCard, controlRow, group, inputRow, rowButton, selectRow, twoColumns, valueRow } from "./settings-rows";
+import { asideCard, factsCard, group, inputRow, rowButton, selectRow, twoColumns, valueRow } from "./settings-rows";
 import { SOCIAL_PROFILES, socialMark } from "./settings-social";
 import type { DateFormat, SettingsGroups, SettingsTab, SocialNetwork } from "./settings-types";
+import { fileSize } from "./format";
 import { busy, showFieldError, siteMark, toast } from "./ui";
 import { pickFiles, uploadFile } from "./upload";
 
@@ -50,6 +51,32 @@ function timeZones(current: string): { value: string; label: string }[] {
 }
 
 const withCurrent = (choices: { value: string; label: string }[], current: string) => (choices.some((choice) => choice.value === current) ? choices : [{ value: current, label: current }, ...choices]);
+
+/** What GET /about answers (src/api/install-details.ts). */
+interface InstallDetails {
+  version: string;
+  siteHost: string;
+  databaseBytes: number | null;
+  media: { files: number; bytes: number };
+  siteVersions: number;
+}
+
+const plural = (count: number, one: string, many: string): string => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
+
+/**
+ * The lines of "About this install". The mockup's Cloudflare account line is replaced by the site's
+ * host: the Worker cannot read the account's name without a Cloudflare API token, which Kaku does not hold.
+ */
+async function installFacts(): Promise<string[]> {
+  const about = await api.get<InstallDetails>("/about");
+  return [
+    `Kaku ${about.version}`,
+    `Site host: ${about.siteHost}`,
+    `Database: ${about.databaseBytes === null ? "size unknown" : fileSize(about.databaseBytes)}`,
+    `Media: ${plural(about.media.files, "file", "files")} · ${fileSize(about.media.bytes)}`,
+    `Site versions kept: ${about.siteVersions.toLocaleString("en-GB")}`,
+  ];
+}
 
 /** One social profile: the network's mark and name, then the address part and the handle. */
 function socialRow(network: SocialNetwork, value: string): { element: HTMLElement; input: HTMLInputElement } {
@@ -119,9 +146,7 @@ export function generalTab(initial: General): SettingsTab {
           "Your own profiles. Empty ones are left out. The theme shows them where it places social links (Appearance › Menus), and search engines get them as your other profiles in the site’s structured data.",
         ),
       ],
-      // Deferred: "About this install" (Kaku version, Cloudflare account, database and media use)
-      // needs an install-details endpoint; until one exists the card is left out.
-      [asideCard("Preview", h("div", { class: "set-preview" }, previewMark, h("span", { class: "set-preview-text" }, previewTitle, previewTagline)))],
+      [asideCard("Preview", h("div", { class: "set-preview" }, previewMark, h("span", { class: "set-preview-text" }, previewTitle, previewTagline))), factsCard("About this install", installFacts)],
     ),
   );
 

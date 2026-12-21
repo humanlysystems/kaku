@@ -3,7 +3,7 @@
 
 import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
-import { navigate } from "../router";
+import { navigate, router } from "../router";
 import { can, session } from "../session";
 import { Autosave, type SaveState } from "./editor-autosave";
 import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
@@ -14,7 +14,7 @@ import { createProseEditor, type ProseEditor } from "./editor-prosemirror";
 import { publishPanel, type PublishDraft } from "./editor-publish";
 import { revisionsPanel } from "./editor-revisions";
 import { type AiProviderId, providerLabel } from "./integrations-types";
-import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, sectionName } from "./editor-types";
+import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, type ScheduledCopy, sectionName } from "./editor-types";
 import { confirmDialog, errorMessage, toast } from "./ui";
 import { type MediaItem, pickFiles, uploadFile } from "./upload";
 
@@ -90,6 +90,8 @@ export class EditorSession {
   private readonly keydown = (event: KeyboardEvent) => this.onKey(event);
   /** Whether the working copy differs from what visitors see, for "changes not published yet". */
   private unpublishedChanges: boolean;
+  /** The schedule's frozen copy; typing here after scheduling marks it as left behind. */
+  private scheduledCopy: ScheduledCopy | null;
 
   constructor(data: EntryResponse, sections: PostSection[], features: EditorFeatures = { ai: null, supportLabel: null }) {
     this.entry = data.entry;
@@ -97,6 +99,7 @@ export class EditorSession {
     this.draft = draftFrom(data);
     this.sections = sections;
     this.unpublishedChanges = hasUnpublishedChanges(data.entry);
+    this.scheduledCopy = data.scheduledCopy ?? null;
     const listPath = this.type === "page" ? "/pages" : "/posts";
     this.bar = editorBar({
       listPath,
@@ -148,8 +151,13 @@ export class EditorSession {
   private changed(): void {
     this.draft.title = this.titleField.value;
     this.unpublishedChanges = true;
+    this.markEditedSinceScheduled();
     this.autosave.changed();
     this.updateDocumentTitle();
+  }
+
+  private markEditedSinceScheduled(): void {
+    if (this.scheduledCopy) this.scheduledCopy = { ...this.scheduledCopy, editedSince: true };
   }
 
   private payload(): Record<string, unknown> {
@@ -252,14 +260,27 @@ export class EditorSession {
   private menuEntries(): MenuEntry[] {
     const live = this.entry.status === "published";
     const entries: MenuEntry[] = [
-      // Deferred: Preview from the PostUnpublish mockup needs the draft preview route of the publishing
-      // milestone; until then the menu starts at Revisions.
+      { label: "Preview", run: () => void this.preview() },
       { label: "Revisions", run: () => void this.openRevisions() },
     ];
     if (live) entries.push({ label: "Copy link", run: () => void this.copyLink() });
     if (live || this.entry.status === "scheduled") entries.push({ label: "Unpublish…", separated: true, run: () => void this.unpublish() });
     entries.push({ label: "Move to trash…", danger: true, separated: !live && this.entry.status !== "scheduled", run: () => void this.trash() });
     return entries;
+  }
+
+  /**
+   * Opens the draft preview (src/admin/preview.ts) in a new tab. The tab opens inside the click so a
+   * pop-up blocker lets it through, and gets its address once the latest typing is saved, because the
+   * preview draws the saved working copy.
+   */
+  private async preview(): Promise<void> {
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    await this.autosave.flush();
+    const url = `${router.base}/preview/${encodeURIComponent(this.entry.id)}`;
+    if (tab) tab.location.href = url;
+    else toast("The preview could not open. Allow pop-ups for this site and try again.", "error");
   }
 
   private async copyLink(): Promise<void> {
@@ -325,6 +346,8 @@ export class EditorSession {
 
   private apply(data: EntryResponse, keepChanges: boolean): void {
     this.entry = data.entry;
+    this.scheduledCopy = data.scheduledCopy ?? null;
+    if (keepChanges) this.markEditedSinceScheduled();
     this.unpublishedChanges = keepChanges || hasUnpublishedChanges(data.entry);
     if (!keepChanges) {
       this.draft = draftFrom(data);
@@ -376,8 +399,10 @@ export class EditorSession {
       publishPanel({
         entry: this.entry,
         draft: this.draft,
+        scheduledCopy: this.scheduledCopy,
         changed: () => {
           this.unpublishedChanges = true;
+          this.markEditedSinceScheduled();
           this.autosave.changed();
         },
         canPin: can("editOthers"),
@@ -404,6 +429,9 @@ export class EditorSession {
   private settle(result: { version: number; status: Entry["status"] }, scheduledFor: string | null): void {
     this.autosave.resume(result.version, false);
     this.entry = { ...this.entry, status: result.status, scheduled_for: result.status === "scheduled" ? scheduledFor : null };
+    // A new schedule freezes the copy just saved; any other outcome leaves no scheduled copy.
+    if (result.status !== "scheduled") this.scheduledCopy = null;
+    else if (scheduledFor) this.scheduledCopy = { savedAt: new Date().toISOString(), editedSince: false };
     if (result.status === "published" && scheduledFor === null) {
       this.entry.published_at = new Date().toISOString();
       this.unpublishedChanges = false;

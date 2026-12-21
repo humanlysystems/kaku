@@ -263,7 +263,7 @@ main:focus { outline: none; }
 /* Comments, the contact form and the support button, as in PostComments and MinimalContact: Charter
    for headings and comment text, Plex for the rest, rounded fields and a pill button. */
 ${formsCss}
-.comments, .comment-form, .contact-form, .support {
+.comments, .comment-form, .contact-form, .support, .newsletter {
   --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
   --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;
   --form-button-bg: var(--invert-bg); --form-button-text: var(--invert-text); --form-button-radius: 22px;

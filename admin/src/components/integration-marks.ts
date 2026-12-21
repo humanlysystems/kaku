@@ -16,7 +16,7 @@ const LOGO_PATHS = {
 type LogoName = keyof typeof LOGO_PATHS;
 const OUTLINED: readonly LogoName[] = ["shield", "link"];
 
-export type MarkName = "bmc" | "kofi" | "paypal" | "stripe" | "razorpay" | "cloudflare" | "spam-ai" | "akismet" | "claude" | "openai" | "ollama" | "grok" | "gemini" | "custom";
+export type MarkName = "bmc" | "kofi" | "paypal" | "stripe" | "razorpay" | "cloudflare" | "spam-ai" | "akismet" | "claude" | "openai" | "ollama" | "grok" | "gemini" | "custom" | "buttondown";
 
 /** What each mark shows: a few letters, or one of the logos above. */
 const MARKS: Record<MarkName, { text: string } | { logo: LogoName }> = {
@@ -34,6 +34,7 @@ const MARKS: Record<MarkName, { text: string } | { logo: LogoName }> = {
   grok: { text: "xAI" },
   gemini: { logo: "gemini" },
   custom: { logo: "link" },
+  buttondown: { text: "B" },
 };
 
 function logo(name: LogoName): SVGElement {

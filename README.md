@@ -1,8 +1,5 @@
 <p align="center">
-  <a href="https://getkaku.org">
-    <img src="brand/kaku-mark-light-512.png#gh-light-mode-only" alt="Kaku" width="96" height="96">
-    <img src="brand/kaku-mark-dark-512.png#gh-dark-mode-only" alt="Kaku" width="96" height="96">
-  </a>
+  <a href="https://getkaku.org"><img src="brand/kaku-icon-256.png" alt="Kaku" width="96" height="96"></a>
 </p>
 
 <h1 align="center">Kaku</h1>

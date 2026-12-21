@@ -135,7 +135,7 @@ describe("comment moderation", () => {
       [`/ctrl/api/comments/${stored?.id}/reply`, "POST", { body: "Hi" }],
       [`/ctrl/api/comments/${stored?.id}/spam`, "POST", {}],
       [`/ctrl/api/comments/${stored?.id}`, "DELETE", undefined],
-      ["/ctrl/api/erase?email=a%40b.example", "GET", undefined],
+      ["/ctrl/api/erase/preview", "POST", { email: "a@b.example" }],
       ["/ctrl/api/erase", "POST", { email: "a@b.example" }],
     ] as const) {
       expect((await call(path, { method, body, cookie: author })).status, `${method} ${path}`).toBe(403);
@@ -209,14 +209,52 @@ describe("comment moderation", () => {
     await postForm("/_kaku/forms/comment", comment(id, { name: "Leaving", email: "leaving@mail.example", body: "Mine." }));
     await env.DB.prepare("INSERT INTO messages (id, name, email, email_hash, body, status, created_at, ip_hash) VALUES (?, 'Leaving', 'leaving@mail.example', 'other', 'Hello', 'new', ?, 'ip')").bind(crypto.randomUUID(), new Date().toISOString()).run();
 
-    expect(await json(await call("/ctrl/api/erase?email=leaving%40mail.example", { cookie: owner }))).toEqual({ comments: 1, messages: 1 });
+    expect(await json(await call("/ctrl/api/erase/preview", { cookie: owner, body: { email: "leaving@mail.example" } }))).toEqual({ comments: 1, messages: 1 });
     expect((await call("/ctrl/api/erase", { cookie: owner, body: { email: "Leaving@mail.example" } })).status).toBe(200);
     const row = await env.DB.prepare("SELECT status, name, email, email_hash, body FROM comments WHERE entry_id = ?").bind(id).first();
     expect(row).toEqual({ status: "deleted", name: "", email: null, email_hash: null, body: "" });
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE email = 'leaving@mail.example'").first<{ n: number }>())?.n).toBe(0);
     const audit = await env.DB.prepare("SELECT target FROM audit_log WHERE action = 'person_erased' ORDER BY at DESC LIMIT 1").first<{ target: string }>();
     expect(audit?.target).toMatch(/^[0-9a-f]{64}$/);
-    expect(await json(await call("/ctrl/api/erase?email=leaving%40mail.example", { cookie: owner }))).toEqual({ comments: 0, messages: 0 });
+    expect(await json(await call("/ctrl/api/erase/preview", { cookie: owner, body: { email: "leaving@mail.example" } }))).toEqual({ comments: 0, messages: 0 });
+    await setCommentSettings({});
+  });
+
+  it("erases deleted comments too, clears every hash, and refuses Make live for versions built before", async () => {
+    // Held comments only, so the erase records no rebuild and nothing builds until this test asks.
+    await setCommentSettings({ holdFirst: "always" });
+    const owner = await signedInAs("m-erase-live@example.com", "owner");
+    await publishEntry(owner, "post", "erase-live-one");
+    await settleSite();
+    const beforeErase = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
+    const id = await publishEntry(owner, "post", "erase-live-two");
+    await settleSite();
+    await postForm("/_kaku/forms/comment", comment(id, { name: "Gone", email: "erase-live@mail.example", body: "First." }));
+    await postForm("/_kaku/forms/comment", comment(id, { name: "Gone", email: "erase-live@mail.example", body: "Second." }));
+    const [deleted] = await storedComments(id);
+    expect((await call(`/ctrl/api/comments/${deleted?.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+
+    // The deleted comment still holds the name, address and text, so it counts and is erased.
+    const address = { email: "erase-live@mail.example" };
+    expect(await json(await call("/ctrl/api/erase/preview", { cookie: owner, body: address }))).toEqual({ comments: 2, messages: 0 });
+    expect((await call("/ctrl/api/erase/preview?email=erase-live%40mail.example", { cookie: owner })).status).not.toBe(200);
+    expect((await call("/ctrl/api/erase", { cookie: owner, body: address })).status).toBe(200);
+    const rows = await env.DB.prepare("SELECT status, name, email, email_hash, name_hash, ip_hash, spam_score, body FROM comments WHERE entry_id = ?").bind(id).all();
+    expect(rows.results).toEqual([0, 1].map(() => ({ status: "deleted", name: "", email: null, email_hash: null, name_hash: null, ip_hash: "", spam_score: null, body: "" })));
+
+    const refused = await call(`/ctrl/api/site-versions/${beforeErase?.id}/make-live`, { cookie: owner, body: {} });
+    expect(refused.status).toBe(409);
+    expect(await json<{ error: string; message: string }>(refused)).toMatchObject({ error: "erased_since", message: expect.stringContaining("erased") });
+
+    // The next run drops versions started before the erase; one built after it can be made live.
+    await publishEntry(owner, "post", "erase-live-three");
+    await settleSite();
+    expect(await env.DB.prepare("SELECT id FROM site_versions WHERE id = ?").bind(beforeErase?.id ?? "").first()).toBeNull();
+    const afterErase = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
+    await publishEntry(owner, "post", "erase-live-four");
+    await settleSite();
+    expect((await call(`/ctrl/api/site-versions/${afterErase?.id}/make-live`, { cookie: owner, body: {} })).status).toBe(202);
+    await settleSite();
     await setCommentSettings({});
   });
 

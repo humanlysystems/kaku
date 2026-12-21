@@ -9,8 +9,9 @@ import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { sendJob } from "../publisher/ops";
 import { commentsOpen, type FormErrorCode, noticeIds } from "../render/comments";
-import { checkComment, checksOnFor, commentsChange, isKnownCommenter } from "./checks";
-import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, ipHash, isSameOriginPost, plainResponse, readFormBody, requestIp, seeOther } from "./common";
+import { checksOnFor, commentsChange, isKnownCommenter } from "./checks";
+import { queueChecks } from "./checks-queue";
+import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, ipHash, nameHash, plainResponse, readFormBody, requestIp, seeOther } from "./common";
 
 const ID_PATTERN = /^[0-9a-f]{32}$/;
 
@@ -62,8 +63,8 @@ async function validComment(db: D1Database, form: URLSearchParams, entryId: stri
   return { name, email, body, parentId, depth: parent.depth + 1 };
 }
 
-export async function handleCommentForm(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  if (!isSameOriginPost(request, env.SITE_ORIGIN)) return plainResponse(403, "This form did not come from the site.");
+/** The method, origin and declared size are already checked (cheapFormRefusal in src/app.ts). */
+export async function handleCommentForm(request: Request, env: Env): Promise<Response> {
   let form: URLSearchParams;
   try {
     form = await readFormBody(request);
@@ -88,15 +89,17 @@ export async function handleCommentForm(request: Request, env: Env, ctx: Executi
 
   const id = randomId();
   const hashedEmail = comment.email ? await emailHash(env, comment.email) : null;
+  const hashedName = await nameHash(env, comment.name);
   const integrations = await readSettings(env.DB, "integrations");
   const checksOn = checksOnFor(integrations, "comment");
-  const knownCommenter = await isKnownCommenter(env.DB, hashedEmail, id);
+  const knownCommenter = await isKnownCommenter(env.DB, hashedEmail, hashedName, id);
   const held = settings.holdFirst === "always" && !knownCommenter;
   // With no optional check switched on, Kaku's own checks above are the spam checks, so a comment
-  // the hold lets through goes up now. With one on, it waits for the verdict (checkComment).
+  // the hold lets through goes up now. With one on, it waits for the verdict (checkComment, from the
+  // checks queue).
   const publishNow = !held && !checksOn;
   const now = nowIso();
-  const insert = env.DB.prepare("INSERT INTO comments (id, entry_id, parent_id, depth, name, email, email_hash, body, user_id, status, spam_score, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?)").bind(
+  const insert = env.DB.prepare("INSERT INTO comments (id, entry_id, parent_id, depth, name, email, email_hash, name_hash, body, user_id, status, spam_score, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?)").bind(
     id,
     entryId,
     comment.parentId,
@@ -104,6 +107,7 @@ export async function handleCommentForm(request: Request, env: Env, ctx: Executi
     comment.name,
     comment.email || null,
     hashedEmail,
+    hashedName,
     comment.body,
     publishNow ? "approved" : "waiting",
     now,
@@ -112,6 +116,6 @@ export async function handleCommentForm(request: Request, env: Env, ctx: Executi
   const change = publishNow ? commentsChange(env.DB, entryId, null) : null;
   await env.DB.batch([insert, ...(change?.statements ?? [])]);
   if (change) await sendJob(env, change.jobId);
-  if (checksOn) ctx.waitUntil(checkComment(env, id, { ip, userAgent: userAgent(request) }));
+  if (checksOn) await queueChecks(env, [{ task: "check_comment", id, sender: { ip, userAgent: userAgent(request) } }]);
   return seeOther(publishNow ? `${target.path}?comment=sent#${noticeIds.commentSent}` : `${target.path}?comment=waiting#${noticeIds.commentWaiting}`);
 }

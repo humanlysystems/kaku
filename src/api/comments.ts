@@ -10,6 +10,7 @@ import { reportToAkismet } from "../checks/run";
 import type { CheckInput } from "../checks/types";
 import { commentsChange, NO_SENDER } from "../forms/checks";
 import { emailHash } from "../forms/common";
+import { LAST_ERASE_KEY, writeSiteStateStatement } from "../db/site-state";
 import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, email as emailField, text } from "../http/validate";
@@ -21,6 +22,7 @@ const LISTED_STATUSES = ["waiting", "approved", "spam"] as const;
 type ListedStatus = (typeof LISTED_STATUSES)[number];
 const SEARCH_MAX = 100;
 const REPLY_BODY_BYTES = 16_000;
+const ERASE_BODY_BYTES = 2_000;
 
 interface CommentListRow {
   id: string;
@@ -69,13 +71,13 @@ async function listComments(context: ApiContext): Promise<Response> {
     bindings.push(likePattern(search), likePattern(search), likePattern(search));
   }
   const db = context.env.DB;
-  // "First comment from this person": no other approved comment carries the same address hash. A
-  // comment with no address is always a first.
+  // "First comment from this person": no other approved comment carries the same address and name
+  // hashes (isKnownCommenter in src/forms/checks.ts). A comment with no address is always a first.
   const [rows, counts] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
         `SELECT c.id, c.entry_id, e.title AS entry_title, e.public_path AS entry_path, c.parent_id, c.name, c.email, c.body, c.status, c.spam_score, c.created_at, c.user_id IS NOT NULL AS by_user,
-          (c.email_hash IS NULL OR NOT EXISTS (SELECT 1 FROM comments o WHERE o.email_hash = c.email_hash AND o.status = 'approved' AND o.id != c.id)) AS first_from_person
+          (c.email_hash IS NULL OR c.name_hash IS NULL OR NOT EXISTS (SELECT 1 FROM comments o WHERE o.email_hash = c.email_hash AND o.name_hash = c.name_hash AND o.status = 'approved' AND o.id != c.id)) AS first_from_person
          FROM comments c LEFT JOIN entries e ON e.id = c.entry_id WHERE ${conditions.join(" AND ")} ORDER BY c.created_at DESC, c.id LIMIT ? OFFSET ?`,
       )
       .bind(...bindings, FORMS.adminPageSize, (page - 1) * FORMS.adminPageSize),
@@ -215,29 +217,40 @@ interface ErasedCounts {
   messages: number;
 }
 
+/**
+ * Counts what is stored for an address. Deleted comments count too: Delete keeps a comment's name,
+ * address and text (only the build leaves them out), so they are still this person's data. A
+ * comment erased before has neither address nor hash left, so it never counts twice.
+ */
 async function countForAddress(db: D1Database, address: string, hash: string): Promise<ErasedCounts> {
   const [comments, messages] = await db.batch<{ n: number }>([
-    db.prepare("SELECT COUNT(*) AS n FROM comments WHERE (email_hash = ? OR email = ?) AND status != 'deleted'").bind(hash, address),
+    db.prepare("SELECT COUNT(*) AS n FROM comments WHERE email_hash = ? OR email = ?").bind(hash, address),
     db.prepare("SELECT COUNT(*) AS n FROM messages WHERE email_hash = ? OR email = ?").bind(hash, address),
   ]);
   return { comments: comments?.results[0]?.n ?? 0, messages: messages?.results[0]?.n ?? 0 };
 }
 
+/** POST, not GET, so the address travels in the body and never in a URL or a request log. */
 async function previewErase(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
-  const address = emailField({ email: context.url.searchParams.get("email") ?? "" }, "email");
+  const address = emailField(asBody(await readJson(context.request, ERASE_BODY_BYTES)), "email");
   return json(await countForAddress(context.env.DB, address, await emailHash(context.env, address)));
 }
 
 /**
  * Deletes every comment and contact message from an address, and the address itself. Comments keep
- * their rows as deleted, with name, address and text cleared, so replies from others stay in place.
- * The audit row names the address only by its keyed hash. This cannot be undone.
+ * their rows as deleted, with name, address, text and the hashes that could link them cleared, so
+ * replies from others stay in place. The audit row names the address only by its keyed hash. This
+ * cannot be undone.
+ *
+ * Kept site versions still hold the erased comments, so the time of the erase is recorded and Make
+ * live refuses every site version started before it (makeLive in src/api/publish.ts). Their files
+ * in R2 go with them once the Publisher's clean-up drops those versions, within 30 days.
  */
 async function erasePerson(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "settings");
   requireRecentSignIn(context);
-  const address = emailField(asBody(await readJson(context.request, 2_000)), "email");
+  const address = emailField(asBody(await readJson(context.request, ERASE_BODY_BYTES)), "email");
   const db = context.env.DB;
   const hash = await emailHash(context.env, address);
   const counts = await countForAddress(db, address, hash);
@@ -245,10 +258,11 @@ async function erasePerson(context: ApiContext): Promise<Response> {
   const { results: shown } = await db.prepare("SELECT DISTINCT entry_id FROM comments WHERE (email_hash = ? OR email = ?) AND status = 'approved'").bind(hash, address).all<{ entry_id: string }>();
   const changes = shown.map((row) => commentsChange(db, row.entry_id, session.user.id));
   await db.batch([
-    db.prepare("UPDATE comments SET status = 'deleted', name = '', email = NULL, email_hash = NULL, body = '' WHERE email_hash = ? OR email = ?").bind(hash, address),
+    db.prepare("UPDATE comments SET status = 'deleted', name = '', email = NULL, email_hash = NULL, name_hash = NULL, ip_hash = '', spam_score = NULL, body = '' WHERE email_hash = ? OR email = ?").bind(hash, address),
     db.prepare("DELETE FROM messages WHERE email_hash = ? OR email = ?").bind(hash, address),
     db.prepare("DELETE FROM sign_in_codes WHERE email_hash = ?").bind(hash),
     ...changes.flatMap((change) => change.statements),
+    writeSiteStateStatement(db, LAST_ERASE_KEY, nowIso()),
     auditFor(context, { action: "person_erased", target: hash, outcome: "done" }),
   ]);
   for (const change of changes) await sendJob(context.env, change.jobId);
@@ -262,6 +276,6 @@ export function commentRoutes(router: Router<ApiContext>): void {
   router.post("/comments/:id/spam", markSpam);
   router.post("/comments/:id/not-spam", markNotSpam);
   router.delete("/comments/:id", deleteComment);
-  router.get("/erase", previewErase);
+  router.post("/erase/preview", previewErase);
   router.post("/erase", erasePerson);
 }

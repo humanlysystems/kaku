@@ -40,11 +40,15 @@
   "queues": {
     "producers": [
       { "binding": "PUBLISH_QUEUE", "queue": "kaku-publish" },
-      { "binding": "MAIL_QUEUE", "queue": "kaku-mail" }
+      { "binding": "MAIL_QUEUE", "queue": "kaku-mail" },
+      // Spam checks, translation and owner emails after a comment or contact message is stored.
+      { "binding": "CHECKS_QUEUE", "queue": "kaku-checks" }
     ],
     "consumers": [
       { "queue": "kaku-publish", "max_batch_size": 10, "max_retries": 3 },
-      { "queue": "kaku-mail", "max_batch_size": 10, "max_retries": 3 }
+      { "queue": "kaku-mail", "max_batch_size": 10, "max_retries": 3 },
+      // Small batches: one message can wait on several provider calls.
+      { "queue": "kaku-checks", "max_batch_size": 5, "max_retries": 3 }
     ]
   },
 

@@ -6,7 +6,8 @@ import { MINUTE_MS } from "../config";
 import { cancelSchedule, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
 import { getEntry, type EntryRow } from "../content/entries";
 import { asBody, int, text } from "../http/validate";
-import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
+import { badRequest, conflict, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
+import { LAST_ERASE_KEY, readSiteState } from "../db/site-state";
 import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
 import { randomId } from "../lib/crypto";
@@ -95,9 +96,12 @@ async function makeLive(context: ApiContext, params: Record<string, string>): Pr
   const session = requireRecentSignIn(context);
   await limitPublishing(context, session.user.email);
   const db = context.env.DB;
-  const target = await db.prepare("SELECT id, status FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; status: string }>();
+  const target = await db.prepare("SELECT id, status, started_at FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; status: string; started_at: string }>();
   if (!target || (target.status !== "live" && target.status !== "replaced")) throw notFound("That site version is no longer kept.");
   if (target.status === "live") throw conflict("That site version is already live.", { code: "already_live" });
+  // A version started before the latest erase may still show the erased person's comments.
+  const lastErase = await readSiteState(db, LAST_ERASE_KEY);
+  if (lastErase !== null && target.started_at < lastErase) throw new HttpError(409, "erased_since", "This site version was built before a person’s data was erased and may still show it, so it can’t be made live.");
   if (!(await context.env.MEDIA.head(versionListKey(target.id)))) throw notFound("That site version is no longer kept.");
   const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id);
   await db.batch([...recorded.statements, auditFor(context, { action: "make_live", target: target.id, outcome: "done" })]);

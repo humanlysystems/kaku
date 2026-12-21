@@ -21,7 +21,7 @@ const DRY_RUN = process.argv.includes("--dry-run");
 const ANSWERS_FILE = ".kaku-install.json";
 const DATABASE_NAME = "kaku-db";
 const BUCKET_NAME = "kaku-media";
-const QUEUES = ["kaku-publish", "kaku-mail"];
+const QUEUES = ["kaku-publish", "kaku-mail", "kaku-checks"];
 const PLACEHOLDER_DATABASE_ID = "00000000-0000-0000-0000-000000000000";
 const TEST_TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;

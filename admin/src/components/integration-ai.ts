@@ -6,7 +6,7 @@ import { api } from "../api";
 import { h } from "../dom";
 import { navigate } from "../router";
 import { type AiProviderInfo, CLAUDE_MODELS, type IntegrationsData, type ProviderSummary } from "./integrations-types";
-import { groupWithCheck, integrationPage, keyInput, optionGroup, removeSection, statusLine } from "./integration-page";
+import { groupWithCheck, integrationPage, integrationsChange, keyInput, optionGroup, removeSection, statusLine } from "./integration-page";
 import { controlRow } from "./settings-rows";
 import { busy, button, errorMessage, showFieldError, toast } from "./ui";
 
@@ -98,7 +98,7 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
     if (key.value.trim()) body.key = key.value.trim();
     if (isCustom) body.baseUrl = address.value.trim();
     try {
-      await api.put(`/integrations/ai/${provider.id}`, body);
+      if (!(await integrationsChange(() => api.put(`/integrations/ai/${provider.id}`, body)))) return false;
       key.value = "";
       dirty = false;
       return true;
@@ -108,19 +108,18 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
     }
   }
 
-  /** Switches Kaku to this provider or back to Workers AI when the Use choice changed. */
-  async function storeUse(): Promise<void> {
+  /** Switches Kaku to this provider or back to Workers AI when the Use choice changed. False when the person cancels. */
+  async function storeUse(): Promise<boolean> {
     const wantsThis = use.value() === "this";
-    if (wantsThis === inUse) return;
-    await api.post("/integrations/ai/use", { provider: wantsThis ? provider.id : "workers-ai" });
+    if (wantsThis === inUse) return true;
+    return integrationsChange(() => api.post("/integrations/ai/use", { provider: wantsThis ? provider.id : "workers-ai" }));
   }
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
     const form = saveButton.closest("form") ?? document.body;
     const saved = await busy(saveButton, async () => {
       if (!(await storeConnection(form))) return false;
-      await storeUse();
-      return true;
+      return storeUse();
     });
     if (!saved) return;
     toast("Saved.");
@@ -150,7 +149,7 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
     `Remove ${provider.label}?`,
     async () => {
       try {
-        await api.delete(`/integrations/ai/${provider.id}`);
+        if (!(await integrationsChange(() => api.delete(`/integrations/ai/${provider.id}`)))) return;
         toast(`${provider.label} removed.`);
         await navigate("/integrations");
       } catch (error) {

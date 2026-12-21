@@ -1,8 +1,12 @@
 // Integrations (owners): AI models, spam protection and the support link. Keys are write-only: a
 // request may set or replace one, and every answer says only whether one is stored (hasKey).
+//
+// Every change here needs a sign-in in the last 10 minutes, as security settings do: these routes
+// store keys that cost money and choose where visitors' text is sent. Calls that reach a provider
+// (Test connection, the model list, Check key) count against the integrationTest limit per user.
 
 import type { ApiContext } from "./context";
-import { auditFor, requireCapability } from "./context";
+import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { AI_PROVIDERS, type AiProvider, readSettings, type SettingsGroups, SUPPORT_PROVIDERS, type SupportLink, type SupportProvider, writeSettingsStatement } from "../db/settings";
 import { activeConnection, connectionFor, deleteProviderConfig, readProviderConfig, saveProviderConfig, type StoredProviderConfig } from "../ai/config";
 import { completeChat, listProviderModels, type ModelConnection } from "../ai/client";
@@ -13,14 +17,43 @@ import { CLAUDE_MODEL_LABELS, DEFAULT_MODELS, MODEL_ID_PATTERN, PROVIDERS } from
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
 import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
-import { badRequest, HttpError, json, notFound, readJson } from "../http/respond";
+import { badRequest, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, oneOf, text } from "../http/validate";
+import { rateLimit } from "../limiter";
+import { publicIntegrationSettings } from "../render/input";
 
 const INTEGRATIONS_BODY_BYTES = 16_000;
 const MAX_KEY_CHARS = 500;
 /** API keys are printable ASCII without spaces; anything else is a paste mistake. */
 const API_KEY_PATTERN = /^[\x21-\x7e]+$/;
+/** Enough for any provider to answer "OK", which is all Test connection needs to prove. */
+const TEST_MAX_TOKENS = 16;
+
+/** The guard for every integrations change: an owner (settings) with a recent sign-in. */
+function requireIntegrationsWrite(context: ApiContext): string {
+  const userId = requireCapability(context, "settings").user.id;
+  requireRecentSignIn(context);
+  return userId;
+}
+
+/** Counts one provider call for this user; past the limit the call is refused before it is made. */
+async function limitProviderCall(context: ApiContext, userId: string): Promise<void> {
+  if (!(await rateLimit(context.env, "integrationTest", [{ user: userId }]))) throw tooMany("Too many checks in the last hour. Wait a while and try again.");
+}
+
+/**
+ * Saves the integrations group. When the parts visitors see change (the support button, or which
+ * services check the comment and contact forms, which the forms name), it also records a site
+ * operation so the next site version carries them.
+ */
+async function saveIntegrations(context: ApiContext, userId: string, current: SettingsGroups["integrations"], next: SettingsGroups["integrations"], audit: { action: string; target: string }, extra: D1PreparedStatement[] = []): Promise<void> {
+  const db = context.env.DB;
+  const publicChange = JSON.stringify(publicIntegrationSettings(current)) !== JSON.stringify(publicIntegrationSettings(next));
+  const recorded = publicChange ? await settingsChange(db, "integrations", next, userId) : { statements: [], jobId: null };
+  await db.batch([writeSettingsStatement(db, "integrations", next, userId), ...extra, ...recorded.statements, auditFor(context, { ...audit, outcome: "done" })]);
+  await sendJob(context.env, recorded.jobId);
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Support link
@@ -85,30 +118,18 @@ function supportFromBody(body: Body): SupportSettings {
   };
 }
 
-/**
- * Saves the integrations group and, because the support link shows on the public site, records a
- * site operation so the next site version carries it.
- */
-async function saveSupportChange(context: ApiContext, next: SettingsGroups["integrations"], action: string): Promise<void> {
-  const userId = requireCapability(context, "settings").user.id;
-  const db = context.env.DB;
-  const recorded = await settingsChange(db, "integrations", next, userId);
-  await db.batch([writeSettingsStatement(db, "integrations", next, userId), ...recorded.statements, auditFor(context, { action, target: "support", outcome: "done" })]);
-  await sendJob(context.env, recorded.jobId);
-}
-
 async function putSupport(context: ApiContext): Promise<Response> {
-  requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const support = supportFromBody(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)));
   const current = await readSettings(context.env.DB, "integrations");
-  await saveSupportChange(context, { ...current, support }, "support_saved");
+  await saveIntegrations(context, userId, current, { ...current, support }, { action: "support_saved", target: "support" });
   return json({ support });
 }
 
 async function deleteSupport(context: ApiContext): Promise<Response> {
-  requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const current = await readSettings(context.env.DB, "integrations");
-  await saveSupportChange(context, { ...current, support: null }, "support_removed");
+  await saveIntegrations(context, userId, current, { ...current, support: null }, { action: "support_removed", target: "support" });
   return json({ ok: true });
 }
 
@@ -167,32 +188,36 @@ function summarizeProvider(provider: AiProvider, config: StoredProviderConfig | 
 }
 
 async function putProvider(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const provider = providerParam(params);
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const model = modelField(body, provider);
   const baseUrl = baseUrlField(body, provider);
   const existing = await readProviderConfig(context.env, provider);
-  // A key left out keeps the stored one, so the admin never needs to read a key back to save a model change.
-  const key = provider === "workers-ai" ? "" : (apiKeyField(body, "key") ?? existing?.key ?? "");
+  // A key left out keeps the stored one, so the admin never needs to read a key back to save a model
+  // change. Not when the custom server's address changes: the stored key was given for the old
+  // server, and keeping it would send it to the new one, so the new server needs its key entered again.
+  const keptKey = provider === "custom" && existing && existing.baseUrl !== baseUrl ? "" : (existing?.key ?? "");
+  const key = provider === "workers-ai" ? "" : (apiKeyField(body, "key") ?? keptKey);
   if (PROVIDERS[provider].needsKey && !key) throw badRequest("Enter the API key.", { field: "key" });
   await saveProviderConfig(context.env, provider, { key, model, baseUrl });
   const integrations = await readSettings(context.env.DB, "integrations");
   const statements = [auditFor(context, { action: "ai_provider_saved", target: provider, outcome: "done" })];
   // The provider in use keeps its mirror in settings current, so the model shown there matches what runs.
-  if (integrations.ai?.provider === provider) statements.push(writeSettingsStatement(context.env.DB, "integrations", { ...integrations, ai: { provider, model, baseUrl } }, session.user.id));
+  if (integrations.ai?.provider === provider) statements.push(writeSettingsStatement(context.env.DB, "integrations", { ...integrations, ai: { provider, model, baseUrl } }, userId));
   await context.env.DB.batch(statements);
   return json({ provider: summarizeProvider(provider, { key, model, baseUrl }, integrations.ai?.provider ?? "workers-ai") });
 }
 
 async function testProvider(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  requireCapability(context, "settings");
+  const session = requireCapability(context, "settings");
   const provider = providerParam(params);
   const connection = connectionFor(context.env, provider, await readProviderConfig(context.env, provider));
   if (!connection) throw new HttpError(400, "not_set_up", "Save the key and model first.");
+  await limitProviderCall(context, session.user.id);
   const started = Date.now();
   try {
-    await completeChat(context.env, connection, { system: "Reply with the single word OK.", user: "Are you there?", maxTokens: 1024 });
+    await completeChat(context.env, connection, { system: "Reply with the single word OK.", user: "Are you there?", maxTokens: TEST_MAX_TOKENS });
     const ms = Date.now() - started;
     return json({ ok: true, model: connection.model, ms, message: `Connected. ${modelLabel(connection)} answered in ${(ms / 1000).toFixed(1)} seconds.` });
   } catch (error) {
@@ -202,12 +227,13 @@ async function testProvider(context: ApiContext, params: Record<string, string>)
 }
 
 async function providerModels(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  requireCapability(context, "settings");
+  const session = requireCapability(context, "settings");
   const provider = providerParam(params);
   const config = await readProviderConfig(context.env, provider);
   // Listing does not depend on the model, so a provider saved before its model was chosen can still list them.
   const connection = connectionFor(context.env, provider, config ? { ...config, model: config.model || "listing" } : null);
   if (!connection) throw new HttpError(400, "not_set_up", provider === "custom" ? "Save the server's address first." : "Save the API key first.");
+  await limitProviderCall(context, session.user.id);
   try {
     return json({ models: await listProviderModels(context.env, connection) });
   } catch (error) {
@@ -217,7 +243,7 @@ async function providerModels(context: ApiContext, params: Record<string, string
 }
 
 async function useProvider(context: ApiContext): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const provider = oneOf(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)), "provider", AI_PROVIDERS);
   const config = await readProviderConfig(context.env, provider);
   const connection = connectionFor(context.env, provider, config);
@@ -225,25 +251,19 @@ async function useProvider(context: ApiContext): Promise<Response> {
   const integrations = await readSettings(context.env.DB, "integrations");
   // Workers AI is the default, stored as no choice at all, so removing every other provider lands there too.
   const ai = provider === "workers-ai" ? null : { provider, model: connection.model, baseUrl: provider === "custom" ? connection.baseUrl : "" };
-  await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "integrations", { ...integrations, ai }, session.user.id),
-    auditFor(context, { action: "ai_provider_used", target: provider, outcome: "done" }),
-  ]);
+  await saveIntegrations(context, userId, integrations, { ...integrations, ai }, { action: "ai_provider_used", target: provider });
   return json({ ok: true });
 }
 
 async function deleteProvider(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const provider = providerParam(params);
   await deleteProviderConfig(context.env.DB, provider);
   const integrations = await readSettings(context.env.DB, "integrations");
   let next = integrations.ai?.provider === provider ? { ...integrations, ai: null } : integrations;
   // With no AI model left working, the AI spam check cannot run, so its switches go off as the design says.
   if (!(await activeConnectionAfter(context.env, next))) next = { ...next, aiSpam: { comments: false, messages: false } };
-  await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "integrations", next, session.user.id),
-    auditFor(context, { action: "ai_provider_removed", target: provider, outcome: "done" }),
-  ]);
+  await saveIntegrations(context, userId, integrations, next, { action: "ai_provider_removed", target: provider });
   return json({ ok: true });
 }
 
@@ -256,22 +276,19 @@ async function activeConnectionAfter(env: Env, next: SettingsGroups["integration
 // Spam protection
 
 async function putSpamAi(context: ApiContext): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const aiSpam = { comments: bool(body, "comments"), messages: bool(body, "messages") };
   if ((aiSpam.comments || aiSpam.messages) && !(await activeConnection(context.env))) {
     throw new HttpError(409, "needs_ai_model", "No AI model is set up, so these are off. Set one up under AI models to use them.");
   }
   const integrations = await readSettings(context.env.DB, "integrations");
-  await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "integrations", { ...integrations, aiSpam }, session.user.id),
-    auditFor(context, { action: "spam_ai_saved", target: "aiSpam", outcome: "done" }),
-  ]);
+  await saveIntegrations(context, userId, integrations, { ...integrations, aiSpam }, { action: "spam_ai_saved", target: "aiSpam" });
   return json({ aiSpam });
 }
 
 async function putAkismet(context: ApiContext): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const akismet = { comments: bool(body, "comments"), messages: bool(body, "messages") };
   const newKey = apiKeyField(body, "key");
@@ -279,19 +296,17 @@ async function putAkismet(context: ApiContext): Promise<Response> {
   const hasKey = Boolean(newKey) || Boolean(await readAkismetKey(context.env));
   if ((akismet.comments || akismet.messages) && !hasKey) throw badRequest("Enter your Akismet API key.", { field: "key" });
   const integrations = await readSettings(context.env.DB, "integrations");
-  await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "integrations", { ...integrations, akismet }, session.user.id),
-    auditFor(context, { action: "akismet_saved", target: "akismet", outcome: "done" }),
-  ]);
+  await saveIntegrations(context, userId, integrations, { ...integrations, akismet }, { action: "akismet_saved", target: "akismet" });
   return json({ akismet: { ...akismet, hasKey } });
 }
 
 /** Check key on the Akismet page: tries the key in the request, or the stored one. */
 async function verifyAkismet(context: ApiContext): Promise<Response> {
-  requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const key = apiKeyField(body, "key") ?? (await readAkismetKey(context.env));
   if (!key) throw badRequest("Enter your Akismet API key.", { field: "key" });
+  await limitProviderCall(context, userId);
   try {
     const valid = await akismetVerifyKey(context.env, key);
     return json({ ok: valid, message: valid ? "Key is valid." : "Akismet did not accept this key." });
@@ -302,13 +317,10 @@ async function verifyAkismet(context: ApiContext): Promise<Response> {
 }
 
 async function deleteAkismet(context: ApiContext): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  const userId = requireIntegrationsWrite(context);
   await deleteIntegrationKey(context.env.DB, AKISMET_KEY_NAME);
   const integrations = await readSettings(context.env.DB, "integrations");
-  await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "integrations", { ...integrations, akismet: { comments: false, messages: false } }, session.user.id),
-    auditFor(context, { action: "akismet_removed", target: "akismet", outcome: "done" }),
-  ]);
+  await saveIntegrations(context, userId, integrations, { ...integrations, akismet: { comments: false, messages: false } }, { action: "akismet_removed", target: "akismet" });
   return json({ ok: true });
 }
 

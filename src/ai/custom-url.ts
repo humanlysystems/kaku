@@ -20,7 +20,8 @@ export function validateCustomBaseUrl(raw: string): string {
   if (url.protocol !== "https:") throw new CustomUrlError("The address must start with https://. Kaku runs on Cloudflare, so the server must be reachable over HTTPS.");
   if (url.username || url.password) throw new CustomUrlError("Put the key in the API key field, not in the address.");
   if (url.search || url.hash) throw new CustomUrlError("The address cannot have a query or a fragment.");
-  const host = url.hostname.toLowerCase();
+  // A fully qualified name ("localhost.") is the same host as without its final dot.
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   if (host === "localhost" || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) throw new CustomUrlError("A server only on your own machine or network can't be reached. Use an internet address, for example through Cloudflare Tunnel.");
   if (isNonPublicIpLiteral(host)) throw new CustomUrlError("That IP address is private or local, so Kaku can't reach it. Use a public internet address.");
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
@@ -55,11 +56,28 @@ function isPublicIpv4([a = 0, b = 0, c = 0]: number[]): boolean {
 /**
  * Only global unicast (2000::/3) counts as public; that rules out loopback, unspecified, link-local,
  * unique local and multicast at once. The URL parser writes IPv4-mapped addresses as ::ffff:hex,
- * so they start with "::" and are refused too.
+ * so they start with "::" and are refused too, as is NAT64 (64:ff9b::/96, outside 2000::/3). Inside
+ * 2000::/3, 6to4 (2002::/16) and Teredo (2001::/32) carry an IPv4 address that may be private, so
+ * they are refused whole, with documentation (2001:db8::/32).
  */
 function isPublicIpv6(address: string): boolean {
-  const lower = address.toLowerCase();
-  if (lower.startsWith("::") || lower.startsWith("2001:db8:")) return false;
-  const firstGroup = Number.parseInt(lower.split(":")[0] ?? "", 16);
-  return !Number.isNaN(firstGroup) && firstGroup >= 0x2000 && firstGroup <= 0x3fff;
+  const groups = expandIpv6(address.toLowerCase());
+  if (!groups) return false;
+  const [first = 0, second = 0] = groups;
+  if (first < 0x2000 || first > 0x3fff) return false;
+  if (first === 0x2002) return false;
+  if (first === 0x2001 && (second === 0 || second === 0x0db8)) return false;
+  return true;
+}
+
+/** The eight 16-bit groups of an address as the URL parser writes it (hex groups, at most one "::"). */
+function expandIpv6(address: string): number[] | null {
+  const [head = "", tail, extra] = address.split("::");
+  if (extra !== undefined) return null;
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const missing = 8 - headGroups.length - tailGroups.length;
+  if (tail === undefined ? missing !== 0 : missing < 1) return null;
+  const groups = [...headGroups, ...Array<string>(tail === undefined ? 0 : missing).fill("0"), ...tailGroups].map((group) => (/^[0-9a-f]{1,4}$/.test(group) ? Number.parseInt(group, 16) : Number.NaN));
+  return groups.some(Number.isNaN) ? null : groups;
 }

@@ -10,6 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 import { KEEP, MINUTE_MS, PUBLISH, DAY_MS } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
+import { LAST_ERASE_KEY } from "../db/site-state";
 import { assetLoader, buildVersion, readBuildInput, readStoredInput, readVersionList } from "./build";
 import type { SiteOp } from "./ops";
 import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
@@ -92,6 +93,16 @@ export class Publisher extends DurableObject<Env> {
     return { phase: this.phase()?.phase ?? "idle" };
   }
 
+  /**
+   * Whether a runner is still at work: a phase other than idle whose lease has not passed (a lease
+   * left by a crashed runner does not count). Recovery waits for this before a restore, since a
+   * runner already under way when maintenance went on stops only at its next check.
+   */
+  async publishing(): Promise<boolean> {
+    const current = this.phase();
+    return current !== undefined && current.phase !== "idle" && current.leaseUntil > Date.now();
+  }
+
   async alarm(): Promise<void> {
     // Nothing builds, switches or cleans up during maintenance; setMaintenance(false) wakes it again.
     if ((await this.maintenance()).on) return;
@@ -102,6 +113,9 @@ export class Publisher extends DurableObject<Env> {
     }
     try {
       await this.run(runnerId);
+    } catch (error) {
+      // A lost lease or maintenance stops the runner between steps; anything else is a real failure.
+      if (!(error instanceof LeaseLost)) throw error;
     } finally {
       if (this.phase()?.runnerId === runnerId) this.ctx.storage.kv.put<Phase>(PHASE_KEY, { phase: "idle", runnerId: "", leaseUntil: 0 });
     }
@@ -126,14 +140,17 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /**
-   * Stops a runner that lost the lease, and renews it for the runner that holds it. Renewing here,
-   * between every I/O step, keeps a long first build of a large site from running out of lease in
-   * the middle of one phase and being retried forever without a recorded failure.
+   * Stops a runner that lost the lease, or that maintenance mode caught under way, and renews the
+   * lease for the runner that holds it. Renewing here, between every I/O step, keeps a long first
+   * build of a large site from running out of lease in the middle of one phase and being retried
+   * forever without a recorded failure. Stopping for maintenance here means nothing more is written
+   * once a restore may begin; the run that turning maintenance off asks for picks up the jobs left building.
    */
   private check(runnerId: string): void {
     const current = this.phase();
     const now = Date.now();
     if (!current || current.runnerId !== runnerId || current.leaseUntil < now) throw new LeaseLost("The Publisher lease passed to another runner.");
+    if (this.ctx.storage.kv.get<MaintenanceState>(MAINTENANCE_KEY)?.on) throw new LeaseLost("Maintenance mode is on.");
     if (current.leaseUntil - now < PUBLISH.jobLeaseMs / 2) this.ctx.storage.kv.put<Phase>(PHASE_KEY, { ...current, leaseUntil: now + PUBLISH.jobLeaseMs });
   }
 
@@ -273,13 +290,25 @@ export class Publisher extends DurableObject<Env> {
     }
   }
 
-  /** Site versions kept with their pages: the last 20 and any from the last 30 days. */
+  /**
+   * Site versions kept with their pages: the last 20 and any from the last 30 days, except those
+   * started before the latest erase. Those may still show the erased person's comments and Make live
+   * refuses them, so they are dropped (the live one only once it is replaced), and their files then
+   * leave R2 within the 30-day grace below.
+   */
   private async keptVersions(): Promise<{ kept: string[]; dropped: string[] }> {
-    const { results } = await this.env.DB.prepare("SELECT id, started_at, status FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC").all<{ id: string; started_at: string; status: string }>();
+    const [versions, erase] = await this.env.DB.batch<Record<string, unknown>>([
+      this.env.DB.prepare("SELECT id, started_at, status FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC"),
+      this.env.DB.prepare("SELECT value FROM site_state WHERE key = ?").bind(LAST_ERASE_KEY),
+    ]);
+    const lastErase = (erase?.results[0]?.value as string | undefined) ?? "";
     const since = isoBefore(KEEP.siteVersionDays * DAY_MS);
     const kept: string[] = [];
     const dropped: string[] = [];
-    results.forEach((row, index) => (index < KEEP.siteVersions || row.started_at >= since || row.status === "live" ? kept : dropped).push(row.id));
+    ((versions?.results ?? []) as { id: string; started_at: string; status: string }[]).forEach((row, index) => {
+      const keep = row.status === "live" || (row.started_at >= lastErase && (index < KEEP.siteVersions || row.started_at >= since));
+      (keep ? kept : dropped).push(row.id);
+    });
     return { kept, dropped };
   }
 

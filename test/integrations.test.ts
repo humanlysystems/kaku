@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiRouter } from "../src/api/index";
 import { integrationRoutes } from "../src/api/integrations";
 import { aiRoutes } from "../src/api/ai";
+import { readProviderConfig } from "../src/ai/config";
 import { validateCustomBaseUrl } from "../src/ai/custom-url";
 import { openSecret, readIntegrationKey, saveIntegrationKey, sealSecret } from "../src/ai/keys";
 import { readSettings, type SettingsGroups, writeSettingsStatement } from "../src/db/settings";
@@ -138,5 +139,87 @@ describe("support link", () => {
     expect((await call("/ctrl/api/integrations/support", { method: "PUT", body: { provider: "stripe", url: "https://buy.stripe.com/test_abc", buttonText: "Support", placement: "block-only", enabled: false }, cookie })).status).toBe(200);
     expect((await call("/ctrl/api/integrations/support", { method: "DELETE", cookie })).status).toBe(200);
     expect((await json<{ support: unknown }>(await call("/ctrl/api/integrations", { cookie }))).support).toBeNull();
+  });
+});
+
+describe("integrations review fixes", () => {
+  /** Moves the user's sign-in an hour back, past the 10 minutes changes here need. */
+  const ageSignIn = (email: string) => env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(new Date(Date.now() - 3600_000).toISOString(), email).run();
+
+  it("needs a recent sign-in for every integrations change, but not to read or test", async () => {
+    const email = "stale-owner@site.example";
+    const cookie = await signedInAs(email, "owner");
+    await useClaude(cookie);
+    await ageSignIn(email);
+    const writes: [string, string, unknown][] = [
+      ["/ctrl/api/integrations/ai/claude", "PUT", { model: "claude-haiku-5-5" }],
+      ["/ctrl/api/integrations/ai/use", "POST", { provider: "claude" }],
+      ["/ctrl/api/integrations/ai/claude", "DELETE", undefined],
+      ["/ctrl/api/integrations/spam-ai", "PUT", { comments: false, messages: false }],
+      ["/ctrl/api/integrations/akismet", "PUT", { comments: false, messages: false }],
+      ["/ctrl/api/integrations/akismet", "DELETE", undefined],
+      ["/ctrl/api/integrations/akismet/verify", "POST", { key: "akismet-test-key" }],
+      ["/ctrl/api/integrations/support", "PUT", { provider: "kofi", username: "someone", buttonText: "Support", placement: "end-of-post", enabled: true }],
+      ["/ctrl/api/integrations/support", "DELETE", undefined],
+    ];
+    for (const [path, method, body] of writes) {
+      const response = await call(path, { method, body, cookie });
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect((await json<{ error: string }>(response)).error, `${method} ${path}`).toBe("recent_sign_in");
+    }
+    expect((await call("/ctrl/api/integrations", { cookie })).status).toBe(200);
+    expect((await call("/ctrl/api/integrations/ai/claude/test", { body: {}, cookie })).status).toBe(200);
+  });
+
+  it("publishes which services check the forms when a spam check is switched", async () => {
+    const cookie = await signedInAs("checks-publish@site.example", "owner");
+    await useClaude(cookie);
+    const lastOp = () => env.DB.prepare("SELECT kind, payload_json FROM site_ops ORDER BY seq DESC LIMIT 1").first<{ kind: string; payload_json: string }>();
+    expect((await call("/ctrl/api/integrations/spam-ai", { method: "PUT", body: { comments: true, messages: false }, cookie })).status).toBe(200);
+    const op = await lastOp();
+    expect(op?.kind).toBe("settings");
+    expect(JSON.parse(op?.payload_json ?? "{}").settings.integrations.checks).toEqual({ comments: { akismet: false, ai: true }, messages: { akismet: false, ai: false } });
+    // Saving the same switches again changes nothing visitors see, so no build is asked for.
+    const seq = (await env.DB.prepare("SELECT MAX(seq) AS seq FROM site_ops").first<{ seq: number }>())?.seq;
+    expect((await call("/ctrl/api/integrations/spam-ai", { method: "PUT", body: { comments: true, messages: false }, cookie })).status).toBe(200);
+    expect((await env.DB.prepare("SELECT MAX(seq) AS seq FROM site_ops").first<{ seq: number }>())?.seq).toBe(seq);
+    await setIntegrations({ aiSpam: { comments: false, messages: false } });
+  });
+
+  it("drops the stored key when the custom server's address changes", async () => {
+    const cookie = await signedInAs("custom-move@site.example", "owner");
+    const save = (body: Record<string, string>) => call("/ctrl/api/integrations/ai/custom", { method: "PUT", body: { model: "llama-test", ...body }, cookie });
+    expect((await save({ baseUrl: "https://llm.example.com/v1", key: "sk-custom-one" })).status).toBe(200);
+    expect((await save({ baseUrl: "https://llm.example.com/v1" })).status).toBe(200);
+    expect((await readProviderConfig(env, "custom"))?.key).toBe("sk-custom-one");
+    expect((await save({ baseUrl: "https://other.example.com/v1" })).status).toBe(200);
+    expect((await readProviderConfig(env, "custom"))?.key).toBe("");
+  });
+
+  it("limits provider calls per user", async () => {
+    const cookie = await signedInAs("limit-owner@site.example", "owner");
+    await useClaude(cookie);
+    for (let attempt = 0; attempt < 30; attempt++) expect((await call("/ctrl/api/integrations/ai/claude/models", { cookie })).status).toBe(200);
+    expect((await call("/ctrl/api/integrations/ai/claude/test", { body: {}, cookie })).status).toBe(429);
+    expect((await call("/ctrl/api/integrations/akismet/verify", { body: { key: "akismet-test-key" }, cookie })).status).toBe(429);
+    // Another owner has a window of their own.
+    expect((await call("/ctrl/api/integrations/ai/claude/test", { body: {}, cookie: await signedInAs("limit-other@site.example", "owner") })).status).toBe(200);
+  });
+
+  it("tries the key derivation again after it fails once", async () => {
+    const secret = `fresh-secret-${crypto.randomUUID()}`;
+    const importKey = vi.spyOn(crypto.subtle, "importKey").mockRejectedValueOnce(new Error("derivation failed"));
+    await expect(sealSecret(secret, "ai:test", "value")).rejects.toThrow("derivation failed");
+    importKey.mockRestore();
+    const sealed = await sealSecret(secret, "ai:test", "value");
+    expect(await openSecret(secret, "ai:test", sealed)).toBe("value");
+  });
+
+  it("refuses a trailing-dot local name and IPv6 forms that carry an IPv4 address", () => {
+    for (const bad of ["https://localhost./v1", "https://box.local./v1", "https://[2002:a00:1::1]/v1", "https://[64:ff9b::a00:1]/v1", "https://[::ffff:10.0.0.1]/v1", "https://[2001:0:4136:e378::1]/v1", "https://[2001:db8::1]/v1"]) {
+      expect(() => validateCustomBaseUrl(bad), bad).toThrow();
+    }
+    expect(validateCustomBaseUrl("https://[2606:4700:4700::1111]/v1")).toBe("https://[2606:4700:4700::1111]/v1");
+    expect(validateCustomBaseUrl("https://llm.example.com./v1")).toBe("https://llm.example.com./v1");
   });
 });

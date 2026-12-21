@@ -1,5 +1,5 @@
 // The optional checks that run after a comment or contact message is stored: the AI spam check,
-// Akismet and translation. They run away from the visitor's request (in waitUntil or the cron), and
+// Akismet and translation. They run away from the visitor's request (in the checks queue or the cron), and
 // none of them ever throws: a provider that fails leaves the item unchecked, and it waits for a person.
 
 import { readSettings } from "../db/settings";
@@ -24,7 +24,9 @@ export async function runChecks(env: Env, input: CheckInput): Promise<CheckVerdi
     const integrations = await readSettings(env.DB, "integrations");
     const outcomes: SingleOutcome[] = [];
     if (integrations.aiSpam[switchFor(input.kind)]) outcomes.push(await aiSpamOutcome(env, input));
-    if (integrations.akismet[switchFor(input.kind)]) outcomes.push(await akismetOutcome(env, input));
+    // Akismet needs the sender's IP, which only the checks queue message carries. A cron re-check
+    // has none, so Akismet sits that run out rather than being sent an empty address or counted as failed.
+    if (integrations.akismet[switchFor(input.kind)] && input.ip !== "") outcomes.push(await akismetOutcome(env, input));
     return combineOutcomes(outcomes);
   } catch (error) {
     logFailure("checks_failed", { kind: input.kind, id: input.id }, error);
@@ -35,12 +37,14 @@ export async function runChecks(env: Env, input: CheckInput): Promise<CheckVerdi
 /**
  * Spam from any check wins. Otherwise a check that was on but failed keeps the item unchecked, so it
  * waits rather than going up on the word of the checks that did answer. Then unsure beats clean.
+ * Unchecked always carries a null score, even when one check answered: the null score is what marks
+ * the item for the cron to try again.
  */
 export function combineOutcomes(outcomes: SingleOutcome[]): CheckVerdict {
   const answered = outcomes.filter((outcome): outcome is Exclude<SingleOutcome, { label: "failed" }> => outcome.label !== "failed");
   const score = answered.length ? Math.max(...answered.map((outcome) => outcome.score)) : null;
   if (answered.some((outcome) => outcome.label === "spam")) return { label: "spam", score };
-  if (answered.length === 0 || answered.length < outcomes.length) return { label: "unchecked", score };
+  if (answered.length === 0 || answered.length < outcomes.length) return { label: "unchecked", score: null };
   if (answered.some((outcome) => outcome.label === "unsure")) return { label: "unsure", score };
   return { label: "clean", score };
 }

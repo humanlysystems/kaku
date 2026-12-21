@@ -167,8 +167,9 @@ function render(params: URLSearchParams): HTMLElement {
     replace(readerHolder, message ? reader(message, messageFolder, actionsFor(message), readTime(message.created_at)) : h("div", { class: ["panel", "msg-reader", "msg-reader-empty"] }, h("p", { class: "muted" }, "Choose a message to read it.")));
   }
 
-  function pager(page: MessagePage): HTMLElement | null {
-    const hasOlder = page.messages.length === page.pageSize;
+  /** In Spam, messages and comments page together, so Older shows while either list has more. */
+  function pager(page: MessagePage, moreComments = false): HTMLElement | null {
+    const hasOlder = page.messages.length === page.pageSize || moreComments;
     if (page.page === 1 && !hasOlder) return null;
     return h(
       "nav",
@@ -181,7 +182,8 @@ function render(params: URLSearchParams): HTMLElement {
   /** The comments for this view, or only their counts outside Comments and Spam. Never throws. */
   async function loadComments(): Promise<CommentPage | null> {
     const status: CommentStatus = state.folder === "spam" ? "spam" : state.folder === "comments" && state.published ? "approved" : "waiting";
-    const inFolder = state.folder === "comments";
+    // Spam lists comments too, so it searches and pages them with the messages.
+    const inFolder = state.folder === "comments" || state.folder === "spam";
     try {
       return await api.get<CommentPage>(`/comments${query({ status, q: inFolder ? state.q : undefined, page: inFolder ? state.page : undefined })}`);
     } catch {
@@ -249,15 +251,16 @@ function render(params: URLSearchParams): HTMLElement {
     data = messages as MessagePage;
     drawChips();
     const spam = state.folder === "spam" ? spamComments(comments?.comments ?? []) : null;
+    const moreComments = state.folder === "spam" && comments !== null && comments.comments.length === comments.pageSize;
     if (data.messages.length === 0) {
-      if (spam && !state.q) return replace(content, spam, pager(data));
+      if (spam) return replace(content, spam, pager(data, moreComments));
       const [title, text] = state.q ? ["No matches", `No ${folder.label.toLowerCase()} messages match “${state.q}”.`] : EMPTY_TEXT[state.folder];
-      replace(content, h("div", { class: "panel" }, emptyState(title, text)), pager(data));
+      replace(content, h("div", { class: "panel" }, emptyState(title, text)), pager(data, moreComments));
       return;
     }
     drawList();
     drawReader();
-    replace(content, h("div", { class: "msg-columns" }, listNav, readerHolder), pager(data), spam);
+    replace(content, h("div", { class: "msg-columns" }, listNav, readerHolder), pager(data, moreComments), spam);
   }
 
   const search = h("input", { type: "search", class: ["inp", "msg-search"], placeholder: "Search messages", value: state.q, maxlength: 100 });

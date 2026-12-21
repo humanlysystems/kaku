@@ -6,7 +6,7 @@ import { api } from "../api";
 import { h, uid } from "../dom";
 import { navigate } from "../router";
 import { type IntegrationsData, type SupportPlacement, type SupportProviderInfo, supportProvider } from "./integrations-types";
-import { integrationPage, optionGroup, removeSection } from "./integration-page";
+import { integrationPage, integrationsChange, optionGroup, removeSection } from "./integration-page";
 import { controlRow, group, inputRow, switchRow } from "./settings-rows";
 import { busy, errorMessage, notice, showFieldError, toast } from "./ui";
 
@@ -84,8 +84,7 @@ export function supportPage(providerId: string, data: IntegrationsData): HTMLEle
     };
     const stored = await busy(saveButton, async () => {
       try {
-        await api.put("/integrations/support", body);
-        return true;
+        return await integrationsChange(() => api.put("/integrations/support", body));
       } catch (error) {
         const fields: Record<string, HTMLElement> = { buttonText: buttonText.input };
         if (username) fields.username = username.input;
@@ -104,7 +103,7 @@ export function supportPage(providerId: string, data: IntegrationsData): HTMLEle
     `Remove ${provider.label}?`,
     async () => {
       try {
-        await api.delete("/integrations/support");
+        if (!(await integrationsChange(() => api.delete("/integrations/support")))) return;
         toast(`${provider.label} removed.`);
         await navigate("/integrations");
       } catch (error) {

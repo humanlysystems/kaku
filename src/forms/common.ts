@@ -33,6 +33,18 @@ export function isSameOriginPost(request: Request, siteOrigin: string): boolean 
   return true;
 }
 
+/**
+ * The checks that cost nothing: the method, the origin and the declared size. src/app.ts runs them
+ * before it asks the Publisher whether maintenance is on, so junk posts never reach a Durable
+ * Object. Null when the post may go on to its handler.
+ */
+export function cheapFormRefusal(request: Request, siteOrigin: string): Response | null {
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { ...NO_STORE, Allow: "POST" } });
+  if (!isSameOriginPost(request, siteOrigin)) return plainResponse(403, "This form did not come from the site.");
+  if (Number(request.headers.get("Content-Length") ?? "0") > FORMS.maxBodyBytes) return plainResponse(413, "The form is too large.");
+  return null;
+}
+
 /** Reads a URL-encoded form body of at most FORMS.maxBodyBytes. Throws a 413 or 400 HttpError. */
 export async function readFormBody(request: Request): Promise<URLSearchParams> {
   const declared = Number(request.headers.get("Content-Length") ?? "0");
@@ -86,3 +98,5 @@ export const requestIp = (request: Request): string => clientIp(request);
 /** Keyed hashes, so stored rows can be matched by address or network but never read back. */
 export const emailHash = (env: Env, email: string): Promise<string> => keyedHash(env.HASH_SECRET, normalizeEmail(email));
 export const ipHash = (env: Env, ip: string): Promise<string> => keyedHash(env.HASH_SECRET, `ip:${ip}`);
+/** Names match as WordPress's do: ignoring case and runs of spaces. */
+export const nameHash = (env: Env, name: string): Promise<string> => keyedHash(env.HASH_SECRET, `name:${name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase()}`);

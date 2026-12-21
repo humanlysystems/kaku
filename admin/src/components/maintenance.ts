@@ -11,6 +11,8 @@ export interface MaintenanceState {
   since: string | null;
   /** Owners only: raised after a restore so the Publisher drops work queued before it. */
   recoveryNumber?: number;
+  /** A Publisher run is still at work; one under way when maintenance went on stops at its next step. */
+  publishing?: boolean;
 }
 
 /** Reads the state into the session. A failure leaves the last known state, as the notice is advisory. */

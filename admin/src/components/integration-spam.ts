@@ -6,8 +6,9 @@ import { h, uid } from "../dom";
 import { href, navigate } from "../router";
 import { session } from "../session";
 import { type IntegrationsData, providerLabel } from "./integrations-types";
-import { groupWithCheck, integrationPage, keyInput, removeSection, statusLine } from "./integration-page";
+import { groupWithCheck, integrationPage, integrationsChange, keyInput, removeSection, statusLine } from "./integration-page";
 import { controlRow, group, switchRow } from "./settings-rows";
+import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, showFieldError, toast } from "./ui";
 
 const SPAM_AI_EXPLANATION =
@@ -36,10 +37,7 @@ export function spamAiPage(data: IntegrationsData): HTMLElement {
   section.append(modelLine, h("p", { class: "set-note" }, SPAM_AI_EXPLANATION));
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
-    const saved = await busy(saveButton, async () => {
-      await api.put("/integrations/spam-ai", { comments: comments.input.checked, messages: messages.input.checked });
-      return true;
-    });
+    const saved = await busy(saveButton, () => integrationsChange(() => api.put("/integrations/spam-ai", { comments: comments.input.checked, messages: messages.input.checked })));
     if (saved) toast("Saved.");
   }
 
@@ -61,8 +59,10 @@ export function akismetPage(data: IntegrationsData): HTMLElement {
         status.show("Checking…", "plain");
         try {
           const body = key.value.trim() ? { key: key.value.trim() } : {};
-          const result = await api.post<{ ok: boolean; message: string }>("/integrations/akismet/verify", body);
-          status.show(result.message, result.ok ? "ok" : "bad");
+          // Check key can send a pasted key to Akismet, so it is guarded like a change.
+          const result = await withRecentSignIn(() => api.post<{ ok: boolean; message: string }>("/integrations/akismet/verify", body), "Changing integrations");
+          if (!result) return status.show("", "plain");
+          status.show(result.value.message, result.value.ok ? "ok" : "bad");
         } catch (error) {
           status.show(errorMessage(error), "bad");
         }
@@ -88,8 +88,7 @@ export function akismetPage(data: IntegrationsData): HTMLElement {
     if (key.value.trim()) body.key = key.value.trim();
     const saved = await busy(saveButton, async () => {
       try {
-        await api.put("/integrations/akismet", body);
-        return true;
+        return await integrationsChange(() => api.put("/integrations/akismet", body));
       } catch (error) {
         if (error instanceof ApiError && showFieldError(form, error, { key })) return false;
         throw error;
@@ -102,7 +101,7 @@ export function akismetPage(data: IntegrationsData): HTMLElement {
 
   const remove = removeSection("Removing deletes the key. Kaku’s own checks keep running.", "Remove Akismet?", async () => {
     try {
-      await api.delete("/integrations/akismet");
+      if (!(await integrationsChange(() => api.delete("/integrations/akismet")))) return;
       toast("Akismet removed.");
       await navigate("/integrations");
     } catch (error) {

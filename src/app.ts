@@ -12,10 +12,11 @@ import { livePointer } from "./publisher/pointer";
 import { servePublic } from "./publisher/serve";
 import { handleCommentForm } from "./forms/comment";
 import { handleContactForm } from "./forms/contact";
+import { cheapFormRefusal } from "./forms/common";
 import { COMMENT_FORM_ACTION, CONTACT_FORM_ACTION } from "./render/comments";
 
-/** The public forms: the only paths outside the admin that accept a POST. */
-const FORM_HANDLERS = new Map<string, (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response>>([
+/** The public forms: the only paths outside the admin that accept a POST. handleRequest checks the method, origin and size first. */
+const FORM_HANDLERS = new Map<string, (request: Request, env: Env) => Promise<Response>>([
   [COMMENT_FORM_ACTION, handleCommentForm],
   [CONTACT_FORM_ACTION, handleContactForm],
 ]);
@@ -45,9 +46,10 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   }
   const formHandler = FORM_HANDLERS.get(path);
   if (formHandler) {
-    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store", Allow: "POST" } });
+    const refusal = cheapFormRefusal(request, env.SITE_ORIGIN);
+    if (refusal) return refusal;
     if (await maintenanceOn(env)) return new Response("The site is being restored. Try again in a few minutes.", { status: 503, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store", "Retry-After": "600" } });
-    return formHandler(request, env, ctx);
+    return formHandler(request, env);
   }
   const { adminPath } = await livePointer(env);
   if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);

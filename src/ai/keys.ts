@@ -29,6 +29,12 @@ function sealingKey(hashSecret: string | undefined): Promise<CryptoKey> {
       .importKey("raw", encoder.encode(hashSecret), "HKDF", false, ["deriveKey"])
       .then((material) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: HKDF_SALT, info: HKDF_INFO }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
     derivedKeys.set(hashSecret, key);
+    // A derivation that fails is forgotten, so the isolate tries again on the next call instead of
+    // failing every following call with the same cached rejection.
+    const cached = key;
+    key.catch(() => {
+      if (derivedKeys.get(hashSecret) === cached) derivedKeys.delete(hashSecret);
+    });
   }
   return key;
 }

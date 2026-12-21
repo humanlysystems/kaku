@@ -1,10 +1,11 @@
 // The Cron Trigger, every 5 minutes: publishes due schedules, re-sends publish jobs a lost message or
 // crash left behind, re-checks comments and messages no spam check could answer, emails owners about
-// waiting comments, and deletes what the design keeps only for a while.
+// waiting comments and new messages, and deletes what the design keeps only for a while.
 
 import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH } from "./config";
 import { readSettings } from "./db/settings";
-import { checkComment, checkMessage, checksOnFor, NO_SENDER, notifyWaitingComments } from "./forms/checks";
+import { checkComment, checkMessage, NO_SENDER } from "./forms/checks";
+import { notifyNewMessages, notifyWaitingComments } from "./forms/notify";
 import { livePointer } from "./publisher/pointer";
 import { isoBefore, nowIso } from "./lib/time";
 import { outboxCleanupStatement, redispatchStuckMail } from "./mail/outbox";
@@ -34,26 +35,55 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   ]);
   await redispatchStuckMail(env, MAIL_REDISPATCH_AFTER_MS, PUBLISH.cronBatch);
   await recheckUnchecked(env);
-  // A mail failure must not stop the clean-up below; the next run tries again.
-  await notifyWaitingComments(env, (await livePointer(env)).adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
+  // A mail failure must not stop the clean-up below; the next run tries again. New messages are
+  // also announced from the checks queue; this covers a queue send that failed.
+  const { adminPath } = await livePointer(env);
+  await notifyWaitingComments(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
+  await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
   await purgeExpiredTrash(env);
   if (daily) await removeOrphanFiles(env, scheduledTime);
 }
 
 /**
  * Items stored while a check provider could not answer keep a null spam score and wait. They are
- * tried again once they are ten minutes old (the visitor's own request had its chance), a batch at a
- * time, for a week; after that they are left to a person. Translation is not retried here.
+ * tried again once they are ten minutes old (the checks queue had its chance), a batch at a time,
+ * for a week; after that they are left to a person. Translation is not retried here.
+ *
+ * The cron has no sender IP, so Akismet sits these runs out (src/checks/run.ts) and only the AI
+ * check can answer: with it off for a kind, there is nothing to retry. Each run claims its rows
+ * (checking_until) so a run that overlaps the next leaves them alone, and stops taking new rows
+ * after FORMS.recheckBudgetMs, well inside the cron's time.
  */
-async function recheckUnchecked(env: Env): Promise<void> {
+export async function recheckUnchecked(env: Env, clock: () => number = Date.now): Promise<void> {
   const integrations = await readSettings(env.DB, "integrations");
-  const window = [isoBefore(FORMS.recheckAfterMs), isoBefore(FORMS.recheckWithinMs)];
-  if (checksOnFor(integrations, "comment")) {
-    const { results } = await env.DB.prepare("SELECT id FROM comments WHERE status = 'waiting' AND spam_score IS NULL AND user_id IS NULL AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT ?").bind(...window, FORMS.recheckBatch).all<{ id: string }>();
-    for (const row of results) await checkComment(env, row.id, NO_SENDER);
+  const budget = { deadline: clock() + FORMS.recheckBudgetMs, clock };
+  if (integrations.aiSpam.comments) await recheckTable(env, "comments", "status = 'waiting' AND user_id IS NULL", budget, (id) => checkComment(env, id, NO_SENDER));
+  if (integrations.aiSpam.messages) await recheckTable(env, "messages", "status = 'new'", budget, (id) => checkMessage(env, id, NO_SENDER, false).then(() => undefined));
+}
+
+/** The time a run may spend; the clock is a parameter so a test can spend it without waiting. */
+interface RecheckBudget {
+  deadline: number;
+  clock: () => number;
+}
+
+async function recheckTable(env: Env, table: "comments" | "messages", waitingSql: string, budget: RecheckBudget, check: (id: string) => Promise<void>): Promise<void> {
+  const db = env.DB;
+  const now = nowIso();
+  const { results: claimed } = await db
+    .prepare(
+      `UPDATE ${table} SET checking_until = ? WHERE id IN (SELECT id FROM ${table} WHERE ${waitingSql} AND spam_score IS NULL AND created_at < ? AND created_at > ? AND (checking_until IS NULL OR checking_until < ?) ORDER BY created_at LIMIT ?) RETURNING id`,
+    )
+    .bind(new Date(Date.now() + FORMS.recheckClaimMs).toISOString(), isoBefore(FORMS.recheckAfterMs), isoBefore(FORMS.recheckWithinMs), now, FORMS.recheckBatch)
+    .all<{ id: string }>();
+  const ids = claimed.map((row) => row.id);
+  let done = 0;
+  for (const id of ids) {
+    if (budget.clock() > budget.deadline) break;
+    await check(id);
+    done++;
   }
-  if (checksOnFor(integrations, "message")) {
-    const { results } = await env.DB.prepare("SELECT id FROM messages WHERE status = 'new' AND spam_score IS NULL AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT ?").bind(...window, FORMS.recheckBatch).all<{ id: string }>();
-    for (const row of results) await checkMessage(env, row.id, NO_SENDER, false);
-  }
+  // Released whether checked or not: a row still unchecked is tried again by the next run.
+  if (ids.length > 0) await db.prepare(`UPDATE ${table} SET checking_until = NULL WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).run();
+  if (done < ids.length) console.log(JSON.stringify({ event: "recheck_budget_spent", table, checked: done, left: ids.length - done }));
 }

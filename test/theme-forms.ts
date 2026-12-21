@@ -4,7 +4,7 @@
 
 import { expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
-import type { BuildInput, PublicSupportLink, StoredComment } from "../src/render/input";
+import type { BuildInput, PublicIntegrationSettings, PublicSupportLink, StoredComment } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 
 const SUPPORT: PublicSupportLink = { provider: "kofi", url: "https://ko-fi.com/example", buttonText: "Support me", placement: "end-of-post" };
@@ -26,7 +26,7 @@ const comment = (id: string, entryId: string, overrides: Partial<StoredComment> 
  * the newer one (p2) takes comments; p2 has a reply from the author and a reply under a deleted
  * comment. A page at /contact carries the contact form.
  */
-function withForms(input: BuildInput, support: PublicSupportLink | null): BuildInput {
+function withForms(input: BuildInput, support: PublicSupportLink | null, checks?: PublicIntegrationSettings["checks"]): BuildInput {
   const page = input.entries.find((entry) => entry.type === "page");
   if (!page) throw new Error("The theme test's site needs a page");
   return {
@@ -36,7 +36,7 @@ function withForms(input: BuildInput, support: PublicSupportLink | null): BuildI
       general: { ...input.settings.general, contactEmail: "hello@example.com" },
       reading: { ...input.settings.reading, comments: { ...DEFAULT_SETTINGS.reading.comments, closeAfterDays: 30 } },
       email: { contactForm: true },
-      integrations: { support },
+      integrations: { support, ...(checks ? { checks } : {}) },
     },
     entries: [...input.entries, { ...page, entryId: "ct", publicationId: "pub-ct", path: "/contact", title: "Contact" }],
     comments: [
@@ -102,6 +102,28 @@ export function themeFormChecks(buildInput: () => BuildInput): void {
     expect(contact).not.toContain('id="comments"');
     expect(pageText(site, "/about")).not.toContain("contact-form");
     expect(pageText(site, "/second-post")).not.toContain("contact-form");
+  });
+
+  it("names the services that check each form, and what they receive, only while they are on", async () => {
+    const off = await renderSite(withForms(buildInput(), SUPPORT), async () => null);
+    expect(pageText(off, "/second-post")).not.toContain("form-checked-by");
+    expect(pageText(off, "/contact")).toContain("Your email is used only to reply.");
+    expect(pageText(off, "/contact")).not.toContain("form-checked-by");
+
+    const checks = { comments: { akismet: true, ai: true }, messages: { akismet: false, ai: true } };
+    const on = await renderSite(withForms(buildInput(), SUPPORT, checks), async () => null);
+    const post = pageText(on, "/second-post");
+    expect(post).toContain("Akismet checks comments for spam and receives your name, email, IP address, browser and comment.");
+    expect(post).toContain("The site’s AI model checks comments for spam and receives your name and comment.");
+    const contact = pageText(on, "/contact");
+    expect(contact).toContain("The site’s AI model checks messages for spam and receives your name and message.");
+    expect(contact).not.toContain("Akismet");
+    expect(contact).toContain("Your email is used only to reply.");
+
+    const akismetMessages = await renderSite(withForms(buildInput(), SUPPORT, { ...checks, messages: { akismet: true, ai: false } }), async () => null);
+    const checkedContact = pageText(akismetMessages, "/contact");
+    expect(checkedContact).toContain("Akismet checks messages for spam and receives your name, email, IP address, browser and message.");
+    expect(checkedContact).not.toContain("Your email is used only to reply.");
   });
 
   it("ends posts with the support button only when it is on and set to end posts", async () => {

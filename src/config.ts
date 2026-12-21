@@ -44,6 +44,8 @@ export const RATE_LIMITS = {
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
   contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
   comment: { limit: 5, windowMs: 10 * MINUTE_MS },
+  /** Test connection, list models and Check key in Integrations, per user; each is a call to a provider. */
+  integrationTest: { limit: 30, windowMs: HOUR_MS },
   /** Write with AI requests per signed-in user; each one is a paid call to the owner's provider. */
   aiWrite: { limit: 60, windowMs: HOUR_MS },
   upload: { limit: 60, windowMs: HOUR_MS },
@@ -96,6 +98,10 @@ export const FORMS = {
   recheckAfterMs: 10 * MINUTE_MS,
   /** Unchecked items older than this are left to a person rather than retried every run. */
   recheckWithinMs: 7 * DAY_MS,
+  /** A cron run stops taking unchecked items after this long, so one slow provider cannot run it past its limit. */
+  recheckBudgetMs: 20_000,
+  /** How long a cron run holds the rows it re-checks; longer than one run's budget plus one item's checks. */
+  recheckClaimMs: 2 * MINUTE_MS,
   /** Owners get at most one "comments waiting" or "new message" email per this window. */
   notifyEveryMs: HOUR_MS,
   adminPageSize: 30,

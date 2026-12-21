@@ -78,7 +78,8 @@ describe("spam checks", () => {
   it("combines checks: spam wins, a failed check keeps the item unchecked, unsure beats clean", () => {
     expect(combineOutcomes([])).toEqual({ label: "unchecked", score: null });
     expect(combineOutcomes([{ label: "failed" }, { label: "spam", score: 0.9 }])).toEqual({ label: "spam", score: 0.9 });
-    expect(combineOutcomes([{ label: "failed" }, { label: "clean", score: 0.1 }])).toEqual({ label: "unchecked", score: 0.1 });
+    // Unchecked never carries a score, even when one check answered, so the cron retries it.
+    expect(combineOutcomes([{ label: "failed" }, { label: "clean", score: 0.1 }])).toEqual({ label: "unchecked", score: null });
     expect(combineOutcomes([{ label: "unsure", score: 0.5 }, { label: "clean", score: 0 }])).toEqual({ label: "unsure", score: 0.5 });
   });
 

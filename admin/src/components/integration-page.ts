@@ -7,7 +7,16 @@ import { type Child, h, uid } from "../dom";
 import { href } from "../router";
 import type { IntegrationsData } from "./integrations-types";
 import { group, loadingAfterDelay, twoColumns, groupsSkeleton } from "./settings-rows";
+import { withRecentSignIn } from "./reauth";
 import { button, confirmDialog, emptyState, errorMessage, notice, pageHead } from "./ui";
+
+/**
+ * Every integrations change needs a sign-in in the last 10 minutes, as on the server, so each one
+ * runs through the "Confirm it's you" step. Resolves false when the person cancels it.
+ */
+export async function integrationsChange(action: () => Promise<unknown>): Promise<boolean> {
+  return (await withRecentSignIn(action, "Changing integrations")) !== null;
+}
 
 export const backToIntegrations = (hash = ""): HTMLElement => h("a", { class: "int-back", href: href(`/integrations${hash}`) }, "← Integrations");
 

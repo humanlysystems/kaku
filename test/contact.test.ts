@@ -9,8 +9,9 @@ const location = (response: Response) => response.headers.get("Location") ?? "";
 const setContactForm = (contactForm: boolean) => writeSettingsStatement(env.DB, "email", { ...DEFAULT_SETTINGS.email, contactForm, translateMessages: false }, null).run();
 const messagesFrom = async (email: string) => (await env.DB.prepare("SELECT name, status, email_hash, ip_hash FROM messages WHERE email = ?").bind(email).all<{ name: string; status: string; email_hash: string; ip_hash: string }>()).results;
 
+/** The owner email arrives through the kaku-checks queue, which the test runtime delivers after a short batch wait. */
 async function waitFor(check: () => Promise<boolean>): Promise<boolean> {
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 250; attempt++) {
     if (await check()) return true;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -53,6 +54,16 @@ describe("contact form", () => {
     const ip = "2001:db8:bbbb:2::1";
     for (let attempt = 0; attempt < 3; attempt++) expect(location(await postForm("/_kaku/forms/contact", message({ email: `limit${attempt}@mail.example` }), { ip }))).toContain("message=sent");
     expect(location(await postForm("/_kaku/forms/contact", message(), { ip }))).toContain("message-error=rate_limited");
+  });
+
+  it("treats a Turnstile answer that is not JSON, or no answer, as a failed bot check", async () => {
+    await setContactForm(true);
+    for (const token of ["not-json-token", "unreachable-token"]) {
+      const response = await postForm("/_kaku/forms/contact", message({ email: `${token}@mail.example`, "cf-turnstile-response": token }));
+      expect(response.status, token).toBe(303);
+      expect(location(response), token).toBe("/contact?message-error=turnstile_failed#message-error-turnstile_failed");
+      expect(await messagesFrom(`${token}@mail.example`), token).toEqual([]);
+    }
   });
 
   it("refuses cross-origin posts and bodies over 16 KB", async () => {
@@ -105,7 +116,8 @@ describe("support link", () => {
     await settleSite();
     const published = await env.DB.prepare("SELECT value_json FROM published_state WHERE key = 'settings'").first<{ value_json: string }>();
     const settings = JSON.parse(published?.value_json ?? "{}") as { settings: { integrations?: unknown; email?: unknown } };
-    expect(settings.settings.integrations).toEqual({ support: { provider: "kofi", url: "https://ko-fi.com/someone", buttonText: "Support me", placement: "end-of-post" } });
+    expect(settings.settings.integrations).toMatchObject({ support: { provider: "kofi", url: "https://ko-fi.com/someone", buttonText: "Support me", placement: "end-of-post" } });
+    expect(Object.keys(settings.settings.integrations as object).sort()).toEqual(["checks", "support"]);
     expect(JSON.stringify(settings.settings.email)).not.toContain("notifyUserId");
   });
 });

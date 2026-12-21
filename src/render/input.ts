@@ -43,8 +43,9 @@ export interface MediaInfo {
 
 /**
  * The settings visitors see. `email` and `integrations` carry only their public parts (whether the
- * contact form is on; the support button), never who gets mail, AI settings or keys. Both are
- * optional because site versions built before they were published do not have them.
+ * contact form is on; the support button and which services check the forms), never who gets mail,
+ * AI settings or keys. Both are optional because site versions built before they were published do
+ * not have them.
  */
 export type PublicSettings = Pick<SettingsGroups, "general" | "reading" | "seo" | "appearance"> & {
   email?: PublicEmailSettings;
@@ -63,18 +64,31 @@ export interface PublicSupportLink {
   placement: SupportLink["placement"];
 }
 
+/** Which outside services check a form's text, so the form can say so before anyone sends it. */
+export interface FormCheckServices {
+  akismet: boolean;
+  /** The site's AI model (the AI spam check). */
+  ai: boolean;
+}
+
 export interface PublicIntegrationSettings {
   support: PublicSupportLink | null;
+  /** Absent in site versions built before the forms named their checks. */
+  checks?: { comments: FormCheckServices; messages: FormCheckServices };
 }
 
 export const publicEmailSettings = (email: SettingsGroups["email"]): PublicEmailSettings => ({ contactForm: email.contactForm });
 
 export function publicIntegrationSettings(integrations: SettingsGroups["integrations"]): PublicIntegrationSettings {
+  const checks = {
+    comments: { akismet: integrations.akismet.comments, ai: integrations.aiSpam.comments },
+    messages: { akismet: integrations.akismet.messages, ai: integrations.aiSpam.messages },
+  };
   const support = integrations.support;
   // A switched-off link, or one whose address is not https, is never published.
   const url = support && support.enabled !== false ? safeUrl(support.url) : null;
-  if (!support || !url || !url.startsWith("https://")) return { support: null };
-  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" } };
+  if (!support || !url || !url.startsWith("https://")) return { support: null, checks };
+  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" }, checks };
 }
 
 /**

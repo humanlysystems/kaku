@@ -29,6 +29,9 @@ const honeypot = (): SafeHtml =>
 const noticeList = (notices: readonly FormNotice[]): SafeHtml =>
   html`<div class="form-notices">${notices.map((notice) => html`<p class="form-notice form-notice-${notice.kind}" id="${notice.id}" role="${notice.kind === "error" ? "alert" : "status"}">${notice.text}</p>`)}</div>`;
 
+/** Which outside services check what the visitor sends, under the button, before they send it. */
+const checkedByNote = (text: string | null): SafeHtml | "" => (text ? html`<p class="form-note form-checked-by">${text}</p>` : "");
+
 const field = (label: SafeHtml | string, control: SafeHtml): SafeHtml => html`<label class="form-field"><span class="field-label">${label}</span>${control}</label>`;
 
 const commentCountHeading = (count: number): string => (count === 0 ? "Comments" : count === 1 ? "1 comment" : `${count} comments`);
@@ -75,6 +78,7 @@ ${commentFormHead(data.threads)}
 ${field("Comment", html`<textarea id="comment-body" name="body" required maxlength="5000" rows="5"></textarea>`)}
 ${honeypot()}${turnstileWidget(data.form.turnstileSiteKey, "comment", turnstileTheme)}
 <div class="form-actions"><button class="form-button" type="submit">Post comment</button><span class="form-note">${data.form.notice}</span></div>
+${checkedByNote(data.form.checkedBy)}
 </form>`;
 }
 
@@ -96,7 +100,8 @@ ${noticeList(data.notices)}
 <div class="form-row">${field("Name", html`<input id="contact-name" name="name" required maxlength="80" autocomplete="name">`)}${field("Email", html`<input id="contact-email" name="email" type="email" required maxlength="254" autocomplete="email">`)}</div>
 ${field("Message", html`<textarea id="contact-body" name="body" required maxlength="5000" rows="7"></textarea>`)}
 ${honeypot()}${turnstileWidget(data.turnstileSiteKey, "contact", turnstileTheme)}
-<div class="form-actions"><button class="form-button" type="submit">Send message</button><span class="form-note">Your email is used only to reply.</span></div>
+<div class="form-actions"><button class="form-button" type="submit">Send message</button><span class="form-note">${data.emailNote}</span></div>
+${checkedByNote(data.checkedBy)}
 ${email}
 </form>`;
 }

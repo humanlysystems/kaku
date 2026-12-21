@@ -6,7 +6,7 @@
 import { escapeHtml, raw, type SafeHtml } from "../lib/html";
 import { DAY_MS } from "../config";
 import type { SettingsGroups } from "../db/settings";
-import type { StoredComment } from "./input";
+import type { FormCheckServices, StoredComment } from "./input";
 import type { CommentsData, CommentView, ContactFormData, FormNotice, PublishedEntry } from "./types";
 
 export const COMMENT_FORM_ACTION = "/_kaku/forms/comment";
@@ -115,8 +115,22 @@ export function commentThreads(stored: readonly StoredComment[], maxDepth: numbe
 
 const countShown = (threads: readonly CommentView[]): number => threads.reduce((total, comment) => total + (comment.deleted ? 0 : 1) + countShown(comment.children), 0);
 
+const NO_CHECKS: FormCheckServices = { akismet: false, ai: false };
+
+/**
+ * Names the outside services that check a form's text and what each receives, as the privacy page
+ * does (docs/design.md, "Spam protection"): Akismet gets everything it needs to judge, the site's AI
+ * model only the name and the text. Null when neither is on.
+ */
+export function checkedByText(checks: FormCheckServices, item: "comment" | "message"): string | null {
+  const parts: string[] = [];
+  if (checks.akismet) parts.push(`Akismet checks ${item}s for spam and receives your name, email, IP address, browser and ${item}.`);
+  if (checks.ai) parts.push(`The site’s AI model checks ${item}s for spam and receives your name and ${item}.`);
+  return parts.length ? parts.join(" ") : null;
+}
+
 /** What a post's theme receives, or undefined when comments are off for the site or the post. */
-export function commentsData(entry: PublishedEntry, stored: readonly StoredComment[], settings: SettingsGroups["reading"]["comments"], turnstileSiteKey: string, now: number = Date.now()): CommentsData | undefined {
+export function commentsData(entry: PublishedEntry, stored: readonly StoredComment[], settings: SettingsGroups["reading"]["comments"], turnstileSiteKey: string, now: number = Date.now(), checks: FormCheckServices = NO_CHECKS): CommentsData | undefined {
   if (entry.type !== "post" || !settings.enabled || entry.fields.comments === false) return undefined;
   const threads = commentThreads(stored, settings.nestDepth);
   return {
@@ -129,14 +143,18 @@ export function commentsData(entry: PublishedEntry, stored: readonly StoredComme
       entryId: entry.id,
       turnstileSiteKey,
       notice: settings.holdFirst === "always" ? "Some comments wait for the author’s approval before they appear." : "Comments are checked for spam before they appear.",
+      checkedBy: checkedByText(checks, "comment"),
       notices: COMMENT_NOTICES,
     },
   };
 }
 
-export const contactFormData = (turnstileSiteKey: string, contactEmail: string): ContactFormData => ({
+export const contactFormData = (turnstileSiteKey: string, contactEmail: string, checks: FormCheckServices = NO_CHECKS): ContactFormData => ({
   action: CONTACT_FORM_ACTION,
   turnstileSiteKey,
   showEmail: contactEmail || null,
+  // Akismet receives the address too, so "only to reply" is true only while it is off.
+  emailNote: checks.akismet ? "Your email is used to reply and, with Akismet, to check for spam." : "Your email is used only to reply.",
+  checkedBy: checkedByText(checks, "message"),
   notices: CONTACT_NOTICES,
 });

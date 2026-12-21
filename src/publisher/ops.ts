@@ -38,6 +38,15 @@ const JOB_KIND: Record<SiteOp["kind"], "publish" | "unpublish" | "rebuild" | "ma
   rebuild: "rebuild",
 };
 
+/**
+ * Comment changes share one waiting build. Approving, deleting or auto-approving a comment records
+ * its operation every time, but adds a job only when no comments job is still waiting: builds read
+ * comments fresh (src/publisher/build.ts), and a waiting job is marked building before its build
+ * reads anything, so the waiting one picks up this change too. A busy post's comments then cost one
+ * build, not one each. Once that job is building, the next comment change gets a job of its own.
+ */
+const NO_WAITING_COMMENTS_JOB = "NOT EXISTS (SELECT 1 FROM publish_jobs waiting JOIN site_ops waiting_op ON waiting_op.seq = waiting.op_seq WHERE waiting.status = 'waiting' AND waiting_op.kind = 'comments')";
+
 export interface Guard {
   /** A condition the batch's earlier statement made true, such as the entry carrying a new save id. */
   sql: string;
@@ -46,7 +55,10 @@ export interface Guard {
 
 export interface RecordedOp {
   statements: D1PreparedStatement[];
-  /** Set when the operation needs a build; send it to the publish queue after the batch commits. */
+  /**
+   * Set when the operation needs a build; send it to the publish queue after the batch commits. For
+   * a comments operation merged into a waiting job no row has this id, and the send is only a nudge.
+   */
   jobId: string | null;
 }
 
@@ -68,7 +80,7 @@ export function recordOp(db: D1Database, op: SiteOp, idempotencyKey: string, use
   const siteVersionId = op.kind === "make_live" ? op.siteVersionId : null;
   statements.push(
     db
-      .prepare("INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ? ON CONFLICT (idempotency_key) DO NOTHING")
+      .prepare(`INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ?${op.kind === "comments" ? ` AND ${NO_WAITING_COMMENTS_JOB}` : ""} ON CONFLICT (idempotency_key) DO NOTHING`)
       .bind(jobId, jobKind, entryId, publicationId, siteVersionId, now, now, idempotencyKey),
   );
   if (op.kind === "make_live") {

@@ -309,9 +309,10 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
   const turnstileSiteKey = input.turnstileSiteKey ?? "";
   const builtAt = Date.parse(input.builtAt);
+  const formChecks = input.settings.integrations?.checks;
   for (const entry of standalone) {
-    const comments = commentsData(entry, commentsByEntry.get(entry.id) ?? [], commentSettings, turnstileSiteKey, builtAt);
-    const contactForm = entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(turnstileSiteKey, input.settings.general.contactEmail) : undefined;
+    const comments = commentsData(entry, commentsByEntry.get(entry.id) ?? [], commentSettings, turnstileSiteKey, builtAt, formChecks?.comments);
+    const contactForm = entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(turnstileSiteKey, input.settings.general.contactEmail, formChecks?.messages) : undefined;
     const related = { ...relatedTo(entry, entries), ...(comments ? { comments } : {}) };
     page(entry.path, entryHead(site, entry, defaults), (context) => theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related), Boolean(comments?.open || contactForm));
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });

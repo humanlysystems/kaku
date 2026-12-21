@@ -46,6 +46,14 @@ async function fakeAkismet(request: Request): Promise<Response> {
   return new Response("Thanks for making the web a better place.");
 }
 
+/** Turnstile always passes, except for two tokens that stand for an answer that is not JSON and an unreachable service. */
+async function fakeTurnstile(request: Request): Promise<Response> {
+  const token = (await request.formData()).get("response");
+  if (token === "not-json-token") return new Response("<html>Bad gateway</html>", { status: 502 });
+  if (token === "unreachable-token") throw new Error("connection reset");
+  return Response.json({ success: true });
+}
+
 export default defineConfig(async () => {
   const migrations = await readD1Migrations("./migrations");
   return {
@@ -58,7 +66,7 @@ export default defineConfig(async () => {
           // passes, and the AI and Akismet hosts the tests use get the fakes above.
           outboundService: (request: Request) => {
             const host = new URL(request.url).hostname;
-            if (host === "challenges.cloudflare.com") return Response.json({ success: true });
+            if (host === "challenges.cloudflare.com") return fakeTurnstile(request);
             if (host === "api.anthropic.com") return fakeClaude(request);
             if (host === "llm.example.com") return fakeOpenAiCompatible(request);
             if (host === "rest.akismet.com") return fakeAkismet(request);

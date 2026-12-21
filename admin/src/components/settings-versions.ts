@@ -280,17 +280,40 @@ function recoveryRow(state: MaintenanceState, redraw: () => void): HTMLElement {
   return valueRow(`Recovery number: ${state.recoveryNumber ?? 0}`, state.on ? "Raise it once, right after the restore" : "Can be raised while maintenance mode is on", raise);
 }
 
+/** How often the panel asks again while a Publisher run is still stopping. */
+const PUBLISHING_POLL_MS = 3000;
+
+/**
+ * While maintenance is on and a run that began before it is still at work, a restore could race its
+ * last writes, so the panel says to wait and asks again until the run has stopped.
+ */
+function publishingNotice(state: MaintenanceState, sawStopping: boolean): HTMLElement | null {
+  if (!state.on) return null;
+  if (state.publishing) return notice("Publishing is stopping. Wait until this says it has stopped before restoring.", "warn");
+  return sawStopping ? notice("Publishing has stopped. You can restore now.", "ok") : null;
+}
+
 /** The Recovery panel: maintenance mode and the recovery number for a D1 Time Travel restore. */
 function recoveryGroup(): HTMLElement {
   const holder = h("div", {}, group("Recovery", [valueRow("Maintenance", undefined, "Loading…")]));
-  const draw = () =>
+  let sawStopping = false;
+  let poll: ReturnType<typeof setTimeout> | undefined;
+  const draw = (): void => {
+    clearTimeout(poll);
     void api
       .get<MaintenanceState>("/maintenance")
       .then((state) => {
         session.maintenance = state;
-        holder.replaceChildren(group("Recovery", [maintenanceRow(state, draw), recoveryRow(state, draw)], "To restore: turn maintenance mode on, restore the database with D1 Time Travel, raise the recovery number, make the right site version live, then turn maintenance mode off."));
+        sawStopping ||= Boolean(state.on && state.publishing);
+        holder.replaceChildren(
+          group("Recovery", [maintenanceRow(state, draw), recoveryRow(state, draw)], "To restore: turn maintenance mode on, restore the database with D1 Time Travel, raise the recovery number, make the right site version live, then turn maintenance mode off."),
+          publishingNotice(state, sawStopping) ?? "",
+        );
+        // Polling ends once the run has stopped or the panel is gone from the page.
+        if (state.on && state.publishing) poll = setTimeout(() => (holder.isConnected ? draw() : undefined), PUBLISHING_POLL_MS);
       })
       .catch((error: unknown) => holder.replaceChildren(group("Recovery", [valueRow("Maintenance", errorMessage(error), "")])));
+  };
   draw();
   return holder;
 }

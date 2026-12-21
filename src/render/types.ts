@@ -184,6 +184,11 @@ export interface CommentsData {
     turnstileSiteKey: string;
     /** A line under the form, such as that some comments wait for approval. */
     notice: string;
+    /**
+     * Which outside services check the comment and what each receives, shown with the form so a
+     * visitor knows before sending; null when no outside check is on.
+     */
+    checkedBy: string | null;
     /** Every notice the handler can send the visitor back to; render each, hidden unless targeted. */
     notices: FormNotice[];
   };
@@ -195,6 +200,10 @@ export interface ContactFormData {
   turnstileSiteKey: string;
   /** The site's contact address, for a theme that offers it next to the form; null when none is set. */
   showEmail: string | null;
+  /** The line beside the submit button about what the visitor's address is used for. */
+  emailNote: string;
+  /** Which outside services check the message and what each receives; null when no outside check is on. */
+  checkedBy: string | null;
   /** Fields posted, by name: name, email, body, website (the hidden honeypot) and cf-turnstile-response. Render every notice, hidden unless targeted. */
   notices: FormNotice[];
 }

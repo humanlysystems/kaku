@@ -1,9 +1,11 @@
 // Erase a person's data (Comments mockup), for owners: find what is stored for an email address,
 // then erase those comments, contact messages and the address after a confirmation that says it
-// cannot be undone.
+// cannot be undone. The address goes in request bodies only, never in a URL the logs keep, and
+// the erase itself needs a sign-in in the last 10 minutes.
 
 import { api } from "../api";
 import { h, uid } from "../dom";
+import { withRecentSignIn } from "./reauth";
 import { busy, button, confirmDialog, toast } from "./ui";
 
 interface Found {
@@ -34,15 +36,12 @@ export function eraseSection(onErased: () => void): HTMLElement {
         void (async () => {
           const confirmed = await confirmDialog({
             title: `Erase everything from ${email}?`,
-            text: `${plural(found.comments, "comment", "comments")} and ${plural(found.messages, "contact message", "contact messages")} are deleted, with the address. This can’t be undone.`,
+            text: `${plural(found.comments, "comment", "comments")} and ${plural(found.messages, "contact message", "contact messages")} are deleted, with the address. Earlier site versions can no longer be made live, and their build files in storage are removed with them within 30 days. This can’t be undone.`,
             confirm: "Erase",
             danger: true,
           });
           if (!confirmed) return;
-          const done = await busy(erase, async () => {
-            await api.post("/erase", { email });
-            return true;
-          });
+          const done = await busy(erase, () => withRecentSignIn(() => api.post("/erase", { email }), "Erasing a person’s data"));
           if (!done) return;
           toast(`Erased the data from ${email}.`);
           input.value = "";
@@ -65,7 +64,7 @@ export function eraseSection(onErased: () => void): HTMLElement {
         return;
       }
       input.removeAttribute("aria-invalid");
-      void busy(find, async () => showFound(email, await api.get<Found>(`/erase?email=${encodeURIComponent(email)}`)));
+      void busy(find, async () => showFound(email, await api.post<Found>("/erase/preview", { email })));
     },
     { kind: "btn2", extraClass: "msg-button cm-erase-button" },
   );

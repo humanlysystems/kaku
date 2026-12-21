@@ -43,6 +43,15 @@ const pickPublic = (settings: SettingsGroups): PublicSettings => ({
 /** The public parts of the email and integrations groups. */
 const publicExtras = (settings: SettingsGroups): Pick<PublicSettings, "email" | "integrations"> => ({ email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
 
+/**
+ * Public settings published before the forms named their checks carry no `checks`; they take the
+ * admin's current switches, which are what actually check the forms, until the next save publishes them.
+ */
+function withFormChecks(settings: PublicSettings, admin: SettingsGroups): PublicSettings {
+  if (!settings.integrations || settings.integrations.checks) return settings;
+  return { ...settings, integrations: { ...settings.integrations, checks: publicIntegrationSettings(admin.integrations).checks } };
+}
+
 interface CommentRow {
   id: string;
   entry_id: string;
@@ -91,7 +100,7 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     origin: env.SITE_ORIGIN,
     adminPath: publishedSettings?.adminPath ?? admin.security.adminPath,
     // Groups published after the public copy was first written read the admin's copy until their first save.
-    settings: publishedSettings ? { ...publicExtras(admin), ...publishedSettings.settings } : pickPublic(admin),
+    settings: publishedSettings ? withFormChecks({ ...publicExtras(admin), ...publishedSettings.settings }, admin) : pickPublic(admin),
     menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
     entries: ((publications?.results ?? []) as { id: string; data_json: string }[]).map((row) => ({ ...(JSON.parse(row.data_json) as PublicationData), publicationId: row.id })),
     media: mediaMap,

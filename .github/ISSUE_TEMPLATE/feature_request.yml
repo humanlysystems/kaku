@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a change to what Kaku does.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Check docs/design.md first. Its "Not in the first version" section lists what Kaku leaves out on purpose.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do with your site, and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you suggest
+      description: How Kaku could handle it. WordPress or Ghost examples help.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today
+      description: Any workaround you use now.

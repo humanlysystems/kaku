@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Kaku doesn't work as described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Security problems go to the Security tab or hello@humanly.is, not here. See SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Posts in /ctrl
+        2. Schedule a post for tomorrow
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kaku version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Public site or theme
+        - Admin (/ctrl)
+        - Publishing or site versions
+        - Sign-in or users
+        - Email, comments or contact form
+        - Integrations or AI models
+        - Install or update
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Workers Logs output, browser console errors or screenshots. Remove email addresses, keys and tokens first.

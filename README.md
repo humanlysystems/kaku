@@ -1,9 +1,15 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/kaku-mark-dark-512.png">
-  <img src="brand/kaku-mark-light-512.png" alt="Kaku" width="96" height="96">
-</picture>
+<p align="center">
+  <a href="https://getkaku.org">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="brand/kaku-mark-dark-512.png">
+      <img src="brand/kaku-mark-light-512.png" alt="Kaku" width="96" height="96">
+    </picture>
+  </a>
+</p>
 
-# Kaku
+<h1 align="center">Kaku</h1>
+
+<p align="center"><a href="https://getkaku.org">getkaku.org</a></p>
 
 Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing system for personal sites that runs on your own Cloudflare account. The site is served by one Worker, and the admin lives at `/ctrl`.
 

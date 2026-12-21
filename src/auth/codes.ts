@@ -24,28 +24,32 @@ const findUserForCode = (db: D1Database, email: string) =>
  * Owners sign in with passkeys. An owner may use codes until they add their first passkey, for at
  * most 7 days after their first sign-in, and after that only if an owner turned codes back on.
  */
-export async function mayUseCodes(db: D1Database, user: CodeUser, now: number = Date.now()): Promise<boolean> {
+export function mayUseCodes(user: CodeUser, ownerEmailCodes: boolean, now: number = Date.now()): boolean {
   if (user.role !== "owner") return true;
-  if ((await readSettings(db, "security")).ownerEmailCodes) return true;
+  if (ownerEmailCodes) return true;
   if (user.passkeys > 0) return false;
   return user.first_sign_in_at === null || Date.parse(user.first_sign_in_at) > now - OWNER_PASSKEY_GRACE_MS;
 }
 
 const codeHash = (env: Env, emailHash: string, code: string) => keyedHash(env.HASH_SECRET, `${emailHash}:${code}`);
 
-/** Stores a fresh code for the address, cancelling older ones, and mails it if the account may use codes. */
-export async function issueSignInCode(env: Env, email: string): Promise<void> {
+/**
+ * Stores a fresh code for the address, cancelling older ones, and mails it if the account may use
+ * codes. The settings read happens for every address, and the queue send is handed to `defer`, so
+ * the response does not take longer for an address that has an account.
+ */
+export async function issueSignInCode(env: Env, email: string, defer: (work: Promise<unknown>) => void): Promise<void> {
   const db = env.DB;
   const emailHash = await keyedHash(env.HASH_SECRET, email);
   const code = randomDigits(SIGN_IN_CODE.digits);
-  const user = await findUserForCode(db, email);
+  const [user, security] = await Promise.all([findUserForCode(db, email), readSettings(db, "security")]);
   const now = nowIso();
   const statements = [
     db.prepare("UPDATE sign_in_codes SET used_at = ? WHERE email_hash = ? AND used_at IS NULL").bind(now, emailHash),
     db.prepare("INSERT INTO sign_in_codes (id, email_hash, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)").bind(randomId(), emailHash, await codeHash(env, emailHash, code), isoAfter(SIGN_IN_CODE.ttlMs), now),
   ];
   let outboxId: string | null = null;
-  if (user && (await mayUseCodes(db, user))) {
+  if (user && mayUseCodes(user, security.ownerEmailCodes)) {
     const mail = outboxInsert(db, {
       kind: "sign_in_code",
       to: email,
@@ -56,7 +60,8 @@ export async function issueSignInCode(env: Env, email: string): Promise<void> {
     outboxId = mail.id;
   }
   await db.batch(statements);
-  if (outboxId) await env.MAIL_QUEUE.send({ outboxId });
+  // A failed send leaves the row queued; the cron sends it again after a few minutes.
+  if (outboxId) defer(env.MAIL_QUEUE.send({ outboxId }).catch((error: unknown) => console.error(JSON.stringify({ event: "mail_queue_send_failed", message: error instanceof Error ? error.message : String(error) }))));
 }
 
 /**
@@ -81,6 +86,6 @@ export async function redeemSignInCode(env: Env, email: string, code: string): P
   if (!row || !constantTimeEqual(row.code_hash, expected)) return null;
   const used = await db.prepare("UPDATE sign_in_codes SET used_at = ? WHERE id = ? AND used_at IS NULL RETURNING id").bind(nowIso(), row.id).first();
   if (!used) return null;
-  const user = await findUserForCode(db, email);
-  return user && (await mayUseCodes(db, user)) ? user.id : null;
+  const [user, security] = await Promise.all([findUserForCode(db, email), readSettings(db, "security")]);
+  return user && mayUseCodes(user, security.ownerEmailCodes) ? user.id : null;
 }

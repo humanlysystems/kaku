@@ -42,6 +42,8 @@ export const RATE_LIMITS = {
   contactMessage: { limit: 5, windowMs: HOUR_MS },
   comment: { limit: 5, windowMs: HOUR_MS },
   upload: { limit: 60, windowMs: HOUR_MS },
+  /** Wrong sign-in codes per address. Past this, codes stop working for the address until the window clears (NIST SP 800-63B: at most 100 failures). */
+  codeFailure: { limit: 100, windowMs: 30 * DAY_MS },
 } as const;
 export type RateLimitName = keyof typeof RATE_LIMITS;
 

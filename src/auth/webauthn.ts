@@ -78,7 +78,20 @@ export interface VerifiedRegistration {
   signCount: number;
 }
 
-export async function verifyRegistration(response: RegistrationResponse, expectedChallenge: string, rp: RelyingParty): Promise<VerifiedRegistration> {
+/** Runs a check and turns any parsing failure (bad base64, CBOR or key) into a WebAuthnError. */
+async function asWebAuthnError<T>(check: () => Promise<T>): Promise<T> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof WebAuthnError) throw error;
+    throw new WebAuthnError(error instanceof Error ? error.message : "Malformed WebAuthn response");
+  }
+}
+
+export const verifyRegistration = (response: RegistrationResponse, expectedChallenge: string, rp: RelyingParty): Promise<VerifiedRegistration> =>
+  asWebAuthnError(() => checkRegistration(response, expectedChallenge, rp));
+
+async function checkRegistration(response: RegistrationResponse, expectedChallenge: string, rp: RelyingParty): Promise<VerifiedRegistration> {
   parseClientData(base64UrlDecode(response.clientDataJSON), "webauthn.create", expectedChallenge, rp);
   const attestation = decodeCbor(base64UrlDecode(response.attestationObject));
   if (!(attestation instanceof Map)) throw new WebAuthnError("Attestation object is not a map");
@@ -108,7 +121,10 @@ export interface StoredCredential {
 }
 
 /** Checks a sign-in and returns the authenticator's new signature counter. */
-export async function verifyAssertion(response: AssertionResponse, expectedChallenge: string, rp: RelyingParty, credential: StoredCredential): Promise<number> {
+export const verifyAssertion = (response: AssertionResponse, expectedChallenge: string, rp: RelyingParty, credential: StoredCredential): Promise<number> =>
+  asWebAuthnError(() => checkAssertion(response, expectedChallenge, rp, credential));
+
+async function checkAssertion(response: AssertionResponse, expectedChallenge: string, rp: RelyingParty, credential: StoredCredential): Promise<number> {
   const clientDataJson = base64UrlDecode(response.clientDataJSON);
   parseClientData(clientDataJson, "webauthn.get", expectedChallenge, rp);
   const authData = base64UrlDecode(response.authenticatorData);

@@ -9,7 +9,7 @@ import { clearedSessionCookie, createSession, endSessionStatement, readCookie, s
 import { verifyTurnstile } from "../auth/turnstile";
 import { WebAuthnError } from "../auth/webauthn";
 import { readSettings } from "../db/settings";
-import { rateLimit } from "../limiter";
+import { rateLimit, underLimit } from "../limiter";
 import { randomToken, sha256Hex } from "../lib/crypto";
 import { queueMail } from "../mail/outbox";
 import { badRequest, json, readJson, tooMany, unauthorized } from "../http/respond";
@@ -23,7 +23,12 @@ const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one
 async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
   const old = readCookie(context.request, "__Host-hp_session");
   if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
-  await notifyNewDevice(context, userId);
+  try {
+    await notifyNewDevice(context, userId);
+  } catch (error) {
+    // The notice is a courtesy; a mail problem must not undo a sign-in whose code or invite is spent.
+    console.error(JSON.stringify({ event: "new_device_notice_failed", message: error instanceof Error ? error.message : String(error) }));
+  }
   const token = await createSession(context.env.DB, userId, method, requestMeta(context));
   await auditFor(context, { userId, action: "sign_in", target: method, outcome: "done" }).run();
   return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token) });
@@ -52,7 +57,7 @@ async function requestCode(context: ApiContext): Promise<Response> {
   const address = email(body, "email");
   await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
   // Over the limit, the answer stays the same and nothing is stored or sent.
-  if (await rateLimit(context.env, "codeRequest", [{ ip: context.ip }, { email: address }])) await issueSignInCode(context.env, address);
+  if (await rateLimit(context.env, "codeRequest", [{ ip: context.ip }, { email: address }])) await issueSignInCode(context.env, address, (work) => context.ctx.waitUntil(work));
   return json(SAME_ANSWER);
 }
 
@@ -60,9 +65,14 @@ async function verifyCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
   const code = text(body, "code", { max: 12 }).replace(/\s/g, "");
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }, { email: address }]))) throw tooMany();
+  const allowed = (await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }, { email: address }])) && (await underLimit(context.env, "codeFailure", { email: address }));
+  if (!allowed) {
+    await auditFor(context, { action: "sign_in", target: "code:rate_limited", outcome: "refused" }).run();
+    throw tooMany();
+  }
   const userId = await redeemSignInCode(context.env, address, code);
   if (!userId) {
+    await rateLimit(context.env, "codeFailure", [{ email: address }]);
     await auditFor(context, { action: "sign_in", target: "code", outcome: "refused" }).run();
     throw unauthorized(WRONG_CODE);
   }
@@ -70,13 +80,17 @@ async function verifyCode(context: ApiContext): Promise<Response> {
 }
 
 async function passkeyOptions(context: ApiContext): Promise<Response> {
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
   const flow = randomToken();
   const options = await signInOptions(context.env, await sha256Hex(flow));
   return json(options, 200, { "Set-Cookie": `${FLOW_COOKIE}=${flow}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=300` });
 }
 
 async function passkeyVerify(context: ApiContext): Promise<Response> {
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
+    await auditFor(context, { action: "sign_in", target: "passkey:rate_limited", outcome: "refused" }).run();
+    throw tooMany();
+  }
   const flow = readCookie(context.request, FLOW_COOKIE);
   const body = asBody(await readJson(context.request, 64_000));
   const credential = asBody(body.credential);

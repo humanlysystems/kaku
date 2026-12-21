@@ -8,6 +8,7 @@ import { finishRegistration, registrationOptions } from "../auth/passkeys";
 import { endAllSessionsStatement, mustAddPasskey } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
 import { readSettings } from "../db/settings";
+import { queueMail } from "../mail/outbox";
 import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
 import { asBody, bool, email, oneOf, text } from "../http/validate";
 import type { Router } from "../http/router";
@@ -56,6 +57,7 @@ async function addPasskey(context: ApiContext): Promise<Response> {
       text(body, "label", { max: 60, optional: true }) || "Passkey",
     );
     await auditFor(context, { action: "passkey_added", target: added.id, outcome: "done" }).run();
+    await noticePasskeyChange(context, "added");
     return json({ ok: true, ...added });
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
@@ -64,14 +66,36 @@ async function addPasskey(context: ApiContext): Promise<Response> {
   }
 }
 
+/** Tells the account holder by email whenever a passkey is added or removed. */
+async function noticePasskeyChange(context: ApiContext, change: "added" | "removed"): Promise<void> {
+  const session = requireSession(context);
+  try {
+    await queueMail(context.env, {
+      kind: "new_device",
+      to: session.user.email,
+      subject: `A passkey was ${change}`,
+      text: `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere.\n`,
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "passkey_notice_failed", message: error instanceof Error ? error.message : String(error) }));
+  }
+}
+
 async function removePasskey(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireRecentSignIn(context);
   const security = await readSettings(context.env.DB, "security");
-  // An owner whose emailed codes are off would lock themself out by removing their last passkey.
-  if (session.user.role === "owner" && session.user.passkeys <= 1 && !security.ownerEmailCodes) throw conflict("Add another passkey before removing your last one.");
-  const removed = await context.env.DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ? RETURNING id").bind(params.id, session.user.id).first();
-  if (!removed) throw notFound();
+  // An owner whose emailed codes are off would lock themself out by removing their last passkey. The
+  // count is checked inside the DELETE so two removals at once cannot both pass.
+  const keepOne = session.user.role === "owner" && !security.ownerEmailCodes ? 1 : 0;
+  const removed = await context.env.DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ? AND (? = 0 OR (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1) RETURNING id")
+    .bind(params.id, session.user.id, keepOne, session.user.id)
+    .first();
+  if (!removed) {
+    const exists = await context.env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?").bind(params.id, session.user.id).first();
+    throw exists ? conflict("Add another passkey before removing your last one.") : notFound();
+  }
   await auditFor(context, { action: "passkey_removed", target: params.id, outcome: "done" }).run();
+  await noticePasskeyChange(context, "removed");
   return json({ ok: true });
 }
 
@@ -81,13 +105,18 @@ async function listMySessions(context: ApiContext): Promise<Response> {
     .bind(session.user.id, new Date().toISOString())
     .all<{ token_hash: string; created_at: string; last_seen_at: string; user_agent: string; ip_prefix: string; method: string }>();
   // The hash identifies a session to end it; it is not the cookie and cannot sign anyone in.
-  return json({ sessions: results.map((row) => ({ ...row, id: row.token_hash.slice(0, 16), current: row.token_hash === session.tokenHash })) });
+  return json({
+    sessions: results.map(({ token_hash: tokenHash, ...row }) => ({ ...row, id: tokenHash.slice(0, 16), current: tokenHash === session.tokenHash })),
+  });
 }
 
 async function endMySession(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (!/^[0-9a-f]{16}$/.test(params.id ?? "")) throw notFound();
-  await context.env.DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND substr(token_hash, 1, 16) = ? AND ended_at IS NULL").bind(new Date().toISOString(), session.user.id, params.id).run();
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND substr(token_hash, 1, 16) = ? AND ended_at IS NULL").bind(new Date().toISOString(), session.user.id, params.id),
+    auditFor(context, { action: "session_ended", target: params.id ?? "", outcome: "done" }),
+  ]);
   return json({ ok: true });
 }
 
@@ -131,7 +160,10 @@ async function resendInvite(context: ApiContext, params: Record<string, string>)
 
 async function cancelInvite(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
-  await context.env.DB.prepare("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(new Date().toISOString(), params.id).run();
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(new Date().toISOString(), params.id),
+    auditFor(context, { action: "invite_cancelled", target: params.id ?? "", outcome: "done" }),
+  ]);
   return json({ ok: true });
 }
 

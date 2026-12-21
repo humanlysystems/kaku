@@ -26,6 +26,11 @@ export class Limiter extends DurableObject<Env> {
     return { allowed: true, remaining: limit - recent.length, retryAfterMs: 0 };
   }
 
+  /** Reports whether the window has room, without counting an attempt. */
+  peek(limit: number, windowMs: number, now: number = Date.now()): boolean {
+    return (this.ctx.storage.kv.get<number[]>("hits") ?? []).filter((at) => at > now - windowMs).length < limit;
+  }
+
   async alarm(): Promise<void> {
     await this.ctx.storage.deleteAll();
   }
@@ -61,4 +66,11 @@ export async function rateLimit(env: Env, name: RateLimitName, subjects: LimitSu
     }),
   );
   return results.every((result) => result.allowed);
+}
+
+/** True while the subject still has room under the limit; counts nothing. */
+export async function underLimit(env: Env, name: RateLimitName, subject: LimitSubject): Promise<boolean> {
+  const { limit, windowMs } = RATE_LIMITS[name];
+  const stub = env.LIMITER.getByName(`${name}:${await keyedHash(env.HASH_SECRET, limitKey(subject))}`) as DurableObjectStub<Limiter>;
+  return stub.peek(limit, windowMs);
 }

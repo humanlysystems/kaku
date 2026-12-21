@@ -85,3 +85,15 @@ export async function handleMailBatch(batch: MessageBatch<MailQueueMessage>, env
 
 export const outboxCleanupStatement = (db: D1Database): D1PreparedStatement =>
   db.prepare("DELETE FROM mail_outbox WHERE created_at < ?").bind(isoBefore(KEEP.mailOutboxDays * DAY_MS));
+
+/**
+ * Re-sends queue messages for rows still queued a while after they were written, which covers a
+ * queue send that failed after the row was stored. Delivery checks the row's status, so a message
+ * that does arrive twice sends at most once more.
+ */
+export async function redispatchStuckMail(env: Env, olderThanMs: number, limit: number): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT id FROM mail_outbox WHERE status = 'queued' AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT ?")
+    .bind(isoBefore(olderThanMs), isoBefore(KEEP.mailOutboxDays * DAY_MS), limit)
+    .all<{ id: string }>();
+  if (results.length > 0) await env.MAIL_QUEUE.sendBatch(results.map((row) => ({ body: { outboxId: row.id } satisfies MailQueueMessage })));
+}

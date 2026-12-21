@@ -99,6 +99,7 @@ export async function finishSignIn(env: Env, flowId: string, response: SignInAss
     .bind(response.id)
     .first<PasskeyRow>();
   if (!row) throw new WebAuthnError("This passkey is not registered here.");
+  if (response.userHandle && !/^[A-Za-z0-9_-]{1,200}$/.test(response.userHandle)) throw new WebAuthnError("Bad user handle");
   if (response.userHandle && new TextDecoder().decode(base64UrlDecode(response.userHandle)) !== row.user_id) throw new WebAuthnError("This passkey belongs to someone else.");
   const signCount = await verifyAssertion(response, challenge, relyingParty(env), { publicKey: base64UrlDecode(row.public_key), signCount: row.sign_count });
   // The counter only moves forward: a concurrent sign-in with an older counter changes nothing.

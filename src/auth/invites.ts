@@ -6,6 +6,7 @@ import { randomId, randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
 import { outboxInsert } from "../mail/outbox";
 import { conflict } from "../http/respond";
+import { endAllSessionsStatement } from "./sessions";
 
 export const inviteLink = (env: Env, adminPath: string, token: string): string => `${env.SITE_ORIGIN}${adminPath}/invite#${token}`;
 
@@ -39,17 +40,28 @@ export async function createInvite(env: Env, options: { email: string; role: Rol
 export async function acceptInvite(db: D1Database, token: string, name: string): Promise<string | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   const invite = await db
-    .prepare("UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING email, role")
+    .prepare("UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING email, role, invited_by, delivery_status")
     .bind(nowIso(), await sha256Hex(token), nowIso())
-    .first<{ email: string; role: Role }>();
+    .first<{ email: string; role: Role; invited_by: string | null; delivery_status: string }>();
   if (!invite) return null;
   const existing = await db.prepare("SELECT id FROM users WHERE email = ?").bind(invite.email).first<{ id: string }>();
   if (existing) {
-    // A recovery invite re-enables the account with the role it was issued for.
-    await db.prepare("UPDATE users SET disabled_at = NULL, role = ? WHERE id = ?").bind(invite.role, existing.id).run();
+    // Only the reset command's printed invite recovers an account. A stray invite sent from the
+    // admin cannot re-enable someone an owner has since disabled.
+    if (invite.invited_by !== null || invite.delivery_status !== "printed") return null;
+    // A recovery invite re-enables the account with the role it was issued for. Recovery assumes the
+    // old passkeys and sessions may be in someone else's hands, so all of them end here and the
+    // person adds a new passkey before anything else.
+    await db.batch([
+      db.prepare("UPDATE users SET disabled_at = NULL, role = ?, passkey_required = 1 WHERE id = ?").bind(invite.role, existing.id),
+      db.prepare("DELETE FROM passkeys WHERE user_id = ?").bind(existing.id),
+      endAllSessionsStatement(db, existing.id),
+    ]);
     return existing.id;
   }
-  const id = randomId();
-  await db.prepare("INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, invite.email, name, invite.role, nowIso()).run();
-  return id;
+  const created = await db
+    .prepare("INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id")
+    .bind(randomId(), invite.email, name, invite.role, nowIso())
+    .first<{ id: string }>();
+  return created?.id ?? null;
 }

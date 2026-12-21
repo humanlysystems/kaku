@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
+import { RATE_LIMITS } from "../src/config";
+import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
 import { call, cookieFrom, makeAssertion, makeKey, makeRegistration } from "./helpers";
 
@@ -158,5 +160,43 @@ describe("invites, passkeys and sessions", () => {
     await env.DB.prepare("UPDATE users SET passkey_required = 1 WHERE email = 'lost@site.example'").run();
     expect((await call("/ctrl/api/users", { cookie })).status).toBe(403);
     expect((await call("/ctrl/api/me", { cookie })).status).toBe(200);
+  });
+});
+
+describe("recovery and limits", () => {
+  it("recovers an owner only with a printed reset invite, ending their old sessions and passkeys", async () => {
+    const oldSession = await signedInAs("recover@site.example", "owner");
+    const userId = ((await (await call("/ctrl/api/me", { cookie: oldSession })).json()) as { user: { id: string } }).user.id;
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), userId, randomId(), new Date().toISOString()).run();
+
+    // An invite sent from the admin does not recover an existing account.
+    expect((await call("/ctrl/api/auth/invite", { body: { token: await inviteToken("recover@site.example", "owner"), name: "X" } })).status).toBe(400);
+
+    const token = `tok${randomId()}`;
+    await env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, delivery_status, expires_at, created_at) VALUES (?, ?, 'owner', ?, 'printed', ?, ?)")
+      .bind(randomId(), "recover@site.example", await sha256Hex(token), new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
+      .run();
+    const recovered = await call("/ctrl/api/auth/invite", { body: { token, name: "X" } });
+    expect(recovered.status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie: oldSession })).status).toBe(401);
+    const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?").bind(userId).first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+
+  it("keeps an owner's last passkey when two removals race", async () => {
+    const cookie = await signedInAs("two-keys@site.example", "owner");
+    const userId = ((await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string } }).user.id;
+    const ids = [randomId(), randomId()];
+    for (const id of ids) await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(id, userId, randomId(), new Date().toISOString()).run();
+    const results = await Promise.all(ids.map((id) => call(`/ctrl/api/me/passkeys/${id}`, { method: "DELETE", cookie })));
+    expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
+  });
+
+  it("stops accepting codes for an address after 100 wrong ones", async () => {
+    await addUser("guessed@site.example", "editor");
+    for (let failure = 0; failure < RATE_LIMITS.codeFailure.limit; failure++) await rateLimit(env, "codeFailure", [{ email: "guessed@site.example" }]);
+    await call("/ctrl/api/auth/code", { body: { email: "guessed@site.example", turnstileToken: "t" } });
+    const code = (await latestCode("guessed@site.example")) as string;
+    expect((await call("/ctrl/api/auth/code/verify", { body: { email: "guessed@site.example", code } })).status).toBe(429);
   });
 });

@@ -1,7 +1,8 @@
 // The live pointer, `site/live.json`: which site version visitors see, plus the admin address, so
 // routing a request never needs D1. It is held in memory and in the Cache API with one absolute
 // expiry 30 seconds after it was fetched from R2. A copy taken from the cache keeps the cache's
-// expiry. One refresh runs at a time per isolate, and an older generation never replaces a newer one.
+// expiry. Each request that finds the copy expired does its own refresh, because I/O started by one
+// request cannot be awaited safely by another; an older generation never replaces a newer one.
 
 import { DEFAULT_ADMIN_PATH, PUBLISH } from "../config";
 
@@ -22,7 +23,6 @@ interface Held {
 }
 
 let held: Held | null = null;
-let refreshing: Promise<LivePointer> | null = null;
 
 const CACHE_URL = "https://kaku.internal/site/live.json";
 
@@ -56,8 +56,7 @@ async function refresh(env: Env, now: number): Promise<LivePointer> {
 
 export async function livePointer(env: Env, now: number = Date.now()): Promise<LivePointer> {
   if (held && held.expiresAt > now) return held.pointer;
-  refreshing ??= refresh(env, now).finally(() => (refreshing = null));
-  return refreshing;
+  return refresh(env, now);
 }
 
 /** Drops the copy in this isolate, so the next read goes to the cache or R2. Used after a switch and in tests. */

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku publish step</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.u{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #8E8E93;padding:8px 0;font:inherit;color:#1D1D1F;background:transparent}
+.u:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px;border-radius:2px}
+details>summary{cursor:pointer;font-size:14px;font-weight:600;color:#1D1D1F;padding:4px 0}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; position: relative; background: #FFFFFF; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F; padding: 72px 32px 64px">
+  <a href="Editor.dc.html" aria-label="Close and keep editing" style="position: absolute; top: 24px; right: 28px; width: 40px; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; color: #3A3A3C"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
+  <div style="max-width: 1080px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 64px">
+    <section style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-size: 19px; font-weight: 700">Search and share preview</h2>
+      <p style="margin: -8px 0 0; font-size: 13px; line-height: 1.5; color: #636366">How the post looks on the home page, in the Blog list, in search results and in link previews.</p>
+      <div style="position: relative">
+        <img src="images/sample-photo-1.svg" alt="Cover: prayer flags strung across a mountain valley" style="width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 6px">
+        <button type="button" style="position: absolute; right: 12px; bottom: 12px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(255,255,255,0.92); font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F">Change cover</button>
+      </div>
+      <div class="fld"><label for="pv-title">Preview title</label><input id="pv-title" class="u" type="text" value="Notes on Slow Mornings" aria-describedby="pv-title-hint" style="font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 22px; font-weight: 700"><span class="hint" id="pv-title-hint">Uses the post title until you change it.</span></div>
+      <div class="fld"><label for="pv-sub">Preview description</label><input id="pv-sub" class="u" type="text" value="What changed when I stopped reaching for my phone first." aria-describedby="pv-sub-hint" style="font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 16px; color: #3A3A3C"><span class="hint" id="pv-sub-hint">Uses the excerpt until you change it.</span></div>
+      <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #636366">These change only how the post appears in lists, search results and link previews. The text itself stays as written.</p>
+    </section>
+    <section style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><h1 style="margin: 0; font-size: 22px; font-weight: 700">Publish changes</h1><span style="font-size: 14px; color: #3A3A3C">Notes on Slow Mornings · live since 21 Dec, 09:12</span></div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px"><div class="fld"><label for="pub-section">Section</label><select id="pub-section" class="inp"><option selected>Blog</option><option>Notes</option></select></div><div class="fld"><label for="pub-category">Category</label><select id="pub-category" class="inp"><option selected>Life</option><option>Outdoors</option><option>Writing</option><option>Work</option><option>Photos</option><option>Reading</option></select></div></div>
+      <p style="margin: -12px 0 0; font-size: 12px; line-height: 1.5; color: #636366">Moving it to Notes keeps its address; it leaves the Blog list and joins the Notes list.</p>
+      <div class="fld"><label for="pub-tag">Tags <span style="font-weight: 400; color: #636366">(up to 5)</span></label><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; padding: 6px; box-sizing: border-box; background: #F5F5F7; border: 1px solid #8E8E93; border-radius: 9px"><span style="display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 6px; background: #FFFFFF; box-shadow: 0 0 0 1px #C7C7CC; font-size: 13px">mornings<button type="button" aria-label="Remove tag mornings" style="width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: #3A3A3C; font-size: 15px">×</button></span><span style="display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 6px; background: #FFFFFF; box-shadow: 0 0 0 1px #C7C7CC; font-size: 13px">routine<button type="button" aria-label="Remove tag routine" style="width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: #3A3A3C; font-size: 15px">×</button></span><span style="display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 6px; background: #FFFFFF; box-shadow: 0 0 0 1px #C7C7CC; font-size: 13px">writing<button type="button" aria-label="Remove tag writing" style="width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: #3A3A3C; font-size: 15px">×</button></span><input id="pub-tag" type="text" placeholder="Add a tag" style="flex: 1; min-width: 100px; height: 30px; border: 0; background: transparent; font: inherit; font-size: 13px; color: #1D1D1F"></div></div>
+      <fieldset style="margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px"><legend style="padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: #3A3A3C">Cover on the post page</legend><div class="seg"><label><input type="radio" name="cover-style" value="Full width" checked><span>Full width</span></label><label><input type="radio" name="cover-style" value="Inline"><span>Inline</span></label><label><input type="radio" name="cover-style" value="None"><span>None</span></label></div><span style="font-size: 12px; color: #636366">Inline keeps the cover inside the text column. None hides it on the post page but keeps it for lists and link previews.</span></fieldset>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Comments</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Starts from Settings › Reading. Comments close 90 days after publishing</span></span><button type="button" role="switch" aria-checked="true" aria-label="Allow comments on this post" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+      <details open>
+        <summary>Search and sharing</summary>
+        <div style="display: flex; flex-direction: column; gap: 14px; padding-top: 10px">
+          <div class="fld"><label for="pub-url">Address</label><span style="display: flex; align-items: center; height: 36px; padding: 0 0 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF"><span style="font-size: 14px; font-weight: 400; color: #636366; white-space: nowrap">yoursite.example/</span><input id="pub-url" type="text" value="notes-on-slow-mornings" style="flex: 1; min-width: 0; height: 34px; border: 0; border-radius: 0 9px 9px 0; padding: 0 10px 0 1px; font: inherit; font-size: 14px; font-weight: 400; color: #1D1D1F; background: transparent"></span></div>
+          <div class="fld"><span style="display: flex; justify-content: space-between; gap: 12px"><label for="pub-seo-title">Search title</label><span style="font-weight: 400; color: #1F6B37" aria-label="34 of 60 characters">34 / 60</span></span><input id="pub-seo-title" class="inp" type="text" value="Notes on Slow Mornings · Your Site"></div>
+          <div class="fld"><span style="display: flex; justify-content: space-between; gap: 12px"><label for="pub-seo-desc">Search description</label><span style="font-weight: 400; color: #1F6B37" aria-label="126 of 160 characters">126 / 160</span></span><textarea id="pub-seo-desc" class="inp" rows="3">One hour with a notebook, a window and nothing that asks for a reply: what changed when I stopped reaching for my phone first.</textarea></div>
+          <div aria-label="Search result preview" style="padding: 12px 14px; border-radius: 8px; background: #F5F5F7; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #636366">yoursite.example › notes-on-slow-mornings</span><span style="font-size: 16px; color: #1A0DAB; line-height: 1.3">Notes on Slow Mornings · Your Site</span><span style="font-size: 12px; color: #4D5156; line-height: 1.4">One hour with a notebook, a window and nothing that asks for a reply: what changed when I stopped reaching for my phone first.</span></div>
+        </div>
+      </details>
+      <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: #3A3A3C"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #1D1D1F"><span>Pin to the home page<span style="display: block; font-size: 12px; color: #636366">Keeps it at the top of the home page’s latest posts.</span></span></label>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 4px"><button class="btn hp-btn" type="button" style="min-height: 40px; padding: 0 22px; font-size: 14px">Publish changes</button><a class="btn2" href="PublishSchedule.dc.html" style="min-height: 40px">Schedule changes</a><a href="Editor.dc.html" style="font-size: 14px; color: #3A3A3C; text-decoration: underline; text-underline-offset: 3px">Back to editing</a></div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

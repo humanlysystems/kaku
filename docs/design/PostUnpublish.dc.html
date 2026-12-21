@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku post, unpublish</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.bub button{width:38px;height:38px;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.bub button:hover{background:rgba(255,255,255,0.12)}
+.ins button{width:36px;height:36px;border-radius:18px;border:1px solid #8E8E93;background:#FFFFFF;color:#3A3A3C;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ins button:hover{border-color:#1D1D1F;color:#1D1D1F}
+.menu{min-width:220px;padding:6px;border-radius:12px;background:#FFFFFF;box-shadow:0 0 0 1px rgba(0,0,0,0.06),0 12px 32px rgba(0,0,0,0.16);display:flex;flex-direction:column}
+.menu a,.menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:14px;color:#1D1D1F;text-align:left;cursor:pointer}
+.menu a:hover,.menu button:hover{background:#F0F0F3;color:#1D1D1F}
+.menu hr{width:100%;border:0;border-top:1px solid #EFEFF2;margin:4px 0}
+ins{background:#E7F5EC;color:#14532D;text-decoration:none;box-shadow:inset 0 -2px 0 #1F6B37}
+del{background:#FDECEA;color:#8C1D18;text-decoration:line-through}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F; padding: 40px 48px">
+  <h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 700">Unpublishing a post</h1>
+  <p style="margin: 0 0 28px; font-size: 14px; color: #3A3A3C">From the editor of a published post: More options, then Unpublish. The confirmation says exactly what leaves the site.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+    <div style="flex: 1 1 620px; min-width: 0"><p style="margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #636366">1 · More options</p><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; overflow: hidden">  <header style="box-sizing: border-box; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 14px"><a href="Posts.dc.html" aria-label="Your Site, back to posts" style="display: flex"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 9px; background: #1D1D1F; color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span></a><span style="font-size: 14px; color: #3A3A3C">Published in <strong style="font-weight: 600; color: #1D1D1F">Blog</strong></span><span style="font-size: 13px; color: #636366">Saved · changes not published yet</span></div>
+    <div style="display: flex; align-items: center; gap: 14px; position: relative"><a class="btn" href="Publish.dc.html" style="min-height: 32px">Publish changes</a><a href="PostUnpublish.dc.html" aria-label="More options" style="width: 36px; height: 36px; border-radius: 18px; color: #3A3A3C; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></a><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: #1D1D1F; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">A</span></div>
+  </header>
+<div style="position: relative; height: 300px; padding: 0 32px"><div style="position: absolute; right: 70px; top: 0"><div class="menu" role="menu" aria-label="More options"><a role="menuitem" href="#">Preview</a><a role="menuitem" href="EditorRevisions.dc.html">Revisions<span style="font-size: 12px; color: #636366">6</span></a><a role="menuitem" href="#">Copy link</a><hr><a role="menuitem" href="#">Unpublish…</a><a role="menuitem" href="#" style="color: #B3261E">Move to trash…</a></div></div><p style="margin: 24px 0 0; max-width: 480px; font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 30px; font-weight: 700; line-height: 1.2">Notes on Slow Mornings</p></div></div></div>
+    <div style="flex: 1 1 480px; min-width: 0"><p style="margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #636366">2 · Confirm</p><div style="position: relative; height: 420px; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 24px"><div role="dialog" aria-labelledby="unpub-title" aria-describedby="unpub-body" style="width: 440px; max-width: 100%; box-sizing: border-box; padding: 24px; border-radius: 16px; background: #FFFFFF; box-shadow: 0 24px 60px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 14px"><h2 id="unpub-title" style="margin: 0; font-size: 18px; font-weight: 700">Unpublish “Notes on Slow Mornings”?</h2><div id="unpub-body" style="display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; color: #3A3A3C"><p style="margin: 0">Its page at yoursite.example/notes-on-slow-mornings is removed, and it leaves the Blog list, the home page, its tag pages, the feed and the sitemap in the next site version.</p><p style="margin: 0">The post goes back to Drafts with your text, cover and settings kept. Links to it will show the not-found page until you publish it again.</p></div><div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px"><button type="button" class="btn2">Cancel</button><button type="button" class="btn-danger">Unpublish</button></div></div></div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

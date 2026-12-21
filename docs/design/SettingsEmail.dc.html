@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku settings, Email and forms</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+label.row span:has(> input:focus-visible){outline:2px solid #1D1D1F;outline-offset:1px}
+.icon-btn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#3A3A3C;font:inherit;font-size:13px;cursor:pointer}
+.icon-btn:hover{background:#F0F0F3}
+.icon-btn:disabled{color:#AEAEB2;cursor:default;background:transparent}
+[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"]>span{width:22px !important;transition:left 340ms cubic-bezier(.34,1.45,.5,1),width 180ms cubic-bezier(.3,.7,.4,1),margin-left 180ms cubic-bezier(.3,.7,.4,1)}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:active>span{width:28px !important}[role="switch"][aria-checked="true"]:active>span{margin-left:-6px}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}@media (prefers-reduced-motion: reduce){[role="switch"],[role="switch"]>span{transition:none}[role="switch"]:active>span{width:22px !important;margin-left:0}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="settings" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Settings</h1>
+      <button class="hp-btn" type="button" style="min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Save changes</button>
+    </header>
+    <nav aria-label="Settings sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E3E8">
+      <a href="SettingsGeneral.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">General</a>
+      <a href="SettingsReading.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Reading</a>
+      <a href="Settings.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">SEO</a>
+      <a href="SettingsEmail.dc.html" aria-current="page" style="padding: 10px 14px; font-size: 13px; font-weight: 600; color: #1D1D1F; text-decoration: none; box-shadow: inset 0 -2px 0 #1D1D1F">Email &amp; forms</a>
+      <a href="SettingsVersions.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Site versions</a>
+      <a href="SettingsSecurity.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Security</a>
+    </nav>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+      <div style="flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Sending</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Sends from</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Cloudflare Email Sending, set up at install</span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #3A3A3C">ctrl@yoursite.example<span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #E7F5EC; color: #1F6B37; font-size: 12px; font-weight: 600; white-space: nowrap">Verified</span></span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Invite automation</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Optional token limited to Email Routing Addresses Write</span></span><span style="display: flex; align-items: center; gap: 8px"><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; white-space: nowrap">Off</span><button class="hp-btn" type="button" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Add token</button></span></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.5; color: #636366">On the free plan, mail only reaches addresses that have confirmed with Cloudflare. Without the token, add an invited person’s address in the Cloudflare dashboard.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Contact form</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="font-size: 14px">Contact form on /contact</span><button type="button" role="switch" aria-checked="true" aria-label="Contact form on /contact" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+            <label class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Send new messages to</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Only confirmed addresses are listed</span></span><select style="height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; padding: 0 8px; max-width: 55%; flex-shrink: 0"><option selected>asha@yoursite.example</option><option>ben@yoursite.example</option></select></label>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Bot check (Turnstile)</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Required on sign-in and the contact form; invisible for most visitors</span></span><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #E7F5EC; color: #1F6B37; font-size: 12px; font-weight: 600; white-space: nowrap">Required · Active</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Spam screening</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Turnstile always runs. The AI spam check and Akismet are set in Spam protection</span></span><a href="Integrations.dc.html" style="flex-shrink: 0; font-size: 14px; color: #1D1D1F">Spam protection ›</a></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Translate non-English messages</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Kaku shows the translation with the original one click away</span></span><button type="button" role="switch" aria-checked="true" aria-label="Translate non-English messages" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.5; color: #636366">Kaku doesn’t send automatic replies: the free plan only delivers to confirmed addresses, and visitors’ addresses aren’t confirmed.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Confirmed addresses</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="font-size: 14px">asha@yoursite.example</span><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #E7F5EC; color: #1F6B37; font-size: 12px; font-weight: 600; white-space: nowrap">Verified</span></div>
+            <div class="row"><span style="font-size: 14px">ben@yoursite.example</span><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #E7F5EC; color: #1F6B37; font-size: 12px; font-weight: 600; white-space: nowrap">Verified</span></div>
+            <div class="row"><span style="font-size: 14px">chen@yoursite.example</span><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #FFF4E5; color: #8A4B00; font-size: 12px; font-weight: 600; white-space: nowrap">Waiting for confirmation</span></div>
+          </div>
+        </section>
+      </div>
+      <aside style="flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #636366">This month</h2>
+          <span style="font-size: 13px; line-height: 1.6; color: #3A3A3C">7 messages · 2 marked spam<br>12 sign-in codes sent</span>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

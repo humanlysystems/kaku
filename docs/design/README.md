@@ -1,0 +1,102 @@
+# Kaku screen designs
+
+These are the screen designs for the Kaku admin at `/ctrl` and for the two bundled themes, Minimal and Night. The behaviour behind them is described in [the design document](../design.md).
+
+Each screen is one `.dc.html` file. `canvas.json` places the screens on a single design canvas, with their titles and notes. The files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
+
+## Screens
+
+Sign-in and dashboard
+
+| Screen | File |
+| --- | --- |
+| Sign in | `Login.dc.html` |
+| Sign in, enter the code | `LoginCode.dc.html` |
+| Dashboard | `Main.dc.html` |
+| Dashboard, dark | `MainDark.dc.html` |
+| Dashboard, publish failed | `MainFailed.dc.html` |
+| Dashboard, maintenance mode | `MainMaintenance.dc.html` |
+| Rail closed, the default | `RailClosed.dc.html` |
+| Rail open on hover or keyboard focus | `Sidebar.dc.html` |
+
+Writing and publishing
+
+| Screen | File |
+| --- | --- |
+| Posts | `Posts.dc.html` |
+| Posts on a larger site, with pages of results | `PostsPaged.dc.html` |
+| Post and page editor | `Editor.dc.html` |
+| Editor with Write with AI open | `EditorAI.dc.html` |
+| Editor revisions | `EditorRevisions.dc.html` |
+| Editor when someone saved a newer version | `EditorConflict.dc.html` |
+| Publish step for a post | `Publish.dc.html` |
+| Publish step with a schedule | `PublishSchedule.dc.html` |
+| Publish step for a page | `PublishPage.dc.html` |
+| Unpublish a post | `PostUnpublish.dc.html` |
+| Pages | `Pages.dc.html` |
+| Projects | `Projects.dc.html` |
+| Project editor | `ProjectEditor.dc.html` |
+| Media library | `Media.dc.html` |
+
+Appearance
+
+| Screen | File |
+| --- | --- |
+| Themes | `Appearance.dc.html` |
+| Style | `AppearanceStyle.dc.html` |
+| Menus | `AppearanceMenus.dc.html` |
+| Layouts | `AppearanceLayouts.dc.html` |
+
+Messages and comments
+
+| Screen | File |
+| --- | --- |
+| Messages | `Messages.dc.html` |
+| Comments waiting for approval | `Comments.dc.html` |
+| Public post with comments, Minimal theme | `PostComments.dc.html` |
+| Public post with comments, Night theme | `PostCommentsNight.dc.html` |
+
+Integrations
+
+| Screen | File |
+| --- | --- |
+| Integrations | `Integrations.dc.html` |
+| Spam protection when no AI model is set up | `IntegrationsNoModel.dc.html` |
+| Buy Me a Coffee | `IntegrationManage.dc.html` |
+| Custom model server | `IntegrationAI.dc.html` |
+| Claude | `IntegrationClaude.dc.html` |
+| OpenAI, before a key is added | `IntegrationOpenAI.dc.html` |
+| Ollama Cloud | `IntegrationOllama.dc.html` |
+| Grok, before a key is added | `IntegrationGrok.dc.html` |
+| Gemini, before a key is added | `IntegrationGemini.dc.html` |
+| AI spam check | `IntegrationSpamAI.dc.html` |
+| AI spam check when no AI model is set up | `IntegrationSpamAINoModel.dc.html` |
+| Akismet | `IntegrationAkismet.dc.html` |
+
+Settings, users and account
+
+| Screen | File |
+| --- | --- |
+| General | `SettingsGeneral.dc.html` |
+| Reading | `SettingsReading.dc.html` |
+| SEO | `Settings.dc.html` |
+| Email and forms | `SettingsEmail.dc.html` |
+| Site versions | `SettingsVersions.dc.html` |
+| Make a site version live | `VersionsMakeLive.dc.html` |
+| Security | `SettingsSecurity.dc.html` |
+| Users | `Users.dc.html` |
+| Manage a user, with Confirm it's you | `UserManage.dc.html` |
+| Your account | `Account.dc.html` |
+
+Loading and missing pages
+
+| Screen | File |
+| --- | --- |
+| Dashboard loading | `LoadingDashboard.dc.html` |
+| Lists loading | `LoadingList.dc.html` |
+| Editor loading | `LoadingEditor.dc.html` |
+| Media loading | `LoadingMedia.dc.html` |
+| Settings and Appearance loading | `LoadingSettings.dc.html` |
+| Admin 404 | `NotFoundAdmin.dc.html` |
+| Public 404, Minimal theme | `NotFoundMinimal.dc.html` |
+| Public 404, Night theme | `NotFoundNight.dc.html` |

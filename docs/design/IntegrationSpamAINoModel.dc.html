@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku integrations, AI spam check</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.region:hover{border-color:#8E8E93;color:#1D1D1F}.region:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}.region-pop{margin:0;inset:auto;top:anchor(bottom);left:anchor(left);margin-top:6px;position-try-fallbacks:flip-inline,flip-block;width:260px;padding:14px 16px;border:0;border-radius:14px;background:rgba(255,255,255,0.96);color:#1D1D1F;font-family:'IBM Plex Sans',-apple-system,system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.16),0 0 0 1px rgba(0,0,0,0.06);transform-origin:top left;opacity:1;transform:scale(1);transition:opacity 160ms ease,transform 220ms cubic-bezier(.2,.8,.2,1),display 220ms allow-discrete,overlay 220ms allow-discrete}@starting-style{.region-pop:popover-open{opacity:0;transform:scale(0.96)}}.region-pop:not(:popover-open){opacity:0;transform:scale(0.96)}@media (prefers-reduced-motion: reduce){.region-pop{transition:opacity 120ms ease;transform:none}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.opt{display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-bottom:1px solid #F0F0F3;cursor:pointer}.grp .opt:last-child{border-bottom:0}
+[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"]>span{width:22px !important;transition:left 340ms cubic-bezier(.34,1.45,.5,1),width 180ms cubic-bezier(.3,.7,.4,1),margin-left 180ms cubic-bezier(.3,.7,.4,1)}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:active>span{width:28px !important}[role="switch"][aria-checked="true"]:active>span{margin-left:-6px}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}@media (prefers-reduced-motion: reduce){[role="switch"],[role="switch"]>span{transition:none}[role="switch"]:active>span{width:22px !important;margin-left:0}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="integrations" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+    <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <a href="IntegrationsNoModel.dc.html" style="align-self: flex-start; font-size: 14px; color: #3A3A3C; text-decoration: none">← Integrations</a>
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">AI spam check</h1>
+      <div style="display: flex; gap: 10px"><a class="hp-btn" href="IntegrationsNoModel.dc.html" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid #8E8E93; border-radius: 18px; background: #FFFFFF; color: #1D1D1F; font-size: 13px; font-weight: 600; text-decoration: none">Cancel</a><button class="hp-btn" type="button" style="min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Save changes</button></div>
+    </header>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+      <div style="flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Check with AI</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span style="color: #636366">Comments</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Score each new comment</span></span><button type="button" role="switch" aria-checked="false" aria-disabled="true" aria-describedby="no-model" aria-label="Check comments with AI" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #E5E5EA; cursor: not-allowed"><span style="position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span style="color: #636366">Contact messages</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Score each message from the contact form</span></span><button type="button" role="switch" aria-checked="false" aria-disabled="true" aria-describedby="no-model" aria-label="Check contact messages with AI" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #E5E5EA; cursor: not-allowed"><span style="position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+          </div>
+          <p id="no-model" style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">No AI model is set up, so these are off. <a href="Integrations.dc.html#ai-models" style="color: #1D1D1F">Set one up under AI models</a> to use them.</p>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">A comment it calls spam goes to Spam; one it isn’t sure about waits in Messages › Comments. A contact message it calls spam goes to Spam. The model gets only the text being checked, with the fixed prompt and guardrails, and never decides alone: you see everything it holds back.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

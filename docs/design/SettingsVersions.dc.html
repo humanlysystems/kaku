@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku settings, Site versions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+label.row span:has(> input:focus-visible){outline:2px solid #1D1D1F;outline-offset:1px}
+.icon-btn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#3A3A3C;font:inherit;font-size:13px;cursor:pointer}
+.icon-btn:hover{background:#F0F0F3}
+.icon-btn:disabled{color:#AEAEB2;cursor:default;background:transparent}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="settings" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Settings</h1>
+      
+    </header>
+    <nav aria-label="Settings sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E3E8">
+      <a href="SettingsGeneral.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">General</a>
+      <a href="SettingsReading.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Reading</a>
+      <a href="Settings.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">SEO</a>
+      <a href="SettingsEmail.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Email &amp; forms</a>
+      <a href="SettingsVersions.dc.html" aria-current="page" style="padding: 10px 14px; font-size: 13px; font-weight: 600; color: #1D1D1F; text-decoration: none; box-shadow: inset 0 -2px 0 #1D1D1F">Site versions</a>
+      <a href="SettingsSecurity.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Security</a>
+    </nav>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; max-width: 1080px"><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px"><span style="font-size: 12px; color: #636366">Live now</span><span style="font-size: 20px; font-weight: 700">v41</span></div><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px"><span style="font-size: 12px; color: #636366">Kept</span><span style="font-size: 20px; font-weight: 700">20 site versions</span></div><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px"><span style="font-size: 12px; color: #636366">Oldest kept</span><span style="font-size: 20px; font-weight: 700">1 Dec 2026</span></div><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px"><span style="font-size: 12px; color: #636366">Last publish</span><span style="font-size: 20px; font-weight: 700">Live in 12 s</span></div></div>
+    <section style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); overflow-x: auto; max-width: 1080px">
+      <table class="tbl"><caption class="vh">Site versions</caption><thead><tr><th scope="col">Site version</th><th scope="col">What changed</th><th scope="col">By</th><th scope="col">When</th><th scope="col"><span class="vh">Action</span></th></tr></thead>
+      <tbody><tr><td><strong>v41</strong></td><td>Published “Notes on Slow Mornings”</td><td>Asha Rao</td><td>Today 09:12</td><td style="text-align: right"><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; white-space: nowrap">Live</span></td></tr><tr><td><strong>v40</strong></td><td>Edited the About page</td><td>Asha Rao</td><td>Today 08:40</td><td style="text-align: right"><button class="hp-btn" type="button" aria-label="Make v40 live" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Make live</button></td></tr><tr><td><strong>v39</strong></td><td>Changed the header menu</td><td>Ben Ito</td><td>Yesterday 18:03</td><td style="text-align: right"><button class="hp-btn" type="button" aria-label="Make v39 live" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Make live</button></td></tr><tr><td><strong>v38</strong></td><td>Published “Walking the Ridge”</td><td>Asha Rao</td><td>19 Dec 07:30</td><td style="text-align: right"><button class="hp-btn" type="button" aria-label="Make v38 live" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Make live</button></td></tr><tr><td><strong>v37</strong></td><td>Changed the address of Journal to /notes</td><td>Ben Ito</td><td>15 Dec 10:02</td><td style="text-align: right"><button class="hp-btn" type="button" aria-label="Make v37 live" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Make live</button></td></tr></tbody></table>
+    </section>
+    <p style="margin: 0; max-width: 1080px; font-size: 13px; line-height: 1.55; color: #3A3A3C">A site version is a frozen copy of the whole public site. Queued changes publish together as one site version, so a few quick publishes can share one. Make live switches visitors to an earlier one within about 30 seconds and shows what will change first. Owners only; if your last sign-in was more than 10 minutes ago, Kaku asks you to confirm it’s you.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; max-width: 1080px">
+      <div style="flex: 1 1 420px; min-width: 0">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Export and backups</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Export everything</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Every post, page and project as Markdown with front matter, plus all media. Asks you to confirm it’s you if your sign-in is older than 10 minutes.</span></span><button class="hp-btn" type="button" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Download zip</button></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Database backups</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Cloudflare D1 Time Travel</span></span><span style="font-size: 14px; color: #3A3A3C; text-align: right">Any minute in the last 7 days</span></div>
+          </div>
+        </section>
+      </div>
+      <div style="flex: 1 1 420px; min-width: 0">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Recovery</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Maintenance: off</span><span style="font-size: 12px; line-height: 1.4; color: #636366">On only while the database is restored from a backup. Admin changes, scheduled publishing and clean-up stop; visitors still see the live site.</span></span><span style="display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 11px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; white-space: nowrap">Read-only</span></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.5; color: #636366">Shown here during a restore. <a href="MainMaintenance.dc.html">How the admin looks in maintenance mode</a>.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

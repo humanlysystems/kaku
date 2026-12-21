@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku publish step, page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.u{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #8E8E93;padding:8px 0;font:inherit;color:#1D1D1F;background:transparent}
+.u:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px;border-radius:2px}
+details>summary{cursor:pointer;font-size:14px;font-weight:600;color:#1D1D1F;padding:4px 0}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; position: relative; background: #FFFFFF; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F; padding: 72px 32px 64px">
+  <a href="Editor.dc.html" aria-label="Close and keep editing" style="position: absolute; top: 24px; right: 28px; width: 40px; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; color: #3A3A3C"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
+  <div style="max-width: 1080px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 64px">
+    <section style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-size: 19px; font-weight: 700">Search and share preview</h2>
+      <p style="margin: -8px 0 0; font-size: 13px; line-height: 1.5; color: #636366">How the page looks in search results and link previews.</p>
+      <div style="position: relative">
+        <img src="images/sample-photo-1.svg" alt="Cover: prayer flags strung across a mountain valley" style="width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 6px">
+        <button type="button" style="position: absolute; right: 12px; bottom: 12px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(255,255,255,0.92); font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F">Change cover</button>
+      </div>
+      <div class="fld"><label for="pv-title">Preview title</label><input id="pv-title" class="u" type="text" value="Now" aria-describedby="pv-title-hint" style="font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 22px; font-weight: 700"><span class="hint" id="pv-title-hint">Uses the page title until you change it.</span></div>
+      <div class="fld"><label for="pv-sub">Preview description</label><input id="pv-sub" class="u" type="text" value="What I am working on, reading and walking this month." aria-describedby="pv-sub-hint" style="font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 16px; color: #3A3A3C"><span class="hint" id="pv-sub-hint">Uses the excerpt until you change it.</span></div>
+      <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #636366">These change only how the page appears in lists, search results and link previews. The text itself stays as written.</p>
+    </section>
+    <section style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><h1 style="margin: 0; font-size: 22px; font-weight: 700">Publish page</h1><span style="font-size: 14px; color: #3A3A3C">Now · live since 1 Dec</span></div>
+      <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px"><legend style="padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 500; color: #3A3A3C">Menu place</legend><label style="display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: #3A3A3C"><input type="checkbox" style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #1D1D1F"><span>Header menu</span></label><label style="display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: #3A3A3C"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #1D1D1F"><span>Footer menu</span></label><div style="padding-left: 28px"><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><label for="page-footer-pos">Position in footer</label><select id="page-footer-pos" class="inp" style="height: 36px; font-size: 13px"><option selected>After Notes</option><option>After Contact</option><option>After Privacy</option><option>Last</option></select></span></div><span style="font-size: 12px; color: #636366">Menus can also be reordered in Appearance › Menus.</span></fieldset>
+      <fieldset style="margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px"><legend style="padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: #3A3A3C">Page width</legend><div class="seg"><label><input type="radio" name="page-width" value="Standard" checked><span>Standard</span></label><label><input type="radio" name="page-width" value="Wide"><span>Wide</span></label><label><input type="radio" name="page-width" value="Full"><span>Full</span></label></div><span style="font-size: 12px; color: #636366">Wide suits pages with tables or photos; Full fills the window, for a landing-style page.</span></fieldset>
+      <details>
+        <summary>Search and sharing</summary>
+        <div style="display: flex; flex-direction: column; gap: 14px; padding-top: 10px">
+          <div class="fld"><label for="pub-url">Address</label><span style="display: flex; align-items: center; height: 36px; padding: 0 0 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF"><span style="font-size: 14px; font-weight: 400; color: #636366; white-space: nowrap">yoursite.example/</span><input id="pub-url" type="text" value="now" style="flex: 1; min-width: 0; height: 34px; border: 0; border-radius: 0 9px 9px 0; padding: 0 10px 0 1px; font: inherit; font-size: 14px; font-weight: 400; color: #1D1D1F; background: transparent"></span></div>
+          <div class="fld"><span style="display: flex; justify-content: space-between; gap: 12px"><label for="pub-seo-title">Search title</label><span style="font-weight: 400; color: #1F6B37" aria-label="15 of 60 characters">15 / 60</span></span><input id="pub-seo-title" class="inp" type="text" value="Now · Your Site"></div>
+          <div class="fld"><span style="display: flex; justify-content: space-between; gap: 12px"><label for="pub-seo-desc">Search description</label><span style="font-weight: 400; color: #1F6B37" aria-label="53 of 160 characters">53 / 160</span></span><textarea id="pub-seo-desc" class="inp" rows="3">What I am working on, reading and walking this month.</textarea></div>
+          <div aria-label="Search result preview" style="padding: 12px 14px; border-radius: 8px; background: #F5F5F7; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #636366">yoursite.example › now</span><span style="font-size: 16px; color: #1A0DAB; line-height: 1.3">Now · Your Site</span><span style="font-size: 12px; color: #4D5156; line-height: 1.4">What I am working on, reading and walking this month.</span></div>
+        </div>
+      </details>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 4px"><button class="btn hp-btn" type="button" style="min-height: 40px; padding: 0 22px; font-size: 14px">Publish changes</button><a href="Editor.dc.html" style="font-size: 14px; color: #3A3A3C; text-decoration: underline; text-underline-offset: 3px">Back to editing</a></div>
+      <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #636366">Pages have no section, category, tags or date, and are not scheduled.</p>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

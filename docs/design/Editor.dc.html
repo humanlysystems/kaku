@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku post editor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#6E6E73}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#6E6E73}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.bub button:focus-visible{outline:2px solid #FFFFFF;outline-offset:-3px}.bub button{width:38px;height:38px;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.bub button:hover{background:rgba(255,255,255,0.12)}
+.ins button{width:36px;height:36px;border-radius:18px;border:1px solid #8E8E93;background:#FFFFFF;color:#3A3A3C;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ins button:hover{border-color:#1D1D1F;color:#1D1D1F}
+.menu{min-width:220px;padding:6px;border-radius:12px;background:#FFFFFF;box-shadow:0 0 0 1px rgba(0,0,0,0.06),0 12px 32px rgba(0,0,0,0.16);display:flex;flex-direction:column}
+.menu a,.menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:14px;color:#1D1D1F;text-align:left;cursor:pointer}
+.menu a:hover,.menu button:hover{background:#F0F0F3;color:#1D1D1F}
+.menu hr{width:100%;border:0;border-top:1px solid #EFEFF2;margin:4px 0}
+ins{background:#E7F5EC;color:#14532D;text-decoration:none;box-shadow:inset 0 -2px 0 #1F6B37}
+del{background:#FDECEA;color:#8C1D18;text-decoration:line-through}
+.save-state{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#6E6E73}.save-dot{width:8px;height:8px;border-radius:4px;flex-shrink:0}.save-dot.unsaved{background:#E8590C;animation:save-pulse 1.2s ease-in-out infinite}.save-dot.saved{background:#248A3D}@keyframes save-pulse{50%{opacity:.45}}@media (prefers-reduced-motion: reduce){.save-dot.unsaved{animation:none}}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <header style="max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 14px"><a href="Posts.dc.html" aria-label="Your Site, back to posts" style="display: flex"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 9px; background: #1D1D1F; color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span></a><span style="font-size: 14px; color: #3A3A3C">Published in <strong style="font-weight: 600; color: #1D1D1F">Blog</strong></span><span class="save-state" role="status"><span class="save-dot {{saveClass}}" aria-hidden="true"></span>{{saveLabel}}</span></div>
+    <div style="display: flex; align-items: center; gap: 14px; position: relative"><a class="btn hp-btn" href="Publish.dc.html" style="min-height: 32px">Publish changes</a><a href="PostUnpublish.dc.html" aria-label="More options" style="width: 36px; height: 36px; border-radius: 18px; color: #3A3A3C; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></a><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: #1D1D1F; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">A</span></div>
+  </header>
+  <article style="max-width: 700px; margin: 0 auto; box-sizing: border-box; padding: 48px 24px 120px; display: flex; flex-direction: column; gap: 22px; font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; color: #242424">
+    <div style="position: relative">
+      <span aria-hidden="true" style="position: absolute; left: -84px; top: 14px; width: 64px; text-align: right; padding-right: 12px; border-right: 1px solid #D1D1D6; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 13px; color: #6E6E73">Title</span>
+      <h1 style="margin: 0; font-size: 44px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">Notes on Slow Mornings</h1>
+    </div>
+    <p style="margin: -10px 0 0; font-size: 24px; line-height: 1.35; color: #6B6B6B">What changed when I stopped reaching for my phone first.</p>
+    <figure style="margin: 10px 0 0; display: flex; flex-direction: column; gap: 10px">
+      <img src="images/sample-photo-1.svg" alt="Prayer flags strung across a mountain valley in early light" style="width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block">
+      <figcaption style="font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 14px; color: #6E6E73; text-align: center">Early light, before the first message of the day</figcaption>
+    </figure>
+    <p style="margin: 0; font-size: 21px; line-height: 1.6">For most of this year the first thing I touched in the morning was a screen. By the time the kettle boiled I had read three headlines and two messages that could have waited until noon.</p>
+    <div style="position: relative">
+      <div class="bub" role="toolbar" aria-label="Format selection" style="position: absolute; left: clamp(0px, 50%, 330px); top: -54px; max-width: 100%; z-index: 2; display: flex; align-items: center; padding: 3px 4px; background: #1D1D1F; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.22); font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif">
+        <button type="button" aria-label="Bold" style="font-size: 16px; font-weight: 800">B</button>
+        <button type="button" aria-label="Italic" style="font-size: 17px; font-style: italic; font-family: Georgia, serif">i</button>
+        <button type="button" aria-label="Link"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg></button>
+        <span aria-hidden="true" style="width: 1px; height: 20px; background: rgba(255,255,255,0.25); margin: 0 4px"></span>
+        <button type="button" aria-label="Big heading" style="font-size: 18px; font-weight: 700">T</button>
+        <button type="button" aria-label="Small heading" style="font-size: 13px; font-weight: 700">T</button>
+        <button type="button" aria-label="Quote" style="font-size: 26px; font-family: Georgia, serif; line-height: 1; padding-top: 10px">“</button>
+        <span aria-hidden="true" style="position: absolute; left: 50%; bottom: -6px; margin-left: -6px; width: 12px; height: 12px; background: #1D1D1F; transform: rotate(45deg)"></span>
+      </div>
+      <p style="margin: 0; font-size: 21px; line-height: 1.6">So I tried something smaller than a habit: one hour with a notebook, a window and nothing that asks for a reply. <span style="background: #FFD9CC">The day did not get longer, but it started slower.</span></p>
+    </div>
+    <h2 style="margin: 18px 0 -6px; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 26px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; color: #242424">What the hour is for</h2>
+    <p style="margin: 0; font-size: 21px; line-height: 1.6">Not much, on purpose. I write down what I can see from the window, what I am worried about, and one thing I want to finish before lunch.</p>
+    <div style="position: relative; min-height: 40px; display: flex; flex-direction: column; gap: 10px">
+      <div class="ins" role="toolbar" aria-label="Insert" style="margin-left: -60px; display: flex; align-items: center; gap: 12px"><button type="button" aria-label="Close insert menu" aria-expanded="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="transform: rotate(45deg)"><path d="M12 4v16M4 12h16"></path></svg></button><button type="button" aria-label="Image from Media"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"></rect><circle cx="8.5" cy="9.5" r="1.6"></circle><path d="m3.5 17 5-5 4 4 3-3 5 5"></path></svg></button><button type="button" aria-label="Upload a file"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg></button><button type="button" aria-label="Embed a video link"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"></rect><path d="m10 9.5 4.5 2.5-4.5 2.5z"></path></svg></button><button type="button" aria-label="Code block"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"></path></svg></button><button type="button" aria-label="Divider"><span style="font-size: 15px; letter-spacing: 2px; font-weight: 700" aria-hidden="true">···</span></button><button type="button" aria-label="Support block, Buy Me a Coffee"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z"></path><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M7 3.5c0 1 1 1.3 1 2.3M11 3.5c0 1 1 1.3 1 2.3"></path></svg></button></div>
+      <p style="margin: 0 0 0 -60px; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 12px; color: #6E6E73">Image · Upload · Video link · Code · Divider · Support. Support is here because Buy Me a Coffee is on in Integrations; it adds the owner’s support button.</p>
+    </div>
+  </article>
+  <a href="EditorAI.dc.html" style="position: fixed; right: 28px; bottom: 28px; z-index: 5; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,0.18); cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8L4.5 10.8 10.2 9z"></path><path d="M18.5 3.5v3M17 5h3"></path></svg>Write with AI</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"save":{"editor":"enum","options":["saved","unsaved"],"default":"saved"},"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // Orange while there are changes not yet saved (it pulses), green once they are saved.
+    const saved = (this.props.save ?? 'saved') === 'saved';
+    return { saveClass: saved ? 'saved' : 'unsaved', saveLabel: saved ? 'Saved · changes not published yet' : 'Saving…' };
+  }
+}
+</script>
+</body>
+</html>

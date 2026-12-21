@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku publish step, scheduling</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F; padding: 40px 48px">
+  <h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 700">Scheduling</h1>
+  <p style="margin: 0 0 28px; font-size: 14px; color: #3A3A3C">The same post throughout: changes to “Notes on Slow Mornings”, which is already live. Scheduling freezes a copy of the changes at that moment; moving or cancelling the schedule replaces or clears that copy, and the live version stays until then.</p>
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 32px; align-items: start">
+    <div><p style="margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #636366">1 · Choose a time</p><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; padding: 22px; display: flex; flex-direction: column; gap: 16px"><h2 style="margin: 0; font-size: 17px; font-weight: 700">Schedule changes to “Notes on Slow Mornings”</h2><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px"><div class="fld"><label for="sch-date">Date</label><input id="sch-date" class="inp" type="date" value="2026-12-24"></div><div class="fld"><label for="sch-time">Time</label><input id="sch-time" class="inp" type="time" value="09:00"></div></div><span style="font-size: 12px; color: #636366">Site time zone: Europe/London. Change it in Settings › General.</span><p style="margin: 0; font-size: 13px; line-height: 1.5; color: #3A3A3C">Kaku saves the changes exactly as they are now. Edits you make after scheduling stay unpublished at 09:00 unless you schedule again.</p><div style="display: flex; gap: 10px"><button type="button" class="btn hp-btn">Schedule</button><a class="btn2" href="Publish.dc.html">Cancel</a></div></div></div>
+    <div><p style="margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #636366">2 · Scheduled, edited since</p><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; padding: 22px; display: flex; flex-direction: column; gap: 16px"><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><h2 style="margin: 0; font-size: 17px; font-weight: 700">Notes on Slow Mornings</h2><span class="pill pill-scheduled">Scheduled</span></div><p style="margin: 0; font-size: 14px; line-height: 1.5; color: #3A3A3C">Publishes on <strong style="color: #1D1D1F">24 Dec at 09:00</strong> (Europe/London) in Blog. Until then visitors see the version live since 21 Dec, 09:12.</p><div role="note" style="padding: 10px 12px; border-radius: 10px; background: #F5F5F7; font-size: 13px; line-height: 1.5; color: #3A3A3C">You have edited the post since you scheduled the changes. The scheduled copy is the one saved on 21 Dec, 17:12; schedule again to include your edits.</div><div style="display: flex; flex-wrap: wrap; gap: 10px"><button type="button" class="btn hp-btn">Schedule again with edits</button><button type="button" class="btn2">Change time</button><button type="button" class="btn2">Publish now</button><button type="button" class="btn2" style="color: #B3261E">Cancel schedule</button></div><span style="font-size: 12px; color: #636366">Cancelling keeps the live version and leaves your changes unpublished.</span></div></div>
+    <div><p style="margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #636366">3 · Cancelled too late</p><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; padding: 22px; display: flex; flex-direction: column; gap: 16px"><div role="alertdialog" aria-labelledby="late-title" aria-describedby="late-body" style="display: flex; flex-direction: column; gap: 14px"><h2 id="late-title" style="margin: 0; font-size: 17px; font-weight: 700">The changes to “Notes on Slow Mornings” were already published</h2><p id="late-body" style="margin: 0; font-size: 14px; line-height: 1.5; color: #3A3A3C">They went live at 09:00, before the cancel reached the site, so the schedule could not be cancelled. To go back, restore the earlier version from Revisions and publish it, or unpublish the post.</p><div style="display: flex; gap: 10px"><button type="button" class="btn hp-btn">Keep it published</button><a class="btn2" href="PostUnpublish.dc.html">Unpublish…</a></div></div></div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku settings, SEO</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+label.row span:has(> input:focus-visible){outline:2px solid #1D1D1F;outline-offset:1px}
+.icon-btn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#3A3A3C;font:inherit;font-size:13px;cursor:pointer}
+.icon-btn:hover{background:#F0F0F3}
+.icon-btn:disabled{color:#AEAEB2;cursor:default;background:transparent}
+[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"]>span{width:22px !important;transition:left 340ms cubic-bezier(.34,1.45,.5,1),width 180ms cubic-bezier(.3,.7,.4,1),margin-left 180ms cubic-bezier(.3,.7,.4,1)}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:active>span{width:28px !important}[role="switch"][aria-checked="true"]:active>span{margin-left:-6px}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}@media (prefers-reduced-motion: reduce){[role="switch"],[role="switch"]>span{transition:none}[role="switch"]:active>span{width:22px !important;margin-left:0}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="settings" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Settings</h1>
+      <button class="hp-btn" type="button" style="min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Save changes</button>
+    </header>
+    <nav aria-label="Settings sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E3E8">
+      <a href="SettingsGeneral.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">General</a>
+      <a href="SettingsReading.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Reading</a>
+      <a href="Settings.dc.html" aria-current="page" style="padding: 10px 14px; font-size: 13px; font-weight: 600; color: #1D1D1F; text-decoration: none; box-shadow: inset 0 -2px 0 #1D1D1F">SEO</a>
+      <a href="SettingsEmail.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Email &amp; forms</a>
+      <a href="SettingsVersions.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Site versions</a>
+      <a href="SettingsSecurity.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Security</a>
+    </nav>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+      <div style="flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Site identity</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <label class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Search title</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Shown as the home page’s title in search results</span></span><input type="text" value="Your Site · Writing and small projects" style="width: 55%; flex-shrink: 0; height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; text-align: right"></label>
+            <label class="row" style="align-items: flex-start"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Default description</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Used when a page has no description of its own</span></span><textarea rows="3" style="width: 55%; flex-shrink: 0; height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; height: auto; padding: 8px 10px; resize: vertical; line-height: 1.45">Writing and small projects by Asha Rao: long walks, notebooks and the tools behind the work.</textarea></label>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Share image</span><span style="font-size: 12px; line-height: 1.4; color: #636366">1200 × 630, used when a page has no cover</span></span><button class="hp-btn" type="button" aria-label="Choose share image" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Choose image</button></div>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Search engines and AI answers</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Let AI answer engines read and cite the site</span><span style="font-size: 12px; line-height: 1.4; color: #636366">OAI-SearchBot, Claude-SearchBot, PerplexityBot and others that link back to you in their answers</span></span><button type="button" role="switch" aria-checked="true" aria-label="Let AI answer engines read and cite the site" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Let AI companies train on the site</span><span style="font-size: 12px; line-height: 1.4; color: #636366">GPTBot, ClaudeBot, Google-Extended, CCBot and others. Off asks them not to, in robots.txt</span></span><button type="button" role="switch" aria-checked="false" aria-label="Let AI companies train on the site" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #8E8E93; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Hide the whole site from search</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Adds noindex to every page, for a site that isn’t ready yet</span></span><button type="button" role="switch" aria-checked="false" aria-label="Hide the whole site from search" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #8E8E93; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Structured data</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Person with your social profiles and WebSite on the home page; BlogPosting with author, published and updated dates on posts; BreadcrumbList on section pages</span></span><span style="font-size: 14px; color: #3A3A3C; text-align: right; flex-shrink: 0">Always on</span></div>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">AI answers (GEO and AEO)</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Publish llms.txt and llms-full.txt</span><span style="font-size: 12px; line-height: 1.4; color: #636366">A plain-text guide to the site for AI tools, rebuilt on every publish</span></span><button type="button" role="switch" aria-checked="true" aria-label="Publish llms.txt and llms-full.txt" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+            <label class="row" style="align-items: flex-start"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Site summary for AI</span><span style="font-size: 12px; line-height: 1.4; color: #636366">The opening of llms.txt, and what AI tools quote when they describe the site. Up to 300 characters</span></span><textarea rows="3" style="width: 55%; padding: 8px 10px; border: 1px solid #8E8E93; border-radius: 9px; font: inherit; font-size: 14px; line-height: 1.45; color: #1D1D1F; background: #FFFFFF; box-sizing: border-box; resize: vertical">Asha Rao writes about slow mornings, long walks and small tools, and builds offline apps for hikers.</textarea></label>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Markdown copy of every post and page</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Each entry also at its address plus .md, such as /notes-on-slow-mornings.md. When off, llms.txt links the pages instead</span></span><button type="button" role="switch" aria-checked="true" aria-label="Markdown copy of every post and page" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Answer-ready pages</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update</span></span><span style="font-size: 14px; color: #3A3A3C; text-align: right; flex-shrink: 0">Always on</span></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">All of this is rebuilt on every publish, so AI tools never read an old copy.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Verification</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <label class="row"><span style="font-size: 14px">Google Search Console</span><input type="text" placeholder="Verification code" style="width: 55%; flex-shrink: 0; height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; text-align: right"></label>
+            <label class="row"><span style="font-size: 14px">Bing Webmaster Tools</span><input type="text" placeholder="Verification code" style="width: 55%; flex-shrink: 0; height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; text-align: right"></label>
+          </div>
+        </section>
+      </div>
+      <aside style="flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #636366">Search result</h2>
+          <div style="display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #3A3A3C">yoursite.example</span><span style="font-size: 17px; color: #1A0DAB">Your Site · Writing and small projects</span><span style="font-size: 13px; line-height: 1.45; color: #4D5156">Writing and small projects by Asha Rao: long walks, notebooks and the tools behind the work.</span></div>
+        </section>
+        <section style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #636366">Link preview in messages and social apps</h2>
+          <div style="border: 1px solid #E3E3E8; border-radius: 10px; overflow: hidden"><div aria-hidden="true" style="aspect-ratio: 1200 / 630; background: #D8D2C4"></div><div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #636366">YOURSITE.EXAMPLE</span><span style="font-size: 13px; font-weight: 600">Your Site</span></div></div>
+        </section>
+        <section style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #636366">Generated on every publish</h2>
+          <ul style="margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px"><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/sitemap.xml</li><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/robots.txt</li><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/feed.xml</li><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/llms.txt</li><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/llms-full.txt</li><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/&lt;address&gt;.md for each entry</li><li style="font-size: 13px; font-family: ui-monospace, Menlo, monospace; color: #3A3A3C">/.well-known/security.txt</li></ul><span style="font-size: 12px; line-height: 1.45; color: #636366">The feed is Atom. llms.txt opens with the site summary and links each entry’s Markdown copy; llms-full.txt holds the text of every post and page. These paths can’t be redirected.</span>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1460}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

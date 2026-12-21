@@ -32,6 +32,10 @@ npm run check
 
 This confirms the generated binding types match `wrangler.jsonc` and type-checks the code.
 
+## Design
+
+[docs/design.md](docs/design.md) describes how Kaku works, and [docs/design/](docs/design/README.md) holds the screen designs.
+
 ## Licence
 
 Apache 2.0. See [LICENSE](LICENSE).

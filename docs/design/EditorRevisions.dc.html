@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku post editor, revisions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.bub button{width:38px;height:38px;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.bub button:hover{background:rgba(255,255,255,0.12)}
+.ins button{width:36px;height:36px;border-radius:18px;border:1px solid #8E8E93;background:#FFFFFF;color:#3A3A3C;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ins button:hover{border-color:#1D1D1F;color:#1D1D1F}
+.menu{min-width:220px;padding:6px;border-radius:12px;background:#FFFFFF;box-shadow:0 0 0 1px rgba(0,0,0,0.06),0 12px 32px rgba(0,0,0,0.16);display:flex;flex-direction:column}
+.menu a,.menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:14px;color:#1D1D1F;text-align:left;cursor:pointer}
+.menu a:hover,.menu button:hover{background:#F0F0F3;color:#1D1D1F}
+.menu hr{width:100%;border:0;border-top:1px solid #EFEFF2;margin:4px 0}
+ins{background:#E7F5EC;color:#14532D;text-decoration:none;box-shadow:inset 0 -2px 0 #1F6B37}
+del{background:#FDECEA;color:#8C1D18;text-decoration:line-through}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <header style="max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 14px"><a href="Posts.dc.html" aria-label="Your Site, back to posts" style="display: flex"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 9px; background: #1D1D1F; color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span></a><span style="font-size: 14px; color: #3A3A3C">Published in <strong style="font-weight: 600; color: #1D1D1F">Blog</strong></span><span style="font-size: 13px; color: #636366">Saved · changes not published yet</span></div>
+    <div style="display: flex; align-items: center; gap: 14px; position: relative"><a href="PostUnpublish.dc.html" aria-label="More options" style="width: 36px; height: 36px; border-radius: 18px; color: #3A3A3C; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></a><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: #1D1D1F; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">A</span></div>
+  </header>
+  <div style="display: flex; flex-wrap: wrap; border-top: 1px solid #E3E3E8; min-height: 820px"><div style="flex: 999 1 540px; min-width: 0; display: flex; flex-direction: column"><div role="status" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 32px; background: #F5F5F7; border-bottom: 1px solid #E3E3E8; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif"><span style="font-size: 14px; color: #3A3A3C">Viewing the revision from <strong style="color: #1D1D1F">today, 09:15</strong>. Changes since then are marked.</span><span style="display: flex; gap: 10px"><a class="btn2" href="Editor.dc.html">Back to editing</a><button type="button" class="btn hp-btn">Restore this revision</button></span></div><article style="max-width: 700px; margin: 0 auto; box-sizing: border-box; padding: 48px 24px 120px; display: flex; flex-direction: column; gap: 22px; font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; color: #242424; padding-top: 40px">
+<h1 style="margin: 0; font-size: 40px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">Notes on Slow Mornings</h1><p style="margin: -10px 0 0; font-size: 22px; line-height: 1.35; color: #6B6B6B">What changed when I stopped reaching for my phone first.</p><p style="margin: 0; font-size: 20px; line-height: 1.6">For most of this year the first thing I touched in the morning was a screen. By the time the kettle boiled I had read three headlines and two messages that could have waited until noon.</p><p style="margin: 0; font-size: 20px; line-height: 1.6">So I tried something smaller than a habit: <del>an hour of quiet</del><ins>one hour with a notebook, a window and nothing that asks for a reply</ins>. The day did not get longer, but it started slower.</p><h2 style="margin: 12px 0 -6px; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 24px; font-weight: 700; color: #242424">What the hour is for</h2><p style="margin: 0; font-size: 20px; line-height: 1.6"><del>I mostly just sit.</del><ins>Not much, on purpose. I write down what I can see from the window, what I am worried about, and one thing I want to finish before lunch.</ins></p><p style="margin: 0; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 12px; color: #636366"><span style="background: #E7F5EC; color: #14532D; padding: 0 4px">Underlined green</span> was added after this revision; <span style="background: #FDECEA; color: #8C1D18; text-decoration: line-through; padding: 0 4px">struck red</span> was removed.</p></article></div><aside aria-labelledby="rev-title" style="flex: 1 1 340px; max-width: 100%; box-sizing: border-box; border-left: 1px solid #E3E3E8; padding: 24px 16px; display: flex; flex-direction: column; gap: 14px; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif"><h2 id="rev-title" style="margin: 0 12px; font-size: 17px; font-weight: 700">Revisions</h2><ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px"><li><a href="#" style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: transparent"><span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600">Today, 10:42<span class="pill pill-draft" style="height: 20px; font-size: 11px">Current</span></span><span style="font-size: 12px; color: #636366">Asha Rao</span></a></li><li><a href="#" aria-current="true" style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: #F0F0F3; box-shadow: inset 3px 0 0 #1D1D1F"><span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600">Today, 09:15</span><span style="font-size: 12px; color: #636366">Asha Rao</span></a></li><li><a href="#" style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: transparent"><span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600">Today, 09:12<span class="pill pill-published" style="height: 20px; font-size: 11px">Published version</span></span><span style="font-size: 12px; color: #636366">Asha Rao</span></a></li><li><a href="#" style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: transparent"><span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600">20 Dec, 18:02</span><span style="font-size: 12px; color: #636366">Ben Ito</span></a></li><li><a href="#" style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: transparent"><span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600">20 Dec, 17:40</span><span style="font-size: 12px; color: #636366">Asha Rao</span></a></li><li><a href="#" style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 8px; background: transparent"><span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600">19 Dec, 21:13</span><span style="font-size: 12px; color: #636366">Asha Rao</span></a></li></ol><p style="margin: 0 12px; font-size: 12px; line-height: 1.5; color: #636366">Kaku keeps the last 50 revisions of each post. Restoring one makes it the newest revision, so nothing is lost; it is not published until you publish.</p></aside></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

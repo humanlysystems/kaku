@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku post editor, edit conflict</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#6E6E73}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#6E6E73}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.bub button{width:38px;height:38px;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.bub button:hover{background:rgba(255,255,255,0.12)}
+.ins button{width:36px;height:36px;border-radius:18px;border:1px solid #8E8E93;background:#FFFFFF;color:#3A3A3C;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ins button:hover{border-color:#1D1D1F;color:#1D1D1F}
+.menu{min-width:220px;padding:6px;border-radius:12px;background:#FFFFFF;box-shadow:0 0 0 1px rgba(0,0,0,0.06),0 12px 32px rgba(0,0,0,0.16);display:flex;flex-direction:column}
+.menu a,.menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:14px;color:#1D1D1F;text-align:left;cursor:pointer}
+.menu a:hover,.menu button:hover{background:#F0F0F3;color:#1D1D1F}
+.menu hr{width:100%;border:0;border-top:1px solid #EFEFF2;margin:4px 0}
+ins{background:#E7F5EC;color:#14532D;text-decoration:none;box-shadow:inset 0 -2px 0 #1F6B37}
+del{background:#FDECEA;color:#8C1D18;text-decoration:line-through}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <header style="max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 14px"><a href="Posts.dc.html" aria-label="Your Site, back to posts" style="display: flex"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 9px; background: #1D1D1F; color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span></a><span style="font-size: 14px; color: #3A3A3C">Published in <strong style="font-weight: 600; color: #1D1D1F">Blog</strong></span><span style="font-size: 13px; font-weight: 600; color: #B3261E">Not saved</span></div>
+    <div style="display: flex; align-items: center; gap: 14px; position: relative"><a href="PostUnpublish.dc.html" aria-label="More options" style="width: 36px; height: 36px; border-radius: 18px; color: #3A3A3C; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></a><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: #1D1D1F; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">A</span></div>
+  </header>
+  <div style="max-width: 1040px; margin: 0 auto; box-sizing: border-box; padding: 24px 32px 64px; display: flex; flex-direction: column; gap: 20px">
+    <div role="alert" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-radius: 12px; background: #FFF4E5; box-shadow: inset 0 0 0 1px #F5C77E"><span style="font-size: 14px; line-height: 1.5; color: #5C3200"><strong>Ben Ito saved a newer version at 10:51</strong> while you were editing, so your last change was not saved. Compare the two and choose which to keep.</span></div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700">Notes on Slow Mornings: compare versions</h1>
+    <p style="margin: -10px 0 0; font-size: 13px; color: #6E6E73">Only the paragraph that differs is shown. The rest of the post is the same in both.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 16px"><section style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 15px; font-weight: 700">Saved by Ben Ito</h2><span style="font-size: 12px; color: #6E6E73">Today, 10:51 · the newest saved version</span><p style="margin: 0; font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 18px; line-height: 1.6; color: #242424">So I tried something smaller than a habit: one hour with a notebook, a window and nothing that asks for a reply. <ins>Ben’s note: the hour works best before seven.</ins></p></section><section style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 15px; font-weight: 700">Your version</h2><span style="font-size: 12px; color: #6E6E73">Not saved yet</span><p style="margin: 0; font-family: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif; font-size: 18px; line-height: 1.6; color: #242424">So I tried something smaller than a habit: one hour with a notebook, a window and nothing that asks for a reply. <ins>The day did not get longer, but it started slower.</ins></p></section></div>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><button type="button" class="btn hp-btn">Keep my version</button><button type="button" class="btn2">Use Ben’s version</button><span style="font-size: 12px; color: #6E6E73">Your version was never saved, so if you use Ben’s it is gone. Ben’s version is already in Revisions either way. Publishing waits until this is settled.</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.98)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+@property --beam-angle{syntax:"<angle>";initial-value:0deg;inherits:false}.beam-once{position:relative}.beam-once::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;opacity:0;background:conic-gradient(from var(--beam-angle),transparent 0 68%,#C2410C 84%,#FFB48C 92%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:beam-once 1.6s cubic-bezier(.4,0,.2,1) 350ms 1 both}@keyframes beam-once{0%{--beam-angle:0deg;opacity:0}12%{opacity:1}82%{opacity:1}100%{--beam-angle:360deg;opacity:0}}@media (prefers-reduced-motion: reduce){.beam-once::before{animation:none;display:none}}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <div class="beam-once" style="width: 100%; max-width: 400px; box-sizing: border-box; padding: 40px 36px 32px; background: #FFFFFF; border-radius: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 40px rgba(0,0,0,0.06); display: flex; flex-direction: column; align-items: center; gap: 22px">
+    <span role="img" aria-label="Your Site" style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 15px; background: #1D1D1F; color: #FFFFFF; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center">
+      <h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em">Sign in to Your Site</h1>
+      <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #636366">Only people you invite can get in.</p>
+    </div>
+    <button class="hp-btn" type="button" style="width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="4"></circle><path d="M3 20c.8-3.3 2.6-5 5-5 1.2 0 2.3.4 3.2 1.2"></path><circle cx="17" cy="13" r="3"></circle><path d="M17 16v5l1.5-1.2M17 18.5h1.6"></path></svg>
+      Sign in with passkey
+    </button>
+    <div style="width: 100%; display: flex; align-items: center; gap: 12px; font-size: 12px; color: #636366"><span style="flex: 1; height: 1px; background: #E5E5EA"></span>or<span style="flex: 1; height: 1px; background: #E5E5EA"></span></div>
+    <form style="width: 100%; display: flex; flex-direction: column; gap: 12px">
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: #3A3A3C">Email<input type="email" placeholder="you@example.com" autocomplete="username webauthn" style="height: 44px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 12px; background: #FFFFFF; font: inherit; font-size: 15px; color: #1D1D1F"></label>
+      <button class="hp-btn" type="button" style="min-height: 44px; border: 1px solid #8E8E93; border-radius: 12px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 15px; font-weight: 600">Email me a sign-in code</button>
+    </form>
+    <p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #636366"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"></rect><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path></svg>Protected by Cloudflare Turnstile</p>
+  </div>
+  <p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: #636366"><img src="../../brand/kaku-mark-light-512.png" alt="" width="16" height="16" style="display: block; flex-shrink: 0"><span><a href="https://getkaku.org" style="text-decoration: none">Kaku</a>, by <a href="https://humanly.is" style="text-decoration: none">Humanly Systems</a></span></p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

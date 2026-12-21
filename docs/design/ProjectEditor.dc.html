@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku project editor (Trailhead)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#6E6E73}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#6E6E73}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.mv{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#3A3A3C;cursor:pointer}
+.mv:hover{background:#F0F0F3}.mv:disabled{color:#AEAEB2;cursor:default;background:transparent}
+.grip{display:inline-flex;align-items:center;justify-content:center;width:24px;height:30px;border:0;border-radius:6px;background:transparent;color:#6E6E73;cursor:grab;touch-action:none}
+.grip:hover{background:#F0F0F3}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="projects" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <a href="Projects.dc.html" style="align-self: flex-start; font-size: 14px; color: #3A3A3C">← Projects</a>
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Trailhead</h1><p style="margin: 4px 0 0; font-size: 13px; color: #6E6E73">Mockup: every project’s Edit link opens this board, shown with Trailhead as the example.</p>
+      <span style="display: flex; gap: 10px"><a class="btn2" href="Projects.dc.html">Cancel</a><button type="button" class="btn hp-btn">Publish changes</button></span>
+    </header>
+    <p style="margin: -10px 0 0; font-size: 13px; color: #6E6E73">Published · saved 2 min ago</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+      <div style="flex: 3 1 520px; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 22px">
+        <section aria-labelledby="pe-basics" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 20px 22px; display: flex; flex-direction: column; gap: 18px"><h2 id="pe-basics" style="margin: 0; font-size: 15px; font-weight: 700">Project</h2><div style="display: flex; align-items: center; gap: 14px"><span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 14px; background: #1F6B37; color: #FFFFFF; font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center">T</span><span style="display: flex; flex-direction: column; gap: 6px"><span style="display: flex; gap: 8px"><button type="button" class="btn2">Change icon</button><button type="button" class="btn2">Remove</button></span><span style="font-size: 12px; color: #6E6E73">Square PNG, JPEG or WebP, at least 256 px. Saved to media/projects/.</span></span></div><div class="fld"><label for="pe-name">Name</label><input id="pe-name" class="inp" type="text" value="Trailhead"></div><div class="fld"><span style="display: flex; justify-content: space-between; gap: 12px"><label for="pe-line">One line</label><span style="font-weight: 400; color: #1F6B37" aria-label="26 of 80 characters">26 / 80</span></span><input id="pe-line" class="inp" type="text" value="Offline maps for day hikes" aria-describedby="pe-line-hint"><span class="hint" id="pe-line-hint">Shown on the project card and in search results.</span></div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px"><div class="fld"><label for="pe-group">Group</label><select id="pe-group" class="inp"><option selected>Apps</option><option>Writing</option><option>Tools</option><option>New group…</option></select></div><div class="fld"><label for="pe-status">Status</label><select id="pe-status" class="inp" aria-describedby="pe-status-hint"><option selected>Active</option><option>Paused</option><option>Archived</option></select><span class="hint" id="pe-status-hint">Archived projects stay on their page but leave the home page.</span></div></div></section>
+        <section aria-labelledby="pe-links" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px"><h2 id="pe-links" style="margin: 0; font-size: 15px; font-weight: 700">Links</h2><ol style="margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px"><li style="list-style: none; display: grid; grid-template-columns: 160px 1fr auto; gap: 10px; align-items: end"><div class="fld"><label for="link-label-0">Label</label><input id="link-label-0" class="inp" type="text" value="Website"></div><div class="fld"><label for="link-url-0">Address</label><input id="link-url-0" class="inp" type="url" value="https://trailhead.example"></div><button type="button" class="mv" aria-label="Remove link Website" style="height: 36px">✕</button></li><li style="list-style: none; display: grid; grid-template-columns: 160px 1fr auto; gap: 10px; align-items: end"><div class="fld"><label for="link-label-1">Label</label><input id="link-label-1" class="inp" type="text" value="Source code"></div><div class="fld"><label for="link-url-1">Address</label><input id="link-url-1" class="inp" type="url" value="https://code.example/yoursite/trailhead"></div><button type="button" class="mv" aria-label="Remove link Source code" style="height: 36px">✕</button></li></ol><button type="button" style="align-self: flex-start; border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: #1D1D1F; text-decoration: underline; text-underline-offset: 3px">+ Add link</button><span style="font-size: 12px; color: #6E6E73">The first link is the card’s main link.</span></section>
+        <section aria-labelledby="pe-place" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px"><h2 id="pe-place" style="margin: 0; font-size: 15px; font-weight: 700">Place and page</h2><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 14px; color: #3A3A3C">Position <strong style="color: #1D1D1F">1 of 6</strong> in Work</span><span style="display: flex; gap: 4px"><button type="button" class="mv" aria-label="Move Trailhead up" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg></button><button type="button" class="mv" aria-label="Move Trailhead down"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></span></div><label style="display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: #3A3A3C"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #1D1D1F"><span>Give it its own page<span style="display: block; font-size: 12px; color: #6E6E73">At yoursite.example/trailhead.</span></span></label><div style="display: flex; align-items: center; gap: 12px; margin-left: 28px"><a href="Editor.dc.html" class="btn2" style="display: inline-flex; align-items: center; text-decoration: none; color: #1D1D1F">Write the page</a><span style="font-size: 12px; color: #636366">Opens the same editor as posts and pages.</span></div></section>
+      </div>
+      <aside style="flex: 1 1 280px; min-width: 0; max-width: 360px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px"><h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #6E6E73">Card preview</h2><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); box-shadow: 0 0 0 1px #E3E3E8; padding: 18px; display: flex; flex-direction: column; gap: 10px"><div style="display: flex; align-items: center; justify-content: space-between"><span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 12px; background: #1F6B37; color: #FFFFFF; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center">T</span></div><span style="font-size: 16px; font-weight: 600">Trailhead</span><span style="font-size: 13px; color: #3A3A3C">Offline maps for day hikes</span><span style="font-size: 12px; color: #6E6E73">trailhead.example · Source code</span></div><span style="font-size: 12px; line-height: 1.5; color: #6E6E73">How it appears on /work and in the home page’s projects block, in the active theme’s layout.</span></aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1380}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

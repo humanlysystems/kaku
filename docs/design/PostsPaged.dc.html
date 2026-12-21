@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku posts, a larger site</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+.pg{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:32px;height:32px;padding:0 8px;box-sizing:border-box;border-radius:8px;font-size:13px;font-weight:500;color:#1D1D1F}.pg:not([aria-current]):hover{background:#F0F0F3;color:#1D1D1F}.pg[aria-current]{background:#1D1D1F;color:#FFFFFF;font-weight:600}.pg-step{padding:0 10px;color:#3A3A3C}.pg-gap{min-width:24px;text-align:center;color:#636366;font-size:13px}@media (max-width: 720px){.pg-step span{display:none}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="posts" posts="143" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Posts</h1>
+      <a class="btn hp-btn" href="Editor.dc.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New post</a>
+    </header>
+    <p style="margin: -6px 0 0; padding: 10px 14px; border-radius: 10px; background: #FFFFFF; box-shadow: 0 0 0 1px #E3E3E8; font-size: 13px; line-height: 1.5; color: #3A3A3C"><strong style="color: #1D1D1F">A larger example site.</strong> This board shows a site with 143 posts to show how long lists page; the other boards use the 10-post Your Site sample.</p>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <nav aria-label="Filter posts by status" class="chips"><a href="#" class="chip" aria-current="page">All <b>143</b></a><a href="#" class="chip">Published <b>131</b></a><a href="#" class="chip">Drafts <b>9</b></a><a href="#" class="chip">Scheduled <b>3</b></a></nav>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center"><span style="display: flex; flex-direction: column; gap: 4px"><label for="post-search" class="vh">Search posts</label><span style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; min-width: 240px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #8E8E93; border-radius: 10px; color: #636366"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg><input id="post-search" type="search" placeholder="Search posts" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13px; color: #1D1D1F"></span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><label for="post-section">Section</label><select id="post-section" class="inp" style="height: 36px; font-size: 13px"><option selected>All</option><option>Blog</option><option>Notes</option></select></span><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><label for="post-category">Category</label><select id="post-category" class="inp" style="height: 36px; font-size: 13px"><option selected>All</option><option>Life</option><option>Outdoors</option><option>Writing</option><option>Work</option><option>Photos</option><option>Reading</option></select></span></div>
+    </div>
+    <section aria-label="Posts" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); overflow-x: auto">
+      <table class="tbl"><thead><tr><th scope="col" style="width: 48%">Title</th><th scope="col" style="width: 11%">Section</th><th scope="col" style="width: 12%">Category</th><th scope="col" style="width: 13%">Status</th><th scope="col" style="width: 16%; text-align: right">Date</th></tr></thead><tbody><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Packing Light for Long Walks</span><span style="font-size: 12px; color: #636366">/packing-light-for-long-walks</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">30 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Five Small Notebooks</span><span style="font-size: 12px; color: #636366">/five-small-notebooks</span></a></th><td>Notes</td><td>Writing</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">27 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">The Bus to the Coast</span><span style="font-size: 12px; color: #636366">/the-bus-to-the-coast</span></a></th><td>Blog</td><td>Life</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">22 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Drafts I Never Finished</span><span style="font-size: 12px; color: #636366">/drafts-i-never-finished</span></a></th><td>Notes</td><td>Writing</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">19 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Rain on the Second Day</span><span style="font-size: 12px; color: #636366">/rain-on-the-second-day</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">15 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">A Desk by the Window</span><span style="font-size: 12px; color: #636366">/a-desk-by-the-window</span></a></th><td>Blog</td><td>Work</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">11 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Developing Film at Home</span><span style="font-size: 12px; color: #636366">/developing-film-at-home</span></a></th><td>Blog</td><td>Photos</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">6 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Summer Reading, Part Two</span><span style="font-size: 12px; color: #636366">/summer-reading-part-two</span></a></th><td>Notes</td><td>Reading</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">2 Aug 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Maps I Keep Coming Back To</span><span style="font-size: 12px; color: #636366">/maps-i-keep-coming-back-to</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">29 Jul 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">On Writing Short</span><span style="font-size: 12px; color: #636366">/on-writing-short</span></a></th><td>Notes</td><td>Writing</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">25 Jul 2026</td></tr></tbody></table>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 12px 16px; border-top: 1px solid #EFEFF2">
+        <span style="font-size: 13px; color: #636366" aria-live="polite">21–30 of 143 posts</span>
+        <nav aria-label="Pages of posts" style="display: flex; align-items: center; gap: 4px"><a href="#" class="pg pg-step" aria-label="Previous page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg><span>Previous</span></a><a href="#" class="pg" aria-label="Page 1">1</a><a href="#" class="pg" aria-label="Page 2">2</a><a href="#" class="pg" aria-current="page" aria-label="Page 3, current page">3</a><a href="#" class="pg" aria-label="Page 4">4</a><a href="#" class="pg" aria-label="Page 5">5</a><span aria-hidden="true" class="pg-gap">…</span><a href="#" class="pg" aria-label="Page 15">15</a><a href="#" class="pg pg-step" aria-label="Next page"><span>Next</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></a></nav>
+        <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><label for="per-page">Show</label><select id="per-page" class="inp" style="height: 32px; font-size: 13px"><option selected>10</option><option>25</option><option>50</option><option>100</option></select><span aria-hidden="true">per page</span></span>
+      </div>
+    </section>
+    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #636366">Page 3 of 15. The page number is in the address (/ctrl/posts?page=3), so Back, reload and shared links land on the same page. Changing a filter or search returns to page 1; the order is the same as on the first page.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku dashboard, maintenance mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.rp{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.rp th,.rp td{text-align:left;padding:12px 20px;border-bottom:1px solid #EFEFF2;font-size:13px}
+.rp tbody tr:last-child td,.rp tbody tr:last-child th{border-bottom:0}
+.hp-btn:active{transform:scale(0.97)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="dashboard" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 24px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #636366">Monday, 21 December</span>
+        <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Good evening, Asha</h1>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <a class="hp-btn" href="https://yoursite.example" style="display: flex; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 18px; background: #FFFFFF; border: 1px solid #E3E3E8; color: #1D1D1F; font-size: 13px; font-weight: 500; text-decoration: none">View site</a>
+        <a class="hp-btn" aria-disabled="true" title="Paused during maintenance" style="display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 16px; border-radius: 18px; background: #C7C7CC; color: #3A3A3C; font-size: 13px; font-weight: 600; text-decoration: none; cursor: not-allowed"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New post</a>
+      </div>
+    </header>
+
+    <div role="status" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; border-radius: 14px; background: #FFF7E6; border: 1px solid #F5C26B; color: #7A4B00"><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 420px"><strong style="font-size: 14px">Maintenance mode is on</strong><span style="font-size: 13px; line-height: 1.5">The site is being restored from a backup. Visitors still see site version v40. Editing, publishing, scheduled posts and clean-up are paused until maintenance mode is turned off.</span></div><div style="display: flex; gap: 8px"><a href="SettingsVersions.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 17px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer">Site versions</a></div></div>
+
+    <section aria-label="At a glance" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+        <span style="font-size: 12px; font-weight: 500; color: #636366">Posts</span>
+        <span style="font-size: 30px; font-weight: 600; letter-spacing: -0.02em">10</span>
+        <span style="font-size: 12px; color: #636366">8 published · 1 draft · 1 scheduled</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+        <span style="font-size: 12px; font-weight: 500; color: #636366">Projects</span>
+        <span style="font-size: 30px; font-weight: 600; letter-spacing: -0.02em">6</span>
+        <span style="font-size: 12px; color: #636366">Apps · Writing · Tools</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+        <span style="font-size: 12px; font-weight: 500; color: #636366">Messages</span>
+        <span style="font-size: 30px; font-weight: 600; letter-spacing: -0.02em; color: #C2410C">3 new</span>
+        <span style="font-size: 12px; color: #636366">2 held as spam</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+        <span style="font-size: 12px; font-weight: 500; color: #636366">Media storage</span>
+        <span style="font-size: 30px; font-weight: 600; letter-spacing: -0.02em">22 MB</span>
+        <div style="height: 6px; border-radius: 3px; background: #EDEDF0; overflow: hidden"><div style="width: 2%; min-width: 6px; height: 100%; background: #1D1D1F; border-radius: 3px"></div></div>
+        <span style="font-size: 12px; color: #636366">48 files, of 10 GB free on R2</span>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section style="flex: 2 1 520px; min-width: 0; background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); overflow: hidden">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 10px">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Recent posts</h2>
+          <a href="Posts.dc.html" style="font-size: 13px; text-decoration: none">All posts</a>
+        </div>
+        <div style="overflow-x: auto">
+        <table class="rp">
+          <thead><tr>
+            <th scope="col" style="width: 62%; font-size: 12px; font-weight: 500; color: #636366">Title</th>
+            <th scope="col" style="width: 18%; font-size: 12px; font-weight: 500; color: #636366">Status</th>
+            <th scope="col" style="width: 20%; font-size: 12px; font-weight: 500; color: #636366; text-align: right">Date</th>
+          </tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-weight: 500">Field Kit for Winter</th><td><span style="display: inline-flex; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #F0F0F3; color: #3A3A3C">Draft</span></td><td style="text-align: right; color: #636366">20 Dec</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Short Days</th><td><span style="display: inline-flex; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #EAF1FB; color: #1D4ED8">Scheduled</span></td><td style="text-align: right; color: #636366">24 Dec, 09:00</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Notes on Slow Mornings</th><td><span style="display: inline-flex; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #E7F5EC; color: #1F6B37">Published</span></td><td style="text-align: right; color: #636366">21 Dec</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Walking the Ridge</th><td><span style="display: inline-flex; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #E7F5EC; color: #1F6B37">Published</span></td><td style="text-align: right; color: #636366">19 Dec</td></tr>
+            <tr><th scope="row" style="font-weight: 500">The Lakes Above the Tree Line</th><td><span style="display: inline-flex; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #E7F5EC; color: #1F6B37">Published</span></td><td style="text-align: right; color: #636366">12 Dec</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </section>
+
+      <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <section style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Quick draft</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: #636366">Title<input type="text" disabled placeholder="Paused during maintenance" style="height: 38px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: #636366">Note<textarea rows="3" disabled placeholder="Paused during maintenance" style="padding: 10px 12px; border: 1px solid #8E8E93; border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; resize: none"></textarea></label>
+          <button class="hp-btn" type="button" disabled style="align-self: flex-start; min-height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: #F0F0F3; color: #1D1D1F; font: inherit; font-size: 13px; font-weight: 600">Save draft</button>
+        </section>
+
+        <section style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px">
+            <h2 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Messages</h2>
+            <span style="font-size: 12px; color: #636366">from your contact form</span>
+          </div>
+          <div style="display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid #EFEFF2">
+            <span aria-hidden="true" style="width: 8px; height: 8px; margin-top: 6px; border-radius: 4px; background: #C2410C; flex-shrink: 0"></span><span class="vh">Unread: </span>
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 13px; font-weight: 600">Anika R. · The ridge walk route</span><span style="font-size: 12px; color: #636366">Which path did you take after the second… · 09:41</span></div>
+          </div>
+          <div style="display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid #EFEFF2">
+            <span aria-hidden="true" style="width: 8px; height: 8px; margin-top: 6px; border-radius: 4px; background: #C2410C; flex-shrink: 0"></span><span class="vh">Unread: </span>
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 13px; font-weight: 600">Tomás G. · Thank you for the slow mornings</span><span style="font-size: 12px; color: #636366">Translated from Spanish · 08:12</span></div>
+          </div>
+          <div style="display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid #EFEFF2">
+            <span aria-hidden="true" style="width: 8px; height: 8px; margin-top: 6px; border-radius: 4px; background: #C2410C; flex-shrink: 0"></span><span class="vh">Unread: </span>
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 13px; font-weight: 600">Lena M. · A talk at our book club?</span><span style="font-size: 12px; color: #636366">We meet once a month and would love… · yesterday</span></div>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Site health</h2>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F6B37" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>sitemap.xml and llms.txt rebuilt on publish</div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F6B37" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Security headers and HSTS on</div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2.2" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"></path><circle cx="12" cy="12" r="9"></circle></svg>2 images have no alt text</div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

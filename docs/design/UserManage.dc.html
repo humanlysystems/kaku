@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku user, Ben Ito</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+button[disabled],input[disabled],textarea[disabled]{opacity:1;cursor:not-allowed;background:#F0F0F3 !important;color:#636366 !important;border-color:#C7C7CC !important}
+.sw{position:relative;width:44px;height:26px;flex-shrink:0;padding:0;border:0;border-radius:13px;background:#C7C7CC;cursor:pointer}.sw span{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:11px;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,0.2)}.sw[aria-checked="true"]{background:#34A853}.sw[aria-checked="true"] span{left:20px}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import inert name="Sidebar" active="users" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main inert style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <a href="Users.dc.html" style="align-self: flex-start; font-size: 14px; color: #3A3A3C; text-decoration: none">← Users</a>
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #636366">ben@yoursite.example · joined 5 Nov</span><h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Ben Ito</h1></div><div style="display: flex; gap: 10px"><a class="hp-btn" href="Users.dc.html" style="display: inline-flex; align-items: center; min-height: 34px; padding: 0 16px; border: 1px solid #8E8E93; border-radius: 18px; background: #FFFFFF; color: #1D1D1F; font-size: 13px; font-weight: 600; text-decoration: none">Cancel</a><button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 16px; border: 0; border-radius: 17px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer">Save changes</button></div></header>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <div style="flex: 3 1 560px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 24px">
+      <section aria-labelledby="access-h" style="display: flex; flex-direction: column; gap: 8px">
+        <h2 id="access-h" style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Access</h2>
+        <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+          <label class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Role<span style="font-size: 12px; color: #636366">Changing the role ends Ben’s sessions</span></span><select style="height: 36px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; min-width: 160px"><option>Author</option><option selected>Editor</option><option>Owner</option></select></label>
+          <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Disable access<span style="font-size: 12px; color: #636366">Ben can’t sign in until you turn access back on. Ends every session now.</span></span><button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border: 1px solid #D92D20; border-radius: 17px; background: #FFFFFF; color: #B42318; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer">Disable</button></div>
+          <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Log out everywhere<span style="font-size: 12px; color: #636366">Ends Ben’s 2 sessions</span></span><button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 17px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer">Log out everywhere</button></div>
+        </div>
+      </section>
+      <section aria-labelledby="pk-h" style="display: flex; flex-direction: column; gap: 8px">
+        <h2 id="pk-h" style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Passkeys</h2>
+        <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+          <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Pixel 8<span style="font-size: 12px; color: #636366">Added 5 Nov · last used today</span></span><button type="button" aria-label="Remove passkey Pixel 8" style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border: 1px solid #D92D20; border-radius: 17px; background: #FFFFFF; color: #B42318; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer">Remove</button></div>
+        </div><p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">If Ben loses every passkey, he signs in with an emailed code and must add a new one.</p>
+      </section>
+      <section aria-labelledby="hist-h" style="display: flex; flex-direction: column; gap: 8px"><h2 id="hist-h" style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Sign-in history</h2><div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); overflow-x: auto"><table class="tbl"><thead><tr><th scope="col">When</th><th scope="col">How</th><th scope="col">Where</th><th scope="col">Result</th></tr></thead><tbody><tr><td>21 Dec, 09:12</td><td>Passkey (Pixel 8)</td><td>London, GB</td><td>Signed in</td></tr><tr><td>20 Dec, 18:40</td><td>Emailed code</td><td>London, GB</td><td>Signed in</td></tr><tr><td>18 Dec, 07:55</td><td>Emailed code</td><td>Lisbon, PT</td><td>Refused: wrong code</td></tr><tr><td>5 Nov, 10:02</td><td>Invite</td><td>London, GB</td><td>Joined</td></tr></tbody></table></div><p style="margin: 0 16px; font-size: 12px; color: #636366">From the audit log, kept for a year. Places are approximate.</p></section>
+      </div>
+    </div>
+  </main>
+  <div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 160px; z-index: 30">
+    <div role="dialog" aria-modal="true" aria-labelledby="reauth-h" aria-describedby="reauth-d" style="width: 380px; box-sizing: border-box; padding: 26px 26px 22px; border-radius: 18px; background: #FFFFFF; box-shadow: 0 24px 60px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 14px">
+      <h2 id="reauth-h" style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Confirm it’s you</h2>
+      <p id="reauth-d" style="margin: 0; font-size: 14px; line-height: 1.5; color: #3A3A3C">Changing someone’s role needs a sign-in in the last 10 minutes. Your last one was 42 minutes ago. Everything behind this dialog is inert until it closes; focus starts on Use your passkey and returns to the Role menu afterwards.</p>
+      <button type="button" autofocus style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 16px; border: 0; border-radius: 17px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; min-height: 42px">Use your passkey</button>
+      <button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 17px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; min-height: 42px">Cancel</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

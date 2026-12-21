@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku media library</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.tile{border:0;padding:0;background:none;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:6px}
+.tile:hover img{filter:brightness(0.96)}.tile:focus-visible{outline:2px solid #1D1D1F;outline-offset:4px;border-radius:12px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="media" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Media</h1>
+        <span style="font-size: 13px; color: #636366">48 files · 22 MB used of 10 GB</span>
+      </div>
+      <button class="hp-btn" type="button" style="display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6"></path></svg>Upload</button>
+    </header>
+
+    <div role="group" aria-label="Show files from" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button type="button" aria-pressed="true" style="min-height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">All</button>
+      <button type="button" aria-pressed="false" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #3A3A3C; font: inherit; font-size: 13px; font-weight: 500">posts/</button>
+      <button type="button" aria-pressed="false" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #3A3A3C; font: inherit; font-size: 13px; font-weight: 500">pages/</button>
+      <button type="button" aria-pressed="false" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #3A3A3C; font: inherit; font-size: 13px; font-weight: 500">projects/</button><button type="button" aria-pressed="false" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #3A3A3C; font: inherit; font-size: 13px; font-weight: 500">library/</button>
+      <button type="button" aria-pressed="false" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #3A3A3C; font: inherit; font-size: 13px; font-weight: 500">Missing alt text · 2</button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-label="Files" style="flex: 3 1 520px; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+        <button class="tile" type="button" aria-pressed="true"><img src="images/sample-photo-1.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; outline: 3px solid #C2410C; outline-offset: 2px"><span style="font-size: 12px; font-weight: 600">slow-mornings.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-2.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">ridge-01.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-3.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">tree-line-lakes.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-4.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">ridge-02.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-5.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">valley.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-6.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">field-kit.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-7.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">peaks.jpg</span></button>
+        <button class="tile" type="button" aria-pressed="false"><img src="images/sample-photo-8.svg" alt="" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px"><span style="font-size: 12px; color: #3A3A3C">old-fort.jpg</span></button>
+      </section>
+
+      <aside aria-label="Selected file" style="flex: 1 1 280px; min-width: 0; max-width: 340px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 16px; display: flex; flex-direction: column; gap: 14px">
+        <img src="images/sample-photo-1.svg" alt="Morning light over a mountain valley" style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 15px; font-weight: 600">slow-mornings.jpg</span>
+          <span style="font-size: 12px; color: #636366">posts/notes-on-slow-mornings/ · 194 KB · 1600 × 1067</span>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: #3A3A3C">Alt text<textarea rows="2" style="padding: 8px 10px; border: 1px solid #8E8E93; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 400; line-height: 1.4; color: #1D1D1F; resize: none">Morning light over a mountain valley</textarea></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: #3A3A3C"><span>Link</span><span style="display: flex; gap: 6px"><input type="text" readonly value="/media/posts/notes-on-slow-mornings/slow-mornings.jpg" aria-label="Link to this file" style="flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid #8E8E93; border-radius: 10px; background: #FAFAFB; font: inherit; font-size: 12px; font-weight: 400; color: #3A3A3C"><button type="button" style="min-height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: #F0F0F3; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F">Copy</button></span></label>
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #3A3A3C"><span style="font-weight: 500">Used in 2 posts</span><a href="Editor.dc.html" style="font-size: 13px; text-decoration: none">Notes on Slow Mornings</a><a href="Editor.dc.html" style="font-size: 13px; text-decoration: none">Writing Every Day</a></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><button type="button" disabled aria-describedby="trash-why" style="align-self: flex-start; min-height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: #636366; cursor: not-allowed">Move to trash</button><span id="trash-why" style="font-size: 12px; line-height: 1.45; color: #636366">Also kept by 3 earlier revisions and 4 kept site versions. It can go to trash only once nothing refers to it, including revisions and kept site versions. Remove it from the 2 posts above first; it stays until the revisions and site versions that use it are gone too.</span></div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku pages</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="pages" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Pages</h1>
+      <a class="btn hp-btn" href="Editor.dc.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New page</a>
+    </header>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px"><nav aria-label="Filter pages by status" class="chips"><a href="#" class="chip" aria-current="page">All <b>5</b></a><a href="#" class="chip">Published <b>5</b></a><a href="#" class="chip">Drafts <b>0</b></a></nav><span style="display: flex; flex-direction: column; gap: 4px"><label for="page-search" class="vh">Search pages</label><span style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; min-width: 240px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #8E8E93; border-radius: 10px; color: #636366"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg><input id="page-search" type="search" placeholder="Search pages" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13px; color: #1D1D1F"></span></span></div>
+    <section aria-label="Pages" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); overflow-x: auto">
+      <table class="tbl"><thead><tr><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">In menu</th><th scope="col">Updated</th></tr></thead><tbody><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="font-weight: 600">About</a></th><td style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #636366">/about</td><td><span class="pill pill-published">Published</span></td><td style="color: #3A3A3C">Header</td><td style="color: #636366">21 Dec</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="font-weight: 600">Contact</a></th><td style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #636366">/contact</td><td><span class="pill pill-published">Published</span></td><td style="color: #3A3A3C">Header, footer</td><td style="color: #636366">3 Dec</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="font-weight: 600">Now</a></th><td style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #636366">/now</td><td><span class="pill pill-published">Published</span></td><td style="color: #3A3A3C">Footer</td><td style="color: #636366">1 Dec</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="font-weight: 600">Privacy</a></th><td style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #636366">/privacy</td><td><span class="pill pill-published">Published</span></td><td style="color: #3A3A3C">Footer</td><td style="color: #636366">10 Oct</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="font-weight: 600">Colophon</a></th><td style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #636366">/colophon</td><td><span class="pill pill-published">Published</span></td><td style="color: #3A3A3C">—</td><td style="color: #636366">10 Oct</td></tr></tbody></table>
+    </section>
+    <p style="margin: 0 4px; font-size: 12px; line-height: 1.5; color: #636366">Pages have no date, section or tags, and each has its own address such as /now. They open in the same editor as posts; their <a href="PublishPage.dc.html" style="color: #1D1D1F; text-decoration: underline">Publish step</a> asks for the menu place and width instead. To show a page under another one, drag it right in Appearance › Menus.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import { mediaRoutes } from "./media";
 import { settingsRoutes } from "./settings";
 import { inboxRoutes } from "./inbox";
 import { publishRoutes } from "./publish";
+import { exportRoutes } from "./export";
 import type { ApiContext } from "./context";
 import { OWNER_PASSKEY_GRACE_MS } from "../config";
 import { readSettings } from "../db/settings";
@@ -24,6 +25,7 @@ mediaRoutes(router);
 settingsRoutes(router);
 inboxRoutes(router);
 publishRoutes(router);
+exportRoutes(router);
 router.get("/auth/config", async (context) => {
   // The sign-in screen and the rail show the site's own name and icon, which are public anyway.
   const general = await readSettings(context.env.DB, "general");

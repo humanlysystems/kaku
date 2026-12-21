@@ -5,3 +5,4 @@ node_modules/
 public/_kaku/
 .claude/
 wrangler.local.jsonc
+.kaku-install.json

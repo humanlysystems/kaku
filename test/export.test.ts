@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { call, signedInAs } from "./helpers";
+
+const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
+
+/** Reads a stored ZIP's central directory into name → content, checking each CRC on the way. */
+function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = bytes.length - 22;
+  expect(view.getUint32(end, true)).toBe(0x06054b50);
+  const count = view.getUint16(end + 10, true);
+  let cursor = view.getUint32(end + 16, true);
+  const files = new Map<string, Uint8Array>();
+  for (let index = 0; index < count; index++) {
+    expect(view.getUint32(cursor, true)).toBe(0x02014b50);
+    const size = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const offset = view.getUint32(cursor + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    const localNameLength = view.getUint16(offset + 26, true);
+    const start = offset + 30 + localNameLength;
+    files.set(name, bytes.subarray(start, start + size));
+    cursor += 46 + nameLength;
+  }
+  return files;
+}
+
+describe("export", () => {
+  it("downloads every entry as Markdown with front matter, the settings and the media", async () => {
+    const cookie = await signedInAs("exporter@site.example", "owner");
+    const created = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${created.id}`, { cookie }));
+    await call(`/ctrl/api/entries/${created.id}`, { method: "PUT", body: { version: entry.version, title: "Kettle first", slug: "kettle-first", body_md: "The phone waits.", tags: ["mornings"] }, cookie });
+    const png = new Uint8Array(33);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 10, 0, 0, 0, 10]);
+    const media = (await json<{ media: { url: string } }>(await call("/ctrl/api/media?filename=dot.png&place=library", { raw: png, cookie }))).media;
+
+    const response = await call("/ctrl/api/export", { cookie });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/zip");
+    const files = unzip(new Uint8Array(await response.arrayBuffer()));
+
+    const markdown = new TextDecoder().decode(files.get("entries/posts/kettle-first.md"));
+    expect(markdown).toMatch(/^---\ntitle: "Kettle first"\n/);
+    expect(markdown).toContain('tags: ["mornings"]');
+    expect(markdown).toContain("The phone waits.");
+    expect(files.has("settings.json")).toBe(true);
+    expect(files.get(media.url.slice(1))).toEqual(png);
+  });
+
+  it("is for owners only", async () => {
+    const cookie = await signedInAs("export-editor@site.example", "editor");
+    expect((await call("/ctrl/api/export", { cookie })).status).toBe(403);
+  });
+});

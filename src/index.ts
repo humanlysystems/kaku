@@ -19,6 +19,13 @@ const ADMIN_EXTRA_HEADERS: Record<string, string> = {
   "X-Robots-Tag": "noindex",
 };
 
+// Kaku's ensō mark, served from ./public. The black stroke suits light browser tabs and the white
+// stroke dark ones; favicon.ico covers browsers that ignore the media queries.
+const FAVICON_LINKS = `<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-light-32.png" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-dark-32.png" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">`;
+
 function htmlPage(title: string, heading: string, body: string): string {
   // No inline styles or scripts: the CSP above forbids them, and the real themes follow the same rule.
   return `<!doctype html>
@@ -27,6 +34,7 @@ function htmlPage(title: string, heading: string, body: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+${FAVICON_LINKS}
 </head>
 <body>
 <h1>${heading}</h1>

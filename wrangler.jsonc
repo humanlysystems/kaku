@@ -10,6 +10,12 @@
   "workers_dev": true,
   "preview_urls": false,
 
+  // Favicons and other fixed files. The assets service answers these paths before the Worker
+  // runs; every other path reaches the Worker.
+  "assets": {
+    "directory": "./public"
+  },
+
   "observability": {
     "enabled": true,
     "traces": { "enabled": true }

@@ -31,6 +31,7 @@ interface Activation {
 }
 
 const PHASE_KEY = "phase";
+const MAINTENANCE_KEY = "maintenance";
 const ACTIVATION_KEY = "activation";
 const DELETING_PREFIX = "deleting:";
 const RETIRED_PREFIX = "retired:";
@@ -43,7 +44,45 @@ const OBJECT_GRACE_MS = KEEP.siteVersionDays * DAY_MS;
 
 class LeaseLost extends Error {}
 
+/** Maintenance mode, kept here rather than in D1 so a Time Travel restore of D1 cannot change it. */
+export interface MaintenanceState {
+  on: boolean;
+  since: string | null;
+  /** Raised once per restore; each raise forgets the activation recorded before it. */
+  recoveryNumber: number;
+}
+
+const MAINTENANCE_OFF: MaintenanceState = { on: false, since: null, recoveryNumber: 0 };
+
 export class Publisher extends DurableObject<Env> {
+  async maintenance(): Promise<MaintenanceState> {
+    return this.ctx.storage.kv.get<MaintenanceState>(MAINTENANCE_KEY) ?? MAINTENANCE_OFF;
+  }
+
+  /** Turns maintenance on or off. Turning it off asks for a run, for whatever waited meanwhile. */
+  async setMaintenance(on: boolean): Promise<MaintenanceState> {
+    const current = await this.maintenance();
+    const next: MaintenanceState = { ...current, on, since: on ? (current.on ? current.since : new Date().toISOString()) : null };
+    this.ctx.storage.kv.put(MAINTENANCE_KEY, next);
+    if (!on) await this.wake();
+    return next;
+  }
+
+  /**
+   * Called after D1 is restored, while maintenance is on. The restored database no longer knows the
+   * site version this object last recorded as live, so that record is dropped instead of being
+   * written back into D1 by reconcileActivation. Records of R2 deletions are kept: they describe R2,
+   * which a D1 restore does not touch.
+   */
+  async raiseRecoveryNumber(): Promise<MaintenanceState> {
+    const current = await this.maintenance();
+    if (!current.on) throw new Error("Turn on maintenance mode before raising the recovery number.");
+    const next = { ...current, recoveryNumber: current.recoveryNumber + 1 };
+    this.ctx.storage.kv.delete(ACTIVATION_KEY);
+    this.ctx.storage.kv.put(MAINTENANCE_KEY, next);
+    return next;
+  }
+
   /** Asks for a run soon. Called by the publish queue consumer and the Cron Trigger. */
   async wake(): Promise<void> {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now());
@@ -54,6 +93,8 @@ export class Publisher extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    // Nothing builds, switches or cleans up during maintenance; setMaintenance(false) wakes it again.
+    if ((await this.maintenance()).on) return;
     const runnerId = this.takeLease();
     if (!runnerId) {
       await this.ctx.storage.setAlarm(this.phase()?.leaseUntil ?? Date.now() + PUBLISH.jobLeaseMs);

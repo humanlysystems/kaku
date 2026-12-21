@@ -1,6 +1,8 @@
 // Night's stylesheet. Dark only, so it ignores data-mode. Font sizes are in rem so the text size
 // setting scales them from the root; --accent and the two font variables come from Style settings.
 
+import { formsCss } from "../shared/forms-style";
+
 export const css = String.raw`
 @font-face{font-family:"Playfair Display";font-style:normal;font-weight:700;font-display:swap;src:asset(playfair-700) format("woff2")}
 @font-face{font-family:"Playfair Display";font-style:italic;font-weight:400;font-display:swap;src:asset(playfair-400-italic) format("woff2")}
@@ -210,6 +212,23 @@ a.project-name:hover{text-decoration:underline;text-underline-offset:4px}
 .eyebrow{margin:0;font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .not-found-text{margin:0;max-width:520px;font-size:1.125rem;line-height:1.75;color:var(--body)}
 .not-found-links{display:flex;flex-wrap:wrap;gap:10px 28px;color:var(--accent-color)}
+
+/* Comments, the contact form and the support button: Playfair headings over Plex, card-coloured
+   fields and an accent pill, as in PostCommentsNight and NightContact. */
+${formsCss}
+.comments,.comment-form,.contact-form,.support{
+  --form-text:var(--text);--form-muted:var(--muted);--form-line:var(--line);
+  --form-field-bg:var(--card);--form-field-border:var(--field);--form-radius:8px;--form-field-height:46px;
+  --form-button-bg:var(--accent-color);--form-button-text:var(--bg);--form-button-radius:23px;
+  --form-badge-bg:var(--accent-color);--form-badge-text:var(--bg);
+  --form-title-font:var(--heading);--form-body-font:var(--sans);--form-ui-font:var(--sans);
+  --form-success:#5EC2B7;--form-error:#F97362;
+}
+.comments{margin-top:16px}
+.comment-body{color:var(--body)}
+.contact-form{max-width:760px;gap:18px}
+.contact-form .field-label{font-size:.9333em;font-weight:500}
+.contact-form .form-field{gap:8px}
 
 /* Side menus: the header becomes a column beside the page on wide screens. */
 @media (min-width:960px){

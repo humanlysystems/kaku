@@ -3,6 +3,8 @@
 // tag and the brackets around a status are drawn here too, with empty alternative text so screen
 // readers skip them. Font sizes are in rem so the text size setting scales them from the root.
 
+import { formsCss } from "../shared/forms-style";
+
 export const css = String.raw`
 @font-face{font-family:"Courier Prime";font-style:normal;font-weight:400;font-display:swap;src:asset(courier-prime-400) format("woff2")}
 @font-face{font-family:"Courier Prime";font-style:italic;font-weight:400;font-display:swap;src:asset(courier-prime-400-italic) format("woff2")}
@@ -30,7 +32,7 @@ a:hover .t{text-decoration:underline;text-underline-offset:5px}
 .skip-link:focus{top:16px}
 
 /* Lowercase labels and headings */
-.site-header,.site-footer,.phone-panel,h1,h2,h3,h4,h5,h6,.list-lead,.post-nav,.number,.row-title,.row-label,.row-date,.pagination,.column,.hero-tagline,.hero-byline,.explore,.back-link,.post-meta-line,.post-details dd,.project-row,.status,.tag-links,.updated,.not-found,.empty{text-transform:lowercase}
+.site-header,.site-footer,.phone-panel,h1,h2,h3,h4,h5,h6,.list-lead,.post-nav,.number,.row-title,.row-label,.row-date,.pagination,.column,.hero-tagline,.hero-byline,.explore,.back-link,.post-meta-line,.post-details dd,.project-row,.status,.tag-links,.updated,.not-found,.empty,.comment-meta,.comment-reply,.comment-cancel-reply,.comment-deleted-note,.comments-closed,.field-label,.form-button,.form-note,.contact-email,.support-link{text-transform:lowercase}
 
 /* Frame */
 .site{min-height:100vh;display:flex;flex-direction:column}
@@ -212,6 +214,29 @@ a.project-name:hover{color:var(--accent-color)}
 .not-found{padding:80px 0;display:flex;flex-direction:column;gap:20px}
 .not-found-text{margin:0;max-width:520px;font-size:1.0625rem;line-height:1.68}
 .not-found-links{display:flex;flex-wrap:wrap;gap:10px 28px;color:var(--accent-color)}
+
+/* Comments, the contact form and the support button, as in SatoriContact: Courier labels in
+   lowercase, square outlined fields on the page's own background, and a bracketed accent button.
+   Names and comment text keep their case. */
+${formsCss}
+.comments,.comment-form,.contact-form,.support{
+  --form-text:var(--text);--form-muted:var(--muted);--form-line:var(--line);
+  --form-field-bg:transparent;--form-field-border:rgba(238,228,207,.35);--form-radius:0;--form-field-height:46px;
+  --form-button-bg:transparent;--form-button-text:var(--accent-color);--form-button-border:1px solid var(--accent-color);--form-button-radius:0;
+  --form-badge-bg:var(--accent-color);--form-badge-text:var(--bg);
+  --form-title-font:var(--title);--form-title-weight:400;--form-body-font:var(--mono);--form-ui-font:var(--mono);
+  --form-success:#7FB8A4;--form-error:#D98C6C;
+}
+.comments,.contact-form{max-width:760px}
+.comments{margin-top:16px}
+.comment-name{text-transform:none}
+.comment-badge{border-radius:0}
+.form-button,.support-link{font-weight:400}
+.form-button::before,.support-link::before{content:"[ " / ""}
+.form-button::after,.support-link::after{content:" ]" / ""}
+.contact-form{gap:18px}
+.contact-form .field-label{font-size:.9333em;font-weight:500}
+.contact-form .form-field{gap:8px}
 
 /* Side menus: the header becomes a column beside the page on wide screens. */
 @media (min-width:960px){

@@ -4,6 +4,7 @@
 // the visitor allows motion and the browser supports it; there is no script.
 
 import type { ThemeAsset } from "../../src/render/types";
+import { formsCss } from "../shared/forms-style";
 
 const font = (file: string): ThemeAsset => ({ source: `/_kaku/fonts/${file}.woff2`, contentType: "font/woff2" });
 
@@ -225,6 +226,26 @@ p.label{margin:0}
 .width-wide .page-body,.width-wide .page-body .prose{max-width:1040px}
 .width-full .page-body,.width-full .page-body .prose{max-width:none}
 .entry-foot{margin:0;font-size:13px;color:var(--ma-muted)}
+
+/* Comments, the contact form and the support button, as in MaContact: Jost throughout, light
+   headings in spaced capitals, square grey fields and an ink button. */
+${formsCss}
+.comments,.comment-form,.contact-form,.support{
+  --form-size:calc(15px * var(--ma-scale));
+  --form-text:var(--ma-ink);--form-muted:var(--ma-muted);--form-line:var(--ma-line);
+  --form-field-bg:#FFFFFF;--form-field-border:#BDBDBD;--form-radius:var(--ma-radius);--form-field-height:48px;
+  --form-button-bg:var(--ma-ink);--form-button-text:var(--ma-bg);--form-button-radius:var(--ma-radius);
+  --form-badge-bg:var(--ma-ink);--form-badge-text:var(--ma-bg);
+  --form-title-font:var(--ma-heading);--form-title-weight:300;--form-body-font:var(--ma-body);--form-ui-font:var(--ma-body);
+}
+.comments{max-width:680px}
+.comments-title,.comment-form-title{letter-spacing:0.12em;text-transform:uppercase}
+.comment-badge{border-radius:var(--ma-radius)}
+.form-button,.support-link{padding:0 32px;font-size:12px;font-weight:400;letter-spacing:0.22em;text-transform:uppercase}
+.contact-form{width:100%;max-width:680px;gap:18px}
+.contact-form .field-label{font-size:.9333em;font-weight:500}
+.contact-form .form-field{gap:8px}
+.contact-form .form-button{min-height:48px}
 
 /* 404 */
 .not-found{padding:80px 0;display:flex;flex-direction:column;gap:20px}

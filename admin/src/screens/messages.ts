@@ -1,14 +1,14 @@
-// Messages (Messages mockup), for owners and editors: the contact-form inbox with Spam and Archived
-// beside it, a list of messages and a reading pane. The folder, search, page and open message live
-// in the address, so Back, reload and shared links land on the same view.
-//
-// Deferred: the Comments folder in the mockup belongs to the comments milestone; until then the
-// folders are Inbox, Spam and Archived.
+// Messages (Messages and Comments mockups), for owners and editors: the contact-form inbox, the
+// comments waiting for approval, Spam and Archived. Messages show as a list and a reading pane;
+// comments as cards with their actions. The folder, search, page and open message live in the
+// address, so Back, reload and shared links land on the same view.
 
 import { api, query } from "../api";
+import { type AdminComment, commentCard, type CommentPage, type CommentStatus, howCommentsAreChecked } from "../components/messages-comments";
+import { eraseSection } from "../components/messages-erase";
 import { messageLink } from "../components/messages-list";
 import { type Message, type MessageStatus, readTime } from "../components/messages-format";
-import { type Folder, reader, type ReaderActions } from "../components/messages-reader";
+import { type Folder as MessageFolder, reader, type ReaderActions } from "../components/messages-reader";
 import { busy, chips, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, type Screen } from "../router";
@@ -22,37 +22,52 @@ interface MessagePage {
   counts: Partial<Record<MessageStatus, number>>;
 }
 
+type Folder = MessageFolder | "comments";
+
 interface ViewState {
   folder: Folder;
   q: string;
   page: number;
   open: string | null;
+  /** In the Comments folder: the published comments instead of the waiting ones. */
+  published: boolean;
 }
 
 const FOLDERS: { key: Folder; label: string; status?: MessageStatus }[] = [
   { key: "inbox", label: "Inbox" },
+  { key: "comments", label: "Comments" },
   { key: "spam", label: "Spam", status: "spam" },
   { key: "archived", label: "Archived", status: "archived" },
 ];
+
+const NO_COMMENT_COUNTS: CommentPage["counts"] = { waiting: 0, approved: 0, spam: 0 };
 
 const SEARCH_DELAY_MS = 300;
 const SKELETON_ROWS = 5;
 
 const EMPTY_TEXT: Record<Folder, [string, string]> = {
   inbox: ["No messages", "Messages sent through your contact form appear here."],
+  comments: ["No comments waiting", "New comments that wait for approval appear here."],
   spam: ["No spam", "Messages the spam check holds back appear here."],
   archived: ["Nothing archived", "Messages you archive move here."],
 };
 
 function stateFrom(params: URLSearchParams): ViewState {
   const folder = FOLDERS.find((item) => item.key === params.get("folder"))?.key ?? "inbox";
-  return { folder, q: params.get("q") ?? "", page: Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1), open: params.get("open") };
+  return { folder, q: params.get("q") ?? "", page: Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1), open: params.get("open"), published: folder === "comments" && params.get("show") === "published" };
 }
 
 /** The admin path for a view; page 1 and the inbox are left out to keep addresses short. */
-const addressFor = (state: Partial<ViewState>): string => `/messages${query({ folder: state.folder === "inbox" ? undefined : state.folder, q: state.q, page: state.page && state.page > 1 ? state.page : undefined, open: state.open })}`;
+const addressFor = (state: Partial<ViewState>): string =>
+  `/messages${query({ folder: state.folder === "inbox" ? undefined : state.folder, show: state.published ? "published" : undefined, q: state.q, page: state.page && state.page > 1 ? state.page : undefined, open: state.open })}`;
 
-const folderCount = (folder: Folder, counts: MessagePage["counts"]): number => (folder === "inbox" ? (counts.new ?? 0) + (counts.read ?? 0) : (counts[folder] ?? 0));
+/** Each chip's number: new and read messages, waiting comments, and spam of both kinds. */
+function folderCount(folder: Folder, counts: MessagePage["counts"], comments: CommentPage["counts"]): number {
+  if (folder === "inbox") return (counts.new ?? 0) + (counts.read ?? 0);
+  if (folder === "comments") return comments.waiting;
+  if (folder === "spam") return (counts.spam ?? 0) + comments.spam;
+  return counts[folder] ?? 0;
+}
 
 function loading(): HTMLElement {
   return h(
@@ -63,19 +78,25 @@ function loading(): HTMLElement {
   );
 }
 
+/** Grey comment cards in the layout of the Comments folder. */
+const commentsLoading = (): HTMLElement =>
+  h("div", { class: "cm-columns", "aria-hidden": "true" }, h("div", { class: "cm-list" }, Array.from({ length: SKELETON_ROWS - 2 }, () => h("div", { class: "cm-card" }, skeleton("50%"), skeleton("100%", 40), skeleton("40%", 28)))));
+
 function render(params: URLSearchParams): HTMLElement {
   const state = stateFrom(params);
   const folder = FOLDERS.find((item) => item.key === state.folder)!;
   const chipsHolder = h("div");
-  const content = h("div", {}, loading());
-  const status = h("p", { class: "vh", role: "status" }, "Loading messages");
+  const content = h("div", {}, state.folder === "comments" ? commentsLoading() : loading());
+  const status = h("p", { class: "vh", role: "status" }, state.folder === "comments" ? "Loading comments" : "Loading messages");
   let data: MessagePage | null = null;
+  let commentCounts: CommentPage["counts"] | null = null;
 
   const setAddress = (push: boolean) => (push ? history.pushState : history.replaceState).call(history, null, "", href(addressFor(state)));
 
   function drawChips(): void {
     const counts = data?.counts ?? {};
-    replace(chipsHolder, chips("Message folders", FOLDERS.map((item) => ({ label: item.label, count: data ? folderCount(item.key, counts) : undefined, to: addressFor({ folder: item.key }), current: item.key === state.folder }))));
+    const known = Boolean(data && commentCounts);
+    replace(chipsHolder, chips("Message folders", FOLDERS.map((item) => ({ label: item.label, count: known ? folderCount(item.key, counts, commentCounts ?? NO_COMMENT_COUNTS) : undefined, to: addressFor({ folder: item.key }), current: item.key === state.folder }))));
   }
 
   async function act(change: () => Promise<unknown>, done: string): Promise<void> {
@@ -92,8 +113,9 @@ function render(params: URLSearchParams): HTMLElement {
   }
 
   const actionsFor = (message: Message): ReaderActions => ({
-    markSpam: () => act(() => api.put(`/messages/${message.id}`, { status: "spam" }), "Moved to Spam."),
-    notSpam: () => act(() => api.put(`/messages/${message.id}`, { status: "read" }), "Moved to the Inbox."),
+    // Spam and Not spam have their own routes, so the server can report them to Akismet.
+    markSpam: () => act(() => api.post(`/messages/${message.id}/spam`), "Moved to Spam."),
+    notSpam: () => act(() => api.post(`/messages/${message.id}/not-spam`), "Moved to the Inbox."),
     archive: () => act(() => api.put(`/messages/${message.id}`, { status: "archived" }), "Archived."),
     remove: async () => {
       const confirmed = await confirmDialog({ title: "Delete this message?", text: `The message from ${message.name || message.email} is deleted for good and cannot be brought back.`, confirm: "Delete", danger: true });
@@ -138,8 +160,11 @@ function render(params: URLSearchParams): HTMLElement {
   }
 
   function drawReader(): void {
+    // The reading pane belongs to the message folders only; Comments draws cards instead.
+    if (state.folder === "comments") return;
+    const messageFolder: MessageFolder = state.folder;
     const message = data?.messages.find((item) => item.id === state.open);
-    replace(readerHolder, message ? reader(message, state.folder, actionsFor(message), readTime(message.created_at)) : h("div", { class: ["panel", "msg-reader", "msg-reader-empty"] }, h("p", { class: "muted" }, "Choose a message to read it.")));
+    replace(readerHolder, message ? reader(message, messageFolder, actionsFor(message), readTime(message.created_at)) : h("div", { class: ["panel", "msg-reader", "msg-reader-empty"] }, h("p", { class: "muted" }, "Choose a message to read it.")));
   }
 
   function pager(page: MessagePage): HTMLElement | null {
@@ -153,24 +178,86 @@ function render(params: URLSearchParams): HTMLElement {
     );
   }
 
-  async function load(): Promise<void> {
+  /** The comments for this view, or only their counts outside Comments and Spam. Never throws. */
+  async function loadComments(): Promise<CommentPage | null> {
+    const status: CommentStatus = state.folder === "spam" ? "spam" : state.folder === "comments" && state.published ? "approved" : "waiting";
+    const inFolder = state.folder === "comments";
     try {
-      data = await api.get<MessagePage>(`/messages${query({ status: folder.status, q: state.q, page: state.page })}`);
-    } catch (error) {
-      replace(content, notice(errorMessage(error), "danger", "warning"));
-      status.textContent = "";
+      return await api.get<CommentPage>(`/comments${query({ status, q: inFolder ? state.q : undefined, page: inFolder ? state.page : undefined })}`);
+    } catch {
+      return null;
+    }
+  }
+
+  const commentsChanged = () => {
+    void load();
+    void refreshRail();
+  };
+
+  /** "3 waiting · 41 published". The count of the list not shown links to it, so published comments can be replied to or taken down too. */
+  function commentsHeading(): HTMLElement {
+    const counts = commentCounts ?? NO_COMMENT_COUNTS;
+    const part = (text: string, published: boolean) => (state.published === published ? text : h("a", { href: href(addressFor({ folder: "comments", published })) }, text));
+    return h("span", { class: "cm-counts" }, part(`${counts.waiting} waiting`, false), " · ", part(`${counts.approved} published`, true));
+  }
+
+  function commentsPager(page: CommentPage): HTMLElement | null {
+    const hasOlder = page.comments.length === page.pageSize;
+    if (page.page === 1 && !hasOlder) return null;
+    return h(
+      "nav",
+      { class: "pager", "aria-label": "Comment pages" },
+      h("span", {}, `Page ${page.page}`),
+      h("div", { class: "pager-links" }, page.page > 1 ? h("a", { class: "btn2", href: href(addressFor({ ...state, page: page.page - 1 })) }, "Newer") : null, hasOlder ? h("a", { class: "btn2", href: href(addressFor({ ...state, page: page.page + 1 })) }, "Older") : null),
+    );
+  }
+
+  function drawComments(page: CommentPage | null): void {
+    replace(toolbarEnd, commentCounts ? commentsHeading() : null);
+    const label = state.published ? "Published comments" : "Comments waiting for approval";
+    const list: HTMLElement = !page
+      ? notice("Comments could not be loaded. Reload the page to try again.", "danger", "warning")
+      : page.comments.length
+        ? h("section", { class: "cm-list", "aria-label": label }, page.comments.map((comment) => commentCard(comment, commentsChanged)), commentsPager(page))
+        : h("section", { class: ["panel", "cm-list"], "aria-label": label }, state.published ? emptyState("No published comments", "Comments you approve appear here.") : emptyState(...EMPTY_TEXT.comments));
+    replace(content, h("div", { class: "cm-columns" }, list, h("aside", { class: "cm-aside" }, howCommentsAreChecked(), can("settings") ? eraseSection(commentsChanged) : null)));
+  }
+
+  /** Spam comments sit under spam messages, so one Spam folder holds everything held back. */
+  function spamComments(comments: AdminComment[]): HTMLElement | null {
+    if (!comments.length) return null;
+    return h("section", { class: "cm-spam", "aria-labelledby": "cm-spam-title" }, h("h2", { class: "cm-spam-title", id: "cm-spam-title" }, "Comments held as spam"), comments.map((comment) => commentCard(comment, commentsChanged)));
+  }
+
+  async function load(): Promise<void> {
+    const isComments = state.folder === "comments";
+    // In Comments the message list is read only for the folder counts.
+    const messagesPath = isComments ? "/messages" : `/messages${query({ status: folder.status, q: state.q, page: state.page })}`;
+    const [messages, comments] = await Promise.all([api.get<MessagePage>(messagesPath).catch((error: unknown) => error), loadComments()]);
+    commentCounts = comments?.counts ?? null;
+    status.textContent = "";
+    if (isComments) {
+      data = messages instanceof Error || !messages ? data : (messages as MessagePage);
+      drawChips();
+      drawComments(comments);
       return;
     }
+    if (messages instanceof Error) {
+      replace(content, notice(errorMessage(messages), "danger", "warning"));
+      return;
+    }
+    data = messages as MessagePage;
     drawChips();
-    status.textContent = "";
+    const spam = state.folder === "spam" ? spamComments(comments?.comments ?? []) : null;
     if (data.messages.length === 0) {
+      if (spam && !state.q) return replace(content, spam, pager(data));
       const [title, text] = state.q ? ["No matches", `No ${folder.label.toLowerCase()} messages match “${state.q}”.`] : EMPTY_TEXT[state.folder];
       replace(content, h("div", { class: "panel" }, emptyState(title, text)), pager(data));
       return;
     }
     drawList();
     drawReader();
-    replace(content, h("div", { class: "msg-columns" }, listNav, readerHolder), pager(data));
+    replace(content, h("div", { class: "msg-columns" }, listNav, readerHolder), pager(data), spam);
   }
 
   const search = h("input", { type: "search", class: ["inp", "msg-search"], placeholder: "Search messages", value: state.q, maxlength: 100 });
@@ -185,18 +272,16 @@ function render(params: URLSearchParams): HTMLElement {
       void load();
     }, SEARCH_DELAY_MS);
   });
+  // The Comments mockup puts the waiting and published counts where the search box sits.
+  const toolbarEnd = h("div", { class: "msg-toolbar-end" }, state.folder === "comments" ? null : h("label", { class: "msg-search-label" }, h("span", { class: "vh" }, "Search messages"), search));
+  const footnote =
+    state.folder === "comments"
+      ? null
+      : h("p", { class: "msg-footnote" }, "Messages come from the contact form. Reply by email opens your own mail app, so replies come from you, not from the site. Messages in another language show the translation first, with the original one click away (Show original).");
 
   drawChips();
   void load();
-  return h(
-    "div",
-    { class: "panels" },
-    pageHead("Messages"),
-    h("div", { class: "toolbar" }, chipsHolder, h("label", { class: "msg-search-label" }, h("span", { class: "vh" }, "Search messages"), search)),
-    content,
-    status,
-    h("p", { class: "msg-footnote" }, "Messages come from the contact form. Reply by email opens your own mail app, so replies come from you, not from the site. Messages in another language show the translation first, with the original one click away (Show original)."),
-  );
+  return h("div", { class: "panels" }, pageHead("Messages"), h("div", { class: "toolbar" }, chipsHolder, toolbarEnd), content, status, footnote);
 }
 
 const screen: Screen = {

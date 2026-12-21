@@ -9,6 +9,10 @@
 //   paragraph into a player. Any other address in a paragraph of its own stays a plain paragraph.
 // - Tables. The editor does not edit tables; it keeps each one as the exact Markdown lines it was
 //   written in and writes them back unchanged.
+// - Support blocks. A paragraph that holds nothing but `[[support]]` is where the owner's support
+//   button goes (Integrations › Support links). The marker holds no address, so the button always
+//   follows the current support link, and turning the link off or removing it takes every block
+//   off the site at the next publish.
 
 import MarkdownIt, { type MarkdownIt as MarkdownEngine, type StateBlock } from "markdown-it";
 import { defaultMarkdownParser, defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, type MarkdownSerializerState, schema as markdownSchema } from "prosemirror-markdown";
@@ -29,6 +33,9 @@ const EMBED_PATTERNS: { provider: EmbedProvider; pattern: RegExp }[] = [
   { provider: "vimeo", pattern: /^https:\/\/player\.vimeo\.com\/video\/\d{1,12}$/ },
 ];
 
+/** The Markdown a Support block is stored as, on a line of its own. */
+export const SUPPORT_MARKER = "[[support]]";
+
 /** Which provider an address belongs to, or null when it is not an allowed embed. */
 export function embedProvider(url: string): EmbedProvider | null {
   const trimmed = url.trim();
@@ -45,6 +52,14 @@ export const editorSchema = new Schema({
       attrs: { url: { validate: "string" } },
       parseDOM: [{ tag: "figure[data-embed]", getAttrs: (dom) => ({ url: (dom as HTMLElement).dataset.embed ?? "" }) }],
       toDOM: (node) => ["figure", { "data-embed": node.attrs.url as string, class: "ed-embed" }, ["span", { class: "ed-embed-kind" }, embedProvider(node.attrs.url as string) === "vimeo" ? "Vimeo video" : "YouTube video"], ["span", { class: "ed-embed-url" }, node.attrs.url as string]],
+    },
+    support: {
+      group: "block",
+      atom: true,
+      selectable: true,
+      draggable: true,
+      parseDOM: [{ tag: "figure[data-support]" }],
+      toDOM: () => ["figure", { "data-support": "", class: "ed-support" }, ["span", { class: "ed-support-kind" }, "Support button"], ["span", { class: "ed-support-note" }, "Shows your support link from Integrations"]],
     },
     table: {
       group: "block",
@@ -83,6 +98,7 @@ export const NODES = {
   ordered_list: nodeType("ordered_list"),
   list_item: nodeType("list_item"),
   embed: nodeType("embed"),
+  support: nodeType("support"),
   table: nodeType("table"),
 } satisfies Record<string, NodeType>;
 
@@ -130,10 +146,27 @@ function findEmbeds(md: MarkdownEngine): void {
   });
 }
 
+/** Turns a top-level paragraph that holds only the support marker into one support token. */
+function findSupportBlocks(md: MarkdownEngine): void {
+  md.core.ruler.after("block", "kaku_support", (state) => {
+    const tokens = state.tokens;
+    for (let index = tokens.length - 3; index >= 0; index--) {
+      const [open, inline, close] = [tokens[index], tokens[index + 1], tokens[index + 2]];
+      if (open?.type !== "paragraph_open" || open.level !== 0 || inline?.type !== "inline" || close?.type !== "paragraph_close") continue;
+      if (inline.content.trim() !== SUPPORT_MARKER) continue;
+      const support = new state.Token("kaku_support", "figure", 0);
+      support.map = open.map;
+      support.block = true;
+      tokens.splice(index, 3, support);
+    }
+  });
+}
+
 function markdownEngine(): MarkdownEngine {
   const md = MarkdownIt("commonmark", { html: false }).enable("table");
   keepTableSource(md);
   findEmbeds(md);
+  findSupportBlocks(md);
   return md;
 }
 
@@ -141,6 +174,7 @@ const parser = new MarkdownParser(editorSchema, markdownEngine(), {
   ...defaultMarkdownParser.tokens,
   kaku_embed: { node: "embed", getAttrs: (token) => ({ url: token.attrGet("src") ?? "" }) },
   kaku_table: { node: "table", getAttrs: (token) => ({ markdown: token.content }) },
+  kaku_support: { node: "support" },
 });
 
 const serializer = new MarkdownSerializer(
@@ -157,6 +191,11 @@ const serializer = new MarkdownSerializer(
     },
     table(state: MarkdownSerializerState, node: ProseNode) {
       state.text(node.attrs.markdown as string, false);
+      state.closeBlock(node);
+    },
+    support(state: MarkdownSerializerState, node: ProseNode) {
+      // Unescaped: escaped brackets would turn the marker into plain text.
+      state.text(SUPPORT_MARKER, false);
       state.closeBlock(node);
     },
   },

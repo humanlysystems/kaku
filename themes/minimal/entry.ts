@@ -4,6 +4,7 @@
 import { html, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
 import type { PageContext, PublishedEntry, RelatedEntries } from "../../src/render/types";
+import { commentsSection, contactForm, supportButton } from "../shared/forms";
 import { projectFields } from "./lists";
 import { entryHref } from "./parts";
 
@@ -45,25 +46,28 @@ function moreWriting(related: RelatedEntries): SafeHtml | "" {
   return html`<nav class="post-nav" aria-label="More writing">${older ? link(older, "← Older", "older") : ""}${newer ? link(newer, "Newer →", "newer") : ""}</nav>`;
 }
 
-// Deferred: comments under a post arrive with comments and messages.
 export function postBody(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
   const { full, inline } = cover(entry);
+  // The Turnstile widget follows the site's mode; "auto" lets it follow the visitor's system as the page does.
+  const comments = related.comments ? html`<div class="col post-comments">${commentsSection(context, related.comments, context.site.appearance.mode)}</div>` : "";
   return html`<article class="post">
 <header class="col entry-head">${postMeta(context, entry)}<h1 class="entry-title">${entry.title}</h1>${standfirst(entry)}</header>
 ${full}
 <div class="col prose">${inline}${entry.html}</div>
-<footer class="col post-foot">${byline(context, entry)}${tagList(entry)}${moreWriting(related)}</footer>
-</article>`;
+<footer class="col post-foot">${supportButton(context.site)}${byline(context, entry)}${tagList(entry)}${moreWriting(related)}</footer>
+</article>
+${comments}`;
 }
 
-// Deferred: the contact form arrives with comments and messages. A page holding one, such as a
-// contact page, shows its body only.
-export function pageBody(entry: PublishedEntry): SafeHtml {
+/** A page at its chosen width; the page at /contact carries the contact form under its text when it is on. */
+export function pageBody(context: PageContext, entry: PublishedEntry): SafeHtml {
   const { full, inline } = cover(entry);
+  const form = context.contactForm ? html`<div class="col">${contactForm(context.contactForm, context.site.appearance.mode)}</div>` : "";
   return html`<article class="page-entry">
 <header class="col entry-head">${entry.subtitle ? html`<h1 class="entry-title">${entry.title}</h1><p class="standfirst">${entry.subtitle}</p>` : html`<h1 class="entry-title">${entry.title}</h1>`}</header>
 ${full}
 <div class="col prose">${inline}${entry.html}</div>
+${form}
 </article>`;
 }
 

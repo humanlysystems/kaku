@@ -1,0 +1,142 @@
+// The frame every integration page shares (IntegrationClaude, IntegrationAkismet, IntegrationManage
+// and the other detail mockups): "← Integrations", the title with Cancel and Save changes, grouped
+// panels, and Remove integration at the bottom.
+
+import { api } from "../api";
+import { type Child, h, uid } from "../dom";
+import { href } from "../router";
+import type { IntegrationsData } from "./integrations-types";
+import { group, loadingAfterDelay, twoColumns, groupsSkeleton } from "./settings-rows";
+import { button, confirmDialog, emptyState, errorMessage, notice, pageHead } from "./ui";
+
+export const backToIntegrations = (hash = ""): HTMLElement => h("a", { class: "int-back", href: href(`/integrations${hash}`) }, "← Integrations");
+
+export interface PageParts {
+  title: string;
+  /** Saves the page; the header's Save changes button runs it. Pages without changes leave it out. */
+  save?: (saveButton: HTMLButtonElement) => Promise<void>;
+  main: Child[];
+  aside?: Child[];
+}
+
+/** The page: back link, header with Cancel and Save changes, then the columns, inside a form so Enter saves. */
+export function integrationPage(parts: PageParts): HTMLElement {
+  const saveButton: HTMLButtonElement | null = parts.save ? button("Save changes", () => undefined, { type: "submit" }) : null;
+  const actions = saveButton ? [h("a", { class: "btn2", href: href("/integrations") }, "Cancel"), saveButton] : [];
+  return h(
+    "form",
+    {
+      class: "int-stack",
+      onsubmit: (event: SubmitEvent) => {
+        event.preventDefault();
+        if (saveButton && parts.save && !saveButton.disabled) void parts.save(saveButton);
+      },
+    },
+    backToIntegrations(),
+    pageHead(parts.title, { actions }),
+    twoColumns(parts.main, parts.aside ?? []),
+  );
+}
+
+/**
+ * Loads GET /integrations and draws the page from it. Only owners reach these pages; the server
+ * answers everyone else 403, which shows as the error.
+ */
+export function loadIntegrationPage(title: string, build: (data: IntegrationsData) => HTMLElement): HTMLElement {
+  const holder = h("div", { class: "int-stack" });
+  const stopLoading = loadingAfterDelay(holder, `Loading ${title}`, () => h("div", { class: "int-stack" }, groupsSkeleton()));
+  api
+    .get<IntegrationsData>("/integrations")
+    .then((data) => {
+      stopLoading();
+      holder.replaceChildren(build(data));
+    })
+    .catch((error: unknown) => {
+      stopLoading();
+      holder.replaceChildren(backToIntegrations(), pageHead(title), notice(errorMessage(error), "danger", "warning"));
+    });
+  return holder;
+}
+
+export const ownersOnly = (title: string): HTMLElement =>
+  h("div", { class: "int-stack" }, backToIntegrations(), pageHead(title), h("section", { class: "panel" }, emptyState("Only owners manage integrations", "Ask an owner if something here needs to change.")));
+
+export const notFoundPage = (title: string): HTMLElement =>
+  h("div", { class: "int-stack" }, backToIntegrations(), pageHead(title), h("section", { class: "panel" }, emptyState("No such integration", "Go back to Integrations and choose one there.")));
+
+export interface Option {
+  value: string;
+  label: string;
+  hint: string;
+}
+
+/** A card of radio rows with a line under each label (the Use and Where it shows groups). */
+export function optionGroup(title: string, options: Option[], value: string, note?: Child): { element: HTMLElement; value: () => string; inputs: HTMLInputElement[] } {
+  const headingId = uid("opt");
+  const name = uid("opt");
+  const inputs = options.map((option) => h("input", { type: "radio", class: "int-opt-input", name, value: option.value, checked: option.value === value }));
+  const element = h(
+    "section",
+    { class: "set-group", "aria-labelledby": headingId },
+    h("h2", { class: "set-group-title", id: headingId }, title),
+    h(
+      "div",
+      { class: "set-card", role: "radiogroup", "aria-labelledby": headingId },
+      options.map((option, index) => h("label", { class: "int-opt" }, inputs[index], h("span", { class: "set-label" }, option.label, h("span", { class: "set-hint" }, option.hint)))),
+    ),
+    note ? h("p", { class: "set-note" }, note) : null,
+  );
+  return { element, inputs, value: () => inputs.find((input) => input.checked)?.value ?? value };
+}
+
+/** Remove integration with its explanation; asks first, as removing deletes what was saved. */
+export function removeSection(note: string, confirmTitle: string, remove: () => Promise<void>): HTMLElement {
+  const control: HTMLButtonElement = h(
+    "button",
+    {
+      type: "button",
+      class: ["set-row-btn", "set-row-btn-danger"],
+      onclick: () =>
+        void (async () => {
+          if (!(await confirmDialog({ title: confirmTitle, text: note, confirm: "Remove", danger: true }))) return;
+          control.disabled = true;
+          await remove().finally(() => (control.disabled = false));
+        })(),
+    },
+    "Remove integration",
+  );
+  return h("section", { class: "int-remove" }, control, h("p", { class: "int-remove-note" }, note));
+}
+
+/** The line beside Test connection or Check key, coloured by the answer. */
+export function statusLine(initial: string): { element: HTMLElement; show: (text: string, kind: "ok" | "bad" | "plain") => void } {
+  const element = h("span", { class: "int-status", role: "status" }, initial);
+  return {
+    element,
+    show: (text, kind) => {
+      element.textContent = text;
+      element.classList.toggle("int-status-ok", kind === "ok");
+      element.classList.toggle("int-status-bad", kind === "bad");
+    },
+  };
+}
+
+/** A group with a test button and its status line under the card. */
+export function groupWithCheck(title: string, rows: Child[], check: HTMLElement, status: HTMLElement, note?: Child): HTMLElement {
+  const section = group(title, rows);
+  if (note) section.append(h("p", { class: "set-note" }, note));
+  section.append(h("div", { class: "int-check" }, check, status));
+  return section;
+}
+
+/** A password input for a write-only key: it never holds the saved key, only says one is saved. */
+export function keyInput(hasKey: boolean, emptyPlaceholder: string): HTMLInputElement {
+  return h("input", {
+    type: "password",
+    class: ["inp", "set-input", "int-key"],
+    autocomplete: "off",
+    spellcheck: "false",
+    maxlength: 500,
+    placeholder: hasKey ? "Saved · paste a new key to replace it" : emptyPlaceholder,
+  });
+}

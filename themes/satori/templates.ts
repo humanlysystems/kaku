@@ -3,6 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav, picture } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import { commentsSection, contactForm, supportButton } from "../shared/forms";
 import { frame, menuNumber } from "./frame";
 import manifest from "./theme.json";
 import {
@@ -135,18 +136,20 @@ ${postMetaLine(context, entry)}
 ${cover ? html`<figure class="post-cover cover-${entry.coverStyle}">${picture(cover, "(max-width: 759px) 100vw, 760px", { eager: true })}</figure>` : ""}
 ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 <div class="prose">${entry.html}</div>
+${supportButton(context.site)}
 ${tagLinks(entry.tags)}
 ${updatedLine(context, entry)}
 ${postNav(related)}
+${related.comments ? commentsSection(context, related.comments, "dark") : ""}
 </div></div></article>`;
 }
 
-// Deferred: the contact form arrives with comments and messages. A contact page shows its body only.
+/** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
   return html`<header class="list-intro">${numberLabel(menuNumber(context, entry.path))}<h1 class="list-title">${entry.title}</h1>${lead ? html`<p class="list-lead">${lead}</p>` : ""}</header>
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${updatedLine(context, entry)}</div></div>`;
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {

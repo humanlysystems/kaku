@@ -1,5 +1,6 @@
-// The + beside an empty line (Editor mockup): image from Media, upload, video link, code block and
-// divider. Each replaces the empty line it was opened on.
+// The + beside an empty line (Editor and EditorAI mockups): image from Media, upload, video link,
+// code block, divider, and the Support block while a support link is on in Integrations. Each
+// replaces the empty line it was opened on.
 
 import { Fragment, type Node as ProseNode, Slice } from "prosemirror-model";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
@@ -9,14 +10,13 @@ import { editorIcon, type EditorIconName } from "./editor-icons";
 import type { MediaItem } from "./upload";
 import { h } from "../dom";
 
-// Deferred: the Support block button joins this row with the Integrations milestone; until a support
-// link integration exists there is nothing for it to insert, so it is not shown.
-
 export interface InsertSources {
   /** Opens the Media picker; resolves with the chosen image or null. */
   fromMedia: () => Promise<MediaItem | null>;
   /** Picks a file and uploads it into this entry's folder; resolves with it or null. */
   upload: () => Promise<MediaItem | null>;
+  /** The support provider's name while a support link is on, such as "Ko-fi"; null hides the Support block. */
+  supportLabel?: () => string | null;
 }
 
 const nodes = NODES;
@@ -36,6 +36,7 @@ class InsertView {
   private readonly embedForm: HTMLFormElement;
   private readonly embedInput: HTMLInputElement;
   private readonly embedError: HTMLElement;
+  private readonly supportButton: HTMLButtonElement;
   private open = false;
   private linePos: number | null = null;
 
@@ -49,6 +50,7 @@ class InsertView {
     this.toggle = h("button", { type: "button", class: "ed-ins-toggle", "aria-label": "Insert", "aria-expanded": "false", onmousedown: keepFocus, onclick: () => this.setOpen(!this.open) }, editorIcon("plus", 16, 2));
     const action = (label: string, iconName: EditorIconName | null, run: () => void) =>
       h("button", { type: "button", "aria-label": label, title: label, onmousedown: keepFocus, onclick: run }, iconName ? editorIcon(iconName) : h("span", { class: "ed-ins-dots", "aria-hidden": "true" }, "···"));
+    this.supportButton = action("Support block", "support", () => this.replaceLine([nodes.support.create(), nodes.paragraph.create()]));
     this.actions = h(
       "div",
       { class: "ed-ins-actions", hidden: true },
@@ -57,6 +59,7 @@ class InsertView {
       action("Embed a video link", "video", () => this.showEmbedField()),
       action("Code block", "code", () => this.replaceLine([nodes.code_block.create()], true)),
       action("Divider", null, () => this.replaceLine([nodes.horizontal_rule.create(), nodes.paragraph.create()])),
+      this.supportButton,
     );
     this.embedInput = h("input", { type: "url", class: ["inp", "ed-ins-input"], placeholder: "Paste a YouTube or Vimeo link", "aria-label": "Video link", autocomplete: "off" });
     this.embedError = h("span", { class: "field-error", role: "alert", hidden: true }, "Use a YouTube or Vimeo video address.");
@@ -73,8 +76,18 @@ class InsertView {
     this.update();
   }
 
+  /** Shows the Support block only while a support link is on, named after its provider. */
+  private refreshSupport(): void {
+    const label = this.sources.supportLabel?.() ?? null;
+    this.supportButton.hidden = !label;
+    const name = label ? `Support block, ${label}` : "Support block";
+    this.supportButton.setAttribute("aria-label", name);
+    this.supportButton.title = name;
+  }
+
   private setOpen(open: boolean): void {
     this.open = open;
+    if (open) this.refreshSupport();
     this.toggle.setAttribute("aria-expanded", String(open));
     this.toggle.setAttribute("aria-label", open ? "Close insert menu" : "Insert");
     this.toggle.classList.toggle("ed-ins-open", open);

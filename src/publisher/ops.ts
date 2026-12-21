@@ -19,6 +19,9 @@ export type SiteOp =
   | { kind: "settings"; settings: PublicSettings; adminPath: string; groups?: SettingsGroup[] }
   | { kind: "menus"; menus: { header: MenuLink[]; footer: MenuLink[] }; locations?: ("header" | "footer")[] }
   | { kind: "make_live"; siteVersionId: string }
+  // A comment on this post was approved, replied to, deleted or erased. Comments are read fresh at
+  // build time, so the operation only asks for a build and changes no published state.
+  | { kind: "comments"; entryId: string }
   | { kind: "rebuild" };
 
 /** The publish_jobs kind for an operation that needs a build; null for one that only changes order. */
@@ -31,6 +34,7 @@ const JOB_KIND: Record<SiteOp["kind"], "publish" | "unpublish" | "rebuild" | "ma
   settings: "rebuild",
   menus: "rebuild",
   make_live: "make_live",
+  comments: "rebuild",
   rebuild: "rebuild",
 };
 

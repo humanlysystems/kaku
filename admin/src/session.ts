@@ -2,6 +2,7 @@
 // after changes that affect the rail (counts, name, colours).
 
 import { api, ApiError } from "./api";
+import type { MaintenanceState } from "./components/maintenance";
 
 export type Role = "owner" | "editor" | "author";
 export type AdminTheme = "light" | "dark" | "auto";
@@ -35,6 +36,8 @@ export const session = {
   config: null as SiteConfig | null,
   me: null as Me | null,
   mustAddPasskey: false,
+  /** Whether maintenance mode is on, for the notice in the frame; null until first read. */
+  maintenance: null as MaintenanceState | null,
   counts: { posts: 0, pages: 0, projects: 0, media: 0, messages: 0 } as RailCounts,
 };
 

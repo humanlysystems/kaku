@@ -38,7 +38,7 @@ textarea.set-input { height: auto; }
 .set-row-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; transition: transform 100ms ease-out; }
 .set-row-btn:hover { background: var(--panel-hover); }
 .set-row-btn:active { transform: scale(0.97); }
-.set-row-btn[disabled] { opacity: 0.5; cursor: default; transform: none; }
+.set-row-btn[disabled], .set-row-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; transform: none; }
 .set-row-btn-danger { border-color: var(--danger); color: var(--danger); font-size: 13px; font-weight: 500; min-height: 34px; }
 .set-add { border: 0; background: transparent; padding: 0; min-height: 32px; color: var(--accent); font-size: 14px; cursor: pointer; }
 .set-add:hover { color: var(--accent-hover); }
@@ -118,3 +118,4 @@ textarea.set-input { height: auto; }
   .set-control, .set-control-wide, .set-control:has(> .set-input-narrow) { width: 100%; }
   .set-input { text-align: left; }
 }
+.set-row-link { flex-shrink: 0; font-size: 14px; color: var(--text); white-space: nowrap; }

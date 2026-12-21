@@ -163,3 +163,38 @@ export async function signedInAs(email: string, role: "owner" | "editor" | "auth
   return cookieFrom(response);
 }
 
+
+/** Runs the Publisher until no job is waiting, then drops this isolate's cached pointer and lists. */
+export async function settleSite(): Promise<void> {
+  const { runDurableObjectAlarm } = await import("cloudflare:test");
+  const { forgetPointer } = await import("../src/publisher/pointer");
+  const { forgetLists } = await import("../src/publisher/serve");
+  const publisher = env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
+  for (let round = 0; round < 10; round++) {
+    await publisher.wake();
+    await runDurableObjectAlarm(publisher);
+    const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')").first<{ n: number }>();
+    if (!open?.n) break;
+  }
+  await forgetPointer();
+  forgetLists();
+}
+
+/** Creates, saves and publishes an entry through the admin API; returns its id. */
+export async function publishEntry(cookie: string, type: "post" | "page", slug: string, extra: Record<string, unknown> = {}): Promise<string> {
+  const { id } = (await (await call("/ctrl/api/entries", { body: { type }, cookie })).json()) as { id: string };
+  const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie })).json()) as { entry: { version: number } };
+  const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie, body: { version: entry.version, title: `Title ${slug}`, slug, body_md: "Some words here.", ...extra } });
+  expect(saved.status).toBe(200);
+  const { version } = (await saved.json()) as { version: number };
+  expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie, body: { version } })).status).toBe(200);
+  return id;
+}
+
+/** Posts a public form the way a browser does: URL-encoded, from the site's own page. */
+export async function postForm(path: string, fields: Record<string, string>, options: { origin?: string | null; ip?: string; raw?: string; fetchSite?: string } = {}): Promise<Response> {
+  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": options.ip ?? `2001:db8:${randomHex()}:${randomHex()}::1` };
+  if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
+  if (options.fetchSite) headers["Sec-Fetch-Site"] = options.fetchSite;
+  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: "POST", headers, body: options.raw ?? new URLSearchParams(fields).toString(), redirect: "manual" });
+}

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
+import { themeFormChecks } from "./theme-forms";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -81,6 +82,8 @@ const themeCss = (site: RenderedSite): string =>
   [...site.files.values()].filter((file) => file.contentType.startsWith("text/css")).map((file) => (typeof file.body === "string" ? file.body : new TextDecoder().decode(file.body))).join("\n");
 
 describe("Iki theme", () => {
+  themeFormChecks(() => buildInput());
+
   it("renders every page type within the public CSP with one h1 each", async () => {
     const site = await renderSite(buildInput(), async () => null);
     const pages = htmlPages(site);
@@ -89,7 +92,7 @@ describe("Iki theme", () => {
       expect(body.match(/<h1[\s>]/g)?.length, `${path} h1 count`).toBe(1);
       expect(body, `${path} style attribute`).not.toMatch(/\sstyle=/);
       expect(body, `${path} style element`).not.toMatch(/<style[\s>]/);
-      expect(body.match(/<script(?![^>]*type="application\/ld\+json")/g), `${path} script`).toBeNull();
+      expect(body.match(/<script(?![^>]*(?:type="application\/ld\+json"|src="https:\/\/challenges\.cloudflare\.com\/turnstile\/))/g), `${path} script`).toBeNull();
       expect(body, `${path} skip link`).toContain('href="#main"');
     }
     expect(pageText(site, "/")).toContain('<details class="menu-phone">');

@@ -8,17 +8,21 @@
 import { readAllSettings, type SettingsGroup, type SettingsGroups } from "../db/settings";
 import type { MenuLink } from "../render/types";
 import { randomId } from "../lib/crypto";
+import { publicEmailSettings, publicIntegrationSettings } from "../render/input";
 import { recordOp, type RecordedOp } from "./ops";
 
-/** Groups whose values reach visitors, or (security) the admin address in the live pointer. */
-const PUBLISHED_GROUPS: ReadonlySet<SettingsGroup> = new Set(["general", "reading", "seo", "appearance", "security"]);
+/**
+ * Groups whose values reach visitors, or (security) the admin address in the live pointer. Email and
+ * integrations publish only their public parts: whether the contact form is on, and the support button.
+ */
+const PUBLISHED_GROUPS: ReadonlySet<SettingsGroup> = new Set(["general", "reading", "seo", "appearance", "security", "email", "integrations"]);
 
 export async function settingsChange<G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string, alsoChanged: Partial<SettingsGroups> = {}): Promise<RecordedOp> {
   if (!PUBLISHED_GROUPS.has(group)) return { statements: [], jobId: null };
   const next = { ...(await readAllSettings(db)), ...alsoChanged, [group]: value } as SettingsGroups;
-  const { general, reading, seo, appearance, security } = next;
+  const { general, reading, seo, appearance, security, email, integrations } = next;
   const groups = [...new Set([group, ...(Object.keys(alsoChanged) as SettingsGroup[])])].filter((changed) => PUBLISHED_GROUPS.has(changed));
-  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
+  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations) }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
 }
 
 export async function menusChange(db: D1Database, location: "header" | "footer", items: MenuLink[], userId: string): Promise<RecordedOp> {

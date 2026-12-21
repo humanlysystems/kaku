@@ -9,6 +9,11 @@ import { settingsRoutes } from "./settings";
 import { inboxRoutes } from "./inbox";
 import { publishRoutes } from "./publish";
 import { exportRoutes } from "./export";
+import { MAINTENANCE_ROUTES, maintenanceRoutes } from "./maintenance";
+import { maintenanceError, maintenanceOn } from "../publisher/maintenance";
+import { commentRoutes } from "./comments";
+import { integrationRoutes } from "./integrations";
+import { aiRoutes } from "./ai";
 import type { ApiContext } from "./context";
 import { OWNER_PASSKEY_GRACE_MS } from "../config";
 import { readSettings } from "../db/settings";
@@ -26,6 +31,10 @@ settingsRoutes(router);
 inboxRoutes(router);
 publishRoutes(router);
 exportRoutes(router);
+maintenanceRoutes(router);
+commentRoutes(router);
+integrationRoutes(router);
+aiRoutes(router);
 router.get("/auth/config", async (context) => {
   // The sign-in screen and the rail show the site's own name and icon, which are public anyway.
   const general = await readSettings(context.env.DB, "general");
@@ -52,5 +61,7 @@ export async function handleApi(request: Request, env: Env, ctx: ExecutionContex
   if (session && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) && !PASSKEY_SETUP_ROUTES.has(apiPath) && !PUBLIC_API_ROUTES.has(apiPath)) {
     throw forbidden("Add a passkey to keep using the admin.");
   }
+  // Changes stop during maintenance, apart from signing in and turning maintenance off.
+  if (isChangeMethod(request.method) && !apiPath.startsWith("/auth/") && !MAINTENANCE_ROUTES.has(apiPath) && (await maintenanceOn(env))) throw maintenanceError();
   return match.handler({ request, env, ctx, url, adminPath, session, ip: clientIp(request) }, match.params);
 }

@@ -11,6 +11,8 @@ export interface ListedObject {
   type: string;
   /** Theme files are content-named in their path too, so browsers may keep them for good. */
   immutable?: boolean;
+  /** The page carries a comment or contact form, so it is served with the CSP that allows Turnstile. */
+  forms?: boolean;
 }
 
 /**

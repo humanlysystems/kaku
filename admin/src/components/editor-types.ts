@@ -67,6 +67,8 @@ export interface EntryFields {
   cover?: "full" | "inline" | "none";
   /** A page's width (PublishPage mockup). */
   width?: "standard" | "wide" | "full";
+  /** Whether this post takes comments (Publish mockup); missing means yes. */
+  comments?: boolean;
   [other: string]: unknown;
 }
 

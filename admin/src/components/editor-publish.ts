@@ -5,13 +5,13 @@
 import { api } from "../api";
 import { type Child, h, replace, uid } from "../dom";
 import { icon } from "../icons";
-import { session } from "../session";
+import { can, session } from "../session";
 import { formatDateTime } from "./format";
 import { type Menus, menuPlaceField, type MenuPlace } from "./editor-page-menus";
 import { counterField, searchPreview, SEO_GUIDANCE, SEO_LIMITS, slugField, slugFromTitle, tagField, underlineField } from "./editor-publish-fields";
 import { chooseTimeCard, scheduledCard, scheduleZone } from "./editor-schedule";
 import { type Entry, type EntryFields, type PostSection, sectionName, siteHost } from "./editor-types";
-import { busy, button, errorMessage, notice, segmented } from "./ui";
+import { busy, button, errorMessage, notice, segmented, switchRow } from "./ui";
 import { type MediaItem, srcset } from "./upload";
 
 /** The settings the publish step edits; the editor sends them with every save. */
@@ -203,6 +203,33 @@ function searchSection(options: PublishOptions, open: boolean): HTMLElement {
   return h("details", { class: "ed-details", open }, h("summary", {}, "Search and sharing"), h("div", { class: "ed-details-body" }, slug, seoTitle, seoDescription, preview.element));
 }
 
+const CLOSE_AFTER_TEXT: Record<number, string> = { 30: "30 days", 90: "90 days", 365: "a year" };
+
+/** The site's comment settings, read by owners only; everyone else sees the hint without them. */
+async function commentSettingsHint(): Promise<string> {
+  const base = "Starts from Settings › Reading.";
+  if (!can("settings")) return base;
+  try {
+    const { settings } = await api.get<{ settings: { reading: { comments: { enabled: boolean; closeAfterDays: number } } } }>("/settings");
+    const { enabled, closeAfterDays } = settings.reading.comments;
+    if (!enabled) return `${base} Comments are off for the whole site there.`;
+    const closes = CLOSE_AFTER_TEXT[closeAfterDays];
+    return closes ? `${base} Comments close ${closes} after publishing` : base;
+  } catch {
+    return base;
+  }
+}
+
+/** Comments on this post (Publish mockup); on unless the post turns them off. */
+function commentsRow(current: EntryFields, onChange: (allowed: boolean) => void): HTMLElement {
+  const row = switchRow("Comments", current.comments !== false, "Starts from Settings › Reading.");
+  row.input.setAttribute("aria-label", "Allow comments on this post");
+  row.input.addEventListener("change", () => onChange(row.input.checked));
+  const hint = row.element.querySelector(".hint");
+  void commentSettingsHint().then((text) => hint && (hint.textContent = text));
+  return row.element;
+}
+
 function pinRow(options: PublishOptions): HTMLElement {
   const input = h("input", { type: "checkbox", class: "ed-check-input", checked: options.draft.pinned });
   input.addEventListener("change", () => {
@@ -291,8 +318,6 @@ function settingsColumn(options: PublishOptions, menus: Menus | null): HTMLEleme
   const categories = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=category").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const tagNames = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=tag").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const menuPlace = !isPost && menus ? menuPlaceField(menus, entry.public_path) : null;
-  // Deferred: the Comments switch from the Publish mockup arrives with the comments milestone, when
-  // comments exist to switch on and off.
   return h(
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
@@ -312,6 +337,7 @@ function settingsColumn(options: PublishOptions, menus: Menus | null): HTMLEleme
           (value) => fields({ cover: value as CoverStyle }),
         )
       : null,
+    isPost ? commentsRow(draft.fields, (allowed) => fields({ comments: allowed })) : null,
     menuPlace?.element,
     isPost
       ? null

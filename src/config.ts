@@ -35,12 +35,17 @@ export const CHALLENGE_TTL_MS = 5 * MINUTE_MS;
 export const INVITE_TTL_MS = 24 * HOUR_MS;
 export const OWNER_PASSKEY_GRACE_MS = 7 * DAY_MS;
 
-/** Rate limits per IP and per email address, each over one hour. */
+/**
+ * Rate limits per IP, email address or user. Most count over an hour; the public forms count over
+ * ten minutes, so a visitor who trips the limit by mistake waits minutes, not an hour.
+ */
 export const RATE_LIMITS = {
   codeRequest: { limit: 5, windowMs: HOUR_MS },
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
-  contactMessage: { limit: 5, windowMs: HOUR_MS },
-  comment: { limit: 5, windowMs: HOUR_MS },
+  contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
+  comment: { limit: 5, windowMs: 10 * MINUTE_MS },
+  /** Write with AI requests per signed-in user; each one is a paid call to the owner's provider. */
+  aiWrite: { limit: 60, windowMs: HOUR_MS },
   upload: { limit: 60, windowMs: HOUR_MS },
   /** Publish, unpublish, schedule and make-live calls; each one starts a site build. */
   publish: { limit: 120, windowMs: HOUR_MS },
@@ -77,6 +82,23 @@ export const ENTRY_LIMITS = {
   seoTitleChars: 120,
   seoDescriptionChars: 320,
   slugChars: 120,
+} as const;
+
+/** The public comment and contact forms (docs/design.md, "Limits, AI and comments"). */
+export const FORMS = {
+  /** A form post larger than this is refused before it is parsed. */
+  maxBodyBytes: 16 * 1024,
+  nameChars: 80,
+  emailChars: 254,
+  bodyChars: 5000,
+  /** Items the cron re-checks per run, and how old they must be first (the request's own check had its chance). */
+  recheckBatch: 20,
+  recheckAfterMs: 10 * MINUTE_MS,
+  /** Unchecked items older than this are left to a person rather than retried every run. */
+  recheckWithinMs: 7 * DAY_MS,
+  /** Owners get at most one "comments waiting" or "new message" email per this window. */
+  notifyEveryMs: HOUR_MS,
+  adminPageSize: 30,
 } as const;
 
 export const LLMS_SUMMARY_CHARS = 300;

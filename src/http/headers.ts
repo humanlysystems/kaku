@@ -1,20 +1,24 @@
-// Response headers from docs/design.md, "Headers on the site". The public policy allows the Turnstile
-// widget and the two video hosts; the admin drops the video frames, adds blob: images for upload
-// previews and never lets a response be stored.
+// Response headers from docs/design.md, "Headers on the site". The public policy allows the two video
+// hosts; only pages that carry a comment or contact form also allow the Turnstile widget, so every
+// other page runs no third-party script at all. The admin drops the video frames, adds blob: images
+// for upload previews and never lets a response be stored.
 
 const TURNSTILE = "https://challenges.cloudflare.com";
 
-const PUBLIC_CSP = [
-  "default-src 'self'",
-  `script-src 'self' ${TURNSTILE}`,
-  `frame-src ${TURNSTILE} https://www.youtube-nocookie.com https://player.vimeo.com`,
-  "img-src 'self' data:",
-  "style-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+const VIDEO_FRAMES = "https://www.youtube-nocookie.com https://player.vimeo.com";
+
+const publicCsp = (allowTurnstile: boolean): string =>
+  [
+    "default-src 'self'",
+    allowTurnstile ? `script-src 'self' ${TURNSTILE}` : "script-src 'self'",
+    allowTurnstile ? `frame-src ${TURNSTILE} ${VIDEO_FRAMES}` : `frame-src ${VIDEO_FRAMES}`,
+    "img-src 'self' data:",
+    "style-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
 
 const ADMIN_CSP = [
   "default-src 'self'",
@@ -37,7 +41,10 @@ const COMMON = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 } as const;
 
-export const PUBLIC_HEADERS: Readonly<Record<string, string>> = { ...COMMON, "Content-Security-Policy": PUBLIC_CSP };
+export const PUBLIC_HEADERS: Readonly<Record<string, string>> = { ...COMMON, "Content-Security-Policy": publicCsp(false) };
+
+/** For the pages a site version marks as carrying a form (see ListedObject.forms). */
+export const PUBLIC_FORM_HEADERS: Readonly<Record<string, string>> = { ...COMMON, "Content-Security-Policy": publicCsp(true) };
 
 export const ADMIN_HEADERS: Readonly<Record<string, string>> = {
   ...COMMON,

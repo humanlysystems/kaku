@@ -1,0 +1,15 @@
+/* Maintenance mode (MainMaintenance mockup): the amber notice, the paused New post button, and the
+   two halves under Site versions (Export and backups beside Recovery). */
+
+.maint-holder:empty { display: none; }
+.maint-holder { margin-bottom: 20px; }
+.maint-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; border-radius: 14px; background: #fff7e6; border: 1px solid #f5c26b; color: #7a4b00; }
+:root[data-theme="dark"] .maint-notice { background: var(--warn-soft); border-color: #6b4a14; color: var(--warn); }
+.maint-notice-text { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.5; }
+.maint-notice-text strong { font-size: 14px; }
+.maint-notice-link { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 17px; background: var(--panel); color: var(--text); font-size: 13px; font-weight: 500; }
+.maint-notice-link:hover { color: var(--text); background: var(--panel-hover); }
+.maint-paused, .maint-paused:hover { background: var(--chip-line); color: var(--text-2); cursor: not-allowed; }
+
+.set-split { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.set-split-part { flex: 1 1 420px; min-width: 0; }

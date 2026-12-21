@@ -1,14 +1,17 @@
 // Settings › Site versions (SettingsVersions and VersionsMakeLive mockups): the frozen copies of the
 // public site, Make live for an earlier one, and the backups that exist outside Kaku.
 
-import { api, ApiError } from "../api";
+import { api, apiConfig, ApiError, type ApiErrorBody } from "../api";
 import { h, uid } from "../dom";
-import { formatDate } from "./format";
+import { formatDate, formatDateTime } from "./format";
+import type { MaintenanceState } from "./maintenance";
+import { session } from "../session";
+import { refreshMaintenanceNotice } from "../shell";
 import { shortWhen } from "./people-format";
 import { withRecentSignIn } from "./reauth";
 import { group, loadingAfterDelay, rowButton, valueRow } from "./settings-rows";
 import type { SettingsTab } from "./settings-types";
-import { button, emptyState, errorMessage, notice, skeleton, toast } from "./ui";
+import { busy, button, confirmDialog, emptyState, errorMessage, notice, skeleton, toast } from "./ui";
 
 interface SiteVersion {
   id: string;
@@ -178,10 +181,122 @@ async function makeLive(version: SiteVersion, scheduled: Scheduled[], reload: ()
   }
 }
 
+const EXPORT_FALLBACK_NAME = "site-export.zip";
+
+/** Reads the export; a refusal comes back as JSON in the API's error shape, so it throws an ApiError. */
+async function fetchExport(): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(`${apiConfig.base}/export`, { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({ error: "bad_response", message: "The export could not be made. Try again." }))) as ApiErrorBody;
+    throw new ApiError(response.status, body);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? EXPORT_FALLBACK_NAME;
+  return { blob: await response.blob(), filename };
+}
+
+/** Saves a downloaded file through a temporary object address, as the export is fetched, not followed. */
+function saveFile(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = h("a", { href: url, download: filename, class: "vh" });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url));
+}
+
+/**
+ * Download zip. It is a link to the export, but a click fetches it instead, so a request for a fresh
+ * sign-in can show the "Confirm it's you" dialog and then start the download.
+ */
+function exportLink(): HTMLElement {
+  const link = h("a", { class: "set-row-btn", href: `${apiConfig.base}/export`, download: EXPORT_FALLBACK_NAME }, "Download zip");
+  let running = false;
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (running) return;
+    running = true;
+    link.setAttribute("aria-disabled", "true");
+    toast("Preparing the export…");
+    withRecentSignIn(fetchExport, "Exporting everything")
+      .then((result) => result && saveFile(result.value.blob, result.value.filename))
+      .catch((error: unknown) => toast(errorMessage(error), "error"))
+      .finally(() => {
+        running = false;
+        link.removeAttribute("aria-disabled");
+      });
+  });
+  return link;
+}
+
+function exportGroup(): HTMLElement {
+  return group("Export and backups", [
+    valueRow("Export everything", "Every post, page and project as Markdown with front matter, plus all media. Asks you to confirm it’s you if your sign-in is older than 10 minutes.", exportLink()),
+    valueRow("Database backups", "Cloudflare D1 Time Travel", "Any minute in the last 30 days"),
+  ]);
+}
+
+/** Runs a maintenance change behind a fresh sign-in, then redraws the panel and the frame's notice. */
+async function changeMaintenance(control: HTMLButtonElement, reason: string, action: () => Promise<MaintenanceState>, done: string, redraw: () => void): Promise<void> {
+  const result = await busy(control, () => withRecentSignIn(action, reason));
+  if (!result) return;
+  session.maintenance = result.value;
+  toast(done);
+  refreshMaintenanceNotice();
+  redraw();
+}
+
+function maintenanceRow(state: MaintenanceState, redraw: () => void): HTMLElement {
+  const toggle: HTMLButtonElement = rowButton(state.on ? "Turn off" : "Turn on", () =>
+    void (async () => {
+      const confirmed = await confirmDialog(
+        state.on
+          ? { title: "Turn maintenance mode off?", text: "Admin changes, scheduled publishing and clean-up start again. Turn it off once the restored database is checked and the right site version is live.", confirm: "Turn off" }
+          : { title: "Turn maintenance mode on?", text: "Admin changes, scheduled publishing and clean-up stop for everyone until you turn it off. Visitors still see the live site. Use it only while the database is restored from a backup.", confirm: "Turn on", danger: true },
+      );
+      if (!confirmed) return;
+      await changeMaintenance(toggle, state.on ? "Turning maintenance mode off" : "Turning maintenance mode on", () => api.put<MaintenanceState>("/maintenance", { on: !state.on }), state.on ? "Maintenance mode is off." : "Maintenance mode is on.", redraw);
+    })(),
+  );
+  const since = state.on && state.since ? ` since ${formatDateTime(state.since)}` : "";
+  return valueRow(`Maintenance: ${state.on ? "on" : "off"}${since}`, "On only while the database is restored from a backup. Admin changes, scheduled publishing and clean-up stop; visitors still see the live site.", toggle);
+}
+
+function recoveryRow(state: MaintenanceState, redraw: () => void): HTMLElement {
+  const raise: HTMLButtonElement = rowButton("Raise recovery number", () =>
+    void (async () => {
+      const confirmed = await confirmDialog({
+        title: "Raise the recovery number?",
+        text: "Only after restoring the database with D1 Time Travel. Publishing work queued before the restore is then dropped instead of running against the restored database. It cannot be lowered again.",
+        confirm: "Raise recovery number",
+        danger: true,
+      });
+      if (!confirmed) return;
+      await changeMaintenance(raise, "Raising the recovery number", () => api.post<MaintenanceState>("/maintenance/recovery"), "Recovery number raised.", redraw);
+    })(),
+  );
+  // Raising it only makes sense mid-restore; the server refuses it while maintenance is off.
+  raise.disabled = !state.on;
+  return valueRow(`Recovery number: ${state.recoveryNumber ?? 0}`, state.on ? "Raise it once, right after the restore" : "Can be raised while maintenance mode is on", raise);
+}
+
+/** The Recovery panel: maintenance mode and the recovery number for a D1 Time Travel restore. */
+function recoveryGroup(): HTMLElement {
+  const holder = h("div", {}, group("Recovery", [valueRow("Maintenance", undefined, "Loading…")]));
+  const draw = () =>
+    void api
+      .get<MaintenanceState>("/maintenance")
+      .then((state) => {
+        session.maintenance = state;
+        holder.replaceChildren(group("Recovery", [maintenanceRow(state, draw), recoveryRow(state, draw)], "To restore: turn maintenance mode on, restore the database with D1 Time Travel, raise the recovery number, make the right site version live, then turn maintenance mode off."));
+      })
+      .catch((error: unknown) => holder.replaceChildren(group("Recovery", [valueRow("Maintenance", errorMessage(error), "")])));
+  draw();
+  return holder;
+}
+
 function backups(): HTMLElement {
-  // Deferred: "Export everything" (Download zip) and the Recovery panel's maintenance state need the
-  // export and maintenance endpoints; until they exist only the database backup row shows.
-  return h("div", { class: "set-wide" }, group("Export and backups", [valueRow("Database backups", "Cloudflare D1 Time Travel", "Any minute in the last 30 days")]));
+  return h("div", { class: ["set-wide", "set-split"] }, h("div", { class: "set-split-part" }, exportGroup()), h("div", { class: "set-split-part" }, recoveryGroup()));
 }
 
 const noVersions = () => h("section", { class: ["panel", "set-wide"] }, emptyState("No site versions yet", "Each publish makes a site version, and they are listed here."));

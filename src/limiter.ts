@@ -36,13 +36,14 @@ export class Limiter extends DurableObject<Env> {
   }
 }
 
-export type LimitSubject = { ip: string } | { email: string };
+export type LimitSubject = { ip: string } | { email: string } | { user: string };
 
 /**
  * The key a subject is counted under. An IPv6 client usually holds a whole /64, so it is counted
- * per /64; an email address is counted in its one normalized form.
+ * per /64; an email address is counted in its one normalized form; a user by their id.
  */
 export function limitKey(subject: LimitSubject): string {
+  if ("user" in subject) return `user:${subject.user}`;
   if ("email" in subject) return `email:${normalizeEmail(subject.email)}`;
   if (!subject.ip.includes(":")) return `ip:${subject.ip}`;
   const [head = "", tail = ""] = subject.ip.toLowerCase().split("::");

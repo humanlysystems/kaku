@@ -1,0 +1,88 @@
+// What the public comment and contact forms share: the same-origin check, the size cap, reading the
+// form, Turnstile and the per-visitor limit, and the redirect back to the page. A refused form is
+// answered with a redirect carrying only a fixed error code, never anything the visitor typed.
+
+import { FORMS } from "../config";
+import type { RateLimitName } from "../config";
+import { verifyTurnstile } from "../auth/turnstile";
+import { PUBLIC_HEADERS } from "../http/headers";
+import { HttpError, readTextCapped } from "../http/respond";
+import { clientIp } from "../http/request";
+import { keyedHash, normalizeEmail } from "../lib/crypto";
+import { rateLimit } from "../limiter";
+import { HONEYPOT_FIELD, type FormErrorCode } from "../render/comments";
+
+const NO_STORE = { ...PUBLIC_HEADERS, "Cache-Control": "no-store" };
+
+export const plainResponse = (status: number, text: string): Response => new Response(text, { status, headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" } });
+
+/** 303 so the browser follows with a GET, and a reload never posts the form again. */
+export const seeOther = (location: string): Response => new Response(null, { status: 303, headers: { ...NO_STORE, Location: location } });
+
+/**
+ * A form post must come from the site's own pages. Browsers send Origin on every POST and
+ * Sec-Fetch-Site on all current versions; a post with neither is refused, as is one where either
+ * names another site.
+ */
+export function isSameOriginPost(request: Request, siteOrigin: string): boolean {
+  const origin = request.headers.get("Origin");
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (origin === null && fetchSite === null) return false;
+  if (origin !== null && origin !== siteOrigin) return false;
+  if (fetchSite !== null && fetchSite !== "same-origin") return false;
+  return true;
+}
+
+/** Reads a URL-encoded form body of at most FORMS.maxBodyBytes. Throws a 413 or 400 HttpError. */
+export async function readFormBody(request: Request): Promise<URLSearchParams> {
+  const declared = Number(request.headers.get("Content-Length") ?? "0");
+  if (declared > FORMS.maxBodyBytes) throw new HttpError(413, "too_large", "The form is too large.");
+  const mediaType = (request.headers.get("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase();
+  if (mediaType !== "application/x-www-form-urlencoded") throw new HttpError(400, "bad_request", "Send the form as a web form.");
+  return new URLSearchParams(await readTextCapped(request, FORMS.maxBodyBytes));
+}
+
+/** Answers a refused or malformed form post before any page is known. */
+export function formFailureResponse(error: unknown): Response {
+  if (error instanceof HttpError) return plainResponse(error.status, error.message);
+  throw error;
+}
+
+/** One trimmed text field, or null when it is missing, too short or too long. */
+export function formText(form: URLSearchParams, field: string, options: { min: number; max: number }): string | null {
+  const value = (form.get(field) ?? "").replace(/\r\n?/g, "\n").trim();
+  return value.length >= options.min && value.length <= options.max ? value : null;
+}
+
+const EMAIL = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]+$/;
+
+/** The address in its normalized form; "" when empty and allowed; null when invalid. */
+export function formEmail(form: URLSearchParams, required: boolean): string | null {
+  const value = normalizeEmail(form.get("email") ?? "");
+  if (value === "") return required ? null : "";
+  return value.length <= FORMS.emailChars && EMAIL.test(value) ? value : null;
+}
+
+export const honeypotFilled = (form: URLSearchParams): boolean => (form.get(HONEYPOT_FIELD) ?? "") !== "";
+
+/**
+ * Kaku's own checks that run before anything is stored: the per-visitor limit, then Turnstile.
+ * Returns the refusal code, or null when both pass. The limit counts first, so a script that fails
+ * Turnstile still fills its window.
+ */
+export async function gateChecks(env: Env, form: URLSearchParams, limit: RateLimitName, action: string, ip: string): Promise<FormErrorCode | null> {
+  if (!(await rateLimit(env, limit, [{ ip }]))) return "rate_limited";
+  try {
+    await verifyTurnstile(env, form.get("cf-turnstile-response") ?? "", action, ip);
+  } catch (error) {
+    if (error instanceof HttpError) return error.code === "turnstile_unconfigured" ? "unavailable" : "turnstile_failed";
+    throw error;
+  }
+  return null;
+}
+
+export const requestIp = (request: Request): string => clientIp(request);
+
+/** Keyed hashes, so stored rows can be matched by address or network but never read back. */
+export const emailHash = (env: Env, email: string): Promise<string> => keyedHash(env.HASH_SECRET, normalizeEmail(email));
+export const ipHash = (env: Env, ip: string): Promise<string> => keyedHash(env.HASH_SECRET, `ip:${ip}`);

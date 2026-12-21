@@ -1,0 +1,40 @@
+/* Comments in Messages (Comments mockup): comment cards with their actions and the inline reply,
+   the note on how comments are checked, and Erase a person's data. */
+
+.msg-toolbar-end { display: flex; align-items: center; }
+.cm-counts { font-size: 13px; color: var(--text-3); }
+.cm-counts a { color: var(--text-3); text-decoration: underline; text-underline-offset: 3px; }
+.cm-counts a:hover { color: var(--text); }
+
+.cm-columns { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.cm-list { flex: 3 1 520px; min-width: 0; max-width: 820px; display: flex; flex-direction: column; gap: 14px; }
+
+.cm-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
+.cm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cm-meta { font-size: 13px; color: var(--text-3); overflow-wrap: anywhere; }
+.cm-meta strong { color: var(--text); font-weight: 600; }
+.cm-meta a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.cm-pill-first { background: #eef2ff; color: #3730a3; }
+:root[data-theme="dark"] .cm-pill-first { background: #262a4a; color: #b8c0ff; }
+.cm-body { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-writing); font-size: 16px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.cm-body p { white-space: pre-line; }
+
+.cm-reply { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.cm-reply-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.cm-reply-field { border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
+
+.cm-aside { flex: 1 1 260px; min-width: 0; max-width: 340px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
+.cm-aside-title { font-size: 13px; font-weight: 600; color: var(--text-3); }
+.cm-aside-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.cm-aside-note { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+
+.cm-erase { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.cm-erase-label { font-size: 12px; color: var(--text-2); }
+.cm-erase .inp { height: 34px; }
+.cm-erase-button { align-self: flex-start; }
+.cm-erase-result { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--ground); font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.cm-erase-result[hidden] { display: none; }
+.cm-erase-result .msg-delete { border-color: var(--danger); }
+
+.cm-spam { display: flex; flex-direction: column; gap: 14px; max-width: 820px; }
+.cm-spam-title { margin: 8px 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-3); }

@@ -95,13 +95,27 @@ export interface SettingsGroups {
     newDeviceEmail: boolean;
   };
   integrations: {
-    support: { provider: "buymeacoffee" | "kofi" | "paypal" | "stripe" | "razorpay"; url: string } | null;
+    support: SupportLink | null;
     webAnalyticsToken: string;
     newsletter: boolean;
     ai: { provider: AiProvider; model: string; baseUrl: string } | null;
     aiSpam: { comments: boolean; messages: boolean };
     akismet: { comments: boolean; messages: boolean };
   };
+}
+
+export const SUPPORT_PROVIDERS = ["buymeacoffee", "kofi", "paypal", "stripe", "razorpay"] as const;
+export type SupportProvider = (typeof SUPPORT_PROVIDERS)[number];
+
+/** The support button from Integrations › Manage. `url` is the full https address the button opens. */
+export interface SupportLink {
+  provider: SupportProvider;
+  /** The page name for Buy Me a Coffee, Ko-fi and PayPal.me; empty for pasted Stripe and Razorpay links. */
+  username: string;
+  url: string;
+  buttonText: string;
+  placement: "end-of-post" | "block-only";
+  enabled: boolean;
 }
 
 export const SOCIAL_NETWORKS = ["github", "mastodon", "linkedin", "instagram", "facebook", "x", "bluesky", "threads", "tumblr", "youtube"] as const;

@@ -10,17 +10,22 @@ import { renderDocument, styleVariables, markCurrent, type HeadInfo } from "./do
 import { atomFeed, llmsFull, llmsIndex, robotsTxt, securityTxt, sitemapXml } from "./generated";
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderMarkdown } from "./markdown";
+import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
+import { DEFAULT_SETTINGS } from "../db/settings";
+import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
 import { socialLabel, socialUrl } from "./social";
 import type { SocialNetwork } from "../db/settings";
 import { themeFor } from "../../themes/index";
-import type { HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, SectionInfo, SiteData, TermRef, Theme } from "./types";
+import type { CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SectionInfo, SiteData, TermRef, Theme } from "./types";
 
 export interface RenderedFile {
   body: string | Uint8Array;
   contentType: string;
   /** Pages answer `no-cache`; theme files are content-named and can be kept for good. */
   immutable?: boolean;
+  /** The page carries a comment or contact form and is served with the CSP that allows Turnstile. */
+  forms?: boolean;
 }
 
 export interface RenderedSite {
@@ -52,7 +57,7 @@ const tagRef = (name: string): TermRef => ({ kind: "tag", name, slug: slugify(na
 
 function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>): PublishedEntry {
   const fields = parseFields(publication.fields_json);
-  const { html: body, readingMinutes } = renderMarkdown(publication.body_md, (url) => mediaRef(byUrl.get(url)));
+  const { html: body, readingMinutes } = renderMarkdown(publication.body_md, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
   const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
@@ -106,6 +111,7 @@ function siteData(input: BuildInput): SiteData {
     seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification, markdownCopies: seo.markdownCopies },
     dateFormat: general.dateFormat,
     timeZone: general.timeZone,
+    ...(input.settings.integrations?.support ? { support: input.settings.integrations.support } : {}),
   };
 }
 
@@ -146,7 +152,7 @@ function paginate(base: string, entries: PublishedEntry[], perPage: number): { p
 
 const LATEST_STRIP = 3;
 
-function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): { newer: PublishedEntry | null; older: PublishedEntry | null; latest: PublishedEntry[] } {
+function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): RelatedEntries {
   if (entry.type === "page") return { newer: null, older: null, latest: [] };
   const siblings = entry.type === "project" ? entries.filter((candidate) => candidate.type === "project").sort(byMenuOrder) : entries.filter((candidate) => candidate.type === "post" && candidate.section === entry.section).sort(newestFirst);
   const index = siblings.findIndex((candidate) => candidate.id === entry.id);
@@ -155,6 +161,12 @@ function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): { newer: P
     older: siblings[index + 1] ?? null,
     latest: entry.type === "post" ? siblings.filter((candidate) => candidate.id !== entry.id).slice(0, LATEST_STRIP) : [],
   };
+}
+
+function groupComments(comments: readonly StoredComment[]): Map<string, StoredComment[]> {
+  const grouped = new Map<string, StoredComment[]>();
+  for (const comment of comments) grouped.set(comment.entryId, [...(grouped.get(comment.entryId) ?? []), comment]);
+  return grouped;
 }
 
 /**
@@ -283,9 +295,9 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   const sections: SectionInfo[] = input.settings.reading.sections.map((section) => ({ ...section }));
   const formatDate = dateFormatter(site);
   const contextFor = (path: string): PageContext => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path), footer: markCurrent(site.menus.footer, path) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" });
-  const page = (path: string, head: HeadInfo, render: (context: PageContext) => ReturnType<Theme["notFound"]>) => {
+  const page = (path: string, head: HeadInfo, render: (context: PageContext) => ReturnType<Theme["notFound"]>, forms = false) => {
     const context = contextFor(path);
-    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE });
+    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}) });
   };
 
   const defaults = headDefaults(input);
@@ -293,8 +305,15 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
   page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)));
+  const commentsByEntry = groupComments(input.comments ?? []);
+  const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
+  const turnstileSiteKey = input.turnstileSiteKey ?? "";
+  const builtAt = Date.parse(input.builtAt);
   for (const entry of standalone) {
-    page(entry.path, entryHead(site, entry, defaults), (context) => theme.entry(context, entry, relatedTo(entry, entries)));
+    const comments = commentsData(entry, commentsByEntry.get(entry.id) ?? [], commentSettings, turnstileSiteKey, builtAt);
+    const contactForm = entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(turnstileSiteKey, input.settings.general.contactEmail) : undefined;
+    const related = { ...relatedTo(entry, entries), ...(comments ? { comments } : {}) };
+    page(entry.path, entryHead(site, entry, defaults), (context) => theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related), Boolean(comments?.open || contactForm));
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }
   for (const section of sections) {

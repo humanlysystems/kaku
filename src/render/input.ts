@@ -2,7 +2,8 @@
 // stored in R2 next to the site version. Rendering reads only this, so a site version never mixes two
 // moments, and Make live can restore exactly what a site version showed.
 
-import type { SettingsGroups } from "../db/settings";
+import type { SettingsGroups, SupportLink } from "../db/settings";
+import { safeUrl } from "../lib/html";
 import type { MenuLink } from "./types";
 
 /** An entry as published: the frozen copy stored in entry_publications.data_json. */
@@ -40,7 +41,57 @@ export interface MediaInfo {
   mime: string;
 }
 
-export type PublicSettings = Pick<SettingsGroups, "general" | "reading" | "seo" | "appearance">;
+/**
+ * The settings visitors see. `email` and `integrations` carry only their public parts (whether the
+ * contact form is on; the support button), never who gets mail, AI settings or keys. Both are
+ * optional because site versions built before they were published do not have them.
+ */
+export type PublicSettings = Pick<SettingsGroups, "general" | "reading" | "seo" | "appearance"> & {
+  email?: PublicEmailSettings;
+  integrations?: PublicIntegrationSettings;
+};
+
+export interface PublicEmailSettings {
+  contactForm: boolean;
+}
+
+/** The support button as themes draw it: shown only when it is on and its address is https. */
+export interface PublicSupportLink {
+  provider: SupportLink["provider"];
+  url: string;
+  buttonText: string;
+  placement: SupportLink["placement"];
+}
+
+export interface PublicIntegrationSettings {
+  support: PublicSupportLink | null;
+}
+
+export const publicEmailSettings = (email: SettingsGroups["email"]): PublicEmailSettings => ({ contactForm: email.contactForm });
+
+export function publicIntegrationSettings(integrations: SettingsGroups["integrations"]): PublicIntegrationSettings {
+  const support = integrations.support;
+  // A switched-off link, or one whose address is not https, is never published.
+  const url = support && support.enabled !== false ? safeUrl(support.url) : null;
+  if (!support || !url || !url.startsWith("https://")) return { support: null };
+  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" } };
+}
+
+/**
+ * A comment as the build reads it: approved comments, plus deleted ones (with no name or text) so
+ * their replies keep their place. Email addresses and IP hashes never reach the build input.
+ */
+export interface StoredComment {
+  id: string;
+  entryId: string;
+  parentId: string | null;
+  name: string;
+  body: string;
+  /** Written by a signed-in user (an owner's or editor's reply), shown with the Author badge. */
+  byUser: boolean;
+  createdAt: string;
+  deleted: boolean;
+}
 
 export interface BuildInput {
   appliedSeq: number;
@@ -54,4 +105,8 @@ export interface BuildInput {
   media: Record<string, MediaInfo>;
   /** Old addresses kept by the entries that used them. */
   redirects: { from: string; entryId: string }[];
+  /** Comments on published posts, oldest first. Missing from site versions built before comments existed. */
+  comments?: StoredComment[];
+  /** Turnstile's public site key, for the forms; missing from older site versions. */
+  turnstileSiteKey?: string;
 }

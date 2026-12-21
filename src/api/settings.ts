@@ -216,8 +216,6 @@ async function emailGroup(body: Body, db: D1Database): Promise<SettingsGroups["e
     const person = await db.prepare("SELECT 1 FROM users WHERE id = ? AND role IN ('owner', 'editor') AND disabled_at IS NULL").bind(notifyUserId).first();
     if (!person) throw badRequest("Choose an owner or editor who can sign in.", { field: "notifyUserId" });
   }
-  // Deferred: the public contact form and message translation read this group with the comments
-  // and AI milestone; until then the stored values are shown and kept.
   return { contactForm: bool(body, "contactForm"), notifyUserId, translateMessages: bool(body, "translateMessages") };
 }
 

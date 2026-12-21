@@ -4,7 +4,7 @@
 // so an unchanged page costs a 304; theme files are content-named and cached for a year.
 
 import { PUBLISH } from "../config";
-import { PUBLIC_HEADERS } from "../http/headers";
+import { PUBLIC_FORM_HEADERS, PUBLIC_HEADERS } from "../http/headers";
 import { livePointer } from "./pointer";
 import { readVersionList } from "./build";
 import { OBJECT_PREFIX, type ListedObject, type VersionList } from "./version";
@@ -37,7 +37,7 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 
 async function serveObject(request: Request, env: Env, object: ListedObject, status: number): Promise<Response> {
   const etag = `"${object.key.slice(object.key.lastIndexOf("/") + 1)}"`;
-  const headers: Record<string, string> = { ...NO_CACHE, "Content-Type": object.type, ETag: etag, ...(object.immutable ? { "Cache-Control": IMMUTABLE } : {}) };
+  const headers: Record<string, string> = { ...NO_CACHE, ...(object.forms ? PUBLIC_FORM_HEADERS : {}), "Content-Type": object.type, ETag: etag, ...(object.immutable ? { "Cache-Control": IMMUTABLE } : {}) };
   if (status === 200 && request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
   const body = await env.MEDIA.get(object.key);
   if (!body) {

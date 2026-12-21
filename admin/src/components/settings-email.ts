@@ -3,6 +3,7 @@
 
 import { api } from "../api";
 import { h } from "../dom";
+import { href } from "../router";
 import { session } from "../session";
 import { group, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
 import type { SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
@@ -53,8 +54,7 @@ export function emailTab(data: SettingsData): SettingsTab {
             contactForm.element,
             recipient.element,
             valueRow("Bot check (Turnstile)", "Required on sign-in and the contact form; invisible for most visitors", h("span", { class: ["pill", "pill-ok"] }, "Required · Active")),
-            // Deferred: "Spam protection ›" links to Integrations once that screen exists.
-            valueRow("Spam screening", "Turnstile always runs. The AI spam check and Akismet are set in Integrations › Spam protection", ""),
+            valueRow("Spam screening", "Turnstile always runs. The AI spam check and Akismet are set in Spam protection", h("a", { class: "set-row-link", href: href("/integrations") }, "Spam protection ›")),
             translate.element,
           ],
           "Kaku doesn’t send automatic replies, so the form can’t be used to send mail to addresses a visitor types in.",

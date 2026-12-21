@@ -7,11 +7,13 @@ import { navigate } from "../router";
 import { can, session } from "../session";
 import { Autosave, type SaveState } from "./editor-autosave";
 import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
+import { type AiStatus, WriteWithAi } from "./editor-ai";
 import { conflictPanel } from "./editor-conflict";
 import { pickFromMedia } from "./editor-media-picker";
 import { createProseEditor, type ProseEditor } from "./editor-prosemirror";
 import { publishPanel, type PublishDraft } from "./editor-publish";
 import { revisionsPanel } from "./editor-revisions";
+import { type AiProviderId, providerLabel } from "./integrations-types";
 import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, sectionName } from "./editor-types";
 import { confirmDialog, errorMessage, toast } from "./ui";
 import { type MediaItem, pickFiles, uploadFile } from "./upload";
@@ -39,6 +41,14 @@ function draftFrom(data: EntryResponse): PublishDraft {
     pinned: entry.pinned === 1,
     fields: parseFields(entry.fields_json),
   };
+}
+
+/** What the editor offers beyond writing, known when it opens. */
+export interface EditorFeatures {
+  /** The AI model in use; null means no Write with AI button or panel at all. */
+  ai: AiStatus | null;
+  /** The support provider's name while a support link is on; null hides the Support block. */
+  supportLabel: string | null;
 }
 
 const hasUnpublishedChanges = (entry: Entry): boolean => Boolean(entry.published_at && entry.updated_at > entry.published_at);
@@ -76,11 +86,12 @@ export class EditorSession {
   private readonly prose: ProseEditor;
   private readonly autosave: Autosave;
   private readonly sections: PostSection[];
+  private readonly ai: WriteWithAi | null;
   private readonly keydown = (event: KeyboardEvent) => this.onKey(event);
   /** Whether the working copy differs from what visitors see, for "changes not published yet". */
   private unpublishedChanges: boolean;
 
-  constructor(data: EntryResponse, sections: PostSection[]) {
+  constructor(data: EntryResponse, sections: PostSection[], features: EditorFeatures = { ai: null, supportLabel: null }) {
     this.entry = data.entry;
     this.type = data.entry.type === "page" ? "page" : "post";
     this.draft = draftFrom(data);
@@ -113,7 +124,7 @@ export class EditorSession {
       mount: body,
       markdown: data.entry.body_md,
       label: this.type === "page" ? "Page text" : "Post text",
-      sources: { fromMedia: () => pickFromMedia(), upload: () => this.upload() },
+      sources: { fromMedia: () => pickFromMedia(), upload: () => this.upload(), supportLabel: () => features.supportLabel },
       onChange: () => this.changed(),
     });
     this.autosave = new Autosave({
@@ -125,6 +136,7 @@ export class EditorSession {
       onError: (error) => toast(errorMessage(error), "error"),
     });
     this.root = h("div", { class: "ed-root" });
+    this.ai = features.ai ? this.writeWithAi(data.entry.id, features.ai) : null;
     document.addEventListener("keydown", this.keydown);
     this.showSave("saved");
     this.showPlace();
@@ -192,8 +204,10 @@ export class EditorSession {
   private setMode(mode: Mode, content?: HTMLElement): void {
     this.mode = mode;
     this.bar.closeMenu();
+    // Write with AI belongs to the writing view; other views close it.
+    if (mode !== "edit") this.ai?.close();
     if (mode === "publish" && content) replace(this.root, content);
-    else replace(this.root, this.bar.element, mode === "edit" ? this.article : content);
+    else replace(this.root, this.bar.element, mode === "edit" ? [this.article, this.ai?.launcher, this.ai?.panel] : content);
     this.root.classList.toggle("ed-root-publish", mode === "publish");
     this.updatePublishButton();
     if (mode === "edit") this.updateDocumentTitle();
@@ -254,6 +268,30 @@ export class EditorSession {
       () => toast("Link copied."),
       () => toast("The link could not be copied.", "error"),
     );
+  }
+
+  // ----- Write with AI -----
+
+  private writeWithAi(entryId: string, status: AiStatus): WriteWithAi {
+    return new WriteWithAi({
+      entryId,
+      providerLabel: status.providerLabel || providerLabel((status.provider ?? "workers-ai") as AiProviderId),
+      saveFirst: () => this.autosave.flush(),
+      useText: (text) => {
+        this.prose.insertMarkdown(text);
+        this.prose.view.focus();
+      },
+      useAsTitle: (text) => {
+        this.titleField.value = text;
+        fitHeight(this.titleField);
+        this.changed();
+      },
+      useAsExcerpt: (text) => {
+        this.draft.excerpt = text;
+        this.changed();
+      },
+      onToggle: (open) => this.root.classList.toggle("ed-root-ai", open),
+    });
   }
 
   // ----- revisions -----

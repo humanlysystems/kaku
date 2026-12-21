@@ -100,6 +100,7 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
       return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
     case "make_live":
       return makeLiveStatements(db, reader, op.siteVersionId, seq);
+    case "comments":
     case "rebuild":
       return [];
   }

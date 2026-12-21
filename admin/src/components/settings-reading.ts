@@ -274,8 +274,13 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       group(
         "Comments",
         [comments.element, closeAfter.element, holdFirst.element, nestDepth.element, notify.element],
-        // Deferred: "Integrations › Spam protection" becomes a link when the Integrations screen exists.
-        ["New comments wait in ", h("a", { class: "set-note-link", href: href("/messages") }, "Messages › Comments"), ". Turnstile, a hidden field, and a rate limit always run. The AI spam check and Akismet are in Integrations › Spam protection."],
+        [
+          "New comments wait in ",
+          h("a", { class: "set-note-link", href: href("/messages?folder=comments") }, "Messages › Comments"),
+          ". Turnstile, a hidden field, and a rate limit always run. The AI spam check and Akismet are in ",
+          h("a", { class: "set-note-link", href: href("/integrations") }, "Integrations › Spam protection"),
+          ".",
+        ],
       ),
     ]),
   );

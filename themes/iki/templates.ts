@@ -3,6 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import { commentsSection, contactForm, supportButton } from "../shared/forms";
 import { alternatingRows, cardGrid, photoGrid } from "./lists";
 import { authorName, entryHref, frame, joinDots, kicker, kickerText, photo, projectLine, projectLinks, tagList, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
@@ -79,7 +80,7 @@ ${cardGrid(context, latest, 3, { shape: "4x5", label: "kicker", showCover: true,
 </section>`;
 }
 
-function postArticle(context: PageContext, entry: PublishedEntry, latest: PublishedEntry[]): SafeHtml {
+function postArticle(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
   const author = authorName(context, entry);
   const byline = joinDots([author ? `By ${author}` : "", timeTag(context, entry.publishedAt), readingTime(context, entry), updatedNote(context, entry)]);
   const fullCover = entry.coverStyle === "full" && entry.cover;
@@ -95,9 +96,11 @@ ${fullCover ? html`<figure class="cover-full">${photo(fullCover, "21x9", "100vw"
 <div class="prose-column">
 ${inlineCover ? html`<figure class="cover-inline">${photo(inlineCover, "3x2", "(min-width: 721px) 600px, 100vw", true)}</figure>` : ""}
 <div class="prose prose-drop">${entry.html}</div>
+${supportButton(context.site)}
 ${tagList(entry)}
+${related.comments ? commentsSection(context, related.comments, "light") : ""}
 </div>
-${latestStories(context, latest)}
+${latestStories(context, related.latest)}
 </article>`;
 }
 
@@ -107,7 +110,7 @@ function entryFoot(context: PageContext, entry: PublishedEntry): SafeHtml {
   return html`<p class="entry-foot">${joinDots([author ? `By ${author}` : "", html`Updated ${timeTag(context, entry.updatedAt)}`])}</p>`;
 }
 
-// Deferred: the contact form arrives with comments and messages. A contact page shows its body only.
+/** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function pageArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
   return html`<article class="page-article width-${entry.pageWidth}">
 <header class="page-head"><h1 class="page-title">${entry.title}</h1>${entry.excerpt ? html`<p class="page-lede">${entry.excerpt}</p>` : ""}</header>
@@ -115,6 +118,7 @@ function pageArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
 ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", true)}</div>` : ""}
 <div class="prose">${entry.html}</div>
 </div>
+${context.contactForm ? contactForm(context.contactForm, "light") : ""}
 ${entryFoot(context, entry)}
 </article>`;
 }
@@ -132,7 +136,7 @@ ${entryFoot(context, entry)}
 }
 
 export function entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody {
-  if (entry.type === "post") return { body: frame(context, postArticle(context, entry, related.latest)), bodyClass: "is-post" };
+  if (entry.type === "post") return { body: frame(context, postArticle(context, entry, related)), bodyClass: "is-post" };
   if (entry.type === "project") return { body: frame(context, projectArticle(context, entry)), bodyClass: "is-project" };
   return { body: frame(context, pageArticle(context, entry)), bodyClass: "is-page" };
 }

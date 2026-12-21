@@ -3,6 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import { commentsSection, contactForm, supportButton } from "../shared/forms";
 import { ALL_DETAILS, featureRows, journalList, offsetGrid, plainRows } from "./lists";
 import { authorName, entryHref, frame, groupOf, joinDots, photo, projectLine, projectLinks, sectionOf, tagList, textField, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
@@ -60,7 +61,7 @@ function backLink(context: PageContext, entry: PublishedEntry): SafeHtml | "" {
   return list && href ? html`<nav class="entry-nav" aria-label="${list.name}"><a href="${href}">All ${list.name}</a></nav>` : "";
 }
 
-function postArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
+function postArticle(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
   const list = sectionOf(context, entry);
   const author = authorName(context, entry);
   const fullCover = entry.coverStyle === "full" && entry.cover;
@@ -74,7 +75,9 @@ ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 </header>
 ${fullCover ? photo(fullCover, "16x9", "(min-width: 1100px) 75vw, 100vw", true) : ""}
 <div class="prose">${inlineCover ? html`<figure>${photo(inlineCover, "3x2", "(min-width: 721px) 640px, 100vw", true)}</figure>` : ""}${entry.html}</div>
+${supportButton(context.site)}
 ${tagList(entry)}
+${related.comments ? commentsSection(context, related.comments, "light") : ""}
 ${backLink(context, entry)}
 </article>`;
 }
@@ -113,7 +116,7 @@ ${projectNav(context, entry, related)}
 </article>`;
 }
 
-// Deferred: the contact form arrives with comments and messages. A contact page shows its body only.
+/** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function pageArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
   const author = authorName(context, entry);
   return html`<article class="page-article width-${entry.pageWidth}">
@@ -122,12 +125,13 @@ function pageArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
 ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", true)}</div>` : ""}
 <div class="prose">${entry.html}</div>
 </div>
+${context.contactForm ? contactForm(context.contactForm, "light") : ""}
 <p class="entry-foot">${joinDots([author ? `By ${author}` : "", html`Updated ${timeTag(context, entry.updatedAt)}`])}</p>
 </article>`;
 }
 
 export function entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody {
-  if (entry.type === "post") return { body: frame(context, postArticle(context, entry)), bodyClass: "is-post" };
+  if (entry.type === "post") return { body: frame(context, postArticle(context, entry, related)), bodyClass: "is-post" };
   if (entry.type === "project") return { body: frame(context, projectArticle(context, entry, related)), bodyClass: "is-project" };
   return { body: frame(context, pageArticle(context, entry)), bodyClass: "is-page" };
 }

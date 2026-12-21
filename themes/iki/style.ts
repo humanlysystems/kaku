@@ -3,6 +3,7 @@
 // menus and dates stay in Jost as in every mock. Phones start at 720px and below.
 
 import type { ThemeAsset } from "../../src/render/types";
+import { formsCss } from "../shared/forms-style";
 
 const font = (file: string): ThemeAsset => ({ source: `/_kaku/fonts/${file}.woff2`, contentType: "font/woff2" });
 
@@ -218,6 +219,26 @@ p.kicker{margin:0}
 .project-links{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px;color:var(--iki-accent)}
 .project-links a{display:inline-flex;align-items:center;min-height:44px;border-bottom:1px solid currentColor}
 .entry-foot{margin:0;text-align:center;font-size:13px;color:var(--iki-muted)}
+
+/* Comments, the contact form and the support button, as in IkiContact: Bodoni headings, Lora comment
+   text, Jost labels, square warm-grey fields and an ink button in spaced capitals. */
+${formsCss}
+.comments,.comment-form,.contact-form,.support{
+  --form-size:calc(15px * var(--iki-scale));
+  --form-text:var(--iki-ink);--form-muted:var(--iki-muted);--form-line:var(--iki-line);
+  --form-field-bg:#FFFFFF;--form-field-border:#BDB5AB;--form-radius:var(--iki-radius);--form-field-height:48px;
+  --form-button-bg:var(--iki-ink);--form-button-text:var(--iki-bg);--form-button-radius:var(--iki-radius);
+  --form-badge-bg:var(--iki-accent);--form-badge-text:#FFFFFF;
+  --form-title-font:var(--iki-heading);--form-title-weight:400;--form-body-font:var(--iki-body);--form-ui-font:var(--iki-ui);
+}
+.support{margin-top:32px}
+.comments{margin-top:56px}
+.comment-badge{border-radius:var(--iki-radius)}
+.form-button,.support-link{padding:0 32px;font-size:12px;font-weight:500;letter-spacing:0.18em;text-transform:uppercase}
+.contact-form{width:100%;max-width:760px;margin:0 auto;gap:18px}
+.contact-form .field-label{font-size:.9333em;font-weight:500}
+.contact-form .form-field{gap:8px}
+.contact-form .form-button{min-height:48px}
 
 /* 404 */
 .not-found{padding:80px 0;display:flex;flex-direction:column;align-items:center;gap:20px;text-align:center}

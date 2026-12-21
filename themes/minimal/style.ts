@@ -2,6 +2,8 @@
 // every rule; --accent, --font-heading and --font-body come from Style settings. Sizes are in rem so
 // the text size setting scales the whole page. Measurements follow the Minimal mocks.
 
+import { formsCss } from "../shared/forms-style";
+
 // The dark palette is written once and used twice: for data-mode="dark", and for data-mode="auto"
 // when the visitor's system asks for dark.
 const DARK = `
@@ -16,6 +18,8 @@ const DARK = `
   --off: #48484A;
   --invert-bg: #F2F2F4;
   --invert-text: #121214;
+  --field-line: #636366;
+  --field-bg: #1E1E21;
   /* An accent picked for white pages can be too dark on #121214; mixing in white keeps text legible. */
   --accent-text: color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF);
 `;
@@ -38,6 +42,8 @@ export const css = String.raw`
   --invert-bg: #1D1D1F;
   --invert-text: #FFFFFF;
   --accent-text: var(--accent, #C2410C);
+  --field-line: #8E8E93;
+  --field-bg: #FFFFFF;
   --ui: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
   --reading: var(--font-body, Charter), Charter, "Iowan Old Style", Georgia, serif;
   --title: var(--font-heading, Charter), Charter, "Iowan Old Style", Georgia, serif;
@@ -253,6 +259,19 @@ main:focus { outline: none; }
 .not-found-code { font-size: 0.875rem; color: var(--muted); }
 .not-found-text { max-width: 480px; font-size: 1.0625rem; color: var(--secondary); }
 .not-found-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; font-weight: 500; color: var(--accent-text); }
+
+/* Comments, the contact form and the support button, as in PostComments and MinimalContact: Charter
+   for headings and comment text, Plex for the rest, rounded fields and a pill button. */
+${formsCss}
+.comments, .comment-form, .contact-form, .support {
+  --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
+  --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;
+  --form-button-bg: var(--invert-bg); --form-button-text: var(--invert-text); --form-button-radius: 22px;
+  --form-badge-bg: var(--invert-bg); --form-badge-text: var(--invert-text);
+  --form-title-font: var(--title); --form-body-font: var(--reading); --form-ui-font: var(--ui);
+}
+.post-comments { margin-top: 56px; }
+.page-entry .contact-form { margin-top: 36px; }
 
 /* Header menu on the left or right: a side column beside main on wide screens. */
 @media (min-width: 900px) {

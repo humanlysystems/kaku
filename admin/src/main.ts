@@ -6,7 +6,8 @@ import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
 import { applyTheme, loadConfig, loadCounts, loadMe, session } from "./session";
-import { mountScreen, SESSION_CHANNEL } from "./shell";
+import { loadMaintenance } from "./components/maintenance";
+import { mountScreen, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
 
 const PUBLIC_PATHS = ["/login", "/login/code", "/invite"];
 
@@ -24,6 +25,11 @@ route("/media", () => import("./screens/media"));
 route("/messages", () => import("./screens/messages"));
 route("/appearance", () => import("./screens/appearance"));
 route("/appearance/:tab", () => import("./screens/appearance"));
+route("/integrations", () => import("./screens/integrations"));
+route("/integrations/ai/:provider", () => import("./screens/integration"));
+route("/integrations/support/:provider", () => import("./screens/integration"));
+route("/integrations/spam-ai", () => import("./screens/integration"));
+route("/integrations/akismet", () => import("./screens/integration"));
 route("/settings", () => import("./screens/settings"));
 route("/settings/:tab", () => import("./screens/settings"));
 route("/users", () => import("./screens/users"));
@@ -44,6 +50,7 @@ async function start(): Promise<void> {
   };
   new BroadcastChannel(SESSION_CHANNEL).onmessage = () => apiConfig.onSignedOut();
   apiConfig.onNeedsPasskey = () => void navigate("/account?add-passkey=1", { replace: true });
+  apiConfig.onMaintenance = () => void loadMaintenance().then(refreshMaintenanceNotice);
   applyTheme("auto");
   interceptLinks(app);
 
@@ -63,7 +70,7 @@ async function start(): Promise<void> {
     const me = await loadMe();
     if (me) {
       applyTheme(me.adminTheme);
-      await loadCounts().catch(() => undefined);
+      await Promise.all([loadCounts().catch(() => undefined), loadMaintenance()]);
     }
   } catch {
     replace(app, h("p", { class: "screen" }, "The admin could not reach the server. Reload the page to try again."));

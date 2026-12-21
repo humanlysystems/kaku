@@ -4,6 +4,7 @@
 // library get their size and WebP copies, and a paragraph holding only a YouTube or Vimeo address
 // becomes a privacy-friendly embed. That is the whole allowlist: no other markup can reach a page.
 
+import type { PublicSupportLink } from "./input";
 import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
@@ -26,7 +27,7 @@ export function embedUrl(url: string): string | null {
   return vimeo ? `https://player.vimeo.com/video/${vimeo[1]}?dnt=1` : null;
 }
 
-function createRenderer(lookup: MediaLookup): InstanceType<typeof MarkdownIt> {
+function createRenderer(lookup: MediaLookup, support: PublicSupportLink | null): InstanceType<typeof MarkdownIt> {
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
   const defaultValidate = md.validateLink.bind(md);
   md.validateLink = (url: string) => defaultValidate(url) && safeUrl(url) !== null;
@@ -74,6 +75,19 @@ function createRenderer(lookup: MediaLookup): InstanceType<typeof MarkdownIt> {
       tokens.splice(index, 3, block);
     }
   });
+  // The editor's Support block is a paragraph holding only [[support]]. It becomes the owner's
+  // support link, or disappears when no support link is on, so the marker never shows as text.
+  md.core.ruler.push("support_blocks", (state) => {
+    const tokens = state.tokens;
+    for (let index = 0; index + 2 < tokens.length; index++) {
+      const [open, inline, close] = [tokens[index], tokens[index + 1], tokens[index + 2]];
+      if (!open || !inline || !close || open.type !== "paragraph_open" || inline.type !== "inline" || close.type !== "paragraph_close") continue;
+      if (inline.content.trim() !== SUPPORT_MARKER) continue;
+      const block = new state.Token("html_block", "", 0);
+      block.content = support && safeUrl(support.url) ? `<p class="support-block"><a class="support-button" href="${escapeHtml(support.url)}" rel="noopener">${escapeHtml(support.buttonText)}</a></p>\n` : "";
+      tokens.splice(index, 3, block);
+    }
+  });
   return md;
 }
 
@@ -82,9 +96,12 @@ export interface RenderedMarkdown {
   readingMinutes: number;
 }
 
-export function renderMarkdown(markdown: string, lookup: MediaLookup): RenderedMarkdown {
-  const words = markdown.split(/\s+/).filter(Boolean).length;
-  return { html: raw(createRenderer(lookup).render(markdown)), readingMinutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)) };
+/** The marker the editor writes for a Support block. */
+export const SUPPORT_MARKER = "[[support]]";
+
+export function renderMarkdown(markdown: string, lookup: MediaLookup, support: PublicSupportLink | null = null): RenderedMarkdown {
+  const words = markdown.split(/\s+/).filter((word) => word && word !== SUPPORT_MARKER).length;
+  return { html: raw(createRenderer(lookup, support).render(markdown)), readingMinutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)) };
 }
 
 /** Plain text of a Markdown body, for descriptions and llms-full.txt. */
@@ -92,7 +109,7 @@ export function markdownToText(markdown: string): string {
   const md = new MarkdownIt({ html: false });
   return md
     .parse(markdown, {})
-    .filter((token) => token.type === "inline")
+    .filter((token) => token.type === "inline" && token.content.trim() !== SUPPORT_MARKER)
     .map((token) => token.content.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]/g, ""))
     .join("\n\n");
 }

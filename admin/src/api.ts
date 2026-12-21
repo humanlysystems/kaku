@@ -21,7 +21,7 @@ export class ApiError extends Error {
 }
 
 /** Set by main.ts: where the API lives and what happens when the session is gone. */
-export const apiConfig = { base: "/ctrl/api", onSignedOut: () => {}, onNeedsPasskey: () => {} };
+export const apiConfig = { base: "/ctrl/api", onSignedOut: () => {}, onNeedsPasskey: () => {}, onMaintenance: () => {} };
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: Blob | ArrayBuffer): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -38,6 +38,9 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bl
   if (response.ok) return data;
   if (response.status === 401 && !path.startsWith("/auth/")) apiConfig.onSignedOut();
   if (response.status === 403 && data.message?.startsWith("Add a passkey")) apiConfig.onNeedsPasskey();
+  // A refusal because maintenance began after the screen loaded: the frame shows the notice, and the
+  // server's own message reaches the person through the usual error toast.
+  if (response.status === 503 && data.error === "maintenance") apiConfig.onMaintenance();
   throw new ApiError(response.status, data);
 }
 

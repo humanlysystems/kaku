@@ -5,7 +5,7 @@
 import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
 import { sha256Hex } from "../lib/crypto";
 import { nowIso } from "../lib/time";
-import type { BuildInput, MediaInfo, PublicationData, PublicSettings } from "../render/input";
+import { type BuildInput, type MediaInfo, type PublicationData, type PublicSettings, publicEmailSettings, publicIntegrationSettings, type StoredComment } from "../render/input";
 import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
 import type { MenuLink } from "../render/types";
 import { WATERMARK_KEY } from "./state";
@@ -35,7 +35,26 @@ function adminSettings(rows: StateRow[]): SettingsGroups {
   return all as SettingsGroups;
 }
 
-const pickPublic = (settings: SettingsGroups): PublicSettings => Object.fromEntries(PUBLIC_GROUPS.map((group) => [group, settings[group]])) as PublicSettings;
+const pickPublic = (settings: SettingsGroups): PublicSettings => ({
+  ...(Object.fromEntries(PUBLIC_GROUPS.map((group) => [group, settings[group]])) as Pick<SettingsGroups, (typeof PUBLIC_GROUPS)[number]>),
+  ...publicExtras(settings),
+});
+
+/** The public parts of the email and integrations groups. */
+const publicExtras = (settings: SettingsGroups): Pick<PublicSettings, "email" | "integrations"> => ({ email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
+
+interface CommentRow {
+  id: string;
+  entry_id: string;
+  parent_id: string | null;
+  name: string;
+  body: string;
+  by_user: number;
+  created_at: string;
+  deleted: number;
+}
+
+const toStoredComment = (row: CommentRow): StoredComment => ({ id: row.id, entryId: row.entry_id, parentId: row.parent_id, name: row.name, body: row.body, byUser: row.by_user === 1, createdAt: row.created_at, deleted: row.deleted === 1 });
 
 /**
  * Reads everything the site version shows in one batch, which D1 runs as one transaction. Until the
@@ -43,12 +62,16 @@ const pickPublic = (settings: SettingsGroups): PublicSettings => Object.fromEntr
  */
 export async function readBuildInput(env: Env): Promise<BuildInput> {
   const db = env.DB;
-  const [state, publications, media, settings, menus] = await db.batch([
+  const [state, publications, media, settings, menus, comments] = await db.batch([
     db.prepare("SELECT key, value_json FROM published_state"),
     db.prepare("SELECT p.id, p.data_json FROM entry_publications p WHERE p.id IN (SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%')"),
     db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
     db.prepare("SELECT key, value_json FROM settings"),
     db.prepare("SELECT location, items_json FROM menus"),
+    // A deleted comment's name and text are blanked here too, so they never reach the build input.
+    db.prepare(
+      "SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%') ORDER BY created_at, id",
+    ),
   ]);
   const stateRows = (state?.results ?? []) as StateRow[];
   const stateMap = new Map(stateRows.map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
@@ -67,11 +90,14 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     builtAt: nowIso(),
     origin: env.SITE_ORIGIN,
     adminPath: publishedSettings?.adminPath ?? admin.security.adminPath,
-    settings: publishedSettings?.settings ?? pickPublic(admin),
+    // Groups published after the public copy was first written read the admin's copy until their first save.
+    settings: publishedSettings ? { ...publicExtras(admin), ...publishedSettings.settings } : pickPublic(admin),
     menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
     entries: ((publications?.results ?? []) as { id: string; data_json: string }[]).map((row) => ({ ...(JSON.parse(row.data_json) as PublicationData), publicationId: row.id })),
     media: mediaMap,
     redirects: stateRows.filter((row) => row.key.startsWith("redirect:")).map((row) => ({ from: row.key.slice("redirect:".length), entryId: JSON.parse(row.value_json) as string })),
+    comments: ((comments?.results ?? []) as CommentRow[]).map(toStoredComment),
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY,
   };
 }
 
@@ -94,7 +120,7 @@ async function storeObject(env: Env, file: RenderedFile, known: Set<string>, nam
     known.add(key);
     newKeys.push(key);
   }
-  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}) };
+  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}) };
 }
 
 /**

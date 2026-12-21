@@ -89,6 +89,8 @@ export interface ProseEditor {
   markdown(): string;
   /** Replaces the whole body, for restoring a revision or taking someone else's version. */
   load(markdown: string): void;
+  /** Puts Markdown in at the cursor, as a paste would, for Write with AI's Use this. */
+  insertMarkdown(markdown: string): void;
   /** Closes the bubble or the + menu; true when one was open. */
   closePanels(): boolean;
   destroy(): void;
@@ -122,6 +124,7 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
     view,
     markdown: () => serializeMarkdown(view.state.doc),
     load: (markdown) => view.updateState(newState(markdown, plugins)),
+    insertMarkdown: (markdown) => view.dispatch(view.state.tr.replaceSelection(pasteMarkdown(markdown)).scrollIntoView()),
     closePanels: () => Boolean(bubbleFor(view)?.close()) || Boolean(insertFor(view)?.close()),
     destroy: () => view.destroy(),
   };

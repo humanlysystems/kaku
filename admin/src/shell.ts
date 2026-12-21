@@ -1,6 +1,7 @@
 // The frame around every signed-in screen: the rail on the left and the screen beside it.
 
 import { api } from "./api";
+import { loadMaintenance, maintenanceNotice } from "./components/maintenance";
 import { avatar, siteMark, toast } from "./components/ui";
 import { h, replace, uid } from "./dom";
 import { icon, type IconName } from "./icons";
@@ -28,8 +29,7 @@ const ITEMS: RailItem[] = [
 
 const SETTINGS_ITEMS: RailItem[] = [
   { key: "appearance", label: "Appearance", description: "Theme, menus, home page", to: "/appearance", icon: "appearance", visible: () => can("menusTheme") },
-  // Deferred: Integrations joins the rail with the comments and AI milestone, when its screens exist.
-  { key: "integrations", label: "Integrations", description: "Payments, analytics, embeds", to: "/integrations", icon: "integrations", visible: () => false },
+  { key: "integrations", label: "Integrations", description: "Payments, analytics, embeds", to: "/integrations", icon: "integrations", visible: () => can("settings") },
   { key: "settings", label: "Settings", description: "Site, SEO, email, security", to: "/settings", icon: "settings", visible: () => can("settings") },
   { key: "users", label: "Users", description: "Who can sign in", to: "/users", icon: "users", visible: () => can("users") },
 ];
@@ -135,16 +135,30 @@ async function logOut(): Promise<void> {
 }
 
 let railElement: HTMLElement | null = null;
+/** Holds the maintenance notice at the top of the screen; the dashboard places its own. */
+let noticeHolder: HTMLElement | null = null;
+let noticeScreen: Screen | null = null;
+
+/** Shows or hides the maintenance notice to match the session. */
+export function refreshMaintenanceNotice(): void {
+  if (!noticeHolder) return;
+  const show = Boolean(session.maintenance?.on) && noticeScreen?.rail !== "dashboard";
+  noticeHolder.replaceChildren(...(show ? [maintenanceNotice()] : []));
+}
 
 /** Draws a screen: inside the frame with the rail, or on its own for bare screens. */
 export async function mountScreen(app: HTMLElement, screen: Screen, context: ScreenContext): Promise<void> {
   const content = await screen.render(context);
   if (screen.bare) {
     railElement = null;
+    noticeHolder = null;
     replace(app, content);
   } else {
     railElement = rail(screen.rail);
-    replace(app, h("div", { class: "frame" }, railElement, h("main", { class: "screen", id: "main" }, content)));
+    noticeHolder = h("div", { class: "maint-holder" });
+    noticeScreen = screen;
+    refreshMaintenanceNotice();
+    replace(app, h("div", { class: "frame" }, railElement, h("main", { class: "screen", id: "main" }, noticeHolder, content)));
   }
   document.title = `${(app.querySelector("h1")?.textContent ?? "Admin").trim()} · ${session.config?.siteTitle ?? "Admin"}`;
 }
@@ -152,7 +166,8 @@ export async function mountScreen(app: HTMLElement, screen: Screen, context: Scr
 /** Redraws the rail, after counts or the person's name change. */
 export async function refreshRail(): Promise<void> {
   if (!railElement) return;
-  await loadCounts().catch(() => undefined);
+  await Promise.all([loadCounts().catch(() => undefined), loadMaintenance()]);
+  refreshMaintenanceNotice();
   const next = rail(router.current?.rail);
   railElement.replaceWith(next);
   railElement = next;

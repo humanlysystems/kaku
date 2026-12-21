@@ -78,7 +78,7 @@ const minimal: Theme = {
   entry: (context, entry, related) => {
     if (entry.type === "post") return { body: frame(context, postBody(context, entry, related)), bodyClass: "view-entry" };
     if (entry.type === "project") return { body: frame(context, projectBody(entry)), bodyClass: "view-entry" };
-    return { body: frame(context, pageBody(entry)), bodyClass: `view-entry width-${entry.pageWidth}` };
+    return { body: frame(context, pageBody(context, entry)), bodyClass: `view-entry width-${entry.pageWidth}` };
   },
   section: (context, section, list) => {
     const wide = section.type === "post" && WIDE_LAYOUTS.has(layoutOf(section));

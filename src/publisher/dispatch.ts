@@ -15,6 +15,9 @@ export const publisherStub = (env: Env) => env.PUBLISHER.get(env.PUBLISHER.idFro
  */
 export async function handlePublishBatch(batch: MessageBatch<PublishMessage>, env: Env): Promise<void> {
   try {
+    // Messages are only nudges and the job rows are the record, so during maintenance they are
+    // dropped; the cron sends what is still waiting once maintenance is off.
+    if ((await publisherStub(env).maintenance()).on) return batch.ackAll();
     await publisherStub(env).wake();
     batch.ackAll();
   } catch (error) {

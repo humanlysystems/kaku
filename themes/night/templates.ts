@@ -3,6 +3,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav, picture } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import { commentsSection, contactForm, supportButton } from "../shared/forms";
 import { frame } from "./frame";
 import manifest from "./theme.json";
 import {
@@ -110,18 +111,20 @@ ${fullCover ? "" : html`<header class="post-head">${postHeader(context, entry)}<
 ${inlineCover ? html`<figure class="post-cover">${picture(inlineCover, "(max-width: 759px) 100vw, 700px", { eager: true })}</figure>` : ""}
 ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 <div class="prose">${entry.html}</div>
+${supportButton(context.site)}
 ${entry.tags.length ? html`<div class="post-tags">${tagPills(entry.tags)}</div>` : ""}
 ${updatedLine(context, entry)}
 ${postNav(related)}
+${related.comments ? commentsSection(context, related.comments, "dark") : ""}
 </div></article>`;
 }
 
-// Deferred: the contact form arrives with comments and messages. A contact page shows its body only.
+/** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
   return html`<header class="page-intro"><h1 class="page-title">${entry.title}</h1>${lead ? html`<p class="page-lead">${lead}</p>` : ""}</header>
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${updatedLine(context, entry)}</div></div>`;
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {

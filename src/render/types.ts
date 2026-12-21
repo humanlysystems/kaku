@@ -4,6 +4,7 @@
 
 import type { SafeHtml } from "../lib/html";
 import type { HomeBlock, SettingsGroups, SocialNetwork } from "../db/settings";
+import type { PublicSupportLink } from "./input";
 
 export interface MediaRef {
   url: string;
@@ -87,6 +88,8 @@ export interface SiteData {
   seo: Pick<SettingsGroups["seo"], "noindex" | "googleVerification" | "bingVerification" | "markdownCopies">;
   dateFormat: SettingsGroups["general"]["dateFormat"];
   timeZone: string;
+  /** The support button from Integrations, only when it is on; `placement` says whether it ends every post or only shows where the editor's Support block is. */
+  support?: PublicSupportLink;
 }
 
 export interface SectionInfo {
@@ -127,6 +130,73 @@ export interface RelatedEntries {
   older: PublishedEntry | null;
   /** Up to three other recent posts from the same section, newest first. Empty for pages and projects. */
   latest: PublishedEntry[];
+  /**
+   * The post's comments and form. Missing for pages and projects, when comments are off for the
+   * site or for this post, and in site versions built before comments existed.
+   */
+  comments?: CommentsData;
+}
+
+/** One comment and its replies. Deleted comments keep their place, with no name or text, while replies remain. */
+export interface CommentView {
+  id: string;
+  parentId: string | null;
+  /** Empty when deleted. */
+  name: string;
+  /** Written by the site's owner or an editor: themes show the Author badge. */
+  isAuthor: boolean;
+  /** The text escaped, in paragraphs, with links marked rel="nofollow ugc noopener". Empty when deleted. */
+  bodyHtml: SafeHtml;
+  createdAt: string;
+  deleted: boolean;
+  /** False at the deepest level, where the theme shows no Reply link; always false when deleted. */
+  canReply: boolean;
+  children: CommentView[];
+}
+
+/**
+ * A notice the form's handler sends the visitor back to, by fragment: the redirect goes to
+ * `<page>?…#<id>`, so a theme shows each notice with CSS (`:target`) and needs no script.
+ */
+export interface FormNotice {
+  id: string;
+  kind: "success" | "error";
+  text: string;
+}
+
+export interface CommentsData {
+  /** False once the post is older than the site's close-after age: the list shows, the form does not. */
+  open: boolean;
+  /** Comments shown, not counting deleted ones. */
+  count: number;
+  threads: CommentView[];
+  /** Levels of nesting allowed, counting top-level comments; 0 means replies are off. */
+  maxDepth: number;
+  /**
+   * The form posts these fields, by name: entry_id (hidden), parent_id (a radio per comment the
+   * visitor may reply to, plus an empty one for a new comment, so Reply and Cancel reply work as
+   * labels with no script), name, email, body, website (the honeypot, which must stay empty and out
+   * of sight) and Turnstile's cf-turnstile-response.
+   */
+  form: {
+    action: "/_kaku/forms/comment";
+    entryId: string;
+    turnstileSiteKey: string;
+    /** A line under the form, such as that some comments wait for approval. */
+    notice: string;
+    /** Every notice the handler can send the visitor back to; render each, hidden unless targeted. */
+    notices: FormNotice[];
+  };
+}
+
+/** The contact form, on the page at /contact when Email and forms has it on. */
+export interface ContactFormData {
+  action: "/_kaku/forms/contact";
+  turnstileSiteKey: string;
+  /** The site's contact address, for a theme that offers it next to the form; null when none is set. */
+  showEmail: string | null;
+  /** Fields posted, by name: name, email, body, website (the hidden honeypot) and cf-turnstile-response. Render every notice, hidden unless targeted. */
+  notices: FormNotice[];
 }
 
 /** What every page template receives besides its own data. */
@@ -138,6 +208,8 @@ export interface PageContext {
   formatDate(iso: string): string;
   /** The URL of one of the theme's own files (fonts, images), as listed in the site version. */
   asset(name: string): string;
+  /** Set only on the page at /contact, when the contact form is on. */
+  contactForm?: ContactFormData;
 }
 
 /** A page template's result. The shared core adds the document head around it. */

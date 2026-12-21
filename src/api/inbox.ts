@@ -1,13 +1,16 @@
-// Messages from the contact form, and the dashboard summary with its quick draft.
+// Messages from the contact form (comments are in comments.ts), and the dashboard summary with its quick draft.
 
 import type { ApiContext } from "./context";
 import { auditFor, requestMeta, requireCapability } from "./context";
 import { createDraft, getEntry, saveWorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
-import { json, notFound, readJson } from "../http/respond";
+import { conflict, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, oneOf, text } from "../http/validate";
 import { can } from "../auth/permissions";
+import { reportToAkismet } from "../checks/run";
+import { NO_SENDER } from "../forms/checks";
+import { CONTACT_PAGE_PATH } from "../render/comments";
 
 const MESSAGE_STATUSES = ["new", "read", "spam", "archived"] as const;
 const PAGE_SIZE = 30;
@@ -54,6 +57,30 @@ async function deleteMessage(context: ApiContext, params: Record<string, string>
   return json({ ok: true });
 }
 
+interface MessageForReport {
+  id: string;
+  name: string;
+  email: string;
+  body: string;
+  status: string;
+}
+
+/**
+ * Mark as spam and Not spam for a contact message. Not spam puts it back in the inbox as read. Both
+ * are reported to Akismet when it checks messages; the IP is never stored, so it is not sent.
+ */
+async function reclassifyMessage(context: ApiContext, id: string | undefined, verdict: "spam" | "ham"): Promise<Response> {
+  requireCapability(context, "messages");
+  const message = await context.env.DB.prepare("SELECT id, name, email, body, status FROM messages WHERE id = ?").bind(id ?? "").first<MessageForReport>();
+  if (!message) throw notFound();
+  if (verdict === "ham" && message.status !== "spam") throw conflict("This message is not in Spam.");
+  const next = verdict === "spam" ? "spam" : "read";
+  if (message.status === next) return json({ ok: true });
+  await context.env.DB.prepare("UPDATE messages SET status = ? WHERE id = ?").bind(next, message.id).run();
+  context.ctx.waitUntil(reportToAkismet(context.env, { kind: "message", id: message.id, name: message.name, email: message.email, body: message.body, ...NO_SENDER, permalink: `${context.env.SITE_ORIGIN}${CONTACT_PAGE_PATH}` }, verdict));
+  return json({ ok: true });
+}
+
 async function dashboard(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "write_own");
   const mine = can(session.user.role, "edit_others") ? "" : " AND created_by = ?";
@@ -72,6 +99,7 @@ async function dashboard(context: ApiContext): Promise<Response> {
   const spamMessages = can(session.user.role, "messages") ? ((await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE status = 'spam'").first<{ n: number }>())?.n ?? 0) : 0;
   const { results: projectGroups } = await db.prepare("SELECT DISTINCT json_extract(fields_json, '$.group') AS name FROM entries WHERE type = 'project' AND deleted_at IS NULL AND json_extract(fields_json, '$.group') IS NOT NULL ORDER BY name LIMIT 6").all<{ name: string }>();
   const newMessages = can(session.user.role, "messages") ? ((await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE status = 'new'").first<{ n: number }>())?.n ?? 0) : 0;
+  const waitingComments = can(session.user.role, "messages") ? ((await db.prepare("SELECT COUNT(*) AS n FROM comments WHERE status = 'waiting'").first<{ n: number }>())?.n ?? 0) : 0;
   return json({
     counts: counts?.results ?? [],
     media: media?.n ?? 0,
@@ -80,6 +108,7 @@ async function dashboard(context: ApiContext): Promise<Response> {
     spamMessages,
     projectGroups: projectGroups.map((row) => row.name),
     newMessages,
+    waitingComments,
     recent: recent?.results ?? [],
     messages: messages?.results ?? [],
     lastFailure: failed?.results[0] ?? null,
@@ -106,6 +135,8 @@ export function inboxRoutes(router: Router<ApiContext>): void {
   router.get("/messages", listMessages);
   router.put("/messages/:id", updateMessage);
   router.delete("/messages/:id", deleteMessage);
+  router.post("/messages/:id/spam", (context, params) => reclassifyMessage(context, params.id, "spam"));
+  router.post("/messages/:id/not-spam", (context, params) => reclassifyMessage(context, params.id, "ham"));
   router.get("/dashboard", dashboard);
   router.post("/dashboard/quick-draft", quickDraft);
 }

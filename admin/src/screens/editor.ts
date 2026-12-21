@@ -3,8 +3,10 @@
 // reload or the back button returns to the same draft.
 
 import { api } from "../api";
-import { EditorSession } from "../components/editor-session";
+import type { AiStatus } from "../components/editor-ai";
+import { type EditorFeatures, EditorSession } from "../components/editor-session";
 import type { EntryResponse, EntryType, PostSection } from "../components/editor-types";
+import { supportProvider } from "../components/integrations-types";
 import { errorMessage, linkButton, notice, skeleton } from "../components/ui";
 import { h, replace } from "../dom";
 import { adminPath, navigate, type Screen } from "../router";
@@ -45,11 +47,18 @@ async function postSections(): Promise<PostSection[]> {
   return data.sections.filter((section) => section.type === "post");
 }
 
+/** Write with AI and the Support block show only when they are set up; any failure leaves them out. */
+async function editorFeatures(): Promise<EditorFeatures> {
+  const status = await api.get<AiStatus & { supportProvider: string | null }>("/ai/status").catch(() => null);
+  const supportLabel = status?.supportProvider ? (supportProvider(status.supportProvider)?.label ?? null) : null;
+  return { ai: status?.configured ? status : null, supportLabel };
+}
+
 async function open(holder: HTMLElement, id: string, listPath: string): Promise<void> {
   try {
-    const [data, sections] = await Promise.all([api.get<EntryResponse>(`/entries/${encodeURIComponent(id)}`), postSections()]);
+    const [data, sections, features] = await Promise.all([api.get<EntryResponse>(`/entries/${encodeURIComponent(id)}`), postSections(), editorFeatures()]);
     if (!holder.isConnected) return;
-    active = new EditorSession(data, sections);
+    active = new EditorSession(data, sections, features);
     holder.replaceWith(active.root);
     active.focus();
   } catch (error) {

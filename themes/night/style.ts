@@ -175,6 +175,11 @@ a.project-name:hover{text-decoration:underline;text-underline-offset:4px}
 .post-cover img{width:100%;border-radius:var(--photo-radius)}
 .standfirst{margin:0;font-size:1.3125rem;line-height:1.75;color:var(--text)}
 .post-tags{padding-top:24px;border-top:1px solid var(--line)}
+.post-nav{display:flex;justify-content:space-between;gap:16px;padding-top:24px;border-top:1px solid var(--line);font-size:.875rem}
+.post-nav a{display:flex;flex-direction:column;gap:2px;min-height:44px}
+.post-nav a:hover strong{color:var(--accent-color)}
+.post-nav-label{color:var(--muted)}
+.post-nav-newer{margin-left:auto;text-align:right}
 
 /* Body text from Markdown */
 .prose{display:flex;flex-direction:column;gap:24px;min-width:0}

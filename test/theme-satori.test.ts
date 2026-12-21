@@ -153,4 +153,15 @@ describe("Satori theme", () => {
     expect(home).not.toContain("phone-menu");
     expect(home).toContain('<nav aria-label="Main"><ul>');
   });
+
+  it("links the previous and next posts and counts the list", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const newest = pageText(site, "/second-post");
+    expect(newest).toContain('<nav class="post-nav" aria-label="Post navigation"><a class="post-nav-older" href="/first-post"><span class="post-nav-label">&lt;- previous</span>First post</a></nav>');
+    expect(pageText(site, "/first-post")).toContain('<a class="post-nav-newer" href="/second-post"><span class="post-nav-label">next -&gt;</span>Second post</a>');
+    expect(pageText(site, "/blog")).toContain('<p class="list-lead">2 entries, newest first · page 1 of 2</p>');
+    expect(pageText(site, "/work")).toContain('<p class="list-lead">1 project</p>');
+    expect(pageText(site, "/tag/walking")).toContain('<p class="list-lead">2 posts</p>');
+    expect(stylesheets(site).some((css) => /\.post-nav,[^{]*\{text-transform:lowercase\}/.test(css))).toBe(true);
+  });
 });

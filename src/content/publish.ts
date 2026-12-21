@@ -129,19 +129,34 @@ export async function cancelSchedule(db: D1Database, entry: EntryRow, expectedVe
   ], recorded.jobId);
 }
 
-/** Takes the entry off the site. Its working copy and any future schedule stay. */
+/**
+ * Takes the entry off the site. Its working copy and any future schedule stay.
+ *
+ * Whether there is anything to take off is decided from both copies. The admin pointer
+ * (published_publication_id) covers a publish still waiting for its turn. The public copy
+ * (published_state's entry:<id>) covers an entry that Make live brought back: Make live restores only
+ * the public copy and leaves the admin pointer empty. The check runs inside the guarded update, and
+ * the operation takes its number in the same batch, so it lands after every operation already
+ * recorded, including the Make live that restored the entry.
+ */
 export async function unpublish(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor): Promise<PublishOutcome> {
-  if (!entry.published_publication_id) return { ok: false, reason: "not_published" };
+  const publicKey = `entry:${entry.id}`;
+  const onPublicSite = await db.prepare("SELECT 1 FROM published_state WHERE key = ?").bind(publicKey).first();
+  if (!entry.published_publication_id && !onPublicSite) return { ok: false, reason: "not_published" };
   const now = nowIso();
   const saveId = randomId();
   const guard = savedGuard(entry.id, saveId);
-  const recorded = recordOp(db, { kind: "unpublish", entryId: entry.id }, `unpublish:${entry.id}:${entry.published_publication_id}`, actor.userId, guard);
+  // A restored entry has no fresh publication id to key on, and the same publication can come back
+  // more than once; the version makes each successful request's key unique and a repeat stale.
+  const idempotencyKey = entry.published_publication_id ? `unpublish:${entry.id}:${entry.published_publication_id}` : `unpublish:${entry.id}:restored:${expectedVersion}`;
+  const recorded = recordOp(db, { kind: "unpublish", entryId: entry.id }, idempotencyKey, actor.userId, guard);
   return runGuarded(db, entry.id, saveId, [
     db
       .prepare(
-        "UPDATE entries SET status = CASE WHEN scheduled_publication_id IS NULL THEN 'draft' ELSE 'scheduled' END, published_publication_id = NULL, version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND published_publication_id IS NOT NULL",
+        `UPDATE entries SET status = CASE WHEN scheduled_publication_id IS NULL THEN 'draft' ELSE 'scheduled' END, published_publication_id = NULL, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
+         WHERE id = ? AND version = ? AND (published_publication_id IS NOT NULL OR EXISTS (SELECT 1 FROM published_state WHERE key = ?))`,
       )
-      .bind(saveId, now, actor.userId, entry.id, expectedVersion),
+      .bind(saveId, now, actor.userId, entry.id, expectedVersion, publicKey),
     ...recorded.statements,
     auditStatement(db, "unpublish", entry.id, actor, guard, now),
   ], recorded.jobId);

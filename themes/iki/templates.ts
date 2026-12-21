@@ -2,7 +2,7 @@
 
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
-import type { HomeBlockData, ListData, PageContext, PublishedEntry, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { alternatingRows, cardGrid, photoGrid } from "./lists";
 import { authorName, entryHref, frame, joinDots, kicker, kickerText, photo, projectLine, projectLinks, tagList, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
@@ -70,7 +70,16 @@ function readingTime(context: PageContext, entry: PublishedEntry): string {
   return context.site.reading.readingTime && entry.readingMinutes > 0 ? `${entry.readingMinutes} min read` : "";
 }
 
-function postArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
+/** The strip under a post: other recent stories from its section, so a reader goes on reading. */
+function latestStories(context: PageContext, latest: PublishedEntry[]): SafeHtml | "" {
+  if (latest.length === 0) return "";
+  return html`<section class="more-stories" aria-labelledby="more-stories">
+<h2 class="block-title" id="more-stories">Latest stories</h2>
+${cardGrid(context, latest, 3, { shape: "4x5", label: "kicker", showCover: true, showSummary: false, sizes: "(min-width: 721px) 33vw, 50vw" })}
+</section>`;
+}
+
+function postArticle(context: PageContext, entry: PublishedEntry, latest: PublishedEntry[]): SafeHtml {
   const author = authorName(context, entry);
   const byline = joinDots([author ? `By ${author}` : "", timeTag(context, entry.publishedAt), readingTime(context, entry), updatedNote(context, entry)]);
   const fullCover = entry.coverStyle === "full" && entry.cover;
@@ -88,6 +97,7 @@ ${inlineCover ? html`<figure class="cover-inline">${photo(inlineCover, "3x2", "(
 <div class="prose prose-drop">${entry.html}</div>
 ${tagList(entry)}
 </div>
+${latestStories(context, latest)}
 </article>`;
 }
 
@@ -121,8 +131,8 @@ ${entryFoot(context, entry)}
 </article>`;
 }
 
-export function entry(context: PageContext, entry: PublishedEntry): RenderedBody {
-  if (entry.type === "post") return { body: frame(context, postArticle(context, entry)), bodyClass: "is-post" };
+export function entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody {
+  if (entry.type === "post") return { body: frame(context, postArticle(context, entry, related.latest)), bodyClass: "is-post" };
   if (entry.type === "project") return { body: frame(context, projectArticle(context, entry)), bodyClass: "is-project" };
   return { body: frame(context, pageArticle(context, entry)), bodyClass: "is-page" };
 }
@@ -132,6 +142,13 @@ export function entry(context: PageContext, entry: PublishedEntry): RenderedBody
 const emptyList = html`<p class="empty">Nothing here yet.</p>`;
 
 const pagination = (list: ListData): SafeHtml => paginationNav(list.pagination);
+
+/** "14 posts · page 2 of 3": the whole archive's size, and where this page sits in it. */
+function countLine(list: ListData): string {
+  const { page, pages } = list.pagination;
+  const count = `${list.total} ${list.total === 1 ? "post" : "posts"}`;
+  return pages > 1 ? `${count} · page ${page} of ${pages}` : count;
+}
 
 export function section(context: PageContext, section: SectionInfo, list: ListData): RenderedBody {
   // A layout id from another theme falls back to Iki's first layout.
@@ -148,11 +165,10 @@ ${pagination(list)}
 }
 
 export function tag(context: PageContext, term: TermRef, list: ListData): RenderedBody {
-  const { page, pages } = list.pagination;
   const grid = cardGrid(context, list.entries, 3, { shape: "3x4", label: "date", showCover: true, showSummary: false, sizes: "(min-width: 721px) 33vw, 50vw" });
   return {
     body: frame(context, html`<div class="listing">
-<header class="list-head"><h1 class="list-title list-title-tag">Tagged “${term.name}”</h1>${pages > 1 ? html`<p class="list-note">Page ${page} of ${pages}</p>` : ""}</header>
+<header class="list-head"><h1 class="list-title list-title-tag">Tagged “${term.name}”</h1><p class="list-note">${countLine(list)}</p></header>
 ${list.entries.length ? grid : emptyList}
 ${pagination(list)}
 </div>`),

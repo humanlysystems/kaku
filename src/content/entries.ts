@@ -2,11 +2,11 @@
 // updates the entry only if its version still matches and stamps a new random save id; every later
 // statement runs only where the entry carries that save id, so a stale save changes no row at all.
 
-import { ENTRY_LIMITS, KEEP } from "../config";
+import { ENTRY_LIMITS, KEEP, MEDIA_LIMITS } from "../config";
 import { randomId } from "../lib/crypto";
 import { slugify } from "../lib/paths";
 import { nowIso } from "../lib/time";
-import { moveClaimStatements, releaseWorkingStatements } from "./paths";
+import { moveClaimStatements, releaseAllWorkingStatements, releaseWorkingStatements } from "./paths";
 
 export type EntryType = "post" | "page" | "project";
 
@@ -89,7 +89,13 @@ export function projectIconId(fieldsJson: string): string | null {
 function mediaKeysIn(body: string): string[] {
   const keys = new Set<string>();
   for (const match of body.matchAll(/\/media\/([A-Za-z0-9._\-/]{1,300})/g)) if (match[1]) keys.add(match[1]);
-  return [...keys].slice(0, 200);
+  return [...keys];
+}
+
+/** The original's key without its extension when a key names a sized copy, otherwise null. */
+function variantStem(key: string): string | null {
+  const match = /^(.+)-(\d+)\.webp$/.exec(key);
+  return match && (MEDIA_LIMITS.variantWidths as readonly number[]).includes(Number(match[2])) ? match[1]! : null;
 }
 
 export interface SaveResult {
@@ -185,9 +191,19 @@ function mediaRefStatements(db: D1Database, entryId: string, copy: WorkingCopy, 
     db.prepare(`DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ? AND ${guard}`).bind(entryId, entryId, saveId),
     db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE id IN (?, ?) AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, copy.cover_media_id ?? "", projectIconId(copy.fields_json) ?? "", entryId, saveId),
   ];
+  // The keys travel as one JSON value: D1 allows 100 bound values per statement, and a photo essay
+  // can link more files than that. Every linked file gets a reference, so none can be trashed.
+  // A sized copy (`photo-x-600.webp`) has no row of its own; it counts as a use of its original,
+  // whose key is the copy's stem plus any extension, found with an index range from "stem." to "stem/".
   if (keys.length > 0) {
-    const placeholders = keys.map(() => "?").join(", ");
-    statements.push(db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE r2_key IN (${placeholders}) AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, ...keys.map((key) => `media/${key}`), entryId, saveId));
+    const stems = keys.map(variantStem).filter((stem): stem is string => stem !== null);
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE (r2_key IN (SELECT value FROM json_each(?)) OR id IN (SELECT m.id FROM json_each(?) s JOIN media m ON m.r2_key > s.value || '.' AND m.r2_key < s.value || '/')) AND ${guard} ON CONFLICT DO NOTHING`,
+        )
+        .bind(entryId, JSON.stringify(keys.map((key) => `media/${key}`)), JSON.stringify(stems.map((stem) => `media/${stem}`)), entryId, saveId),
+    );
   }
   return statements;
 }
@@ -199,6 +215,6 @@ export async function deleteDraft(db: D1Database, entry: EntryRow): Promise<bool
     .bind(nowIso(), entry.id)
     .first();
   if (!deleted) return false;
-  await db.batch([...releaseWorkingStatements(db, entry.id, entry.public_path), db.prepare("DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ?").bind(entry.id)]);
+  await db.batch([...releaseAllWorkingStatements(db, entry.id), db.prepare("DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ?").bind(entry.id)]);
   return true;
 }

@@ -1,7 +1,7 @@
 // The frame around every signed-in screen: the rail on the left and the screen beside it.
 
 import { api } from "./api";
-import { avatar, siteMark } from "./components/ui";
+import { avatar, siteMark, toast } from "./components/ui";
 import { h, replace, uid } from "./dom";
 import { icon, type IconName } from "./icons";
 import { href, navigate, router, type Screen, type ScreenContext } from "./router";
@@ -115,9 +115,22 @@ export function rail(active: string | undefined): HTMLElement {
   );
 }
 
+/** Other open admin tabs hear about a log-out here and leave signed-in screens at once. */
+export const SESSION_CHANNEL = "kaku-session";
+
+/**
+ * Logs out on the server first. If that request fails the session is still open, so the person
+ * stays where they are and is told, rather than believing a shared computer is signed out.
+ */
 async function logOut(): Promise<void> {
-  await api.post("/auth/logout").catch(() => undefined);
+  try {
+    await api.post("/auth/logout");
+  } catch {
+    toast("Couldn’t log out. Check your connection and try again.", "error");
+    return;
+  }
   session.me = null;
+  new BroadcastChannel(SESSION_CHANNEL).postMessage("signed-out");
   await navigate("/login", { replace: true });
 }
 

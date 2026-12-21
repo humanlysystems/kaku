@@ -145,4 +145,15 @@ describe("Iki theme", () => {
     expect(css).not.toContain("asset(");
     expect(css).not.toContain("local(none)");
   });
+
+  it("shows the latest stories under a post and counts a tag archive", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const post = pageText(site, "/first-post");
+    expect(post).toMatch(/<section class="more-stories" aria-labelledby="more-stories">\s*<h2 class="block-title" id="more-stories">Latest stories<\/h2>\s*<ul class="cards cards-3">/);
+    expect(post.slice(post.indexOf("more-stories"))).toContain('href="/second-post"');
+    expect(post.slice(post.indexOf("more-stories"))).not.toContain('href="/first-post"');
+    expect(pageText(site, "/about")).not.toContain("more-stories");
+    expect(pageText(site, "/tag/walking")).toContain('<p class="list-note">2 posts</p>');
+    expect(pageText(site, "/tag/notes")).toContain('<p class="list-note">1 post</p>');
+  });
 });

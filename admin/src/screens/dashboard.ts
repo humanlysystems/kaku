@@ -3,7 +3,7 @@
 
 import { api } from "../api";
 import { ago, entryDate, fileSize, formatLongDay, greeting } from "../components/format";
-import { busy, linkButton, notice, pageHead, skeleton, statusPill, textField, toast } from "../components/ui";
+import { busy, button, errorMessage, linkButton, notice, pageHead, skeleton, statusPill, textField, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { can, session } from "../session";
@@ -121,15 +121,20 @@ function loading(): HTMLElement {
   return h("div", { class: "panels", "aria-busy": "true", "aria-label": "Loading" }, skeleton("40%", 30), h("div", { class: "grid-4" }, [1, 2, 3, 4].map(() => h("div", { class: ["panel", "stat"] }, skeleton("50%"), skeleton("30%", 28)))), h("div", { class: "dash-columns" }, h("div", { class: ["panel", "panel-pad"] }, [1, 2, 3, 4, 5].map(() => skeleton("100%"))), h("div", { class: ["panel", "panel-pad"] }, [1, 2, 3].map(() => skeleton("100%")))));
 }
 
-const screen: Screen = {
-  rail: "dashboard",
-  render() {
-    const holder = h("div", { class: "panels" }, loading());
-    void api.get<Dashboard>("/dashboard").then((data) => {
-      const name = (session.me?.name || "").split(" ")[0];
+/**
+ * Fills the holder from /dashboard. A failed request swaps the skeleton for the error and a Retry
+ * button, since render() has already returned and nothing else would ever settle the screen.
+ */
+function load(holder: HTMLElement): void {
+  replace(holder, loading());
+  const name = (session.me?.name || "").split(" ")[0];
+  const title = name ? `${greeting()}, ${name}` : greeting();
+  api
+    .get<Dashboard>("/dashboard")
+    .then((data) => {
       replace(
         holder,
-        pageHead(name ? `${greeting()}, ${name}` : greeting(), {
+        pageHead(title, {
           kicker: formatLongDay(),
           actions: [linkButton("View site", session.config?.siteOrigin ?? "/", { kind: "btn2", external: true }), linkButton("New post", "/posts/new", { icon: "plus" })],
         }),
@@ -137,7 +142,15 @@ const screen: Screen = {
         glance(data),
         h("div", { class: "dash-columns" }, recentPosts(data), h("div", { class: "panels" }, quickDraft(), can("messages") ? latestMessages(data) : null, siteHealth(data))),
       );
-    });
+    })
+    .catch((error: unknown) => replace(holder, pageHead(title, { kicker: formatLongDay() }), notice(errorMessage(error), "danger", "warning"), h("div", {}, button("Retry", () => load(holder), { kind: "btn2" }))));
+}
+
+const screen: Screen = {
+  rail: "dashboard",
+  render() {
+    const holder = h("div", { class: "panels" });
+    load(holder);
     return holder;
   },
 };

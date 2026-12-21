@@ -7,6 +7,7 @@ import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import type { MenuLink } from "../render/types";
 import type { PublicSettings } from "../render/input";
+import type { SettingsGroup } from "../db/settings";
 
 export type SiteOp =
   | { kind: "publish"; entryId: string; publicationId: string }
@@ -14,8 +15,9 @@ export type SiteOp =
   | { kind: "schedule"; entryId: string; publicationId: string; revision: number; dueAt: string }
   | { kind: "cancel_schedule"; entryId: string; revision: number }
   | { kind: "due_publish"; entryId: string; publicationId: string; revision: number }
-  | { kind: "settings"; settings: PublicSettings; adminPath: string }
-  | { kind: "menus"; menus: { header: MenuLink[]; footer: MenuLink[] } }
+  // `groups` and `locations` name what the save changed; operations recorded without them replace everything.
+  | { kind: "settings"; settings: PublicSettings; adminPath: string; groups?: SettingsGroup[] }
+  | { kind: "menus"; menus: { header: MenuLink[]; footer: MenuLink[] }; locations?: ("header" | "footer")[] }
   | { kind: "make_live"; siteVersionId: string }
   | { kind: "rebuild" };
 

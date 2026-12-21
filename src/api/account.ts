@@ -67,12 +67,11 @@ async function addPasskey(context: ApiContext): Promise<Response> {
 }
 
 /** Tells the account holder by email whenever a passkey is added or removed. */
-async function noticePasskeyChange(context: ApiContext, change: "added" | "removed"): Promise<void> {
-  const session = requireSession(context);
+async function noticePasskeyChange(context: ApiContext, change: "added" | "removed", to: string = requireSession(context).user.email): Promise<void> {
   try {
     await queueMail(context.env, {
       kind: "new_device",
-      to: session.user.email,
+      to,
       subject: `A passkey was ${change}`,
       text: `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere.\n`,
     });
@@ -216,7 +215,7 @@ async function removeUserPasskey(context: ApiContext, params: Record<string, str
   requireCapability(context, "users");
   requireRecentSignIn(context);
   const { DB } = context.env;
-  const target = await DB.prepare("SELECT role FROM users WHERE id = ?").bind(params.id).first<{ role: Role }>();
+  const target = await DB.prepare("SELECT role, email FROM users WHERE id = ?").bind(params.id).first<{ role: Role; email: string }>();
   if (!target) throw notFound();
   const security = await readSettings(DB, "security");
   const keepOne = target.role === "owner" && !security.ownerEmailCodes ? 1 : 0;
@@ -227,8 +226,10 @@ async function removeUserPasskey(context: ApiContext, params: Record<string, str
     const exists = await DB.prepare("SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?").bind(params.passkeyId, params.id).first();
     throw exists ? conflict("An owner keeps their last passkey while emailed codes for owners are off.") : notFound();
   }
+  // A removed passkey usually means a lost device, so whoever holds it loses the sessions it opened.
   // passkey_required is already set from their first registration, so the next sign-in asks for a new one.
-  await auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" }).run();
+  await DB.batch([endAllSessionsStatement(DB, params.id ?? ""), auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" })]);
+  await noticePasskeyChange(context, "removed", target.email);
   return json({ ok: true });
 }
 

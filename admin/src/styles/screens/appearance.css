@@ -77,8 +77,12 @@
 .ap-style-preview-link { color: var(--tp-accent); text-decoration: underline; }
 .ap-font-charter { font-family: var(--font-writing); }
 .ap-font-ibm-plex-sans { font-family: var(--font-ui); }
-.ap-font-ibm-plex-serif { font-family: "IBM Plex Serif", Georgia, serif; }
-.ap-font-ibm-plex-mono { font-family: "IBM Plex Mono", var(--font-mono); }
+.ap-font-playfair-display { font-family: "Playfair Display", Georgia, serif; }
+.ap-font-bodoni-moda { font-family: "Bodoni Moda", Didot, Georgia, serif; }
+.ap-font-lora { font-family: Lora, Georgia, serif; }
+.ap-font-jost { font-family: Jost, var(--font-ui); }
+.ap-font-georgia { font-family: Georgia, serif; }
+.ap-font-courier-prime { font-family: "Courier Prime", "Courier New", var(--font-mono); }
 .ap-font-system { font-family: -apple-system, system-ui, sans-serif; }
 
 /* Menus tab. */

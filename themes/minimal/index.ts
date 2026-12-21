@@ -57,7 +57,14 @@ function listPage(title: SafeHtml | string, subtitle: string, list: SafeHtml, pa
   return html`<div class="stack"><div class="list-head"><h1 class="list-title">${title}</h1>${subtitle ? html`<p class="list-subtitle">${subtitle}</p>` : ""}</div>${list}${pager}</div>`;
 }
 
-const pageCount = (list: ListData): string => (list.pagination.pages > 1 ? `Page ${list.pagination.page} of ${list.pagination.pages}` : "");
+/** "38 posts" or "14 posts · page 2 of 3": the whole list's size, and where this page sits in it. */
+function countLine(list: ListData, one: string, many: string): string {
+  const { page, pages } = list.pagination;
+  const count = `${list.total} ${list.total === 1 ? one : many}`;
+  return pages > 1 ? `${count} · page ${page} of ${pages}` : count;
+}
+
+const sectionCount = (section: SectionInfo, list: ListData): string => (section.type === "project" ? countLine(list, "project", "projects") : countLine(list, "post", "posts"));
 
 const minimal: Theme = {
   manifest: theme,
@@ -68,18 +75,18 @@ const minimal: Theme = {
     "plex-600": { source: "/_kaku/fonts/ibm-plex-sans-latin-600-normal.woff2", contentType: "font/woff2" },
   },
   home: (context, blocks) => ({ body: frame(context, home(context, blocks)), bodyClass: "view-home" }),
-  entry: (context, entry) => {
-    if (entry.type === "post") return { body: frame(context, postBody(context, entry)), bodyClass: "view-entry" };
+  entry: (context, entry, related) => {
+    if (entry.type === "post") return { body: frame(context, postBody(context, entry, related)), bodyClass: "view-entry" };
     if (entry.type === "project") return { body: frame(context, projectBody(entry)), bodyClass: "view-entry" };
     return { body: frame(context, pageBody(entry)), bodyClass: `view-entry width-${entry.pageWidth}` };
   },
   section: (context, section, list) => {
     const wide = section.type === "post" && WIDE_LAYOUTS.has(layoutOf(section));
-    const body = listPage(section.name, pageCount(list), sectionList(context, section, list.entries), numberedPagination(section.path, list.pagination));
+    const body = listPage(section.name, sectionCount(section, list), sectionList(context, section, list.entries), numberedPagination(section.path, list.pagination));
     return { body: frame(context, body), bodyClass: wide ? "view-list layout-wide" : "view-list" };
   },
   tag: (context, term, list) => {
-    const body = listPage(`Tagged “${term.name}”`, pageCount(list), datedList(context, list.entries), numberedPagination(term.path ?? `/tag/${term.slug}`, list.pagination));
+    const body = listPage(`Tagged “${term.name}”`, countLine(list, "post", "posts"), datedList(context, list.entries), numberedPagination(term.path ?? `/tag/${term.slug}`, list.pagination));
     return { body: frame(context, body), bodyClass: "view-list" };
   },
   notFound: (context) => {

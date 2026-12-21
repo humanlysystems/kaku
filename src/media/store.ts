@@ -58,10 +58,14 @@ export function keyPrefix(place: { kind: "library" } | { kind: "home" } | { kind
   return `media/${place.type}s/${slugify(place.slug, 120) || "untitled"}/`;
 }
 
-/** A readable, unique file name: the uploaded name as a slug plus a short random suffix. */
+/**
+ * A readable, unique file name: the uploaded name as a slug plus a 128-bit random suffix. Media is
+ * served without a sign-in check, so the suffix is what keeps a draft's images from being found by
+ * guessing addresses; it also makes two uploads with the same name never share a key.
+ */
 export function fileKey(prefix: string, filename: string, extension: string): string {
   const stem = slugify(filename.replace(/\.[A-Za-z0-9]{1,5}$/, ""), 60) || "file";
-  return `${prefix}${stem}-${randomId().slice(0, 6)}.${extension}`;
+  return `${prefix}${stem}-${randomId()}.${extension}`;
 }
 
 export const folderOf = (prefix: string): string => prefix.replace(/^media\//, "").replace(/\/$/, "");

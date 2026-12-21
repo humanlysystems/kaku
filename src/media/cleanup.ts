@@ -29,9 +29,11 @@ export async function removeOrphanFiles(env: Env, now: number = Date.now()): Pro
     const listing = await env.MEDIA.list({ prefix: "media/", limit: LIST_PAGE, cursor });
     const old = listing.objects.filter((object) => object.uploaded.getTime() < now - DAY_MS);
     if (old.length > 0) {
-      // Sized copies sort right after their original, so the rows for this page fall in one key range.
+      // A sized copy (`photo-x-600.webp`) sorts before its original (`photo-x.png`), so both ends of
+      // the range are taken from stems: the page's rows then include the original of every listed
+      // copy, even when the page ends on a copy and the original sits on the next page.
       const low = stemOf(old[0]!.key);
-      const high = `${old[old.length - 1]!.key}\uffff`;
+      const high = `${stemOf(old[old.length - 1]!.key)}\uffff`;
       const { results } = await env.DB.prepare("SELECT r2_key FROM media WHERE r2_key >= ? AND r2_key <= ?").bind(low, high).all<{ r2_key: string }>();
       const known = new Set(results.flatMap((row) => [row.r2_key, ...MEDIA_LIMITS.variantWidths.map((width) => variantKey(row.r2_key, width))]));
       const orphans = old.map((object) => object.key).filter((key) => !known.has(key));

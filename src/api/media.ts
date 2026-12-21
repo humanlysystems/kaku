@@ -26,6 +26,8 @@ const asMediaError = (error: unknown): never => {
 /** Where an upload goes: the library, the home page, project icons, or one entry's own folder. */
 async function uploadPrefix(context: ApiContext, place: string, entryId: string): Promise<string> {
   if (place === "library") return keyPrefix({ kind: "library" });
+  // The home page and project icons belong to people who may change pages and projects.
+  if (place === "home" || place === "projects") requireCapability(context, "pages_projects");
   if (place === "home") return keyPrefix({ kind: "home" });
   if (place === "projects") return keyPrefix({ kind: "projects" });
   if (place !== "entry") throw badRequest("Unknown upload place.");
@@ -53,6 +55,7 @@ async function uploadVariant(context: ApiContext, params: Record<string, string>
   const session = requireCapability(context, "upload_media");
   const media = await findMedia(context, params.id);
   if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
   const bytes = await readCapped(context.request.body).catch(asMediaError);
   const widths = await storeVariant(context.env, media, Number(params.width), bytes).catch(asMediaError);
   return json({ variants: widths });
@@ -100,13 +103,15 @@ async function listMedia(context: ApiContext): Promise<Response> {
 }
 
 async function readMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  requireCapability(context, "upload_media");
+  const session = requireCapability(context, "upload_media");
   const media = await findMedia(context, params.id);
+  // Authors cannot open other people's drafts, so they do not see those titles here either.
+  const seesAll = can(session.user.role, "edit_others") ? 1 : 0;
   const { results } = await context.env.DB.prepare(
     `SELECT r.ref_kind, r.ref_id, e.title, e.type FROM media_refs r LEFT JOIN entries e ON e.id = r.ref_id AND r.ref_kind IN ('working', 'publication')
-     WHERE r.media_id = ? ORDER BY r.ref_kind LIMIT 100`,
+     WHERE r.media_id = ? AND (? = 1 OR e.created_by = ?) ORDER BY r.ref_kind LIMIT 100`,
   )
-    .bind(media.id)
+    .bind(media.id, seesAll, session.user.id)
     .all();
   return json({ media: present(media), usedIn: results });
 }
@@ -127,8 +132,13 @@ async function trashMedia(context: ApiContext, params: Record<string, string>): 
   if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
   // The use check and the trash mark are one statement, so a file cannot be trashed between a new
   // reference being written and this check.
-  const trashed = await context.env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ? AND trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = ?) RETURNING id")
-    .bind(nowIso(), media.id, media.id)
+  // The site icon and the default share image are files in use too (docs/design.md, "Media").
+  const trashed = await context.env.DB.prepare(
+    `UPDATE media SET trashed_at = ? WHERE id = ? AND trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = ?)
+       AND NOT EXISTS (SELECT 1 FROM settings WHERE (key = 'general' AND json_extract(value_json, '$.iconMediaId') = ?) OR (key = 'seo' AND json_extract(value_json, '$.shareImageMediaId') = ?))
+     RETURNING id`,
+  )
+    .bind(nowIso(), media.id, media.id, media.id, media.id)
     .first();
   if (!trashed) throw conflict("This file is in use. Remove it from the posts and pages that use it first.");
   await auditFor(context, { action: "media_trashed", target: media.id, outcome: "done" }).run();

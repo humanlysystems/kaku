@@ -3,6 +3,7 @@
 // rather than stored.
 
 import type { ApiContext } from "./context";
+import { adminPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
@@ -244,6 +245,8 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     requireRecentSignIn(context);
     // A new admin address takes effect when the Publisher writes it into the next live pointer.
     value = security(body);
+    const taken = await adminPathTaken(context.env.DB, (value as SettingsGroups["security"]).adminPath);
+    if (taken && (value as SettingsGroups["security"]).adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
   await context.env.DB.batch([

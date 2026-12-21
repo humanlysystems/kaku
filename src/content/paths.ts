@@ -18,6 +18,17 @@ async function isFree(db: D1Database, path: string, entryId: string, adminPath: 
   return null;
 }
 
+/**
+ * Why a new admin address would hide a page, section or redirect, or null when it is free. The
+ * admin is served before public pages, so taking a page's address would make that page unreachable.
+ */
+export async function adminPathTaken(db: D1Database, adminPath: string): Promise<string | null> {
+  const sections = (await readSettings(db, "reading")).sections;
+  if (sections.some((section) => section.path === adminPath || section.path.startsWith(`${adminPath}/`))) return "A section list uses that address.";
+  const owner = await db.prepare("SELECT 1 FROM path_owners WHERE path = ? OR path LIKE ? ESCAPE '\\' LIMIT 1").bind(adminPath, `${adminPath.replace(/[%_\\]/g, "\\$&")}/%`).first();
+  return owner ? "A page or post already uses that address." : null;
+}
+
 /** Checks a slug for an entry and suggests the next free one when it is taken. */
 export async function checkSlug(db: D1Database, slug: string, entryId: string, adminPath: string): Promise<PathCheck> {
   if (!isValidSlug(slug)) return { ok: false, reason: "Use lowercase letters, digits and single hyphens.", suggestion: "" };
@@ -49,5 +60,17 @@ export function releaseWorkingStatements(db: D1Database, entryId: string, path: 
   return [
     db.prepare("DELETE FROM path_holds WHERE path = ? AND holder_kind = 'working' AND holder_id = ?").bind(path, entryId),
     db.prepare("DELETE FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM path_holds WHERE path = ?)").bind(path, entryId, path),
+  ];
+}
+
+/**
+ * Drops every working-copy hold an entry has, and the ownerships nothing else holds. Used when an
+ * entry is deleted: a save that moved its address after the caller read the row leaves its hold on
+ * a path the caller never saw, so the release goes by entry rather than by path.
+ */
+export function releaseAllWorkingStatements(db: D1Database, entryId: string): D1PreparedStatement[] {
+  return [
+    db.prepare("DELETE FROM path_holds WHERE holder_kind = 'working' AND holder_id = ?").bind(entryId),
+    db.prepare("DELETE FROM path_owners WHERE owner_kind = 'entry' AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)").bind(entryId),
   ];
 }

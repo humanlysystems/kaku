@@ -2,9 +2,9 @@
 
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
-import type { HomeBlockData, ListData, PageContext, PublishedEntry, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { ALL_DETAILS, featureRows, journalList, offsetGrid, plainRows } from "./lists";
-import { authorName, frame, groupOf, joinDots, photo, projectLine, projectLinks, sectionOf, tagList, textField, timeTag, updatedNote } from "./parts";
+import { authorName, entryHref, frame, groupOf, joinDots, photo, projectLine, projectLinks, sectionOf, tagList, textField, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
 
 const LAYOUT_IDS = manifest.layouts.map((layout) => layout.id);
@@ -85,7 +85,18 @@ function projectFacts(context: PageContext, entry: PublishedEntry): SafeHtml {
   return html`<dl class="facts">${status ? html`<dt>Status</dt><dd>${status}</dd>` : ""}<dt>Updated</dt><dd>${timeTag(context, entry.updatedAt)}</dd></dl>`;
 }
 
-function projectArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
+/**
+ * The neighbouring projects in the owner's order, the one before on the left and the one after on
+ * the right. With neither, the foot links back to the list so the page is never a dead end.
+ */
+function projectNav(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml | "" {
+  const { newer: before, older: after } = related;
+  if (!before && !after) return backLink(context, entry);
+  const label = sectionOf(context, entry)?.name ?? "Projects";
+  return html`<nav class="project-nav" aria-label="${label}">${before ? html`<a class="project-nav-before" href="${entryHref(before)}"><span aria-hidden="true">← </span>${before.title}</a>` : ""}${after ? html`<a class="project-nav-after" href="${entryHref(after)}">${after.title}<span aria-hidden="true"> →</span></a>` : ""}</nav>`;
+}
+
+function projectArticle(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
   const oneLine = projectLine(entry) || entry.excerpt;
   const links = projectLinks(entry);
   const year = new Date(entry.publishedAt).getUTCFullYear();
@@ -98,7 +109,7 @@ ${oneLine ? html`<p class="standfirst">${oneLine}</p>` : ""}
 ${entry.cover ? photo(entry.cover, "16x9", "(min-width: 1100px) 75vw, 100vw", true) : ""}
 <div class="prose">${entry.html}</div>
 ${links.length ? html`<ul class="project-links">${links.map((link) => html`<li><a class="text-link" href="${link.url}">${link.label}</a></li>`)}</ul>` : ""}
-${backLink(context, entry)}
+${projectNav(context, entry, related)}
 </article>`;
 }
 
@@ -115,9 +126,9 @@ ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", 
 </article>`;
 }
 
-export function entry(context: PageContext, entry: PublishedEntry): RenderedBody {
+export function entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody {
   if (entry.type === "post") return { body: frame(context, postArticle(context, entry)), bodyClass: "is-post" };
-  if (entry.type === "project") return { body: frame(context, projectArticle(context, entry)), bodyClass: "is-project" };
+  if (entry.type === "project") return { body: frame(context, projectArticle(context, entry, related)), bodyClass: "is-project" };
   return { body: frame(context, pageArticle(context, entry)), bodyClass: "is-page" };
 }
 
@@ -145,11 +156,17 @@ ${paginationNav(list.pagination)}
   };
 }
 
-export function tag(context: PageContext, term: TermRef, list: ListData): RenderedBody {
+/** "14 posts · page 2 of 3": the whole archive's size, and where this page sits in it. */
+function countLine(list: ListData): string {
   const { page, pages } = list.pagination;
+  const count = `${list.total} ${list.total === 1 ? "post" : "posts"}`;
+  return pages > 1 ? `${count} · page ${page} of ${pages}` : count;
+}
+
+export function tag(context: PageContext, term: TermRef, list: ListData): RenderedBody {
   return {
     body: frame(context, html`<div class="listing">
-<header class="list-head"><h1 class="list-title">Tagged “${term.name}”</h1>${pages > 1 ? html`<p class="list-note">Page ${page} of ${pages}</p>` : ""}</header>
+<header class="list-head"><h1 class="list-title">Tagged “${term.name}”</h1><p class="list-note">${countLine(list)}</p></header>
 ${list.entries.length ? plainRows(context, list.entries) : emptyList}
 ${paginationNav(list.pagination)}
 </div>`),

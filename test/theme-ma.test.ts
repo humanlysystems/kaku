@@ -141,4 +141,17 @@ describe("Ma theme", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion:no-preference\)\{\s*@supports \(animation-timeline:view\(\)\)\{[^}]*animation-timeline:view\(\)/);
     expect(css.indexOf("animation-timeline")).toBeGreaterThan(css.indexOf("prefers-reduced-motion:no-preference"));
   });
+
+  it("links the neighbouring projects in order and counts a tag archive", async () => {
+    const input = buildInput();
+    const second = publication({ entryId: "pr2", type: "project", path: "/b-project", title: "B project", menu_order: 1, fields_json: JSON.stringify({ ownPage: true }) });
+    const site = await renderSite({ ...input, entries: [...input.entries, second] }, async () => null);
+    expect(pageText(site, "/a-project")).toContain('<nav class="project-nav" aria-label="Projects"><a class="project-nav-after" href="/b-project">B project<span aria-hidden="true"> →</span></a></nav>');
+    expect(pageText(site, "/b-project")).toContain('<a class="project-nav-before" href="/a-project"><span aria-hidden="true">← </span>A project</a>');
+    // A project with no neighbours keeps the link back to its list.
+    const alone = pageText(await renderSite(input, async () => null), "/a-project");
+    expect(alone).toContain('<nav class="entry-nav" aria-label="Projects"><a href="/work">All Projects</a></nav>');
+    expect(pageText(site, "/tag/walking")).toContain('<p class="list-note">2 posts</p>');
+    expect(pageText(site, "/tag/notes")).toContain('<p class="list-note">1 post</p>');
+  });
 });

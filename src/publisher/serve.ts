@@ -7,7 +7,7 @@ import { PUBLISH } from "../config";
 import { PUBLIC_HEADERS } from "../http/headers";
 import { livePointer } from "./pointer";
 import { readVersionList } from "./build";
-import type { ListedObject, VersionList } from "./version";
+import { OBJECT_PREFIX, type ListedObject, type VersionList } from "./version";
 
 const lists = new Map<string, { list: VersionList; bytes: number }>();
 let heldBytes = 0;
@@ -47,6 +47,46 @@ async function serveObject(request: Request, env: Env, object: ListedObject, sta
   return new Response(request.method === "HEAD" ? null : body.body, { status, headers });
 }
 
+/** A theme file's public name: the first 20 hex characters of its content hash and an extension. */
+const THEME_FILE = /^\/_kaku\/site\/([0-9a-f]{20})\.([a-z0-9]{1,8})$/;
+
+/**
+ * The types a retained theme file may be served as, by extension. Only these are answered by name:
+ * the stored object must carry exactly this type, so a page or any other object whose hash happens
+ * to share the prefix is never served under a theme file's name.
+ */
+const THEME_FILE_TYPES: Record<string, string> = {
+  css: "text/css; charset=utf-8",
+  woff2: "font/woff2",
+  woff: "font/woff",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
+
+/**
+ * A theme file the live site version does not list, found by its content name. After a switch, a
+ * visitor holding the previous version's HTML still asks for that version's stylesheets and fonts;
+ * their objects stay in R2 until the Publisher's clean-up deletes them, and the name is the content
+ * hash, so the object is the right one whichever version listed it. Null once it is gone.
+ */
+async function retainedThemeFile(request: Request, env: Env, path: string): Promise<Response | null> {
+  const match = THEME_FILE.exec(path);
+  const expectedType = match ? THEME_FILE_TYPES[match[2]!] : undefined;
+  if (!match || !expectedType) return null;
+  // The object key is the full hash, plus `.g<n>` when a name was retired, so the prefix finds it.
+  const listing = await env.MEDIA.list({ prefix: `${OBJECT_PREFIX}${match[1]}`, limit: 10, include: ["httpMetadata"] });
+  const candidate = listing.objects.find((object) => object.httpMetadata?.contentType === expectedType);
+  if (!candidate) return null;
+  const etag = `"${candidate.key.slice(candidate.key.lastIndexOf("/") + 1)}"`;
+  const headers = { ...PUBLIC_HEADERS, "Content-Type": expectedType, ETag: etag, "Cache-Control": IMMUTABLE };
+  if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
+  const body = await env.MEDIA.get(candidate.key);
+  return body ? new Response(request.method === "HEAD" ? null : body.body, { status: 200, headers }) : null;
+}
+
 const emptySite = () =>
   new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Nothing here yet</title><p>Nothing is published here yet.</p></html>", {
     status: 404,
@@ -65,6 +105,8 @@ export async function servePublic(request: Request, env: Env, path: string, rawP
   if (object) return serveObject(request, env, object, 200);
   const redirect = list.redirects[path];
   if (redirect) return new Response(null, { status: redirect.code, headers: { ...NO_CACHE, Location: redirect.to } });
+  const retained = await retainedThemeFile(request, env, path);
+  if (retained) return retained;
   return serveObject(request, env, list.notFound, 404);
 }
 

@@ -218,7 +218,9 @@ async function restoreRevision(context: ApiContext, params: Record<string, strin
   const snapshot = asBody(JSON.parse(row.snapshot_json));
   // A restore goes through the same field rules and checks as a save, so an old snapshot cannot
   // bring back a value the caller may not set.
-  const next = nextWorkingCopy(session, entry, { ...snapshot, section: undefined, fields: snapshot.fields_json === undefined ? undefined : JSON.parse(String(snapshot.fields_json)) }, []);
+  // Snapshots keep `pinned` as the stored 0 or 1, while the request rules take a boolean.
+  const pinned = snapshot.pinned === undefined ? undefined : snapshot.pinned === true || snapshot.pinned === 1;
+  const next = nextWorkingCopy(session, entry, { ...snapshot, pinned, section: undefined, fields: snapshot.fields_json === undefined ? undefined : JSON.parse(String(snapshot.fields_json)) }, []);
   if (next.slug !== entry.slug && !(await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath)).ok) next.slug = entry.slug;
   const labels: EntryLabels = {
     tags: Array.isArray(snapshot.tags) ? (snapshot.tags as unknown[]).filter((tag): tag is string => typeof tag === "string").slice(0, ENTRY_LIMITS.tagsPerPost) : [],

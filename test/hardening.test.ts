@@ -1,0 +1,94 @@
+// Regression tests for access and lifecycle rules found in security review: lost-device passkey
+// removal, media in the trash, media used by settings, authors' view of other drafts, and the admin
+// address never hiding a page.
+
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { randomId } from "../src/lib/crypto";
+import { call, signedInAs } from "./helpers";
+
+const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
+
+const png = (width: number, height: number): Uint8Array => {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  return bytes;
+};
+
+async function upload(cookie: string, place = "library"): Promise<{ id: string; url: string }> {
+  const response = await call(`/ctrl/api/media?filename=photo.png&place=${place}`, { raw: png(800, 600), cookie });
+  expect(response.status).toBe(201);
+  return (await json<{ media: { id: string; url: string } }>(response)).media;
+}
+
+describe("security review fixes", () => {
+  it("ends a person's sessions when an owner removes their lost passkey", async () => {
+    const ownerCookie = await signedInAs("keeper@site.example", "owner");
+    const editorCookie = await signedInAs("lost-device@site.example", "editor");
+    const editorId = (await json<{ user: { id: string } }>(await call("/ctrl/api/me", { cookie: editorCookie }))).user.id;
+    const passkeyId = randomId();
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, label, created_at) VALUES (?, ?, ?, 'x', -7, 'Phone', ?)").bind(passkeyId, editorId, randomId(), new Date().toISOString()).run();
+
+    expect((await call(`/ctrl/api/users/${editorId}/passkeys/${passkeyId}`, { method: "DELETE", cookie: ownerCookie })).status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie: editorCookie })).status).toBe(401);
+  });
+
+  it("stops serving a file as soon as it is trashed, and its sized copies with it", async () => {
+    const cookie = await signedInAs("trasher@site.example", "editor");
+    const media = await upload(cookie);
+    expect((await call(media.url)).status).toBe(200);
+    expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(200);
+    expect((await call(media.url)).status).toBe(404);
+    expect((await call(media.url.replace(/\.png$/, "-600.webp"))).status).toBe(404);
+
+    expect((await call(`/ctrl/api/media/${media.id}/restore`, { method: "POST", cookie })).status).toBe(200);
+    expect((await call(media.url)).status).toBe(200);
+  });
+
+  it("keeps the site icon in use, so it cannot be trashed", async () => {
+    const cookie = await signedInAs("icon-owner@site.example", "owner");
+    const media = await upload(cookie);
+    const general = (await json<{ settings: { general: Record<string, unknown> } }>(await call("/ctrl/api/settings", { cookie }))).settings.general;
+    expect((await call("/ctrl/api/settings/general", { method: "PUT", body: { ...general, iconMediaId: media.id }, cookie })).status).toBe(200);
+    expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(409);
+  });
+
+  it("keeps authors out of the home and project folders and out of other people's draft titles", async () => {
+    const editorCookie = await signedInAs("folder-editor@site.example", "editor");
+    const authorCookie = await signedInAs("folder-author@site.example", "author");
+    expect((await call("/ctrl/api/media?filename=a.png&place=home", { raw: png(10, 10), cookie: authorCookie })).status).toBe(403);
+    expect((await call("/ctrl/api/media?filename=a.png&place=projects", { raw: png(10, 10), cookie: authorCookie })).status).toBe(403);
+
+    const media = await upload(editorCookie);
+    const created = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie: editorCookie }));
+    const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${created.id}`, { cookie: editorCookie }));
+    await call(`/ctrl/api/entries/${created.id}`, { method: "PUT", body: { version: entry.version, title: "Private draft", cover_media_id: media.id }, cookie: editorCookie });
+
+    const forEditor = await json<{ usedIn: { title: string }[] }>(await call(`/ctrl/api/media/${media.id}`, { cookie: editorCookie }));
+    expect(forEditor.usedIn.map((row) => row.title)).toContain("Private draft");
+    const forAuthor = await json<{ usedIn: { title: string }[] }>(await call(`/ctrl/api/media/${media.id}`, { cookie: authorCookie }));
+    expect(forAuthor.usedIn).toEqual([]);
+  });
+
+  it("refuses an admin address that a page already uses", async () => {
+    const cookie = await signedInAs("mover@site.example", "owner");
+    await env.DB.prepare("INSERT INTO path_owners (path, owner_kind, owner_id) VALUES ('/studio', 'entry', ?)").bind(randomId()).run();
+    const security = (await json<{ settings: { security: Record<string, unknown> } }>(await call("/ctrl/api/settings", { cookie }))).settings.security;
+    const refused = await call("/ctrl/api/settings/security", { method: "PUT", body: { ...security, adminPath: "/studio" }, cookie });
+    expect(refused.status).toBe(400);
+    expect((await json<{ field?: string }>(refused)).field).toBe("adminPath");
+  });
+
+  it("caps publish calls per person", async () => {
+    const email = `publisher-${randomId().slice(0, 6)}@site.example`;
+    const cookie = await signedInAs(email, "author");
+    const created = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    let lastStatus = 0;
+    for (let attempt = 0; attempt < 125 && lastStatus !== 429; attempt++) {
+      lastStatus = (await call(`/ctrl/api/entries/${created.id}/unpublish`, { body: { version: 1 }, cookie })).status;
+    }
+    expect(lastStatus).toBe(429);
+  });
+});

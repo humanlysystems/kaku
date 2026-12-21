@@ -208,6 +208,12 @@ main:focus { outline: none; }
 .byline { font-size: 0.875rem; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }
 .tags a { position: relative; display: inline-block; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 14px; color: var(--secondary); }
+.post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }
+.post-nav a { display: flex; flex-direction: column; gap: 2px; }
+.post-nav-label { color: var(--muted); }
+.post-nav-title { font-weight: 500; }
+.post-nav a:hover .post-nav-title { text-decoration: underline; text-underline-offset: 3px; }
+.post-nav-newer { grid-column: 2; text-align: right; }
 .project-entry .project-icon { margin-bottom: 4px; }
 
 /* Reading text. */
@@ -277,6 +283,7 @@ main:focus { outline: none; }
   .stack { gap: 48px; }
   .site-footer { padding: 24px var(--gutter) 32px; }
   .site-footer a, .tags a, .not-found-links a, .more-link, .project-link, .pager a { position: relative; }
+  .post-nav a { min-height: 44px; }
   .site-footer a::after, .tags a::after, .not-found-links a::after, .more-link::after, .project-link::after, .pager a::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
   .dated-row { grid-template-columns: 64px minmax(0, 1fr); padding: 0; }
   .dated-row > * { padding: 11px 0; }

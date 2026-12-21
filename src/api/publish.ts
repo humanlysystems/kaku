@@ -6,7 +6,8 @@ import { MINUTE_MS } from "../config";
 import { cancelSchedule, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
 import { getEntry, type EntryRow } from "../content/entries";
 import { asBody, int, text } from "../http/validate";
-import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
+import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
+import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
 import { randomId } from "../lib/crypto";
 import { recordOp, sendJob } from "../publisher/ops";
@@ -24,8 +25,14 @@ async function loadForPublishing(context: ApiContext, id: string | undefined): P
   const entry = id ? await getEntry(context.env.DB, id) : null;
   if (!entry) throw notFound();
   assertMayEdit(session, entry);
+  await limitPublishing(context, session.user.email);
   const body = asBody(await readJson(context.request, BODY_LIMIT));
   return { entry, version: int(body, "version", { min: 1, max: Number.MAX_SAFE_INTEGER }) ?? 0, body };
+}
+
+/** Each call starts a site build, so a loop of publish and unpublish is capped per person and address. */
+async function limitPublishing(context: ApiContext, email: string): Promise<void> {
+  if (!(await rateLimit(context.env, "publish", [{ ip: context.ip }, { email }]))) throw tooMany();
 }
 
 const actorOf = (context: ApiContext) => {
@@ -86,6 +93,7 @@ async function listSiteVersions(context: ApiContext): Promise<Response> {
 async function makeLive(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "site_versions");
   const session = requireRecentSignIn(context);
+  await limitPublishing(context, session.user.email);
   const db = context.env.DB;
   const target = await db.prepare("SELECT id, status FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; status: string }>();
   if (!target || (target.status !== "live" && target.status !== "replaced")) throw notFound("That site version is no longer kept.");

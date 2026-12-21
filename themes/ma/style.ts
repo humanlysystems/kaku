@@ -185,6 +185,10 @@ p.label{margin:0}
 .entry-nav{display:flex;justify-content:flex-end;padding-top:32px;border-top:1px solid var(--ma-line);font-size:12px;letter-spacing:0.22em;text-transform:uppercase}
 .entry-nav a{display:inline-flex;align-items:center;min-height:44px}
 .entry-nav a::after{content:" →";content:" →"/""}
+.project-nav{display:flex;justify-content:space-between;gap:24px;padding-top:32px;border-top:1px solid var(--ma-line);font-size:12px;letter-spacing:0.22em;text-transform:uppercase}
+.project-nav a{display:inline-flex;align-items:center;min-height:44px}
+.project-nav a:hover{color:var(--ma-accent)}
+.project-nav-after{margin-left:auto;text-align:right}
 
 /* Reading text, from the entry's Markdown */
 .prose{max-width:640px;font-family:var(--ma-body);font-size:calc(18px * var(--ma-scale));line-height:1.75;font-weight:300;overflow-wrap:break-word}

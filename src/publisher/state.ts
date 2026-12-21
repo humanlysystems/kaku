@@ -6,7 +6,7 @@
 // Keys: applied_seq, settings, menus, entry:<id> (its publication id), schedule:<id> (the schedule
 // revision a due-publish must match), redirect:<old path> (the entry that used it).
 
-import type { BuildInput } from "../render/input";
+import type { BuildInput, PublicSettings } from "../render/input";
 import type { SiteOp } from "./ops";
 
 export const WATERMARK_KEY = "applied_seq";
@@ -53,6 +53,32 @@ async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersi
   ];
 }
 
+type PublishedSettings = { settings: PublicSettings; adminPath: string };
+type SettingsOp = Extract<SiteOp, { kind: "settings" }>;
+type MenusOp = Extract<SiteOp, { kind: "menus" }>;
+
+/**
+ * The public settings after a settings operation: only the groups it changed replace the public
+ * copy, so an operation carrying another save's older copy of a group leaves that group alone.
+ * Operations run one at a time in number order, so reading the public copy here cannot race.
+ */
+async function mergedSettings(reader: StateReader, op: SettingsOp): Promise<PublishedSettings> {
+  const current = (await reader.get("settings")) as PublishedSettings | undefined;
+  if (!current || !op.groups) return { settings: op.settings, adminPath: op.adminPath };
+  const settings = { ...current.settings };
+  for (const group of op.groups) if (group in op.settings) (settings as Record<string, unknown>)[group] = op.settings[group as keyof PublicSettings];
+  return { settings, adminPath: op.groups.includes("security") ? op.adminPath : current.adminPath };
+}
+
+/** The public menus after a menus operation: only the locations it changed replace the public copy. */
+async function mergedMenus(reader: StateReader, op: MenusOp): Promise<MenusOp["menus"]> {
+  const current = (await reader.get("menus")) as MenusOp["menus"] | undefined;
+  if (!current || !op.locations) return op.menus;
+  const menus = { ...current };
+  for (const location of op.locations) menus[location] = op.menus[location];
+  return menus;
+}
+
 async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq: number): Promise<D1PreparedStatement[]> {
   switch (op.kind) {
     case "publish":
@@ -69,9 +95,9 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
     case "cancel_schedule":
       return [deleteStatement(db, `schedule:${op.entryId}`, seq)];
     case "settings":
-      return [setStatement(db, "settings", { settings: op.settings, adminPath: op.adminPath }, seq)];
+      return [setStatement(db, "settings", await mergedSettings(reader, op), seq)];
     case "menus":
-      return [setStatement(db, "menus", op.menus, seq)];
+      return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
     case "make_live":
       return makeLiveStatements(db, reader, op.siteVersionId, seq);
     case "rebuild":

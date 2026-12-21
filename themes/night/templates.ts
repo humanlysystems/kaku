@@ -2,11 +2,12 @@
 
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav, picture } from "../../src/render/document";
-import type { HomeBlockData, ListData, PageContext, PublishedEntry, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { frame } from "./frame";
 import manifest from "./theme.json";
 import {
   ALL_DETAILS,
+  entryHref,
   gridCard,
   kicker,
   overlayCard,
@@ -90,7 +91,15 @@ function postHeader(context: PageContext, entry: PublishedEntry): SafeHtml {
   return html`${kicker(entry)}<h1 class="post-title">${entry.title}</h1>${entry.subtitle ? html`<p class="post-subtitle">${entry.subtitle}</p>` : ""}<p class="post-meta">${postMeta(context, entry)}</p>`;
 }
 
-function post(context: PageContext, entry: PublishedEntry): SafeHtml {
+/** Previous (the older post) on the left and next (the newer one) on the right, each with its title. */
+function postNav(related: RelatedEntries): SafeHtml | "" {
+  const { older, newer } = related;
+  if (!older && !newer) return "";
+  const link = (target: PublishedEntry, label: string, side: string) => html`<a class="post-nav-${side}" href="${entryHref(target)}"><span class="post-nav-label">${label}</span><strong>${target.title}</strong></a>`;
+  return html`<nav class="post-nav" aria-label="More stories">${older ? link(older, "← Previous", "older") : ""}${newer ? link(newer, "Next →", "newer") : ""}</nav>`;
+}
+
+function post(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
   const fullCover = entry.coverStyle === "full" ? entry.cover : null;
   const inlineCover = entry.coverStyle === "inline" ? entry.cover : null;
   const hero = fullCover
@@ -103,6 +112,7 @@ ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 <div class="prose">${entry.html}</div>
 ${entry.tags.length ? html`<div class="post-tags">${tagPills(entry.tags)}</div>` : ""}
 ${updatedLine(context, entry)}
+${postNav(related)}
 </div></article>`;
 }
 
@@ -120,13 +130,20 @@ function project(context: PageContext, entry: PublishedEntry): SafeHtml {
 <div class="page-layout width-standard"><div class="page-body"><div class="prose">${entry.html}</div>${updatedLine(context, entry)}</div></div>`;
 }
 
-export function entry(context: PageContext, item: PublishedEntry): RenderedBody {
-  if (item.type === "post") return { body: frame(context, post(context, item), "main main-post"), bodyClass: "type-post" };
+export function entry(context: PageContext, item: PublishedEntry, related: RelatedEntries): RenderedBody {
+  if (item.type === "post") return { body: frame(context, post(context, item, related), "main main-post"), bodyClass: "type-post" };
   if (item.type === "project") return { body: frame(context, project(context, item), "main"), bodyClass: "type-project" };
   return { body: frame(context, page(context, item), item.pageWidth === "full" ? "main main-full" : "main"), bodyClass: "type-page" };
 }
 
-const pageCount = (list: ListData): SafeHtml | "" => (list.pagination.pages > 1 ? html`<p class="list-count">Page ${list.pagination.page} of ${list.pagination.pages}</p>` : "");
+/** "64 stories" or "14 posts · page 2 of 3": the whole list's size, and where this page sits in it. */
+function countLine(list: ListData, one: string, many: string): SafeHtml {
+  const { page, pages } = list.pagination;
+  const count = `${list.total} ${list.total === 1 ? one : many}`;
+  return html`<p class="list-count">${pages > 1 ? `${count} · page ${page} of ${pages}` : count}</p>`;
+}
+
+const sectionCount = (info: SectionInfo, list: ListData): SafeHtml => (info.type === "project" ? countLine(list, "project", "projects") : countLine(list, "story", "stories"));
 
 const emptyList = html`<p class="empty">Nothing here yet.</p>`;
 
@@ -140,14 +157,14 @@ function sectionItems(context: PageContext, section: SectionInfo, list: ListData
 }
 
 export function section(context: PageContext, info: SectionInfo, list: ListData): RenderedBody {
-  const body = html`<header class="list-intro"><h1 class="list-title">${info.name}</h1>${pageCount(list)}</header>${sectionItems(context, info, list)}${paginationNav(list.pagination, PAGE_LABELS)}`;
+  const body = html`<header class="list-intro"><h1 class="list-title">${info.name}</h1>${sectionCount(info, list)}</header>${sectionItems(context, info, list)}${paginationNav(list.pagination, PAGE_LABELS)}`;
   return { body: frame(context, body, "main main-list"), bodyClass: `layout-${layoutOf(info)}` };
 }
 
 export function tag(context: PageContext, term: TermRef, list: ListData): RenderedBody {
   const details = { ...ALL_DETAILS, excerpts: false };
   const items = list.entries.length ? html`<ul class="thumb-list tag-list">${list.entries.map((item) => thumbRow(context, item, details, false))}</ul>` : emptyList;
-  const body = html`<header class="list-intro"><h1 class="list-title">Tagged “${term.name}”</h1>${pageCount(list)}</header>${items}${paginationNav(list.pagination, PAGE_LABELS)}`;
+  const body = html`<header class="list-intro"><h1 class="list-title">Tagged “${term.name}”</h1>${countLine(list, "post", "posts")}</header>${items}${paginationNav(list.pagination, PAGE_LABELS)}`;
   return { body: frame(context, body, "main main-list") };
 }
 

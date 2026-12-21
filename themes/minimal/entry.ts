@@ -3,8 +3,9 @@
 
 import { html, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
-import type { PageContext, PublishedEntry } from "../../src/render/types";
+import type { PageContext, PublishedEntry, RelatedEntries } from "../../src/render/types";
 import { projectFields } from "./lists";
+import { entryHref } from "./parts";
 
 /** The cover as the post asks for it: across the wide column, inside the text column, or not at all. */
 function cover(entry: PublishedEntry): { full: SafeHtml | ""; inline: SafeHtml | "" } {
@@ -36,15 +37,22 @@ function tagList(entry: PublishedEntry): SafeHtml | "" {
   return html`<ul class="tags" aria-label="Tags">${tags.map((term) => html`<li><a href="${term.path ?? ""}">${term.name}</a></li>`)}</ul>`;
 }
 
-// Deferred: comments and the older/newer links under a post. Comments arrive with comments and
-// messages; older/newer need the neighbouring posts, which the entry template does not receive.
-export function postBody(context: PageContext, entry: PublishedEntry): SafeHtml {
+/** The older post on the left and the newer one on the right, each with its title. */
+function moreWriting(related: RelatedEntries): SafeHtml | "" {
+  const { older, newer } = related;
+  if (!older && !newer) return "";
+  const link = (target: PublishedEntry, label: string, side: string) => html`<a class="post-nav-${side}" href="${entryHref(target)}"><span class="post-nav-label">${label}</span><span class="post-nav-title">${target.title}</span></a>`;
+  return html`<nav class="post-nav" aria-label="More writing">${older ? link(older, "← Older", "older") : ""}${newer ? link(newer, "Newer →", "newer") : ""}</nav>`;
+}
+
+// Deferred: comments under a post arrive with comments and messages.
+export function postBody(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
   const { full, inline } = cover(entry);
   return html`<article class="post">
 <header class="col entry-head">${postMeta(context, entry)}<h1 class="entry-title">${entry.title}</h1>${standfirst(entry)}</header>
 ${full}
 <div class="col prose">${inline}${entry.html}</div>
-<footer class="col post-foot">${byline(context, entry)}${tagList(entry)}</footer>
+<footer class="col post-foot">${byline(context, entry)}${tagList(entry)}${moreWriting(related)}</footer>
 </article>`;
 }
 

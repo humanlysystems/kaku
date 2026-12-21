@@ -84,9 +84,16 @@ export class Publisher extends DurableObject<Env> {
     this.ctx.storage.kv.put<Phase>(PHASE_KEY, { phase, runnerId, leaseUntil: Date.now() + PUBLISH.jobLeaseMs });
   }
 
+  /**
+   * Stops a runner that lost the lease, and renews it for the runner that holds it. Renewing here,
+   * between every I/O step, keeps a long first build of a large site from running out of lease in
+   * the middle of one phase and being retried forever without a recorded failure.
+   */
   private check(runnerId: string): void {
     const current = this.phase();
-    if (!current || current.runnerId !== runnerId || current.leaseUntil < Date.now()) throw new LeaseLost("The Publisher lease passed to another runner.");
+    const now = Date.now();
+    if (!current || current.runnerId !== runnerId || current.leaseUntil < now) throw new LeaseLost("The Publisher lease passed to another runner.");
+    if (current.leaseUntil - now < PUBLISH.jobLeaseMs / 2) this.ctx.storage.kv.put<Phase>(PHASE_KEY, { ...current, leaseUntil: now + PUBLISH.jobLeaseMs });
   }
 
   private async run(runnerId: string): Promise<void> {

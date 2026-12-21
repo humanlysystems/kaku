@@ -140,9 +140,28 @@ function paginate(base: string, entries: PublishedEntry[], perPage: number): { p
   const pathFor = (page: number) => (page === 1 ? base : `${base === "/" ? "" : base}/page/${page}`);
   return Array.from({ length: pages }, (_, index) => ({
     path: pathFor(index + 1),
-    list: { entries: entries.slice(index * perPage, (index + 1) * perPage), pagination: { page: index + 1, pages, previous: index > 0 ? pathFor(index) : null, next: index + 1 < pages ? pathFor(index + 2) : null } },
+    list: { total: entries.length, entries: entries.slice(index * perPage, (index + 1) * perPage), pagination: { page: index + 1, pages, previous: index > 0 ? pathFor(index) : null, next: index + 1 < pages ? pathFor(index + 2) : null } },
   }));
 }
+
+const LATEST_STRIP = 3;
+
+function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): { newer: PublishedEntry | null; older: PublishedEntry | null; latest: PublishedEntry[] } {
+  if (entry.type === "page") return { newer: null, older: null, latest: [] };
+  const siblings = entry.type === "project" ? entries.filter((candidate) => candidate.type === "project").sort(byMenuOrder) : entries.filter((candidate) => candidate.type === "post" && candidate.section === entry.section).sort(newestFirst);
+  const index = siblings.findIndex((candidate) => candidate.id === entry.id);
+  return {
+    newer: siblings[index - 1] ?? null,
+    older: siblings[index + 1] ?? null,
+    latest: entry.type === "post" ? siblings.filter((candidate) => candidate.id !== entry.id).slice(0, LATEST_STRIP) : [],
+  };
+}
+
+/**
+ * A project gets its own page only when "Give it its own page" is on, matching the admin and the
+ * themes, which treat a missing switch as off and never link to such a page.
+ */
+const hasOwnPage = (entry: PublishedEntry): boolean => entry.type !== "project" || entry.fields.ownPage === true;
 
 function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: PublishedEntry[]): HomeBlockData[] {
   const blocks: HomeBlockData[] = [];
@@ -162,8 +181,27 @@ function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: Publish
   return blocks;
 }
 
-function entryHead(site: SiteData, entry: PublishedEntry): HeadInfo {
-  const description = entry.seoDescription || entry.previewDescription || entry.excerpt || site.tagline;
+/**
+ * The site-wide search and sharing defaults from SEO settings. A site version built from settings
+ * saved before these fields existed has them missing, so each falls back to the older behaviour.
+ */
+interface HeadDefaults {
+  searchTitle: string;
+  description: string;
+  shareImage: MediaRef | null;
+}
+
+function headDefaults(input: BuildInput): HeadDefaults {
+  const seo = input.settings.seo;
+  return {
+    searchTitle: seo.searchTitle ?? "",
+    description: seo.defaultDescription ?? "",
+    shareImage: seo.shareImageMediaId ? mediaRef(input.media[seo.shareImageMediaId]) : null,
+  };
+}
+
+function entryHead(site: SiteData, entry: PublishedEntry, defaults: HeadDefaults): HeadInfo {
+  const description = entry.seoDescription || entry.previewDescription || entry.excerpt || defaults.description || site.tagline;
   const url = `${site.origin}${entry.path}`;
   const jsonLd =
     entry.type === "post"
@@ -173,20 +211,20 @@ function entryHead(site: SiteData, entry: PublishedEntry): HeadInfo {
     title: entry.seoTitle || entry.previewTitle || `${entry.title} · ${site.title}`,
     description,
     path: entry.path,
-    image: entry.cover,
+    image: entry.cover ?? defaults.shareImage,
     type: entry.type === "post" ? "article" : "website",
     jsonLd,
     markdownPath: site.seo.markdownCopies && entry.type !== "project" ? `${entry.path}.md` : null,
   };
 }
 
-function homeHead(site: SiteData): HeadInfo {
+function homeHead(site: SiteData, defaults: HeadDefaults): HeadInfo {
   const sameAs = site.social.map((link) => link.url);
   return {
-    title: site.tagline ? `${site.title} · ${site.tagline}` : site.title,
-    description: site.tagline || site.intro.slice(0, 160),
+    title: defaults.searchTitle || (site.tagline ? `${site.title} · ${site.tagline}` : site.title),
+    description: defaults.description || site.tagline || site.intro.slice(0, 160),
     path: "/",
-    image: site.icon,
+    image: defaults.shareImage ?? site.icon,
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebSite", name: site.title, url: `${site.origin}/` },
       ...(site.ownerName ? [{ "@context": "https://schema.org", "@type": "Person", name: site.ownerName, url: `${site.origin}/`, ...(sameAs.length ? { sameAs } : {}) }] : []),
@@ -194,11 +232,12 @@ function homeHead(site: SiteData): HeadInfo {
   };
 }
 
-function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[]): HeadInfo {
+function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[], defaults: HeadDefaults): HeadInfo {
   return {
     title: `${title} · ${site.title}`,
     description: `${title} on ${site.title}`,
     path,
+    image: defaults.shareImage,
     jsonLd: [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: `${site.origin}${crumb.path}` })) }],
   };
 }
@@ -249,15 +288,19 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
     files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE });
   };
 
-  page("/", homeHead(site), (context) => theme.home(context, homeBlocks(input, sections, entries)));
-  for (const entry of entries) {
-    page(entry.path, entryHead(site, entry), (context) => theme.entry(context, entry));
+  const defaults = headDefaults(input);
+  // A project whose "own page" switch is off appears only in collection lists: it gets no page of
+  // its own, so no sitemap, llms or redirect entry points at its address either.
+  const standalone = entries.filter(hasOwnPage);
+  page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)));
+  for (const entry of standalone) {
+    page(entry.path, entryHead(site, entry, defaults), (context) => theme.entry(context, entry, relatedTo(entry, entries)));
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
     for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
-      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }]), (context) => theme.section(context, section, list));
+      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults), (context) => theme.section(context, section, list));
     }
   }
   const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();
@@ -270,7 +313,7 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   }
   for (const { term, entries: tagged } of tags.values()) {
     for (const { path, list } of paginate(term.path ?? `/tag/${term.slug}`, tagged.sort(newestFirst), site.reading.postsPerPage)) {
-      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }]), (context) => theme.tag(context, term, list));
+      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults), (context) => theme.tag(context, term, list));
     }
   }
 
@@ -278,15 +321,18 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   files.set("/feed.xml", { body: atomFeed(site, posts.slice(0, FEED_ENTRIES), input.builtAt), contentType: "application/atom+xml; charset=utf-8" });
   files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), entries), contentType: "application/xml; charset=utf-8" });
   files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
-  files.set("/llms.txt", { body: llmsIndex(site, input.settings.seo.llmsSummary, entries), contentType: "text/plain; charset=utf-8" });
-  files.set("/llms-full.txt", { body: llmsFull(site, entries), contentType: "text/plain; charset=utf-8" });
+  // Settings saved before the switch existed have no llmsTxt, and the files were published then.
+  if (input.settings.seo.llmsTxt !== false) {
+    files.set("/llms.txt", { body: llmsIndex(site, input.settings.seo.llmsSummary, standalone), contentType: "text/plain; charset=utf-8" });
+    files.set("/llms-full.txt", { body: llmsFull(site, standalone), contentType: "text/plain; charset=utf-8" });
+  }
   const security = securityTxt(site, input.settings.general.contactEmail, input.builtAt);
   if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
 
   const notFoundContext = contextFor("/404");
   const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets }), contentType: HTML_TYPE };
 
-  return { files, notFound, redirects: resolveRedirects(input, entries, files) };
+  return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
 }
 
 /**

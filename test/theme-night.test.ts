@@ -144,4 +144,15 @@ describe("Night theme", () => {
     expect(home).not.toContain("phone-menu");
     expect(home).toContain('<nav aria-label="Main"><ul>');
   });
+
+  it("links the previous and next posts and counts the list", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const newest = pageText(site, "/second-post");
+    expect(newest).toContain('<nav class="post-nav" aria-label="More stories"><a class="post-nav-older" href="/first-post"><span class="post-nav-label">← Previous</span><strong>First post</strong></a></nav>');
+    expect(pageText(site, "/first-post")).toContain('<a class="post-nav-newer" href="/second-post"><span class="post-nav-label">Next →</span><strong>Second post</strong></a>');
+    expect(pageText(site, "/a-project")).not.toContain("post-nav");
+    expect(pageText(site, "/blog")).toContain('<p class="list-count">2 stories · page 1 of 2</p>');
+    expect(pageText(site, "/work")).toContain('<p class="list-count">1 project</p>');
+    expect(pageText(site, "/tag/walking")).toContain('<p class="list-count">2 posts</p>');
+  });
 });

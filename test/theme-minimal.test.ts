@@ -127,4 +127,16 @@ describe("Minimal theme", () => {
     expect(home).not.toContain("menu-phone");
     expect(home).toContain('<nav aria-label="Main"><ul class="footer-menu">');
   });
+
+  it("links the older and newer posts and counts the list", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const newest = pageText(site, "/second-post");
+    expect(newest).toContain('<nav class="post-nav" aria-label="More writing"><a class="post-nav-older" href="/first-post"><span class="post-nav-label">← Older</span><span class="post-nav-title">First post</span></a></nav>');
+    expect(pageText(site, "/first-post")).toContain('<a class="post-nav-newer" href="/second-post"><span class="post-nav-label">Newer →</span>');
+    expect(pageText(site, "/about")).not.toContain("post-nav");
+    expect(pageText(site, "/blog")).toContain('<p class="list-subtitle">2 posts · page 1 of 2</p>');
+    expect(pageText(site, "/blog/page/2")).toContain("2 posts · page 2 of 2");
+    expect(pageText(site, "/tag/walking")).toContain('<p class="list-subtitle">2 posts</p>');
+    expect(pageText(site, "/tag/notes")).toContain('<p class="list-subtitle">1 post</p>');
+  });
 });

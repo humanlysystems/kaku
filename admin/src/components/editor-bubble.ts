@@ -64,7 +64,9 @@ class BubbleView {
       button("Small heading", "T", "ed-b-small", () => this.toggleHeading(SMALL_HEADING), (state) => headingLevel(state) === SMALL_HEADING),
       button("Quote", "“", "ed-b-quote", () => this.run(inQuote(this.view.state) ? lift : wrapIn(blockquote)), inQuote),
     );
-    this.linkInput = h("input", { type: "url", class: "ed-bubble-input", placeholder: "Paste a link and press Enter", "aria-label": "Link address", autocomplete: "off" });
+    // A text field with the URL keyboard: native url validation refuses /about, #part and bare
+    // domains, which cleanLink accepts and normalises in applyLink.
+    this.linkInput = h("input", { type: "text", inputmode: "url", class: "ed-bubble-input", placeholder: "Paste a link and press Enter", "aria-label": "Link address", autocomplete: "off" });
     this.linkForm = h("form", { class: "ed-bubble-link", hidden: true, onsubmit: (event: SubmitEvent) => (event.preventDefault(), this.applyLink()) }, this.linkInput);
     this.linkInput.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;

@@ -116,6 +116,17 @@ export type HomeBlockData =
 export interface ListData {
   entries: PublishedEntry[];
   pagination: Pagination;
+  /** Entries in the whole list, across every page. */
+  total: number;
+}
+
+/** Entries around the one being shown, for previous and next links and "latest" strips. */
+export interface RelatedEntries {
+  /** The next newer post in the same section, or the previous project in the manual order. */
+  newer: PublishedEntry | null;
+  older: PublishedEntry | null;
+  /** Up to three other recent posts from the same section, newest first. Empty for pages and projects. */
+  latest: PublishedEntry[];
 }
 
 /** What every page template receives besides its own data. */
@@ -172,7 +183,7 @@ export interface Theme {
   css: string;
   assets: Record<string, ThemeAsset>;
   home(context: PageContext, blocks: HomeBlockData[]): RenderedBody;
-  entry(context: PageContext, entry: PublishedEntry): RenderedBody;
+  entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody;
   section(context: PageContext, section: SectionInfo, list: ListData): RenderedBody;
   tag(context: PageContext, term: TermRef, list: ListData): RenderedBody;
   notFound(context: PageContext): RenderedBody;

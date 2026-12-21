@@ -30,7 +30,7 @@ a:hover .t{text-decoration:underline;text-underline-offset:5px}
 .skip-link:focus{top:16px}
 
 /* Lowercase labels and headings */
-.site-header,.site-footer,.phone-panel,h1,h2,h3,h4,h5,h6,.list-lead,.number,.row-title,.row-label,.row-date,.pagination,.column,.hero-tagline,.hero-byline,.explore,.back-link,.post-meta-line,.post-details dd,.project-row,.status,.tag-links,.updated,.not-found,.empty{text-transform:lowercase}
+.site-header,.site-footer,.phone-panel,h1,h2,h3,h4,h5,h6,.list-lead,.post-nav,.number,.row-title,.row-label,.row-date,.pagination,.column,.hero-tagline,.hero-byline,.explore,.back-link,.post-meta-line,.post-details dd,.project-row,.status,.tag-links,.updated,.not-found,.empty{text-transform:lowercase}
 
 /* Frame */
 .site{min-height:100vh;display:flex;flex-direction:column}
@@ -91,6 +91,11 @@ a:hover .t{text-decoration:underline;text-underline-offset:5px}
 .status::after{content:"]" / ""}
 .empty{margin:0;color:var(--muted)}
 .updated{margin:0;font-size:.875rem;color:var(--muted)}
+.post-nav{max-width:760px;display:flex;justify-content:space-between;gap:24px;padding-top:24px;border-top:1px solid var(--line)}
+.post-nav a{display:flex;flex-direction:column;min-height:44px}
+.post-nav a:hover{color:var(--accent-color)}
+.post-nav-label{color:var(--muted)}
+.post-nav-newer{margin-left:auto;text-align:right}
 .pagination{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:.9375rem}
 .pagination a{color:var(--accent-color)}
 .pagination a[rel="prev"],.pagination-count{color:var(--muted)}

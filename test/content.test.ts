@@ -146,7 +146,7 @@ describe("media library", () => {
     expect(uploaded.status).toBe(201);
     const { media } = await json<{ media: { id: string; url: string; mime: string; width: number } }>(uploaded);
     expect(media).toMatchObject({ mime: "image/png", width: 2400 });
-    expect(media.url).toMatch(/^\/media\/library\/\d{4}-\d{2}\/flags-at-dawn-[0-9a-f]{6}\.png$/);
+    expect(media.url).toMatch(/^\/media\/library\/\d{4}-\d{2}\/flags-at-dawn-[0-9a-f]{32}\.png$/);
 
     const served = await call(media.url);
     expect(served.status).toBe(200);

@@ -88,8 +88,15 @@ export class Autosave {
   /** Saves now (Cmd+S, before publishing or leaving). Resolves true when everything is saved. */
   async flush(): Promise<boolean> {
     clearTimeout(this.timer);
-    if (this.inFlight) await this.inFlight;
-    if (this.dirty && this.state !== "conflict") await this.save();
+    // A save that finishes while typing was going on starts the next one itself, so one await is not
+    // enough: keep waiting until nothing is in flight and nothing is left, or a save failed.
+    // A failed save before the flush is tried again once; a failure during the flush ends it.
+    for (let failures = 0; ; ) {
+      if (this.inFlight) await this.inFlight;
+      else if (!this.dirty || this.state === "conflict" || failures > 0) break;
+      else await this.save();
+      if (this.state === "failed") failures++;
+    }
     return !this.dirty && this.state === "saved";
   }
 

@@ -1,10 +1,14 @@
-// The five bundled themes as the admin needs to know them: what each card says, which colour modes,
-// accents, fonts and list layouts each one offers, and the colours its preview tiles draw with.
-//
-// Deferred: the admin does not read themes/<name>/theme.json yet. This static catalogue, taken from
-// docs/design.md ("Themes"), docs/design/themes and those theme.json files, stands in for them; once
-// the server sends each theme's theme.json, the admin reads these fields from there and this file
-// keeps only what the admin alone needs (card wording and preview colours).
+// The five bundled themes as the admin needs to know them. What each theme offers (colour modes,
+// accents, fonts, list layouts and their options, image shape, menu placement, text case, motion)
+// comes from its own themes/<name>/theme.json, the same file the server validates appearance saves
+// against, so the two cannot disagree. This file adds only what theme.json does not carry: the card
+// wording, accent names, preview colours, layout tile drawings and the labels of layout options.
+
+import ikiManifest from "../../../themes/iki/theme.json";
+import maManifest from "../../../themes/ma/theme.json";
+import minimalManifest from "../../../themes/minimal/theme.json";
+import nightManifest from "../../../themes/night/theme.json";
+import satoriManifest from "../../../themes/satori/theme.json";
 
 export type ThemeName = "minimal" | "night" | "iki" | "ma" | "satori";
 export type ColourMode = "light" | "dark" | "auto";
@@ -46,7 +50,7 @@ export interface ThemeDefinition {
   defaultMode: ColourMode;
   /** The first accent is the default. */
   accents: ThemeAccent[];
-  /** Font names as the appearance validator in src/api/settings.ts accepts them. */
+  /** Font names exactly as theme.json lists them; the server accepts no others. */
   fonts: { heading: string[]; body: string[] };
   /** The first layout is the default for a new section. */
   layouts: ThemeLayout[];
@@ -59,123 +63,129 @@ export interface ThemeDefinition {
   preview: { background: string; ink: string; accent: string; siteName: string; sideMenu: boolean };
 }
 
-const COLUMNS: LayoutOption = { key: "columns", label: "Columns", values: [{ value: 2, label: "2" }, { value: 3, label: "3" }] };
-const PHOTO_SIDE: LayoutOption = {
-  key: "imageSide",
-  label: "Photo side",
-  values: [
-    { value: "alternate", label: "Alternate" },
-    { value: "left", label: "Left" },
-    { value: "right", label: "Right" },
-  ],
+/** The fields of theme.json the admin reads; the full schema is ThemeManifest in src/render/types.ts. */
+interface ThemeManifestFile {
+  name: string;
+  modes: ColourMode[];
+  defaultMode: ColourMode;
+  accents: string[];
+  fonts: { heading: string[]; body: string[] };
+  layouts: { id: string; label: string; kind: LayoutKind; options?: Record<string, readonly (string | number)[]> }[];
+  imageShape: ThemeDefinition["imageShape"];
+  noImage: ThemeDefinition["noImage"];
+  menuDefault: MenuPlacement;
+  textCase: ThemeDefinition["textCase"];
+  motion: ThemeDefinition["motion"];
+}
+
+/** What the admin alone knows about a theme: its card, its preview and the drawings of its layouts. */
+interface ThemeExtras {
+  manifest: ThemeManifestFile;
+  description: string;
+  homePage: string;
+  preview: Omit<ThemeDefinition["preview"], "accent">;
+  /** The drawing for each layout id; a layout missing here draws as plain lines. */
+  shapes: Record<string, LayoutShape>;
+}
+
+/** Names for the swatches' tooltips, by colour; an accent missing here is named by its value. */
+const ACCENT_NAMES: Record<string, string> = {
+  "#C2410C": "Orange",
+  "#1D4ED8": "Blue",
+  "#1F6B37": "Green",
+  "#1D1D1F": "Ink",
+  "#F97362": "Coral",
+  "#F5B83D": "Amber",
+  "#5EC2B7": "Teal",
+  "#A78BFA": "Violet",
+  "#A8432B": "Rust",
+  "#1A1A1A": "Ink",
+  "#7A5C3E": "Walnut",
+  "#2F4A3A": "Forest",
+  "#111111": "Ink",
+  "#B4532A": "Terracotta",
+  "#2E5E8C": "Blue",
+  "#5A6B3B": "Olive",
+  "#E2B43F": "Gold",
+  "#7FB8A4": "Sage",
+  "#D98C6C": "Clay",
+  "#B9A6E8": "Lavender",
 };
 
-const layout = (id: string, label: string, kind: LayoutKind, shape: LayoutShape, options: LayoutOption[] = []): ThemeLayout => ({ id, label, kind, shape, options });
+/** Labels for layout options and their values; an option or value missing here shows as stored. */
+const OPTION_LABELS: Record<string, { label: string; values: Record<string, string> }> = {
+  columns: { label: "Columns", values: {} },
+  imageSide: { label: "Photo side", values: { alternate: "Alternate", left: "Left", right: "Right" } },
+};
 
-// Deferred: Night, Iki, Ma and Satori declare fonts in theme.json (Playfair Display, Bodoni Moda,
-// Lora, Jost, Courier Prime) that the appearance validator in src/api/settings.ts does not accept
-// yet, so each offers the closest fonts from the validator's list until it does.
+const layoutOptions = (options: Record<string, readonly (string | number)[]> = {}): LayoutOption[] =>
+  Object.entries(options).map(([key, values]) => ({
+    key,
+    label: OPTION_LABELS[key]?.label ?? key,
+    values: values.map((value) => ({ value, label: OPTION_LABELS[key]?.values[String(value)] ?? String(value) })),
+  }));
+
+function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinition {
+  const { manifest } = extras;
+  const accents = manifest.accents.map((value) => ({ value, label: ACCENT_NAMES[value.toUpperCase()] ?? value }));
+  return {
+    name,
+    label: manifest.name,
+    description: extras.description,
+    homePage: extras.homePage,
+    modes: manifest.modes,
+    defaultMode: manifest.defaultMode,
+    accents,
+    fonts: manifest.fonts,
+    layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: extras.shapes[item.id] ?? "lines", options: layoutOptions(item.options) })),
+    imageShape: manifest.imageShape,
+    noImage: manifest.noImage,
+    menuDefault: manifest.menuDefault,
+    textCase: manifest.textCase,
+    motion: manifest.motion,
+    // The preview's accent is the theme's default accent, so a tile matches a fresh install.
+    preview: { ...extras.preview, accent: accents[0]?.value ?? extras.preview.ink },
+  };
+}
+
+// The JSON imports type their unions as plain strings; the casts restore them, as themes/manifests.ts
+// does for the server.
 export const THEMES: ThemeDefinition[] = [
-  {
-    name: "minimal",
-    label: "Minimal",
+  definition("minimal", {
+    manifest: minimalManifest as ThemeManifestFile,
     description: "Text-first, posts by year",
     homePage: "Intro, latest posts, projects",
-    modes: ["light", "dark", "auto"],
-    defaultMode: "auto",
-    accents: [
-      { value: "#C2410C", label: "Orange" },
-      { value: "#1D4ED8", label: "Blue" },
-      { value: "#1F6B37", label: "Green" },
-      { value: "#1D1D1F", label: "Ink" },
-    ],
-    fonts: { heading: ["Charter", "IBM Plex Sans"], body: ["Charter", "IBM Plex Sans"] },
-    layouts: [layout("year-list", "List by year", "text", "year-list"), layout("cards", "Cards", "photo", "cards", [COLUMNS]), layout("masonry", "Masonry", "photo", "masonry")],
-    imageShape: "3:2",
-    noImage: "text-card",
-    menuDefault: "top",
-    textCase: "as-written",
-    motion: "none",
-    preview: { background: "#FFFFFF", ink: "#1D1D1F", accent: "#C2410C", siteName: "Your Site", sideMenu: false },
-  },
-  {
-    name: "night",
-    label: "Night",
+    preview: { background: "#FFFFFF", ink: "#1D1D1F", siteName: "Your Site", sideMenu: false },
+    shapes: { "year-list": "year-list", cards: "cards", masonry: "masonry" },
+  }),
+  definition("night", {
+    manifest: nightManifest as ThemeManifestFile,
     description: "Dark magazine, photo cards",
     homePage: "Latest stories as photo cards",
-    modes: ["dark"],
-    defaultMode: "dark",
-    accents: [
-      { value: "#F97362", label: "Coral" },
-      { value: "#F5B83D", label: "Amber" },
-      { value: "#5EC2B7", label: "Teal" },
-      { value: "#A78BFA", label: "Violet" },
-    ],
-    fonts: { heading: ["IBM Plex Serif", "Charter"], body: ["IBM Plex Sans", "Charter"] },
-    layouts: [layout("photo-cards", "Photo cards", "photo", "cards"), layout("thumb-list", "List with thumbnails", "text", "thumb-list")],
-    imageShape: "3:2",
-    noImage: "text-card",
-    menuDefault: "top",
-    textCase: "as-written",
-    motion: "none",
-    preview: { background: "#0E1220", ink: "#F1F2F6", accent: "#F97362", siteName: "Your Site", sideMenu: false },
-  },
-  {
-    name: "iki",
-    label: "Iki",
+    preview: { background: "#0E1220", ink: "#F1F2F6", siteName: "Your Site", sideMenu: false },
+    shapes: { "photo-cards": "cards", "thumb-list": "thumb-list" },
+  }),
+  definition("iki", {
+    manifest: ikiManifest as ThemeManifestFile,
     description: "Editorial, photo-led",
     homePage: "Lead story, latest stories",
-    modes: ["light"],
-    defaultMode: "light",
-    accents: [
-      { value: "#A8432B", label: "Rust" },
-      { value: "#1A1A1A", label: "Ink" },
-      { value: "#7A5C3E", label: "Walnut" },
-      { value: "#2F4A3A", label: "Forest" },
-    ],
-    fonts: { heading: ["IBM Plex Serif", "Charter"], body: ["Charter", "IBM Plex Sans"] },
-    layouts: [layout("alternating", "Alternating", "photo", "alternating", [PHOTO_SIDE]), layout("photo-grid", "Photo grid", "photo", "grid")],
-    imageShape: "3:4",
-    noImage: "hide-image",
-    menuDefault: "top",
-    textCase: "as-written",
-    motion: "none",
-    preview: { background: "#FAF8F5", ink: "#1A1A1A", accent: "#A8432B", siteName: "YOUR SITE", sideMenu: false },
-  },
-  {
-    name: "ma",
-    label: "Ma",
+    preview: { background: "#FAF8F5", ink: "#1A1A1A", siteName: "YOUR SITE", sideMenu: false },
+    shapes: { alternating: "alternating", "photo-grid": "grid" },
+  }),
+  definition("ma", {
+    manifest: maManifest as ThemeManifestFile,
     description: "Airy portfolio, projects first",
     homePage: "Intro, then projects",
-    modes: ["light"],
-    defaultMode: "light",
-    accents: [{ value: "#1D1D1F", label: "Ink" }],
-    fonts: { heading: ["IBM Plex Sans"], body: ["IBM Plex Sans", "Charter"] },
-    layouts: [layout("offset-grid", "Offset grid", "photo", "offset"), layout("alternating", "Alternating", "photo", "alternating"), layout("journal-list", "Journal list", "text", "lines")],
-    imageShape: "4:5",
-    noImage: "hide-image",
-    menuDefault: "left",
-    textCase: "as-written",
-    motion: "fade-in",
-    preview: { background: "#FFFFFF", ink: "#111111", accent: "#1D1D1F", siteName: "YOUR SITE", sideMenu: true },
-  },
-  {
-    name: "satori",
-    label: "Satori",
+    preview: { background: "#FFFFFF", ink: "#111111", siteName: "YOUR SITE", sideMenu: true },
+    shapes: { "offset-grid": "offset", alternating: "alternating", "journal-list": "lines" },
+  }),
+  definition("satori", {
+    manifest: satoriManifest as ThemeManifestFile,
     description: "Typewriter type, gold accent",
     homePage: "Intro, numbered sections",
-    modes: ["dark"],
-    defaultMode: "dark",
-    accents: [{ value: "#D4A23A", label: "Gold" }],
-    fonts: { heading: ["IBM Plex Mono", "Charter"], body: ["IBM Plex Mono"] },
-    layouts: [layout("numbered-list", "Numbered list", "text", "numbered"), layout("plain-list", "Plain list", "text", "lines")],
-    imageShape: "3:2",
-    noImage: "hide-image",
-    menuDefault: "top",
-    textCase: "lower",
-    motion: "none",
-    preview: { background: "#07060A", ink: "#EEE4CF", accent: "#D4A23A", siteName: "yoursite_", sideMenu: false },
-  },
+    preview: { background: "#07060A", ink: "#EEE4CF", siteName: "yoursite_", sideMenu: false },
+    shapes: { "numbered-list": "numbered", "plain-list": "lines" },
+  }),
 ];
 
 const FALLBACK_THEME = THEMES[0]!;

@@ -1,8 +1,9 @@
 // Settings and menus are published like any other change: each save records a numbered site
-// operation holding the complete public settings (or both menus) as they are after the save, so the
-// Publisher applies them in order with every other change. Two saves racing on different groups can
-// each carry the other's older copy; the later number wins, which matches what the admin then shows
-// once both have saved.
+// operation, so the Publisher applies them in order with every other change. The operation holds the
+// complete public settings (or both menus) as read around the save, plus the groups (or menu
+// locations) this save changed. Applying it overwrites only those groups on the public copy, so two
+// saves racing on different groups cannot put back each other's older values; the full copy is the
+// base only when the public site has no settings yet.
 
 import { readAllSettings, type SettingsGroup, type SettingsGroups } from "../db/settings";
 import type { MenuLink } from "../render/types";
@@ -16,7 +17,8 @@ export async function settingsChange<G extends SettingsGroup>(db: D1Database, gr
   if (!PUBLISHED_GROUPS.has(group)) return { statements: [], jobId: null };
   const next = { ...(await readAllSettings(db)), ...alsoChanged, [group]: value } as SettingsGroups;
   const { general, reading, seo, appearance, security } = next;
-  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance }, adminPath: security.adminPath }, `settings:${randomId()}`, userId);
+  const groups = [...new Set([group, ...(Object.keys(alsoChanged) as SettingsGroup[])])].filter((changed) => PUBLISHED_GROUPS.has(changed));
+  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
 }
 
 export async function menusChange(db: D1Database, location: "header" | "footer", items: MenuLink[], userId: string): Promise<RecordedOp> {
@@ -24,5 +26,5 @@ export async function menusChange(db: D1Database, location: "header" | "footer",
   const menus = { header: [] as MenuLink[], footer: [] as MenuLink[] };
   for (const row of results) if (row.location === "header" || row.location === "footer") menus[row.location] = JSON.parse(row.items_json) as MenuLink[];
   menus[location] = items;
-  return recordOp(db, { kind: "menus", menus }, `menus:${randomId()}`, userId);
+  return recordOp(db, { kind: "menus", menus, locations: [location] }, `menus:${randomId()}`, userId);
 }

@@ -6,7 +6,7 @@ import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
 import { applyTheme, loadConfig, loadCounts, loadMe, session } from "./session";
-import { mountScreen } from "./shell";
+import { mountScreen, SESSION_CHANNEL } from "./shell";
 
 const PUBLIC_PATHS = ["/login", "/login/code", "/invite"];
 
@@ -42,6 +42,7 @@ async function start(): Promise<void> {
     session.me = null;
     void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true });
   };
+  new BroadcastChannel(SESSION_CHANNEL).onmessage = () => apiConfig.onSignedOut();
   apiConfig.onNeedsPasskey = () => void navigate("/account?add-passkey=1", { replace: true });
   applyTheme("auto");
   interceptLinks(app);

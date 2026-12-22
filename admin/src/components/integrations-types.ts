@@ -54,7 +54,7 @@ export interface AiProviderInfo {
   note?: string;
 }
 
-const LISTED_MODELS = "Kaku lists the models your key can use once the key is saved";
+const LISTED_MODELS = "Once your key is saved, the menu also lists every other model it can use";
 
 /** The AI providers in the order of the AI models section; Workers AI is the built-in default. */
 export const AI_PROVIDERS: AiProviderInfo[] = [
@@ -67,19 +67,12 @@ export const AI_PROVIDERS: AiProviderInfo[] = [
     description: "Ollama’s hosted cloud models, with your API key.",
     company: "Ollama",
     keyHint: "Create one at ollama.com under Settings › Keys",
-    modelHint: "Listed from the cloud models your account can use",
+    modelHint: LISTED_MODELS,
     note: "This is Ollama’s hosted cloud. To use Ollama on your own machine, add it as a Custom model server.",
   },
   { id: "grok", label: "Grok", mark: "grok", description: "xAI’s models, with your API key.", company: "xAI", keyHint: "Create one at console.x.ai", modelHint: LISTED_MODELS },
   { id: "gemini", label: "Gemini", mark: "gemini", description: "Google’s models, with your API key.", company: "Google", keyHint: "Create one at aistudio.google.com", modelHint: LISTED_MODELS },
-  { id: "custom", label: "Custom model server", mark: "custom", description: "Your own server, such as Ollama on your machine: its address and model.", company: "this server", keyHint: "", modelHint: "The model name exactly as the server lists it" },
-];
-
-/** The Claude models offered before a key is saved, so the choice can be made with the key. */
-export const CLAUDE_MODELS = [
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+  { id: "custom", label: "Custom model server", mark: "custom", description: "Your own server, such as Ollama on your machine: its address and model.", company: "this server", keyHint: "", modelHint: "Check the address first; the models come from your server" },
 ];
 
 export const providerLabel = (id: AiProviderId): string => (id === "workers-ai" ? "Workers AI" : (AI_PROVIDERS.find((provider) => provider.id === id)?.label ?? id));

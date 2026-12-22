@@ -2,13 +2,14 @@
 // the owners' emailed-codes rule, and what each role can do. Owners only.
 
 import { api } from "../api";
-import { displayName, ROLE_CHOICES, ROLE_LABEL, shortWhen } from "../components/people-format";
+import { displayName, ROLE_CHOICES, ROLE_LABEL } from "../components/people-format";
 import { withRecentSignIn } from "../components/reauth";
 import { saveSecurity } from "../components/settings-security";
 import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, switchRow, twoColumns } from "../components/settings-rows";
 import type { SettingsData } from "../components/settings-types";
-import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
+import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast, when } from "../components/ui";
 import { h, replace } from "../dom";
+import { icon } from "../icons";
 import { href, navigate, type Screen } from "../router";
 import { can, type Role, session } from "../session";
 
@@ -48,6 +49,12 @@ const personCell = (name: string, email: string) => h("span", { class: "ppl-pers
 
 const signsInWith = (count: number) => (count === 0 ? "Emailed code" : `${count} ${count === 1 ? "passkey" : "passkeys"}`);
 
+/** Beside the role: a key for someone with a passkey, an envelope for someone who signs in by email only. */
+function signInMark(passkeys: number): HTMLElement {
+  const label = passkeys > 0 ? "Has a passkey" : "Signs in by email only";
+  return h("span", { class: "ppl-role-mark", role: "img", "aria-label": label, title: label }, icon(passkeys > 0 ? "key" : "messages", 15));
+}
+
 function personRow(person: Person): HTMLElement {
   const name = displayName(person);
   const isMe = person.id === session.me?.id;
@@ -55,9 +62,9 @@ function personRow(person: Person): HTMLElement {
     "tr",
     {},
     h("td", {}, personCell(name, person.email)),
-    h("td", {}, ROLE_LABEL[person.role]),
+    h("td", {}, h("span", { class: "ppl-role" }, ROLE_LABEL[person.role], signInMark(person.passkeys))),
     h("td", {}, signsInWith(person.passkeys)),
-    h("td", { class: "nowrap" }, person.last_seen_at ? shortWhen(person.last_seen_at) : "—"),
+    h("td", { class: "nowrap" }, person.last_seen_at ? when(person.last_seen_at) : "—"),
     h("td", {}, person.disabled_at ? h("span", { class: ["pill", "pill-muted"] }, "Disabled") : h("span", { class: ["pill", "pill-ok"] }, "Active")),
     h("td", { class: "end" }, isMe ? h("a", { class: "link", href: href("/account") }, "Your account") : h("a", { class: "link", href: href(`/users/${person.id}`), "aria-label": `Manage ${name}` }, "Manage")),
   );

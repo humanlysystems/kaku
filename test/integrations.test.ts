@@ -186,6 +186,30 @@ describe("integrations review fixes", () => {
     await setIntegrations({ aiSpam: { comments: false, messages: false } });
   });
 
+  it("lists a custom server's models before anything is saved, and sends the stored key only to its own server", async () => {
+    const cookie = await signedInAs("custom-check@site.example", "owner");
+    const check = (body: Record<string, string>) => call("/ctrl/api/integrations/ai/custom/models", { body, cookie });
+    await call("/ctrl/api/integrations/ai/custom", { method: "DELETE", cookie });
+    const found = await check({ baseUrl: "https://llm.example.com/v1" });
+    expect((await json<{ models: { id: string }[] }>(found)).models).toEqual([{ id: "llama-test", label: "llama-test" }]);
+    expect(await readProviderConfig(env, "custom")).toBeNull();
+
+    for (const baseUrl of ["https://127.0.0.1/v1", "https://redirect.example.com/v1"]) {
+      const refused = await check({ baseUrl });
+      expect(refused.status).toBe(400);
+      expect((await json<{ field: string }>(refused)).field).toBe("baseUrl");
+    }
+
+    await call("/ctrl/api/integrations/ai/custom", { method: "PUT", body: { baseUrl: "https://keyed.example.com/v1", model: "llama-test", key: "sk-keyed" }, cookie });
+    const models = async (response: Response) => (await json<{ models: { id: string }[] }>(response)).models[0]?.id;
+    expect(await models(await check({ baseUrl: "https://keyed.example.com/v1" }))).toBe("saw-sk-keyed");
+    expect(await models(await check({ baseUrl: "https://keyed-two.example.com/v1" }))).toBe("saw-no-key");
+    expect((await check({ baseUrl: "https://llm.example.com/v1" })).status).toBe(200);
+    const author = await signedInAs("custom-check-author@site.example", "author");
+    expect((await call("/ctrl/api/integrations/ai/custom/models", { body: { baseUrl: "https://llm.example.com/v1" }, cookie: author })).status).toBe(403);
+    await call("/ctrl/api/integrations/ai/custom", { method: "DELETE", cookie });
+  });
+
   it("drops the stored key when the custom server's address changes", async () => {
     const cookie = await signedInAs("custom-move@site.example", "owner");
     const save = (body: Record<string, string>) => call("/ctrl/api/integrations/ai/custom", { method: "PUT", body: { model: "llama-test", ...body }, cookie });

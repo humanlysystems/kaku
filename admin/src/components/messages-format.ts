@@ -1,7 +1,7 @@
-// Messages as the inbox shows them: list times ("09:41", "Yesterday", "Mon", "18 Dec"), the time
+// Messages as the inbox shows them: list times ("5 minutes ago", "Yesterday", "Mon", "18 Dec"), the time
 // in the reading pane, language names, and the address a reply goes to.
 
-import { formatDate, formatDateTime, formatDayMonth } from "./format";
+import { ago, formatDate, formatDateTime, formatDayMonth } from "./format";
 
 export type MessageStatus = "new" | "read" | "spam" | "archived";
 
@@ -34,7 +34,7 @@ const daysAgo = (iso: string, now: Date): number => Math.round((startOfDay(now) 
 
 export function listTime(iso: string, now: Date = new Date()): string {
   const days = daysAgo(iso, now);
-  if (days <= 0) return clock.format(new Date(iso));
+  if (days <= 0) return ago(iso, now.getTime());
   if (days === 1) return "Yesterday";
   if (days <= WEEKDAY_DAYS) return weekday.format(new Date(iso));
   return new Date(iso).getFullYear() === now.getFullYear() ? formatDayMonth(iso) : formatDate(iso);

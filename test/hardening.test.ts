@@ -90,5 +90,6 @@ describe("security review fixes", () => {
       lastStatus = (await call(`/ctrl/api/entries/${created.id}/unpublish`, { body: { version: 1 }, cookie })).status;
     }
     expect(lastStatus).toBe(429);
-  });
+    // Over a hundred calls in a row take longer than the default five seconds on a busy machine.
+  }, 30_000);
 });

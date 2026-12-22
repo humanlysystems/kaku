@@ -142,7 +142,7 @@ export function themeFormChecks(buildInput: () => BuildInput): void {
       expect(body.match(/<h1[\s>]/g)?.length, `${path} h1 count`).toBe(1);
       expect(body, `${path} style attribute`).not.toMatch(/\sstyle=/);
       expect(body, `${path} style element`).not.toMatch(/<style[\s>]/);
-      expect(body.match(/<script(?![^>]*(?:type="application\/ld\+json"|src="https:\/\/challenges\.cloudflare\.com\/turnstile\/))/g), `${path} script`).toBeNull();
+      expect(body.match(/<script(?![^>]*(?:type="application\/ld\+json"|src="\/_kaku\/site\/[0-9a-f]+\.js"|src="https:\/\/challenges\.cloudflare\.com\/turnstile\/))/g), `${path} script`).toBeNull();
     }
     expect(site.files.get("/second-post")?.forms).toBe(true);
     expect(site.files.get("/contact")?.forms).toBe(true);

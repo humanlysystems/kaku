@@ -14,7 +14,8 @@ import { completeChat, listProviderModels, type ModelConnection } from "../ai/cl
 import { CustomUrlError, validateCustomBaseUrl } from "../ai/custom-url";
 import { ProviderError } from "../ai/http";
 import { deleteIntegrationKey, saveIntegrationKey } from "../ai/keys";
-import { CLAUDE_MODEL_LABELS, DEFAULT_MODELS, MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
+import { defaultModel, modelLabel } from "../ai/models";
+import { MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
 import { BUTTONDOWN_KEY_NAME, readButtondownKey } from "../forms/buttondown";
 import { WEB_ANALYTICS_TOKEN } from "../render/input";
@@ -153,7 +154,7 @@ function apiKeyField(body: Body, field: string): string | null {
 }
 
 function modelField(body: Body, provider: AiProvider): string {
-  const model = text(body, "model", { max: 200, optional: provider === "workers-ai" }) || DEFAULT_MODELS[provider];
+  const model = text(body, "model", { max: 200, optional: provider === "workers-ai" }) || defaultModel(provider);
   if (!MODEL_ID_PATTERN.test(model)) throw badRequest("Enter the model name exactly as the provider lists it.", { field: "model" });
   return model;
 }
@@ -167,8 +168,6 @@ function baseUrlField(body: Body, provider: AiProvider): string {
     throw error;
   }
 }
-
-const modelLabel = (connection: ModelConnection): string => (connection.provider === "claude" ? (CLAUDE_MODEL_LABELS[connection.model] ?? connection.model) : connection.model);
 
 interface ProviderSummary {
   id: AiProvider;
@@ -184,7 +183,7 @@ function summarizeProvider(provider: AiProvider, config: StoredProviderConfig | 
     id: provider,
     label: PROVIDERS[provider].label,
     hasKey: Boolean(config?.key),
-    model: config?.model || (provider === "workers-ai" ? DEFAULT_MODELS["workers-ai"] : ""),
+    model: config?.model || (provider === "workers-ai" ? defaultModel("workers-ai") : ""),
     baseUrl: provider === "custom" ? (config?.baseUrl ?? "") : "",
     inUse: provider === inUseProvider,
   };
@@ -222,7 +221,7 @@ async function testProvider(context: ApiContext, params: Record<string, string>)
   try {
     await completeChat(context.env, connection, { system: "Reply with the single word OK.", user: "Are you there?", maxTokens: TEST_MAX_TOKENS });
     const ms = Date.now() - started;
-    return json({ ok: true, model: connection.model, ms, message: `Connected. ${modelLabel(connection)} answered in ${(ms / 1000).toFixed(1)} seconds.` });
+    return json({ ok: true, model: connection.model, ms, message: `Connected. ${modelLabel(connection.provider, connection.model)} answered in ${(ms / 1000).toFixed(1)} seconds.` });
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
     return json({ ok: false, model: connection.model, ms: Date.now() - started, message: `Couldn't connect. ${error.message}` });
@@ -241,6 +240,29 @@ async function providerModels(context: ApiContext, params: Record<string, string
     return json({ models: await listProviderModels(context.env, connection) });
   } catch (error) {
     if (error instanceof ProviderError) throw new HttpError(502, "provider_unreachable", error.message);
+    throw error;
+  }
+}
+
+/**
+ * The custom server's Check button: lists the models at an address before anything is saved, so the
+ * owner picks from what the server has. The stored key goes only to the address it was saved for; any
+ * other address gets just the key typed with it.
+ */
+async function checkCustomServer(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
+  const baseUrl = baseUrlField(body, "custom");
+  const typedKey = apiKeyField(body, "key");
+  const existing = await readProviderConfig(context.env, "custom");
+  const key = typedKey ?? (existing?.baseUrl === baseUrl ? existing.key : "");
+  await limitProviderCall(context, userId);
+  try {
+    const models = (await listProviderModels(context.env, { provider: "custom", model: "listing", baseUrl, key })).filter((model) => MODEL_ID_PATTERN.test(model.id));
+    if (!models.length) throw badRequest("The server answered, but it has no models. Add one there, then check again.", { field: "baseUrl" });
+    return json({ models });
+  } catch (error) {
+    if (error instanceof ProviderError) throw badRequest(`Couldn't connect. ${error.message}`, { field: "baseUrl" });
     throw error;
   }
 }
@@ -406,6 +428,7 @@ export function integrationRoutes(router: Router<ApiContext>): void {
   router.delete("/integrations/ai/:provider", deleteProvider);
   router.post("/integrations/ai/:provider/test", testProvider);
   router.get("/integrations/ai/:provider/models", providerModels);
+  router.post("/integrations/ai/custom/models", checkCustomServer);
   router.put("/integrations/spam-ai", putSpamAi);
   router.put("/integrations/akismet", putAkismet);
   router.delete("/integrations/akismet", deleteAkismet);

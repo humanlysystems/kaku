@@ -40,7 +40,7 @@ const commentCountHeading = (count: number): string => (count === 0 ? "Comments"
 function commentMeta(context: PageContext, comment: CommentView, parentDeleted: boolean): SafeHtml {
   const deletedParent = parentDeleted ? html`<span class="comment-parent-deleted">Replying to a deleted comment</span> · ` : "";
   const badge = comment.isAuthor ? html` <span class="comment-badge">Author</span>` : "";
-  return html`<p class="comment-meta">${deletedParent}<strong class="comment-name">${comment.name}</strong>${badge} · <time datetime="${comment.createdAt}">${context.formatDate(comment.createdAt)}</time></p>`;
+  return html`<p class="comment-meta">${deletedParent}<strong class="comment-name">${comment.name}</strong>${badge} · <time datetime="${comment.createdAt}" data-relative>${context.formatDate(comment.createdAt)}</time></p>`;
 }
 
 /**

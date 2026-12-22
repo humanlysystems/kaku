@@ -23,12 +23,12 @@ function labelText(label: Child, hint: string | undefined, hintId: string): Chil
 }
 
 /** A row for a labelled control. The control sits in a wrapper so a field error lands under it. */
-export function controlRow(label: Child, hint: string | undefined, control: HTMLElement, options: { top?: boolean } = {}): HTMLElement {
+export function controlRow(label: Child, hint: string | undefined, control: HTMLElement, options: { top?: boolean; shown?: HTMLElement } = {}): HTMLElement {
   const id = control.id || uid("control");
   control.id = id;
   const hintId = uid("hint");
   if (hint) control.setAttribute("aria-describedby", hintId);
-  return h("div", { class: ["set-row", options.top && "set-row-top"] }, h("label", { class: "set-label", for: id }, labelText(label, hint, hintId)), h("span", { class: "set-control" }, control));
+  return h("div", { class: ["set-row", options.top && "set-row-top"] }, h("label", { class: "set-label", for: id }, labelText(label, hint, hintId)), h("span", { class: "set-control" }, options.shown ?? control));
 }
 
 /** A row that shows a value or holds buttons, with no form control to label. */

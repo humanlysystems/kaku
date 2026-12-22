@@ -125,6 +125,7 @@ const THEME_FILE = /^\/_kaku\/site\/([0-9a-f]{20})\.([a-z0-9]{1,8})$/;
  */
 const THEME_FILE_TYPES: Record<string, string> = {
   css: "text/css; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
   woff2: "font/woff2",
   woff: "font/woff",
   ttf: "font/ttf",

@@ -7,7 +7,8 @@ import { readSettings, type AiProvider } from "../db/settings";
 import type { ModelConnection } from "./client";
 import { CustomUrlError, validateCustomBaseUrl } from "./custom-url";
 import { deleteIntegrationKey, readIntegrationKey, saveIntegrationKey } from "./keys";
-import { DEFAULT_MODELS, PROVIDERS } from "./providers";
+import { defaultModel } from "./models";
+import { PROVIDERS } from "./providers";
 
 export interface StoredProviderConfig {
   key: string;
@@ -36,7 +37,7 @@ export const deleteProviderConfig = (db: D1Database, provider: AiProvider): Prom
 /** The connection a provider's settings make, or null when something it needs is missing. */
 export function connectionFor(env: Env, provider: AiProvider, config: StoredProviderConfig | null): ModelConnection | null {
   const info = PROVIDERS[provider];
-  if (provider === "workers-ai") return env.AI ? { provider, model: config?.model || DEFAULT_MODELS["workers-ai"], baseUrl: "", key: "" } : null;
+  if (provider === "workers-ai") return env.AI ? { provider, model: config?.model || defaultModel("workers-ai"), baseUrl: "", key: "" } : null;
   if (!config || !config.model) return null;
   if (info.needsKey && !config.key) return null;
   if (provider !== "custom") return { provider, model: config.model, baseUrl: info.baseUrl ?? "", key: config.key };

@@ -4,6 +4,7 @@
 import { ApiError } from "../api";
 import { type Child, h, uid } from "../dom";
 import { icon, type IconName } from "../icons";
+import { ago, formatDateTime } from "./format";
 import { href } from "../router";
 
 type Click = (event: MouseEvent) => void;
@@ -103,6 +104,9 @@ export const skeleton = (width: string, height = 14) => {
 
 export const siteMark = (title: string, iconUrl: string | null, big = false) =>
   h("span", { class: ["site-mark", big && "site-mark-big"], role: "img", "aria-label": title }, iconUrl ? h("img", { src: iconUrl, alt: "" }) : (title.trim()[0] ?? "K").toUpperCase());
+
+/** A time as "5 minutes ago", with the exact date and time in its tooltip. */
+export const when = (iso: string): HTMLElement => h("time", { datetime: iso, title: formatDateTime(iso) }, ago(iso));
 
 export const avatar = (name: string) => h("span", { class: "avatar", "aria-hidden": "true" }, (name.trim()[0] ?? "?").toUpperCase());
 

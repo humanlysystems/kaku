@@ -79,6 +79,8 @@ export default defineConfig(async () => {
             if (host === "challenges.cloudflare.com") return fakeTurnstile(request);
             if (host === "api.anthropic.com") return fakeClaude(request);
             if (host === "llm.example.com") return fakeOpenAiCompatible(request);
+            // These two list the key they were sent as a model, so a test can see which key reached them.
+            if (host === "keyed.example.com" || host === "keyed-two.example.com") return Response.json({ data: [{ id: `saw-${request.headers.get("authorization")?.replace("Bearer ", "") ?? "no-key"}` }] });
             if (host === "rest.akismet.com") return fakeAkismet(request);
             if (host === "api.buttondown.com") return fakeButtondown(request);
             if (host === "redirect.example.com") return new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } });

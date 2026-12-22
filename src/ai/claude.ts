@@ -1,7 +1,8 @@
 // Claude, through the Anthropic Messages API with the owner's key.
 
 import { fetchJson, ProviderError } from "./http";
-import { CLAUDE_MODEL_LABELS, PROVIDERS } from "./providers";
+import { modelLabel } from "./models";
+import { PROVIDERS } from "./providers";
 import type { ChatRequest, ListedModel, ModelConnection } from "./client";
 
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -29,5 +30,5 @@ export async function anthropicModels(connection: ModelConnection): Promise<List
   return answer.data
     .filter((model): model is { id: string; display_name?: unknown } => typeof model === "object" && model !== null && typeof model.id === "string")
     .slice(0, MAX_LISTED_MODELS)
-    .map((model) => ({ id: model.id, label: CLAUDE_MODEL_LABELS[model.id] ?? (typeof model.display_name === "string" ? model.display_name.slice(0, 100) : model.id) }));
+    .map((model) => ({ id: model.id, label: typeof model.display_name === "string" ? model.display_name.slice(0, 100) : modelLabel("claude", model.id) }));
 }

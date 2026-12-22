@@ -2,6 +2,7 @@
 // second line, with an orange dot for messages not read yet.
 
 import { h } from "../dom";
+import { formatDateTime } from "./format";
 import { languageCode, languageName, listTime, type Message, shownText } from "./messages-format";
 
 /** The first line of the message, and what goes on the line under it. */
@@ -21,7 +22,7 @@ export function messageLink(message: Message, address: string, isOpen: boolean, 
     h(
       "span",
       { class: "msg-item-text" },
-      h("span", { class: "msg-item-top" }, h("span", { class: "ellipsis" }, message.name || "No name"), h("span", { class: "msg-item-time" }, listTime(message.created_at))),
+      h("span", { class: "msg-item-top" }, h("span", { class: "ellipsis" }, message.name || "No name"), h("time", { class: "msg-item-time", datetime: message.created_at, title: formatDateTime(message.created_at) }, listTime(message.created_at))),
       h("span", { class: "msg-item-first" }, h("span", { class: "ellipsis" }, first), message.body_translated && message.language ? h("span", { class: ["pill", "pill-muted", "msg-pill"] }, languageCode(message.language)) : null),
       second ? h("span", { class: ["msg-item-second", "ellipsis"] }, second) : null,
     ),

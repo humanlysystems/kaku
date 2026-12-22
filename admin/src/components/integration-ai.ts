@@ -2,11 +2,13 @@
 // IntegrationOllama and IntegrationAI for a custom server): the key and model, Test connection, which
 // model Kaku uses, and Remove integration.
 
+import { defaultModel, type ModelChoice, modelChoices } from "../../../src/ai/models";
 import { api } from "../api";
 import { h } from "../dom";
 import { navigate } from "../router";
-import { type AiProviderInfo, CLAUDE_MODELS, type IntegrationsData, type ProviderSummary } from "./integrations-types";
+import { type AiProviderInfo, type IntegrationsData, type ProviderSummary } from "./integrations-types";
 import { groupWithCheck, integrationPage, integrationsChange, keyInput, optionGroup, removeSection, statusLine } from "./integration-page";
+import { withRecentSignIn } from "./reauth";
 import { controlRow } from "./settings-rows";
 import { busy, button, errorMessage, showFieldError, toast } from "./ui";
 
@@ -17,44 +19,92 @@ interface TestResult {
   message: string;
 }
 
-interface ModelChoice {
-  id: string;
-  label: string;
-}
-
 /** Whether the provider has what it needs to answer, so models can be listed and tested. */
 const canConnect = (provider: AiProviderInfo, summary: ProviderSummary | undefined): boolean => Boolean(summary && (provider.id === "custom" ? summary.baseUrl : summary.hasKey));
 
-function setModelChoices(select: HTMLSelectElement, models: ModelChoice[], current: string): void {
-  const choices = current && !models.some((model) => model.id === current) ? [{ id: current, label: current }, ...models] : models;
-  select.replaceChildren(...choices.map((model) => h("option", { value: model.id, selected: model.id === current }, model.label)));
+const modelOption = (model: ModelChoice, current: string): HTMLOptionElement => h("option", { value: model.id, selected: model.id === current }, model.label);
+
+/** Kaku's own list first, then whatever else the provider reports. The saved model is always there, even when neither lists it. */
+function setModelChoices(select: HTMLSelectElement, known: readonly ModelChoice[], listed: readonly ModelChoice[], current: string): void {
+  const others = listed.filter((model) => !known.some((item) => item.id === model.id));
+  const isMissing = current !== "" && ![...known, ...others].some((model) => model.id === current);
+  const main = isMissing ? [{ id: current, label: current }, ...known] : known;
+  const rest = others.map((model) => modelOption(model, current));
+  select.replaceChildren(...main.map((model) => modelOption(model, current)), ...(main.length && rest.length ? [h("optgroup", { label: "Other models your key can use" }, rest)] : rest));
   select.disabled = false;
 }
 
-/**
- * The Model menu. Claude's models are known before a key is saved; every other provider lists the
- * models its key can use, so the menu waits for a saved key.
- */
-function modelSelect(provider: AiProviderInfo, summary: ProviderSummary | undefined, onProblem: (text: string) => void): HTMLSelectElement {
+/** A hosted provider's Model menu: ready at once with the models Kaku knows, then filled out from the provider when a key is saved. */
+function hostedModelMenu(provider: AiProviderInfo, summary: ProviderSummary | undefined, onProblem: (text: string) => void): HTMLSelectElement {
   const select = h("select", { class: ["inp", "set-select", "int-model"] });
-  const current = summary?.model ?? "";
-  if (!canConnect(provider, summary)) {
-    if (provider.id === "claude") setModelChoices(select, CLAUDE_MODELS, current || CLAUDE_MODELS[0]!.id);
-    else {
-      select.append(h("option", { value: "" }, "Add your key first"));
-      select.disabled = true;
-    }
-    return select;
+  const known = modelChoices(provider.id);
+  setModelChoices(select, known, [], summary?.model || defaultModel(provider.id));
+  if (canConnect(provider, summary)) {
+    void api
+      .get<{ models: ModelChoice[] }>(`/integrations/ai/${provider.id}/models`)
+      .then(({ models }) => setModelChoices(select, known, models, select.value))
+      .catch((error: unknown) => onProblem(errorMessage(error)));
   }
-  select.append(h("option", { value: current }, current ? `${current} · loading the list…` : "Loading models…"));
-  void api
-    .get<{ models: ModelChoice[] }>(`/integrations/ai/${provider.id}/models`)
-    .then(({ models }) => setModelChoices(select, models, current))
-    .catch((error: unknown) => {
-      setModelChoices(select, provider.id === "claude" ? CLAUDE_MODELS : [], current);
-      onProblem(errorMessage(error));
-    });
   return select;
+}
+
+interface CustomServerFields {
+  address: HTMLInputElement;
+  addressControl: HTMLElement;
+  menu: HTMLSelectElement;
+}
+
+/**
+ * The custom server's address with its Check button, and the Model menu it fills. The menu stays off
+ * until the server at this address answers, and goes off again when the address or key changes, so a
+ * model is always one that this server has.
+ */
+function customServerFields(summary: ProviderSummary | undefined, key: HTMLInputElement, status: ReturnType<typeof statusLine>): CustomServerFields {
+  const address = h("input", { type: "url", class: ["inp", "set-input"], value: summary?.baseUrl ?? "", placeholder: "https://", autocomplete: "off", maxlength: 500 });
+  const menu = h("select", { class: ["inp", "set-select", "int-model"] });
+  const turnOff = () => {
+    menu.replaceChildren(h("option", { value: "" }, "Check the address first"));
+    menu.disabled = true;
+  };
+  let request = 0;
+
+  async function load(list: () => Promise<{ models: ModelChoice[] } | null>): Promise<void> {
+    const mine = ++request;
+    status.show("Connecting…", "plain");
+    try {
+      const result = await list();
+      // An address edited while this ran makes the answer about another server.
+      if (mine !== request) return;
+      if (!result) return status.show("", "plain");
+      setModelChoices(menu, [], result.models, result.models.some((model) => model.id === summary?.model) ? summary!.model : (result.models[0]?.id ?? ""));
+      status.show(`Connected. ${result.models.length} ${result.models.length === 1 ? "model" : "models"} found.`, "ok");
+    } catch (error) {
+      if (mine !== request) return;
+      turnOff();
+      status.show(errorMessage(error), "bad");
+    }
+  }
+
+  const check: HTMLButtonElement = button(
+    "Check",
+    () => {
+      if (!address.value.trim() || !address.reportValidity()) return void address.focus();
+      const body = { baseUrl: address.value.trim(), ...(key.value.trim() ? { key: key.value.trim() } : {}) };
+      void busy(check, () => load(async () => (await withRecentSignIn(() => api.post<{ models: ModelChoice[] }>("/integrations/ai/custom/models", body), "Changing integrations"))?.value ?? null));
+    },
+    { kind: "btn2", extraClass: "int-check-btn" },
+  );
+  for (const input of [address, key]) {
+    input.addEventListener("input", () => {
+      request++;
+      turnOff();
+      status.show("", "plain");
+    });
+  }
+
+  turnOff();
+  if (summary?.baseUrl) void load(() => api.get<{ models: ModelChoice[] }>("/integrations/ai/custom/models"));
+  return { address, addressControl: h("span", { class: "int-address" }, address, check), menu };
 }
 
 export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData): HTMLElement {
@@ -65,14 +115,11 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
 
   const key = keyInput(Boolean(summary?.hasKey), isCustom ? "Paste a key, or leave empty" : "Paste your API key");
   const keyHint = isCustom ? "Optional. Stored encrypted and never shown again" : `Stored encrypted and never shown again. ${provider.keyHint}`;
-  const address = h("input", { type: "url", class: ["inp", "set-input"], value: summary?.baseUrl ?? "", placeholder: "https://", autocomplete: "off", maxlength: 500 });
-  const modelText = h("input", { type: "text", class: ["inp", "set-input"], value: summary?.model ?? "", autocomplete: "off", maxlength: 200, spellcheck: "false" });
-  const modelMenu = isCustom ? null : modelSelect(provider, summary, (text) => status.show(text, "bad"));
-  const model = modelMenu ?? modelText;
-
-  const rows = isCustom
-    ? [controlRow("Address", "The server’s OpenAI-compatible base address, ending in /v1", address), controlRow("Model", provider.modelHint, modelText), controlRow("API key", keyHint, key)]
-    : [controlRow("API key", keyHint, key), controlRow("Model", provider.modelHint, modelMenu!)];
+  const custom = isCustom ? customServerFields(summary, key, status) : null;
+  const model = custom?.menu ?? hostedModelMenu(provider, summary, (text) => status.show(text, "bad"));
+  const keyRow = controlRow("API key", keyHint, key);
+  const modelRow = controlRow("Model", provider.modelHint, model);
+  const rows = custom ? [controlRow("Address", "The server’s OpenAI-compatible base address, ending in /v1", custom.address, { shown: custom.addressControl }), keyRow, modelRow] : [keyRow, modelRow];
   const customNote = isCustom
     ? "Works with Ollama on your own machine, LM Studio, vLLM and other OpenAI-compatible servers. Kaku runs on Cloudflare, so the server must be reachable from the internet over HTTPS, for example through Cloudflare Tunnel. A server only on your own network can’t be reached."
     : provider.note;
@@ -90,13 +137,17 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
   let dirty = false;
   const markDirty = () => (dirty = true);
 
-  const fields: Record<string, HTMLElement> = { key, model, baseUrl: address };
+  const fields: Record<string, HTMLElement> = { key, model, ...(custom ? { baseUrl: custom.address } : {}) };
 
   /** Stores the connection; true when it is stored. Field errors show next to their field. */
   async function storeConnection(form: HTMLElement): Promise<boolean> {
+    if (model.disabled) {
+      status.show("Check the address, then choose a model.", "bad");
+      return false;
+    }
     const body: Record<string, string> = { model: model.value.trim() };
     if (key.value.trim()) body.key = key.value.trim();
-    if (isCustom) body.baseUrl = address.value.trim();
+    if (custom) body.baseUrl = custom.address.value.trim();
     try {
       if (!(await integrationsChange(() => api.put(`/integrations/ai/${provider.id}`, body)))) return false;
       key.value = "";
@@ -118,7 +169,10 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
   async function save(saveButton: HTMLButtonElement): Promise<void> {
     const form = saveButton.closest("form") ?? document.body;
     const saved = await busy(saveButton, async () => {
-      if (!(await storeConnection(form))) return false;
+      // A saved server that is down leaves the Model menu off. With the address and key untouched there is
+      // nothing to store, and the owner can still switch back to Workers AI.
+      const savedServerIsDown = model.disabled && custom?.address.value.trim() === summary?.baseUrl && !key.value.trim();
+      if (!savedServerIsDown && !(await storeConnection(form))) return false;
       return storeUse();
     });
     if (!saved) return;

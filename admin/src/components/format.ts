@@ -1,5 +1,7 @@
 // Dates and numbers as the admin shows them: "21 Dec 2026", "Edited 20 Dec", "24 Dec, 09:00".
 
+import { relativeTime } from "../../../src/lib/relative-time";
+
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -17,14 +19,8 @@ export function entryDate(entry: { status: string; updated_at: string; published
   return `Edited ${formatDayMonth(entry.updated_at)}`;
 }
 
-/** "3 min ago", "2 h ago", then the date. */
-export function ago(iso: string, now: number = Date.now()): string {
-  const minutes = Math.round((now - Date.parse(iso)) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
-  return formatDate(iso);
-}
+/** "now", "5 minutes ago", "yesterday", then the date and time, in this browser's time zone. */
+export const ago = (iso: string, now: number = Date.now()): string => relativeTime(iso, now, "en-GB");
 
 export const greeting = (date: Date = new Date()): string => (date.getHours() < 12 ? "Good morning" : date.getHours() < 18 ? "Good afternoon" : "Good evening");
 

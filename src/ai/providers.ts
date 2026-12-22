@@ -15,27 +15,6 @@ export interface ProviderInfo {
   needsKey: boolean;
 }
 
-/**
- * The model each provider uses until the owner picks another. Kept in one table so a newer model is
- * a one-line change. The custom server has no default: its owner names the model.
- */
-export const DEFAULT_MODELS: Record<AiProvider, string> = {
-  "workers-ai": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  claude: "claude-haiku-5-5",
-  openai: "gpt-5-mini",
-  grok: "grok-4-fast",
-  gemini: "gemini-2.5-flash",
-  "ollama-cloud": "gpt-oss:120b",
-  custom: "",
-};
-
-/** Claude's models as the admin lists them before a key is saved, and as names for listed ids. */
-export const CLAUDE_MODEL_LABELS: Record<string, string> = {
-  "claude-haiku-5-5": "Claude Haiku 5.5",
-  "claude-sonnet-5-5": "Claude Sonnet 5.5",
-  "claude-opus-5-5": "Claude Opus 5.5",
-};
-
 export const PROVIDERS: Record<AiProvider, ProviderInfo> = {
   "workers-ai": { id: "workers-ai", label: "Workers AI", protocol: "workers-ai", baseUrl: null, needsKey: false },
   claude: { id: "claude", label: "Claude", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1", needsKey: true },

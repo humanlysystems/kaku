@@ -5,8 +5,8 @@ import { api } from "../api";
 import { h, uid } from "../dom";
 import { href } from "../router";
 import { session } from "../session";
-import { paragraphs, readTime } from "./messages-format";
-import { busy, button, confirmDialog, toast } from "./ui";
+import { paragraphs } from "./messages-format";
+import { busy, button, confirmDialog, toast, when } from "./ui";
 
 export type CommentStatus = "waiting" | "approved" | "spam";
 
@@ -136,7 +136,7 @@ export function commentCard(comment: AdminComment, onChanged: () => void): HTMLE
     h(
       "header",
       { class: "cm-head" },
-      h("span", { class: "cm-meta" }, h("strong", {}, comment.name || "No name"), ` · ${readTime(comment.createdAt)} · on `, h("a", { href: href(`/posts/${comment.entryId}`) }, comment.entryTitle || "Untitled")),
+      h("span", { class: "cm-meta" }, h("strong", {}, comment.name || "No name"), " · ", when(comment.createdAt), " · on ", h("a", { href: href(`/posts/${comment.entryId}`) }, comment.entryTitle || "Untitled")),
       reasonPill(comment),
     ),
     h("div", { class: "cm-body" }, paragraphs(comment.body).map((part) => h("p", {}, part))),

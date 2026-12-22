@@ -13,6 +13,7 @@ import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderMarkdown } from "./markdown";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { newsletterFormData } from "./newsletter";
+import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { DEFAULT_SETTINGS } from "../db/settings";
 import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
@@ -365,7 +366,7 @@ type PageRender = (context: PageContext) => ReturnType<Theme["notFound"]>;
  * One entry's page, as the site version and the draft preview both draw it. A preview shows the
  * entry's comments with the form closed and leaves the contact form out, so the page posts nothing.
  */
-function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): { head: HeadInfo; render: PageRender; forms: boolean } {
+function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): { head: HeadInfo; render: PageRender; forms: boolean; showsComments: boolean } {
   const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
   const formChecks = input.settings.integrations?.checks;
   const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments);
@@ -377,6 +378,7 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
     head: preview ? { ...head, noindex: true } : head,
     render: (context) => base.theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related),
     forms: Boolean(comments?.open || contactForm),
+    showsComments: Boolean(comments?.count),
   };
 }
 
@@ -385,9 +387,9 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   const { files, site, theme, stylesheets, entries, sections, defaults, contextFor } = base;
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   const analyticsFlag = site.webAnalyticsToken ? { analytics: true } : {};
-  const page = (path: string, head: HeadInfo, render: PageRender, forms = false) => {
+  const page = (path: string, head: HeadInfo, render: PageRender, forms = false, scripts: string[] = []) => {
     const context = contextFor(path);
-    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlag });
+    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlag });
   };
 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
@@ -398,7 +400,8 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], false);
     // Themes put the newsletter form at the end of every post.
-    page(entry.path, view.head, view.render, view.forms || (Boolean(site.newsletter) && entry.type === "post"));
+    const scripts = view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, "text/javascript; charset=utf-8")] : [];
+    page(entry.path, view.head, view.render, view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts);
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }
   for (const section of sections) {

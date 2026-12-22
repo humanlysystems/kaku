@@ -171,6 +171,11 @@ describe("comment moderation", () => {
     expect(html).toContain('<a href="https://example.com/map" rel="nofollow ugc noopener">');
     expect(html).toContain('name="website"');
     expect(page.headers.get("Content-Security-Policy")).toContain("script-src 'self' https://challenges.cloudflare.com");
+    // The comment's time is reworded in the browser by a file of the site itself.
+    expect(html).toMatch(/<time datetime="[^"]+" data-relative>/);
+    const script = await call(/<script src="(\/_kaku\/site\/[0-9a-f]+\.js)" defer>/.exec(html)?.[1] ?? "/missing");
+    expect(script.status).toBe(200);
+    expect(script.headers.get("Content-Type")).toContain("text/javascript");
     const list = await call("/blog");
     expect(list.headers.get("Content-Security-Policy")).not.toContain("challenges.cloudflare.com");
     expect(await list.text()).not.toContain("turnstile");

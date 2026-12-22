@@ -9,6 +9,7 @@ import type { SqlCondition } from "../db/audit";
 import { randomId, randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
 import { type OutgoingMail, outboxInsert } from "../mail/outbox";
+import { sessionLive } from "./sessions";
 
 /** The token in the confirm link: the same alphabet and length bounds as an invite token. */
 export const EMAIL_CHANGE_TOKEN = /^[A-Za-z0-9_-]{20,100}$/;
@@ -61,29 +62,30 @@ function newAddressMail(env: Env, request: EmailChangeRequest, taken: boolean, t
 /**
  * Queues the mails and, when the address is free, stores the change; any earlier unused request of
  * the same person is replaced either way. Returns the request id, or null when the session ended
- * meanwhile (Log out everywhere): what ended it cancelled the changes it could see, not this one. An address that another account or
- * an open invite holds gets a short notice instead of a link, and the caller answers exactly as for a
- * free address, so the form never tells a signed-in person which addresses have accounts.
+ * meanwhile (Log out everywhere): what ended it cancelled the changes it could see, not this one. An
+ * address that another account or an open invite holds gets a short notice instead of a link, and the
+ * caller answers exactly as for a free address, so the form never tells a signed-in person which
+ * addresses have accounts. `record` gives the audit row, stored in the same batch as the request.
  */
-export async function requestEmailChange(env: Env, request: EmailChangeRequest): Promise<string | null> {
+export async function requestEmailChange(env: Env, request: EmailChangeRequest, record: (id: string, onlyIf: SqlCondition) => D1PreparedStatement): Promise<string | null> {
   const taken = await addressTaken(env.DB, request.newEmail);
   const token = randomToken();
   const id = randomId();
-  const sessionLive: SqlCondition = { sql: "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND ended_at IS NULL)", bindings: [request.sessionTokenHash] };
-  const newMail = outboxInsert(env.DB, newAddressMail(env, request, taken, token, id), sessionLive);
+  const asking = sessionLive(request.sessionTokenHash);
+  const newMail = outboxInsert(env.DB, newAddressMail(env, request, taken, token, id), asking);
   // The old address hears about every request, taken or not, so its inbox does not reveal the difference either.
   const notice: OutgoingMail = {
     kind: "email_change_notice",
     to: request.oldEmail,
     subject: `Your sign-in email for ${request.siteName} may change`,
-    text: `At ${new Date().toUTCString()} your account on ${request.siteName} asked to sign in with ${request.newEmail} from now on.\n\nNothing changes until someone opens the link sent to that address. If this was not you, sign in, check your passkeys and use Log out everywhere, then ask an owner for help.\n`,
+    text: `At ${new Date().toUTCString()} your account on ${request.siteName} asked to sign in with ${request.newEmail} from now on.\n\nNothing changes until someone opens the link sent to that address. If this was not you, sign in, check your passkeys and use Sign out everywhere else under Your account, then ask an owner for help.\n`,
     relatedId: id,
   };
-  const noticeMail = outboxInsert(env.DB, notice, sessionLive);
+  const noticeMail = outboxInsert(env.DB, notice, asking);
   const store = taken
     ? []
     : [
-        env.DB.prepare(`INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${sessionLive.sql}`).bind(
+        env.DB.prepare(`INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${asking.sql}`).bind(
           id,
           request.userId,
           request.oldEmail,
@@ -91,12 +93,13 @@ export async function requestEmailChange(env: Env, request: EmailChangeRequest):
           await sha256Hex(token),
           isoAfter(EMAIL_CHANGE_TTL_MS),
           nowIso(),
-          ...sessionLive.bindings,
+          ...asking.bindings,
         ),
       ];
   const results = await env.DB.batch([
     env.DB.prepare("UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(nowIso(), request.userId),
     ...store,
+    record(id, asking),
     newMail.statement,
     noticeMail.statement,
   ]);
@@ -113,38 +116,54 @@ export const emailChangedNotice = (siteName: string, oldEmail: string, newEmail:
   text: `At ${new Date().toUTCString()} your account on ${siteName} changed its sign-in email to ${newEmail}. Every other session of the account was signed out.\n\nIf this was not you, ask an owner for help at once.\n`,
 });
 
-export type EmailChangeOutcome = { ok: true; userId: string; oldEmail: string; newEmail: string } | { ok: false; reason: "invalid" | "stale" | "taken" };
+export interface ConfirmedEmailChange {
+  userId: string;
+  oldEmail: string;
+  newEmail: string;
+}
+
+export type EmailChangeOutcome = ({ ok: true } & ConfirmedEmailChange) | { ok: false; reason: "invalid" | "stale" | "taken" };
 
 /**
- * Spends the token and changes the address. The token is marked used in the statement that reads it,
- * so two confirmations cannot both pass. The change is then refused when the account is gone or
- * disabled, when its address changed since the request (an older link must not undo a newer change),
- * or when another account or an open invite took the new address meanwhile; the update itself repeats those checks, so
- * nothing between the read and the write can slip past them.
+ * Changes the address and spends the token in one batch, together with what `alongside` adds (ending
+ * sessions, the notice, the audit row). `alongside` gets the condition its statements must carry: true
+ * only when this confirmation changed the address. So Log out everywhere either cancels the link before
+ * the batch or ends what comes after it, two confirmations cannot both pass, and no failure leaves the
+ * address moved with the old sessions open. The change is refused when the account is gone or disabled,
+ * when its address changed since the request (an older link must not undo a newer change), or when
+ * another account or an open invite took the new address meanwhile. A refused link is spent too.
  */
-export async function confirmEmailChange(db: D1Database, token: string): Promise<EmailChangeOutcome> {
+export async function confirmEmailChange(db: D1Database, token: string, alongside: (change: ConfirmedEmailChange, applied: SqlCondition) => Promise<D1PreparedStatement[]>): Promise<EmailChangeOutcome> {
   if (!EMAIL_CHANGE_TOKEN.test(token)) return { ok: false, reason: "invalid" };
+  const tokenHash = await sha256Hex(token);
   const now = nowIso();
-  const change = await db
-    .prepare("UPDATE email_changes SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id, old_email, new_email")
-    .bind(now, await sha256Hex(token), now)
+  const row = await db
+    .prepare("SELECT user_id, old_email, new_email FROM email_changes WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+    .bind(tokenHash, now)
     .first<{ user_id: string; old_email: string; new_email: string }>();
-  if (!change) return { ok: false, reason: "invalid" };
-  if (await addressTaken(db, change.new_email)) return { ok: false, reason: "taken" };
+  if (!row) return { ok: false, reason: "invalid" };
+  const change: ConfirmedEmailChange = { userId: row.user_id, oldEmail: row.old_email, newEmail: row.new_email };
+  const spend = db.prepare("UPDATE email_changes SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").bind(now, tokenHash);
+  const refuse = async (reason: "stale" | "taken"): Promise<EmailChangeOutcome> => {
+    await spend.run();
+    return { ok: false, reason };
+  };
+  if (await addressTaken(db, change.newEmail)) return refuse("taken");
+  // The token is spent last, so "still unspent" marks the batch that moved the address from any later one.
+  const unspent = "EXISTS (SELECT 1 FROM email_changes WHERE token_hash = ? AND used_at IS NULL)";
+  const applied: SqlCondition = { sql: `${unspent} AND EXISTS (SELECT 1 FROM users WHERE id = ? AND email = ?)`, bindings: [tokenHash, change.userId, change.newEmail] };
+  const move = db
+    .prepare(
+      `UPDATE users SET email = ? WHERE id = ? AND email = ? AND disabled_at IS NULL AND ${unspent}
+         AND NOT EXISTS (SELECT 1 FROM users other WHERE lower(other.email) = lower(?) AND other.id != ?)`,
+    )
+    .bind(change.newEmail, change.userId, change.oldEmail, tokenHash, change.newEmail, change.userId);
   try {
-    const updated = await db
-      .prepare(
-        `UPDATE users SET email = ? WHERE id = ? AND email = ? AND disabled_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM users other WHERE lower(other.email) = lower(?) AND other.id != ?)
-         RETURNING id`,
-      )
-      .bind(change.new_email, change.user_id, change.old_email, change.new_email, change.user_id)
-      .first<{ id: string }>();
-    if (!updated) return { ok: false, reason: "stale" };
+    const [moved] = await db.batch([move, ...(await alongside(change, applied)), spend]);
+    return moved?.meta.changes ? { ok: true, ...change } : { ok: false, reason: "stale" };
   } catch (error) {
     // The unique index on lower(email) is the last guard against a race with an invite being accepted.
-    if (error instanceof Error && /UNIQUE/i.test(error.message)) return { ok: false, reason: "taken" };
+    if (error instanceof Error && /UNIQUE/i.test(error.message)) return refuse("taken");
     throw error;
   }
-  return { ok: true, userId: change.user_id, oldEmail: change.old_email, newEmail: change.new_email };
 }

@@ -118,7 +118,8 @@ function keptSection(facts: PolicyFacts): SafeHtml {
 ${facts.comments ? html`<li>Comments, published or waiting for approval: until you ask for them to be deleted, or the site’s owner deletes them.</li>` : ""}
 ${facts.contactForm ? html`<li>Messages: until the site’s owner deletes them.</li>` : ""}
 ${forms ? html`<li>${facts.comments ? "Spam and deleted comments" : "Spam"}: about ${KEEP.discardedDays} days.</li>
-<li>The scrambled code made from your IP address: about ${KEEP.networkHashDays} days.</li>` : ""}
+<li>The scrambled code made from your IP address: about ${KEEP.networkHashDays} days.</li>
+<li>A scrambled code made from your email address, when the site’s owner deletes everything you sent: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>` : ""}
 ${facts.comments && facts.contactForm ? "" : html`<li>Anything sent through a form the site no longer shows: until the site’s owner deletes it.</li>`}
 <li>Attempts to sign in to the site’s admin, with part of your IP address, your browser details and a scrambled code made from the email address used: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
 <li>Backups: up to ${KEEP.siteVersionDays} more days after something is deleted from the site.</li>

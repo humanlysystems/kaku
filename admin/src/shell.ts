@@ -150,6 +150,7 @@ export function refreshMaintenanceNotice(): void {
 /** Draws a screen: inside the frame with the rail, or on its own for bare screens. */
 export async function mountScreen(app: HTMLElement, screen: Screen, context: ScreenContext): Promise<void> {
   const content = await screen.render(context);
+  if (!context.isCurrent()) return;
   if (screen.bare) {
     railElement = null;
     noticeHolder = null;

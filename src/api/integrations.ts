@@ -8,7 +8,7 @@
 
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
-import { AI_PROVIDERS, type AiProvider, readSettings, type SettingsGroups, SUPPORT_PROVIDERS, type SupportLink, type SupportProvider, writeSettingsStatement } from "../db/settings";
+import { AI_PROVIDERS, type AiProvider, type HeldSettings, holdSettings, readSettings, replaceSettingsStatement, type SettingsGroups, SUPPORT_PROVIDERS, type SupportLink, type SupportProvider } from "../db/settings";
 import { activeConnection, connectionFor, deleteProviderConfig, readProviderConfig, saveProviderConfig, type StoredProviderConfig } from "../ai/config";
 import { completeChat, listProviderModels, type ModelConnection } from "../ai/client";
 import { CustomUrlError, validateCustomBaseUrl } from "../ai/custom-url";
@@ -49,13 +49,14 @@ async function limitProviderCall(context: ApiContext, userId: string): Promise<v
 /**
  * Saves the integrations group. When the parts visitors see change (the support button, or which
  * services check the comment and contact forms, which the forms name), it also records a site
- * operation so the next site version carries them.
+ * operation so the next site version carries them. Each caller changes one service and keeps the rest,
+ * so the save is refused when the group changed since it was read: writing the rest back would undo that.
  */
-async function saveIntegrations(context: ApiContext, userId: string, current: SettingsGroups["integrations"], next: SettingsGroups["integrations"], audit: { action: string; target: string }, extra: D1PreparedStatement[] = []): Promise<void> {
+async function saveIntegrations(context: ApiContext, userId: string, held: HeldSettings<"integrations">, next: SettingsGroups["integrations"], audit: { action: string; target: string }, extra: D1PreparedStatement[] = []): Promise<void> {
   const db = context.env.DB;
-  const publicChange = JSON.stringify(publicIntegrationSettings(current)) !== JSON.stringify(publicIntegrationSettings(next));
+  const publicChange = JSON.stringify(publicIntegrationSettings(held.value)) !== JSON.stringify(publicIntegrationSettings(next));
   const recorded = publicChange ? await settingsChange(db, "integrations", next, userId) : { statements: [], jobId: null };
-  await db.batch([writeSettingsStatement(db, "integrations", next, userId), ...extra, ...recorded.statements, auditFor(context, { ...audit, outcome: "done" })]);
+  await db.batch([replaceSettingsStatement(db, "integrations", held.stored, next, userId), ...extra, ...recorded.statements, auditFor(context, { ...audit, outcome: "done" })]);
   await sendJob(context.env, recorded.jobId);
 }
 
@@ -125,15 +126,17 @@ function supportFromBody(body: Body): SupportSettings {
 async function putSupport(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const support = supportFromBody(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)));
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, support }, { action: "support_saved", target: "support" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, support }, { action: "support_saved", target: "support" });
   return json({ support });
 }
 
 async function deleteSupport(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, support: null }, { action: "support_removed", target: "support" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, support: null }, { action: "support_removed", target: "support" });
   return json({ ok: true });
 }
 
@@ -203,10 +206,11 @@ async function putProvider(context: ApiContext, params: Record<string, string>):
   const key = provider === "workers-ai" ? "" : (apiKeyField(body, "key") ?? keptKey);
   if (PROVIDERS[provider].needsKey && !key) throw badRequest("Enter the API key.", { field: "key" });
   await saveProviderConfig(context.env, provider, { key, model, baseUrl });
-  const integrations = await readSettings(context.env.DB, "integrations");
+  const held = await holdSettings(context.env.DB, "integrations");
+  const integrations = held.value;
   const statements = [auditFor(context, { action: "ai_provider_saved", target: provider, outcome: "done" })];
   // The provider in use keeps its mirror in settings current, so the model shown there matches what runs.
-  if (integrations.ai?.provider === provider) statements.push(writeSettingsStatement(context.env.DB, "integrations", { ...integrations, ai: { provider, model, baseUrl } }, userId));
+  if (integrations.ai?.provider === provider) statements.push(replaceSettingsStatement(context.env.DB, "integrations", held.stored, { ...integrations, ai: { provider, model, baseUrl } }, userId));
   await context.env.DB.batch(statements);
   return json({ provider: summarizeProvider(provider, { key, model, baseUrl }, integrations.ai?.provider ?? "workers-ai") });
 }
@@ -273,10 +277,11 @@ async function useProvider(context: ApiContext): Promise<Response> {
   const config = await readProviderConfig(context.env, provider);
   const connection = connectionFor(context.env, provider, config);
   if (!connection) throw new HttpError(400, "not_set_up", provider === "workers-ai" ? "Workers AI is not bound to this Worker." : "Save the key and model first.");
-  const integrations = await readSettings(context.env.DB, "integrations");
+  const held = await holdSettings(context.env.DB, "integrations");
+  const integrations = held.value;
   // Workers AI is the default, stored as no choice at all, so removing every other provider lands there too.
   const ai = provider === "workers-ai" ? null : { provider, model: connection.model, baseUrl: provider === "custom" ? connection.baseUrl : "" };
-  await saveIntegrations(context, userId, integrations, { ...integrations, ai }, { action: "ai_provider_used", target: provider });
+  await saveIntegrations(context, userId, held, { ...integrations, ai }, { action: "ai_provider_used", target: provider });
   return json({ ok: true });
 }
 
@@ -284,11 +289,12 @@ async function deleteProvider(context: ApiContext, params: Record<string, string
   const userId = requireIntegrationsWrite(context);
   const provider = providerParam(params);
   await deleteProviderConfig(context.env.DB, provider);
-  const integrations = await readSettings(context.env.DB, "integrations");
+  const held = await holdSettings(context.env.DB, "integrations");
+  const integrations = held.value;
   let next = integrations.ai?.provider === provider ? { ...integrations, ai: null } : integrations;
   // With no AI model left working, the AI spam check cannot run, so its switches go off as the design says.
   if (!(await activeConnectionAfter(context.env, next))) next = { ...next, aiSpam: { comments: false, messages: false } };
-  await saveIntegrations(context, userId, integrations, next, { action: "ai_provider_removed", target: provider });
+  await saveIntegrations(context, userId, held, next, { action: "ai_provider_removed", target: provider });
   return json({ ok: true });
 }
 
@@ -307,8 +313,9 @@ async function putSpamAi(context: ApiContext): Promise<Response> {
   if ((aiSpam.comments || aiSpam.messages) && !(await activeConnection(context.env))) {
     throw new HttpError(409, "needs_ai_model", "No AI model is set up, so these are off. Set one up under AI models to use them.");
   }
-  const integrations = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, integrations, { ...integrations, aiSpam }, { action: "spam_ai_saved", target: "aiSpam" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const integrations = held.value;
+  await saveIntegrations(context, userId, held, { ...integrations, aiSpam }, { action: "spam_ai_saved", target: "aiSpam" });
   return json({ aiSpam });
 }
 
@@ -320,8 +327,9 @@ async function putAkismet(context: ApiContext): Promise<Response> {
   if (newKey) await saveIntegrationKey(context.env, AKISMET_KEY_NAME, newKey);
   const hasKey = Boolean(newKey) || Boolean(await readAkismetKey(context.env));
   if ((akismet.comments || akismet.messages) && !hasKey) throw badRequest("Enter your Akismet API key.", { field: "key" });
-  const integrations = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, integrations, { ...integrations, akismet }, { action: "akismet_saved", target: "akismet" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const integrations = held.value;
+  await saveIntegrations(context, userId, held, { ...integrations, akismet }, { action: "akismet_saved", target: "akismet" });
   return json({ akismet: { ...akismet, hasKey } });
 }
 
@@ -344,8 +352,9 @@ async function verifyAkismet(context: ApiContext): Promise<Response> {
 async function deleteAkismet(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   await deleteIntegrationKey(context.env.DB, AKISMET_KEY_NAME);
-  const integrations = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, integrations, { ...integrations, akismet: { comments: false, messages: false } }, { action: "akismet_removed", target: "akismet" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const integrations = held.value;
+  await saveIntegrations(context, userId, held, { ...integrations, akismet: { comments: false, messages: false } }, { action: "akismet_removed", target: "akismet" });
   return json({ ok: true });
 }
 
@@ -363,15 +372,17 @@ function webAnalyticsToken(body: Body): string {
 async function putWebAnalytics(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const token = webAnalyticsToken(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)));
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, webAnalyticsToken: token }, { action: "web_analytics_saved", target: "webAnalytics" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, webAnalyticsToken: token }, { action: "web_analytics_saved", target: "webAnalytics" });
   return json({ webAnalytics: { token } });
 }
 
 async function deleteWebAnalytics(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, webAnalyticsToken: "" }, { action: "web_analytics_removed", target: "webAnalytics" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, webAnalyticsToken: "" }, { action: "web_analytics_removed", target: "webAnalytics" });
   return json({ ok: true });
 }
 
@@ -379,15 +390,17 @@ async function putGoogleAnalytics(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const measurementId = text(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)), "measurementId", { max: 100, min: 1 }).toUpperCase();
   if (!MEASUREMENT_ID.test(measurementId)) throw badRequest("Enter the measurement ID, such as G-ABC123DEF4.", { field: "measurementId" });
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, googleAnalyticsId: measurementId }, { action: "google_analytics_saved", target: "googleAnalytics" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, googleAnalyticsId: measurementId }, { action: "google_analytics_saved", target: "googleAnalytics" });
   return json({ googleAnalytics: { measurementId } });
 }
 
 async function deleteGoogleAnalytics(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, googleAnalyticsId: "" }, { action: "google_analytics_removed", target: "googleAnalytics" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, googleAnalyticsId: "" }, { action: "google_analytics_removed", target: "googleAnalytics" });
   return json({ ok: true });
 }
 
@@ -400,16 +413,18 @@ async function putNewsletter(context: ApiContext): Promise<Response> {
   if (newKey) await saveIntegrationKey(context.env, BUTTONDOWN_KEY_NAME, newKey);
   const hasKey = Boolean(newKey) || Boolean(await readButtondownKey(context.env));
   if (enabled && !hasKey) throw badRequest("Enter your Buttondown API key.", { field: "key" });
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, newsletter: enabled }, { action: "newsletter_saved", target: "newsletter" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, newsletter: enabled }, { action: "newsletter_saved", target: "newsletter" });
   return json({ newsletter: { enabled, hasKey } });
 }
 
 async function deleteNewsletter(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   await deleteIntegrationKey(context.env.DB, BUTTONDOWN_KEY_NAME);
-  const current = await readSettings(context.env.DB, "integrations");
-  await saveIntegrations(context, userId, current, { ...current, newsletter: false }, { action: "newsletter_removed", target: "newsletter" });
+  const held = await holdSettings(context.env.DB, "integrations");
+  const current = held.value;
+  await saveIntegrations(context, userId, held, { ...current, newsletter: false }, { action: "newsletter_removed", target: "newsletter" });
   return json({ ok: true });
 }
 

@@ -59,8 +59,10 @@ async function start(): Promise<void> {
   apiConfig.base = `${router.base}/api`;
   // Only a session that ends while the admin is open sends the person back to sign in; the first
   // check for a session at start-up is expected to fail for signed-out visitors.
+  const onPublicScreen = () => PUBLIC_PATHS.includes(adminPath());
   const signedOut = (leave: boolean) => {
-    if (!session.me) return;
+    // A tab whose session ran out may still show the work the person stayed to copy; a log-out clears that too.
+    if (!session.me && (!leave || onPublicScreen())) return;
     session.me = null;
     void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true, leave });
   };
@@ -74,15 +76,15 @@ async function start(): Promise<void> {
   interceptLinks(app);
 
   router.mount = async (screen, context) => {
-    const isPublic = PUBLIC_PATHS.includes(adminPath());
+    const isPublic = onPublicScreen();
     if (!isPublic && !session.me) return void navigate(`/login?next=${encodeURIComponent(adminPath() + location.search)}`, { replace: true });
     if (session.mustAddPasskey && !isPublic && adminPath() !== PASSKEY_STEP_PATH) return void navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
     if (!session.mustAddPasskey && adminPath() === PASSKEY_STEP_PATH) return void navigate("/", { replace: true });
     await mountScreen(app, screen, context);
   };
-  router.notFound = async () => {
+  router.notFound = async (context) => {
     const screen = (await import("./screens/notfound")).default;
-    await mountScreen(app, session.me ? screen : { ...screen, bare: true }, { params: {}, query: new URLSearchParams(), onLeave: () => {} });
+    await mountScreen(app, session.me ? screen : { ...screen, bare: true }, context);
   };
 
   try {

@@ -142,6 +142,22 @@ describe("support link", () => {
   });
 });
 
+describe("two owners saving integrations at the same moment", () => {
+  it("never undoes one service's save with another's", async () => {
+    const cookie = await signedInAs("pair-saver@site.example", "owner");
+    const put = (path: string, body: unknown) => call(`/ctrl/api/integrations/${path}`, { method: "PUT", body, cookie });
+    for (let round = 0; round < 10; round++) {
+      await setIntegrations({ googleAnalyticsId: "", webAnalyticsToken: "" });
+      const [google, web] = await Promise.all([put("google-analytics", { measurementId: "G-PAIR123456" }), put("web-analytics", { token: "a".repeat(32) })]);
+      expect([200, 409]).toContain(google.status);
+      expect([200, 409]).toContain(web.status);
+      const stored = await readSettings(env.DB, "integrations");
+      expect([stored.googleAnalyticsId !== "", stored.webAnalyticsToken !== ""]).toEqual([google.status === 200, web.status === 200]);
+    }
+    await setIntegrations({ googleAnalyticsId: "", webAnalyticsToken: "" });
+  });
+});
+
 describe("integrations review fixes", () => {
   /** Moves the user's sign-in an hour back, past the 10 minutes changes here need. */
   const ageSignIn = (email: string) => env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(new Date(Date.now() - 3600_000).toISOString(), email).run();

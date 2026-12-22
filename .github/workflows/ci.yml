@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Every Monday, so an advisory published after the last push is noticed too.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -27,9 +30,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Stops on a dependency with a known vulnerability rated moderate or higher, before any
+      # dependency's install script runs.
+      - run: npm audit --audit-level=moderate
       - run: npm ci
-      # Stops on a dependency with a known vulnerability rated high or critical.
-      - run: npm audit --audit-level=high
       # `wrangler types --check` reads the secrets' names from .dev.vars, which is not in the
       # repository. The values are never used.
       - run: printf 'HASH_SECRET=placeholder\nTURNSTILE_SECRET=placeholder\n' > .dev.vars

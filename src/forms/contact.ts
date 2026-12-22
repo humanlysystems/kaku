@@ -9,7 +9,7 @@ import { userAgent } from "../http/request";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { CONTACT_PAGE_PATH, type FormErrorCode, noticeIds } from "../render/comments";
-import { checksOnFor } from "./checks";
+import { checksOnFor, senderFor } from "./checks";
 import { type ChecksQueueMessage, queueChecks } from "./checks-queue";
 import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, plainResponse, readFormBody, requestIp, seeOther } from "./common";
 import { isSpamNetwork, networkHash } from "./network";
@@ -48,9 +48,10 @@ export async function handleContactForm(request: Request, env: Env): Promise<Res
   ]);
   // The visitor gets the usual answer, so a spammer learns nothing; no provider is asked and no email goes out.
   if (spam) return sent();
-  const checksOn = checksOnFor(await readSettings(env.DB, "integrations"), "message");
+  const integrations = await readSettings(env.DB, "integrations");
+  const checksOn = checksOnFor(integrations, "message");
   const tasks: ChecksQueueMessage[] = [];
-  if (checksOn || emailSettings.translateMessages) tasks.push({ task: "check_message", id, sender: { ip, userAgent: userAgent(request) }, translate: emailSettings.translateMessages });
+  if (checksOn || emailSettings.translateMessages) tasks.push({ task: "check_message", id, sender: senderFor(integrations, "message", { ip, userAgent: userAgent(request) }), translate: emailSettings.translateMessages });
   // Its own message, so the email never waits on, or fails with, a provider.
   tasks.push({ task: "notify_messages" });
   await queueChecks(env, tasks);

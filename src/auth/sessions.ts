@@ -8,8 +8,8 @@ import { isoAfter, isoBefore, nowIso } from "../lib/time";
 
 export type SignInMethod = "passkey" | "code" | "invite";
 
-/** How someone proved who they are. A passkey is named, so its removal can still refuse the session. */
-export type SignInProof = { method: "code" | "invite" } | { method: "passkey"; passkeyId: string };
+/** How someone proved who they are. A passkey, or the address a code went to, is named, so losing it can still refuse the session. */
+export type SignInProof = { method: "invite" } | { method: "code"; email: string } | { method: "passkey"; passkeyId: string };
 
 export interface SessionUser {
   id: string;
@@ -53,25 +53,26 @@ export function readCookie(request: Request, name: string): string | null {
 /**
  * The rule of mayUseCodes (./codes.ts) as SQL, checked again as the session is stored: a first passkey
  * or a settings save that lands between checking the code and this insert ends sessions that exist
- * by then, and would miss this one.
+ * by then, and would miss this one. So would a new sign-in email, so the address must still be theirs.
  */
-const codeStillAllowed = (userId: string): SqlCondition => ({
-  sql: `NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)
-        OR (EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'owner')
-            AND EXISTS (SELECT 1 FROM settings WHERE key = 'security' AND json_extract(value_json, '$.ownerEmailCodes') = 1))`,
-  bindings: [userId, userId],
+const codeStillAllowed = (userId: string, email: string): SqlCondition => ({
+  sql: `EXISTS (SELECT 1 FROM users WHERE id = ? AND email = ?)
+        AND (NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)
+          OR (EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'owner')
+              AND EXISTS (SELECT 1 FROM settings WHERE key = 'security' AND json_extract(value_json, '$.ownerEmailCodes') = 1)))`,
+  bindings: [userId, email, userId, userId],
 });
 
 /** What must still hold as the session is stored; whatever ended it a moment earlier missed this session. */
 function stillAllowed(userId: string, proof: SignInProof): SqlCondition {
-  if (proof.method === "code") return codeStillAllowed(userId);
+  if (proof.method === "code") return codeStillAllowed(userId, proof.email);
   if (proof.method === "passkey") return { sql: "EXISTS (SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?)", bindings: [proof.passkeyId, userId] };
   return { sql: "1", bindings: [] };
 }
 
 /**
  * Starts a session and returns the token for the cookie. The token itself is never stored. Returns
- * null when emailed codes stopped for the person, or their passkey was removed, during the sign-in.
+ * null when emailed codes stopped for the person, or their address changed or passkey was removed, during the sign-in.
  */
 export async function createSession(db: D1Database, userId: string, proof: SignInProof, meta: SessionMeta): Promise<string | null> {
   const token = randomToken(SESSION.tokenBytes);
@@ -136,6 +137,15 @@ export async function readSession(db: D1Database, request: Request): Promise<Ses
 
 export const isRecentSignIn = (session: Session, now: number = Date.now()): boolean => Date.parse(session.authenticatedAt) > now - SESSION.recentMs;
 
+/** For a statement that may run only while the asking session is open, whatever ended since the request was let in. */
+export const sessionLive = (tokenHash: string): SqlCondition => ({ sql: "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND ended_at IS NULL)", bindings: [tokenHash] });
+
+/** The same for what only an owner may do: a disabled or demoted owner's last request changes nothing. */
+export const ownerSessionLive = (tokenHash: string): SqlCondition => ({
+  sql: "EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.ended_at IS NULL AND u.role = 'owner' AND u.disabled_at IS NULL)",
+  bindings: [tokenHash],
+});
+
 export const endSessionStatement = (db: D1Database, tokenHash: string): D1PreparedStatement =>
   db.prepare("UPDATE sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL").bind(nowIso(), tokenHash);
 
@@ -153,14 +163,19 @@ export const endOtherSessionsStatements = (db: D1Database, userId: string, keptT
   const now = nowIso();
   return [
     db.prepare(`UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ? AND (${onlyIf.sql})`).bind(now, userId, keptTokenHash, ...onlyIf.bindings),
-    db.prepare(`UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL AND (${onlyIf.sql})`).bind(now, userId, ...onlyIf.bindings),
+    cancelEmailChangesStatement(db, userId, onlyIf),
   ];
 };
 
+/** Cancels a person's pending email change, for when one of their sessions may be in the wrong hands. */
+export const cancelEmailChangesStatement = (db: D1Database, userId: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement =>
+  db.prepare(`UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL AND (${onlyIf.sql})`).bind(nowIso(), userId, ...onlyIf.bindings);
+
 /**
  * For when codes for owners are turned off: ends the sessions an emailed code opened for people who
- * have a passkey, and cancels an email change asked for by anyone who had such a session, so someone
- * with only the mailbox cannot still move the account to their own address. A session that has ended
+ * have a passkey, and cancels an email change asked for by anyone who had such a session and the
+ * invites sent from one, so someone with only the mailbox can neither move the account to their own
+ * address nor come back through an invite. A session that has ended
  * counts too, as logging out leaves the change pending. The session of the owner saving it stays.
  * Passkeys added from such a session stay as well: removing them could lock out the real owner, who
  * is emailed about each one.
@@ -174,6 +189,13 @@ export const endCodeSessionsStatements = (db: D1Database, keptTokenHash: string)
          AND user_id IN (SELECT user_id FROM sessions WHERE method = 'code' AND token_hash != ?)`,
       )
       .bind(now, keptTokenHash),
+    db
+      .prepare(
+        `UPDATE invites SET used_at = ? WHERE used_at IS NULL AND invited_by IN (SELECT user_id FROM passkeys)
+         AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = invites.invited_by AND s.method = 'code' AND s.token_hash != ?
+                     AND s.created_at <= invites.created_at AND (s.ended_at IS NULL OR s.ended_at >= invites.created_at))`,
+      )
+      .bind(now, keptTokenHash),
     db.prepare("UPDATE sessions SET ended_at = ? WHERE method = 'code' AND ended_at IS NULL AND token_hash != ? AND user_id IN (SELECT user_id FROM passkeys)").bind(now, keptTokenHash),
   ];
 };
@@ -181,17 +203,17 @@ export const endCodeSessionsStatements = (db: D1Database, keptTokenHash: string)
 /**
  * Moves a live session to a new token, keeping its sign-in time, method and expiry. The old row is
  * ended by the caller's batch (it ends every session but the new one), so the old cookie stops
- * working the moment the new one exists.
+ * working the moment the new one exists. With `onlyIf`, nothing is stored unless the condition holds.
  */
-export async function rotateSessionStatement(db: D1Database, oldTokenHash: string): Promise<{ token: string; tokenHash: string; statement: D1PreparedStatement }> {
+export async function rotateSessionStatement(db: D1Database, oldTokenHash: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): Promise<{ token: string; tokenHash: string; statement: D1PreparedStatement }> {
   const token = randomToken(SESSION.tokenBytes);
   const tokenHash = await sha256Hex(token);
   const statement = db
     .prepare(
       `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix)
-       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix FROM sessions WHERE token_hash = ? AND ended_at IS NULL`,
+       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix FROM sessions WHERE token_hash = ? AND ended_at IS NULL AND (${onlyIf.sql})`,
     )
-    .bind(tokenHash, nowIso(), oldTokenHash);
+    .bind(tokenHash, nowIso(), oldTokenHash, ...onlyIf.bindings);
   return { token, tokenHash, statement };
 }
 

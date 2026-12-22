@@ -125,7 +125,7 @@ class ProjectForm {
 
   private drawTitle(): void {
     this.title.textContent = this.draft.title || "New project";
-    document.title = document.title.replace(/^[^·]*·/, `${this.title.textContent} ·`);
+    if (this.title.isConnected) document.title = document.title.replace(/^[^·]*·/, `${this.title.textContent} ·`);
   }
 
   private drawStatus(): void {

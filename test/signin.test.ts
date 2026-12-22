@@ -241,7 +241,7 @@ describe("invites, passkeys and sessions", () => {
 describe("a first passkey and an emailed code at the same moment", () => {
   it("starts no session from a code once the person has a passkey, unless owners may use codes", async () => {
     const id = await addUser("late-code@site.example", "owner");
-    const start = () => createSession(env.DB, id, { method: "code" }, { userAgent: "", ipPrefix: "" });
+    const start = () => createSession(env.DB, id, { method: "code", email: "late-code@site.example" }, { userAgent: "", ipPrefix: "" });
     expect(await start()).not.toBeNull();
     await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), id, randomId(), new Date().toISOString()).run();
     expect(await start()).toBeNull();
@@ -250,11 +250,19 @@ describe("a first passkey and an emailed code at the same moment", () => {
     await env.DB.prepare("DELETE FROM settings WHERE key = 'security'").run();
   });
 
+  it("starts no session from a code sent to an address the person has since changed", async () => {
+    const id = await addUser("old-mailbox@site.example", "author");
+    await env.DB.prepare("UPDATE users SET email = 'new-mailbox@site.example' WHERE id = ?").bind(id).run();
+    const start = (email: string) => createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "" });
+    expect(await start("old-mailbox@site.example")).toBeNull();
+    expect(await start("new-mailbox@site.example")).not.toBeNull();
+  });
+
   it("keeps only one of two first passkeys added at once from two sessions", async () => {
     const email = "two-firsts@site.example";
     const mine = await signedInAs(email, "editor");
     const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
-    const other = `__Host-hp_session=${await createSession(env.DB, id, { method: "code" }, { userAgent: "", ipPrefix: "" })}`;
+    const other = `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "" })}`;
     const prepare = async (cookie: string) => {
       const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string };
       const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
@@ -277,10 +285,14 @@ describe("recovery and limits", () => {
     expect((await ask("t")).status).toBe(200);
   });
 
-  it("stops asking an unreachable bot check for a network that keeps trying", async () => {
+  it("asks an unreachable bot check only so often for one network, even when the tries arrive together", async () => {
     const ip = "2001:db8:cccc:2::1";
-    for (let count = 0; count < RATE_LIMITS.botCheckOutage.limit; count++) await rateLimit(env, "botCheckOutage", [{ ip }]);
-    expect((await call("/ctrl/api/auth/code", { body: { email: "outage@site.example", turnstileToken: "unreachable-token" }, ip })).status).toBe(429);
+    const room = 3;
+    for (let count = room; count < RATE_LIMITS.botCheckTry.limit; count++) await rateLimit(env, "botCheckTry", [{ ip }]);
+    const tries = Array.from({ length: 10 }, () => call("/ctrl/api/auth/code", { body: { email: "outage@site.example", turnstileToken: "unreachable-token" }, ip }));
+    const statuses = (await Promise.all(tries)).map((response) => response.status);
+    expect(statuses.filter((status) => status === 503)).toHaveLength(room);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(10 - room);
   });
 
   it("recovers an owner only with a printed reset invite, ending their old sessions and passkeys", async () => {

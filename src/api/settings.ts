@@ -10,7 +10,7 @@ import { installDetailsRoutes } from "./install-details";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, isSettingsConflict, readAllSettings, readSettings, replaceSettingsStatement, storedSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
+import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceSettingsStatement, storedSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
 import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -330,17 +330,12 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     group === "security"
       ? replaceSettingsStatement(context.env.DB, group, storedSecurity, value as SettingsGroups["security"], session.user.id)
       : writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
-  try {
-    await context.env.DB.batch([
-      write,
-      ...change.statements,
-      ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
-      auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
-    ]);
-  } catch (error) {
-    if (isSettingsConflict(error)) throw conflict("Someone else changed these settings at the same moment, so yours were not saved. Reload the page and try again.");
-    throw error;
-  }
+  await context.env.DB.batch([
+    write,
+    ...change.statements,
+    ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
+    auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
+  ]);
   await sendJob(context.env, change.jobId);
   return json({ settings: value });
 }
@@ -362,13 +357,14 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const value = appearance(asBody(await readJson(context.request, SETTINGS_BODY_BYTES)));
   // A theme switch moves each section to the nearest layout the new theme offers, in the same save.
-  const reading = await readSettings(context.env.DB, "reading");
+  const heldReading = await holdSettings(context.env.DB, "reading");
+  const reading = heldReading.value;
   const nextReading = { ...reading, sections: fitLayouts(reading.sections, value.theme) };
   const readingChanged = JSON.stringify(nextReading.sections) !== JSON.stringify(reading.sections);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
   await context.env.DB.batch([
     writeSettingsStatement(context.env.DB, "appearance", value, session.user.id),
-    ...(readingChanged ? [writeSettingsStatement(context.env.DB, "reading", nextReading, session.user.id)] : []),
+    ...(readingChanged ? [replaceSettingsStatement(context.env.DB, "reading", heldReading.stored, nextReading, session.user.id)] : []),
     ...change.statements,
     auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
   ]);
@@ -381,7 +377,8 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   if (!Array.isArray(body.sections)) throw badRequest("sections is required.", { field: "sections" });
-  const current = await readSettings(context.env.DB, "reading");
+  const held = await holdSettings(context.env.DB, "reading");
+  const current = held.value;
   const updates = new Map(body.sections.map((item) => [text(asBody(item), "path", { max: 120 }), section({ ...current.sections.find((s) => s.path === asBody(item).path), ...asBody(item) })]));
   const sections = current.sections.map((item) => {
     const update = updates.get(item.path);
@@ -390,7 +387,7 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
   const fitted = fitLayouts(sections, (await readSettings(context.env.DB, "appearance")).theme);
   const change = await settingsChange(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id);
   await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id),
+    replaceSettingsStatement(context.env.DB, "reading", held.stored, { ...current, sections: fitted }, session.user.id),
     ...change.statements,
     auditFor(context, { action: "layouts_saved", target: "reading", outcome: "done" }),
   ]);

@@ -9,7 +9,7 @@ import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { sendJob } from "../publisher/ops";
 import { commentsOpen, type FormErrorCode, noticeIds } from "../render/comments";
-import { checksOnFor, commentsChange, isKnownCommenter } from "./checks";
+import { checksOnFor, commentsChange, isKnownCommenter, senderFor } from "./checks";
 import { queueChecks } from "./checks-queue";
 import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, nameHash, plainResponse, readFormBody, requestIp, seeOther } from "./common";
 import { isSpamNetwork, networkHash } from "./network";
@@ -123,6 +123,6 @@ export async function handleCommentForm(request: Request, env: Env): Promise<Res
   await env.DB.batch([insert, ...spamRecord, ...(change?.statements ?? [])]);
   if (change) await sendJob(env, change.jobId);
   // The visitor of a comment that went to Spam sees the same "waiting" answer as anyone else.
-  if (checksOn && !spam) await queueChecks(env, [{ task: "check_comment", id, sender: { ip, userAgent: userAgent(request) } }]);
+  if (checksOn && !spam) await queueChecks(env, [{ task: "check_comment", id, sender: senderFor(integrations, "comment", { ip, userAgent: userAgent(request) }) }]);
   return seeOther(publishNow ? `${target.path}?comment=sent#${noticeIds.commentSent}` : `${target.path}?comment=waiting#${noticeIds.commentWaiting}`);
 }

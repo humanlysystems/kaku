@@ -7,13 +7,13 @@ import { errorMessage } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { session } from "../session";
-import { finishSignIn, forgetPendingCode, pendingCode } from "./signin";
+import { finishSignIn, forgetPendingCode, forgetWhenExpired, pendingCode } from "./signin";
 
 const MAX_TRIES = 5;
 
 const screen: Screen = {
   bare: true,
-  render({ query }) {
+  render({ query, onLeave }) {
     const pending = pendingCode();
     const holder = h("div");
     if (!pending) {
@@ -34,6 +34,8 @@ const screen: Screen = {
           h("a", { class: "link", href: href("/login"), onclick: forgetPendingCode }, "Back to sign in"),
         ),
       );
+
+    forgetWhenExpired(pending, onLeave, stopped);
 
     const input = h("input", { id: "sign-in-code", class: "code-input", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6, pattern: "[0-9]{6}", required: true, "aria-describedby": "code-hint" });
     const hint = h("span", { id: "code-hint", class: "signin-error", role: "alert" });

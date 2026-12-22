@@ -56,23 +56,24 @@ async function notifyNewDevice(context: ApiContext, userId: string): Promise<voi
     kind: "new_device",
     to: user.email,
     subject: "New sign-in to your site",
-    text: `Your account signed in on a browser it has not used before.\n\nWhen: ${when}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Log out everywhere under Users, then check your passkeys.\n`,
+    text: `Your account signed in on a browser it has not used before.\n\nWhen: ${when}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Sign out everywhere else under Your account, then check your passkeys.\n`,
   });
 }
 
 async function requestCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
-  if (!(await underLimit(context.env, "botCheckFailure", { ip: context.ip })) || !(await underLimit(context.env, "botCheckOutage", { ip: context.ip }))) throw tooMany();
+  // Each try can hold a request to Cloudflare open for up to 10 seconds, so it counts before the check
+  // is asked: many tries sent at once cannot all get in ahead of the count.
+  if (!(await underLimit(context.env, "botCheckFailure", { ip: context.ip })) || !(await rateLimit(context.env, "botCheckTry", [{ ip: context.ip }]))) {
+    await recordCapped(context, "sign_in_code", "rate_limited");
+    throw tooMany();
+  }
   try {
     await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
   } catch (error) {
-    // An outage is not a failed try, so it has its own, wider count: each try still holds a request
-    // to Cloudflare open for up to 10 seconds.
-    if (isTurnstileUnavailable(error)) {
-      await rateLimit(context.env, "botCheckOutage", [{ ip: context.ip }]);
-      throw error;
-    }
+    // An outage is not a failed try.
+    if (isTurnstileUnavailable(error)) throw error;
     await rateLimit(context.env, "botCheckFailure", [{ ip: context.ip }]);
     await recordCapped(context, "sign_in_code", "bot_check");
     throw error;
@@ -125,7 +126,7 @@ async function verifyCode(context: ApiContext): Promise<Response> {
     await auditFor(context, { userId: account.userId, action: "sign_in", target: account.suffix ? `code:${account.suffix}` : "code", outcome: "refused" }).run();
     throw unauthorized(WRONG_CODE);
   }
-  return startSession(context, userId, { method: "code" });
+  return startSession(context, userId, { method: "code", email: address });
 }
 
 async function passkeyOptions(context: ApiContext): Promise<Response> {

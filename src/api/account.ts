@@ -8,7 +8,7 @@ import { mayUseCodes } from "../auth/codes";
 import { createInvite } from "../auth/invites";
 import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
-import { endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, rotateSessionStatement, sessionCookie } from "../auth/sessions";
+import { cancelEmailChangesStatement, endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, ownerSessionLive, readSession, rotateSessionStatement, sessionCookie } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
 import type { SqlCondition } from "../db/audit";
 import { readSettings, type SettingsGroups } from "../db/settings";
@@ -99,7 +99,7 @@ const noticePasskeyChange = (context: ApiContext, change: "added" | "removed", t
     to,
     `A passkey was ${change}`,
     // Emailed codes stop with the first passkey, so someone whose mailbox was used to add one may be locked out.
-    `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere. If you cannot sign in, ask an owner of the site to do it for you.\n`,
+    `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Sign out everywhere else under Your account. If you cannot sign in, ask an owner of the site to do it for you.\n`,
   );
 
 /**
@@ -144,11 +144,16 @@ async function listMySessions(context: ApiContext): Promise<Response> {
   });
 }
 
+/**
+ * Ends one of the person's own sessions. Ending another one also cancels their pending email change:
+ * the session may be a stranger's, and the link it asked for would still move the account.
+ */
 async function endMySession(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (!/^[0-9a-f]{16}$/.test(params.id ?? "")) throw notFound();
   await context.env.DB.batch([
     context.env.DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND substr(token_hash, 1, 16) = ? AND ended_at IS NULL").bind(new Date().toISOString(), session.user.id, params.id),
+    ...(session.tokenHash.startsWith(params.id ?? "") ? [] : [cancelEmailChangesStatement(context.env.DB, session.user.id)]),
     auditFor(context, { action: "session_ended", target: params.id ?? "", outcome: "done" }),
   ]);
   return json({ ok: true });
@@ -163,9 +168,12 @@ async function requestEmailChangeRoute(context: ApiContext): Promise<Response> {
   if (address === session.user.email.toLowerCase()) throw badRequest("That is already your sign-in email.", { field: "email" });
   if (!(await rateLimit(context.env, "emailChange", [{ user: session.user.id }]))) throw tooMany("Too many email changes in the last hour. Wait a while and try again.");
   const siteName = (await readSettings(context.env.DB, "general")).title;
-  const id = await requestEmailChange(context.env, { userId: session.user.id, sessionTokenHash: session.tokenHash, oldEmail: session.user.email, newEmail: address, adminPath: context.adminPath, siteName });
+  const id = await requestEmailChange(
+    context.env,
+    { userId: session.user.id, sessionTokenHash: session.tokenHash, oldEmail: session.user.email, newEmail: address, adminPath: context.adminPath, siteName },
+    (requestId, asking) => auditFor(context, { action: "email_change_requested", target: requestId, outcome: "done" }, asking),
+  );
   if (!id) throw unauthorized();
-  await auditFor(context, { action: "email_change_requested", target: id, outcome: "done" }).run();
   return json({ ok: true });
 }
 
@@ -186,26 +194,34 @@ async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
     await recordCapped(context, "email_changed", "rate_limited");
     throw tooMany();
   }
-  const outcome = await confirmEmailChange(context.env.DB, text(asBody(await readJson(context.request, 8_000)), "token", { max: 100 }));
+  const { DB } = context.env;
+  const token = text(asBody(await readJson(context.request, 8_000)), "token", { max: 100 });
+  const siteName = (await readSettings(DB, "general")).title;
+  const stored: { newToken: string | null; noticeId: string } = { newToken: null, noticeId: "" };
+  const outcome = await confirmEmailChange(DB, token, async (change, applied) => {
+    const kept = context.session?.user.id === change.userId ? await rotateSessionStatement(DB, context.session.tokenHash, applied) : null;
+    const notice = outboxInsert(DB, emailChangedNotice(siteName, change.oldEmail, change.newEmail), applied);
+    stored.newToken = kept?.token ?? null;
+    stored.noticeId = notice.id;
+    return [
+      ...(kept ? [kept.statement] : []),
+      DB.prepare(`UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ? AND ${applied.sql}`).bind(nowIso(), change.userId, kept?.tokenHash ?? "", ...applied.bindings),
+      notice.statement,
+      auditFor(context, { userId: change.userId, action: "email_changed", target: change.userId, outcome: "done" }, applied),
+    ];
+  });
   if (!outcome.ok) {
     await auditFor(context, { action: "email_changed", target: outcome.reason, outcome: "refused" }).run();
     throw badRequest(EMAIL_CHANGE_REFUSALS[outcome.reason]);
   }
-  const { DB } = context.env;
-  const keptHash = context.session?.user.id === outcome.userId ? context.session.tokenHash : null;
-  const rotated = keptHash ? await rotateSessionStatement(DB, keptHash) : null;
-  const keep = rotated?.tokenHash ?? "";
-  const siteName = (await readSettings(DB, "general")).title;
-  const notice = outboxInsert(DB, emailChangedNotice(siteName, outcome.oldEmail, outcome.newEmail));
-  await DB.batch([
-    ...(rotated ? [rotated.statement] : []),
-    DB.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ?").bind(nowIso(), outcome.userId, keep),
-    notice.statement,
-    auditFor(context, { userId: outcome.userId, action: "email_changed", target: outcome.userId, outcome: "done" }),
-  ]);
-  await context.env.MAIL_QUEUE.send({ outboxId: notice.id });
-  const body = { ok: true, email: outcome.newEmail, signedIn: rotated !== null };
-  return rotated ? json(body, 200, { "Set-Cookie": sessionCookie(rotated.token) }) : json(body);
+  try {
+    await context.env.MAIL_QUEUE.send({ outboxId: stored.noticeId });
+  } catch (error) {
+    // The change is done and this answer carries the new cookie. The row stays queued, and the cron sends it.
+    console.error(JSON.stringify({ event: "mail_queue_send_failed", message: error instanceof Error ? error.message : String(error) }));
+  }
+  const body = { ok: true, email: outcome.newEmail, signedIn: stored.newToken !== null };
+  return stored.newToken ? json(body, 200, { "Set-Cookie": sessionCookie(stored.newToken) }) : json(body);
 }
 
 // Users (owners only)
@@ -246,7 +262,8 @@ async function inviteUser(context: ApiContext): Promise<Response> {
   const address = email(body, "email");
   const role = oneOf(body, "role", ROLES);
   const siteName = (await readSettings(context.env.DB, "general")).title;
-  const id = await createInvite(context.env, { email: address, role, invitedBy: session.user.id, adminPath: context.adminPath, siteName });
+  const id = await createInvite(context.env, { email: address, role, invitedBy: session.user.id, adminPath: context.adminPath, siteName, onlyWhile: ownerSessionLive(session.tokenHash) });
+  if (!id) throw unauthorized();
   await auditFor(context, { action: "invite", target: `${role}:${id}`, outcome: "done" }).run();
   return json({ ok: true, id });
 }
@@ -257,7 +274,8 @@ async function resendInvite(context: ApiContext, params: Record<string, string>)
   const invite = await context.env.DB.prepare("SELECT email, role FROM invites WHERE id = ? AND used_at IS NULL").bind(params.id).first<{ email: string; role: Role }>();
   if (!invite) throw notFound();
   const siteName = (await readSettings(context.env.DB, "general")).title;
-  const id = await createInvite(context.env, { email: invite.email, role: invite.role, invitedBy: session.user.id, adminPath: context.adminPath, siteName });
+  const id = await createInvite(context.env, { email: invite.email, role: invite.role, invitedBy: session.user.id, adminPath: context.adminPath, siteName, onlyWhile: ownerSessionLive(session.tokenHash) });
+  if (!id) throw unauthorized();
   await auditFor(context, { action: "invite_resent", target: id, outcome: "done" }).run();
   return json({ ok: true, id });
 }
@@ -274,11 +292,12 @@ async function cancelInvite(context: ApiContext, params: Record<string, string>)
 /**
  * Changes a person's role or disables them. The last active owner cannot lose that role. Someone made
  * an owner needs a passkey first while emailed codes for owners are off, so access to their mailbox
- * alone never becomes access to an owner's account.
+ * alone never becomes access to an owner's account. An owner who loses the role or is disabled takes
+ * the open invites they sent with them, or one to their own second address would bring them back.
  */
 async function updateUser(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
-  requireRecentSignIn(context);
+  const asking = requireRecentSignIn(context);
   const { DB } = context.env;
   const body = asBody(await readJson(context.request, 8_000));
   const target = await DB.prepare("SELECT id, name, email, role, disabled_at FROM users WHERE id = ?").bind(params.id).first<{ id: string; name: string; email: string; role: Role; disabled_at: string | null }>();
@@ -289,18 +308,24 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
   const needsPasskey = role === "owner" && target.role !== "owner" && !(await readSettings(DB, "security")).ownerEmailCodes;
   const changed = role !== target.role || disabled !== (target.disabled_at !== null);
   // The guards sit in the statements themselves, so two owners demoting each other at once cannot both
-  // succeed, and the audit row and ended sessions follow the same guards.
+  // succeed, and an owner disabled during this request cannot undo it. The audit row has the same guards.
+  const live = ownerSessionLive(asking.tokenHash);
   const allowed: SqlCondition = {
-    sql: `(? = 0 OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND disabled_at IS NULL AND id != ?) > 0)
+    sql: `${live.sql} AND (? = 0 OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND disabled_at IS NULL AND id != ?) > 0)
           AND (? = 0 OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?))`,
-    bindings: [losesOwner ? 1 : 0, target.id, needsPasskey ? 1 : 0, target.id],
+    bindings: [...live.bindings, losesOwner ? 1 : 0, target.id, needsPasskey ? 1 : 0, target.id],
   };
-  const results = await DB.batch([
+  // What follows the change looks at the person instead: the change may just have ended the asking
+  // owner's own session or role.
+  const applied: SqlCondition = { sql: "EXISTS (SELECT 1 FROM users WHERE id = ? AND role = ? AND (disabled_at IS NOT NULL) = ?)", bindings: [target.id, role, disabled ? 1 : 0] };
+  const [, update] = await DB.batch([
     auditFor(context, { action: "user_updated", target: `${target.id}:${role}${disabled ? ":disabled" : ""}`, outcome: "done" }, allowed),
-    ...(changed ? endAllSessionsStatements(DB, target.id, allowed) : []),
     DB.prepare(`UPDATE users SET role = ?, disabled_at = ? WHERE id = ? AND ${allowed.sql}`).bind(role, disabled ? (target.disabled_at ?? nowIso()) : null, target.id, ...allowed.bindings),
+    ...(changed ? endAllSessionsStatements(DB, target.id, applied) : []),
+    ...(losesOwner ? [DB.prepare(`UPDATE invites SET used_at = ? WHERE invited_by = ? AND used_at IS NULL AND ${applied.sql}`).bind(nowIso(), target.id, ...applied.bindings)] : []),
   ]);
-  const updated = results.at(-1)?.meta.changes;
+  const updated = update?.meta.changes;
+  if (!updated && !(await readSession(DB, context.request))) throw unauthorized();
   if (!updated && needsPasskey) throw conflict(`${target.name || target.email} needs a passkey to be an owner. Ask them to add one under Your account first.`);
   if (!updated) throw conflict(`${target.name || target.email} is the only owner, so this can’t change. Invite another owner first.`);
   return json({ ok: true });

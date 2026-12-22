@@ -6,6 +6,8 @@ export interface ScreenContext {
   query: URLSearchParams;
   /** Called when the user leaves the screen; screens register clean-up here. */
   onLeave: (cleanup: () => void) => void;
+  /** False once the person has gone to another screen, so a slow one is not drawn over it. */
+  isCurrent: () => boolean;
 }
 
 export interface Screen {
@@ -38,9 +40,11 @@ export const router = {
   base: "/ctrl",
   /** Draws a screen; set by the shell, which decides about the rail. */
   mount: async (_screen: Screen, _context: ScreenContext): Promise<void> => {},
-  notFound: async (): Promise<void> => {},
+  notFound: async (_context: ScreenContext): Promise<void> => {},
   current: null as Screen | null,
   cleanups: [] as (() => void)[],
+  /** Counts the screens opened, to tell the latest from one still loading. */
+  opened: 0,
 };
 
 /** The path inside the admin, such as "/posts/abc". Routes accept a slash at the end; callers compare without it. */
@@ -63,20 +67,35 @@ export async function navigate(path: string, options: { replace?: boolean; leave
   await render();
 }
 
+/** Dialogs sit outside the screen that opened them, so they are cancelled with it: one may show a visitor's address. */
+function closeDialogs(): void {
+  for (const dialog of document.querySelectorAll("dialog")) {
+    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    dialog.remove();
+  }
+}
+
 export async function render(): Promise<void> {
+  const turn = ++router.opened;
+  const isCurrent = () => turn === router.opened;
   for (const cleanup of router.cleanups.splice(0)) cleanup();
+  closeDialogs();
+  const query = new URLSearchParams(location.search);
+  // A screen that was left while loading cleans up at once.
+  const onLeave = (cleanup: () => void) => (isCurrent() ? void router.cleanups.push(cleanup) : cleanup());
   const path = adminPath();
   for (const item of routes) {
     const match = item.pattern.exec(path);
     if (!match) continue;
     const params = Object.fromEntries(item.keys.map((key, index) => [key, decodeURIComponent(match[index + 1] ?? "")]));
     const screen = (await item.load()).default;
+    if (!isCurrent()) return;
     router.current = screen;
-    await router.mount(screen, { params, query: new URLSearchParams(location.search), onLeave: (cleanup) => router.cleanups.push(cleanup) });
+    await router.mount(screen, { params, query, onLeave, isCurrent });
     return;
   }
   router.current = null;
-  await router.notFound();
+  await router.notFound({ params: {}, query, onLeave, isCurrent });
 }
 
 /** Makes in-admin links navigate without a page load. */

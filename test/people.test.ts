@@ -1,6 +1,9 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { randomId } from "../src/lib/crypto";
+import { createInvite } from "../src/auth/invites";
+import { ownerSessionLive } from "../src/auth/sessions";
+import { sha256Hex } from "../src/lib/crypto";
 import { senderAddress } from "../src/mail/outbox";
 import { addUser, call, signedInAs } from "./helpers";
 
@@ -37,6 +40,69 @@ describe("Manage a user", () => {
     // The log holds the removal that happened and nothing about the one that did not.
     const { results } = await env.DB.prepare("SELECT target FROM audit_log WHERE action = 'passkey_removed' AND (target LIKE ? OR target LIKE ?)").bind(`${editorId}:%`, `${ownerId}:%`).all();
     expect(results).toEqual([{ target: `${editorId}:${editorKey}` }]);
+  });
+
+  const openInvite = (email: string) => env.DB.prepare("SELECT 1 AS open FROM invites WHERE email = ? AND used_at IS NULL").bind(email).first();
+
+  it("keeps a person's open invites when they are logged out everywhere, and cancels them once they stop being an owner", async () => {
+    const boss = await signedInAs("invites-boss@site.example", "owner");
+    for (const [name, change] of [["demoted", { role: "editor" }], ["disabled", { disabled: true }]] as const) {
+      const cookie = await signedInAs(`${name}-inviter@site.example`, "owner");
+      const id = (await json<{ user: { id: string } }>(await call("/ctrl/api/me", { cookie }))).user.id;
+      const guest = `${name}-guest@site.example`;
+      expect((await call("/ctrl/api/users/invite", { cookie, body: { email: guest, role: "owner" } })).status).toBe(200);
+      expect((await call(`/ctrl/api/users/${id}/log-out-everywhere`, { cookie: boss, body: {} })).status).toBe(200);
+      expect(await openInvite(guest)).toEqual({ open: 1 });
+      expect((await call(`/ctrl/api/users/${id}`, { method: "PUT", cookie: boss, body: change })).status).toBe(200);
+      expect(await openInvite(guest)).toBeNull();
+    }
+  });
+
+  it("lets an owner step down, ending their own sessions", async () => {
+    await signedInAs("stays-owner@site.example", "owner");
+    const cookie = await signedInAs("steps-down@site.example", "owner");
+    const id = (await json<{ user: { id: string } }>(await call("/ctrl/api/me", { cookie }))).user.id;
+    expect((await call(`/ctrl/api/users/${id}`, { method: "PUT", cookie, body: { role: "editor" } })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT role FROM users WHERE id = ?").bind(id).first()).toEqual({ role: "editor" });
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(401);
+  });
+
+  /** Sends the first part of a body and returns what sends the rest and gives the status. */
+  async function slowPut(path: string, cookie: string, first: string, rest: string): Promise<() => Promise<number>> {
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const headers = { Cookie: cookie, Origin: env.SITE_ORIGIN, "Content-Type": "application/json", "CF-Connecting-IP": "2001:db8:dddd:1::1" };
+    const held = exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api${path}`, { method: "PUT", headers, body: readable });
+    const writer = writable.getWriter();
+    await writer.write(new TextEncoder().encode(first));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return async () => {
+      await writer.write(new TextEncoder().encode(rest));
+      await writer.close();
+      return (await held).status;
+    };
+  }
+
+  it("refuses a request whose body arrives after its owner was disabled", async () => {
+    const boss = await signedInAs("slow-boss@site.example", "owner");
+    const cookie = await signedInAs("slow-rogue@site.example", "owner");
+    const id = (await json<{ user: { id: string } }>(await call("/ctrl/api/me", { cookie }))).user.id;
+    const finishRole = await slowPut(`/users/${id}`, cookie, '{"role":"owner",', '"disabled":false}');
+    // This route has no guard of its own, so only the order of body and session check refuses it.
+    const finishName = await slowPut("/me", cookie, '{"adminTheme":"auto",', '"name":"Too late"}');
+    expect((await call(`/ctrl/api/users/${id}`, { method: "PUT", cookie: boss, body: { disabled: true } })).status).toBe(200);
+    expect([await finishRole(), await finishName()]).toEqual([401, 401]);
+    expect((await env.DB.prepare("SELECT disabled_at FROM users WHERE id = ?").bind(id).first<{ disabled_at: string | null }>())?.disabled_at).not.toBeNull();
+  });
+
+  it("stores and mails no invite once the inviting owner's session has ended", async () => {
+    const cookie = await signedInAs("late-inviter@site.example", "owner");
+    const onlyWhile = ownerSessionLive(await sha256Hex(cookie.split("=")[1] ?? ""));
+    const invite = (email: string) => createInvite(env, { email, role: "owner", invitedBy: null, adminPath: "/ctrl", siteName: "Site", onlyWhile });
+    expect(await invite("in-time@site.example")).not.toBeNull();
+    await call("/ctrl/api/auth/logout", { cookie, body: {} });
+    expect(await invite("too-late-guest@site.example")).toBeNull();
+    expect(await openInvite("too-late-guest@site.example")).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM mail_outbox WHERE to_address = 'too-late-guest@site.example'").first()).toBeNull();
   });
 
   it("names the only owner when refusing to demote them", async () => {

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, writeSettingsStatement } from "../src/db/settings";
+import { senderFor } from "../src/forms/checks";
 import { call, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
 
 const message = (fields: Record<string, string> = {}) => ({ name: "Writer", email: "writer@mail.example", body: "Hello there.", website: "", "cf-turnstile-response": "test-token", ...fields });
@@ -19,6 +20,15 @@ async function waitFor(check: () => Promise<boolean>): Promise<boolean> {
 }
 
 describe("contact form", () => {
+  it("passes the visitor's address and browser on only when Akismet checks that form", () => {
+    const sender = { ip: "203.0.113.9", userAgent: "Browser" };
+    const off = DEFAULT_SETTINGS.integrations;
+    const messagesOnly = { ...off, akismet: { comments: false, messages: true } };
+    expect(senderFor({ ...off, aiSpam: { comments: true, messages: true } }, "message", sender)).toEqual({ ip: "", userAgent: "" });
+    expect(senderFor(messagesOnly, "message", sender)).toEqual(sender);
+    expect(senderFor(messagesOnly, "comment", sender)).toEqual({ ip: "", userAgent: "" });
+  });
+
   it("answers 404 while the form is off", async () => {
     await setContactForm(false);
     expect((await postForm("/_kaku/forms/contact", message())).status).toBe(404);

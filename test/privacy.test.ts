@@ -48,12 +48,13 @@ describe("what the privacy policy says", () => {
     const backups = "Backups: up to 30 more days after something is deleted from the site.";
     const hidden = "Anything sent through a form the site no longer shows: until the site’s owner deletes it.";
     const address = "The scrambled code made from your IP address: about 30 days.";
+    const erased = "A scrambled code made from your email address, when the site’s owner deletes everything you sent: one year.";
     const comments = "Comments, published or waiting for approval: until you ask for them to be deleted, or the site’s owner deletes them.";
     const messages = "Messages: until the site’s owner deletes them.";
     expect(kept(settings())).toEqual([hidden, signIns, backups]);
-    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", address, hidden, signIns, backups]);
-    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", address, hidden, signIns, backups]);
-    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: about 30 days.", address, signIns, backups]);
+    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", address, erased, hidden, signIns, backups]);
+    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", address, erased, hidden, signIns, backups]);
+    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: about 30 days.", address, erased, signIns, backups]);
   });
 
   it("names each outside check only for the forms that are on", () => {

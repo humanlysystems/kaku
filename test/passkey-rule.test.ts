@@ -132,6 +132,21 @@ describe("everyone must use a passkey", () => {
     expect([await pending(byCode), await pending(byInvite), await pending("cancels-change@site.example")]).toEqual([null, { found: 1 }, { found: 1 }]);
   });
 
+  it("cancels the invites sent from such a session, and no others", async () => {
+    const saver = await ownerWithPasskey("cancels-invites@site.example");
+    await saveSecurity(saver, { ...RULE_OFF, ownerEmailCodes: true });
+    const email = "invites-by-code@site.example";
+    const byPasskey = await ownerWithPasskey(email);
+    const invite = async (cookie: string, address: string) => expect((await call("/ctrl/api/users/invite", { cookie, body: { email: address, role: "owner" } })).status).toBe(200);
+    await invite(byPasskey, "before-code@site.example");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await invite(cookieFrom(await codeSignIn(email)), "from-code@site.example");
+    await invite(saver, "from-saver@site.example");
+    expect((await saveSecurity(saver, { ownerEmailCodes: false })).status).toBe(200);
+    const { results } = await env.DB.prepare("SELECT email FROM invites WHERE used_at IS NULL AND email IN ('before-code@site.example', 'from-code@site.example', 'from-saver@site.example') ORDER BY email").all<{ email: string }>();
+    expect(results.map((row) => row.email)).toEqual(["before-code@site.example", "from-saver@site.example"]);
+  });
+
   it("is never lost to another owner saving a different switch at the same moment", async () => {
     const one = await ownerWithPasskey("saves-first@site.example");
     const two = await ownerWithPasskey("saves-second@site.example");

@@ -221,6 +221,17 @@ export async function readAllSettings(db: D1Database): Promise<SettingsGroups> {
 export const storedSettings = async (db: D1Database, group: SettingsGroup): Promise<string | null> =>
   (await db.prepare("SELECT value_json FROM settings WHERE key = ?").bind(group).first<{ value_json: string }>())?.value_json ?? null;
 
+/** A group together with its row as stored, for a save that changes part of the group and keeps the rest. */
+export interface HeldSettings<G extends SettingsGroup> {
+  stored: string | null;
+  value: SettingsGroups[G];
+}
+
+export async function holdSettings<G extends SettingsGroup>(db: D1Database, group: G): Promise<HeldSettings<G>> {
+  const stored = await storedSettings(db, group);
+  return { stored, value: stored === null ? DEFAULT_SETTINGS[group] : { ...DEFAULT_SETTINGS[group], ...(JSON.parse(stored) as Partial<SettingsGroups[G]>) } };
+}
+
 /**
  * Writes a group only while its row is still `expected` (from storedSettings). Otherwise the value is
  * NULL, which the column refuses, and that error undoes the whole batch this is in; isSettingsConflict

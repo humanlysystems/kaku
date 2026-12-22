@@ -22,6 +22,9 @@ export interface SenderMeta {
 
 export const NO_SENDER: SenderMeta = { ip: "", userAgent: "" };
 
+/** The visitor's address and browser, only when Akismet checks this kind of item: nothing else uses them. */
+export const senderFor = (integrations: SettingsGroups["integrations"], kind: CheckedKind, sender: SenderMeta): SenderMeta => (integrations.akismet[kind === "comment" ? "comments" : "messages"] ? sender : NO_SENDER);
+
 /** Whether any optional check is switched on for this kind of item. */
 export function checksOnFor(integrations: SettingsGroups["integrations"], kind: CheckedKind): boolean {
   const key = kind === "comment" ? "comments" : "messages";

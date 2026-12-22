@@ -7,11 +7,12 @@ import { isoAfter, nowIso } from "../lib/time";
 import { outboxInsert } from "../mail/outbox";
 import { conflict } from "../http/respond";
 import { endAllSessionsStatements } from "./sessions";
+import type { SqlCondition } from "../db/audit";
 
 export const inviteLink = (env: Env, adminPath: string, token: string): string => `${env.SITE_ORIGIN}${adminPath}/invite#${token}`;
 
 /** Creates an invite and queues its email. Returns the invite id. */
-export async function createInvite(env: Env, options: { email: string; role: Role; invitedBy: string | null; adminPath: string; siteName: string }): Promise<string> {
+export async function createInvite(env: Env, options: { email: string; role: Role; invitedBy: string | null; adminPath: string; siteName: string; onlyWhile: SqlCondition }): Promise<string | null> {
   const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(options.email).first();
   if (existing) throw conflict("Someone with that email address already has an account.");
   const token = randomToken();
@@ -22,13 +23,14 @@ export async function createInvite(env: Env, options: { email: string; role: Rol
     subject: `You are invited to ${options.siteName}`,
     text: `You are invited to help run ${options.siteName}.\n\nOpen this link within 24 hours to set up your account:\n${inviteLink(env, options.adminPath, token)}\n\nThe link works once. If you were not expecting this, you can ignore it.\n`,
     relatedId: id,
-  });
-  await env.DB.batch([
+  }, options.onlyWhile);
+  const results = await env.DB.batch([
     // A new invite replaces any earlier unused one for the same address.
-    env.DB.prepare("UPDATE invites SET used_at = ? WHERE email = ? AND used_at IS NULL").bind(nowIso(), options.email),
-    env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, expires_at, invited_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, options.email, options.role, await sha256Hex(token), isoAfter(INVITE_TTL_MS), options.invitedBy, nowIso()),
+    env.DB.prepare(`UPDATE invites SET used_at = ? WHERE email = ? AND used_at IS NULL AND ${options.onlyWhile.sql}`).bind(nowIso(), options.email, ...options.onlyWhile.bindings),
+    env.DB.prepare(`INSERT INTO invites (id, email, role, token_hash, expires_at, invited_by, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${options.onlyWhile.sql}`).bind(id, options.email, options.role, await sha256Hex(token), isoAfter(INVITE_TTL_MS), options.invitedBy, nowIso(), ...options.onlyWhile.bindings),
     mail.statement,
   ]);
+  if (!results.at(-1)?.meta.changes) return null;
   await env.MAIL_QUEUE.send({ outboxId: mail.id });
   return id;
 }

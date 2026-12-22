@@ -4,7 +4,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { version as packageVersion } from "../package.json";
-import { requestEmailChange } from "../src/auth/email-change";
+import { confirmEmailChange, requestEmailChange } from "../src/auth/email-change";
 import { createSession } from "../src/auth/sessions";
 import { readSettings } from "../src/db/settings";
 import { sha256Hex } from "../src/lib/crypto";
@@ -117,7 +117,7 @@ describe("changing the sign-in email", () => {
     const cookie = await signedInAs("logged-out-meanwhile@site.example", "editor");
     const userId = await userIdOf("logged-out-meanwhile@site.example");
     const sessionTokenHash = await sha256Hex(cookie.split("=")[1] ?? "");
-    const ask = (newEmail: string) => requestEmailChange(env, { userId, sessionTokenHash, oldEmail: "logged-out-meanwhile@site.example", newEmail, adminPath: "/ctrl", siteName: "Site" });
+    const ask = (newEmail: string) => requestEmailChange(env, { userId, sessionTokenHash, oldEmail: "logged-out-meanwhile@site.example", newEmail, adminPath: "/ctrl", siteName: "Site" }, () => env.DB.prepare("SELECT 1"));
     const mails = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM mail_outbox WHERE to_address IN ('logged-out-meanwhile@site.example', 'too-late@site.example')").first<{ n: number }>())?.n;
     expect((await call("/ctrl/api/auth/logout", { cookie, body: {} })).status).toBe(200);
     expect(await ask("too-late@site.example")).toBeNull();
@@ -242,6 +242,51 @@ describe("email change hardening", () => {
       expect(await pendingFor(userId)).toBe(0);
       expect((await call("/ctrl/api/account/email/confirm", { body: { token } })).status).toBe(400);
     }
+  });
+
+  it("cancels a pending change when the person signs out another of their sessions, but not this one", async () => {
+    const mine = await signedInAs("ends-other@site.example", "author");
+    const userId = await userIdOf("ends-other@site.example");
+    const stolen = (await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Stolen", ipPrefix: "" })) ?? "";
+    const sessionId = async (token: string) => (await sha256Hex(token)).slice(0, 16);
+    const token = await pendingChange(userId, "ends-other@site.example", "thief@site.example");
+    expect((await call(`/ctrl/api/me/sessions/${await sessionId(stolen)}`, { method: "DELETE", cookie: mine })).status).toBe(200);
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token } })).status).toBe(400);
+    await pendingChange(userId, "ends-other@site.example", "own-new@site.example");
+    expect((await call(`/ctrl/api/me/sessions/${await sessionId(mine.split("=")[1] ?? "")}`, { method: "DELETE", cookie: mine })).status).toBe(200);
+    expect(await pendingFor(userId)).toBe(1);
+  });
+
+  it("changes nothing when any part of the confirmation fails", async () => {
+    const cookie = await signedInAs("half-done@site.example", "author");
+    const userId = await userIdOf("half-done@site.example");
+    const token = await pendingChange(userId, "half-done@site.example", "half-moved@site.example");
+    const failing = confirmEmailChange(env.DB, token, async () => [env.DB.prepare("INSERT INTO users (id) VALUES (NULL)")]);
+    await expect(failing).rejects.toThrow();
+    expect(await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first()).toEqual({ email: "half-done@site.example" });
+    expect(await pendingFor(userId)).toBe(1);
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(200);
+  });
+
+  it("leaves sessions alone when a log-out everywhere cancels the link during the confirmation", async () => {
+    const cookie = await signedInAs("cancelled-meanwhile@site.example", "author");
+    const userId = await userIdOf("cancelled-meanwhile@site.example");
+    const token = await pendingChange(userId, "cancelled-meanwhile@site.example", "too-late-move@site.example");
+    const outcome = await confirmEmailChange(env.DB, token, async (change, applied) => {
+      await env.DB.prepare("UPDATE email_changes SET used_at = 'now' WHERE user_id = ?").bind(change.userId).run();
+      return [env.DB.prepare(`UPDATE sessions SET ended_at = 'now' WHERE user_id = ? AND ${applied.sql}`).bind(change.userId, ...applied.bindings)];
+    });
+    expect(outcome).toEqual({ ok: false, reason: "stale" });
+    expect(await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first()).toEqual({ email: "cancelled-meanwhile@site.example" });
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(200);
+  });
+
+  it("moves the address once when the link is confirmed twice at the same moment", async () => {
+    await signedInAs("twice@site.example", "author");
+    const token = await pendingChange(await userIdOf("twice@site.example"), "twice@site.example", "twice-moved@site.example");
+    const answers = await Promise.all([1, 2].map(async () => (await call("/ctrl/api/account/email/confirm", { body: { token } })).status));
+    expect(answers.sort()).toEqual([200, 400]);
+    expect(await mailsTo("twice@site.example")).toHaveLength(1);
   });
 
   it("cancels a pending change when an owner reset signs the owner in again", async () => {

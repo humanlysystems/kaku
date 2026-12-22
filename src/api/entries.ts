@@ -21,7 +21,7 @@ const STATUSES = ["all", "draft", "scheduled", "published"] as const;
 const PAGE_SIZE = 20;
 /** The row counts an admin list may ask for (docs/design.md, "Admin at /ctrl"); others get PAGE_SIZE. */
 const PAGE_SIZES = [10, 25, 50, 100] as const;
-const SAVE_BODY_BYTES = 1_200_000;
+export const SAVE_BODY_BYTES = 1_200_000;
 
 /** Throws unless the session may work on entries of this type at all. */
 function assertTypeAllowed(session: Session, type: EntryType): void {

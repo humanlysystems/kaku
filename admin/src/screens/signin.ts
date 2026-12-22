@@ -6,7 +6,7 @@ import { signInCard } from "../components/signin-card";
 import { errorMessage, notice } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
-import { navigate, type Screen } from "../router";
+import { navigate, type Screen, type ScreenContext } from "../router";
 import { loadCounts, loadMe, passkeySetupPath, session } from "../session";
 import { turnstileWidget } from "../turnstile";
 import { conditionalMediationAvailable, getPasskey, passkeysSupported } from "../webauthn";
@@ -31,6 +31,15 @@ export function pendingCode(): PendingCode | null {
   if (pending && Date.now() - pending.at < PENDING_MS) return pending;
   forgetPendingCode();
   return null;
+}
+
+/** Forgets the address once its code has expired, while the screen showing it is still open, then runs `clear`. */
+export function forgetWhenExpired(pending: PendingCode, onLeave: ScreenContext["onLeave"], clear: () => void): void {
+  const timer = setTimeout(() => {
+    forgetPendingCode();
+    clear();
+  }, pending.at + PENDING_MS - Date.now());
+  onLeave(() => clearTimeout(timer));
 }
 
 /** Where to go after signing in: the page the person asked for, if it is inside the admin. */
@@ -60,7 +69,9 @@ const screen: Screen = {
   async render({ query, onLeave }) {
     const config = session.config;
     const status = h("div", { "aria-live": "polite" });
-    const email = h("input", { id: "sign-in-email", class: ["inp", "inp-big"], type: "email", placeholder: "you@example.com", autocomplete: "username webauthn", required: true, value: pendingCode()?.address ?? "" });
+    const pending = pendingCode();
+    const email = h("input", { id: "sign-in-email", class: ["inp", "inp-big"], type: "email", placeholder: "you@example.com", autocomplete: "username webauthn", required: true, value: pending?.address ?? "" });
+    if (pending) forgetWhenExpired(pending, onLeave, () => void (email.value === pending.address && (email.value = "")));
     const turnstileBox = h("div", { class: "turnstile-box" });
     const autofill = new AbortController();
     onLeave(() => autofill.abort());

@@ -199,10 +199,9 @@ function rolesCard(): HTMLElement {
 }
 
 function asideCards(): HTMLElement[] {
-  const owner = session.me ? displayName(session.me) : "The owner";
   return [
     rolesCard(),
-    asideCard("There is always an owner", h("span", { class: "ppl-aside-text" }, "Kaku won’t change the role of, disable or remove the last owner. Trying shows:"), h("span", { class: "ppl-quote", role: "note" }, `“${owner} is the only owner, so this can’t change. Invite another owner first.”`)),
+    asideCard("There is always an owner", h("span", { class: "ppl-aside-text" }, "Kaku won’t change the role of, disable or remove the last owner. Trying shows:"), h("span", { class: "ppl-quote", role: "note" }, "“This person is the only owner, so this can’t change. Invite another owner first.”")),
     h("a", { class: "ppl-link-card", href: href("/account") }, h("span", { class: "ppl-link-card-text" }, h("strong", {}, "Your passkeys and sessions"), h("span", { class: "set-hint" }, "In Your account, for every role")), h("span", { "aria-hidden": "true" }, "→")),
   ];
 }

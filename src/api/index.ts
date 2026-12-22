@@ -3,7 +3,7 @@
 
 import { accountRoutes, PASSKEY_SETUP_ROUTES, PUBLIC_ACCOUNT_ROUTES } from "./account";
 import { authRoutes, PUBLIC_API_ROUTES } from "./auth";
-import { entryRoutes } from "./entries";
+import { entryRoutes, SAVE_BODY_BYTES } from "./entries";
 import { mediaRoutes } from "./media";
 import { settingsRoutes } from "./settings";
 import { inboxRoutes } from "./inbox";
@@ -15,12 +15,12 @@ import { commentRoutes } from "./comments";
 import { integrationRoutes } from "./integrations";
 import { aiRoutes } from "./ai";
 import { type ApiContext, auditFor } from "./context";
-import { OWNER_PASSKEY_GRACE_MS } from "../config";
-import { readSettings } from "../db/settings";
-import { mustAddPasskey, readSession } from "../auth/sessions";
+import { OWNER_PASSKEY_GRACE_MS, SESSION } from "../config";
+import { isSettingsConflict, readSettings } from "../db/settings";
+import { mustAddPasskey, readCookie, readSession } from "../auth/sessions";
 import { rateLimit } from "../limiter";
 import { assertSameOrigin, clientIp, isChangeMethod } from "../http/request";
-import { forbidden, HttpError, json, notFound, unauthorized } from "../http/respond";
+import { conflict, forbidden, HttpError, json, notFound, readTextCapped, unauthorized } from "../http/respond";
 import { Router } from "../http/router";
 
 const router = new Router<ApiContext>();
@@ -52,11 +52,23 @@ router.get("/auth/config", async (context) => {
 /** Registers more routes; each milestone's module adds its own. */
 export const apiRouter = router;
 
-export async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, apiPath: string): Promise<Response> {
-  if (isChangeMethod(request.method)) assertSameOrigin(request, env.SITE_ORIGIN);
-  const match = router.match(request.method, apiPath);
+/**
+ * Receives a JSON body before the session is looked up. A body can be sent as slowly as the sender
+ * likes, so a request let in first could finish long after its session ended or its owner was
+ * disabled. Only a request with a session cookie waits here; each route applies its own size cap.
+ */
+async function receiveJson(request: Request): Promise<Request> {
+  const isJsonBody = request.body !== null && (request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json");
+  if (!isJsonBody || !isChangeMethod(request.method) || !readCookie(request, SESSION.cookieName)) return request;
+  return new Request(request, { body: await readTextCapped(request, SAVE_BODY_BYTES) });
+}
+
+export async function handleApi(incoming: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, apiPath: string): Promise<Response> {
+  if (isChangeMethod(incoming.method)) assertSameOrigin(incoming, env.SITE_ORIGIN);
+  const match = router.match(incoming.method, apiPath);
   if (match === "method_not_allowed") throw new HttpError(405, "method_not_allowed", "That method is not allowed here.");
   if (!match) throw notFound();
+  const request = await receiveJson(incoming);
   const session = await readSession(env.DB, request);
   const isPublicRoute = PUBLIC_API_ROUTES.has(apiPath) || PUBLIC_ACCOUNT_ROUTES.has(apiPath);
   if (!session && !isPublicRoute) throw unauthorized();
@@ -74,6 +86,7 @@ export async function handleApi(request: Request, env: Env, ctx: ExecutionContex
   try {
     return await match.handler(context, match.params);
   } catch (error) {
+    if (isSettingsConflict(error)) throw conflict("Someone else changed these settings at the same moment, so yours were not saved. Reload the page and try again.");
     if (error instanceof HttpError && error.code === "forbidden") await recordRefusal(context, apiPath);
     throw error;
   }

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
 import { RATE_LIMITS } from "../src/config";
@@ -9,8 +9,14 @@ import { addUser, call, cookieFrom, inviteToken, makeAssertion, makeKey, makeReg
 
 const rp = () => ({ id: env.SITE_HOST, origin: env.SITE_ORIGIN });
 
+// Delivery blanks the code, and the queue may deliver before a test looks, so a trigger keeps a copy.
+beforeAll(async () => {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS test_codes (to_address TEXT, subject TEXT)").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS keep_test_code AFTER INSERT ON mail_outbox WHEN NEW.kind = 'sign_in_code' BEGIN INSERT INTO test_codes VALUES (NEW.to_address, NEW.subject); END").run();
+});
+
 const latestCode = async (email: string) => {
-  const row = await env.DB.prepare("SELECT subject FROM mail_outbox WHERE to_address = ? AND kind = 'sign_in_code' ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(email).first<{ subject: string }>();
+  const row = await env.DB.prepare("SELECT subject FROM test_codes WHERE to_address = ? ORDER BY rowid DESC LIMIT 1").bind(email).first<{ subject: string }>();
   return row?.subject.match(/\d{6}/)?.[0] ?? null;
 };
 

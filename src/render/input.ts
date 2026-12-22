@@ -148,6 +148,8 @@ export interface BuildInput {
   redirects: { from: string; entryId: string }[];
   /** Comments on published posts, oldest first. Missing from site versions built before comments existed. */
   comments?: StoredComment[];
+  /** When the video services that pages embed last changed, for the policy's date; the Publisher keeps it. */
+  videosChangedAt?: string;
   /** Turnstile's public site key, for the forms; missing from older site versions. */
   turnstileSiteKey?: string;
 }

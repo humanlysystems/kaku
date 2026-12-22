@@ -42,17 +42,19 @@ async function publishStatements(db: D1Database, reader: StateReader, entryId: s
 }
 
 /**
- * An older site version's settings, with what Make live does not bring back. The spam checks and
- * translation run on the admin's switches, which Make live leaves alone, so the policy keeps naming
- * the services that receive data now. A version from before the privacy settings existed keeps the
- * current ones.
+ * An older site version's settings, with what Make live does not bring back: the current choices
+ * about visitors' data. The spam checks and translation run on the admin's switches, which Make live
+ * leaves alone, so the policy keeps naming the services that receive data now. Analytics and the
+ * privacy settings stay as they are too, so undoing a design change never starts an analytics
+ * service the owner removed or drops a cookie notice they have turned on since.
  */
 function restoredSettings(restored: PublicSettings, current: PublicSettings | undefined): PublicSettings {
   if (!current) return withPolicyDate(restored, undefined, nowIso());
-  const privacy = restored.privacy ?? current.privacy;
+  const privacy = current.privacy ?? restored.privacy;
+  const { googleAnalyticsId, webAnalyticsToken, checks } = current.integrations ?? {};
   const settings: PublicSettings = {
     ...restored,
-    ...(restored.integrations ? { integrations: { ...restored.integrations, checks: current.integrations?.checks } } : {}),
+    ...(restored.integrations ? { integrations: { ...restored.integrations, checks, googleAnalyticsId, webAnalyticsToken } } : {}),
     ...(restored.email ? { email: { ...restored.email, translateMessages: current.email?.translateMessages } } : {}),
     ...(privacy ? { privacy } : {}),
   };

@@ -24,8 +24,8 @@
     "@fontsource/lora": "5.3.1",
     "@fontsource/playfair-display": "5.3.1",
     "@types/markdown-it": "14.2.0",
-    "@vitest/runner": "4.1.0",
-    "@vitest/snapshot": "4.1.0",
+    "@vitest/runner": "4.1.12",
+    "@vitest/snapshot": "4.1.12",
     "prosemirror-commands": "1.7.2",
     "prosemirror-dropcursor": "1.8.4",
     "prosemirror-gapcursor": "1.4.1",
@@ -40,7 +40,7 @@
     "prosemirror-view": "1.44.4",
     "typescript": "^5.9.3",
     "vite": "8.4.5",
-    "vitest": "4.1.0",
+    "vitest": "4.1.12",
     "wrangler": "^4.176.0"
   },
   "dependencies": {

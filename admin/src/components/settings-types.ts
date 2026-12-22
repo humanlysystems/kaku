@@ -70,6 +70,8 @@ export interface PolicyCovers {
   comments: boolean;
   contactForm: boolean;
   newsletter: boolean;
+  /** A published page embeds a YouTube or Vimeo video. */
+  videos: boolean;
   googleAnalytics: boolean;
   webAnalytics: boolean;
   akismet: { comments: boolean; messages: boolean };

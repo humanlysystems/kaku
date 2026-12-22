@@ -57,9 +57,11 @@ describe("this month on Settings › Email", () => {
     const before = (await (await call("/ctrl/api/email/this-month", { cookie: owner })).json()) as { codesSent: number };
 
     // A sent sign-in code adds one to this month's count, after the row is marked sent.
-    const mail = outboxInsert(env.DB, { kind: "sign_in_code", to: "someone@x.example", subject: "Code", text: "123456" });
+    const mail = outboxInsert(env.DB, { kind: "sign_in_code", to: "someone@x.example", subject: "Your sign-in code is 123456", text: "123456" });
     await mail.statement.run();
     await deliverOutboxMail(env, mail.id);
+    // Nothing readable stays behind once it is sent.
+    expect(await env.DB.prepare("SELECT subject, body_text, status FROM mail_outbox WHERE id = ?").bind(mail.id).first()).toEqual({ subject: "Your sign-in code", body_text: "", status: "sent" });
 
     const response = await call("/ctrl/api/email/this-month", { cookie: owner });
     expect(response.status).toBe(200);

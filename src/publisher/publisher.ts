@@ -11,6 +11,8 @@ import { KEEP, MINUTE_MS, PUBLISH, DAY_MS } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
 import { LAST_ERASE_KEY } from "../db/site-state";
+import type { BuildInput } from "../render/input";
+import { publishedVideos, type VideoServices } from "../render/videos";
 import { assetLoader, buildVersion, listedKeys, readBuildInput, readStoredInput, readVersionList } from "./build";
 import type { SiteOp } from "./ops";
 import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
@@ -37,6 +39,12 @@ const MAINTENANCE_KEY = "maintenance";
 const ACTIVATION_KEY = "activation";
 const DELETING_PREFIX = "deleting:";
 const RETIRED_PREFIX = "retired:";
+const VIDEOS_KEY = "videos";
+
+/** The video services pages embedded at the last build, and when that last changed. */
+interface SeenVideos extends VideoServices {
+  changedAt?: string;
+}
 const OPS_PER_RUN = 200;
 const SWITCH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = MINUTE_MS;
@@ -210,6 +218,16 @@ export class Publisher extends DurableObject<Env> {
     return object ? { pointer: (await object.json()) as LivePointer, etag: object.etag } : { pointer: EMPTY_POINTER, etag: null };
   }
 
+  /** Adds when the video services that pages embed last changed, so an unrelated edit never moves the policy's date. */
+  private withVideosDate(input: BuildInput): BuildInput {
+    const { youtube, vimeo } = publishedVideos(input.entries);
+    const seen = this.ctx.storage.kv.get<SeenVideos>(VIDEOS_KEY) ?? { youtube: false, vimeo: false };
+    const changed = seen.youtube !== youtube || seen.vimeo !== vimeo;
+    const now: SeenVideos = changed ? { youtube, vimeo, changedAt: input.builtAt } : seen;
+    if (changed) this.ctx.storage.kv.put(VIDEOS_KEY, now);
+    return now.changedAt ? { ...input, videosChangedAt: now.changedAt } : input;
+  }
+
   private async buildAndSwitch(runnerId: string, applied: number): Promise<void> {
     const db = this.env.DB;
     const now = nowIso();
@@ -219,7 +237,7 @@ export class Publisher extends DurableObject<Env> {
       const { pointer, etag } = await this.readPointer();
       const previous = pointer.versionId ? await readVersionList(this.env, pointer.versionId) : null;
       const versionId = randomId();
-      const input = await readBuildInput(this.env);
+      const input = this.withVideosDate(await readBuildInput(this.env));
       await db
         .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, ?, ?, ?, ?, 'building', ?)")
         .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, nowIso())

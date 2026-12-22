@@ -19,6 +19,8 @@ import { isReservedPath, isValidSlug, normalizePath, PathError } from "../lib/pa
 import { nowIso } from "../lib/time";
 import { publicEmailSettings, publicIntegrationSettings } from "../render/input";
 import { policyFacts } from "../render/privacy";
+import type { PublicationData } from "../render/input";
+import { mergeVideos, publishedVideos, videosInMarkdown } from "../render/videos";
 import { senderAddress } from "../mail/outbox";
 
 const SETTINGS_BODY_BYTES = 64_000;
@@ -234,12 +236,26 @@ const privacy = (body: Body): SettingsGroups["privacy"] => ({
   cookieText: text(body, "cookieText", { max: COOKIE_TEXT_MAX, optional: true }) || DEFAULT_SETTINGS.privacy.cookieText,
 });
 
+/** The published copies that mention a video service, so the others are never read. */
+async function publicationsWithVideoLinks(db: D1Database): Promise<PublicationData[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT data_json FROM entry_publications
+       WHERE id IN (SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%')
+         AND (data_json LIKE '%youtu%' OR data_json LIKE '%vimeo%')`,
+    )
+    .all<{ data_json: string }>();
+  return results.map((row) => JSON.parse(row.data_json) as PublicationData);
+}
+
 async function readAll(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
   // The sending address follows from the site's domain, so Email and forms shows it read-only.
   const settings = await readAllSettings(context.env.DB);
   // What the policy covers comes from the code that writes it, so the Privacy tab never guesses.
-  const policyCovers = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
+  const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInMarkdown(settings.privacy.ownText));
+  const facts = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
+  const policyCovers = { ...facts, videos: videos.youtube || videos.vimeo };
   return json({ settings, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST) });
 }
 

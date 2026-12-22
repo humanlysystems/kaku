@@ -10,8 +10,8 @@ import { busy, showFieldError, toast } from "./ui";
 type PrivacySettings = SettingsGroups["privacy"];
 
 /** One line of the coverage list: what it is, where it is switched, and whether the policy has it. */
-const coverRow = (label: string, where: string, included: boolean): HTMLElement =>
-  valueRow(label, where, h("span", { class: ["set-value", included && "set-value-on"] }, included ? "Included" : "Off, left out"));
+const coverRow = (label: string, where: string, included: boolean, absent = "Off, left out"): HTMLElement =>
+  valueRow(label, where, h("span", { class: ["set-value", included && "set-value-on"] }, included ? "Included" : absent));
 
 const coverRows = (covers: PolicyCovers): HTMLElement[] => [
   coverRow("Comments", "Settings › Reading", covers.comments),
@@ -21,6 +21,7 @@ const coverRows = (covers: PolicyCovers): HTMLElement[] => [
   coverRow("Akismet", "Integrations", covers.akismet.comments || covers.akismet.messages),
   coverRow("Cloudflare Web Analytics", "Integrations", covers.webAnalytics),
   coverRow("AI spam check", "Integrations", covers.aiCheck.comments || covers.aiCheck.messages),
+  coverRow("Videos", "YouTube or Vimeo in your published pages", covers.videos, "None, left out"),
 ];
 
 export function privacyTab(data: SettingsData): SettingsTab {

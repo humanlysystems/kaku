@@ -12,8 +12,10 @@ import { atomFeed, llmsFull, llmsIndex, robotsTxt, securityTxt, sitemapXml } fro
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderMarkdown } from "./markdown";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
+import { hasOwnPage, parseFields } from "./entry-fields";
 import { newsletterFormData } from "./newsletter";
-import { policyEntry, policyFacts, policyVideos, PRIVACY_PATH } from "./privacy";
+import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
+import { publishedVideos } from "./videos";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { VISITOR_SCRIPT } from "../lib/visitor-script";
 import { DEFAULT_SETTINGS } from "../db/settings";
@@ -52,15 +54,6 @@ export const mediaRef = (media: MediaInfo | undefined): MediaRef | null =>
   media
     ? { url: media.url, alt: media.alt, width: media.width, height: media.height, mime: media.mime, srcset: media.variants.map((width) => `${media.url.replace(/\.[a-z0-9]+$/i, "")}-${width}.webp ${width}w`).join(", ") }
     : null;
-
-function parseFields(json: string): Record<string, unknown> {
-  try {
-    const value = JSON.parse(json) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
 
 const tagRef = (name: string): TermRef => ({ kind: "tag", name, slug: slugify(name, 60), path: `/tag/${slugify(name, 60)}` });
 
@@ -192,12 +185,6 @@ function groupComments(comments: readonly StoredComment[]): Map<string, StoredCo
   for (const comment of comments) grouped.set(comment.entryId, [...(grouped.get(comment.entryId) ?? []), comment]);
   return grouped;
 }
-
-/**
- * A project gets its own page only when "Give it its own page" is on, matching the admin and the
- * themes, which treat a missing switch as off and never link to such a page.
- */
-const hasOwnPage = (entry: PublishedEntry): boolean => entry.type !== "project" || entry.fields.ownPage === true;
 
 function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: PublishedEntry[]): HomeBlockData[] {
   const blocks: HomeBlockData[] = [];
@@ -393,7 +380,10 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
 function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean): { head: HeadInfo; render: PageRender } {
   const contact = { pagePath: hasContactPage ? CONTACT_PAGE_PATH : null, email: input.settings.general.contactEmail };
   const { formatDate } = base.contextFor(PRIVACY_PATH);
-  const entry = policyEntry(policyFacts(input.settings), contact, policyVideos(base.entries.filter(hasOwnPage)), input.settings.privacy?.updatedAt ?? input.builtAt, formatDate);
+  const settingsChangedAt = input.settings.privacy?.updatedAt ?? input.builtAt;
+  // Publishing a page can add or remove the videos part without any setting changing.
+  const updatedAt = input.videosChangedAt && input.videosChangedAt > settingsChangedAt ? input.videosChangedAt : settingsChangedAt;
+  const entry = policyEntry(policyFacts(input.settings), contact, publishedVideos(input.entries), updatedAt, formatDate);
   return {
     // The policy has no Markdown copy: it is rebuilt from the settings, not written by anyone.
     head: { ...entryHead(base.site, entry, base.defaults), markdownPath: null },

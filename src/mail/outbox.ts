@@ -55,6 +55,12 @@ interface OutboxRow {
  */
 export const senderAddress = (siteHost: string): string => `noreply@${siteHost.replace(/^www\./, "")}`;
 
+/**
+ * Blanks what a finished mail said. A sign-in code is in its subject too, so phones show it in the
+ * notification, and codes are otherwise stored only as hashes.
+ */
+const BLANK_CONTENT = "body_text = '', subject = CASE WHEN kind = 'sign_in_code' THEN 'Your sign-in code' ELSE subject END";
+
 /** Sends one queued mail. Throws on a delivery failure so the queue retries it. */
 export async function deliverOutboxMail(env: Env, outboxId: string): Promise<void> {
   const row = await env.DB.prepare("SELECT id, kind, to_address, subject, body_text, status, related_id FROM mail_outbox WHERE id = ?").bind(outboxId).first<OutboxRow>();
@@ -66,7 +72,7 @@ export async function deliverOutboxMail(env: Env, outboxId: string): Promise<voi
     await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ? WHERE id = ?").bind(message, row.id).run();
     throw error;
   }
-  const statements = [env.DB.prepare("UPDATE mail_outbox SET status = 'sent', sent_at = ?, body_text = '', error = NULL WHERE id = ?").bind(nowIso(), row.id)];
+  const statements = [env.DB.prepare(`UPDATE mail_outbox SET status = 'sent', sent_at = ?, ${BLANK_CONTENT}, error = NULL WHERE id = ?`).bind(nowIso(), row.id)];
   if (row.kind === "invite" && row.related_id) statements.push(env.DB.prepare("UPDATE invites SET delivery_status = 'sent' WHERE id = ?").bind(row.related_id));
   await env.DB.batch(statements);
   await countSentMail(env, row.kind);
@@ -91,7 +97,7 @@ async function countSentMail(env: Env, kind: MailKind): Promise<void> {
 
 /** Marks a mail failed after the queue has given up on it, and shows it in Users for invites. */
 export async function markOutboxFailed(env: Env, outboxId: string): Promise<void> {
-  const row = await env.DB.prepare("UPDATE mail_outbox SET status = 'failed', body_text = '' WHERE id = ? AND status = 'queued' RETURNING kind, related_id").bind(outboxId).first<{ kind: MailKind; related_id: string | null }>();
+  const row = await env.DB.prepare(`UPDATE mail_outbox SET status = 'failed', ${BLANK_CONTENT} WHERE id = ? AND status = 'queued' RETURNING kind, related_id`).bind(outboxId).first<{ kind: MailKind; related_id: string | null }>();
   if (row?.kind === "invite" && row.related_id) await env.DB.prepare("UPDATE invites SET delivery_status = 'failed' WHERE id = ?").bind(row.related_id).run();
 }
 

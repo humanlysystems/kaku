@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, readSettings } from "../src/db/settings";
 import { runVisitorScript, VISITOR_SCRIPT, type VisitorElement, type VisitorPage } from "../src/lib/visitor-script";
 import type { PublicSettings } from "../src/render/input";
-import { renderMarkdown } from "../src/render/markdown";
-import { type PolicyContact, policyEntry, policyFacts, type PolicyVideos, policyVideos, withPolicyDate } from "../src/render/privacy";
+import { publishedVideos, type VideoServices } from "../src/render/videos";
+import { type PolicyContact, policyEntry, policyFacts, withPolicyDate } from "../src/render/privacy";
 import { applyOp } from "../src/publisher/state";
 import type { BuildInput } from "../src/render/input";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
@@ -21,7 +21,7 @@ function settings(overrides: Partial<PublicSettings> = {}): PublicSettings {
 }
 
 const withComments = { reading: DEFAULT_SETTINGS.reading };
-const NO_VIDEOS: PolicyVideos = { youtube: false, vimeo: false, since: null };
+const NO_VIDEOS: VideoServices = { youtube: false, vimeo: false };
 const policyText = (value: PublicSettings, contact = NO_CONTACT, videos = NO_VIDEOS): string => policyEntry(policyFacts(value), contact, videos, "2026-12-22T00:00:00.000Z", (iso) => iso.slice(0, 10)).html.toString();
 const headings = (value: PublicSettings): string[] => [...policyText(value).matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1]!);
 
@@ -62,22 +62,20 @@ describe("what the privacy policy says", () => {
   });
 
   it("names the video services that published pages embed", () => {
-    const page = (markdown: string, updatedAt: string) => ({ html: renderMarkdown(markdown, () => null).html, updatedAt });
+    const page = (body_md: string, overrides = {}) => ({ type: "page" as const, fields_json: "{}", body_md, ...overrides });
     const youtube = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
-    expect(policyVideos([page(`See ${youtube} for more`, "2026-12-01"), page('`<iframe src="https://player.vimeo.com/video/1">`', "2026-12-01")])).toEqual(NO_VIDEOS);
-    const videos = policyVideos([page(youtube, "2026-12-05"), page(youtube, "2026-12-03"), page("https://vimeo.com/123456", "2026-12-04")]);
-    expect(videos).toEqual({ youtube: true, vimeo: true, since: "2026-12-04" });
+    const vimeo = "https://vimeo.com/123456";
+    expect(publishedVideos([page(`See ${youtube} for more`), page('`<iframe src="https://player.vimeo.com/video/1">`')])).toEqual(NO_VIDEOS);
+    // A project without a page of its own never shows its body.
+    expect(publishedVideos([page(vimeo, { type: "project" })])).toEqual(NO_VIDEOS);
+    const videos = publishedVideos([page(youtube), page(`Words.\n\n${vimeo}`)]);
+    expect(videos).toEqual({ youtube: true, vimeo: true });
     expect(policyText(settings())).not.toContain("<h2>Videos</h2>");
     expect(policyText(settings(), NO_CONTACT, videos)).toContain("videos from YouTube and Vimeo. When a video loads, Google, which runs YouTube, or Vimeo receives");
     expect(policyText(settings(), NO_CONTACT, { ...videos, youtube: false })).toContain("videos from Vimeo. When a video loads, Vimeo receives");
     const privacy = { ...DEFAULT_SETTINGS.privacy, cookieNotice: true };
     expect(policyText(settings({ privacy }), NO_CONTACT, videos)).toContain("Videos load whichever you choose.");
     expect(policyText(settings({ privacy: { ...privacy, ownText: youtube } }))).toContain("videos from YouTube.");
-  });
-
-  it("dates the policy from the first video when that is newer than the settings", () => {
-    const dated = (since: string | null) => policyEntry(policyFacts(settings()), NO_CONTACT, { youtube: since !== null, vimeo: false, since }, "2026-12-10", (iso) => iso).updatedAt;
-    expect([dated(null), dated("2026-12-01"), dated("2026-12-15")]).toEqual(["2026-12-10", "2026-12-10", "2026-12-15"]);
   });
 
   it("escapes HTML in the owner's own text", () => {
@@ -256,8 +254,14 @@ describe("the privacy policy on the site", () => {
     expect(refused.status).toBe(400);
     expect(await refused.text()).toContain("/privacy");
     expect((await readSettings(env.DB, "privacy")).policy).toBe(false);
+    // Make live has restored an older copy at the address, while the entry itself has moved on.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE path_holds SET holder_kind = 'publication', holder_id = 'old-publication' WHERE path = '/privacy'"),
+      env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('entry:own-page', '\"old-publication\"', 0)"),
+    ]);
+    expect((await savePrivacy(owner, { policy: true })).status).toBe(400);
+    await env.DB.prepare("DELETE FROM published_state WHERE key = 'entry:own-page'").run();
     // The page has moved: only an old publication holds the address, for its redirect.
-    await env.DB.prepare("UPDATE path_holds SET holder_kind = 'publication', holder_id = 'old-publication' WHERE path = '/privacy'").run();
     expect((await savePrivacy(owner, { policy: true })).status).toBe(200);
     await env.DB.batch([env.DB.prepare("DELETE FROM path_holds WHERE path = '/privacy'"), env.DB.prepare("DELETE FROM path_owners WHERE path = '/privacy'")]);
     const reading = await readSettings(env.DB, "reading");
@@ -266,12 +270,38 @@ describe("the privacy policy on the site", () => {
     expect((await savePrivacy(owner, {})).status).toBe(200);
   });
 
+  it("adds the videos part with the first video, and moves the date only then", async () => {
+    const owner = await signedInAs("privacy-video@site.example", "owner");
+    const edit = async (id: string, body_md: string) => {
+      const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie: owner })).json()) as { entry: { version: number } };
+      const { version } = (await (await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: entry.version, title: "Film", slug: "film-page", body_md } })).json()) as { version: number };
+      expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie: owner, body: { version } })).status).toBe(200);
+      await settleSite();
+      const body = await (await call("/privacy")).text();
+      return { videos: body.includes("<h2>Videos</h2>"), date: /Last updated <time datetime="([^"]+)"/.exec(body)?.[1] };
+    };
+    const covered = async () => ((await (await call("/ctrl/api/settings", { cookie: owner })).json()) as { policyCovers: { videos: boolean } }).policyCovers.videos;
+    expect((await savePrivacy(owner, { policy: true })).status).toBe(200);
+    const id = await publishEntry(owner, "page", "film-page");
+    const before = await edit(id, "No video.");
+    expect([before.videos, await covered()]).toEqual([false, false]);
+    const added = await edit(id, "https://vimeo.com/123456");
+    expect([added.videos, await covered()]).toEqual([true, true]);
+    expect(added.date! > before.date!).toBe(true);
+    const edited = await edit(id, "Other words.\n\nhttps://vimeo.com/123456");
+    expect(edited).toEqual(added);
+    const removed = await edit(id, "No video.");
+    expect(removed.videos).toBe(false);
+    expect(removed.date! > added.date!).toBe(true);
+    expect((await savePrivacy(owner, {})).status).toBe(200);
+  });
+
   it("keeps naming the services that receive data after an older site version is made live", async () => {
     const running = { comments: { akismet: true, ai: false }, messages: { akismet: true, ai: false } };
     const privacy = { ...DEFAULT_SETTINGS.privacy, policy: true, updatedAt: "2026-01-01T00:00:00.000Z" };
     const live = settings({ ...withComments, privacy, integrations: { support: null, checks: running } });
     // The older version was published before the privacy settings existed and before Akismet was on.
-    const { privacy: _privacy, ...older } = settings(withComments);
+    const { privacy: _privacy, ...older } = settings({ ...withComments, integrations: { support: null, checks: NO_CHECKS, googleAnalyticsId: "G-REMOVED123", webAnalyticsToken: "a".repeat(32) } });
     const before = await env.DB.prepare("SELECT key, value_json, op_seq FROM published_state").all<{ key: string; value_json: string; op_seq: number }>();
     const seq = Number(before.results.find((row) => row.key === "applied_seq")!.value_json);
     const reader = {
@@ -285,6 +315,7 @@ describe("the privacy policy on the site", () => {
       const { settings: restored } = JSON.parse(row!.value_json) as { settings: PublicSettings };
       expect(restored.integrations?.checks).toEqual(running);
       expect(restored.privacy).toEqual(privacy);
+      expect([restored.integrations?.googleAnalyticsId, restored.integrations?.webAnalyticsToken]).toEqual([undefined, undefined]);
     } finally {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM published_state"),
@@ -296,7 +327,12 @@ describe("the privacy policy on the site", () => {
   it("tells the Privacy tab what the policy covers", async () => {
     const owner = await signedInAs("privacy-covers@site.example", "owner");
     const { policyCovers } = (await (await call("/ctrl/api/settings", { cookie: owner })).json()) as { policyCovers: Record<string, unknown> };
-    expect(policyCovers).toMatchObject({ comments: true, contactForm: true, googleAnalytics: false });
+    expect(policyCovers).toMatchObject({ comments: true, contactForm: true, googleAnalytics: false, videos: false });
+    const videosCovered = async () => ((await (await call("/ctrl/api/settings", { cookie: owner })).json()) as { policyCovers: { videos: boolean } }).policyCovers.videos;
+    expect((await savePrivacy(owner, { ownText: "https://vimeo.com/123456" })).status).toBe(200);
+    expect(await videosCovered()).toBe(true);
+    expect((await savePrivacy(owner, {})).status).toBe(200);
+    expect(await videosCovered()).toBe(false);
   });
 });
 

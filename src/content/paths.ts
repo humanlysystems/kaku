@@ -18,12 +18,14 @@ export async function privacyPathTaken(db: D1Database, adminPath: string): Promi
   if (adminPath === PRIVACY_PATH) return `The admin uses ${PRIVACY_PATH}. ${change}`;
   const sections = (await readSettings(db, "reading")).sections;
   if (sections.some((section) => section.path === PRIVACY_PATH)) return `A section uses ${PRIVACY_PATH}. ${change}`;
-  // Only an entry that is, or is due to be, at the address counts. One that has moved away still owns
-  // it for its redirect, and the policy simply replaces that redirect.
+  // Only an entry that is, or is due to be, at the address counts. After Make live, what visitors get
+  // can differ from the entry's own pointers, so the published state is asked as well. An entry that
+  // has moved away still owns the address for its redirect, and the policy simply replaces that.
   const inUse = await db
     .prepare(
       `SELECT 1 FROM path_holds h WHERE h.path = ? AND (h.holder_kind = 'working'
-         OR (h.holder_kind = 'publication' AND EXISTS (SELECT 1 FROM entries e WHERE h.holder_id IN (e.published_publication_id, e.scheduled_publication_id)))) LIMIT 1`,
+         OR (h.holder_kind = 'publication' AND EXISTS (SELECT 1 FROM entries e WHERE h.holder_id IN (e.published_publication_id, e.scheduled_publication_id)))
+         OR (h.holder_kind = 'publication' AND EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'entry:%' AND json_extract(s.value_json, '$') = h.holder_id))) LIMIT 1`,
     )
     .bind(PRIVACY_PATH)
     .first();

@@ -1,7 +1,8 @@
 // The script on pages with the comment or contact form. A refused form sends the visitor back to the
 // page with only an error code, never their text (src/forms/common.ts), so the browser keeps the text
 // itself: written to sessionStorage as the form is sent, put back when the page opens again, and
-// dropped once the page says the form went through. Without the script the form still works.
+// dropped once the page says the form went through. A copy older than 10 minutes is
+// deleted, not put back: by then someone else may be using the browser. Without the script the form still works.
 
 /** The parts of the browser the script touches, named so a test can stand in for them. */
 export interface DraftField {
@@ -20,7 +21,7 @@ export interface DraftForm {
 export interface DraftPage {
   document: { querySelectorAll(selector: string): Iterable<DraftForm> };
   location: { pathname: string; hash: string };
-  sessionStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
+  sessionStorage: { readonly length: number; key(index: number): string | null; getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
 }
 
 /**
@@ -30,11 +31,27 @@ export interface DraftPage {
 export function runFormDraftScript(page: DraftPage): void {
   const fields = ["name", "email", "body", "parent_id"];
   const wentThrough = ["#comment-sent", "#comment-waiting", "#message-sent"].includes(page.location.hash);
+  const keepMs = 10 * 60_000;
+  const read = (key: string): { at: number; fields: Record<string, string> } | null => {
+    try {
+      const copy = JSON.parse(page.sessionStorage.getItem(key) ?? "null") as { at: number; fields: Record<string, string> } | null;
+      return copy && Date.now() - copy.at < keepMs ? copy : null;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    // Copies from other pages too: a page whose form has closed since does not load this script.
+    const keys = Array.from({ length: page.sessionStorage.length }, (_, index) => page.sessionStorage.key(index) ?? "");
+    for (const key of keys) if (key.startsWith("kaku-draft:") && !read(key)) page.sessionStorage.removeItem(key);
+  } catch {
+    // Storage is refused: there is nothing to delete.
+  }
   for (const form of page.document.querySelectorAll("#comment-form, #contact-form")) {
     const key = `kaku-draft:${form.id}:${page.location.pathname}`;
     const kept = () => [...form.elements].filter((field) => fields.includes(field.name));
     try {
-      const draft = JSON.parse(page.sessionStorage.getItem(key) ?? "null") as Record<string, string> | null;
+      const draft = read(key)?.fields;
       page.sessionStorage.removeItem(key);
       if (draft && !wentThrough) {
         for (const field of kept()) {
@@ -49,7 +66,7 @@ export function runFormDraftScript(page: DraftPage): void {
     form.addEventListener("submit", () => {
       try {
         const sent = kept().filter((field) => field.type !== "radio" || field.checked);
-        page.sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(sent.map((field) => [field.name, field.value]))));
+        page.sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), fields: Object.fromEntries(sent.map((field) => [field.name, field.value])) }));
       } catch {
         // Storage is refused: the form is sent as usual, without a copy to put back.
       }

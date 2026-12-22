@@ -15,7 +15,7 @@ import { readSettings, type SettingsGroups } from "../db/settings";
 import { clearLimit, rateLimit, underLimit } from "../limiter";
 import { nowIso } from "../lib/time";
 import { outboxInsert, queueMail } from "../mail/outbox";
-import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
+import { badRequest, conflict, json, notFound, readJson, tooMany, unauthorized } from "../http/respond";
 import { asBody, bool, email, oneOf, text } from "../http/validate";
 import type { Router } from "../http/router";
 
@@ -163,7 +163,8 @@ async function requestEmailChangeRoute(context: ApiContext): Promise<Response> {
   if (address === session.user.email.toLowerCase()) throw badRequest("That is already your sign-in email.", { field: "email" });
   if (!(await rateLimit(context.env, "emailChange", [{ user: session.user.id }]))) throw tooMany("Too many email changes in the last hour. Wait a while and try again.");
   const siteName = (await readSettings(context.env.DB, "general")).title;
-  const id = await requestEmailChange(context.env, { userId: session.user.id, oldEmail: session.user.email, newEmail: address, adminPath: context.adminPath, siteName });
+  const id = await requestEmailChange(context.env, { userId: session.user.id, sessionTokenHash: session.tokenHash, oldEmail: session.user.email, newEmail: address, adminPath: context.adminPath, siteName });
+  if (!id) throw unauthorized();
   await auditFor(context, { action: "email_change_requested", target: id, outcome: "done" }).run();
   return json({ ok: true });
 }

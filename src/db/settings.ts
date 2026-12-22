@@ -217,6 +217,26 @@ export async function readAllSettings(db: D1Database): Promise<SettingsGroups> {
   return all as SettingsGroups;
 }
 
+/** The group's row exactly as stored, for replaceSettingsStatement; null while the defaults are in use. */
+export const storedSettings = async (db: D1Database, group: SettingsGroup): Promise<string | null> =>
+  (await db.prepare("SELECT value_json FROM settings WHERE key = ?").bind(group).first<{ value_json: string }>())?.value_json ?? null;
+
+/**
+ * Writes a group only while its row is still `expected` (from storedSettings). Otherwise the value is
+ * NULL, which the column refuses, and that error undoes the whole batch this is in; isSettingsConflict
+ * recognises it. A condition on this statement alone would leave the rest of the batch in place.
+ */
+export const replaceSettingsStatement = <G extends SettingsGroup>(db: D1Database, group: G, expected: string | null, value: SettingsGroups[G], userId: string): D1PreparedStatement =>
+  db
+    .prepare(
+      `INSERT INTO settings (key, value_json, updated_at, updated_by)
+       SELECT ?, CASE WHEN (SELECT value_json FROM settings WHERE key = ?) IS ? THEN ? END, ?, ? WHERE true
+       ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    )
+    .bind(group, group, expected, JSON.stringify(value), nowIso(), userId);
+
+export const isSettingsConflict = (error: unknown): boolean => error instanceof Error && error.message.includes("NOT NULL constraint failed: settings.value_json");
+
 export const writeSettingsStatement = <G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string | null): D1PreparedStatement =>
   db
     .prepare("INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by")

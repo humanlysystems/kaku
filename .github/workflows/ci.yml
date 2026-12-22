@@ -28,6 +28,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Stops on a dependency with a known vulnerability rated high or critical.
+      - run: npm audit --audit-level=high
       # `wrangler types --check` reads the secrets' names from .dev.vars, which is not in the
       # repository. The values are never used.
       - run: printf 'HASH_SECRET=placeholder\nTURNSTILE_SECRET=placeholder\n' > .dev.vars

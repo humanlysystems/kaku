@@ -59,12 +59,15 @@ async function start(): Promise<void> {
   apiConfig.base = `${router.base}/api`;
   // Only a session that ends while the admin is open sends the person back to sign in; the first
   // check for a session at start-up is expected to fail for signed-out visitors.
-  apiConfig.onSignedOut = () => {
+  const signedOut = (leave: boolean) => {
     if (!session.me) return;
     session.me = null;
-    void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true });
+    void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true, leave });
   };
-  new BroadcastChannel(SESSION_CHANNEL).onmessage = () => apiConfig.onSignedOut();
+  // A session that ran out may leave unsaved work, so the person can stay to copy it. Logging out in
+  // another tab was their choice, perhaps on a shared computer, so nothing stays on screen.
+  apiConfig.onSignedOut = () => signedOut(false);
+  new BroadcastChannel(SESSION_CHANNEL).onmessage = () => signedOut(true);
   apiConfig.onNeedsPasskey = () => void askForPasskey();
   apiConfig.onMaintenance = () => void loadMaintenance().then(refreshMaintenanceNotice);
   applyTheme("auto");
@@ -87,7 +90,8 @@ async function start(): Promise<void> {
     const me = await loadMe();
     if (me) {
       applyTheme(me.adminTheme);
-      await Promise.all([loadCounts().catch(() => undefined), loadMaintenance()]);
+      // Someone who must add a passkey first is refused both, and each refusal goes in the audit log.
+      if (!session.mustAddPasskey) await Promise.all([loadCounts().catch(() => undefined), loadMaintenance()]);
     }
   } catch {
     replace(app, h("p", { class: "screen" }, "The admin could not reach the server. Reload the page to try again."));

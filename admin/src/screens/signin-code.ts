@@ -7,19 +7,20 @@ import { errorMessage } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { session } from "../session";
-import { EMAIL_KEY, finishSignIn, PAUSED_KEY } from "./signin";
+import { finishSignIn, forgetPendingCode, pendingCode } from "./signin";
 
 const MAX_TRIES = 5;
 
 const screen: Screen = {
   bare: true,
   render({ query }) {
-    const address = sessionStorage.getItem(EMAIL_KEY);
+    const pending = pendingCode();
     const holder = h("div");
-    if (!address) {
+    if (!pending) {
       void navigate("/login", { replace: true });
       return holder;
     }
+    const { address, paused } = pending;
     const siteTitle = session.config?.siteTitle ?? "this site";
     let wrong = 0;
 
@@ -30,7 +31,7 @@ const screen: Screen = {
           "That code has stopped working",
           "After 5 wrong tries, or after 10 minutes, a code can’t be used. Ask for a new one.",
           h("a", { class: ["btn", "btn-big"], href: href(`/login${location.search}`) }, "Send a new code"),
-          h("a", { class: "link", href: href("/login") }, "Back to sign in"),
+          h("a", { class: "link", href: href("/login"), onclick: forgetPendingCode }, "Back to sign in"),
         ),
       );
 
@@ -72,9 +73,9 @@ const screen: Screen = {
       holder,
       signInCard(
         "Check your email",
-        sessionStorage.getItem(PAUSED_KEY) ?? `If ${address} can sign in to ${siteTitle} by email, a 6-digit code is on its way. It works once and lasts 10 minutes. If you have a passkey, sign in with that instead.`,
+        paused ?? `If ${address} can sign in to ${siteTitle} by email, a 6-digit code is on its way. It works once and lasts 10 minutes. If you have a passkey, sign in with that instead.`,
         form,
-        h("div", { class: "signin-links" }, h("a", { href: href(`/login${location.search}`) }, "Send a new code"), h("a", { href: href("/login") }, "Use another email")),
+        h("div", { class: "signin-links" }, h("a", { href: href(`/login${location.search}`) }, "Send a new code"), h("a", { href: href("/login"), onclick: forgetPendingCode }, "Use another email")),
       ),
     );
     queueMicrotask(() => input.focus());

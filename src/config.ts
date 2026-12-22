@@ -49,6 +49,8 @@ export const RATE_LIMITS = {
   codeRequest: { limit: 3, windowMs: 30 * MINUTE_MS, pauseAfterLast: true },
   /** Code requests that failed the bot check, per network; past this the check is not even asked. */
   botCheckFailure: { limit: 20, windowMs: HOUR_MS },
+  /** Code requests made while the bot check cannot be reached, per network. */
+  botCheckOutage: { limit: 60, windowMs: 10 * MINUTE_MS },
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
   contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
   /** Newsletter signups per visitor; each one is a call to Buttondown with the owner's key. */

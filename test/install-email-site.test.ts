@@ -4,6 +4,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { version as packageVersion } from "../package.json";
+import { requestEmailChange } from "../src/auth/email-change";
 import { createSession } from "../src/auth/sessions";
 import { readSettings } from "../src/db/settings";
 import { sha256Hex } from "../src/lib/crypto";
@@ -112,10 +113,22 @@ describe("changing the sign-in email", () => {
     expect(((await stale.json()) as { error: string }).error).toBe("recent_sign_in");
   });
 
+  it("stores and mails nothing for a session that ended while it was asking", async () => {
+    const cookie = await signedInAs("logged-out-meanwhile@site.example", "editor");
+    const userId = await userIdOf("logged-out-meanwhile@site.example");
+    const sessionTokenHash = await sha256Hex(cookie.split("=")[1] ?? "");
+    const ask = (newEmail: string) => requestEmailChange(env, { userId, sessionTokenHash, oldEmail: "logged-out-meanwhile@site.example", newEmail, adminPath: "/ctrl", siteName: "Site" });
+    const mails = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM mail_outbox WHERE to_address IN ('logged-out-meanwhile@site.example', 'too-late@site.example')").first<{ n: number }>())?.n;
+    expect((await call("/ctrl/api/auth/logout", { cookie, body: {} })).status).toBe(200);
+    expect(await ask("too-late@site.example")).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM email_changes WHERE user_id = ?").bind(userId).first()).toBeNull();
+    expect(await mails()).toBe(0);
+  });
+
   it("changes the address once from the link, keeps the confirming session and ends the others", async () => {
     const cookie = await signedInAs("before@site.example", "editor");
     const userId = await userIdOf("before@site.example");
-    const otherDevice = `__Host-hp_session=${await createSession(env.DB, userId, "passkey", { userAgent: "Other", ipPrefix: "" })}`;
+    const otherDevice = `__Host-hp_session=${await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Other", ipPrefix: "" })}`;
     const token = await pendingChange(userId, "before@site.example", "after@site.example");
 
     const confirmed = await call("/ctrl/api/account/email/confirm", { cookie, body: { token } });

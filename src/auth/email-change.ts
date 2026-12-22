@@ -5,6 +5,7 @@
 // within 24 hours, and anything unexpected at confirm time refuses the change rather than guessing.
 
 import { EMAIL_CHANGE_TTL_MS } from "../config";
+import type { SqlCondition } from "../db/audit";
 import { randomId, randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
 import { type OutgoingMail, outboxInsert } from "../mail/outbox";
@@ -17,6 +18,8 @@ export const emailChangeLink = (env: Env, adminPath: string, token: string): str
 
 export interface EmailChangeRequest {
   userId: string;
+  /** The session asking. */
+  sessionTokenHash: string;
   oldEmail: string;
   newEmail: string;
   adminPath: string;
@@ -57,27 +60,30 @@ function newAddressMail(env: Env, request: EmailChangeRequest, taken: boolean, t
 
 /**
  * Queues the mails and, when the address is free, stores the change; any earlier unused request of
- * the same person is replaced either way. Returns the request id. An address that another account or
+ * the same person is replaced either way. Returns the request id, or null when the session ended
+ * meanwhile (Log out everywhere): what ended it cancelled the changes it could see, not this one. An address that another account or
  * an open invite holds gets a short notice instead of a link, and the caller answers exactly as for a
  * free address, so the form never tells a signed-in person which addresses have accounts.
  */
-export async function requestEmailChange(env: Env, request: EmailChangeRequest): Promise<string> {
+export async function requestEmailChange(env: Env, request: EmailChangeRequest): Promise<string | null> {
   const taken = await addressTaken(env.DB, request.newEmail);
   const token = randomToken();
   const id = randomId();
-  const newMail = outboxInsert(env.DB, newAddressMail(env, request, taken, token, id));
+  const sessionLive: SqlCondition = { sql: "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND ended_at IS NULL)", bindings: [request.sessionTokenHash] };
+  const newMail = outboxInsert(env.DB, newAddressMail(env, request, taken, token, id), sessionLive);
   // The old address hears about every request, taken or not, so its inbox does not reveal the difference either.
-  const noticeMail = outboxInsert(env.DB, {
+  const notice: OutgoingMail = {
     kind: "email_change_notice",
     to: request.oldEmail,
     subject: `Your sign-in email for ${request.siteName} may change`,
     text: `At ${new Date().toUTCString()} your account on ${request.siteName} asked to sign in with ${request.newEmail} from now on.\n\nNothing changes until someone opens the link sent to that address. If this was not you, sign in, check your passkeys and use Log out everywhere, then ask an owner for help.\n`,
     relatedId: id,
-  });
+  };
+  const noticeMail = outboxInsert(env.DB, notice, sessionLive);
   const store = taken
     ? []
     : [
-        env.DB.prepare("INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+        env.DB.prepare(`INSERT INTO email_changes (id, user_id, old_email, new_email, token_hash, expires_at, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${sessionLive.sql}`).bind(
           id,
           request.userId,
           request.oldEmail,
@@ -85,14 +91,16 @@ export async function requestEmailChange(env: Env, request: EmailChangeRequest):
           await sha256Hex(token),
           isoAfter(EMAIL_CHANGE_TTL_MS),
           nowIso(),
+          ...sessionLive.bindings,
         ),
       ];
-  await env.DB.batch([
+  const results = await env.DB.batch([
     env.DB.prepare("UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(nowIso(), request.userId),
     ...store,
     newMail.statement,
     noticeMail.statement,
   ]);
+  if (!results.at(-1)?.meta.changes) return null;
   await env.MAIL_QUEUE.sendBatch([{ body: { outboxId: newMail.id } }, { body: { outboxId: noticeMail.id } }]);
   return id;
 }

@@ -5,7 +5,7 @@ import { loadMaintenance, maintenanceNotice } from "./components/maintenance";
 import { avatar, siteMark, toast } from "./components/ui";
 import { h, replace, uid } from "./dom";
 import { icon, type IconName } from "./icons";
-import { href, navigate, router, type Screen, type ScreenContext } from "./router";
+import { href, mayLeave, navigate, router, type Screen, type ScreenContext } from "./router";
 import { type AdminTheme, applyTheme, can, loadCounts, session } from "./session";
 
 interface RailItem {
@@ -119,10 +119,11 @@ export function rail(active: string | undefined): HTMLElement {
 export const SESSION_CHANNEL = "kaku-session";
 
 /**
- * Logs out on the server first. If that request fails the session is still open, so the person
+ * Asks about unsaved work before anything ends, so Cancel means still signed in. Logs out on the server first. If that request fails the session is still open, so the person
  * stays where they are and is told, rather than believing a shared computer is signed out.
  */
 export async function logOut(): Promise<void> {
+  if (!mayLeave()) return;
   try {
     await api.post("/auth/logout");
   } catch {
@@ -131,7 +132,7 @@ export async function logOut(): Promise<void> {
   }
   session.me = null;
   new BroadcastChannel(SESSION_CHANNEL).postMessage("signed-out");
-  await navigate("/login", { replace: true });
+  await navigate("/login", { replace: true, leave: true });
 }
 
 let railElement: HTMLElement | null = null;

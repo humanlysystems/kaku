@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RATE_LIMITS } from "../src/config";
 import { randomId } from "../src/lib/crypto";
 import { COSE_ALG } from "../src/auth/cose";
+import { replaceSettingsStatement, isSettingsConflict, storedSettings } from "../src/db/settings";
 import { rateLimit, underLimit } from "../src/limiter";
 import { addUser, call, cookieFrom, inviteToken, makeKey, makeRegistration, signedInAs } from "./helpers";
 
@@ -111,6 +112,49 @@ describe("everyone must use a passkey", () => {
     expect(await status(byCode)).toBe(200);
     expect((await saveSecurity(saver, { requirePasskeys: true })).status).toBe(200);
     expect([await status(byCode), await status(byInvite), await status(saver)]).toEqual([401, 200, 200]);
+  });
+
+  it("cancels an email change asked for from such a session, even one logged out since, and no other", async () => {
+    const saver = await ownerWithPasskey("cancels-change@site.example");
+    await saveSecurity(saver, { ...RULE_OFF, ownerEmailCodes: true });
+    const askFor = async (cookie: string, address: string) => expect((await call("/ctrl/api/account/email", { cookie, body: { email: address } })).status).toBe(200);
+    const byCode = "moved-by-code@site.example";
+    const byInvite = "moved-by-invite@site.example";
+    await ownerWithPasskey(byCode);
+    const mailbox = cookieFrom(await codeSignIn(byCode));
+    await askFor(mailbox, "attacker@site.example");
+    await call("/ctrl/api/auth/logout", { cookie: mailbox, body: {} });
+    await askFor(await ownerWithPasskey(byInvite), "own-new-address@site.example");
+    await askFor(saver, "saver-new-address@site.example");
+
+    expect((await saveSecurity(saver, { ownerEmailCodes: false })).status).toBe(200);
+    const pending = async (email: string) => env.DB.prepare("SELECT 1 AS found FROM email_changes WHERE user_id = ? AND used_at IS NULL").bind(await idOf(email)).first();
+    expect([await pending(byCode), await pending(byInvite), await pending("cancels-change@site.example")]).toEqual([null, { found: 1 }, { found: 1 }]);
+  });
+
+  it("is never lost to another owner saving a different switch at the same moment", async () => {
+    const one = await ownerWithPasskey("saves-first@site.example");
+    const two = await ownerWithPasskey("saves-second@site.example");
+    for (let round = 0; round < 10; round++) {
+      await saveSecurity(one, RULE_OFF);
+      const [rule, notice] = await Promise.all([saveSecurity(one, { requirePasskeys: true }), saveSecurity(two, { newDeviceEmail: true })]);
+      expect([200, 409]).toContain(rule.status);
+      expect([200, 409]).toContain(notice.status);
+      const stored = JSON.parse((await storedSettings(env.DB, "security")) ?? "{}") as Record<string, unknown>;
+      expect(stored).toMatchObject({ requirePasskeys: rule.status === 200, newDeviceEmail: notice.status === 200 });
+    }
+  });
+
+  it("undoes the whole save when the stored settings are not the ones it was built from", async () => {
+    const userId = await addUser("conflict@site.example", "owner");
+    const save = (expected: string | null) =>
+      env.DB.batch([env.DB.prepare("UPDATE users SET name = 'Changed' WHERE id = ?").bind(userId), replaceSettingsStatement(env.DB, "security", expected, RULE_ON, userId)]);
+    const error = await save("{}").catch((reason: unknown) => reason);
+    expect(isSettingsConflict(error)).toBe(true);
+    expect(await env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(userId).first()).toEqual({ name: "Test" });
+    await save(null);
+    expect(isSettingsConflict(await save(null).catch((reason: unknown) => reason))).toBe(true);
+    await save(await storedSettings(env.DB, "security"));
   });
 
   it("changes nothing while it is off", async () => {

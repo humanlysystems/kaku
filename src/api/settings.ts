@@ -3,14 +3,14 @@
 // rather than stored.
 
 import type { ApiContext } from "./context";
-import { endCodeSessionsStatement } from "../auth/sessions";
+import { endCodeSessionsStatements } from "../auth/sessions";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, readAllSettings, readSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
+import { DEFAULT_SETTINGS, isSettingsConflict, readAllSettings, readSettings, replaceSettingsStatement, storedSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
 import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -214,7 +214,8 @@ function appearance(body: Body): SettingsGroups["appearance"] {
 
 /**
  * A field the save does not mention keeps its stored value, so a tab opened before another owner's
- * change, which sends only what was changed in it, never undoes that change.
+ * change, which sends only what was changed in it, never undoes that change. Two saves at the same
+ * moment are kept apart in saveGroup.
  */
 function security(body: Body, before: SettingsGroups["security"]): SettingsGroups["security"] {
   const adminPath = body.adminPath === undefined ? before.adminPath : pathField(body, "adminPath");
@@ -294,6 +295,8 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   const group = params.group;
   let value: SettingsGroups[keyof SettingsGroups];
   let codesStop = false;
+  // Read before the values the new ones are built from, so a save in between is always noticed.
+  const storedSecurity = group === "security" ? await storedSettings(context.env.DB, group) : null;
   if (group === "general") value = general(body);
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
@@ -323,12 +326,21 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   } else throw badRequest("Unknown settings group.");
   const before = await readSettings(context.env.DB, group as keyof SettingsGroups);
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
-  await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id),
-    ...change.statements,
-    ...(codesStop ? [endCodeSessionsStatement(context.env.DB, session.tokenHash)] : []),
-    auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
-  ]);
+  const write =
+    group === "security"
+      ? replaceSettingsStatement(context.env.DB, group, storedSecurity, value as SettingsGroups["security"], session.user.id)
+      : writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
+  try {
+    await context.env.DB.batch([
+      write,
+      ...change.statements,
+      ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
+      auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
+    ]);
+  } catch (error) {
+    if (isSettingsConflict(error)) throw conflict("Someone else changed these settings at the same moment, so yours were not saved. Reload the page and try again.");
+    throw error;
+  }
   await sendJob(context.env, change.jobId);
   return json({ settings: value });
 }

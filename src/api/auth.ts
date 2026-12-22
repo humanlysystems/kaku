@@ -5,7 +5,7 @@ import { type ApiContext, auditFor, requestMeta } from "./context";
 import { issueSignInCode, redeemSignInCode } from "../auth/codes";
 import { acceptInvite } from "../auth/invites";
 import { finishSignIn, type SignInAssertion, signInOptions } from "../auth/passkeys";
-import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInMethod } from "../auth/sessions";
+import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInProof } from "../auth/sessions";
 import { isTurnstileUnavailable, verifyTurnstile } from "../auth/turnstile";
 import { WebAuthnError } from "../auth/webauthn";
 import { MINUTE_MS, RATE_LIMITS, SESSION } from "../config";
@@ -22,22 +22,23 @@ const FLOW_COOKIE = "__Host-hp_flow";
 const SAME_ANSWER = { ok: true, message: "If that address can sign in by email, a code is on its way. It works for 10 minutes." };
 const CODES_PAUSED = `Too many sign-in codes were asked for. Wait ${RATE_LIMITS.codeRequest.windowMs / MINUTE_MS} minutes before asking for another. The last one works for 10 minutes after it was sent.`;
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
+const PASSKEY_REFUSED = "That passkey did not sign you in. Try again. If it was removed from your account, use an emailed code.";
 
-async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
+async function startSession(context: ApiContext, userId: string, proof: SignInProof): Promise<Response> {
   try {
     await notifyNewDevice(context, userId);
   } catch (error) {
     // The notice is a courtesy; a mail problem must not undo a sign-in whose code or invite is spent.
     console.error(JSON.stringify({ event: "new_device_notice_failed", message: error instanceof Error ? error.message : String(error) }));
   }
-  const token = await createSession(context.env.DB, userId, method, requestMeta(context));
+  const token = await createSession(context.env.DB, userId, proof, requestMeta(context));
   if (!token) {
-    await auditFor(context, { userId, action: "sign_in", target: method, outcome: "refused" }).run();
-    throw unauthorized(WRONG_CODE);
+    await auditFor(context, { userId, action: "sign_in", target: proof.method, outcome: "refused" }).run();
+    throw unauthorized(proof.method === "passkey" ? PASSKEY_REFUSED : WRONG_CODE);
   }
   const old = readCookie(context.request, SESSION.cookieName);
   if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
-  await auditFor(context, { userId, action: "sign_in", target: method, outcome: "done" }).run();
+  await auditFor(context, { userId, action: "sign_in", target: proof.method, outcome: "done" }).run();
   return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token) });
 }
 
@@ -62,12 +63,16 @@ async function notifyNewDevice(context: ApiContext, userId: string): Promise<voi
 async function requestCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
-  if (!(await underLimit(context.env, "botCheckFailure", { ip: context.ip }))) throw tooMany();
+  if (!(await underLimit(context.env, "botCheckFailure", { ip: context.ip })) || !(await underLimit(context.env, "botCheckOutage", { ip: context.ip }))) throw tooMany();
   try {
     await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
   } catch (error) {
-    // An outage of the check is not a failed try: counting it would pause everyone on this network.
-    if (isTurnstileUnavailable(error)) throw error;
+    // An outage is not a failed try, so it has its own, wider count: each try still holds a request
+    // to Cloudflare open for up to 10 seconds.
+    if (isTurnstileUnavailable(error)) {
+      await rateLimit(context.env, "botCheckOutage", [{ ip: context.ip }]);
+      throw error;
+    }
     await rateLimit(context.env, "botCheckFailure", [{ ip: context.ip }]);
     await recordCapped(context, "sign_in_code", "bot_check");
     throw error;
@@ -120,7 +125,7 @@ async function verifyCode(context: ApiContext): Promise<Response> {
     await auditFor(context, { userId: account.userId, action: "sign_in", target: account.suffix ? `code:${account.suffix}` : "code", outcome: "refused" }).run();
     throw unauthorized(WRONG_CODE);
   }
-  return startSession(context, userId, "code");
+  return startSession(context, userId, { method: "code" });
 }
 
 async function passkeyOptions(context: ApiContext): Promise<Response> {
@@ -151,14 +156,14 @@ async function passkeyVerify(context: ApiContext): Promise<Response> {
   };
   try {
     if (!flow) throw new WebAuthnError("This sign-in request has expired. Try again.");
-    const userId = await finishSignIn(context.env, await sha256Hex(flow), assertion);
-    return startSession(context, userId, "passkey");
+    const { userId, passkeyId } = await finishSignIn(context.env, await sha256Hex(flow), assertion);
+    return startSession(context, userId, { method: "passkey", passkeyId });
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
     // Named only in the log, when the passkey offered belongs to someone here.
     const holder = await context.env.DB.prepare("SELECT user_id FROM passkeys WHERE credential_id = ?").bind(assertion.id).first<{ user_id: string }>();
     await auditFor(context, { userId: holder?.user_id ?? null, action: "sign_in", target: "passkey", outcome: "refused" }).run();
-    throw unauthorized("That passkey did not sign you in. Try again. If it was removed from your account, use an emailed code.");
+    throw unauthorized(PASSKEY_REFUSED);
   }
 }
 
@@ -173,7 +178,7 @@ async function acceptInviteRoute(context: ApiContext): Promise<Response> {
     await auditFor(context, { action: "accept_invite", outcome: "refused" }).run();
     throw badRequest("This invite link has expired or was already used. Ask an owner for a new one.");
   }
-  return startSession(context, userId, "invite");
+  return startSession(context, userId, { method: "invite" });
 }
 
 async function logout(context: ApiContext): Promise<Response> {

@@ -120,7 +120,7 @@ ${facts.contactForm ? html`<li>Messages: until the site’s owner deletes them.<
 ${forms ? html`<li>${facts.comments ? "Spam and deleted comments" : "Spam"}: about ${KEEP.discardedDays} days.</li>
 <li>The scrambled code made from your IP address: about ${KEEP.networkHashDays} days.</li>` : ""}
 ${facts.comments && facts.contactForm ? "" : html`<li>Anything sent through a form the site no longer shows: until the site’s owner deletes it.</li>`}
-<li>Attempts to sign in to the site’s admin, with a scrambled code made from the email address used: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
+<li>Attempts to sign in to the site’s admin, with part of your IP address, your browser details and a scrambled code made from the email address used: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
 <li>Backups: up to ${KEEP.siteVersionDays} more days after something is deleted from the site.</li>
 </ul>`;
 }
@@ -142,7 +142,7 @@ ${facts.comments ? html`<h2>Comments</h2>
 <p>When you leave a comment, the site keeps your name, the comment, the time, and your email address if you give one. Your email address is never shown. Your IP address is kept only as a scrambled code, used to stop spam.</p>` : ""}
 ${facts.contactForm ? html`<h2>Contact form</h2>
 <p>When you write through the contact form, the site keeps your name, email address and message so it can answer you. Your IP address is kept only as a scrambled code, used to stop spam.${facts.translatesMessages ? ` ${aiModelPhrase(facts.aiProvider)} may receive your message to find its language and, if needed, translate it.` : ""}</p>` : ""}
-${facts.comments || facts.contactForm ? html`<p>When you send a form, your browser keeps a copy of what you typed until the page opens again, so your text is not lost if something goes wrong.</p>` : ""}
+${facts.comments || facts.contactForm ? html`<p>When you send a form, your browser keeps a copy of what you typed until the page opens again or you close the tab, so your text is not lost if something goes wrong. After 10 minutes it no longer puts the text back.</p>` : ""}
 ${spamSection(facts)}
 ${facts.newsletter ? html`<h2>Newsletter</h2>
 <p>If you subscribe, your email address goes to Buttondown, which sends the newsletter. Every issue has an unsubscribe link.</p>` : ""}

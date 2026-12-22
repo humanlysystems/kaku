@@ -3,6 +3,7 @@
 // record; the queue message carries only its id. Bodies can hold sign-in codes and invite links, so
 // a body is blanked as soon as it is sent, and the Cron Trigger deletes rows after a day.
 
+import type { SqlCondition } from "../db/audit";
 import { KEEP, DAY_MS } from "../config";
 import { readSettings } from "../db/settings";
 import { randomId } from "../lib/crypto";
@@ -23,11 +24,12 @@ export interface MailQueueMessage {
   outboxId: string;
 }
 
-export function outboxInsert(db: D1Database, mail: OutgoingMail): { id: string; statement: D1PreparedStatement } {
+/** With `onlyIf`, the row is written only while the condition holds; delivery skips a mail that has no row. */
+export function outboxInsert(db: D1Database, mail: OutgoingMail, onlyIf: SqlCondition = { sql: "1", bindings: [] }): { id: string; statement: D1PreparedStatement } {
   const id = randomId();
   const statement = db
-    .prepare("INSERT INTO mail_outbox (id, kind, to_address, subject, body_text, related_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, mail.kind, mail.to, mail.subject, mail.text, mail.relatedId ?? null, nowIso());
+    .prepare(`INSERT INTO mail_outbox (id, kind, to_address, subject, body_text, related_id, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${onlyIf.sql}`)
+    .bind(id, mail.kind, mail.to, mail.subject, mail.text, mail.relatedId ?? null, nowIso(), ...onlyIf.bindings);
   return { id, statement };
 }
 

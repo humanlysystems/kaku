@@ -147,6 +147,30 @@ describe("invites, passkeys and sessions", () => {
     expect((await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow })).status).toBe(401);
   });
 
+  it("starts no session when the passkey is removed while it signs in", async () => {
+    const cookie = await signedInAs("removed-meanwhile@site.example", "editor");
+    const options = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string; user: { id: string } };
+    const key = await makeKey(COSE_ALG.ES256);
+    const registration = await makeRegistration(key, options.challenge);
+    const { id } = (await (await call("/ctrl/api/me/passkeys", { body: { credential: { response: registration.response }, label: "Lost phone" }, cookie })).json()) as { id: string };
+    const userId = new TextDecoder().decode(base64UrlDecode(options.user.id));
+    const signIn = async () => {
+      const start = await call("/ctrl/api/auth/passkey/options", { body: {} });
+      const { challenge } = (await start.json()) as { challenge: string };
+      return call("/ctrl/api/auth/passkey/verify", { body: { credential: await makeAssertion(key, registration.credentialId, challenge, userId) }, cookie: cookieFrom(start) });
+    };
+    expect((await signIn()).status).toBe(200);
+    // Recording the use is the last step of checking the passkey, so this removes it right after the check passed.
+    await env.DB.prepare(`CREATE TRIGGER remove_after_check AFTER UPDATE OF last_used_at ON passkeys WHEN NEW.id = '${id}' BEGIN DELETE FROM passkeys WHERE id = NEW.id; END`).run();
+    try {
+      const refused = await signIn();
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get("Set-Cookie")).toBeNull();
+    } finally {
+      await env.DB.prepare("DROP TRIGGER remove_after_check").run();
+    }
+  });
+
   it("signs out a person's other sessions when they add their first passkey", async () => {
     const email = "first-key@site.example";
     let mine = await signedInAs(email, "editor");
@@ -217,7 +241,7 @@ describe("invites, passkeys and sessions", () => {
 describe("a first passkey and an emailed code at the same moment", () => {
   it("starts no session from a code once the person has a passkey, unless owners may use codes", async () => {
     const id = await addUser("late-code@site.example", "owner");
-    const start = () => createSession(env.DB, id, "code", { userAgent: "", ipPrefix: "" });
+    const start = () => createSession(env.DB, id, { method: "code" }, { userAgent: "", ipPrefix: "" });
     expect(await start()).not.toBeNull();
     await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), id, randomId(), new Date().toISOString()).run();
     expect(await start()).toBeNull();
@@ -230,7 +254,7 @@ describe("a first passkey and an emailed code at the same moment", () => {
     const email = "two-firsts@site.example";
     const mine = await signedInAs(email, "editor");
     const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
-    const other = `__Host-hp_session=${await createSession(env.DB, id, "code", { userAgent: "", ipPrefix: "" })}`;
+    const other = `__Host-hp_session=${await createSession(env.DB, id, { method: "code" }, { userAgent: "", ipPrefix: "" })}`;
     const prepare = async (cookie: string) => {
       const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string };
       const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
@@ -251,6 +275,12 @@ describe("recovery and limits", () => {
     const ask = (turnstileToken: string) => call("/ctrl/api/auth/code", { body: { email: "outage@site.example", turnstileToken }, ip });
     for (let request = 0; request <= RATE_LIMITS.botCheckFailure.limit; request++) expect((await ask("unreachable-token")).status).toBe(503);
     expect((await ask("t")).status).toBe(200);
+  });
+
+  it("stops asking an unreachable bot check for a network that keeps trying", async () => {
+    const ip = "2001:db8:cccc:2::1";
+    for (let count = 0; count < RATE_LIMITS.botCheckOutage.limit; count++) await rateLimit(env, "botCheckOutage", [{ ip }]);
+    expect((await call("/ctrl/api/auth/code", { body: { email: "outage@site.example", turnstileToken: "unreachable-token" }, ip })).status).toBe(429);
   });
 
   it("recovers an owner only with a printed reset invite, ending their old sessions and passkeys", async () => {

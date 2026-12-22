@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type DraftField, type DraftPage, FORM_DRAFT_SCRIPT, runFormDraftScript } from "../src/lib/form-draft-script";
 import { noticeIds } from "../src/render/comments";
 
@@ -11,8 +11,8 @@ function tab(storageWorks = true) {
     throw new Error("storage refused");
   };
   const sessionStorage: DraftPage["sessionStorage"] = storageWorks
-    ? { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => void stored.set(key, value), removeItem: (key) => void stored.delete(key) }
-    : { getItem: refuse, setItem: refuse, removeItem: refuse };
+    ? { get length() { return stored.size; }, key: (index) => [...stored.keys()][index] ?? null, getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => void stored.set(key, value), removeItem: (key) => void stored.delete(key) }
+    : { get length(): number { return refuse(); }, key: refuse, getItem: refuse, setItem: refuse, removeItem: refuse };
   const open = (pathname: string, hash = "") => {
     const fields = { name: field("name"), body: field("body", "textarea"), top: field("parent_id", "radio", "", true), reply: field("parent_id", "radio", "c1"), trap: field("website"), token: field("cf-turnstile-response", "hidden") };
     let send = () => {};
@@ -24,6 +24,8 @@ function tab(storageWorks = true) {
 }
 
 describe("keeping what a visitor typed", () => {
+  afterEach(() => void vi.useRealTimers());
+
   it("puts the text and the reply back once after a refusal, and never the Turnstile token", () => {
     const { stored, open } = tab();
     const page = open("/a-post");
@@ -58,6 +60,23 @@ describe("keeping what a visitor typed", () => {
     page.send();
     expect(open("/other-post").body.value).toBe("");
     expect(() => tab(false).open("/a-post").send()).not.toThrow();
+  });
+
+  it("deletes a copy older than 10 minutes from any page, and keeps other data in the tab", () => {
+    vi.useFakeTimers();
+    const { stored, open } = tab();
+    stored.set("someone-elses-key", "kept");
+    stored.set("kaku-draft:comment-form:/unreadable", "{");
+    const page = open("/a-post");
+    page.body.value = "Never sent";
+    page.send();
+    vi.advanceTimersByTime(9 * 60_000);
+    open("/other-post");
+    expect(stored.size).toBe(2);
+    vi.advanceTimersByTime(60_000);
+    open("/other-post");
+    expect([...stored.keys()]).toEqual(["someone-elses-key"]);
+    expect(open("/a-post").body.value).toBe("");
   });
 
   it("sends the browser the same function with nothing to import", () => {

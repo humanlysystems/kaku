@@ -49,9 +49,15 @@ export const adminPath = (): string => location.pathname.slice(router.base.lengt
 /** The full address of an admin path. */
 export const href = (path: string): string => `${router.base}${path === "/" ? "" : path}`;
 
-export async function navigate(path: string, options: { replace?: boolean } = {}): Promise<void> {
+/** Asks before unsaved work is lost; true when there is none or the person goes ahead. */
+export function mayLeave(): boolean {
   const warning = router.current?.leaveWarning?.();
-  if (warning && !window.confirm(warning)) return;
+  return !warning || window.confirm(warning);
+}
+
+/** With `leave`, goes without asking: the person was asked already, or has logged out. */
+export async function navigate(path: string, options: { replace?: boolean; leave?: boolean } = {}): Promise<void> {
+  if (!options.leave && !mayLeave()) return;
   if (options.replace) history.replaceState(null, "", href(path));
   else history.pushState(null, "", href(path));
   await render();

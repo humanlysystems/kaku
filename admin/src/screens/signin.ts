@@ -11,9 +11,27 @@ import { loadCounts, loadMe, passkeySetupPath, session } from "../session";
 import { turnstileWidget } from "../turnstile";
 import { conditionalMediationAvailable, getPasskey, passkeysSupported } from "../webauthn";
 
-export const EMAIL_KEY = "kaku-sign-in-email";
-/** The server's message when it sends no more codes for a while; the code screen shows it. */
-export const PAUSED_KEY = "kaku-codes-paused";
+const PENDING_KEY = "kaku-sign-in-code";
+/** How long an emailed code works; the address typed for it is not kept in the tab for longer. */
+const PENDING_MS = 10 * 60_000;
+
+interface PendingCode {
+  address: string;
+  /** The server's message when it sends no more codes for a while; the code screen shows it. */
+  paused: string | null;
+  at: number;
+}
+
+const rememberPendingCode = (address: string, paused: string | null): void => sessionStorage.setItem(PENDING_KEY, JSON.stringify({ address, paused, at: Date.now() } satisfies PendingCode));
+export const forgetPendingCode = (): void => sessionStorage.removeItem(PENDING_KEY);
+
+/** The code sign-in this tab is in the middle of, or null when there is none or its code has expired. */
+export function pendingCode(): PendingCode | null {
+  const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? "null") as PendingCode | null;
+  if (pending && Date.now() - pending.at < PENDING_MS) return pending;
+  forgetPendingCode();
+  return null;
+}
 
 /** Where to go after signing in: the page the person asked for, if it is inside the admin. */
 export function afterSignIn(query: URLSearchParams): string {
@@ -23,10 +41,10 @@ export function afterSignIn(query: URLSearchParams): string {
 
 export async function finishSignIn(query: URLSearchParams): Promise<void> {
   // The address typed for a code must not wait in this tab for whoever uses the browser next.
-  sessionStorage.removeItem(EMAIL_KEY);
-  sessionStorage.removeItem(PAUSED_KEY);
+  forgetPendingCode();
   await loadMe();
-  await loadCounts().catch(() => undefined);
+  // Refused, and written to the audit log, until the passkey is added.
+  if (!session.mustAddPasskey) await loadCounts().catch(() => undefined);
   await navigate(session.mustAddPasskey ? passkeySetupPath(afterSignIn(query)) : afterSignIn(query), { replace: true });
 }
 
@@ -42,7 +60,7 @@ const screen: Screen = {
   async render({ query, onLeave }) {
     const config = session.config;
     const status = h("div", { "aria-live": "polite" });
-    const email = h("input", { id: "sign-in-email", class: ["inp", "inp-big"], type: "email", placeholder: "you@example.com", autocomplete: "username webauthn", required: true, value: sessionStorage.getItem(EMAIL_KEY) ?? "" });
+    const email = h("input", { id: "sign-in-email", class: ["inp", "inp-big"], type: "email", placeholder: "you@example.com", autocomplete: "username webauthn", required: true, value: pendingCode()?.address ?? "" });
     const turnstileBox = h("div", { class: "turnstile-box" });
     const autofill = new AbortController();
     onLeave(() => autofill.abort());
@@ -82,13 +100,13 @@ const screen: Screen = {
           if (!token) return void status.replaceChildren(notice("Wait a moment for the check below to finish, then try again.", "warn"));
           codeButton.disabled = true;
           try {
-            sessionStorage.removeItem(PAUSED_KEY);
+            let paused: string | null = null;
             await api.post("/auth/code", { email: address, turnstileToken: token }).catch((error: unknown) => {
               // No new code, but the last one may still work, so the person goes on to enter it.
               if (!(error instanceof ApiError && error.body.error === "codes_paused")) throw error;
-              sessionStorage.setItem(PAUSED_KEY, error.message);
+              paused = error.message;
             });
-            sessionStorage.setItem(EMAIL_KEY, address);
+            rememberPendingCode(address, paused);
             await navigate(`/login/code${location.search}`);
           } catch (error) {
             widget?.reset();

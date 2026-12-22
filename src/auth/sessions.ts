@@ -8,6 +8,9 @@ import { isoAfter, isoBefore, nowIso } from "../lib/time";
 
 export type SignInMethod = "passkey" | "code" | "invite";
 
+/** How someone proved who they are. A passkey is named, so its removal can still refuse the session. */
+export type SignInProof = { method: "code" | "invite" } | { method: "passkey"; passkeyId: string };
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -59,21 +62,28 @@ const codeStillAllowed = (userId: string): SqlCondition => ({
   bindings: [userId, userId],
 });
 
+/** What must still hold as the session is stored; whatever ended it a moment earlier missed this session. */
+function stillAllowed(userId: string, proof: SignInProof): SqlCondition {
+  if (proof.method === "code") return codeStillAllowed(userId);
+  if (proof.method === "passkey") return { sql: "EXISTS (SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?)", bindings: [proof.passkeyId, userId] };
+  return { sql: "1", bindings: [] };
+}
+
 /**
  * Starts a session and returns the token for the cookie. The token itself is never stored. Returns
- * null when emailed codes stopped for the person while their code was being checked.
+ * null when emailed codes stopped for the person, or their passkey was removed, during the sign-in.
  */
-export async function createSession(db: D1Database, userId: string, method: SignInMethod, meta: SessionMeta): Promise<string | null> {
+export async function createSession(db: D1Database, userId: string, proof: SignInProof, meta: SessionMeta): Promise<string | null> {
   const token = randomToken(SESSION.tokenBytes);
   const now = nowIso();
-  const allowed: SqlCondition = method === "code" ? codeStillAllowed(userId) : { sql: "1", bindings: [] };
+  const allowed = stillAllowed(userId, proof);
   const [created] = await db.batch([
     db
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${allowed.sql}`,
       )
-      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, method, meta.userAgent, meta.ipPrefix, ...allowed.bindings),
+      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, proof.method, meta.userAgent, meta.ipPrefix, ...allowed.bindings),
     db.prepare("UPDATE users SET first_sign_in_at = ? WHERE id = ? AND first_sign_in_at IS NULL").bind(now, userId),
   ]);
   return created?.meta.changes ? token : null;
@@ -148,12 +158,25 @@ export const endOtherSessionsStatements = (db: D1Database, userId: string, keptT
 };
 
 /**
- * Ends the sessions an emailed code opened for people who have a passkey, for when codes for owners
- * are turned off: what someone with only the mailbox opened before does not outlive the setting. The
- * session of the owner saving it stays.
+ * For when codes for owners are turned off: ends the sessions an emailed code opened for people who
+ * have a passkey, and cancels an email change asked for by anyone who had such a session, so someone
+ * with only the mailbox cannot still move the account to their own address. A session that has ended
+ * counts too, as logging out leaves the change pending. The session of the owner saving it stays.
+ * Passkeys added from such a session stay as well: removing them could lock out the real owner, who
+ * is emailed about each one.
  */
-export const endCodeSessionsStatement = (db: D1Database, keptTokenHash: string): D1PreparedStatement =>
-  db.prepare("UPDATE sessions SET ended_at = ? WHERE method = 'code' AND ended_at IS NULL AND token_hash != ? AND user_id IN (SELECT user_id FROM passkeys)").bind(nowIso(), keptTokenHash);
+export const endCodeSessionsStatements = (db: D1Database, keptTokenHash: string): D1PreparedStatement[] => {
+  const now = nowIso();
+  return [
+    db
+      .prepare(
+        `UPDATE email_changes SET used_at = ? WHERE used_at IS NULL AND user_id IN (SELECT user_id FROM passkeys)
+         AND user_id IN (SELECT user_id FROM sessions WHERE method = 'code' AND token_hash != ?)`,
+      )
+      .bind(now, keptTokenHash),
+    db.prepare("UPDATE sessions SET ended_at = ? WHERE method = 'code' AND ended_at IS NULL AND token_hash != ? AND user_id IN (SELECT user_id FROM passkeys)").bind(now, keptTokenHash),
+  ];
+};
 
 /**
  * Moves a live session to a new token, keeping its sign-in time, method and expiry. The old row is

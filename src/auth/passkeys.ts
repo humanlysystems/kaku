@@ -112,8 +112,8 @@ export interface SignInAssertion extends AssertionResponse {
   id: string;
 }
 
-/** Checks a passkey sign-in and returns the user it belongs to. */
-export async function finishSignIn(env: Env, flowId: string, response: SignInAssertion): Promise<string> {
+/** Checks a passkey sign-in and returns the passkey and the user it belongs to. */
+export async function finishSignIn(env: Env, flowId: string, response: SignInAssertion): Promise<{ userId: string; passkeyId: string }> {
   const challenge = challengeFromClientData(response.clientDataJSON);
   if (!(await takeChallenge(env.DB, "sign_in", flowId, challenge))) throw new WebAuthnError("This sign-in request has expired. Try again.");
   const row = await env.DB.prepare("SELECT p.id, p.user_id, p.public_key, p.sign_count FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.credential_id = ? AND u.disabled_at IS NULL")
@@ -125,5 +125,5 @@ export async function finishSignIn(env: Env, flowId: string, response: SignInAss
   const signCount = await verifyAssertion(response, challenge, relyingParty(env), { publicKey: base64UrlDecode(row.public_key), signCount: row.sign_count });
   // The counter only moves forward: a concurrent sign-in with an older counter changes nothing.
   await env.DB.prepare("UPDATE passkeys SET sign_count = MAX(sign_count, ?), last_used_at = ? WHERE id = ?").bind(signCount, nowIso(), row.id).run();
-  return row.user_id;
+  return { userId: row.user_id, passkeyId: row.id };
 }

@@ -4,7 +4,7 @@ import { PUBLISH } from "../src/config";
 import { randomId } from "../src/lib/crypto";
 import { readVersionList } from "../src/publisher/build";
 import { forgetPointer, POINTER_KEY } from "../src/publisher/pointer";
-import { forgetLists, heldListBytes } from "../src/publisher/serve";
+import { forgetLists, heldListBytes, servePublic } from "../src/publisher/serve";
 import { routeFor, splitRoutes, versionListKey, type ListedObject, type RouteFile, type VersionIndex, type VersionList } from "../src/publisher/version";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { forgetLists as forgetHeldLists } from "../src/publisher/serve";
@@ -118,14 +118,14 @@ describe("route files", () => {
     expect(alone).toBeGreaterThan(0);
 
     forgetLists();
-    const reads = vi.spyOn(env.MEDIA, "get");
-    try {
-      const pages = await Promise.all(Array.from({ length: 5 }, () => call("/shared-load")));
-      for (const page of pages) expect(page.status).toBe(200);
-      expect(reads.mock.calls.filter(([key]) => key === indexKey)).toHaveLength(1);
-    } finally {
-      reads.mockRestore();
-    }
+    // These requests get a bucket of their own to count: the Publisher's clean-up shares env.MEDIA and
+    // may read the same index at any moment.
+    const read: string[] = [];
+    const counted = { get: (key: string) => (read.push(key), env.MEDIA.get(key)) };
+    const requestEnv = new Proxy(env, { get: (target, name) => (name === "MEDIA" ? counted : Reflect.get(target, name)) });
+    const pages = await Promise.all(Array.from({ length: 5 }, () => servePublic(new Request(`${env.SITE_ORIGIN}/shared-load`), requestEnv, "/shared-load", "/shared-load")));
+    for (const page of pages) expect(page.status).toBe(200);
+    expect(read.filter((key) => key === indexKey)).toHaveLength(1);
     expect(heldListBytes()).toBe(alone);
   });
 
@@ -147,6 +147,8 @@ describe("route files", () => {
     let most = 0;
     const original = env.MEDIA.get.bind(env.MEDIA);
     const reads = vi.spyOn(env.MEDIA, "get").mockImplementation((async (key: string) => {
+      // The Publisher's own clean-up may read other files meanwhile; only this list's count.
+      if (!key.includes(versionId)) return original(key);
       inFlight++;
       most = Math.max(most, inFlight);
       try {

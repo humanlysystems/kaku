@@ -60,7 +60,6 @@ export function emailTab(data: SettingsData): SettingsTab {
       [
         group(
           "Sending",
-          // Deferred: a "Verified" mark needs the sending domain's status from Cloudflare; the address shows alone.
           [valueRow("Sends from", "Cloudflare Email Sending, set up at install", data.mailFrom)],
           "Kaku sends through Cloudflare Email Sending on the Workers Paid plan, which delivers to any address. 3,000 emails a month are included.",
         ),

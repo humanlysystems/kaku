@@ -264,9 +264,21 @@ async function readAll(context: ApiContext): Promise<Response> {
  * switch, such as `security:ownerEmailCodes=true`. Other values are left out; they can be personal or secret.
  */
 function savedTarget(group: string, before: object, after: object): string {
+  const changed = changedFields(before, after);
+  return changed.length ? `${group}:${changed.join(",")}` : group;
+}
+
+const isGroup = (value: unknown): value is object => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The changed fields, with those inside a nested group as `comments.enabled`. */
+function changedFields(before: object, after: object): string[] {
   const old = before as Record<string, unknown>;
-  const changed = Object.entries(after).filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(old[field]));
-  return changed.length ? `${group}:${changed.map(([field, value]) => (typeof value === "boolean" ? `${field}=${value}` : field)).join(",")}` : group;
+  return Object.entries(after).flatMap(([field, value]) => {
+    const previous = old[field];
+    if (JSON.stringify(value) === JSON.stringify(previous)) return [];
+    if (isGroup(value) && isGroup(previous)) return changedFields(previous, value).map((inner) => `${field}.${inner}`);
+    return typeof value === "boolean" ? [`${field}=${value}`] : [field];
+  });
 }
 
 /** Saves one settings group. Security and the admin address need a recent sign-in. */

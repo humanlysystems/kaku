@@ -237,10 +237,12 @@ export class Publisher extends DurableObject<Env> {
       const { pointer, etag } = await this.readPointer();
       const previous = pointer.versionId ? await readVersionList(this.env, pointer.versionId) : null;
       const versionId = randomId();
+      // Taken before the read, so an erase that lands between the two counts as later than this version.
+      const startedAt = nowIso();
       const input = this.withVideosDate(await readBuildInput(this.env));
       await db
         .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, ?, ?, ?, ?, 'building', ?)")
-        .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, nowIso())
+        .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, startedAt)
         .run();
       await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
       this.check(runnerId);

@@ -57,7 +57,7 @@ export async function registrationOptions(env: Env, sessionTokenHash: string, us
   };
 }
 
-export async function finishRegistration(env: Env, sessionTokenHash: string, userId: string, response: RegistrationResponse, label: string): Promise<{ id: string; algorithm: number }> {
+export async function finishRegistration(env: Env, sessionTokenHash: string, userId: string, response: RegistrationResponse, label: string, alongside: (passkeyId: string) => D1PreparedStatement[]): Promise<{ id: string; algorithm: number }> {
   const challenge = challengeFromClientData(response.clientDataJSON);
   const taken = await takeChallenge(env.DB, "register", sessionTokenHash, challenge);
   if (!taken || taken.user_id !== userId) throw new WebAuthnError("This passkey request has expired. Try again.");
@@ -65,12 +65,25 @@ export async function finishRegistration(env: Env, sessionTokenHash: string, use
   const transports = (response.transports ?? []).filter((transport) => TRANSPORTS.has(transport));
   const id = randomId();
   try {
-    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, transports, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, userId, base64UrlEncode(verified.credentialId), base64UrlEncode(verified.key.encoded), verified.key.algorithm, verified.signCount, JSON.stringify(transports), label, nowIso())
-      .run();
-    await env.DB.prepare("UPDATE users SET passkey_required = 1 WHERE id = ?").bind(userId).run();
-  } catch {
-    throw new WebAuthnError("This passkey is already registered."); // credential_id is unique
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, transports, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        id,
+        userId,
+        base64UrlEncode(verified.credentialId),
+        base64UrlEncode(verified.key.encoded),
+        verified.key.algorithm,
+        verified.signCount,
+        JSON.stringify(transports),
+        label,
+        nowIso(),
+      ),
+      env.DB.prepare("UPDATE users SET passkey_required = 1 WHERE id = ?").bind(userId),
+      ...alongside(id),
+    ]);
+  } catch (error) {
+    // credential_id is unique
+    if (error instanceof Error && error.message.includes("UNIQUE")) throw new WebAuthnError("This passkey is already registered.");
+    throw error;
   }
   return { id, algorithm: verified.key.algorithm };
 }

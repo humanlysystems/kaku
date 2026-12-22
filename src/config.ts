@@ -42,10 +42,13 @@ export const OWNER_PASSKEY_GRACE_MS = 7 * DAY_MS;
  * ten minutes, so a visitor who trips the limit by mistake waits minutes, not an hour.
  */
 export const RATE_LIMITS = {
-  /** Sign-in codes per address: after the third, none for 30 minutes counted from that one. */
+  /**
+   * Sign-in codes, per address and per network: after the third, none for 30 minutes counted from that
+   * one. A network's three count whatever addresses it asks for, which stops slow probing of many.
+   */
   codeRequest: { limit: 3, windowMs: 30 * MINUTE_MS, pauseAfterLast: true },
-  /** Sign-in codes per network, whatever the address, with room for an office behind one address. */
-  codeRequestNetwork: { limit: 10, windowMs: HOUR_MS },
+  /** Code requests that failed the bot check, per network; past this the check is not even asked. */
+  botCheckFailure: { limit: 20, windowMs: HOUR_MS },
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
   contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
   /** Newsletter signups per visitor; each one is a call to Buttondown with the owner's key. */

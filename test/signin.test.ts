@@ -268,6 +268,29 @@ describe("recovery and limits", () => {
     expect(unknown?.n).toBe(3);
   });
 
+  it("pauses a network after three codes, whatever addresses it asks for", async () => {
+    const ip = "2001:db8:99:1::1";
+    const ask = (email: string, from: string) => call("/ctrl/api/auth/code", { body: { email, turnstileToken: "t" }, ip: from });
+    for (const name of ["one", "two", "three"]) expect((await ask(`${name}@probe.example`, ip)).status).toBe(200);
+    const paused = await ask("four@probe.example", "2001:db8:99:1::2");
+    expect(paused.status).toBe(429);
+    expect(await paused.json()).toMatchObject({ error: "codes_paused", message: expect.stringContaining("30 minutes") });
+    // The paused network used none of the fourth address's own codes.
+    for (let request = 0; request < 3; request++) expect((await ask("four@probe.example", `2001:db8:99:${request + 2}::1`)).status).toBe(200);
+    expect((await ask("four@probe.example", "2001:db8:99:9::1")).status).toBe(429);
+  });
+
+  it("keeps real sign-ins in the history however many tries were refused", async () => {
+    const email = "history@site.example";
+    const cookie = await signedInAs(email, "editor");
+    const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
+    const row = (outcome: string, at: number) => env.DB.prepare("INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) VALUES (?, ?, 'sign_in', 'code', ?, '', '', ?)").bind(randomId(), id, outcome, new Date(at).toISOString());
+    await env.DB.prepare("DELETE FROM audit_log WHERE user_id = ?").bind(id).run();
+    await env.DB.batch([row("done", Date.now() - 100_000), ...Array.from({ length: 60 }, (_, index) => row("refused", Date.now() - index * 1000))]);
+    const { signIns } = (await (await call(`/ctrl/api/users/${id}/sign-ins`, { cookie })).json()) as { signIns: { outcome: string }[] };
+    expect(signIns.map((item) => item.outcome)).toEqual([...Array<string>(10).fill("refused"), "done"]);
+  });
+
   it("does not let codes nobody asked for lock an address out", async () => {
     const address = "targeted@site.example";
     await addUser(address, "editor");

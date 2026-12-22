@@ -25,12 +25,16 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   const sinceDailyHour = scheduledTime - Date.UTC(new Date(scheduledTime).getUTCFullYear(), new Date(scheduledTime).getUTCMonth(), new Date(scheduledTime).getUTCDate(), DAILY_HOUR_UTC);
   const daily = sinceDailyHour >= 0 && sinceDailyHour < CRON_INTERVAL_MS;
   if (await maintenanceOn(env)) return console.log(JSON.stringify({ event: "cron_skipped", reason: "maintenance" }));
+  // Erasing comes before the Publisher is woken, so the site versions it rules out go in the same run.
+  // A failure must not stop publishing; the next day's run erases what this one missed.
+  if (daily) await eraseDiscarded(env).catch((error: unknown) => console.error(JSON.stringify({ event: "erase_discarded_failed", error: error instanceof Error ? error.message : "unknown" })));
   await dispatchPublishing(env, daily);
   await DB.batch([
     DB.prepare("DELETE FROM sign_in_codes WHERE (used_at IS NOT NULL OR expires_at < ?) AND created_at < ?").bind(now, isoBefore(KEEP.usedCodesDays * DAY_MS)),
     DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(now),
     DB.prepare("DELETE FROM sessions WHERE (ended_at IS NOT NULL AND ended_at < ?) OR expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS), isoBefore(KEEP.endedSessionsDays * DAY_MS)),
     DB.prepare("DELETE FROM invites WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
+    DB.prepare("DELETE FROM email_changes WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
     DB.prepare("DELETE FROM audit_log WHERE at < ?").bind(isoBefore(KEEP.auditDays * DAY_MS)),
     outboxCleanupStatement(DB),
   ]);
@@ -43,7 +47,6 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
   await purgeExpiredTrash(env);
   if (!daily) return;
-  await eraseDiscarded(env);
   await removeOrphanFiles(env, scheduledTime);
 }
 

@@ -176,6 +176,17 @@ describe("the audit log", () => {
     expect(await actionsFor(id)).toEqual(["message_updated done", "message_marked_spam done"]);
   });
 
+  it("records every change when two people move one message to different places at once", async () => {
+    const cookie = await signedInAs("audit-inbox-two@site.example", "owner");
+    const id = await addMessage("read");
+    const put = (status: string) => call(`/ctrl/api/messages/${id}`, { method: "PUT", body: { status }, cookie });
+    const answers = await Promise.all([put("archived"), put("spam")]);
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200]);
+    const { results } = await env.DB.prepare("SELECT target FROM audit_log WHERE action = 'message_updated' AND target LIKE ? ORDER BY rowid").bind(`${id}:%`).all<{ target: string }>();
+    expect(results).toHaveLength(2);
+    expect(results.at(-1)?.target).toBe(`${id}:${(await message(id))?.status}`);
+  });
+
   it("stops recording a person's refusals past the hourly limit", async () => {
     const cookie = await signedInAs("audit-flood@site.example", "author");
     const me = ((await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string } }).user.id;
@@ -189,7 +200,7 @@ describe("the audit log", () => {
     const { user } = (await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string; name: string } };
     const mediaId = crypto.randomUUID();
     await env.DB.prepare("INSERT INTO media (id, r2_key, filename, mime, bytes, sha256, uploaded_by, uploaded_at) VALUES (?, ?, 'a.jpg', 'image/jpeg', 1, 'x', ?, ?)").bind(mediaId, `media/${mediaId}.jpg`, user.id, ago(0)).run();
-    const { settings } = (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: { security: Record<string, unknown> } };
+    const { settings } = (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: { security: Record<string, unknown>; reading: { comments: Record<string, unknown> } } };
     const put = async (path: string, body: unknown) => expect((await call(`/ctrl/api${path}`, { method: "PUT", body, cookie })).status).toBe(200);
     for (let save = 0; save < 2; save++) {
       await put("/me", { name: "New name", adminTheme: "dark" });
@@ -197,12 +208,17 @@ describe("the audit log", () => {
     }
     await put("/settings/security", { ...settings.security, ownerEmailCodes: true });
     await put("/settings/security", settings.security);
+    const { reading } = settings;
+    await put("/settings/reading", { ...reading, comments: { ...reading.comments, enabled: !reading.comments.enabled } });
+    await put("/settings/reading", reading);
     const { results } = await env.DB.prepare("SELECT action, target FROM audit_log WHERE user_id = ? AND action IN ('profile_updated', 'media_alt_updated', 'settings_saved') ORDER BY rowid").bind(user.id).all();
     expect(results).toEqual([
       { action: "profile_updated", target: "name,adminTheme" },
       { action: "media_alt_updated", target: mediaId },
       { action: "settings_saved", target: "security:ownerEmailCodes=true" },
       { action: "settings_saved", target: "security:ownerEmailCodes=false" },
+      { action: "settings_saved", target: `reading:comments.enabled=${!reading.comments.enabled}` },
+      { action: "settings_saved", target: `reading:comments.enabled=${reading.comments.enabled}` },
     ]);
   });
 

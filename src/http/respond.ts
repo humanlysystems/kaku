@@ -20,6 +20,8 @@ export const forbidden = (message = "You do not have permission to do that.") =>
 export const notFound = (message = "Not found.") => new HttpError(404, "not_found", message);
 export const conflict = (message: string, extra?: Record<string, unknown>) => new HttpError(409, "conflict", message, extra);
 export const tooMany = (message = "Too many tries. Wait a while and try again.") => new HttpError(429, "rate_limited", message);
+/** Its own error code, so the sign-in screen can still take a code that was already sent. */
+export const codesPaused = (message: string) => new HttpError(429, "codes_paused", message);
 export const needsRecentSignIn = () => new HttpError(403, "recent_sign_in", "Sign in again to do this.");
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {

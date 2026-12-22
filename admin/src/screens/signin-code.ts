@@ -7,7 +7,7 @@ import { errorMessage } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { session } from "../session";
-import { EMAIL_KEY, finishSignIn } from "./signin";
+import { EMAIL_KEY, finishSignIn, PAUSED_KEY } from "./signin";
 
 const MAX_TRIES = 5;
 
@@ -73,7 +73,7 @@ const screen: Screen = {
       holder,
       signInCard(
         "Check your email",
-        `If ${address} can sign in to ${siteTitle} by email, a 6-digit code is on its way. It works once and lasts 10 minutes. If you have a passkey, sign in with that instead.`,
+        sessionStorage.getItem(PAUSED_KEY) ?? `If ${address} can sign in to ${siteTitle} by email, a 6-digit code is on its way. It works once and lasts 10 minutes. If you have a passkey, sign in with that instead.`,
         form,
         h("div", { class: "signin-links" }, h("a", { href: href(`/login${location.search}`) }, "Send a new code"), h("a", { href: href("/login") }, "Use another email")),
       ),

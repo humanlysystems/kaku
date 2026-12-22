@@ -3,6 +3,7 @@
 
 import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireSession } from "./context";
 import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
+import { recordCapped } from "./auth";
 import { createInvite } from "../auth/invites";
 import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
@@ -56,17 +57,17 @@ async function addPasskey(context: ApiContext): Promise<Response> {
   const response = asBody(credential.response);
   const transports = Array.isArray(response.transports) ? response.transports.filter((item): item is string => typeof item === "string").slice(0, 8) : [];
   try {
+    // The first passkey ends emailed codes, so sessions a code opened elsewhere end with it: someone
+    // who had only read the mailbox is signed out too. This session stays.
+    const isFirst = session.user.passkeys === 0;
     const added = await finishRegistration(
       context.env,
       session.tokenHash,
       session.user.id,
       { clientDataJSON: text(response, "clientDataJSON", { max: 4096 }), attestationObject: text(response, "attestationObject", { max: 16_384 }), transports },
       text(body, "label", { max: 60, optional: true }) || "Passkey",
+      (id) => [...(isFirst ? endOtherSessionsStatements(context.env.DB, session.user.id, session.tokenHash) : []), auditFor(context, { action: "passkey_added", target: id, outcome: "done" })],
     );
-    // The first passkey ends emailed codes, so sessions a code opened elsewhere end with it: someone
-    // who had only read the mailbox is signed out too. This session stays.
-    const isFirst = session.user.passkeys === 0;
-    await context.env.DB.batch([...(isFirst ? endOtherSessionsStatements(context.env.DB, session.user.id, session.tokenHash) : []), auditFor(context, { action: "passkey_added", target: added.id, outcome: "done" })]);
     await noticePasskeyChange(context, "added");
     return json({ ok: true, ...added });
   } catch (error) {
@@ -157,7 +158,10 @@ const EMAIL_CHANGE_REFUSALS = {
  * cookie copied before the change stops working. The old address hears that the change is done.
  */
 async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
+    await recordCapped(context, "email_changed", "rate_limited");
+    throw tooMany();
+  }
   const outcome = await confirmEmailChange(context.env.DB, text(asBody(await readJson(context.request, 8_000)), "token", { max: 100 }));
   if (!outcome.ok) {
     await auditFor(context, { action: "email_changed", target: outcome.reason, outcome: "refused" }).run();
@@ -311,7 +315,10 @@ async function logOutEverywhere(context: ApiContext, params: Record<string, stri
 async function signInHistory(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (params.id !== session.user.id) requireCapability(context, "users");
-  const { results } = await context.env.DB.prepare("SELECT action, target, outcome, ip_prefix, user_agent, at FROM audit_log WHERE user_id = ? AND action = 'sign_in' ORDER BY at DESC LIMIT 50").bind(params.id).all();
+  // Anyone can fail to sign in as someone, so refused tries have their own, shorter limit and cannot
+  // push the sign-ins that worked off the list.
+  const newest = "SELECT * FROM (SELECT action, target, outcome, ip_prefix, user_agent, at FROM audit_log WHERE user_id = ?1 AND action = 'sign_in' AND outcome";
+  const { results } = await context.env.DB.prepare(`${newest} = 'done' ORDER BY at DESC LIMIT 40) UNION ALL ${newest} != 'done' ORDER BY at DESC LIMIT 10) ORDER BY at DESC`).bind(params.id).all();
   return json({ signIns: results });
 }
 

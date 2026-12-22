@@ -1,7 +1,7 @@
 // Sign in: a passkey first, or an emailed code (Login mockup). The email field also offers saved
 // passkeys through autofill where the browser supports it.
 
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { signInCard } from "../components/signin-card";
 import { errorMessage, notice } from "../components/ui";
 import { h } from "../dom";
@@ -12,6 +12,8 @@ import { turnstileWidget } from "../turnstile";
 import { conditionalMediationAvailable, getPasskey, passkeysSupported } from "../webauthn";
 
 export const EMAIL_KEY = "kaku-sign-in-email";
+/** The server's message when it sends no more codes for a while; the code screen shows it. */
+export const PAUSED_KEY = "kaku-codes-paused";
 
 /** Where to go after signing in: the page the person asked for, if it is inside the admin. */
 export function afterSignIn(query: URLSearchParams): string {
@@ -77,7 +79,12 @@ const screen: Screen = {
           if (!token) return void status.replaceChildren(notice("Wait a moment for the check below to finish, then try again.", "warn"));
           codeButton.disabled = true;
           try {
-            await api.post("/auth/code", { email: address, turnstileToken: token });
+            sessionStorage.removeItem(PAUSED_KEY);
+            await api.post("/auth/code", { email: address, turnstileToken: token }).catch((error: unknown) => {
+              // No new code, but the last one may still work, so the person goes on to enter it.
+              if (!(error instanceof ApiError && error.body.error === "codes_paused")) throw error;
+              sessionStorage.setItem(PAUSED_KEY, error.message);
+            });
             sessionStorage.setItem(EMAIL_KEY, address);
             await navigate(`/login/code${location.search}`);
           } catch (error) {

@@ -42,26 +42,32 @@ async function listMessages(context: ApiContext): Promise<Response> {
   return json({ messages: rows?.results ?? [], page, pageSize: PAGE_SIZE, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
 }
 
+/** Tries for one save. Opening a message marks it read beside whatever the person does next, so a save may find it just changed. */
+const UPDATE_ATTEMPTS = 3;
+
 async function updateMessage(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "messages");
   const body = asBody(await readJson(context.request, 4_000));
   const status = oneOf(body, "status", MESSAGE_STATUSES);
   const note = body.note === undefined ? null : text(body, "note", { max: 2000, optional: true });
   const { DB } = context.env;
-  const current = await DB.prepare("SELECT status, note FROM messages WHERE id = ?").bind(params.id).first<{ status: string; note: string | null }>();
-  if (!current) throw notFound();
-  const noteChanged = note !== null && note !== (current.note ?? "");
-  // The admin marks a new message read when someone opens it; that is reading, not a change to record.
-  const onlyOpened = current.status === "new" && status === "read" && !noteChanged;
-  const recorded = !onlyOpened && (status !== current.status || noteChanged);
-  // The audit row goes first, so two people saving the same change at once record it once.
-  const results = await DB.batch([
-    ...(recorded ? [auditFor(context, { action: "message_updated", target: `${params.id}:${status}`, outcome: "done" }, stillAsRead(params.id, current.status, current.note))] : []),
-    // Moving a message starts its 30 days in Spam again; saving a note on it does not.
-    DB.prepare("UPDATE messages SET discarded_at = CASE WHEN status = ? THEN discarded_at END, status = ?, note = COALESCE(?, note) WHERE id = ?").bind(status, status, note, params.id),
-  ]);
-  if (results.at(-1)?.meta.changes !== 1) throw notFound();
-  return json({ ok: true });
+  for (let attempt = 1; attempt <= UPDATE_ATTEMPTS; attempt++) {
+    const current = await DB.prepare("SELECT status, note FROM messages WHERE id = ?").bind(params.id).first<{ status: string; note: string | null }>();
+    if (!current) throw notFound();
+    const noteChanged = note !== null && note !== (current.note ?? "");
+    if (status === current.status && !noteChanged) return json({ ok: true });
+    // The admin marks a new message read when someone opens it; that is reading, not a change to record.
+    const onlyOpened = current.status === "new" && status === "read" && !noteChanged;
+    const guard = stillAsRead(params.id, current.status, current.note);
+    const results = await DB.batch([
+      ...(onlyOpened ? [] : [auditFor(context, { action: "message_updated", target: `${params.id}:${status}`, outcome: "done" }, guard)]),
+      // Moving a message starts its 30 days in Spam again; saving a note on it does not.
+      DB.prepare(`UPDATE messages SET discarded_at = CASE WHEN status = ? THEN discarded_at END, status = ?, note = COALESCE(?, note) WHERE id = ? AND ${guard.sql}`).bind(status, status, note, params.id, ...guard.bindings),
+    ]);
+    // A message moved while it was being opened stays where it was put.
+    if (results.at(-1)?.meta.changes === 1 || onlyOpened) return json({ ok: true });
+  }
+  throw conflict("This message changed in the meantime. Reload and try again.");
 }
 
 async function deleteMessage(context: ApiContext, params: Record<string, string>): Promise<Response> {

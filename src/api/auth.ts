@@ -14,13 +14,13 @@ import { readSettings } from "../db/settings";
 import { rateLimit, underLimit } from "../limiter";
 import { randomToken, sha256Hex } from "../lib/crypto";
 import { queueMail } from "../mail/outbox";
-import { badRequest, json, readJson, tooMany, unauthorized } from "../http/respond";
+import { badRequest, codesPaused, json, readJson, tooMany, unauthorized } from "../http/respond";
 import { asBody, email, text } from "../http/validate";
 import type { Router } from "../http/router";
 
 const FLOW_COOKIE = "__Host-hp_flow";
 const SAME_ANSWER = { ok: true, message: "If that address can sign in by email, a code is on its way. It works for 10 minutes." };
-const CODES_PAUSED = `Too many codes for this address. Wait ${RATE_LIMITS.codeRequest.windowMs / MINUTE_MS} minutes before asking for another. The last one works for 10 minutes after it was sent.`;
+const CODES_PAUSED = `Too many sign-in codes were asked for. Wait ${RATE_LIMITS.codeRequest.windowMs / MINUTE_MS} minutes before asking for another. The last one works for 10 minutes after it was sent.`;
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
 
 async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
@@ -58,22 +58,20 @@ async function notifyNewDevice(context: ApiContext, userId: string): Promise<voi
 async function requestCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
+  if (!(await underLimit(context.env, "botCheckFailure", { ip: context.ip }))) throw tooMany();
   try {
     await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
   } catch (error) {
+    await rateLimit(context.env, "botCheckFailure", [{ ip: context.ip }]);
     await recordCapped(context, "sign_in_code", "bot_check");
     throw error;
   }
-  // The network counts first, so one over its limit cannot use up an address's three codes. Every
-  // address is counted, with an account or not, so these refusals say nothing about who is invited.
-  if (!(await rateLimit(context.env, "codeRequestNetwork", [{ ip: context.ip }]))) {
-    await recordCapped(context, "sign_in_code", "rate_limited");
-    throw tooMany();
-  }
   const account = await accountFor(context, address);
-  if (!(await rateLimit(context.env, "codeRequest", [{ email: address }]))) {
+  // The network counts first, so a paused one cannot use up an address's three codes. Both refusals
+  // read the same, and every address is counted, so neither says which limit it was or who is invited.
+  if (!(await rateLimit(context.env, "codeRequest", [{ ip: context.ip }])) || !(await rateLimit(context.env, "codeRequest", [{ email: address }]))) {
     await recordCapped(context, "sign_in_code", "rate_limited", account);
-    throw tooMany(CODES_PAUSED);
+    throw codesPaused(CODES_PAUSED);
   }
   const mailed = await issueSignInCode(context.env, address, (work) => context.ctx.waitUntil(work));
   await auditFor(context, { userId: account.userId, action: "sign_in_code", target: account.suffix, outcome: mailed ? "done" : "refused" }).run();
@@ -93,7 +91,7 @@ async function accountFor(context: ApiContext, address: string): Promise<AuditAc
 }
 
 /** Records tries over a limit, a few an hour per network, so a flood of them cannot fill the audit log. */
-async function recordCapped(context: ApiContext, action: string, reason: string, account: AuditAccount = { userId: null, suffix: "" }): Promise<void> {
+export async function recordCapped(context: ApiContext, action: string, reason: string, account: AuditAccount = { userId: null, suffix: "" }): Promise<void> {
   if (!(await rateLimit(context.env, "refusalRecord", [{ ip: context.ip }]))) return;
   await auditFor(context, { userId: account.userId, action, target: [reason, account.suffix].filter(Boolean).join(":"), outcome: "refused" }).run();
 }
@@ -120,7 +118,10 @@ async function verifyCode(context: ApiContext): Promise<Response> {
 }
 
 async function passkeyOptions(context: ApiContext): Promise<Response> {
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
+    await recordCapped(context, "sign_in", "passkey:rate_limited");
+    throw tooMany();
+  }
   const flow = randomToken();
   const options = await signInOptions(context.env, await sha256Hex(flow));
   return json(options, 200, { "Set-Cookie": `${FLOW_COOKIE}=${flow}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=300` });
@@ -156,7 +157,10 @@ async function passkeyVerify(context: ApiContext): Promise<Response> {
 }
 
 async function acceptInviteRoute(context: ApiContext): Promise<Response> {
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) throw tooMany();
+  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
+    await recordCapped(context, "accept_invite", "rate_limited");
+    throw tooMany();
+  }
   const body = asBody(await readJson(context.request, 8_000));
   const userId = await acceptInvite(context.env.DB, text(body, "token", { max: 100 }), text(body, "name", { max: 100, optional: true }));
   if (!userId) {

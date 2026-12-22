@@ -1,9 +1,10 @@
 // Which video services the site's pages embed. The renderer, the Publisher and the admin's "What the
 // policy covers" all ask here, so the privacy policy and the admin give the same answer.
 
+import { VIMEO_PLAYER, YOUTUBE_PLAYER } from "../lib/video-links";
 import { hasOwnPage, parseFields } from "./entry-fields";
 import type { PublicationData } from "./input";
-import { renderMarkdown, VIMEO_PLAYER, YOUTUBE_PLAYER } from "./markdown";
+import { renderMarkdown } from "./markdown";
 
 export interface VideoServices {
   youtube: boolean;

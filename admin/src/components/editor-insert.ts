@@ -5,7 +5,8 @@
 import { Fragment, type Node as ProseNode, Slice } from "prosemirror-model";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { editorSchema, embedProvider, MARKS, NODES } from "./editor-markdown";
+import { videoLink } from "../../../src/lib/video-links";
+import { editorSchema, MARKS, NODES } from "./editor-markdown";
 import { editorIcon, type EditorIconName } from "./editor-icons";
 import type { MediaItem } from "./upload";
 import { h } from "../dom";
@@ -112,7 +113,7 @@ class InsertView {
 
   private insertEmbed(): void {
     const url = this.embedInput.value.trim();
-    if (!embedProvider(url)) {
+    if (!videoLink(url)) {
       this.embedError.hidden = false;
       this.embedInput.setAttribute("aria-invalid", "true");
       return;

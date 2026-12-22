@@ -9,27 +9,14 @@ import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
 import { slugify } from "../lib/paths";
+import { videoLink } from "../lib/video-links";
 import type { MediaRef } from "./types";
 
 /** Looks up a /media/ address in the build input; null for anything that is not a known file. */
 export type MediaLookup = (url: string) => MediaRef | null;
 
-/** Where embedded videos are framed from. The privacy policy looks for these addresses in published bodies. */
-export const YOUTUBE_PLAYER = "https://www.youtube-nocookie.com/embed/";
-export const VIMEO_PLAYER = "https://player.vimeo.com/video/";
-
-const YOUTUBE = /^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[&?#].*)?$/;
-const VIMEO = /^https:\/\/(?:www\.)?vimeo\.com\/(\d{1,12})(?:[?#].*)?$/;
 const HEADING_ID_CHARS = 80;
 const WORDS_PER_MINUTE = 230;
-
-/** The embed address for an allowlisted video link, or null. */
-export function embedUrl(url: string): string | null {
-  const youtube = YOUTUBE.exec(url);
-  if (youtube) return `${YOUTUBE_PLAYER}${youtube[1]}`;
-  const vimeo = VIMEO.exec(url);
-  return vimeo ? `${VIMEO_PLAYER}${vimeo[1]}?dnt=1` : null;
-}
 
 function createRenderer(lookup: MediaLookup, support: PublicSupportLink | null): InstanceType<typeof MarkdownIt> {
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
@@ -72,7 +59,7 @@ function createRenderer(lookup: MediaLookup, support: PublicSupportLink | null):
     for (let index = 0; index + 2 < tokens.length; index++) {
       const [open, inline, close] = [tokens[index], tokens[index + 1], tokens[index + 2]];
       if (!open || !inline || !close || open.type !== "paragraph_open" || inline.type !== "inline" || close.type !== "paragraph_close") continue;
-      const embed = embedUrl(inline.content.trim());
+      const embed = videoLink(inline.content)?.player;
       if (!embed) continue;
       const block = new state.Token("html_block", "", 0);
       block.content = `<figure class="embed"><iframe src="${escapeHtml(embed)}" title="Video" loading="lazy" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></figure>\n`;

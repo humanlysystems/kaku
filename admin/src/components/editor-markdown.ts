@@ -17,30 +17,10 @@
 import MarkdownIt, { type MarkdownIt as MarkdownEngine, type StateBlock } from "markdown-it";
 import { defaultMarkdownParser, defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, type MarkdownSerializerState, schema as markdownSchema } from "prosemirror-markdown";
 import { type MarkType, type Node as ProseNode, type NodeType, Schema } from "prosemirror-model";
-
-export type EmbedProvider = "youtube" | "vimeo";
-
-const YOUTUBE_ID = "[A-Za-z0-9_-]{11}";
-const SAFE_QUERY = "[A-Za-z0-9_=&.%-]*";
-
-/** The allowlist: only these address shapes become embeds. Each is anchored at both ends. */
-const EMBED_PATTERNS: { provider: EmbedProvider; pattern: RegExp }[] = [
-  { provider: "youtube", pattern: new RegExp(`^https://(?:www\\.|m\\.)?youtube\\.com/watch\\?v=${YOUTUBE_ID}(?:&${SAFE_QUERY})?$`) },
-  { provider: "youtube", pattern: new RegExp(`^https://youtu\\.be/${YOUTUBE_ID}(?:\\?${SAFE_QUERY})?$`) },
-  { provider: "youtube", pattern: new RegExp(`^https://(?:www\\.)?youtube\\.com/shorts/${YOUTUBE_ID}$`) },
-  { provider: "youtube", pattern: new RegExp(`^https://(?:www\\.)?youtube-nocookie\\.com/embed/${YOUTUBE_ID}$`) },
-  { provider: "vimeo", pattern: /^https:\/\/(?:www\.)?vimeo\.com\/\d{1,12}(?:\/[A-Za-z0-9]{1,20})?$/ },
-  { provider: "vimeo", pattern: /^https:\/\/player\.vimeo\.com\/video\/\d{1,12}$/ },
-];
+import { videoLink } from "../../../src/lib/video-links";
 
 /** The Markdown a Support block is stored as, on a line of its own. */
 export const SUPPORT_MARKER = "[[support]]";
-
-/** Which provider an address belongs to, or null when it is not an allowed embed. */
-export function embedProvider(url: string): EmbedProvider | null {
-  const trimmed = url.trim();
-  return EMBED_PATTERNS.find((entry) => entry.pattern.test(trimmed))?.provider ?? null;
-}
 
 export const editorSchema = new Schema({
   nodes: markdownSchema.spec.nodes.append({
@@ -51,7 +31,7 @@ export const editorSchema = new Schema({
       draggable: true,
       attrs: { url: { validate: "string" } },
       parseDOM: [{ tag: "figure[data-embed]", getAttrs: (dom) => ({ url: (dom as HTMLElement).dataset.embed ?? "" }) }],
-      toDOM: (node) => ["figure", { "data-embed": node.attrs.url as string, class: "ed-embed" }, ["span", { class: "ed-embed-kind" }, embedProvider(node.attrs.url as string) === "vimeo" ? "Vimeo video" : "YouTube video"], ["span", { class: "ed-embed-url" }, node.attrs.url as string]],
+      toDOM: (node) => ["figure", { "data-embed": node.attrs.url as string, class: "ed-embed" }, ["span", { class: "ed-embed-kind" }, videoLink(node.attrs.url as string)?.provider === "vimeo" ? "Vimeo video" : "YouTube video"], ["span", { class: "ed-embed-url" }, node.attrs.url as string]],
     },
     support: {
       group: "block",
@@ -136,7 +116,7 @@ function findEmbeds(md: MarkdownEngine): void {
     for (let index = tokens.length - 3; index >= 0; index--) {
       const [open, inline, close] = [tokens[index], tokens[index + 1], tokens[index + 2]];
       if (open?.type !== "paragraph_open" || open.level !== 0 || inline?.type !== "inline" || close?.type !== "paragraph_close") continue;
-      if (!embedProvider(inline.content)) continue;
+      if (!videoLink(inline.content)) continue;
       const embed = new state.Token("kaku_embed", "figure", 0);
       embed.attrSet("src", inline.content.trim());
       embed.map = open.map;

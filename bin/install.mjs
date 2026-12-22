@@ -79,11 +79,10 @@ async function gatherAnswers() {
   const saved = readAnswers();
   const host = (await ask("Site address, without https:// (for example example.com)", { current: saved.host, validate: (value) => HOSTNAME.test(value.toLowerCase()), hint: "Give a domain name such as example.com or blog.example.com." })).toLowerCase();
   const ownerEmail = (await ask("Your email address, for the owner invite and sign-in codes", { current: saved.ownerEmail, validate: (value) => EMAIL.test(value), hint: "Give an email address." })).toLowerCase();
-  const mailFrom = (await ask("Address Kaku sends from", { current: saved.mailFrom ?? `ctrl@${host}`, validate: (value) => EMAIL.test(value) && value.toLowerCase().endsWith(`@${host}`), hint: `Use an address on ${host}, such as ctrl@${host}.` })).toLowerCase();
   console.log("\nKaku uses Turnstile on its sign-in and public forms. Add a widget for this hostname at");
   console.log("https://dash.cloudflare.com/?to=/:account/turnstile and paste its site key here. The secret key is asked for separately.");
   const turnstileSiteKey = await ask("Turnstile site key", { current: saved.turnstileSiteKey, validate: (value) => /^0x[A-Za-z0-9_-]{10,64}$/.test(value), hint: "Site keys start with 0x." });
-  const answers = { host, ownerEmail, mailFrom, turnstileSiteKey };
+  const answers = { host, ownerEmail, turnstileSiteKey };
   if (!DRY_RUN) writeFileSync(ANSWERS_FILE, `${JSON.stringify(answers, null, 2)}\n`);
   return answers;
 }
@@ -118,6 +117,9 @@ function ensureNamed(title, args) {
   fail(`${title} could not be created:\n${stderr || stdout}`);
 }
 
+/** The domain mail is sent from: the site's own, without "www.". src/mail/outbox.ts derives the same one. */
+const mailDomain = (host) => host.replace(/^www\./, "");
+
 function ensureEmailSending(host) {
   step(`Email Sending for ${host}`);
   // Only sending is turned on. Inbound Email Routing stays off, so existing MX records are untouched.
@@ -137,19 +139,18 @@ function setConfigValue(source, pattern, replacement, label) {
   return source.replace(pattern, replacement);
 }
 
-function writeConfig({ host, mailFrom, turnstileSiteKey }, databaseId) {
+function writeConfig({ host, turnstileSiteKey }, databaseId) {
   step("wrangler.jsonc");
   let source = readFileSync("wrangler.jsonc", "utf8");
   source = setConfigValue(source, /"database_id": "[^"]*"/, `"database_id": "${databaseId}"`, "database_id");
   source = setConfigValue(source, /"SITE_HOST": "[^"]*"/, `"SITE_HOST": "${host}"`, "SITE_HOST");
   source = setConfigValue(source, /"SITE_ORIGIN": "[^"]*"/, `"SITE_ORIGIN": "https://${host}"`, "SITE_ORIGIN");
-  source = setConfigValue(source, /"MAIL_FROM": "[^"]*"/, `"MAIL_FROM": "${mailFrom}"`, "MAIL_FROM");
   source = setConfigValue(source, /"TURNSTILE_SITE_KEY": "[^"]*"/, `"TURNSTILE_SITE_KEY": "${turnstileSiteKey}"`, "TURNSTILE_SITE_KEY");
   // The site answers on its own domain. A custom domain route makes Cloudflare create the DNS
   // record and certificate; the zone must already be on this account.
   if (!/"routes":/.test(source)) source = source.replace(/("workers_dev": true,)/, `$1\n  "routes": [{ "pattern": "${host}", "custom_domain": true }],`);
   else source = setConfigValue(source, /"pattern": "[^"]*"/, `"pattern": "${host}"`, "routes pattern");
-  if (DRY_RUN) return console.log("  would write the database id, site address, sender, Turnstile site key and route");
+  if (DRY_RUN) return console.log("  would write the database id, site address, Turnstile site key and route");
   writeFileSync("wrangler.jsonc", source);
   console.log("  written");
 }
@@ -207,7 +208,7 @@ async function main() {
   const databaseId = ensureDatabase();
   ensureNamed(`R2 bucket ${BUCKET_NAME}`, ["r2", "bucket", "create", BUCKET_NAME]);
   for (const queue of QUEUES) ensureNamed(`Queue ${queue}`, ["queues", "create", queue]);
-  ensureEmailSending(answers.host);
+  ensureEmailSending(mailDomain(answers.host));
   writeConfig(answers, databaseId);
   deploy(await missingSecrets());
   printInvite(answers.ownerEmail);

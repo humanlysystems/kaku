@@ -48,12 +48,19 @@ interface OutboxRow {
   related_id: string | null;
 }
 
+/**
+ * The address every mail comes from: noreply@ the site's own domain, without "www.". It follows from
+ * SITE_HOST, so nobody has to choose it and it cannot disagree with the site. The installer turns
+ * Email Sending on for the same domain.
+ */
+export const senderAddress = (siteHost: string): string => `noreply@${siteHost.replace(/^www\./, "")}`;
+
 /** Sends one queued mail. Throws on a delivery failure so the queue retries it. */
 export async function deliverOutboxMail(env: Env, outboxId: string): Promise<void> {
   const row = await env.DB.prepare("SELECT id, kind, to_address, subject, body_text, status, related_id FROM mail_outbox WHERE id = ?").bind(outboxId).first<OutboxRow>();
   if (!row || row.status !== "queued") return;
   try {
-    await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
+    await env.EMAIL.send({ from: { email: senderAddress(env.SITE_HOST), name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : "Send failed";
     await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ? WHERE id = ?").bind(message, row.id).run();

@@ -17,6 +17,7 @@ import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
 import { isReservedPath, isValidSlug, normalizePath, PathError } from "../lib/paths";
 import { nowIso } from "../lib/time";
+import { senderAddress } from "../mail/outbox";
 
 const SETTINGS_BODY_BYTES = 64_000;
 const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
@@ -222,8 +223,8 @@ async function emailGroup(body: Body, db: D1Database): Promise<SettingsGroups["e
 
 async function readAll(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
-  // The sending address is fixed at install (MAIL_FROM), so Email and forms shows it read-only.
-  return json({ settings: await readAllSettings(context.env.DB), mailFrom: context.env.MAIL_FROM });
+  // The sending address follows from the site's domain, so Email and forms shows it read-only.
+  return json({ settings: await readAllSettings(context.env.DB), mailFrom: senderAddress(context.env.SITE_HOST) });
 }
 
 /** Saves one settings group. Security and the admin address need a recent sign-in. */

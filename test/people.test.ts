@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { randomId } from "../src/lib/crypto";
+import { senderAddress } from "../src/mail/outbox";
 import { addUser, call, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -67,7 +68,8 @@ describe("settings groups for the admin tabs", () => {
   it("saves Email and forms with an owner or editor to notify, and SEO with its new fields", async () => {
     const cookie = await signedInAs("email-tab@site.example", "owner");
     const data = await json<{ settings: { email: Record<string, unknown>; seo: Record<string, unknown> }; mailFrom: string }>(await call("/ctrl/api/settings", { cookie }));
-    expect(data.mailFrom).toBeTruthy();
+    expect(data.mailFrom).toBe(`noreply@${env.SITE_HOST}`);
+    expect(senderAddress("www.site.example")).toBe("noreply@site.example");
     expect(data.settings.email).toEqual({ contactForm: true, notifyUserId: null, translateMessages: true });
     const editorId = await addUser("inbox@site.example", "editor");
     const authorId = await addUser("writer@site.example", "author");

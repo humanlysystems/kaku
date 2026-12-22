@@ -62,8 +62,6 @@
     // relying party id, and SITE_ORIGIN is the only origin that sign-in and changes are accepted from.
     "SITE_HOST": "localhost",
     "SITE_ORIGIN": "http://localhost:8787",
-    // Sender for sign-in codes, invites and notices: an address on an onboarded Email Sending domain.
-    "MAIL_FROM": "ctrl@example.com",
     // Turnstile's public site key (this one is Cloudflare's always-passes test key). The secret key
     // is the TURNSTILE_SECRET Worker secret.
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"

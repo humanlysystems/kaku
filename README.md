@@ -12,7 +12,7 @@ Posts, pages and projects are written in Markdown in a plain editor, and each pu
 
 ## Install
 
-You need Node.js 20 or newer, a Cloudflare account on the Workers Paid plan, and a domain on that account. Sign Wrangler in first:
+You need Node.js 22.19 or newer, a Cloudflare account on the Workers Paid plan, and a domain on that account. Sign Wrangler in first:
 
 ```bash
 npx wrangler login

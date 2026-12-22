@@ -5,10 +5,10 @@ param([switch]$DryRun)
 $ErrorActionPreference = "Stop"
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Write-Error "Kaku needs Node.js 20 or newer: https://nodejs.org"
+  Write-Error "Kaku needs Node.js 22.19 or newer: https://nodejs.org"
 }
-$major = [int](node -p "process.versions.node.split('.')[0]")
-if ($major -lt 20) { Write-Error "Kaku needs Node.js 20 or newer; this is $(node -v)." }
+# The version Wrangler itself needs, as in package.json "engines".
+if ([version](node -p "process.versions.node") -lt [version]"22.19.0") { Write-Error "Kaku needs Node.js 22.19 or newer; this is $(node -v)." }
 
 Set-Location $PSScriptRoot
 if (-not (Test-Path node_modules)) { npm ci }

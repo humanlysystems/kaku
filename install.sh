@@ -5,12 +5,12 @@
 set -eu
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "Kaku needs Node.js 20 or newer: https://nodejs.org" >&2
+  echo "Kaku needs Node.js 22.19 or newer: https://nodejs.org" >&2
   exit 1
 fi
-major=$(node -p 'process.versions.node.split(".")[0]')
-if [ "$major" -lt 20 ]; then
-  echo "Kaku needs Node.js 20 or newer; this is $(node -v)." >&2
+# The version Wrangler itself needs, as in package.json "engines".
+if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 19) ? 0 : 1)'; then
+  echo "Kaku needs Node.js 22.19 or newer; this is $(node -v)." >&2
   exit 1
 fi
 

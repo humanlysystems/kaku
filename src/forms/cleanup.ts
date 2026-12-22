@@ -1,5 +1,5 @@
 // The daily clean-up of what people threw away: spam, and deleted comments. Each is erased 30 days
-// after it was discarded, as WordPress empties its trash.
+// after it was discarded, as WordPress empties its trash. Network hashes older than 30 days go too.
 
 import { DAY_MS, KEEP } from "../config";
 import { LAST_ERASE_KEY } from "../db/site-state";
@@ -35,6 +35,8 @@ export async function eraseDiscarded(env: Env): Promise<void> {
        WHERE status = 'deleted' AND discarded_at < ? AND (name != '' OR body != '' OR ip_hash != '' OR email_hash IS NOT NULL OR email IS NOT NULL)`,
     ).bind(cutoff),
     DB.prepare("DELETE FROM messages WHERE status = 'spam' AND discarded_at < ?").bind(cutoff),
+    // Past this age the network hash says nothing about today's spam (src/forms/network.ts).
+    ...(["comments", "messages"] as const).map((table) => DB.prepare(`UPDATE ${table} SET ip_hash = '' WHERE ip_hash != '' AND created_at < ?`).bind(isoBefore(KEEP.networkHashDays * DAY_MS))),
   ]);
   const erased = { spamComments: comments?.meta.changes ?? 0, deletedComments: deleted?.meta.changes ?? 0, spamMessages: messages?.meta.changes ?? 0 };
   if (erased.spamComments + erased.deletedComments + erased.spamMessages > 0) console.log(JSON.stringify({ event: "discarded_erased", ...erased }));

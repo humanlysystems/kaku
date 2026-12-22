@@ -42,7 +42,10 @@ export const OWNER_PASSKEY_GRACE_MS = 7 * DAY_MS;
  * ten minutes, so a visitor who trips the limit by mistake waits minutes, not an hour.
  */
 export const RATE_LIMITS = {
-  codeRequest: { limit: 5, windowMs: HOUR_MS },
+  /** Sign-in codes per address: after the third, none for 30 minutes counted from that one. */
+  codeRequest: { limit: 3, windowMs: 30 * MINUTE_MS, pauseAfterLast: true },
+  /** Sign-in codes per network, whatever the address, with room for an office behind one address. */
+  codeRequestNetwork: { limit: 10, windowMs: HOUR_MS },
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
   contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
   /** Newsletter signups per visitor; each one is a call to Buttondown with the owner's key. */
@@ -81,6 +84,8 @@ export const KEEP = {
   trashDays: 30,
   /** Spam, and the name, address and text of deleted comments. */
   discardedDays: 30,
+  /** The hash of the network a comment or message came from, used only to spot repeated spam. */
+  networkHashDays: 30,
   auditDays: 365,
   usedCodesDays: 1,
   endedSessionsDays: 30,
@@ -105,6 +110,8 @@ export const FORMS = {
   nameChars: 80,
   emailChars: 254,
   bodyChars: 5000,
+  /** Items in Spam from one network that send its next one there too. One could be a mistake. */
+  spamNetworkItems: 2,
   /** Items the cron re-checks per run, and how old they must be first (the request's own check had its chance). */
   recheckBatch: 20,
   recheckAfterMs: 10 * MINUTE_MS,

@@ -122,7 +122,10 @@ async function updateMedia(context: ApiContext, params: Record<string, string>):
   if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
   const body = asBody(await readJson(context.request, 4_000));
   const alt = text(body, "alt", { max: 500, optional: true });
-  await context.env.DB.prepare("UPDATE media SET alt = ? WHERE id = ?").bind(alt, media.id).run();
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE media SET alt = ? WHERE id = ?").bind(alt, media.id),
+    ...(alt === media.alt ? [] : [auditFor(context, { action: "media_alt_updated", target: media.id, outcome: "done" })]),
+  ]);
   return json({ ok: true });
 }
 

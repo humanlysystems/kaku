@@ -8,6 +8,8 @@ import { finishSignIn, type SignInAssertion, signInOptions } from "../auth/passk
 import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInMethod } from "../auth/sessions";
 import { verifyTurnstile } from "../auth/turnstile";
 import { WebAuthnError } from "../auth/webauthn";
+import { MINUTE_MS, RATE_LIMITS } from "../config";
+import { emailHash } from "../forms/common";
 import { readSettings } from "../db/settings";
 import { rateLimit, underLimit } from "../limiter";
 import { randomToken, sha256Hex } from "../lib/crypto";
@@ -18,6 +20,7 @@ import type { Router } from "../http/router";
 
 const FLOW_COOKIE = "__Host-hp_flow";
 const SAME_ANSWER = { ok: true, message: "If that address can sign in by email, a code is on its way. It works for 10 minutes." };
+const CODES_PAUSED = `Too many codes for this address. Wait ${RATE_LIMITS.codeRequest.windowMs / MINUTE_MS} minutes before asking for another. The last one works for 10 minutes after it was sent.`;
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
 
 async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
@@ -55,32 +58,62 @@ async function notifyNewDevice(context: ApiContext, userId: string): Promise<voi
 async function requestCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
-  await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
-  // Over the limit, the answer stays the same and nothing is stored or sent.
-  if (await rateLimit(context.env, "codeRequest", [{ ip: context.ip }, { email: address }])) await issueSignInCode(context.env, address, (work) => context.ctx.waitUntil(work));
+  try {
+    await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
+  } catch (error) {
+    await recordCapped(context, "sign_in_code", "bot_check");
+    throw error;
+  }
+  // The network counts first, so one over its limit cannot use up an address's three codes. Every
+  // address is counted, with an account or not, so these refusals say nothing about who is invited.
+  if (!(await rateLimit(context.env, "codeRequestNetwork", [{ ip: context.ip }]))) {
+    await recordCapped(context, "sign_in_code", "rate_limited");
+    throw tooMany();
+  }
+  const account = await accountFor(context, address);
+  if (!(await rateLimit(context.env, "codeRequest", [{ email: address }]))) {
+    await recordCapped(context, "sign_in_code", "rate_limited", account);
+    throw tooMany(CODES_PAUSED);
+  }
+  const mailed = await issueSignInCode(context.env, address, (work) => context.ctx.waitUntil(work));
+  await auditFor(context, { userId: account.userId, action: "sign_in_code", target: account.suffix, outcome: mailed ? "done" : "refused" }).run();
   return json(SAME_ANSWER);
 }
 
-/** Records tries over the limit, a few an hour per network, so a flood of them cannot fill the audit log. */
-async function recordRateLimited(context: ApiContext, method: SignInMethod): Promise<void> {
-  if (await rateLimit(context.env, "refusalRecord", [{ ip: context.ip }])) await auditFor(context, { action: "sign_in", target: `${method}:rate_limited`, outcome: "refused" }).run();
+/** Who an audit row about an address is about: the account, or the address's keyed hash when it has none. */
+interface AuditAccount {
+  userId: string | null;
+  suffix: string;
+}
+
+/** Both the lookup and the hash happen for every address, so neither answer takes longer. */
+async function accountFor(context: ApiContext, address: string): Promise<AuditAccount> {
+  const [user, hash] = await Promise.all([context.env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(address).first<{ id: string }>(), emailHash(context.env, address)]);
+  return { userId: user?.id ?? null, suffix: user ? "" : hash };
+}
+
+/** Records tries over a limit, a few an hour per network, so a flood of them cannot fill the audit log. */
+async function recordCapped(context: ApiContext, action: string, reason: string, account: AuditAccount = { userId: null, suffix: "" }): Promise<void> {
+  if (!(await rateLimit(context.env, "refusalRecord", [{ ip: context.ip }]))) return;
+  await auditFor(context, { userId: account.userId, action, target: [reason, account.suffix].filter(Boolean).join(":"), outcome: "refused" }).run();
 }
 
 async function verifyCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
   const code = text(body, "code", { max: 12 }).replace(/\s/g, "");
+  const account = await accountFor(context, address);
   // Per address, only wrong guesses at a live code count. Counting every try would let anyone lock a
   // known address out by posting codes nobody asked for; with no live code there is nothing to guess.
   const allowed = (await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }])) && (await underLimit(context.env, "codeFailure", { email: address }));
   if (!allowed) {
-    await recordRateLimited(context, "code");
+    await recordCapped(context, "sign_in", "code:rate_limited", account);
     throw tooMany();
   }
   const { userId, guessed } = await redeemSignInCode(context.env, address, code);
   if (!userId) {
     if (guessed) await rateLimit(context.env, "codeFailure", [{ email: address }]);
-    await auditFor(context, { action: "sign_in", target: "code", outcome: "refused" }).run();
+    await auditFor(context, { userId: account.userId, action: "sign_in", target: account.suffix ? `code:${account.suffix}` : "code", outcome: "refused" }).run();
     throw unauthorized(WRONG_CODE);
   }
   return startSession(context, userId, "code");
@@ -95,7 +128,7 @@ async function passkeyOptions(context: ApiContext): Promise<Response> {
 
 async function passkeyVerify(context: ApiContext): Promise<Response> {
   if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
-    await recordRateLimited(context, "passkey");
+    await recordCapped(context, "sign_in", "passkey:rate_limited");
     throw tooMany();
   }
   const flow = readCookie(context.request, FLOW_COOKIE);
@@ -115,7 +148,9 @@ async function passkeyVerify(context: ApiContext): Promise<Response> {
     return startSession(context, userId, "passkey");
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
-    await auditFor(context, { action: "sign_in", target: "passkey", outcome: "refused" }).run();
+    // Named only in the log, when the passkey offered belongs to someone here.
+    const holder = await context.env.DB.prepare("SELECT user_id FROM passkeys WHERE credential_id = ?").bind(assertion.id).first<{ user_id: string }>();
+    await auditFor(context, { userId: holder?.user_id ?? null, action: "sign_in", target: "passkey", outcome: "refused" }).run();
     throw unauthorized("That passkey did not sign you in. Try again. If it was removed from your account, use an emailed code.");
   }
 }

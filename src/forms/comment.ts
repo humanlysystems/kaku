@@ -11,7 +11,9 @@ import { sendJob } from "../publisher/ops";
 import { commentsOpen, type FormErrorCode, noticeIds } from "../render/comments";
 import { checksOnFor, commentsChange, isKnownCommenter } from "./checks";
 import { queueChecks } from "./checks-queue";
-import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, ipHash, nameHash, plainResponse, readFormBody, requestIp, seeOther } from "./common";
+import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, nameHash, plainResponse, readFormBody, requestIp, seeOther } from "./common";
+import { isSpamNetwork, networkHash } from "./network";
+import { auditStatement } from "../db/audit";
 
 const ID_PATTERN = /^[0-9a-f]{32}$/;
 
@@ -97,7 +99,10 @@ export async function handleCommentForm(request: Request, env: Env): Promise<Res
   // With no optional check switched on, Kaku's own checks above are the spam checks, so a comment
   // the hold lets through goes up now. With one on, it waits for the verdict (checkComment, from the
   // checks queue).
-  const publishNow = !held && !checksOn;
+  const network = await networkHash(env, ip);
+  // Someone with an approved comment keeps their standing on a network a spammer shares.
+  const spam = !knownCommenter && (await isSpamNetwork(env.DB, network));
+  const publishNow = !held && !checksOn && !spam;
   const now = nowIso();
   const insert = env.DB.prepare("INSERT INTO comments (id, entry_id, parent_id, depth, name, email, email_hash, name_hash, body, user_id, status, spam_score, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?)").bind(
     id,
@@ -109,13 +114,15 @@ export async function handleCommentForm(request: Request, env: Env): Promise<Res
     hashedEmail,
     hashedName,
     comment.body,
-    publishNow ? "approved" : "waiting",
+    spam ? "spam" : publishNow ? "approved" : "waiting",
     now,
-    await ipHash(env, ip),
+    spam ? "" : network,
   );
   const change = publishNow ? commentsChange(env.DB, entryId, null) : null;
-  await env.DB.batch([insert, ...(change?.statements ?? [])]);
+  const spamRecord = spam ? [auditStatement(env.DB, { userId: null, action: "comment_marked_spam", target: `${id}:network`, outcome: "done" })] : [];
+  await env.DB.batch([insert, ...spamRecord, ...(change?.statements ?? [])]);
   if (change) await sendJob(env, change.jobId);
-  if (checksOn) await queueChecks(env, [{ task: "check_comment", id, sender: { ip, userAgent: userAgent(request) } }]);
+  // The visitor of a comment that went to Spam sees the same "waiting" answer as anyone else.
+  if (checksOn && !spam) await queueChecks(env, [{ task: "check_comment", id, sender: { ip, userAgent: userAgent(request) } }]);
   return seeOther(publishNow ? `${target.path}?comment=sent#${noticeIds.commentSent}` : `${target.path}?comment=waiting#${noticeIds.commentWaiting}`);
 }

@@ -7,7 +7,9 @@ import { runCron } from "../src/cron";
 import { RATE_LIMITS } from "../src/config";
 import { LAST_ERASE_KEY, readSiteState } from "../src/db/site-state";
 import { eraseDiscarded } from "../src/forms/cleanup";
-import { call, signedInAs } from "./helpers";
+import { DEFAULT_SETTINGS, writeSettingsStatement } from "../src/db/settings";
+import { isSpamNetwork, networkHash } from "../src/forms/network";
+import { call, postForm, signedInAs } from "./helpers";
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -63,6 +65,43 @@ describe("erasing what was discarded", () => {
     expect((await message(mail))?.discarded_at).toBeNull();
     expect((await call(`/ctrl/api/messages/${noted}`, { method: "PUT", body: { status: "spam", note: "Seen before" }, cookie })).status).toBe(200);
     expect((await message(noted))?.discarded_at).toBeTruthy();
+  });
+});
+
+describe("repeated spam from one network", () => {
+  const contact = async (email: string, ip: string) => {
+    const response = await postForm("/_kaku/forms/contact", { name: "Sender", email, body: "Hello", website: "", "cf-turnstile-response": "t" }, { ip });
+    expect(response.headers.get("Location")).toBe("/contact?message=sent#message-sent");
+    return (await env.DB.prepare("SELECT id, status, ip_hash FROM messages WHERE email = ?").bind(email).first<{ id: string; status: string; ip_hash: string }>())!;
+  };
+
+  it("sends the next message to Spam after two, without counting itself, until one is marked Not spam", async () => {
+    await writeSettingsStatement(env.DB, "email", { ...DEFAULT_SETTINGS.email, contactForm: true, translateMessages: false }, null).run();
+    const cookie = await signedInAs("network-owner@site.example", "owner");
+    // An IPv6 visitor changes address within one /64, so all of it counts as one network.
+    const ip = "2001:db8:77:1::1";
+    const network = await networkHash(env, ip);
+    expect(await networkHash(env, "2001:db8:77:1::9")).toBe(network);
+    const first = await contact("net1@mail.example", ip);
+    expect(first).toMatchObject({ status: "new", ip_hash: network });
+    expect((await call(`/ctrl/api/messages/${first.id}/spam`, { body: {}, cookie })).status).toBe(200);
+    expect(await isSpamNetwork(env.DB, network)).toBe(false);
+    const comment1 = await addComment("spam");
+    await env.DB.prepare("UPDATE comments SET ip_hash = ?, created_at = ? WHERE id = ?").bind(network, ago(1), comment1).run();
+    const caught = await contact("net2@mail.example", ip);
+    expect(caught).toMatchObject({ status: "spam", ip_hash: "" });
+    expect(await actionsFor(caught.id)).toEqual(["message_marked_spam done"]);
+    expect((await contact("elsewhere@mail.example", "2001:db8:77:2::1")).status).toBe("new");
+    expect((await call(`/ctrl/api/messages/${first.id}/not-spam`, { body: {}, cookie })).status).toBe(200);
+    expect((await contact("net3@mail.example", ip)).status).toBe("new");
+  });
+
+  it("forgets the network after 30 days", async () => {
+    const [old, recent] = [await addMessage("read"), await addMessage("read")];
+    await env.DB.prepare("UPDATE messages SET created_at = ? WHERE id = ?").bind(ago(29), recent).run();
+    await eraseDiscarded(env);
+    const hash = async (id: string) => (await env.DB.prepare("SELECT ip_hash FROM messages WHERE id = ?").bind(id).first<{ ip_hash: string }>())?.ip_hash;
+    expect([await hash(old), await hash(recent)]).toEqual(["", "ip"]);
   });
 });
 
@@ -143,6 +182,28 @@ describe("the audit log", () => {
     for (let index = 0; index < RATE_LIMITS.refusalRecord.limit + 3; index++) expect((await call("/ctrl/api/users", { cookie })).status).toBe(403);
     const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE user_id = ? AND action = 'permission'").bind(me).first<{ n: number }>();
     expect(rows?.n).toBe(RATE_LIMITS.refusalRecord.limit);
+  });
+
+  it("records profile, alt text and settings edits by what changed, and nothing for an unchanged save", async () => {
+    const cookie = await signedInAs("audit-edits@site.example", "owner");
+    const { user } = (await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string; name: string } };
+    const mediaId = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO media (id, r2_key, filename, mime, bytes, sha256, uploaded_by, uploaded_at) VALUES (?, ?, 'a.jpg', 'image/jpeg', 1, 'x', ?, ?)").bind(mediaId, `media/${mediaId}.jpg`, user.id, ago(0)).run();
+    const { settings } = (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: { security: Record<string, unknown> } };
+    const put = async (path: string, body: unknown) => expect((await call(`/ctrl/api${path}`, { method: "PUT", body, cookie })).status).toBe(200);
+    for (let save = 0; save < 2; save++) {
+      await put("/me", { name: "New name", adminTheme: "dark" });
+      await put(`/media/${mediaId}`, { alt: "A quiet street" });
+    }
+    await put("/settings/security", { ...settings.security, ownerEmailCodes: true });
+    await put("/settings/security", settings.security);
+    const { results } = await env.DB.prepare("SELECT action, target FROM audit_log WHERE user_id = ? AND action IN ('profile_updated', 'media_alt_updated', 'settings_saved') ORDER BY rowid").bind(user.id).all();
+    expect(results).toEqual([
+      { action: "profile_updated", target: "name,adminTheme" },
+      { action: "media_alt_updated", target: mediaId },
+      { action: "settings_saved", target: "security:ownerEmailCodes=true" },
+      { action: "settings_saved", target: "security:ownerEmailCodes=false" },
+    ]);
   });
 
   it("records refused permissions, but not the editor's own routine reads", async () => {

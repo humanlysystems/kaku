@@ -12,9 +12,18 @@ export interface LimitResult {
 }
 
 export class Limiter extends DurableObject<Env> {
-  /** Records one attempt if the window has room, and reports whether it was allowed. */
-  async hit(limit: number, windowMs: number, now: number = Date.now()): Promise<LimitResult> {
-    const recent = (this.ctx.storage.kv.get<number[]>("hits") ?? []).filter((at) => at > now - windowMs);
+  /**
+   * Records one attempt if the window has room, and reports whether it was allowed. With
+   * `pauseAfterLast`, reaching the limit refuses everything for a full window after the last allowed
+   * attempt, and the count then starts afresh, instead of making room as each attempt ages out.
+   */
+  async hit(limit: number, windowMs: number, pauseAfterLast = false, now: number = Date.now()): Promise<LimitResult> {
+    const stored = this.ctx.storage.kv.get<number[]>("hits") ?? [];
+    if (pauseAfterLast && stored.length >= limit) {
+      const until = (stored.at(-1) ?? 0) + windowMs;
+      if (until > now) return { allowed: false, remaining: 0, retryAfterMs: until - now };
+    }
+    const recent = stored.filter((at) => at > now - windowMs);
     if (recent.length >= limit) {
       this.ctx.storage.kv.put("hits", recent);
       return { allowed: false, remaining: 0, retryAfterMs: (recent[0] ?? now) + windowMs - now };
@@ -60,10 +69,11 @@ export function limitKey(subject: LimitSubject): string {
  */
 export async function rateLimit(env: Env, name: RateLimitName, subjects: LimitSubject[]): Promise<boolean> {
   const { limit, windowMs } = RATE_LIMITS[name];
+  const pauseAfterLast = "pauseAfterLast" in RATE_LIMITS[name];
   const results = await Promise.all(
     subjects.map(async (subject) => {
       const stub = env.LIMITER.getByName(`${name}:${await keyedHash(env.HASH_SECRET, limitKey(subject))}`) as DurableObjectStub<Limiter>;
-      return stub.hit(limit, windowMs);
+      return stub.hit(limit, windowMs, pauseAfterLast);
     }),
   );
   return results.every((result) => result.allowed);

@@ -38,9 +38,10 @@ const codeHash = (env: Env, emailHash: string, code: string) => keyedHash(env.HA
 /**
  * Stores a fresh code for the address, cancelling older ones, and mails it if the account may use
  * codes. The settings read happens for every address, and the queue send is handed to `defer`, so
- * the response does not take longer for an address that has an account.
+ * the response does not take longer for an address that has an account. Returns whether a code was
+ * mailed, for the audit log only: the answer to the person never says.
  */
-export async function issueSignInCode(env: Env, email: string, defer: (work: Promise<unknown>) => void): Promise<void> {
+export async function issueSignInCode(env: Env, email: string, defer: (work: Promise<unknown>) => void): Promise<boolean> {
   const db = env.DB;
   const emailHash = await keyedHash(env.HASH_SECRET, email);
   const code = randomDigits(SIGN_IN_CODE.digits);
@@ -64,6 +65,7 @@ export async function issueSignInCode(env: Env, email: string, defer: (work: Pro
   await db.batch(statements);
   // A failed send leaves the row queued; the cron sends it again after a few minutes.
   if (outboxId) defer(env.MAIL_QUEUE.send({ outboxId }).catch((error: unknown) => console.error(JSON.stringify({ event: "mail_queue_send_failed", message: error instanceof Error ? error.message : String(error) }))));
+  return outboxId !== null;
 }
 
 /**

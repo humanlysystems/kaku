@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
+import { emailHash } from "../src/forms/common";
 import { RATE_LIMITS } from "../src/config";
 import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
@@ -234,6 +235,37 @@ describe("recovery and limits", () => {
     for (const id of ids) await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(id, userId, randomId(), new Date().toISOString()).run();
     const results = await Promise.all(ids.map((id) => call(`/ctrl/api/me/passkeys/${id}`, { method: "DELETE", cookie })));
     expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
+  });
+
+  it("mails three codes, then none for the address, known or not, and records who asked", async () => {
+    const known = "asks-often@site.example";
+    const userId = await addUser(known, "editor");
+    const ask = (email: string) => call("/ctrl/api/auth/code", { body: { email, turnstileToken: "t" } });
+    const answers = async (email: string) => {
+      const seen: string[] = [];
+      for (let request = 0; request < 4; request++) {
+        const response = await ask(email);
+        seen.push(`${response.status} ${await response.text()}`);
+      }
+      return seen;
+    };
+    const forKnown = await answers(known);
+    expect(forKnown.map((answer) => answer.slice(0, 3))).toEqual(["200", "200", "200", "429"]);
+    expect(forKnown[3]).toContain("30 minutes");
+    expect(await answers("asks-nobody@site.example")).toEqual(forKnown);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM test_codes WHERE to_address = ?").bind(known).first<{ n: number }>())?.n).toBe(3);
+    // The last code still works during the pause.
+    expect((await call("/ctrl/api/auth/code/verify", { body: { email: known, code: "x" } })).status).toBe(401);
+    expect((await call("/ctrl/api/auth/code/verify", { body: { email: known, code: (await latestCode(known)) as string } })).status).toBe(200);
+    const { results } = await env.DB.prepare("SELECT action, target, outcome FROM audit_log WHERE user_id = ? ORDER BY rowid").bind(userId).all();
+    expect(results).toEqual([
+      ...[1, 2, 3].map(() => ({ action: "sign_in_code", target: "", outcome: "done" })),
+      { action: "sign_in_code", target: "rate_limited", outcome: "refused" },
+      { action: "sign_in", target: "code", outcome: "refused" },
+      { action: "sign_in", target: "code", outcome: "done" },
+    ]);
+    const unknown = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE target = ? AND user_id IS NULL AND outcome = 'refused'").bind(await emailHash(env, "asks-nobody@site.example")).first<{ n: number }>();
+    expect(unknown?.n).toBe(3);
   });
 
   it("does not let codes nobody asked for lock an address out", async () => {

@@ -259,6 +259,16 @@ async function readAll(context: ApiContext): Promise<Response> {
   return json({ settings, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST) });
 }
 
+/**
+ * What a save changed, for the audit log: the group and its changed fields, with the new value of a
+ * switch, such as `security:ownerEmailCodes=true`. Other values are left out; they can be personal or secret.
+ */
+function savedTarget(group: string, before: object, after: object): string {
+  const old = before as Record<string, unknown>;
+  const changed = Object.entries(after).filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(old[field]));
+  return changed.length ? `${group}:${changed.map(([field, value]) => (typeof value === "boolean" ? `${field}=${value}` : field)).join(",")}` : group;
+}
+
 /** Saves one settings group. Security and the admin address need a recent sign-in. */
 async function saveGroup(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "settings");
@@ -287,11 +297,12 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     const taken = await adminPathTaken(context.env.DB, (value as SettingsGroups["security"]).adminPath);
     if (taken && (value as SettingsGroups["security"]).adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
+  const before = await readSettings(context.env.DB, group as keyof SettingsGroups);
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
   await context.env.DB.batch([
     writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id),
     ...change.statements,
-    auditFor(context, { action: "settings_saved", target: group, outcome: "done" }),
+    auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
   ]);
   await sendJob(context.env, change.jobId);
   return json({ settings: value });

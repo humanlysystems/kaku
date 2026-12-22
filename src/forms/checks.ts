@@ -3,6 +3,7 @@
 // These run from the checks queue after the visitor has their answer (src/forms/checks-queue.ts), and
 // again from the cron for items no check could answer, so nothing here throws.
 
+import { auditStatement } from "../db/audit";
 import { readSettings, type SettingsGroups } from "../db/settings";
 import { runChecks, translateMessage } from "../checks/run";
 import type { CheckedKind, CheckInput } from "../checks/types";
@@ -49,11 +50,19 @@ export async function mayPublishWithoutReview(db: D1Database, holdFirst: Setting
   return holdFirst === "none" || (await isKnownCommenter(db, emailHash, nameHash, commentId));
 }
 
+/**
+ * The audit row for what the checks decided on their own: no person, and `:check` after the id. It is
+ * written only while the item still has the status the change beside it needs.
+ */
+const checkVerdict = (db: D1Database, table: "comments" | "messages", action: string, id: string, status: string): D1PreparedStatement =>
+  auditStatement(db, { userId: null, action, target: `${id}:check`, outcome: "done" }, { sql: `EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND status = ?)`, bindings: [id, status] });
+
 /** Approves a waiting comment and records the rebuild of its post, in one batch. */
 export async function approveWaitingComment(env: Env, commentId: string, entryId: string, spamScore: number | null): Promise<void> {
   const db = env.DB;
   const change = commentsChange(db, entryId, null);
-  const [updated] = await db.batch([
+  const [, updated] = await db.batch([
+    checkVerdict(db, "comments", "comment_approved", commentId, "waiting"),
     db.prepare("UPDATE comments SET status = 'approved', spam_score = ? WHERE id = ? AND status = 'waiting'").bind(spamScore, commentId),
     ...change.statements,
   ]);
@@ -84,7 +93,10 @@ export async function checkComment(env: Env, commentId: string, sender: SenderMe
     const input: CheckInput = { kind: "comment", id: comment.id, name: comment.name, email: comment.email, body: comment.body, ip: sender.ip, userAgent: sender.userAgent, permalink: `${env.SITE_ORIGIN}${comment.path ?? "/"}` };
     const verdict = await runChecks(env, input);
     if (verdict.label === "spam") {
-      await db.prepare("UPDATE comments SET status = 'spam', spam_score = ? WHERE id = ? AND status = 'waiting'").bind(verdict.score ?? 1, comment.id).run();
+      await db.batch([
+        checkVerdict(db, "comments", "comment_marked_spam", comment.id, "waiting"),
+        db.prepare("UPDATE comments SET status = 'spam', spam_score = ? WHERE id = ? AND status = 'waiting'").bind(verdict.score ?? 1, comment.id),
+      ]);
       return;
     }
     const holdFirst = (await readSettings(db, "reading")).comments.holdFirst;
@@ -121,7 +133,10 @@ export async function checkMessage(env: Env, messageId: string, sender: SenderMe
     const input: CheckInput = { kind: "message", id: message.id, name: message.name, email: message.email, body: message.body, ip: sender.ip, userAgent: sender.userAgent, permalink: `${env.SITE_ORIGIN}${CONTACT_PAGE_PATH}` };
     const verdict = await runChecks(env, input);
     if (verdict.label === "spam") {
-      await db.prepare("UPDATE messages SET status = 'spam', spam_score = ? WHERE id = ? AND status = 'new'").bind(verdict.score ?? 1, message.id).run();
+      await db.batch([
+        checkVerdict(db, "messages", "message_marked_spam", message.id, "new"),
+        db.prepare("UPDATE messages SET status = 'spam', spam_score = ? WHERE id = ? AND status = 'new'").bind(verdict.score ?? 1, message.id),
+      ]);
       return false;
     }
     if (verdict.score !== null) await db.prepare("UPDATE messages SET spam_score = ? WHERE id = ?").bind(verdict.score, message.id).run();

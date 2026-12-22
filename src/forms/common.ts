@@ -95,8 +95,7 @@ export async function gateChecks(env: Env, form: URLSearchParams, limit: RateLim
 
 export const requestIp = (request: Request): string => clientIp(request);
 
-/** Keyed hashes, so stored rows can be matched by address or network but never read back. */
+/** Keyed hashes, so stored rows can be matched by address or name but never read back. */
 export const emailHash = (env: Env, email: string): Promise<string> => keyedHash(env.HASH_SECRET, normalizeEmail(email));
-export const ipHash = (env: Env, ip: string): Promise<string> => keyedHash(env.HASH_SECRET, `ip:${ip}`);
 /** Names match as WordPress's do: ignoring case and runs of spaces. */
 export const nameHash = (env: Env, name: string): Promise<string> => keyedHash(env.HASH_SECRET, `name:${name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase()}`);

@@ -26,7 +26,11 @@ async function updateMe(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const name = text(body, "name", { max: 100 });
   const adminTheme = oneOf(body, "adminTheme", ["light", "dark", "auto"] as const);
-  await context.env.DB.prepare("UPDATE users SET name = ?, admin_theme = ? WHERE id = ?").bind(name, adminTheme, session.user.id).run();
+  const changed = [...(name !== session.user.name ? ["name"] : []), ...(adminTheme !== session.user.adminTheme ? ["adminTheme"] : [])];
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE users SET name = ?, admin_theme = ? WHERE id = ?").bind(name, adminTheme, session.user.id),
+    ...(changed.length ? [auditFor(context, { action: "profile_updated", target: changed.join(","), outcome: "done" })] : []),
+  ]);
   return json({ ok: true });
 }
 

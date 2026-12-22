@@ -92,6 +92,22 @@ describe("comment form", () => {
     expect(await storedComments(id)).toHaveLength(1);
   });
 
+  it("sends a comment from a network with repeated spam to Spam, but not a known person's", async () => {
+    await setCommentSettings({ holdFirst: "none" });
+    const owner = await signedInAs("c-network@example.com", "owner");
+    const id = await publishEntry(owner, "post", "network-post");
+    await settleSite();
+    const ip = "2001:db8:88:1::1";
+    const send = async (name: string) => location(await postForm("/_kaku/forms/comment", comment(id, { name, email: `${name.toLowerCase()}@mail.example` }), { ip }));
+    expect(await send("Regular")).toContain("comment=sent");
+    for (const name of ["SpamA", "SpamB"]) expect(await send(name)).toContain("comment=sent");
+    for (const row of (await storedComments(id)).filter((item) => item.name.startsWith("Spam"))) expect((await call(`/ctrl/api/comments/${row.id}/spam`, { cookie: owner, body: {} })).status).toBe(200);
+    expect(await send("Newcomer")).toBe("/network-post?comment=waiting#comment-waiting");
+    expect(await send("Regular")).toContain("comment=sent");
+    expect((await storedComments(id)).map((row) => row.status)).toEqual(["approved", "spam", "spam", "spam", "approved"]);
+    await setCommentSettings({});
+  });
+
   it("holds a first comment, lets a known person's later comment up, and limits reply depth", async () => {
     await setCommentSettings({ nestDepth: 2 });
     const owner = await signedInAs("c-hold@example.com", "owner");

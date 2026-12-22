@@ -11,7 +11,9 @@ import { nowIso } from "../lib/time";
 import { CONTACT_PAGE_PATH, type FormErrorCode, noticeIds } from "../render/comments";
 import { checksOnFor } from "./checks";
 import { type ChecksQueueMessage, queueChecks } from "./checks-queue";
-import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, ipHash, plainResponse, readFormBody, requestIp, seeOther } from "./common";
+import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, plainResponse, readFormBody, requestIp, seeOther } from "./common";
+import { isSpamNetwork, networkHash } from "./network";
+import { auditStatement } from "../db/audit";
 
 const refuse = (code: FormErrorCode) => seeOther(`${CONTACT_PAGE_PATH}?message-error=${code}#${noticeIds.messageError(code)}`);
 const sent = () => seeOther(`${CONTACT_PAGE_PATH}?message=sent#${noticeIds.messageSent}`);
@@ -38,9 +40,14 @@ export async function handleContactForm(request: Request, env: Env): Promise<Res
   if (name === null || !email || body === null) return refuse("invalid");
 
   const id = randomId();
-  await env.DB.prepare("INSERT INTO messages (id, name, email, email_hash, body, status, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, 'new', ?, ?)")
-    .bind(id, name, email, await emailHash(env, email), body, nowIso(), await ipHash(env, ip))
-    .run();
+  const network = await networkHash(env, ip);
+  const spam = await isSpamNetwork(env.DB, network);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO messages (id, name, email, email_hash, body, status, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, name, email, await emailHash(env, email), body, spam ? "spam" : "new", nowIso(), spam ? "" : network),
+    ...(spam ? [auditStatement(env.DB, { userId: null, action: "message_marked_spam", target: `${id}:network`, outcome: "done" })] : []),
+  ]);
+  // The visitor gets the usual answer, so a spammer learns nothing; no provider is asked and no email goes out.
+  if (spam) return sent();
   const checksOn = checksOnFor(await readSettings(env.DB, "integrations"), "message");
   const tasks: ChecksQueueMessage[] = [];
   if (checksOn || emailSettings.translateMessages) tasks.push({ task: "check_message", id, sender: { ip, userAgent: userAgent(request) }, translate: emailSettings.translateMessages });

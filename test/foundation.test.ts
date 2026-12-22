@@ -5,7 +5,8 @@ import { html, jsonForScript, raw, safeUrl } from "../src/lib/html";
 import { isReservedPath, normalizePath, PathError, slugify } from "../src/lib/paths";
 import { Router } from "../src/http/router";
 import { ipPrefix } from "../src/http/request";
-import { limitKey, rateLimit } from "../src/limiter";
+import { MINUTE_MS, RATE_LIMITS } from "../src/config";
+import { type Limiter, limitKey, rateLimit } from "../src/limiter";
 
 describe("normalizePath", () => {
   it("lowercases, decodes once, collapses slashes and drops the trailing slash", () => {
@@ -91,10 +92,19 @@ describe("ipPrefix", () => {
 
 describe("Limiter", () => {
   it("refuses once a subject passes its window and keeps counting every subject", async () => {
-    for (let attempt = 0; attempt < 5; attempt++) expect(await rateLimit(env, "codeRequest", [{ ip: "2001:db8:1:2::5" }, { email: `m${attempt}@x.example` }])).toBe(true);
+    for (let attempt = 0; attempt < RATE_LIMITS.comment.limit; attempt++) expect(await rateLimit(env, "comment", [{ ip: "2001:db8:1:2::5" }, { email: `m${attempt}@x.example` }])).toBe(true);
     // Another address in the same /64 shares the window.
-    expect(await rateLimit(env, "codeRequest", [{ ip: "2001:db8:1:2::9" }, { email: "new@x.example" }])).toBe(false);
-    expect(await rateLimit(env, "codeRequest", [{ ip: "2001:db8:1:3::9" }, { email: "other@x.example" }])).toBe(true);
+    expect(await rateLimit(env, "comment", [{ ip: "2001:db8:1:2::9" }, { email: "new@x.example" }])).toBe(false);
+    expect(await rateLimit(env, "comment", [{ ip: "2001:db8:1:3::9" }, { email: "other@x.example" }])).toBe(true);
+  });
+  it("pauses sign-in codes for 30 minutes from the third, then starts afresh", async () => {
+    const { limit, windowMs } = RATE_LIMITS.codeRequest;
+    const limiter = env.LIMITER.getByName("pause-test") as DurableObjectStub<Limiter>;
+    // Times just ahead of now, so the object's own alarm never clears the count mid-test.
+    const start = Date.now();
+    const at = async (minutes: number) => (await limiter.hit(limit, windowMs, true, start + minutes * MINUTE_MS)).allowed;
+    expect([await at(0), await at(20), await at(25), await at(31), await at(54)]).toEqual([true, true, true, false, false]);
+    expect([await at(56), await at(57), await at(58), await at(59)]).toEqual([true, true, true, false]);
   });
   it("counts an email in its normalized form", () => {
     expect(limitKey({ email: " Victim@X.example " })).toBe(limitKey({ email: "victim@x.example" }));

@@ -51,7 +51,13 @@ export const RATE_LIMITS = {
   botCheckFailure: { limit: 20, windowMs: HOUR_MS },
   /** Every code request that asks for the bot check, per network, whatever it answers. */
   botCheckTry: { limit: 60, windowMs: 10 * MINUTE_MS },
+  /** Codes entered, invites and email changes confirmed, per network: each carries something that could be guessed. */
   signInAttempt: { limit: 20, windowMs: HOUR_MS },
+  /**
+   * Passkey sign-ins, per network. A passkey cannot be guessed, opening the sign-in page already asks
+   * for one, and an office shares one network, so this only bounds the work a flood can cause.
+   */
+  passkeyAttempt: { limit: 300, windowMs: HOUR_MS },
   contactMessage: { limit: 3, windowMs: 10 * MINUTE_MS },
   /** Newsletter signups per visitor; each one is a call to Buttondown with the owner's key. */
   newsletterSignup: { limit: 3, windowMs: 10 * MINUTE_MS },

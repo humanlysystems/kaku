@@ -11,7 +11,8 @@ import { shortWhen } from "./people-format";
 import { withRecentSignIn } from "./reauth";
 import { group, loadingAfterDelay, rowButton, valueRow } from "./settings-rows";
 import type { SettingsTab } from "./settings-types";
-import { busy, button, confirmDialog, emptyState, errorMessage, notice, skeleton, toast } from "./ui";
+import { busy, button, confirmDialog, emptyState, errorMessage, notice, skeleton, toast, showDialog } from "./ui";
+import { screenGuard } from "../router";
 
 interface SiteVersion {
   id: string;
@@ -141,8 +142,7 @@ function versionDialog(title: string, body: (HTMLElement | null)[], actions: (cl
       event.preventDefault();
       close(false);
     });
-    document.body.appendChild(dialog);
-    dialog.showModal();
+    showDialog(dialog);
   });
 }
 
@@ -174,7 +174,7 @@ function diffLines(diff: VersionDiff, name: string): string[] {
   };
   add(diff.removed, (title) => `“${title}” comes off the site; it wasn’t published yet in ${name}.`);
   add(diff.added, (title) => `“${title}” comes back to the site as it was in ${name}.`);
-  add(diff.changed, (title) => `“${title}” goes back to its text in ${name}.`);
+  add(diff.changed, (title) => `“${title}” goes back to how it was in ${name}.`);
   const lines = named.slice(0, DIFF_LINES_NAMED);
   const unnamed = others + Math.max(0, named.length - DIFF_LINES_NAMED);
   if (unnamed) lines.push(`${unnamed} other ${unnamed === 1 ? "page or file changes" : "pages and files change"} with them, such as lists, tag pages and feeds.`);
@@ -185,14 +185,16 @@ function diffLines(diff: VersionDiff, name: string): string[] {
 async function confirmMakeLive(version: SiteVersion, scheduled: Scheduled[]): Promise<boolean> {
   const when = new Date(version.live_at ?? version.started_at);
   const name = versionName(version);
-  const diff = await api.get<VersionDiff>(`/site-versions/${version.id}/diff`).catch(() => null);
+  const stillHere = screenGuard();
+  const [diff, note] = await Promise.all([api.get<VersionDiff>(`/site-versions/${version.id}/diff`).catch(() => null), signInNote()]);
+  if (!stillHere()) return false;
   return versionDialog(
     `Make ${name} live?`,
     [
       h("p", { class: "set-dialog-text" }, `Visitors see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}, within about 30 seconds.`),
       ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), `Site settings go back to how they were in ${name}.`, "Changes that were waiting to publish before now are replaced by this version and are not published."]),
       ...listSection("What stays", ["Drafts and everyone’s unsaved work.", ...scheduleLines(scheduled), "Anything published after this is added on top, as usual."]),
-      await signInNote(),
+      note,
     ],
     (close) => [button("Cancel", () => close(false), { kind: "btn2" }), button(`Make ${name} live`, () => close(true))],
   );
@@ -205,13 +207,14 @@ function showRefusal(version: SiteVersion, message: string): Promise<boolean> {
 
 async function makeLive(version: SiteVersion, scheduled: Scheduled[], reload: () => void): Promise<void> {
   if (!(await confirmMakeLive(version, scheduled))) return;
+  const stillHere = screenGuard();
   try {
     const result = await withRecentSignIn(() => api.post(`/site-versions/${version.id}/make-live`), "Making an earlier site version live");
     if (!result) return;
     toast(`${versionName(version)} is going live.`);
     reload();
   } catch (error) {
-    if (error instanceof ApiError && error.status === 409) await showRefusal(version, error.message);
+    if (error instanceof ApiError && error.status === 409 && stillHere()) await showRefusal(version, error.message);
     else toast(errorMessage(error), "error");
   }
 }

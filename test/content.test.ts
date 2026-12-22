@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { KEEP, MEDIA_LIMITS } from "../src/config";
 import { sniffMedia } from "../src/media/sniff";
@@ -200,6 +200,68 @@ describe("settings and appearance", () => {
     expect(ok.status).toBe(200);
     expect((await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, timeZone: "Mars/Olympus" }, cookie })).status).toBe(400);
     expect((await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, social: { github: "javascript:alert(1)" } }, cookie })).status).toBe(400);
+  });
+
+  it("keeps what someone else saved when an older tab saves other fields, and refuses the same field", async () => {
+    const cookie = await signedInAs("stale-tab@site.example", "owner");
+    const read = async () => (await json<{ settings: { general: { tagline: string; title: string } } }>(await call("/ctrl/api/settings", { cookie }))).settings.general;
+    const put = (body: Record<string, unknown>) => call("/ctrl/api/settings/general", { method: "PUT", body, cookie });
+    const shown = await read();
+    expect((await put({ tagline: "Newer words", was: { tagline: shown.tagline } })).status).toBe(200);
+    expect((await put({ title: "Older tab", was: { title: shown.title } })).status).toBe(200);
+    expect(await read()).toMatchObject({ title: "Older tab", tagline: "Newer words" });
+    const refused = await put({ tagline: "Lost words", was: { tagline: shown.tagline } });
+    expect(refused.status).toBe(409);
+    expect((await json<{ message: string }>(refused)).message).toContain("Someone else changed these settings");
+    expect((await read()).tagline).toBe("Newer words");
+  });
+
+  it("refuses a menu or section saved from a tab older than the stored one", async () => {
+    const cookie = await signedInAs("stale-menus@site.example", "owner");
+    const menu = (label: string) => [{ label, url: "/about", children: [] }];
+    const put = (items: unknown, was?: unknown) => call("/ctrl/api/menus/footer", { method: "PUT", body: { items, ...(was ? { was: { items: was } } : {}) }, cookie });
+    expect((await put(menu("One"))).status).toBe(200);
+    expect((await put(menu("Two"), menu("One"))).status).toBe(200);
+    expect((await put(menu("Three"), menu("One"))).status).toBe(409);
+    const { settings } = await json<{ settings: { reading: { sections: { path: string; perPage: number }[] } } }>(await call("/ctrl/api/settings", { cookie }));
+    const { path, perPage } = settings.reading.sections[0]!;
+    const layout = (value: number) => call("/ctrl/api/appearance/layouts", { method: "PUT", body: { sections: [{ path, perPage: value, was: { perPage } }] }, cookie });
+    expect((await layout(perPage + 1)).status).toBe(200);
+    expect((await layout(perPage + 2)).status).toBe(409);
+  });
+
+  it("stores no upload whose session ended while the file was arriving", async () => {
+    const cookie = await signedInAs("slow-upload@site.example", "author");
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM media").first<{ n: number }>();
+    const held = exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api/media?name=late.png`, { method: "POST", headers: { Cookie: cookie, Origin: env.SITE_ORIGIN, "Content-Type": "application/octet-stream", "CF-Connecting-IP": "2001:db8:eeee:1::1" }, body: readable });
+    const writer = writable.getWriter();
+    const file = png(4, 4);
+    await writer.write(file.slice(0, 10));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await call("/ctrl/api/auth/logout", { cookie, body: {} })).status).toBe(200);
+    await writer.write(file.slice(10));
+    await writer.close();
+    expect((await held).status).toBe(401);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM media").first()).toEqual(before);
+  });
+
+  it("stores no upload that finishes after maintenance started", async () => {
+    const cookie = await signedInAs("upload-restore@site.example", "owner");
+    const maintenance = async (on: boolean) => expect((await call("/ctrl/api/maintenance", { method: "PUT", body: { on }, cookie })).status).toBe(200);
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const held = exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api/media?name=late.png`, { method: "POST", headers: { Cookie: cookie, Origin: env.SITE_ORIGIN, "Content-Type": "application/octet-stream", "CF-Connecting-IP": "2001:db8:eeee:2::1" }, body: readable });
+    const writer = writable.getWriter();
+    await writer.write(png(4, 4).slice(0, 10));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await maintenance(true);
+    try {
+      await writer.write(png(4, 4).slice(10));
+      await writer.close();
+      expect((await held).status).toBe(503);
+    } finally {
+      await maintenance(false);
+    }
   });
 
   it("keeps editors out of Settings but lets them change menus", async () => {

@@ -7,6 +7,7 @@
 // nothing, and a sealed value moved to another row's name fails to open. The API never returns a
 // stored value; it reports only that one exists.
 
+import type { SqlCondition } from "../db/audit";
 import { nowIso } from "../lib/time";
 
 const HKDF_INFO = new TextEncoder().encode("kaku integration keys v1");
@@ -63,22 +64,34 @@ export async function openSecret(hashSecret: string | undefined, name: string, s
   }
 }
 
-export async function saveIntegrationKey(env: Env, name: string, plaintext: string): Promise<void> {
+/** Stores a value; it goes in the batch that saves the settings that depend on it, so neither changes alone. */
+export async function saveIntegrationKeyStatement(env: Env, name: string, plaintext: string): Promise<D1PreparedStatement> {
   const sealed = await sealSecret(env.HASH_SECRET, name, plaintext);
-  await env.DB.prepare("INSERT INTO integration_keys (name, iv, ciphertext, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET iv = excluded.iv, ciphertext = excluded.ciphertext, updated_at = excluded.updated_at")
-    .bind(name, sealed.iv, sealed.ciphertext, nowIso())
-    .run();
+  return env.DB.prepare("INSERT INTO integration_keys (name, iv, ciphertext, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET iv = excluded.iv, ciphertext = excluded.ciphertext, updated_at = excluded.updated_at")
+    .bind(name, sealed.iv, sealed.ciphertext, nowIso());
+}
+
+/** A stored value together with what identifies this copy of it: the random IV, new on every save. */
+export interface HeldKey {
+  value: string | null;
+  /** True in SQL while the row is still the one that was read, or still absent. */
+  unchanged: SqlCondition;
+}
+
+/** Reads a value for a save that relies on it staying as it is. */
+export async function holdIntegrationKey(env: Env, name: string): Promise<HeldKey> {
+  const row = await env.DB.prepare("SELECT iv, ciphertext, hex(iv) AS copy FROM integration_keys WHERE name = ?").bind(name).first<{ iv: ArrayBuffer | number[]; ciphertext: ArrayBuffer | number[]; copy: string }>();
+  return {
+    value: row ? await openSecret(env.HASH_SECRET, name, { iv: asBytes(row.iv), ciphertext: asBytes(row.ciphertext) }) : null,
+    unchanged: { sql: "(SELECT hex(iv) FROM integration_keys WHERE name = ?) IS ?", bindings: [name, row?.copy ?? null] },
+  };
 }
 
 export async function readIntegrationKey(env: Env, name: string): Promise<string | null> {
-  const row = await env.DB.prepare("SELECT iv, ciphertext FROM integration_keys WHERE name = ?").bind(name).first<{ iv: ArrayBuffer | number[]; ciphertext: ArrayBuffer | number[] }>();
-  if (!row) return null;
-  return openSecret(env.HASH_SECRET, name, { iv: asBytes(row.iv), ciphertext: asBytes(row.ciphertext) });
+  return (await holdIntegrationKey(env, name)).value;
 }
 
-export async function deleteIntegrationKey(db: D1Database, name: string): Promise<void> {
-  await db.prepare("DELETE FROM integration_keys WHERE name = ?").bind(name).run();
-}
+export const deleteIntegrationKeyStatement = (db: D1Database, name: string): D1PreparedStatement => db.prepare("DELETE FROM integration_keys WHERE name = ?").bind(name);
 
 /** Names of every stored value, without opening any of them. */
 export async function storedIntegrationKeyNames(db: D1Database): Promise<Set<string>> {

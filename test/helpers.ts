@@ -6,6 +6,7 @@ import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { expect } from "vitest";
 import { base64UrlDecode, base64UrlEncode, randomId, sha256, sha256Hex } from "../src/lib/crypto";
 import { COSE_ALG } from "../src/auth/cose";
+import { handleApi } from "../src/api/index";
 
 type Cbor = number | string | Uint8Array | boolean | Cbor[] | Map<Cbor, Cbor>;
 
@@ -200,4 +201,33 @@ export async function postForm(path: string, fields: Record<string, string>, opt
   if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
   if (options.fetchSite) headers["Sec-Fetch-Site"] = options.fetchSite;
   return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: "POST", headers, body: options.raw ?? new URLSearchParams(fields).toString(), redirect: "manual" });
+}
+
+/**
+ * Sends one admin API request and runs `between` after it has read everything and before it writes,
+ * so a test decides what happens in that gap. Gives the answer's status.
+ */
+export async function interleaved(method: string, path: string, cookie: string, body: unknown, between: () => Promise<unknown>): Promise<number> {
+  let pending = true;
+  const DB = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === "batch")
+        return async (statements: D1PreparedStatement[]) => {
+          if (pending) {
+            pending = false;
+            await between();
+          }
+          return target.batch(statements);
+        };
+      const value = Reflect.get(target, key) as unknown;
+      return typeof value === "function" ? (value.bind(target) as unknown) : value;
+    },
+  });
+  const url = new URL(`${env.SITE_ORIGIN}/ctrl/api${path}`);
+  const request = new Request(url, { method, headers: { Cookie: cookie, Origin: env.SITE_ORIGIN, "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const context = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+  return handleApi(request, { ...env, DB } as Env, context, url, "/ctrl", path).then(
+    (response) => response.status,
+    (error: { status: number }) => error.status,
+  );
 }

@@ -6,7 +6,8 @@
 import { readSettings, type AiProvider } from "../db/settings";
 import type { ModelConnection } from "./client";
 import { CustomUrlError, validateCustomBaseUrl } from "./custom-url";
-import { deleteIntegrationKey, readIntegrationKey, saveIntegrationKey } from "./keys";
+import type { SqlCondition } from "../db/audit";
+import { deleteIntegrationKeyStatement, holdIntegrationKey, saveIntegrationKeyStatement } from "./keys";
 import { defaultModel } from "./models";
 import { PROVIDERS } from "./providers";
 
@@ -19,20 +20,27 @@ export interface StoredProviderConfig {
 
 export const providerRowName = (provider: AiProvider): string => `ai:${provider}`;
 
-export async function readProviderConfig(env: Env, provider: AiProvider): Promise<StoredProviderConfig | null> {
-  const sealed = await readIntegrationKey(env, providerRowName(provider));
-  if (sealed === null) return null;
+function parseConfig(opened: string | null): StoredProviderConfig | null {
+  if (opened === null) return null;
   try {
-    const parsed = JSON.parse(sealed) as Partial<StoredProviderConfig>;
+    const parsed = JSON.parse(opened) as Partial<StoredProviderConfig>;
     return { key: typeof parsed.key === "string" ? parsed.key : "", model: typeof parsed.model === "string" ? parsed.model : "", baseUrl: typeof parsed.baseUrl === "string" ? parsed.baseUrl : "" };
   } catch {
     return null;
   }
 }
 
-export const saveProviderConfig = (env: Env, provider: AiProvider, config: StoredProviderConfig): Promise<void> => saveIntegrationKey(env, providerRowName(provider), JSON.stringify(config));
+/** A provider's settings, with the SQL condition that they are still the ones read. */
+export async function holdProviderConfig(env: Env, provider: AiProvider): Promise<{ config: StoredProviderConfig | null; unchanged: SqlCondition }> {
+  const held = await holdIntegrationKey(env, providerRowName(provider));
+  return { config: parseConfig(held.value), unchanged: held.unchanged };
+}
 
-export const deleteProviderConfig = (db: D1Database, provider: AiProvider): Promise<void> => deleteIntegrationKey(db, providerRowName(provider));
+export const readProviderConfig = async (env: Env, provider: AiProvider): Promise<StoredProviderConfig | null> => (await holdProviderConfig(env, provider)).config;
+
+export const saveProviderConfigStatement = (env: Env, provider: AiProvider, config: StoredProviderConfig): Promise<D1PreparedStatement> => saveIntegrationKeyStatement(env, providerRowName(provider), JSON.stringify(config));
+
+export const deleteProviderConfigStatement = (db: D1Database, provider: AiProvider): D1PreparedStatement => deleteIntegrationKeyStatement(db, providerRowName(provider));
 
 /** The connection a provider's settings make, or null when something it needs is missing. */
 export function connectionFor(env: Env, provider: AiProvider, config: StoredProviderConfig | null): ModelConnection | null {

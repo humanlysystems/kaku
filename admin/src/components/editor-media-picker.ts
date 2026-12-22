@@ -3,7 +3,7 @@
 
 import { api } from "../api";
 import { h, replace, uid } from "../dom";
-import { button, emptyState, errorMessage, notice } from "./ui";
+import { button, emptyState, errorMessage, notice, showDialog } from "./ui";
 import { type MediaItem, srcset } from "./upload";
 
 interface MediaPage {
@@ -64,8 +64,7 @@ export function pickFromMedia(title = "Choose an image"): Promise<MediaItem | nu
       event.preventDefault();
       close(null);
     });
-    document.body.appendChild(dialog);
-    dialog.showModal();
+    showDialog(dialog);
     void loadPage();
   });
 }

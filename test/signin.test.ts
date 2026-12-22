@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import commandSource from "../bin/kaku.mjs?raw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { createSession } from "../src/auth/sessions";
@@ -7,7 +8,7 @@ import { emailHash } from "../src/forms/common";
 import { RATE_LIMITS } from "../src/config";
 import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
-import { addUser, call, cookieFrom, inviteToken, makeAssertion, makeKey, makeRegistration, signedInAs } from "./helpers";
+import { addUser, call, cookieFrom, interleaved, inviteToken, makeAssertion, makeKey, makeRegistration, signedInAs } from "./helpers";
 
 const rp = () => ({ id: env.SITE_HOST, origin: env.SITE_ORIGIN });
 
@@ -203,6 +204,76 @@ describe("invites, passkeys and sessions", () => {
     expect(await status(second)).toBe(200);
   });
 
+  it("cancels the invites sent from other emailed-code sign-ins with the first passkey, however late they arrive", async () => {
+    const mine = await signedInAs("first-key-invites@site.example", "owner");
+    const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = 'first-key-invites@site.example'").first<{ id: string }>())!;
+    const codeSession = async () => `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email: "first-key-invites@site.example" }, { userAgent: "Stolen", ipPrefix: "" })}`;
+    const inviteFrom = async (cookie: string, email: string) => expect((await call("/ctrl/api/users/invite", { body: { email, role: "owner" }, cookie })).status).toBe(200);
+    const loggedOut = await codeSession();
+    // The invite arrives after the log out was asked for and before it is written.
+    expect(await interleaved("POST", "/auth/logout", loggedOut, {}, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await inviteFrom(loggedOut, "with-log-out@site.example");
+    })).toBe(200);
+    const stolen = await codeSession();
+    // Sign-ins that start in the same millisecond are still two.
+    await env.DB.prepare("UPDATE sessions SET created_at = (SELECT MIN(created_at) FROM sessions WHERE user_id = ?) WHERE user_id = ?").bind(id, id).run();
+    const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: mine })).json()) as { challenge: string };
+    const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+    const lateInvite = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await inviteFrom(stolen, "late-back-door@site.example");
+    };
+    expect(await interleaved("POST", "/me/passkeys", mine, { credential: { response }, label: "Key" }, lateInvite)).toBe(200);
+    const { results } = await env.DB.prepare("SELECT email FROM invites WHERE invited_by = ? AND used_at IS NULL").bind(id).all();
+    expect(results).toEqual([]);
+  });
+
+  it("keeps an invite sent right after signing in again when the first passkey is added", async () => {
+    const email = "signs-in-again@site.example";
+    const id = await addUser(email, "owner");
+    const signIn = async () => `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "" })}`;
+    const earlier = await signIn();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await call("/ctrl/api/auth/logout", { body: {}, cookie: earlier });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const mine = await signIn();
+    expect((await call("/ctrl/api/users/invite", { body: { email: "own-guest@site.example", role: "editor" }, cookie: mine })).status).toBe(200);
+    const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: mine })).json()) as { challenge: string };
+    const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+    expect((await call("/ctrl/api/me/passkeys", { body: { credential: { response }, label: "Key" }, cookie: mine })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT 1 AS open FROM invites WHERE email = 'own-guest@site.example' AND used_at IS NULL").first()).toEqual({ open: 1 });
+  });
+
+  it("lets the database stamp the sessions that the end-sessions command ends", async () => {
+    // The command's own statement: a time written into it would be older than an invite sent while wrangler starts.
+    const statement = commandSource.match(/UPDATE sessions SET ended_at = [^;]+/)?.[0] ?? "";
+    expect(statement).not.toContain("${");
+    const cookie = await signedInAs("ended-by-command@site.example", "author");
+    const before = new Date().toISOString();
+    await env.DB.prepare(statement).run();
+    expect((await call("/ctrl/api/me", { cookie })).status).toBe(401);
+    const ended = await env.DB.prepare("SELECT ended_at FROM sessions WHERE token_hash = ?").bind(await sha256Hex(cookie.split("=")[1] ?? "")).first<{ ended_at: string }>();
+    expect(ended?.ended_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    expect(ended!.ended_at >= before).toBe(true);
+  });
+
+  it("keeps the invites a person sent when their only sign-in adds the first passkey", async () => {
+    const mine = await signedInAs("own-invites@site.example", "owner");
+    await env.DB.prepare("UPDATE sessions SET method = 'code' WHERE user_id = (SELECT id FROM users WHERE email = 'own-invites@site.example')").run();
+    expect((await call("/ctrl/api/users/invite", { body: { email: "wanted-guest@site.example", role: "editor" }, cookie: mine })).status).toBe(200);
+    const moved = cookieFrom(await call("/ctrl/api/me/sessions/end-others", { body: {}, cookie: mine }));
+    const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: moved })).json()) as { challenge: string };
+    const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+    expect((await call("/ctrl/api/me/passkeys", { body: { credential: { response }, label: "Key" }, cookie: moved })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT 1 AS open FROM invites WHERE email = 'wanted-guest@site.example' AND used_at IS NULL").first()).toEqual({ open: 1 });
+  });
+
+  it("does not run out of passkey sign-ins on a shared network after 20", async () => {
+    const ip = "2001:db8:5a5a:1::1";
+    for (let count = 0; count < RATE_LIMITS.signInAttempt.limit + 5; count++) expect((await call("/ctrl/api/auth/passkey/options", { body: {}, ip })).status).toBe(200);
+  });
+
   it("makes someone an owner only once they have a passkey, unless owners may use codes", async () => {
     const owner = await signedInAs("promoter@site.example", "owner");
     const id = await addUser("promoted@site.example", "editor");
@@ -303,6 +374,8 @@ describe("recovery and limits", () => {
     // An invite sent from the admin does not recover an existing account.
     expect((await call("/ctrl/api/auth/invite", { body: { token: await inviteToken("recover@site.example", "owner"), name: "X" } })).status).toBe(400);
 
+    // Whoever held the old account may have left an invite open to come back by.
+    expect((await call("/ctrl/api/users/invite", { body: { email: "left-open@site.example", role: "owner" }, cookie: oldSession })).status).toBe(200);
     const token = `tok${randomId()}`;
     await env.DB.prepare("INSERT INTO invites (id, email, role, token_hash, delivery_status, expires_at, created_at) VALUES (?, ?, 'owner', ?, 'printed', ?, ?)")
       .bind(randomId(), "recover@site.example", await sha256Hex(token), new Date(Date.now() + 3600_000).toISOString(), new Date().toISOString())
@@ -312,6 +385,7 @@ describe("recovery and limits", () => {
     expect((await call("/ctrl/api/me", { cookie: oldSession })).status).toBe(401);
     const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?").bind(userId).first<{ n: number }>();
     expect(left?.n).toBe(0);
+    expect(await env.DB.prepare("SELECT 1 FROM invites WHERE email = 'left-open@site.example' AND used_at IS NULL").first()).toBeNull();
   });
 
   it("keeps an owner's last passkey when two removals race", async () => {

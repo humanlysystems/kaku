@@ -1,10 +1,11 @@
 // What every admin API handler receives, and the guards it calls before acting.
 
-import type { Role } from "../config";
+import { OWNER_PASSKEY_GRACE_MS, type Role } from "../config";
 import { type AuditEvent, auditStatement, type SqlCondition } from "../db/audit";
 import { type Capability, can } from "../auth/permissions";
-import { isRecentSignIn, type Session } from "../auth/sessions";
+import { isRecentSignIn, mustAddPasskey, readSession, type Session } from "../auth/sessions";
 import { clientIp, ipPrefix, userAgent } from "../http/request";
+import { maintenanceError, maintenanceOn } from "../publisher/maintenance";
 import { forbidden, needsRecentSignIn, unauthorized } from "../http/respond";
 
 export interface ApiContext {
@@ -31,6 +32,19 @@ export function requireCapability(context: ApiContext, capability: Capability): 
 export function requireRecentSignIn(context: ApiContext): Session {
   const session = requireSession(context);
   if (!isRecentSignIn(session)) throw needsRecentSignIn();
+  return session;
+}
+
+/**
+ * Looks the session up again after a slow upload: it may have ended, or its owner been disabled or
+ * given another role, while the file was arriving. What follows sees the person as they are now.
+ * Maintenance may have started as well, and nothing is written while the database is restored.
+ */
+export async function requireStillSignedIn(context: ApiContext): Promise<Session> {
+  context.session = await readSession(context.env.DB, context.request);
+  const session = requireSession(context);
+  if (mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS)) throw forbidden("Add a passkey to keep using the admin.");
+  if (await maintenanceOn(context.env)) throw maintenanceError();
   return session;
 }
 

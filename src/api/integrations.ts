@@ -6,14 +6,15 @@
 // store keys that cost money and choose where visitors' text is sent. Calls that reach a provider
 // (Test connection, the model list, Check key) count against the integrationTest limit per user.
 
+import type { SqlCondition } from "../db/audit";
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { AI_PROVIDERS, type AiProvider, type HeldSettings, holdSettings, readSettings, replaceSettingsStatement, type SettingsGroups, SUPPORT_PROVIDERS, type SupportLink, type SupportProvider } from "../db/settings";
-import { activeConnection, connectionFor, deleteProviderConfig, readProviderConfig, saveProviderConfig, type StoredProviderConfig } from "../ai/config";
+import { activeConnection, connectionFor, deleteProviderConfigStatement, holdProviderConfig, readProviderConfig, saveProviderConfigStatement, type StoredProviderConfig } from "../ai/config";
 import { completeChat, listProviderModels, type ModelConnection } from "../ai/client";
 import { CustomUrlError, validateCustomBaseUrl } from "../ai/custom-url";
 import { ProviderError } from "../ai/http";
-import { deleteIntegrationKey, saveIntegrationKey } from "../ai/keys";
+import { deleteIntegrationKeyStatement, holdIntegrationKey, saveIntegrationKeyStatement } from "../ai/keys";
 import { defaultModel, modelLabel } from "../ai/models";
 import { MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
@@ -51,12 +52,14 @@ async function limitProviderCall(context: ApiContext, userId: string): Promise<v
  * services check the comment and contact forms, which the forms name), it also records a site
  * operation so the next site version carries them. Each caller changes one service and keeps the rest,
  * so the save is refused when the group changed since it was read: writing the rest back would undo that.
+ * `alongside` holds the key changes that belong to the save, so a refused one leaves every key as it was;
+ * `onlyIf` is the stored key a switch relies on.
  */
-async function saveIntegrations(context: ApiContext, userId: string, held: HeldSettings<"integrations">, next: SettingsGroups["integrations"], audit: { action: string; target: string }, extra: D1PreparedStatement[] = []): Promise<void> {
+async function saveIntegrations(context: ApiContext, userId: string, held: HeldSettings<"integrations">, next: SettingsGroups["integrations"], audit: { action: string; target: string }, options: { alongside?: D1PreparedStatement[]; onlyIf?: SqlCondition } = {}): Promise<void> {
   const db = context.env.DB;
   const publicChange = JSON.stringify(publicIntegrationSettings(held.value)) !== JSON.stringify(publicIntegrationSettings(next));
   const recorded = publicChange ? await settingsChange(db, "integrations", next, userId) : { statements: [], jobId: null };
-  await db.batch([replaceSettingsStatement(db, "integrations", held.stored, next, userId), ...extra, ...recorded.statements, auditFor(context, { ...audit, outcome: "done" })]);
+  await db.batch([replaceSettingsStatement(db, "integrations", held.stored, next, userId, options.onlyIf), ...(options.alongside ?? []), ...recorded.statements, auditFor(context, { ...audit, outcome: "done" })]);
   await sendJob(context.env, recorded.jobId);
 }
 
@@ -198,20 +201,22 @@ async function putProvider(context: ApiContext, params: Record<string, string>):
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const model = modelField(body, provider);
   const baseUrl = baseUrlField(body, provider);
-  const existing = await readProviderConfig(context.env, provider);
+  const held = await holdSettings(context.env.DB, "integrations");
+  const { config: existing, unchanged } = await holdProviderConfig(context.env, provider);
   // A key left out keeps the stored one, so the admin never needs to read a key back to save a model
   // change. Not when the custom server's address changes: the stored key was given for the old
   // server, and keeping it would send it to the new one, so the new server needs its key entered again.
   const keptKey = provider === "custom" && existing && existing.baseUrl !== baseUrl ? "" : (existing?.key ?? "");
   const key = provider === "workers-ai" ? "" : (apiKeyField(body, "key") ?? keptKey);
   if (PROVIDERS[provider].needsKey && !key) throw badRequest("Enter the API key.", { field: "key" });
-  await saveProviderConfig(context.env, provider, { key, model, baseUrl });
-  const held = await holdSettings(context.env.DB, "integrations");
   const integrations = held.value;
-  const statements = [auditFor(context, { action: "ai_provider_saved", target: provider, outcome: "done" })];
   // The provider in use keeps its mirror in settings current, so the model shown there matches what runs.
-  if (integrations.ai?.provider === provider) statements.push(replaceSettingsStatement(context.env.DB, "integrations", held.stored, { ...integrations, ai: { provider, model, baseUrl } }, userId));
-  await context.env.DB.batch(statements);
+  const next = integrations.ai?.provider === provider ? { ...integrations, ai: { provider, model, baseUrl } } : integrations;
+  await context.env.DB.batch([
+    replaceSettingsStatement(context.env.DB, "integrations", held.stored, next, userId, unchanged),
+    await saveProviderConfigStatement(context.env, provider, { key, model, baseUrl }),
+    auditFor(context, { action: "ai_provider_saved", target: provider, outcome: "done" }),
+  ]);
   return json({ provider: summarizeProvider(provider, { key, model, baseUrl }, integrations.ai?.provider ?? "workers-ai") });
 }
 
@@ -274,27 +279,26 @@ async function checkCustomServer(context: ApiContext): Promise<Response> {
 async function useProvider(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const provider = oneOf(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)), "provider", AI_PROVIDERS);
-  const config = await readProviderConfig(context.env, provider);
+  const held = await holdSettings(context.env.DB, "integrations");
+  const { config, unchanged } = await holdProviderConfig(context.env, provider);
   const connection = connectionFor(context.env, provider, config);
   if (!connection) throw new HttpError(400, "not_set_up", provider === "workers-ai" ? "Workers AI is not bound to this Worker." : "Save the key and model first.");
-  const held = await holdSettings(context.env.DB, "integrations");
   const integrations = held.value;
   // Workers AI is the default, stored as no choice at all, so removing every other provider lands there too.
   const ai = provider === "workers-ai" ? null : { provider, model: connection.model, baseUrl: provider === "custom" ? connection.baseUrl : "" };
-  await saveIntegrations(context, userId, held, { ...integrations, ai }, { action: "ai_provider_used", target: provider });
+  await saveIntegrations(context, userId, held, { ...integrations, ai }, { action: "ai_provider_used", target: provider }, { onlyIf: unchanged });
   return json({ ok: true });
 }
 
 async function deleteProvider(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const provider = providerParam(params);
-  await deleteProviderConfig(context.env.DB, provider);
   const held = await holdSettings(context.env.DB, "integrations");
   const integrations = held.value;
   let next = integrations.ai?.provider === provider ? { ...integrations, ai: null } : integrations;
   // With no AI model left working, the AI spam check cannot run, so its switches go off as the design says.
   if (!(await activeConnectionAfter(context.env, next))) next = { ...next, aiSpam: { comments: false, messages: false } };
-  await saveIntegrations(context, userId, held, next, { action: "ai_provider_removed", target: provider });
+  await saveIntegrations(context, userId, held, next, { action: "ai_provider_removed", target: provider }, { alongside: [deleteProviderConfigStatement(context.env.DB, provider)] });
   return json({ ok: true });
 }
 
@@ -310,13 +314,21 @@ async function putSpamAi(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const aiSpam = { comments: bool(body, "comments"), messages: bool(body, "messages") };
+  // Held before the model is looked up: removing the one in use changes these settings, which refuses this save.
+  const held = await holdSettings(context.env.DB, "integrations");
   if ((aiSpam.comments || aiSpam.messages) && !(await activeConnection(context.env))) {
     throw new HttpError(409, "needs_ai_model", "No AI model is set up, so these are off. Set one up under AI models to use them.");
   }
-  const held = await holdSettings(context.env.DB, "integrations");
   const integrations = held.value;
   await saveIntegrations(context, userId, held, { ...integrations, aiSpam }, { action: "spam_ai_saved", target: "aiSpam" });
   return json({ aiSpam });
+}
+
+/** What a save does with a service's key: stores the new one with it, or relies on the stored one staying as it is. */
+async function keyForSave(env: Env, name: string, newKey: string | null): Promise<{ hasKey: boolean; options: { alongside?: D1PreparedStatement[]; onlyIf?: SqlCondition } }> {
+  if (newKey) return { hasKey: true, options: { alongside: [await saveIntegrationKeyStatement(env, name, newKey)] } };
+  const stored = await holdIntegrationKey(env, name);
+  return { hasKey: Boolean(stored.value), options: { onlyIf: stored.unchanged } };
 }
 
 async function putAkismet(context: ApiContext): Promise<Response> {
@@ -324,12 +336,12 @@ async function putAkismet(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const akismet = { comments: bool(body, "comments"), messages: bool(body, "messages") };
   const newKey = apiKeyField(body, "key");
-  if (newKey) await saveIntegrationKey(context.env, AKISMET_KEY_NAME, newKey);
-  const hasKey = Boolean(newKey) || Boolean(await readAkismetKey(context.env));
-  if ((akismet.comments || akismet.messages) && !hasKey) throw badRequest("Enter your Akismet API key.", { field: "key" });
   const held = await holdSettings(context.env.DB, "integrations");
+  const key = await keyForSave(context.env, AKISMET_KEY_NAME, newKey);
+  const { hasKey } = key;
+  if ((akismet.comments || akismet.messages) && !hasKey) throw badRequest("Enter your Akismet API key.", { field: "key" });
   const integrations = held.value;
-  await saveIntegrations(context, userId, held, { ...integrations, akismet }, { action: "akismet_saved", target: "akismet" });
+  await saveIntegrations(context, userId, held, { ...integrations, akismet }, { action: "akismet_saved", target: "akismet" }, key.options);
   return json({ akismet: { ...akismet, hasKey } });
 }
 
@@ -351,10 +363,9 @@ async function verifyAkismet(context: ApiContext): Promise<Response> {
 
 async function deleteAkismet(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
-  await deleteIntegrationKey(context.env.DB, AKISMET_KEY_NAME);
   const held = await holdSettings(context.env.DB, "integrations");
   const integrations = held.value;
-  await saveIntegrations(context, userId, held, { ...integrations, akismet: { comments: false, messages: false } }, { action: "akismet_removed", target: "akismet" });
+  await saveIntegrations(context, userId, held, { ...integrations, akismet: { comments: false, messages: false } }, { action: "akismet_removed", target: "akismet" }, { alongside: [deleteIntegrationKeyStatement(context.env.DB, AKISMET_KEY_NAME)] });
   return json({ ok: true });
 }
 
@@ -410,21 +421,20 @@ async function putNewsletter(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
   const enabled = bool(body, "enabled");
   const newKey = apiKeyField(body, "key");
-  if (newKey) await saveIntegrationKey(context.env, BUTTONDOWN_KEY_NAME, newKey);
-  const hasKey = Boolean(newKey) || Boolean(await readButtondownKey(context.env));
-  if (enabled && !hasKey) throw badRequest("Enter your Buttondown API key.", { field: "key" });
   const held = await holdSettings(context.env.DB, "integrations");
+  const key = await keyForSave(context.env, BUTTONDOWN_KEY_NAME, newKey);
+  const { hasKey } = key;
+  if (enabled && !hasKey) throw badRequest("Enter your Buttondown API key.", { field: "key" });
   const current = held.value;
-  await saveIntegrations(context, userId, held, { ...current, newsletter: enabled }, { action: "newsletter_saved", target: "newsletter" });
+  await saveIntegrations(context, userId, held, { ...current, newsletter: enabled }, { action: "newsletter_saved", target: "newsletter" }, key.options);
   return json({ newsletter: { enabled, hasKey } });
 }
 
 async function deleteNewsletter(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
-  await deleteIntegrationKey(context.env.DB, BUTTONDOWN_KEY_NAME);
   const held = await holdSettings(context.env.DB, "integrations");
   const current = held.value;
-  await saveIntegrations(context, userId, held, { ...current, newsletter: false }, { action: "newsletter_removed", target: "newsletter" });
+  await saveIntegrations(context, userId, held, { ...current, newsletter: false }, { action: "newsletter_removed", target: "newsletter" }, { alongside: [deleteIntegrationKeyStatement(context.env.DB, BUTTONDOWN_KEY_NAME)] });
   return json({ ok: true });
 }
 

@@ -7,6 +7,8 @@ import { nowIso } from "../lib/time";
 export type AuditOutcome = "done" | "refused" | "failed";
 
 export interface AuditEvent {
+  /** Set by a caller whose other statements depend on this row; see auditRowWritten. */
+  id?: string;
   userId: string | null;
   action: string;
   target?: string;
@@ -28,7 +30,13 @@ export interface SqlCondition {
 export const auditStatement = (db: D1Database, event: AuditEvent, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement =>
   db
     .prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${onlyIf.sql}`)
-    .bind(randomId(), event.userId, event.action, event.target ?? "", event.outcome, event.ipPrefix ?? "", event.userAgent ?? "", nowIso(), ...onlyIf.bindings);
+    .bind(event.id ?? randomId(), event.userId, event.action, event.target ?? "", event.outcome, event.ipPrefix ?? "", event.userAgent ?? "", nowIso(), ...onlyIf.bindings);
+
+/**
+ * True once the audit row with this id is stored. A batch that writes its guarded audit row first can
+ * hang every other change on it, so they all happen for this request or none do.
+ */
+export const auditRowWritten = (id: string): SqlCondition => ({ sql: "EXISTS (SELECT 1 FROM audit_log WHERE id = ?)", bindings: [id] });
 
 export const audit = async (db: D1Database, event: AuditEvent): Promise<void> => {
   await auditStatement(db, event).run();

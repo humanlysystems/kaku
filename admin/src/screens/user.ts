@@ -10,7 +10,8 @@ import { group, groupsSkeleton, loadingAfterDelay, rowButton, selectRow, twoColu
 import { busy, button, confirmDialog, emptyState, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
-import { can, type Role } from "../session";
+import { can, type Role, session } from "../session";
+import { leaveSignedOut } from "../shell";
 
 interface ManagedUser {
   id: string;
@@ -67,6 +68,12 @@ async function change(control: HTMLButtonElement | null, reason: string, action:
   return true;
 }
 
+/**
+ * After a change that ended the person's sessions. Your own row opens by its address, and then this
+ * browser is signed out as well, so every tab leaves the admin.
+ */
+const afterSessionsEnded = (id: string) => (id === session.me?.id ? void leaveSignedOut() : reloadUser(id));
+
 const reloadUser = (id: string) => void navigate(`/users/${id}`, { replace: true });
 
 /** Shown only while 100 wrong codes in 30 days keep emailed codes off for this address. */
@@ -90,12 +97,12 @@ function accessGroup(data: UserData, role: ReturnType<typeof selectRow>): HTMLEl
     () =>
       void (async () => {
         if (!disabled && !(await confirmDialog({ title: `Disable ${displayName(user)}?`, text: `${first} can’t sign in until you turn access back on, and every session ends now.`, confirm: "Disable", danger: true }))) return;
-        if (await change(toggleAccess, disabled ? "Turning access back on" : "Disabling someone", () => api.put(`/users/${user.id}`, { disabled: !disabled }), disabled ? "Access is back on." : `${first} can no longer sign in.`)) reloadUser(user.id);
+        if (await change(toggleAccess, disabled ? "Turning access back on" : "Disabling someone", () => api.put(`/users/${user.id}`, { disabled: !disabled }), disabled ? "Access is back on." : `${first} can no longer sign in.`)) afterSessionsEnded(user.id);
       })(),
     { danger: !disabled },
   );
   const logOut: HTMLButtonElement = rowButton("Log out everywhere", () =>
-    void change(logOut, "Logging someone out", () => api.post(`/users/${user.id}/log-out-everywhere`), `${first} is logged out everywhere.`).then((done) => done && reloadUser(user.id)),
+    void change(logOut, "Logging someone out", () => api.post(`/users/${user.id}/log-out-everywhere`), `${first} is logged out everywhere.`).then((done) => done && afterSessionsEnded(user.id)),
   );
   return group("Access", [
     role.element,
@@ -115,7 +122,7 @@ function passkeysGroup(data: UserData): HTMLElement {
       () =>
         void (async () => {
           if (!(await confirmDialog({ title: `Remove passkey ${label}?`, text: `${first} can no longer sign in with it.`, confirm: "Remove", danger: true }))) return;
-          if (await change(remove, "Removing a passkey", () => api.delete(`/users/${user.id}/passkeys/${passkey.id}`), "Passkey removed.")) reloadUser(user.id);
+          if (await change(remove, "Removing a passkey", () => api.delete(`/users/${user.id}/passkeys/${passkey.id}`), "Passkey removed.")) afterSessionsEnded(user.id);
         })(),
       { danger: true, ariaLabel: `Remove passkey ${label}` },
     );
@@ -156,7 +163,7 @@ function draw(holder: HTMLElement, data: UserData): void {
     void change(save, "Changing someone’s role", () => api.put(`/users/${user.id}`, { role: role.select.value }), `Role saved. ${first}’s sessions have ended.`).then((done) => {
       if (!done) return;
       roleChanged = false;
-      reloadUser(user.id);
+      afterSessionsEnded(user.id);
     });
   });
   problemBox = h("div", { "aria-live": "polite" });

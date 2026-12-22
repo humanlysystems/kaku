@@ -24,7 +24,7 @@ export async function handleContactForm(request: Request, env: Env): Promise<Res
   if (!emailSettings.contactForm) return plainResponse(404, "There is no contact form here.");
   let form: URLSearchParams;
   try {
-    form = await readFormBody(request);
+    form = await readFormBody(request, env);
   } catch (error) {
     return formFailureResponse(error);
   }

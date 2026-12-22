@@ -3,44 +3,14 @@
 
 import { api, ApiError } from "../api";
 import { signInCard } from "../components/signin-card";
+import { forgetPendingCode, onCodeExpired, pendingCode, rememberPendingCode } from "../components/pending-code";
 import { errorMessage, notice } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
-import { navigate, type Screen, type ScreenContext } from "../router";
+import { navigate, type Screen } from "../router";
 import { loadCounts, loadMe, passkeySetupPath, session } from "../session";
 import { turnstileWidget } from "../turnstile";
 import { conditionalMediationAvailable, getPasskey, passkeysSupported } from "../webauthn";
-
-const PENDING_KEY = "kaku-sign-in-code";
-/** How long an emailed code works; the address typed for it is not kept in the tab for longer. */
-const PENDING_MS = 10 * 60_000;
-
-interface PendingCode {
-  address: string;
-  /** The server's message when it sends no more codes for a while; the code screen shows it. */
-  paused: string | null;
-  at: number;
-}
-
-const rememberPendingCode = (address: string, paused: string | null): void => sessionStorage.setItem(PENDING_KEY, JSON.stringify({ address, paused, at: Date.now() } satisfies PendingCode));
-export const forgetPendingCode = (): void => sessionStorage.removeItem(PENDING_KEY);
-
-/** The code sign-in this tab is in the middle of, or null when there is none or its code has expired. */
-export function pendingCode(): PendingCode | null {
-  const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? "null") as PendingCode | null;
-  if (pending && Date.now() - pending.at < PENDING_MS) return pending;
-  forgetPendingCode();
-  return null;
-}
-
-/** Forgets the address once its code has expired, while the screen showing it is still open, then runs `clear`. */
-export function forgetWhenExpired(pending: PendingCode, onLeave: ScreenContext["onLeave"], clear: () => void): void {
-  const timer = setTimeout(() => {
-    forgetPendingCode();
-    clear();
-  }, pending.at + PENDING_MS - Date.now());
-  onLeave(() => clearTimeout(timer));
-}
 
 /** Where to go after signing in: the page the person asked for, if it is inside the admin. */
 export function afterSignIn(query: URLSearchParams): string {
@@ -71,7 +41,7 @@ const screen: Screen = {
     const status = h("div", { "aria-live": "polite" });
     const pending = pendingCode();
     const email = h("input", { id: "sign-in-email", class: ["inp", "inp-big"], type: "email", placeholder: "you@example.com", autocomplete: "username webauthn", required: true, value: pending?.address ?? "" });
-    if (pending) forgetWhenExpired(pending, onLeave, () => void (email.value === pending.address && (email.value = "")));
+    if (pending) onCodeExpired(pending, onLeave, () => void (email.value === pending.address && (email.value = "")));
     const turnstileBox = h("div", { class: "turnstile-box" });
     const autofill = new AbortController();
     onLeave(() => autofill.abort());

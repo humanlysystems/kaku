@@ -1,12 +1,13 @@
 // Users at /users (Users mockup): everyone who can sign in and every open invite, inviting someone,
 // the sign-in rules, and what each role can do. Owners only.
 
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { displayName, ROLE_CHOICES, ROLE_LABEL } from "../components/people-format";
 import { withRecentSignIn } from "../components/reauth";
 import { saveSecurity } from "../components/settings-security";
 import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, twoColumns } from "../components/settings-rows";
-import { changedFields, confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
+import { changedFields } from "../components/settings-save";
+import { confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
 import type { SettingsData } from "../components/settings-types";
 import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast, when } from "../components/ui";
 import { h, replace } from "../dom";
@@ -92,8 +93,14 @@ async function resendInvite(invite: Invite, control: HTMLButtonElement | null, r
 
 async function cancelInvite(invite: Invite, control: HTMLButtonElement, reload: () => void): Promise<void> {
   await busy(control, async () => {
-    await api.delete(`/invites/${invite.id}`);
-    toast(`Invite to ${invite.email} cancelled.`);
+    try {
+      await api.delete(`/invites/${invite.id}`);
+      toast(`Invite to ${invite.email} cancelled.`);
+    } catch (error) {
+      // Accepted or cancelled since this list was drawn: the message says so, and the new list shows which.
+      if (!(error instanceof ApiError && error.status === 409)) throw error;
+      toast(error.message, "error");
+    }
     reload();
   });
 }
@@ -166,9 +173,9 @@ function signInRules(data: SettingsData): HTMLElement {
     const wanted = changedFields<SettingsData["settings"]["security"]>(data.settings.security, rules.value());
     rules.setBusy(true);
     try {
-      const stored = wanted.requirePasskeys && !(await confirmPasskeyRule()) ? null : await saveSecurity(wanted);
+      const stored = wanted.requirePasskeys && !(await confirmPasskeyRule()) ? null : await saveSecurity(data.settings.security, wanted);
       if (stored) {
-        data.settings.security = stored;
+        Object.assign(data.settings.security, stored);
         toast(done());
       }
     } catch (error) {

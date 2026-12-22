@@ -15,12 +15,12 @@ import { commentRoutes } from "./comments";
 import { integrationRoutes } from "./integrations";
 import { aiRoutes } from "./ai";
 import { type ApiContext, auditFor } from "./context";
-import { OWNER_PASSKEY_GRACE_MS, SESSION } from "../config";
+import { OWNER_PASSKEY_GRACE_MS } from "../config";
 import { isSettingsConflict, readSettings } from "../db/settings";
-import { mustAddPasskey, readCookie, readSession } from "../auth/sessions";
+import { mustAddPasskey, readSession } from "../auth/sessions";
 import { rateLimit } from "../limiter";
 import { assertSameOrigin, clientIp, isChangeMethod } from "../http/request";
-import { conflict, forbidden, HttpError, json, notFound, readTextCapped, unauthorized } from "../http/respond";
+import { conflict, forbidden, HttpError, isJsonBody, json, notFound, readTextCapped, unauthorized } from "../http/respond";
 import { Router } from "../http/router";
 
 const router = new Router<ApiContext>();
@@ -53,13 +53,12 @@ router.get("/auth/config", async (context) => {
 export const apiRouter = router;
 
 /**
- * Receives a JSON body before the session is looked up. A body can be sent as slowly as the sender
- * likes, so a request let in first could finish long after its session ended or its owner was
- * disabled. Only a request with a session cookie waits here; each route applies its own size cap.
+ * Receives a signed-in person's JSON body. A body can be sent as slowly as the sender likes, so the
+ * caller looks the session up again afterwards: it may have ended, or its owner been disabled,
+ * meanwhile. Each route applies its own size cap. Uploads do the same in src/api/media.ts.
  */
 async function receiveJson(request: Request): Promise<Request> {
-  const isJsonBody = request.body !== null && (request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json");
-  if (!isJsonBody || !isChangeMethod(request.method) || !readCookie(request, SESSION.cookieName)) return request;
+  if (request.body === null || !isJsonBody(request) || !isChangeMethod(request.method)) return request;
   return new Request(request, { body: await readTextCapped(request, SAVE_BODY_BYTES) });
 }
 
@@ -68,9 +67,12 @@ export async function handleApi(incoming: Request, env: Env, ctx: ExecutionConte
   const match = router.match(incoming.method, apiPath);
   if (match === "method_not_allowed") throw new HttpError(405, "method_not_allowed", "That method is not allowed here.");
   if (!match) throw notFound();
-  const request = await receiveJson(incoming);
-  const session = await readSession(env.DB, request);
   const isPublicRoute = PUBLIC_API_ROUTES.has(apiPath) || PUBLIC_ACCOUNT_ROUTES.has(apiPath);
+  // Looked up before the body too, so a made-up cookie cannot make the Worker read a large one.
+  const arriving = await readSession(env.DB, incoming);
+  if (!arriving && !isPublicRoute) throw unauthorized();
+  const request = arriving ? await receiveJson(incoming) : incoming;
+  const session = request === incoming ? arriving : await readSession(env.DB, request);
   if (!session && !isPublicRoute) throw unauthorized();
   const context: ApiContext = { request, env, ctx, url, adminPath, session, ip: clientIp(request) };
   const owesPasskey = session !== null && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS);

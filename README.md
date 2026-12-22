@@ -61,7 +61,7 @@ To restore the database:
 
 1. Turn on maintenance mode in Settings › Site versions › Recovery. Admin changes, the public forms, the Cron Trigger, the publish queue and clean-up stop.
 2. Restore D1 with Time Travel, which overwrites it in place, and apply any migrations the restored copy lacks: `npx wrangler d1 migrations apply DB --remote`.
-3. Sign everyone out: the restored sessions table can bring back sessions that had ended, such as ones closed by Log out everywhere or a passkey removal. Run `node bin/kaku.mjs end-sessions` (add `--dry-run` first to see the command), which deletes every session and cancels pending email changes. You are signed out too; sign in again with a passkey or an emailed code.
+3. Sign everyone out: the restored sessions table can bring back sessions that had ended, such as ones closed by Log out everywhere or a passkey removal. Run `node bin/kaku.mjs end-sessions` (add `--dry-run` first to see the command), which ends every session and cancels pending email changes. You are signed out too; sign in again with a passkey or an emailed code.
 4. Raise the recovery number in the same panel.
 5. Make live a site version from the time you restored to.
 6. Turn maintenance mode off.

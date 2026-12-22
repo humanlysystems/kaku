@@ -81,8 +81,8 @@ export function menuPlaceField(menus: Menus, currentPath: string): MenuPlace {
     const positionIndex = position.value === FIRST || position.value === LAST ? position.value : String(others.findIndex(({ index }) => String(index) === position.value));
     const existingLabel = menus.footer.find((entry) => entry.url === currentPath)?.label;
     const nextFooter = footer.input.checked ? placed(footerOthers, { ...item, label: existingLabel ?? label }, positionIndex) : footerOthers;
-    if (JSON.stringify(nextHeader) !== JSON.stringify(menus.header)) await api.put("/menus/header", { items: nextHeader });
-    if (JSON.stringify(nextFooter) !== JSON.stringify(menus.footer)) await api.put("/menus/footer", { items: nextFooter });
+    if (JSON.stringify(nextHeader) !== JSON.stringify(menus.header)) await api.put("/menus/header", { items: nextHeader, was: { items: menus.header } });
+    if (JSON.stringify(nextFooter) !== JSON.stringify(menus.footer)) await api.put("/menus/footer", { items: nextFooter, was: { items: menus.footer } });
     menus.header = nextHeader;
     menus.footer = nextFooter;
   }

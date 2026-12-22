@@ -6,6 +6,7 @@ import { h } from "../dom";
 import { href } from "../router";
 import { session } from "../session";
 import { factsCard, group, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { saveSettings } from "./settings-save";
 import type { SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 
@@ -46,10 +47,17 @@ export function emailTab(data: SettingsData): SettingsTab {
   // Until the list arrives, the menu holds the saved choice (or the signed-in owner) only.
   const fallbackId = initial.notifyUserId ?? session.me?.id ?? "";
   const recipient = selectRow("Send new messages to", "Owners and editors", fallbackId, [{ value: fallbackId, label: session.me?.id === fallbackId ? session.me.email : "…" }]);
+  // The menu names the signed-in owner while nobody is chosen and every owner gets the messages, so
+  // only a choice made here is saved.
+  let chosenRecipient = initial.notifyUserId;
+  recipient.select.addEventListener("change", () => (chosenRecipient = recipient.select.value || null));
   const translate = switchRow("Translate non-English messages", "Kaku shows the translation with the original one click away", initial.translateMessages);
 
   void messageReaders().then((people) => {
-    const current = initial.notifyUserId ?? people.find((person) => person.id === session.me?.id)?.id ?? people.find((person) => person.role === "owner")?.id ?? "";
+    // Someone chosen earlier who can no longer sign in is dropped with the next save, as the mail already
+    // goes to the owners instead and the server refuses to keep them.
+    if (!people.some((person) => person.id === chosenRecipient)) chosenRecipient = null;
+    const current = chosenRecipient ?? people.find((person) => person.id === session.me?.id)?.id ?? people.find((person) => person.role === "owner")?.id ?? "";
     recipient.select.replaceChildren(...people.map((person) => h("option", { value: person.id, selected: person.id === current }, person.email)));
   });
 
@@ -80,11 +88,10 @@ export function emailTab(data: SettingsData): SettingsTab {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
-    const body: EmailSettings = { contactForm: contactForm.input.checked, notifyUserId: recipient.select.value || null, translateMessages: translate.input.checked };
+    const wanted: EmailSettings = { contactForm: contactForm.input.checked, notifyUserId: chosenRecipient, translateMessages: translate.input.checked };
     const saved = await busy(saveButton, async () => {
       try {
-        const { settings: stored } = await api.put<{ settings: EmailSettings }>("/settings/email", body);
-        Object.assign(initial, stored);
+        await saveSettings("email", initial, wanted);
         toast("Settings saved.");
         return true;
       } catch (error) {

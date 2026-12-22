@@ -89,6 +89,12 @@ ${akismet ? html`<p>Akismet checks ${akismet} for spam. It receives your name, e
 ${aiCheck ? html`<p>${aiModelPhrase(facts.aiProvider)} checks ${aiCheck} for spam. It receives your name and what you wrote.</p>` : ""}`;
 }
 
+/** How long the full address exists is not promised: a check that fails is tried again before it is dropped. */
+const addressKept = (sentToAkismet: boolean): string =>
+  sentToAkismet
+    ? "The site stores your IP address only as a scrambled code, used to stop spam. The full address waits in a queue until Akismet has checked what you sent, and is then dropped."
+    : "Your IP address is kept only as a scrambled code, used to stop spam.";
+
 function videoSection(videos: VideoServices): SafeHtml | "" {
   if (!videos.youtube && !videos.vimeo) return "";
   const services = [videos.youtube ? "YouTube" : "", videos.vimeo ? "Vimeo" : ""].filter(Boolean).join(" and ");
@@ -108,7 +114,7 @@ function cookieSection(facts: PolicyFacts, hasVideos: boolean): SafeHtml | "" {
 /**
  * How long each thing the policy mentions is kept, from the same limits the daily clean-up uses. That
  * clean-up runs once a day and starts an item's 30 days on its first run, so those are "about". What a
- * form collected before it was switched off is still stored, so it is named too. Backups are D1 Time
+ * form collected before it was switched off is still stored, codes included, so it is named too. Backups are D1 Time
  * Travel and the site versions and files kept for going back.
  */
 function keptSection(facts: PolicyFacts): SafeHtml {
@@ -117,10 +123,10 @@ function keptSection(facts: PolicyFacts): SafeHtml {
 <ul>
 ${facts.comments ? html`<li>Comments, published or waiting for approval: until you ask for them to be deleted, or the site’s owner deletes them.</li>` : ""}
 ${facts.contactForm ? html`<li>Messages: until the site’s owner deletes them.</li>` : ""}
-${forms ? html`<li>${facts.comments ? "Spam and deleted comments" : "Spam"}: about ${KEEP.discardedDays} days.</li>
-<li>The scrambled code made from your IP address: about ${KEEP.networkHashDays} days.</li>
-<li>A scrambled code made from your email address, when the site’s owner deletes everything you sent: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>` : ""}
+${forms ? html`<li>${facts.comments ? "Spam and deleted comments" : "Spam"}: about ${KEEP.discardedDays} days.</li>` : ""}
 ${facts.comments && facts.contactForm ? "" : html`<li>Anything sent through a form the site no longer shows: until the site’s owner deletes it.</li>`}
+<li>The scrambled code made from your IP address when you send a form: about ${KEEP.networkHashDays} days.</li>
+<li>A scrambled code made from your email address, when the site’s owner deletes everything you sent: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
 <li>Attempts to sign in to the site’s admin, with part of your IP address, your browser details and a scrambled code made from the email address used: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
 <li>Backups: up to ${KEEP.siteVersionDays} more days after something is deleted from the site.</li>
 </ul>`;
@@ -140,9 +146,9 @@ function policyBody(facts: PolicyFacts, contact: PolicyContact, published: Video
 <h2>Visiting the site</h2>
 <p>Pages reach you through Cloudflare, which handles your IP address and browser details to deliver the site and keep it safe.</p>
 ${facts.comments ? html`<h2>Comments</h2>
-<p>When you leave a comment, the site keeps your name, the comment, the time, and your email address if you give one. Your email address is never shown. Your IP address is kept only as a scrambled code, used to stop spam.</p>` : ""}
+<p>When you leave a comment, the site keeps your name, the comment, the time, and your email address if you give one. Your email address is never shown. ${addressKept(facts.akismet.comments)}</p>` : ""}
 ${facts.contactForm ? html`<h2>Contact form</h2>
-<p>When you write through the contact form, the site keeps your name, email address and message so it can answer you. Your IP address is kept only as a scrambled code, used to stop spam.${facts.translatesMessages ? ` ${aiModelPhrase(facts.aiProvider)} may receive your message to find its language and, if needed, translate it.` : ""}</p>` : ""}
+<p>When you write through the contact form, the site keeps your name, email address and message so it can answer you. ${addressKept(facts.akismet.messages)}${facts.translatesMessages ? ` ${aiModelPhrase(facts.aiProvider)} may receive your message to find its language and, if needed, translate it.` : ""}</p>` : ""}
 ${facts.comments || facts.contactForm ? html`<p>When you send a form, your browser keeps a copy of what you typed until the page opens again or you close the tab, so your text is not lost if something goes wrong. After 10 minutes it no longer puts the text back.</p>` : ""}
 ${spamSection(facts)}
 ${facts.newsletter ? html`<h2>Newsletter</h2>

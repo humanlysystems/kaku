@@ -1,24 +1,20 @@
 // Settings › Security (SettingsSecurity mockup): the admin address, passkeys for everyone, emailed
 // codes for owners and the new-sign-in email. Saving needs a sign-in in the last 10 minutes.
 
-import { api } from "../api";
 import { h } from "../dom";
 import { withRecentSignIn } from "./reauth";
 import { group, inputRow, switchRow, twoColumns } from "./settings-rows";
-import { changedFields, confirmPasskeyRule, signInSwitches } from "./signin-rules";
+import { changedFields, saveSettings } from "./settings-save";
+import { confirmPasskeyRule, signInSwitches } from "./signin-rules";
 import type { SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 
 type Security = SettingsGroups["security"];
 
-/**
- * Saves the security fields given, asking the person to confirm it's them when their sign-in is old. Only
- * what was changed on the screen is sent; the server keeps the rest, which another owner may have
- * changed since this screen was opened.
- */
-export async function saveSecurity(value: Partial<Security>): Promise<Security | null> {
-  const result = await withRecentSignIn(() => api.put<{ settings: Security }>("/settings/security", value), "Changing security settings");
-  return result ? result.value.settings : null;
+/** Saves the security fields that changed, asking the person to confirm it's them when their sign-in is old. */
+export async function saveSecurity(shown: Security, wanted: Partial<Security>): Promise<Security | null> {
+  const result = await withRecentSignIn(() => saveSettings("security", shown, wanted), "Changing security settings");
+  return result ? result.value : null;
 }
 
 export function securityTab(initial: Security): SettingsTab {
@@ -42,10 +38,10 @@ export function securityTab(initial: Security): SettingsTab {
       try {
         if (body.requirePasskeys && !(await confirmPasskeyRule())) return false;
         const moved = body.adminPath !== undefined;
-        const stored = await saveSecurity(body);
+        const stored = await saveSecurity(initial, wanted);
         if (!stored) return false;
+        // Another owner's change may have come back with this save, and every field is redrawn here.
         Object.assign(initial, stored);
-        // Another owner's change may have come back with this save.
         rules.show(stored);
         newDevice.input.checked = stored.newDeviceEmail;
         adminPath.input.value = stored.adminPath;

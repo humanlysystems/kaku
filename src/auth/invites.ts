@@ -3,16 +3,19 @@
 
 import { INVITE_TTL_MS, type Role } from "../config";
 import { randomId, randomToken, sha256Hex } from "../lib/crypto";
-import { isoAfter, nowIso } from "../lib/time";
-import { outboxInsert } from "../mail/outbox";
+import { isoAfter, nowIso, SQL_NOW } from "../lib/time";
+import { nudgeMailQueue, outboxInsert } from "../mail/outbox";
 import { conflict } from "../http/respond";
 import { endAllSessionsStatements } from "./sessions";
 import type { SqlCondition } from "../db/audit";
 
 export const inviteLink = (env: Env, adminPath: string, token: string): string => `${env.SITE_ORIGIN}${adminPath}/invite#${token}`;
 
-/** Creates an invite and queues its email. Returns the invite id. */
-export async function createInvite(env: Env, options: { email: string; role: Role; invitedBy: string | null; adminPath: string; siteName: string; onlyWhile: SqlCondition }): Promise<string | null> {
+/**
+ * Creates an invite and queues its email. Returns the invite id, or null when `onlyWhile` no longer
+ * holds. `record` gives the audit row, stored in the same batch, so no invite goes out without one.
+ */
+export async function createInvite(env: Env, options: { email: string; role: Role; invitedBy: string | null; adminPath: string; siteName: string; onlyWhile: SqlCondition }, record: (id: string, onlyIf: SqlCondition) => D1PreparedStatement): Promise<string | null> {
   const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(options.email).first();
   if (existing) throw conflict("Someone with that email address already has an account.");
   const token = randomToken();
@@ -27,11 +30,12 @@ export async function createInvite(env: Env, options: { email: string; role: Rol
   const results = await env.DB.batch([
     // A new invite replaces any earlier unused one for the same address.
     env.DB.prepare(`UPDATE invites SET used_at = ? WHERE email = ? AND used_at IS NULL AND ${options.onlyWhile.sql}`).bind(nowIso(), options.email, ...options.onlyWhile.bindings),
-    env.DB.prepare(`INSERT INTO invites (id, email, role, token_hash, expires_at, invited_by, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${options.onlyWhile.sql}`).bind(id, options.email, options.role, await sha256Hex(token), isoAfter(INVITE_TTL_MS), options.invitedBy, nowIso(), ...options.onlyWhile.bindings),
+    env.DB.prepare(`INSERT INTO invites (id, email, role, token_hash, expires_at, invited_by, created_at) SELECT ?, ?, ?, ?, ?, ?, ${SQL_NOW} WHERE ${options.onlyWhile.sql}`).bind(id, options.email, options.role, await sha256Hex(token), isoAfter(INVITE_TTL_MS), options.invitedBy, ...options.onlyWhile.bindings),
+    record(id, options.onlyWhile),
     mail.statement,
   ]);
   if (!results.at(-1)?.meta.changes) return null;
-  await env.MAIL_QUEUE.send({ outboxId: mail.id });
+  await nudgeMailQueue(env, [mail.id]);
   return id;
 }
 
@@ -52,12 +56,13 @@ export async function acceptInvite(db: D1Database, token: string, name: string):
     // admin cannot re-enable someone an owner has since disabled.
     if (invite.invited_by !== null || invite.delivery_status !== "printed") return null;
     // A recovery invite re-enables the account with the role it was issued for. Recovery assumes the
-    // old passkeys and sessions may be in someone else's hands, so all of them end here and the
-    // person adds a new passkey before anything else.
+    // old passkeys and sessions may be in someone else's hands, so all of them end here, with every
+    // open invite the account sent, and the person adds a new passkey before anything else.
     await db.batch([
       db.prepare("UPDATE users SET disabled_at = NULL, role = ?, passkey_required = 1 WHERE id = ?").bind(invite.role, existing.id),
       db.prepare("DELETE FROM passkeys WHERE user_id = ?").bind(existing.id),
       ...endAllSessionsStatements(db, existing.id),
+      db.prepare("UPDATE invites SET used_at = ? WHERE invited_by = ? AND used_at IS NULL").bind(nowIso(), existing.id),
     ]);
     return existing.id;
   }

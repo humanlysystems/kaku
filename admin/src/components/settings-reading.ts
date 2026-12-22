@@ -6,6 +6,7 @@ import { h } from "../dom";
 import { href } from "../router";
 import { formDialog } from "./settings-dialog";
 import { actionRow, addButton, group, rowButton, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { saveSettings } from "./settings-save";
 import type { HomeBlock, Section, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, selectField, showFieldError, textField, toast } from "./ui";
 
@@ -293,8 +294,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   });
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
-    const body: Reading = {
-      ...initial,
+    const wanted: Partial<Reading> = {
       postsPerPage: Number(postsPerPage.select.value),
       feedContent: feed.select.value as Reading["feedContent"],
       readingTime: readingTime.input.checked,
@@ -311,13 +311,9 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feed.select, sections: addSection, home: addBlock, path: addSection, name: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select };
     const saved = await busy(saveButton, async () => {
       try {
-        const { settings: stored } = await api.put<{ settings: Reading }>("/settings/reading", body);
-        Object.assign(initial, stored);
+        await saveSettings("reading", initial, wanted);
         // The intro text belongs to General; an edited Intro block saves it there too.
-        if (state.intro !== settings.general.intro) {
-          const { settings: general } = await api.put<{ settings: SettingsGroups["general"] }>("/settings/general", { ...settings.general, intro: state.intro });
-          Object.assign(settings.general, general);
-        }
+        if (state.intro !== settings.general.intro) await saveSettings("general", settings.general, { intro: state.intro });
         toast("Settings saved.");
         return true;
       } catch (error) {

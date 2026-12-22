@@ -47,14 +47,22 @@ describe("what the privacy policy says", () => {
     const signIns = "Attempts to sign in to the site’s admin, with part of your IP address, your browser details and a scrambled code made from the email address used: one year.";
     const backups = "Backups: up to 30 more days after something is deleted from the site.";
     const hidden = "Anything sent through a form the site no longer shows: until the site’s owner deletes it.";
-    const address = "The scrambled code made from your IP address: about 30 days.";
+    const address = "The scrambled code made from your IP address when you send a form: about 30 days.";
     const erased = "A scrambled code made from your email address, when the site’s owner deletes everything you sent: one year.";
     const comments = "Comments, published or waiting for approval: until you ask for them to be deleted, or the site’s owner deletes them.";
     const messages = "Messages: until the site’s owner deletes them.";
-    expect(kept(settings())).toEqual([hidden, signIns, backups]);
-    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", address, erased, hidden, signIns, backups]);
-    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", address, erased, hidden, signIns, backups]);
+    expect(kept(settings())).toEqual([hidden, address, erased, signIns, backups]);
+    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", hidden, address, erased, signIns, backups]);
+    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", hidden, address, erased, signIns, backups]);
     expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: about 30 days.", address, erased, signIns, backups]);
+  });
+
+  it("says the full address waits for Akismet only where Akismet checks", () => {
+    const waits = "The full address waits in a queue until Akismet has checked what you sent, and is then dropped.";
+    const both = { ...withComments, email: { contactForm: true } };
+    const times = (value: PublicSettings) => policyText(value).split(waits).length - 1;
+    expect(times(settings(both))).toBe(0);
+    expect(times(settings({ ...both, integrations: { support: null, checks: { ...NO_CHECKS, messages: { akismet: true, ai: false } } } }))).toBe(1);
   });
 
   it("names each outside check only for the forms that are on", () => {

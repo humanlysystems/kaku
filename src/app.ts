@@ -3,7 +3,7 @@
 import { adminShell } from "./admin/shell";
 import { isPreviewStylesheet, previewEntryId, servePreview, servePreviewStylesheet } from "./admin/preview";
 import { handleApi } from "./api/index";
-import { maintenanceOn } from "./publisher/maintenance";
+import { FORMS_PAUSED, maintenanceOn } from "./publisher/maintenance";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
 import { errorResponse, htmlResponse } from "./http/respond";
 import { html } from "./lib/html";
@@ -53,7 +53,7 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   if (formHandler) {
     const refusal = cheapFormRefusal(request, env.SITE_ORIGIN);
     if (refusal) return refusal;
-    if (await maintenanceOn(env)) return new Response("The site is being restored. Try again in a few minutes.", { status: 503, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store", "Retry-After": "600" } });
+    if (await maintenanceOn(env)) return new Response(FORMS_PAUSED, { status: 503, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store", "Retry-After": "600" } });
     return formHandler(request, env);
   }
   const { adminPath } = await livePointer(env);

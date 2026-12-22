@@ -69,7 +69,7 @@ async function validComment(db: D1Database, form: URLSearchParams, entryId: stri
 export async function handleCommentForm(request: Request, env: Env): Promise<Response> {
   let form: URLSearchParams;
   try {
-    form = await readFormBody(request);
+    form = await readFormBody(request, env);
   } catch (error) {
     return formFailureResponse(error);
   }

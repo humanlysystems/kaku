@@ -2,9 +2,10 @@
 // removal, media in the trash, media used by settings, authors' view of other drafts, and the admin
 // address never hiding a page.
 
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { randomId } from "../src/lib/crypto";
+import { isJsonBody } from "../src/http/respond";
 import { call, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -92,4 +93,21 @@ describe("security review fixes", () => {
     expect(lastStatus).toBe(429);
     // Over a hundred calls in a row take longer than the default five seconds on a busy machine.
   }, 30_000);
+});
+
+describe("bodies that arrive slowly", () => {
+  it("refuses a made-up session cookie without waiting for the body", async () => {
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const headers = { Cookie: "__Host-hp_session=made-up", Origin: env.SITE_ORIGIN, "Content-Type": "application/json", "CF-Connecting-IP": "2001:db8:cccc:1::1" };
+    // The body never ends, so an answer means it was not waited for.
+    const answer = await exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api/me`, { method: "PUT", headers, body: readable });
+    expect(answer.status).toBe(401);
+    await writable.abort().catch(() => undefined);
+  });
+
+  it("knows JSON by one rule, however the type is written", () => {
+    const asked = (type: string) => isJsonBody(new Request("https://site.example/", { method: "POST", body: "{}", headers: { "Content-Type": type } }));
+    expect(["application/json", "Application/JSON; charset=utf-8", "application/json ;x=1"].map(asked)).toEqual([true, true, true]);
+    expect(["application/jsonp", "text/plain"].map(asked)).toEqual([false, false]);
+  });
 });

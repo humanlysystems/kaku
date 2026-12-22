@@ -130,7 +130,7 @@ async function verifyCode(context: ApiContext): Promise<Response> {
 }
 
 async function passkeyOptions(context: ApiContext): Promise<Response> {
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
+  if (!(await rateLimit(context.env, "passkeyAttempt", [{ ip: context.ip }]))) {
     await recordCapped(context, "sign_in", "passkey:rate_limited");
     throw tooMany();
   }
@@ -140,7 +140,7 @@ async function passkeyOptions(context: ApiContext): Promise<Response> {
 }
 
 async function passkeyVerify(context: ApiContext): Promise<Response> {
-  if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
+  if (!(await rateLimit(context.env, "passkeyAttempt", [{ ip: context.ip }]))) {
     await recordCapped(context, "sign_in", "passkey:rate_limited");
     throw tooMany();
   }

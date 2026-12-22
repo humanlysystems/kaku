@@ -2,7 +2,7 @@
 // floats over the page with no dimmed backdrop, like every admin dialog.
 
 import { type Child, h, uid } from "../dom";
-import { button } from "./ui";
+import { button, showDialog } from "./ui";
 
 /**
  * Shows `body` with Cancel and a confirm button. `check` runs before closing and may return a
@@ -43,7 +43,6 @@ export function formDialog(title: string, body: Child[], confirm: string, check:
       event.preventDefault();
       close(false);
     });
-    document.body.appendChild(dialog);
-    dialog.showModal();
+    showDialog(dialog);
   });
 }

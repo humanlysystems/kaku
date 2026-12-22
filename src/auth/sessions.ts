@@ -3,8 +3,8 @@
 
 import { type Role, SESSION } from "../config";
 import type { SqlCondition } from "../db/audit";
-import { randomToken, sha256Hex } from "../lib/crypto";
-import { isoAfter, isoBefore, nowIso } from "../lib/time";
+import { randomId, randomToken, sha256Hex } from "../lib/crypto";
+import { isoAfter, isoBefore, nowIso, SQL_NOW } from "../lib/time";
 
 export type SignInMethod = "passkey" | "code" | "invite";
 
@@ -81,10 +81,10 @@ export async function createSession(db: D1Database, userId: string, proof: SignI
   const [created] = await db.batch([
     db
       .prepare(
-        `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${allowed.sql}`,
+        `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix, sign_in_id)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${allowed.sql}`,
       )
-      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, proof.method, meta.userAgent, meta.ipPrefix, ...allowed.bindings),
+      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, proof.method, meta.userAgent, meta.ipPrefix, randomId(), ...allowed.bindings),
     db.prepare("UPDATE users SET first_sign_in_at = ? WHERE id = ? AND first_sign_in_at IS NULL").bind(now, userId),
   ]);
   return created?.meta.changes ? token : null;
@@ -147,7 +147,7 @@ export const ownerSessionLive = (tokenHash: string): SqlCondition => ({
 });
 
 export const endSessionStatement = (db: D1Database, tokenHash: string): D1PreparedStatement =>
-  db.prepare("UPDATE sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL").bind(nowIso(), tokenHash);
+  db.prepare(`UPDATE sessions SET ended_at = ${SQL_NOW} WHERE token_hash = ? AND ended_at IS NULL`).bind(tokenHash);
 
 /**
  * Ends every session of a person and cancels their pending email change in the same batch. Ending all
@@ -160,9 +160,8 @@ export const endAllSessionsStatements = (db: D1Database, userId: string, onlyIf?
 
 /** The same for every session but one, whose token hash is `keptTokenHash`. */
 export const endOtherSessionsStatements = (db: D1Database, userId: string, keptTokenHash: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement[] => {
-  const now = nowIso();
   return [
-    db.prepare(`UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ? AND (${onlyIf.sql})`).bind(now, userId, keptTokenHash, ...onlyIf.bindings),
+    db.prepare(`UPDATE sessions SET ended_at = ${SQL_NOW} WHERE user_id = ? AND ended_at IS NULL AND token_hash != ? AND (${onlyIf.sql})`).bind(userId, keptTokenHash, ...onlyIf.bindings),
     cancelEmailChangesStatement(db, userId, onlyIf),
   ];
 };
@@ -170,6 +169,34 @@ export const endOtherSessionsStatements = (db: D1Database, userId: string, keptT
 /** Cancels a person's pending email change, for when one of their sessions may be in the wrong hands. */
 export const cancelEmailChangesStatement = (db: D1Database, userId: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement =>
   db.prepare(`UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL AND (${onlyIf.sql})`).bind(nowIso(), userId, ...onlyIf.bindings);
+
+/**
+ * The sign-in of a session row `s` is not the one `keptTokenHash` belongs to. A session that moved to
+ * a new token leaves its old row behind with the same sign_in_id, and that row is still the same sign-in.
+ * Rows stored before migration 0011 have no id and go by their start time.
+ */
+const otherSignIn = (keptTokenHash: string): SqlCondition => ({
+  sql: "COALESCE(s.sign_in_id, s.created_at) IS NOT (SELECT COALESCE(kept.sign_in_id, kept.created_at) FROM sessions kept WHERE kept.token_hash = ? AND kept.user_id = s.user_id)",
+  bindings: [keptTokenHash],
+});
+
+/**
+ * Cancels open invites sent from an emailed-code sign-in by people who have a passkey, apart from the
+ * sign-in `keptTokenHash` belongs to: someone with only the mailbox could have sent them to return by.
+ * The database stamps both times compared here (SQL_NOW), so an invite sent together with a log out
+ * counts as that session's, and one sent after signing in again does not.
+ */
+export const cancelCodeInvitesStatement = (db: D1Database, keptTokenHash: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement => {
+  const other = otherSignIn(keptTokenHash);
+  return db
+    .prepare(
+      `UPDATE invites SET used_at = ? WHERE used_at IS NULL AND invited_by IN (SELECT user_id FROM passkeys)
+       AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = invites.invited_by AND s.method = 'code' AND ${other.sql}
+                   AND s.created_at <= invites.created_at AND (s.ended_at IS NULL OR s.ended_at >= invites.created_at))
+       AND (${onlyIf.sql})`,
+    )
+    .bind(nowIso(), ...other.bindings, ...onlyIf.bindings);
+};
 
 /**
  * For when codes for owners are turned off: ends the sessions an emailed code opened for people who
@@ -181,22 +208,16 @@ export const cancelEmailChangesStatement = (db: D1Database, userId: string, only
  * is emailed about each one.
  */
 export const endCodeSessionsStatements = (db: D1Database, keptTokenHash: string): D1PreparedStatement[] => {
-  const now = nowIso();
+  const other = otherSignIn(keptTokenHash);
   return [
     db
       .prepare(
         `UPDATE email_changes SET used_at = ? WHERE used_at IS NULL AND user_id IN (SELECT user_id FROM passkeys)
-         AND user_id IN (SELECT user_id FROM sessions WHERE method = 'code' AND token_hash != ?)`,
+         AND user_id IN (SELECT s.user_id FROM sessions s WHERE s.method = 'code' AND ${other.sql})`,
       )
-      .bind(now, keptTokenHash),
-    db
-      .prepare(
-        `UPDATE invites SET used_at = ? WHERE used_at IS NULL AND invited_by IN (SELECT user_id FROM passkeys)
-         AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = invites.invited_by AND s.method = 'code' AND s.token_hash != ?
-                     AND s.created_at <= invites.created_at AND (s.ended_at IS NULL OR s.ended_at >= invites.created_at))`,
-      )
-      .bind(now, keptTokenHash),
-    db.prepare("UPDATE sessions SET ended_at = ? WHERE method = 'code' AND ended_at IS NULL AND token_hash != ? AND user_id IN (SELECT user_id FROM passkeys)").bind(now, keptTokenHash),
+      .bind(nowIso(), ...other.bindings),
+    cancelCodeInvitesStatement(db, keptTokenHash),
+    db.prepare(`UPDATE sessions SET ended_at = ${SQL_NOW} WHERE method = 'code' AND ended_at IS NULL AND token_hash != ? AND user_id IN (SELECT user_id FROM passkeys)`).bind(keptTokenHash),
   ];
 };
 
@@ -210,8 +231,8 @@ export async function rotateSessionStatement(db: D1Database, oldTokenHash: strin
   const tokenHash = await sha256Hex(token);
   const statement = db
     .prepare(
-      `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix)
-       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix FROM sessions WHERE token_hash = ? AND ended_at IS NULL AND (${onlyIf.sql})`,
+      `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix, sign_in_id)
+       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix, sign_in_id FROM sessions WHERE token_hash = ? AND ended_at IS NULL AND (${onlyIf.sql})`,
     )
     .bind(tokenHash, nowIso(), oldTokenHash, ...onlyIf.bindings);
   return { token, tokenHash, statement };

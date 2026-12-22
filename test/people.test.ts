@@ -2,10 +2,11 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { randomId } from "../src/lib/crypto";
 import { createInvite } from "../src/auth/invites";
+import { auditStatement } from "../src/db/audit";
 import { ownerSessionLive } from "../src/auth/sessions";
 import { sha256Hex } from "../src/lib/crypto";
 import { senderAddress } from "../src/mail/outbox";
-import { addUser, call, signedInAs } from "./helpers";
+import { addUser, call, interleaved, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
@@ -97,12 +98,46 @@ describe("Manage a user", () => {
   it("stores and mails no invite once the inviting owner's session has ended", async () => {
     const cookie = await signedInAs("late-inviter@site.example", "owner");
     const onlyWhile = ownerSessionLive(await sha256Hex(cookie.split("=")[1] ?? ""));
-    const invite = (email: string) => createInvite(env, { email, role: "owner", invitedBy: null, adminPath: "/ctrl", siteName: "Site", onlyWhile });
+    const invite = (email: string) => createInvite(env, { email, role: "owner", invitedBy: null, adminPath: "/ctrl", siteName: "Site", onlyWhile }, (id, sent) => auditStatement(env.DB, { userId: null, action: "invite", target: id, outcome: "done" }, sent));
     expect(await invite("in-time@site.example")).not.toBeNull();
     await call("/ctrl/api/auth/logout", { cookie, body: {} });
     expect(await invite("too-late-guest@site.example")).toBeNull();
     expect(await openInvite("too-late-guest@site.example")).toBeNull();
     expect(await env.DB.prepare("SELECT 1 FROM mail_outbox WHERE to_address = 'too-late-guest@site.example'").first()).toBeNull();
+  });
+
+  it("sends no invite without its audit row, and keeps one whose queue nudge failed", async () => {
+    const cookie = await signedInAs("audited-inviter@site.example", "owner");
+    await env.DB.prepare("CREATE TRIGGER refuse_invite_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'invite' BEGIN SELECT RAISE(ABORT, 'no audit'); END").run();
+    try {
+      expect((await call("/ctrl/api/users/invite", { cookie, body: { email: "unlogged@site.example", role: "editor" } })).status).toBe(500);
+    } finally {
+      await env.DB.prepare("DROP TRIGGER refuse_invite_audit").run();
+    }
+    expect(await openInvite("unlogged@site.example")).toBeNull();
+    const queueDown = { ...env, MAIL_QUEUE: { sendBatch: () => Promise.reject(new Error("queue down")) } } as unknown as Env;
+    const always = { sql: "1", bindings: [] };
+    const id = await createInvite(queueDown, { email: "still-sent@site.example", role: "editor", invitedBy: null, adminPath: "/ctrl", siteName: "Site", onlyWhile: always }, (inviteId, sent) => auditStatement(env.DB, { userId: null, action: "invite", target: inviteId, outcome: "done" }, sent));
+    expect(id).not.toBeNull();
+    expect(await env.DB.prepare("SELECT status FROM mail_outbox WHERE to_address = 'still-sent@site.example'").first()).toEqual({ status: "queued" });
+  });
+
+  it("says an accepted invite was not cancelled, and logs no cancel", async () => {
+    const cookie = await signedInAs("late-canceller@site.example", "owner");
+    await signedInAs("just-joined@site.example", "editor");
+    const { id } = (await env.DB.prepare("SELECT id FROM invites WHERE email = 'just-joined@site.example'").first<{ id: string }>())!;
+    expect((await call(`/ctrl/api/invites/${id}`, { method: "DELETE", cookie })).status).toBe(409);
+    expect((await call(`/ctrl/api/invites/${randomId()}`, { method: "DELETE", cookie })).status).toBe(404);
+    expect(await env.DB.prepare("SELECT 1 FROM audit_log WHERE action = 'invite_cancelled' AND target = ?").bind(id).first()).toBeNull();
+  });
+
+  it("never writes access back when Disable lands while a role is being saved", async () => {
+    const first = await signedInAs("race-first@site.example", "owner");
+    const second = await signedInAs("race-second@site.example", "owner");
+    const id = await addUser("race-target@site.example", "author");
+    const role = await interleaved("PUT", `/users/${id}`, second, { role: "editor" }, () => call(`/ctrl/api/users/${id}`, { method: "PUT", cookie: first, body: { disabled: true } }));
+    expect(role).toBe(409);
+    expect(await env.DB.prepare("SELECT role, disabled_at IS NOT NULL AS disabled FROM users WHERE id = ?").bind(id).first()).toEqual({ role: "author", disabled: 1 });
   });
 
   it("names the only owner when refusing to demote them", async () => {

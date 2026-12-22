@@ -40,6 +40,18 @@ export async function queueMail(env: Env, mail: OutgoingMail): Promise<string> {
   return id;
 }
 
+/**
+ * Tells the mail queue about rows a request has already stored. A failure here is only logged: the
+ * request's work is done, and the cron sends every row that is still queued.
+ */
+export async function nudgeMailQueue(env: Env, outboxIds: string[]): Promise<void> {
+  try {
+    await env.MAIL_QUEUE.sendBatch(outboxIds.map((outboxId) => ({ body: { outboxId } })));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "mail_queue_send_failed", message: error instanceof Error ? error.message : String(error) }));
+  }
+}
+
 interface OutboxRow {
   id: string;
   kind: MailKind;

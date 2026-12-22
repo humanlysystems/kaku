@@ -1,9 +1,9 @@
 // Settings › Privacy (SettingsPrivacy mockup): the generated privacy policy, what it covers now, and
 // the cookie notice.
 
-import { api } from "../api";
 import { h } from "../dom";
 import { group, inputRow, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { saveSettings } from "./settings-save";
 import type { PolicyCovers, SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 
@@ -42,10 +42,10 @@ export function privacyTab(data: SettingsData): SettingsTab {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
-    const body: PrivacySettings = { policy: policy.input.checked, ownText: ownText.input.value, cookieNotice: cookieNotice.input.checked, cookieText: cookieText.input.value };
+    const wanted: PrivacySettings = { policy: policy.input.checked, ownText: ownText.input.value, cookieNotice: cookieNotice.input.checked, cookieText: cookieText.input.value };
     const saved = await busy(saveButton, async () => {
       try {
-        const { settings: stored } = await api.put<{ settings: PrivacySettings }>("/settings/privacy", body);
+        const stored = await saveSettings("privacy", initial, wanted);
         // An emptied notice text comes back as the default one.
         cookieText.input.value = stored.cookieText;
         toast("Settings saved.");

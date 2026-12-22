@@ -6,10 +6,10 @@
 import { api, ApiError } from "../api";
 import { h, uid } from "../dom";
 import { icon } from "../icons";
-import { adminPath, href, navigate } from "../router";
+import { adminPath, href, navigate, screenGuard } from "../router";
 import { loadMe, session } from "../session";
 import { getPasskey } from "../webauthn";
-import { button, errorMessage, notice } from "./ui";
+import { button, errorMessage, notice, showDialog } from "./ui";
 
 const MINUTE_MS = 60_000;
 
@@ -23,11 +23,13 @@ export const needsRecentSignIn = (error: unknown): boolean => error instanceof A
  * `reason` starts the dialog's sentence, such as "Changing someone's role".
  */
 export async function withRecentSignIn<T>(action: () => Promise<T>, reason = "This step"): Promise<Guarded<T>> {
+  const stillHere = screenGuard();
   try {
     return { value: await action() };
   } catch (error) {
     if (!needsRecentSignIn(error)) throw error;
   }
+  if (!stillHere()) return null;
   const confirmed = await confirmItsYou(reason);
   return confirmed ? { value: await action() } : null;
 }
@@ -108,8 +110,7 @@ async function confirmItsYou(reason: string): Promise<boolean> {
       event.preventDefault();
       close(false);
     });
-    document.body.appendChild(dialog);
-    dialog.showModal();
+    showDialog(dialog);
     primary.focus();
   });
 }

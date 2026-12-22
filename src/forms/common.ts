@@ -10,6 +10,7 @@ import { HttpError, readTextCapped } from "../http/respond";
 import { clientIp } from "../http/request";
 import { keyedHash, normalizeEmail } from "../lib/crypto";
 import { rateLimit } from "../limiter";
+import { FORMS_PAUSED, maintenanceOn } from "../publisher/maintenance";
 import { HONEYPOT_FIELD, type FormErrorCode } from "../render/comments";
 
 const NO_STORE = { ...PUBLIC_HEADERS, "Cache-Control": "no-store" };
@@ -46,12 +47,15 @@ export function cheapFormRefusal(request: Request, siteOrigin: string): Response
 }
 
 /** Reads a URL-encoded form body of at most FORMS.maxBodyBytes. Throws a 413 or 400 HttpError. */
-export async function readFormBody(request: Request): Promise<URLSearchParams> {
+export async function readFormBody(request: Request, env: Env): Promise<URLSearchParams> {
   const declared = Number(request.headers.get("Content-Length") ?? "0");
   if (declared > FORMS.maxBodyBytes) throw new HttpError(413, "too_large", "The form is too large.");
   const mediaType = (request.headers.get("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase();
   if (mediaType !== "application/x-www-form-urlencoded") throw new HttpError(400, "bad_request", "Send the form as a web form.");
-  return new URLSearchParams(await readTextCapped(request, FORMS.maxBodyBytes));
+  const form = new URLSearchParams(await readTextCapped(request, FORMS.maxBodyBytes));
+  // Asked again after the body, which can take its time: nothing is stored while the database is restored.
+  if (await maintenanceOn(env)) throw new HttpError(503, "maintenance", FORMS_PAUSED);
+  return form;
 }
 
 /** Answers a refused or malformed form post before any page is known. */

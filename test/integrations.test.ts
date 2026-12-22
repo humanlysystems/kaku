@@ -5,9 +5,9 @@ import { integrationRoutes } from "../src/api/integrations";
 import { aiRoutes } from "../src/api/ai";
 import { readProviderConfig } from "../src/ai/config";
 import { validateCustomBaseUrl } from "../src/ai/custom-url";
-import { openSecret, readIntegrationKey, saveIntegrationKey, sealSecret } from "../src/ai/keys";
-import { readSettings, type SettingsGroups, writeSettingsStatement } from "../src/db/settings";
-import { call, signedInAs } from "./helpers";
+import { openSecret, readIntegrationKey, holdIntegrationKey, deleteIntegrationKeyStatement, saveIntegrationKeyStatement, sealSecret } from "../src/ai/keys";
+import { holdSettings, isSettingsConflict, readSettings, replaceSettingsStatement, type SettingsGroups, writeSettingsStatement } from "../src/db/settings";
+import { call, interleaved, signedInAs } from "./helpers";
 
 // The routes are registered here when src/api/index.ts does not yet register them itself.
 if (apiRouter.match("GET", "/integrations") === null) integrationRoutes(apiRouter);
@@ -42,7 +42,7 @@ describe("integration keys", () => {
     // The row holds no plain copy of the key, and the sealed value opens only under its own name.
     const row = await env.DB.prepare("SELECT iv, ciphertext FROM integration_keys WHERE name = 'ai:claude'").first<{ iv: ArrayBuffer; ciphertext: ArrayBuffer }>();
     expect(new TextDecoder().decode(new Uint8Array(row!.ciphertext))).not.toContain(CLAUDE_KEY);
-    await saveIntegrationKey(env, "akismet", "akismet-round-trip");
+    await (await saveIntegrationKeyStatement(env, "akismet", "akismet-round-trip")).run();
     expect(await readIntegrationKey(env, "akismet")).toBe("akismet-round-trip");
     const sealed = await sealSecret(env.HASH_SECRET, "akismet", "value");
     expect(await openSecret(env.HASH_SECRET, "akismet", sealed)).toBe("value");
@@ -53,6 +53,25 @@ describe("integration keys", () => {
     expect((await call("/ctrl/api/integrations/ai/claude", { method: "PUT", body: { model: "claude-sonnet-5-5" }, cookie })).status).toBe(200);
     const models = await json<{ models: { id: string; label: string }[] }>(await call("/ctrl/api/integrations/ai/claude/models", { cookie }));
     expect(models.models).toContainEqual({ id: "claude-haiku-5-5", label: "Claude Haiku 5.5" });
+  });
+
+  it("refuses a switch that relies on a key changed or removed since it was read", async () => {
+    await (await saveIntegrationKeyStatement(env, "akismet", "first")).run();
+    const settingsHeld = await holdSettings(env.DB, "integrations");
+    const keyHeld = await holdIntegrationKey(env, "akismet");
+    const save = () => replaceSettingsStatement(env.DB, "integrations", settingsHeld.stored, settingsHeld.value, "", keyHeld.unchanged).run();
+    await (await saveIntegrationKeyStatement(env, "akismet", "second")).run();
+    expect(isSettingsConflict(await save().catch((error: unknown) => error))).toBe(true);
+    await deleteIntegrationKeyStatement(env.DB, "akismet").run();
+    expect(isSettingsConflict(await save().catch((error: unknown) => error))).toBe(true);
+  });
+
+  it("never switches a service on while its key is being removed", async () => {
+    const cookie = await signedInAs("keys-race@site.example", "owner");
+    // Off to begin with, so removing the key leaves the settings as they were and only the key's own guard notices.
+    expect((await call("/ctrl/api/integrations/newsletter", { method: "PUT", body: { key: "bd-key", enabled: false }, cookie })).status).toBe(200);
+    expect(await interleaved("PUT", "/integrations/newsletter", cookie, { enabled: true }, () => call("/ctrl/api/integrations/newsletter", { method: "DELETE", cookie }))).toBe(409);
+    expect((await readSettings(env.DB, "integrations")).newsletter).toBe(false);
   });
 
   it("lets only owners see or change integrations", async () => {

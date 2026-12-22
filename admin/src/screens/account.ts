@@ -115,15 +115,14 @@ function sessionRow(item: SignedInSession): HTMLElement {
 }
 
 function sessionsGroup(sessions: SignedInSession[]): HTMLElement {
-  const others = sessions.filter((item) => !item.current);
+  // Always offered: it also cancels an email change asked for by someone who has logged out since.
   const everywhereElse: HTMLButtonElement = rowButton("Sign out everywhere else", () =>
     void busy(everywhereElse, async () => {
-      await Promise.all(others.map((item) => api.delete(`/me/sessions/${item.id}`)));
+      await api.post("/me/sessions/end-others");
       toast("Signed out everywhere else.");
       reloadAccount();
     }),
   );
-  everywhereElse.disabled = others.length === 0;
   return group("Signed in on", [...sessions.map(sessionRow), actionRow(h("span"), everywhereElse)]);
 }
 

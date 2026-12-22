@@ -8,7 +8,7 @@ import { EMAIL_CHANGE_TTL_MS } from "../config";
 import type { SqlCondition } from "../db/audit";
 import { randomId, randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
-import { type OutgoingMail, outboxInsert } from "../mail/outbox";
+import { nudgeMailQueue, type OutgoingMail, outboxInsert } from "../mail/outbox";
 import { sessionLive } from "./sessions";
 
 /** The token in the confirm link: the same alphabet and length bounds as an invite token. */
@@ -104,7 +104,7 @@ export async function requestEmailChange(env: Env, request: EmailChangeRequest, 
     noticeMail.statement,
   ]);
   if (!results.at(-1)?.meta.changes) return null;
-  await env.MAIL_QUEUE.sendBatch([{ body: { outboxId: newMail.id } }, { body: { outboxId: noticeMail.id } }]);
+  await nudgeMailQueue(env, [newMail.id, noticeMail.id]);
   return id;
 }
 

@@ -3,6 +3,7 @@
 
 import { DEFAULT_ADMIN_PATH } from "../config";
 import { nowIso } from "../lib/time";
+import type { SqlCondition } from "./audit";
 
 export interface Section {
   /** The list's address, such as /blog. */
@@ -236,17 +237,28 @@ export async function holdSettings<G extends SettingsGroup>(db: D1Database, grou
  * Writes a group only while its row is still `expected` (from storedSettings). Otherwise the value is
  * NULL, which the column refuses, and that error undoes the whole batch this is in; isSettingsConflict
  * recognises it. A condition on this statement alone would leave the rest of the batch in place.
+ * `onlyIf` is one more thing that must still hold, such as the key a switch depends on.
  */
-export const replaceSettingsStatement = <G extends SettingsGroup>(db: D1Database, group: G, expected: string | null, value: SettingsGroups[G], userId: string): D1PreparedStatement =>
+export const replaceSettingsStatement = <G extends SettingsGroup>(db: D1Database, group: G, expected: string | null, value: SettingsGroups[G], userId: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement =>
   db
     .prepare(
       `INSERT INTO settings (key, value_json, updated_at, updated_by)
-       SELECT ?, CASE WHEN (SELECT value_json FROM settings WHERE key = ?) IS ? THEN ? END, ?, ? WHERE true
+       SELECT ?, CASE WHEN (SELECT value_json FROM settings WHERE key = ?) IS ? AND (${onlyIf.sql}) THEN ? END, ?, ? WHERE true
        ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
     )
-    .bind(group, group, expected, JSON.stringify(value), nowIso(), userId);
+    .bind(group, group, expected, ...onlyIf.bindings, JSON.stringify(value), nowIso(), userId);
 
-export const isSettingsConflict = (error: unknown): boolean => error instanceof Error && error.message.includes("NOT NULL constraint failed: settings.value_json");
+/** The same for one menu, whose row is `expected` (null while the menu has never been saved). */
+export const replaceMenuStatement = (db: D1Database, location: string, expected: string | null, itemsJson: string, userId: string): D1PreparedStatement =>
+  db
+    .prepare(
+      `INSERT INTO menus (location, items_json, updated_at, updated_by)
+       SELECT ?, CASE WHEN (SELECT items_json FROM menus WHERE location = ?) IS ? THEN ? END, ?, ? WHERE true
+       ON CONFLICT (location) DO UPDATE SET items_json = excluded.items_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    )
+    .bind(location, location, expected, itemsJson, nowIso(), userId);
+
+export const isSettingsConflict = (error: unknown): boolean => error instanceof Error && /NOT NULL constraint failed: (?:settings\.value_json|menus\.items_json)/.test(error.message);
 
 export const writeSettingsStatement = <G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string | null): D1PreparedStatement =>
   db

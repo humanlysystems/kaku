@@ -6,6 +6,7 @@ import { type Child, h, uid } from "../dom";
 import { icon, type IconName } from "../icons";
 import { ago, formatDateTime } from "./format";
 import { href } from "../router";
+import { session } from "../session";
 
 type Click = (event: MouseEvent) => void;
 
@@ -121,6 +122,16 @@ export function toast(message: string, kind: "info" | "error" = "info"): void {
 /** The message to show for any failure: the server's own words, or a plain fallback. */
 export const errorMessage = (error: unknown): string => (error instanceof ApiError ? error.message : error instanceof Error && error.name === "NotAllowedError" ? "The passkey request was cancelled." : "Something went wrong. Try again.");
 
+/**
+ * Opens a dialog over the page. Once the person is signed out it is cancelled instead: a request that
+ * was still under way must not put something from the admin over the sign-in screen.
+ */
+export function showDialog(dialog: HTMLDialogElement): void {
+  document.body.appendChild(dialog);
+  if (session.me) dialog.showModal();
+  else dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+}
+
 /** Asks the user to confirm a step. Resolves true when they choose the confirm button. */
 export function confirmDialog(options: { title: string; text: Child; confirm: string; danger?: boolean }): Promise<boolean> {
   return new Promise((resolve) => {
@@ -141,8 +152,7 @@ export function confirmDialog(options: { title: string; text: Child; confirm: st
       ),
     );
     dialog.addEventListener("cancel", () => close(false));
-    document.body.appendChild(dialog);
-    dialog.showModal();
+    showDialog(dialog);
   });
 }
 

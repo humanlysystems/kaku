@@ -3,7 +3,8 @@
 
 import { api, query } from "../api";
 import { h, uid } from "../dom";
-import { button, textField } from "./ui";
+import { screenGuard } from "../router";
+import { button, showDialog, textField } from "./ui";
 
 const CUSTOM = "custom";
 const LABEL_MAX = 60;
@@ -28,7 +29,9 @@ const optionGroup = (label: string, choices: Choice[]) => (choices.length ? h("o
 
 /** Resolves the new item, or null when the dialog is cancelled. */
 export async function openMenuPicker(sections: { name: string; path: string }[]): Promise<Choice | null> {
+  const stillHere = screenGuard();
   const [pages, posts] = await Promise.all([publishedEntries("page").catch(() => null), publishedEntries("post").catch(() => null)]);
+  if (!stillHere()) return null;
   return new Promise((resolve) => {
     const titleId = uid("dialog");
     const selectId = uid("select");
@@ -83,9 +86,8 @@ export async function openMenuPicker(sections: { name: string; path: string }[])
     );
     dialog.append(form);
     dialog.addEventListener("cancel", () => close(null));
-    document.body.appendChild(dialog);
     sync();
-    dialog.showModal();
+    showDialog(dialog);
     select.focus();
   });
 }

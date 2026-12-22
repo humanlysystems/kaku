@@ -32,7 +32,7 @@ export async function handleNewsletterForm(request: Request, env: Env): Promise<
   if (!integrations.newsletter) return plainResponse(404, "There is no newsletter signup here.");
   let form: URLSearchParams;
   try {
-    form = await readFormBody(request);
+    form = await readFormBody(request, env);
   } catch (error) {
     return formFailureResponse(error);
   }

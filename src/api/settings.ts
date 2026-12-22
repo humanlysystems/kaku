@@ -10,21 +10,21 @@ import { installDetailsRoutes } from "./install-details";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceSettingsStatement, storedSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
+import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
 import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
 import { isReservedPath, isValidSlug, normalizePath, PathError } from "../lib/paths";
-import { nowIso } from "../lib/time";
 import { publicEmailSettings, publicIntegrationSettings } from "../render/input";
 import { policyFacts } from "../render/privacy";
 import type { PublicationData } from "../render/input";
 import { mergeVideos, publishedVideos, videosInMarkdown } from "../render/videos";
 import { senderAddress } from "../mail/outbox";
 
-const SETTINGS_BODY_BYTES = 64_000;
+/** A save carries each changed value twice: the new one, and the one the screen was opened with. */
+const SETTINGS_BODY_BYTES = 128_000;
 const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const MAX_SECTIONS = 12;
@@ -36,6 +36,25 @@ const POLICY_OWN_TEXT_MAX = 10_000;
 const COOKIE_TEXT_MAX = 300;
 const SOCIAL_HANDLE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const MASTODON_HANDLE = /^@[A-Za-z0-9_]{1,30}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+const CHANGED_ELSEWHERE = "Someone else changed these settings after you opened this page, so yours were not saved. Reload the page and try again.";
+
+const sameValue = (left: unknown, right: unknown): boolean => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+
+/**
+ * What a save asks for, laid over what is stored. A field it does not mention keeps its stored value,
+ * and `was` holds the value each field had when the screen was opened: one that somebody else has
+ * changed since is refused. So a tab left open never undoes a newer change without anyone noticing.
+ * Two saves at the same moment are kept apart by replaceSettingsStatement.
+ */
+function overStored(body: Body, stored: object): Body {
+  const { was, ...sent } = body;
+  const current = stored as Record<string, unknown>;
+  for (const [field, shown] of Object.entries(asBody(was ?? {}))) {
+    if (field in sent && !sameValue(current[field], shown) && !sameValue(current[field], sent[field])) throw conflict(CHANGED_ELSEWHERE);
+  }
+  return { ...current, ...sent };
+}
 
 const pathField = (body: Body, field: string): string => {
   try {
@@ -212,17 +231,13 @@ function appearance(body: Body): SettingsGroups["appearance"] {
   };
 }
 
-/**
- * A field the save does not mention keeps its stored value, so a tab opened before another owner's
- * change, which sends only what was changed in it, never undoes that change. Two saves at the same
- * moment are kept apart in saveGroup.
- */
-function security(body: Body, before: SettingsGroups["security"]): SettingsGroups["security"] {
-  const adminPath = body.adminPath === undefined ? before.adminPath : pathField(body, "adminPath");
+/** Requiring passkeys turns emailed codes for owners off. */
+function security(body: Body): SettingsGroups["security"] {
+  const adminPath = pathField(body, "adminPath");
   if (adminPath.split("/").length !== 2 || !isValidSlug(adminPath.slice(1)) || adminPath.length < 4) throw badRequest("The admin address is one word of at least 3 letters, such as /ctrl.", { field: "adminPath" });
   if (RESERVED_PATH_PREFIXES.some((prefix) => prefix !== "/ctrl" && (adminPath === prefix || adminPath.startsWith(`${prefix}/`)))) throw badRequest("That address is reserved.", { field: "adminPath" });
-  const requirePasskeys = bool(body, "requirePasskeys", before.requirePasskeys);
-  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes", before.ownerEmailCodes) && !requirePasskeys, requirePasskeys, newDeviceEmail: bool(body, "newDeviceEmail", before.newDeviceEmail) };
+  const requirePasskeys = bool(body, "requirePasskeys");
+  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes") && !requirePasskeys, requirePasskeys, newDeviceEmail: bool(body, "newDeviceEmail") };
 }
 
 /** Email and forms. The person who gets new messages must be an active owner or editor. */
@@ -291,12 +306,14 @@ function changedFields(before: object, after: object): string[] {
 /** Saves one settings group. Security and the admin address need a recent sign-in. */
 async function saveGroup(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "settings");
-  const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
-  const group = params.group;
+  const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
+  const { group } = params;
+  if (!group || !Object.hasOwn(DEFAULT_SETTINGS, group)) throw badRequest("Unknown settings group.");
+  const held = await holdSettings(context.env.DB, group as keyof SettingsGroups);
+  const before = held.value;
+  const body = overStored(sent, before);
   let value: SettingsGroups[keyof SettingsGroups];
   let codesStop = false;
-  // Read before the values the new ones are built from, so a save in between is always noticed.
-  const storedSecurity = group === "security" ? await storedSettings(context.env.DB, group) : null;
   if (group === "general") value = general(body);
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
@@ -314,8 +331,8 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   else if (group === "appearance") value = appearance(body);
   else if (group === "security") {
     const { user } = requireRecentSignIn(context);
-    const current = await readSettings(context.env.DB, "security");
-    const next = security(body, current);
+    const current = before as SettingsGroups["security"];
+    const next = security(body);
     // The person turning the rule on would otherwise be stopped by it at their next click.
     if (next.requirePasskeys && !current.requirePasskeys && user.passkeys === 0) throw conflict("Add a passkey in Your account first, then ask everyone else for one.");
     // A new admin address takes effect when the Publisher writes it into the next live pointer.
@@ -324,14 +341,9 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     const taken = await adminPathTaken(context.env.DB, next.adminPath);
     if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
-  const before = await readSettings(context.env.DB, group as keyof SettingsGroups);
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
-  const write =
-    group === "security"
-      ? replaceSettingsStatement(context.env.DB, group, storedSecurity, value as SettingsGroups["security"], session.user.id)
-      : writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
   await context.env.DB.batch([
-    write,
+    replaceSettingsStatement(context.env.DB, group as "general", held.stored, value as SettingsGroups["general"], session.user.id),
     ...change.statements,
     ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
     auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
@@ -355,7 +367,9 @@ async function readAppearance(context: ApiContext): Promise<Response> {
 /** Theme and style, for owners and editors (Appearance). */
 async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
-  const value = appearance(asBody(await readJson(context.request, SETTINGS_BODY_BYTES)));
+  const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
+  const held = await holdSettings(context.env.DB, "appearance");
+  const value = appearance(overStored(sent, held.value));
   // A theme switch moves each section to the nearest layout the new theme offers, in the same save.
   const heldReading = await holdSettings(context.env.DB, "reading");
   const reading = heldReading.value;
@@ -363,7 +377,7 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const readingChanged = JSON.stringify(nextReading.sections) !== JSON.stringify(reading.sections);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
   await context.env.DB.batch([
-    writeSettingsStatement(context.env.DB, "appearance", value, session.user.id),
+    replaceSettingsStatement(context.env.DB, "appearance", held.stored, value, session.user.id),
     ...(readingChanged ? [replaceSettingsStatement(context.env.DB, "reading", heldReading.stored, nextReading, session.user.id)] : []),
     ...change.statements,
     auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
@@ -379,7 +393,15 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
   if (!Array.isArray(body.sections)) throw badRequest("sections is required.", { field: "sections" });
   const held = await holdSettings(context.env.DB, "reading");
   const current = held.value;
-  const updates = new Map(body.sections.map((item) => [text(asBody(item), "path", { max: 120 }), section({ ...current.sections.find((s) => s.path === asBody(item).path), ...asBody(item) })]));
+  const updates = new Map(
+    body.sections.map((item) => {
+      const sent = asBody(item);
+      const path = text(sent, "path", { max: 120 });
+      const stored = current.sections.find((candidate) => candidate.path === path);
+      if (!stored) throw conflict(CHANGED_ELSEWHERE);
+      return [path, section(overStored(sent, stored))];
+    }),
+  );
   const sections = current.sections.map((item) => {
     const update = updates.get(item.path);
     return update ? { ...item, layout: update.layout, layoutOptions: update.layoutOptions, showCovers: update.showCovers, showExcerpts: update.showExcerpts, showDates: update.showDates, perPage: update.perPage } : item;
@@ -416,16 +438,14 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
   const session = requireCapability(context, "menus_theme");
   const location = params.location;
   if (location !== "header" && location !== "footer") throw badRequest("Unknown menu.");
-  const items = menuItems(asBody(await readJson(context.request, SETTINGS_BODY_BYTES)).items, 0);
+  const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
+  const items = menuItems(body.items, 0);
   if (items.reduce((count, item) => count + 1 + item.children.length, 0) > MAX_MENU_ITEMS) throw badRequest(`Menus hold at most ${MAX_MENU_ITEMS} links.`);
+  const stored = (await context.env.DB.prepare("SELECT items_json FROM menus WHERE location = ?").bind(location).first<{ items_json: string }>())?.items_json ?? null;
+  overStored({ items, was: body.was }, { items: stored === null ? [] : JSON.parse(stored) });
   const change = await menusChange(context.env.DB, location, items, session.user.id);
   await context.env.DB.batch([
-    context.env.DB.prepare("INSERT INTO menus (location, items_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (location) DO UPDATE SET items_json = excluded.items_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by").bind(
-      location,
-      JSON.stringify(items),
-      nowIso(),
-      session.user.id,
-    ),
+    replaceMenuStatement(context.env.DB, location, stored, JSON.stringify(items), session.user.id),
     ...change.statements,
     auditFor(context, { action: "menu_saved", target: location, outcome: "done" }),
   ]);

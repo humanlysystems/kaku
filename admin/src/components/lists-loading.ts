@@ -27,18 +27,8 @@ export function whileLoading(label: string, skeleton: () => HTMLElement, holderC
       window.clearTimeout(timer);
       element.removeAttribute("aria-busy");
       replace(element, ...children);
-      nameTab(element);
     },
   };
-}
-
-/**
- * The shell names the tab from the first heading when the screen mounts, which is before the data. Data
- * that arrives after the person left names nothing: the tab belongs to another screen by then.
- */
-function nameTab(content: HTMLElement): void {
-  const heading = content.querySelector("h1")?.textContent?.trim();
-  if (heading && content.isConnected) document.title = document.title.replace(/^[^·]*·/, `${heading} ·`);
 }
 
 const skeletonHead = () => h("div", { class: "lists-sk-head" }, bone("lists-sk-title"), bone("lists-sk-action"));

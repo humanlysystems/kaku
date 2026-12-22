@@ -2,7 +2,7 @@
 // and the newsletter signup.
 
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { version as packageVersion } from "../package.json";
 import { confirmEmailChange, requestEmailChange } from "../src/auth/email-change";
 import { createSession } from "../src/auth/sessions";
@@ -16,6 +16,12 @@ const BUTTONDOWN_KEY = "buttondown-test-key";
 const ANALYTICS_TOKEN = "0123456789abcdef0123456789abcdef";
 const location = (response: Response) => response.headers.get("Location") ?? "";
 const userIdOf = async (email: string) => (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!.id;
+
+// Delivery blanks the text, and the queue may deliver before a test looks, so a trigger keeps a copy.
+beforeAll(async () => {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS test_mail (to_address TEXT, kind TEXT, subject TEXT, body_text TEXT)").run();
+  await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS keep_test_mail AFTER INSERT ON mail_outbox BEGIN INSERT INTO test_mail VALUES (NEW.to_address, NEW.kind, NEW.subject, NEW.body_text); END").run();
+});
 
 describe("about this install", () => {
   it("tells owners the version, host, database, media and site versions, and no one else", async () => {
@@ -145,7 +151,7 @@ describe("changing the sign-in email", () => {
     const audited = await env.DB.prepare("SELECT outcome FROM audit_log WHERE action = 'email_changed' AND user_id = ?").bind(userId).first<{ outcome: string }>();
     expect(audited?.outcome).toBe("done");
     // The old address hears that the change is done and the other sessions were signed out.
-    const notice = await env.DB.prepare("SELECT kind, subject, body_text FROM mail_outbox WHERE to_address = 'before@site.example' AND subject LIKE '%changed'").first<{ kind: string; body_text: string }>();
+    const notice = await env.DB.prepare("SELECT kind, body_text FROM test_mail WHERE to_address = 'before@site.example' AND subject LIKE '%changed'").first<{ kind: string; body_text: string }>();
     expect(notice?.kind).toBe("email_change_notice");
     expect(notice?.body_text).toContain("after@site.example");
     expect(notice?.body_text).toContain("signed out");
@@ -182,7 +188,7 @@ describe("changing the sign-in email", () => {
 
 describe("email change hardening", () => {
   const mailsTo = async (address: string) =>
-    (await env.DB.prepare("SELECT kind, subject, body_text FROM mail_outbox WHERE to_address = ? ORDER BY created_at, rowid").bind(address).all<{ kind: string; subject: string; body_text: string }>()).results;
+    (await env.DB.prepare("SELECT kind, subject, body_text FROM test_mail WHERE to_address = ? ORDER BY rowid").bind(address).all<{ kind: string; subject: string; body_text: string }>()).results;
   const pendingFor = async (userId: string) => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_changes WHERE user_id = ? AND used_at IS NULL").bind(userId).first<{ n: number }>())?.n;
 
   it("answers an address another account or an open invite holds as if it were free, and mails a notice instead of a link", async () => {
@@ -255,6 +261,17 @@ describe("email change hardening", () => {
     await pendingChange(userId, "ends-other@site.example", "own-new@site.example");
     expect((await call(`/ctrl/api/me/sessions/${await sessionId(mine.split("=")[1] ?? "")}`, { method: "DELETE", cookie: mine })).status).toBe(200);
     expect(await pendingFor(userId)).toBe(1);
+  });
+
+  it("cancels a pending change with Sign out everywhere else, also when whoever asked has logged out", async () => {
+    const mine = await signedInAs("sole-session@site.example", "author");
+    const userId = await userIdOf("sole-session@site.example");
+    const token = await pendingChange(userId, "sole-session@site.example", "gone-thief@site.example");
+    const ended = await call("/ctrl/api/me/sessions/end-others", { cookie: mine, body: {} });
+    expect(ended.status).toBe(200);
+    expect((await call("/ctrl/api/account/email/confirm", { body: { token } })).status).toBe(400);
+    expect([(await call("/ctrl/api/me", { cookie: mine })).status, (await call("/ctrl/api/me", { cookie: cookieFrom(ended) })).status]).toEqual([401, 200]);
+    expect((await call("/ctrl/api/me/sessions/end-others", { cookie: mine, body: {} })).status).toBe(401);
   });
 
   it("changes nothing when any part of the confirmation fails", async () => {

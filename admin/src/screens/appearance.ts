@@ -9,7 +9,7 @@ import { themesTab } from "../components/appearance-themes-tab";
 import { busy, button, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { adminPath, href, render, type Screen } from "../router";
-import { can } from "../session";
+import { can, session } from "../session";
 
 type TabKey = "themes" | "style" | "menus" | "layouts";
 
@@ -57,9 +57,11 @@ async function save(control: HTMLButtonElement, current: AppearanceStore): Promi
     await current.save();
     return true;
   });
-  if (!done) return;
-  toast("Appearance saved.");
-  await render();
+  if (done) toast("Appearance saved.");
+  // Drawn again after a failure too: the parts saved before it have new copies in the draft, and the
+  // controls on the screen would go on changing the old ones. Not once the session has ended: that has
+  // already asked about the unsaved changes, and a redraw would ask again.
+  if (session.me && !session.mustAddPasskey && isAppearancePath(adminPath())) await render();
 }
 
 function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[number]): void {

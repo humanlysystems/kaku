@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { Publisher } from "../src/publisher/publisher";
@@ -44,6 +44,37 @@ describe("maintenance and the Publisher", () => {
     } finally {
       expect((await call("/ctrl/api/maintenance", { method: "PUT", body: { on: false }, cookie: owner })).status).toBe(200);
     }
+  });
+
+  it("stores nothing from a form or an email link whose body ends after maintenance started", async () => {
+    const owner = await signedInAs("slow-forms@site.example", "owner");
+    const setMaintenance = async (on: boolean) => expect((await call("/ctrl/api/maintenance", { method: "PUT", body: { on }, cookie: owner })).status).toBe(200);
+    /** Starts a post whose body is held back; the answer comes once `finish` sends it. */
+    const slowPost = (path: string, type: string, body: string, ip: string) => {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const answer = exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: "POST", headers: { Origin: env.SITE_ORIGIN, "Content-Type": type, "CF-Connecting-IP": ip }, body: readable });
+      const finish = async () => {
+        const writer = writable.getWriter();
+        await writer.write(new TextEncoder().encode(body));
+        await writer.close();
+        return (await answer).status;
+      };
+      return finish;
+    };
+    const form = "application/x-www-form-urlencoded";
+    const held = [
+      slowPost("/_kaku/forms/contact", form, "name=Slow&email=slow%40visitor.example&body=Hello&cf-turnstile-response=t", "2001:db8:f0f0:1::1"),
+      slowPost("/_kaku/forms/comment", form, "name=Slow&body=Hello", "2001:db8:f0f0:2::1"),
+      slowPost("/ctrl/api/account/email/confirm", "application/json", '{"token":"unknown"}', "2001:db8:f0f0:3::1"),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await setMaintenance(true);
+    try {
+      expect(await Promise.all(held.map((finish) => finish()))).toEqual([503, 503, 503]);
+    } finally {
+      await setMaintenance(false);
+    }
+    expect(await env.DB.prepare("SELECT 1 FROM messages WHERE email = 'slow@visitor.example'").first()).toBeNull();
   });
 
   it("stops a run under way when maintenance goes on, and reports it as publishing until it stops", async () => {

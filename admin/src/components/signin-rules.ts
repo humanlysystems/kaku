@@ -2,6 +2,7 @@
 // must use a passkey, and emailed codes for owners, which the first one turns off.
 
 import { api } from "../api";
+import { screenGuard } from "../router";
 import { session } from "../session";
 import { displayName } from "./people-format";
 import { switchRow } from "./settings-rows";
@@ -9,10 +10,6 @@ import type { SettingsGroups } from "./settings-types";
 import { confirmDialog } from "./ui";
 
 type SignInRules = Pick<SettingsGroups["security"], "requirePasskeys" | "ownerEmailCodes">;
-
-/** The fields of `wanted` that differ from what the screen was opened with. */
-export const changedFields = <T extends object>(shown: T, wanted: Partial<T>): Partial<T> =>
-  Object.fromEntries(Object.entries(wanted).filter(([field, value]) => value !== shown[field as keyof T])) as Partial<T>;
 
 export interface SignInSwitches {
   rows: HTMLElement[];
@@ -84,7 +81,9 @@ function nameList(names: string[]): string {
  */
 export async function confirmPasskeyRule(): Promise<boolean> {
   if (session.me?.passkeys === 0) return true;
+  const stillHere = screenGuard();
   const { users } = await api.get<{ users: Person[] }>("/users");
+  if (!stillHere()) return false;
   const missing = users.filter((person) => person.passkeys === 0 && !person.disabled_at).map(displayName);
   if (!missing.length) return true;
   return confirmDialog({

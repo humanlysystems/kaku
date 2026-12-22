@@ -5,6 +5,7 @@ import { api } from "../api";
 import { h } from "../dom";
 import { session } from "../session";
 import { refreshRail } from "../shell";
+import { saveSettings } from "./settings-save";
 import { asideCard, factsCard, group, inputRow, rowButton, selectRow, twoColumns, valueRow } from "./settings-rows";
 import { SOCIAL_PROFILES, socialMark } from "./settings-social";
 import type { DateFormat, SettingsGroups, SettingsTab, SocialNetwork } from "./settings-types";
@@ -154,8 +155,7 @@ export function generalTab(initial: General): SettingsTab {
   for (const item of social) fields[`social.${item.network}`] = item.input;
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
-    const body: General = {
-      ...initial,
+    const wanted: Partial<General> = {
       title: title.input.value.trim(),
       tagline: tagline.input.value.trim(),
       language: language.select.value,
@@ -168,8 +168,7 @@ export function generalTab(initial: General): SettingsTab {
     };
     const saved = await busy(saveButton, async () => {
       try {
-        const { settings } = await api.put<{ settings: General }>("/settings/general", body);
-        Object.assign(initial, settings);
+        const settings = await saveSettings("general", initial, wanted);
         if (session.config) Object.assign(session.config, { siteTitle: settings.title, iconUrl });
         await refreshRail();
         toast("Settings saved.");

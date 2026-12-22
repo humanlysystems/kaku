@@ -6,6 +6,7 @@ import { api } from "../api";
 import { h } from "../dom";
 import { session } from "../session";
 import { asideCard, group, inputRow, rowButton, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { saveSettings } from "./settings-save";
 import type { SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 import { type MediaItem, pickFiles, uploadFile } from "./upload";
@@ -102,7 +103,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
-    const body: Seo = {
+    const wanted: Seo = {
       searchTitle: searchTitle.input.value.trim(),
       defaultDescription: description.input.value.trim(),
       shareImageMediaId,
@@ -125,8 +126,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
     };
     const saved = await busy(saveButton, async () => {
       try {
-        const { settings: stored } = await api.put<{ settings: Seo }>("/settings/seo", body);
-        Object.assign(initial, stored);
+        await saveSettings("seo", initial, wanted);
         toast("Settings saved.");
         return true;
       } catch (error) {

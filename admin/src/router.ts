@@ -67,6 +67,15 @@ export async function navigate(path: string, options: { replace?: boolean; leave
   await render();
 }
 
+/**
+ * Answers whether the screen that is open now is still the open one, for a step that waits for the
+ * server before it shows a dialog: by then the person may be on another screen.
+ */
+export function screenGuard(): () => boolean {
+  const turn = router.opened;
+  return () => turn === router.opened;
+}
+
 /** Dialogs sit outside the screen that opened them, so they are cancelled with it: one may show a visitor's address. */
 function closeDialogs(): void {
   for (const dialog of document.querySelectorAll("dialog")) {

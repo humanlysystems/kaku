@@ -2,12 +2,13 @@
 // says who is invited. After 5 wrong tries the code stops working and the person asks for a new one.
 
 import { api, ApiError } from "../api";
+import { forgetPendingCode, onCodeExpired, pendingCode } from "../components/pending-code";
 import { signInCard } from "../components/signin-card";
 import { errorMessage } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { session } from "../session";
-import { finishSignIn, forgetPendingCode, forgetWhenExpired, pendingCode } from "./signin";
+import { finishSignIn } from "./signin";
 
 const MAX_TRIES = 5;
 
@@ -35,7 +36,7 @@ const screen: Screen = {
         ),
       );
 
-    forgetWhenExpired(pending, onLeave, stopped);
+    onCodeExpired(pending, onLeave, stopped);
 
     const input = h("input", { id: "sign-in-code", class: "code-input", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6, pattern: "[0-9]{6}", required: true, "aria-describedby": "code-hint" });
     const hint = h("span", { id: "code-hint", class: "signin-error", role: "alert" });

@@ -1,7 +1,7 @@
 // The media library: upload, sized copies, list, alt text, where a file is used, trash and restore.
 
 import type { ApiContext } from "./context";
-import { auditFor, requireCapability } from "./context";
+import { auditFor, requireCapability, requireStillSignedIn } from "./context";
 import { MEDIA_LIMITS } from "../config";
 import { can } from "../auth/permissions";
 import { getEntry } from "../content/entries";
@@ -44,19 +44,32 @@ async function upload(context: ApiContext): Promise<Response> {
   if (declared > MEDIA_LIMITS.maxBytes) throw badRequest(`Files may be at most ${MEDIA_LIMITS.maxBytes / 1024 / 1024} MB.`);
   const params = context.url.searchParams;
   const filename = (params.get("filename") ?? "file").slice(0, 200);
-  const prefix = await uploadPrefix(context, params.get("place") ?? "library", params.get("entry") ?? "");
+  const place = () => uploadPrefix(context, params.get("place") ?? "library", params.get("entry") ?? "");
+  // Asked before the file so a refusal does not wait for it, and again once it has arrived.
+  await place();
   const bytes = await readCapped(context.request.body).catch(asMediaError);
+  await requireStillSignedIn(context);
+  const prefix = await place();
   const row = await storeUpload(context.env, bytes, filename, prefix, session.user.id).catch(asMediaError);
   await auditFor(context, { action: "media_uploaded", target: row.id, outcome: "done" }).run();
   return json({ media: present(row) }, 201);
 }
 
+/** The file a sized copy belongs to, when the person may add one to it. */
+async function mediaForVariant(context: ApiContext, id: string | undefined): Promise<MediaRow> {
+  const session = requireCapability(context, "upload_media");
+  const media = await findMedia(context, id);
+  if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  return media;
+}
+
 async function uploadVariant(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "upload_media");
-  const media = await findMedia(context, params.id);
-  if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
+  await mediaForVariant(context, params.id);
   if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
   const bytes = await readCapped(context.request.body).catch(asMediaError);
+  await requireStillSignedIn(context);
+  const media = await mediaForVariant(context, params.id);
   const widths = await storeVariant(context.env, media, Number(params.width), bytes).catch(asMediaError);
   return json({ variants: widths });
 }

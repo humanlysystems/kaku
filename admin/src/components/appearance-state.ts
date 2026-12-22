@@ -4,6 +4,7 @@
 
 import { api } from "../api";
 import { type MenuItem, type MenuRow, itemsFromRows, rowsFromItems } from "./appearance-menu-model";
+import { changesFrom } from "./settings-save";
 import { anyLayout, type ColourMode, defaultLayoutOptions, MODE_LABEL, type MenuPlacement, singleModeLabel, type ThemeName, themeByName } from "./appearance-themes";
 
 export interface AppearanceSettings {
@@ -44,6 +45,10 @@ export interface AppearanceResponse {
 
 const clone = <T>(value: T): T => structuredClone(value);
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
+
+/** The layout a section moves to under another theme: its own when offered, else the first of its kind, else the theme's default. */
+const layoutUnder = (theme: ReturnType<typeof themeByName>, layoutId: string) =>
+  theme.layouts.find((item) => item.id === layoutId) ?? theme.layouts.find((item) => item.kind === anyLayout(layoutId)?.kind) ?? theme.layouts[0]!;
 
 export class AppearanceStore {
   saved: AppearanceResponse;
@@ -103,9 +108,8 @@ export class AppearanceStore {
     if (!theme.fonts.heading.includes(settings.headingFont)) settings.headingFont = theme.fonts.heading[0]!;
     if (!theme.fonts.body.includes(settings.bodyFont)) settings.bodyFont = theme.fonts.body[0]!;
     for (const section of this.sections) {
-      if (theme.layouts.some((item) => item.id === section.layout)) continue;
-      const kind = anyLayout(section.layout)?.kind;
-      const next = theme.layouts.find((item) => item.kind === kind) ?? theme.layouts[0]!;
+      const next = layoutUnder(theme, section.layout);
+      if (next.id === section.layout) continue;
       section.layout = next.id;
       section.layoutOptions = defaultLayoutOptions(next);
     }
@@ -130,22 +134,40 @@ export class AppearanceStore {
     return lines;
   }
 
-  /** Saves each part that changed. A part that saves stays saved even if a later part fails. */
+  /**
+   * Saves each part that changed. A part that saves stays saved even if a later part fails. The theme
+   * goes first: the server fits every layout to the stored theme, so a layout only the new theme has
+   * would not survive being saved before it.
+   */
   async save(): Promise<void> {
+    if (this.appearanceDirty()) {
+      const switched = this.appearance.theme !== this.saved.appearance.theme;
+      const result = await api.put<{ appearance: AppearanceSettings; sections: Section[] }>("/appearance", changesFrom(this.saved.appearance, this.appearance));
+      this.saved.appearance = clone(result.appearance);
+      this.appearance = clone(result.appearance);
+      // A new theme moves the stored layouts and drops options it does not have, so what it left is what
+      // a layout saved next replaces. Anything else that differs is another person's choice: it stays
+      // unseen here, and the server refuses to replace it.
+      if (switched)
+        this.saved.sections = this.saved.sections.map((section) => {
+          const stored = result.sections.find((item) => item.path === section.path);
+          const moved = layoutUnder(this.theme, section.layout).id;
+          const fromTheme = stored?.layout === moved && (moved !== section.layout || Object.entries(stored.layoutOptions).every(([option, value]) => same(value, section.layoutOptions[option])));
+          return stored && fromTheme ? { ...section, layout: stored.layout, layoutOptions: clone(stored.layoutOptions) } : section;
+        });
+    }
     if (this.sectionsDirty()) {
-      const payload = this.sections.map(({ path, layout, layoutOptions, showCovers, showExcerpts, showDates, perPage }) => ({ path, layout, layoutOptions, showCovers, showExcerpts, showDates, perPage }));
+      const payload = this.sections.flatMap(({ path, layout, layoutOptions, showCovers, showExcerpts, showDates, perPage }) => {
+        const before = this.saved.sections.find((section) => section.path === path);
+        return before && !same(before, this.sections.find((section) => section.path === path)) ? [{ path, ...changesFrom(before, { layout, layoutOptions, showCovers, showExcerpts, showDates, perPage }) }] : [];
+      });
       const result = await api.put<{ sections: Section[] }>("/appearance/layouts", { sections: payload });
       this.saved.sections = clone(result.sections);
       this.sections = clone(result.sections);
     }
-    if (this.appearanceDirty()) {
-      const result = await api.put<{ appearance: AppearanceSettings }>("/appearance", this.appearance);
-      this.saved.appearance = clone(result.appearance);
-      this.appearance = clone(result.appearance);
-    }
     for (const location of ["header", "footer"] as const) {
       if (!this.menuDirty(location)) continue;
-      const result = await api.put<{ items: MenuItem[] }>(`/menus/${location}`, { items: itemsFromRows(this.menus[location]) });
+      const result = await api.put<{ items: MenuItem[] }>(`/menus/${location}`, { items: itemsFromRows(this.menus[location]), was: { items: this.saved.menus[location] ?? [] } });
       this.saved.menus[location] = clone(result.items);
     }
     this.changed();

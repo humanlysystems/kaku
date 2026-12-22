@@ -130,9 +130,35 @@ export async function logOut(): Promise<void> {
     toast("Couldn’t log out. Check your connection and try again.", "error");
     return;
   }
+  await leaveSignedOut();
+}
+
+/** Clears the admin from this tab and every other one once the person's sessions have ended. */
+export async function leaveSignedOut(): Promise<void> {
   session.me = null;
   new BroadcastChannel(SESSION_CHANNEL).postMessage("signed-out");
   await navigate("/login", { replace: true, leave: true });
+}
+
+/**
+ * Names the browser tab after the screen's heading. A screen that is still loading has none yet, so
+ * the name follows as soon as one appears, unless the screen has named the tab itself by then, as
+ * the editor does.
+ */
+function nameTab(app: HTMLElement, onLeave: ScreenContext["onLeave"]): void {
+  const heading = (): string | undefined => app.querySelector("h1")?.textContent?.trim();
+  const titled = (name: string): string => `${name} · ${session.config?.siteTitle ?? "Admin"}`;
+  const first = titled(heading() || "Admin");
+  document.title = first;
+  if (heading()) return;
+  const watcher = new MutationObserver(() => {
+    const name = heading();
+    if (!name && document.title === first) return;
+    if (name && document.title === first) document.title = titled(name);
+    watcher.disconnect();
+  });
+  watcher.observe(app, { childList: true, subtree: true });
+  onLeave(() => watcher.disconnect());
 }
 
 let railElement: HTMLElement | null = null;
@@ -162,7 +188,7 @@ export async function mountScreen(app: HTMLElement, screen: Screen, context: Scr
     refreshMaintenanceNotice();
     replace(app, h("div", { class: "frame" }, railElement, h("main", { class: "screen", id: "main" }, noticeHolder, content)));
   }
-  document.title = `${(app.querySelector("h1")?.textContent ?? "Admin").trim()} · ${session.config?.siteTitle ?? "Admin"}`;
+  nameTab(app, context.onLeave);
 }
 
 /** Redraws the rail, after counts or the person's name change. */

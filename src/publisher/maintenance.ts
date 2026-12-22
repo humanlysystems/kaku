@@ -10,4 +10,7 @@ import { publisherStub } from "./dispatch";
 
 export const maintenanceOn = async (env: Env): Promise<boolean> => (await publisherStub(env).maintenance()).on;
 
+/** What a visitor who sends a form meanwhile reads. */
+export const FORMS_PAUSED = "The site is being restored. Try again in a few minutes.";
+
 export const maintenanceError = (): HttpError => new HttpError(503, "maintenance", "Kaku is in maintenance mode while the site is restored. Try again once it is turned off.");

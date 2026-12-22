@@ -7,6 +7,7 @@ import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
 import { applyTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
 import { loadMaintenance } from "./components/maintenance";
+import { pendingCode } from "./components/pending-code";
 import { mountScreen, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
 
 const PUBLIC_PATHS = ["/login", "/login/code", "/invite", "/confirm-email"];
@@ -73,6 +74,7 @@ async function start(): Promise<void> {
   apiConfig.onNeedsPasskey = () => void askForPasskey();
   apiConfig.onMaintenance = () => void loadMaintenance().then(refreshMaintenanceNotice);
   applyTheme("auto");
+  pendingCode();
   interceptLinks(app);
 
   router.mount = async (screen, context) => {

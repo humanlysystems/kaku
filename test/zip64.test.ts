@@ -143,7 +143,7 @@ describe("ZIP64 export archives", () => {
       cursor += last.length;
     }
     expect(last?.name).toBe(`f/${count - 1}`);
-  });
+  }, 30_000); // writes and reads 65,545 entries; under a full parallel run that passes the 5 s default
 
   it("encodes a file larger than 4 GB with 8-byte sizes in its descriptor and central header", () => {
     const size = 5 * GB + 123;

@@ -2,6 +2,7 @@
 // after it was discarded, as WordPress empties its trash.
 
 import { DAY_MS, KEEP } from "../config";
+import { LAST_ERASE_KEY } from "../db/site-state";
 import { isoBefore, nowIso } from "../lib/time";
 
 /**
@@ -11,14 +12,23 @@ import { isoBefore, nowIso } from "../lib/time";
  *
  * Spam goes for good. A deleted comment keeps its empty row, as in Erase a person's data, because
  * replies to it still show under "This comment was deleted".
+ *
+ * Site versions built while an erased comment was public still hold it. They all started before it was
+ * discarded, so the last erase moves up to that time and the Publisher drops them. It never moves back,
+ * which would bring back versions an earlier erase ruled out.
  */
 export async function eraseDiscarded(env: Env): Promise<void> {
   const { DB } = env;
   const now = nowIso();
   const cutoff = isoBefore(KEEP.discardedDays * DAY_MS);
-  const [, , comments, deleted, messages] = await DB.batch([
+  const [, , , comments, deleted, messages] = await DB.batch([
     DB.prepare("UPDATE comments SET discarded_at = ? WHERE status IN ('spam', 'deleted') AND discarded_at IS NULL").bind(now),
     DB.prepare("UPDATE messages SET discarded_at = ? WHERE status = 'spam' AND discarded_at IS NULL").bind(now),
+    DB.prepare(
+      `INSERT INTO site_state (key, value, updated_at)
+       SELECT ?, MAX(discarded_at), ? FROM comments WHERE was_public = 1 AND status IN ('spam', 'deleted') AND discarded_at < ? AND (name != '' OR body != '') HAVING COUNT(*) > 0
+       ON CONFLICT (key) DO UPDATE SET value = MAX(value, excluded.value), updated_at = excluded.updated_at`,
+    ).bind(LAST_ERASE_KEY, now, cutoff),
     DB.prepare("DELETE FROM comments WHERE status = 'spam' AND discarded_at < ?").bind(cutoff),
     DB.prepare(
       `UPDATE comments SET name = '', email = NULL, email_hash = NULL, name_hash = NULL, ip_hash = '', spam_score = NULL, body = ''

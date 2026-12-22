@@ -12,6 +12,9 @@ import { reportToAkismet } from "../checks/run";
 import { NO_SENDER } from "../forms/checks";
 import { CONTACT_PAGE_PATH } from "../render/comments";
 
+/** True while the message is as it was read: the guard for audit rows written beside a change to it. */
+const stillAsRead = (id: string | undefined, status: string, note: string | null) => ({ sql: "EXISTS (SELECT 1 FROM messages WHERE id = ? AND status = ? AND note IS ?)", bindings: [id, status, note] });
+
 const MESSAGE_STATUSES = ["new", "read", "spam", "archived"] as const;
 const PAGE_SIZE = 30;
 const SEARCH_MAX = 100;
@@ -51,11 +54,13 @@ async function updateMessage(context: ApiContext, params: Record<string, string>
   // The admin marks a new message read when someone opens it; that is reading, not a change to record.
   const onlyOpened = current.status === "new" && status === "read" && !noteChanged;
   const recorded = !onlyOpened && (status !== current.status || noteChanged);
-  await DB.batch([
+  // The audit row goes first, so two people saving the same change at once record it once.
+  const results = await DB.batch([
+    ...(recorded ? [auditFor(context, { action: "message_updated", target: `${params.id}:${status}`, outcome: "done" }, stillAsRead(params.id, current.status, current.note))] : []),
     // Moving a message starts its 30 days in Spam again; saving a note on it does not.
     DB.prepare("UPDATE messages SET discarded_at = CASE WHEN status = ? THEN discarded_at END, status = ?, note = COALESCE(?, note) WHERE id = ?").bind(status, status, note, params.id),
-    ...(recorded ? [auditFor(context, { action: "message_updated", target: `${params.id}:${status}`, outcome: "done" })] : []),
   ]);
+  if (results.at(-1)?.meta.changes !== 1) throw notFound();
   return json({ ok: true });
 }
 
@@ -73,6 +78,7 @@ interface MessageForReport {
   email: string;
   body: string;
   status: string;
+  note: string | null;
 }
 
 /**
@@ -81,15 +87,17 @@ interface MessageForReport {
  */
 async function reclassifyMessage(context: ApiContext, id: string | undefined, verdict: "spam" | "ham"): Promise<Response> {
   requireCapability(context, "messages");
-  const message = await context.env.DB.prepare("SELECT id, name, email, body, status FROM messages WHERE id = ?").bind(id ?? "").first<MessageForReport>();
+  const message = await context.env.DB.prepare("SELECT id, name, email, body, status, note FROM messages WHERE id = ?").bind(id ?? "").first<MessageForReport>();
   if (!message) throw notFound();
   if (verdict === "ham" && message.status !== "spam") throw conflict("This message is not in Spam.");
   const next = verdict === "spam" ? "spam" : "read";
   if (message.status === next) return json({ ok: true });
-  await context.env.DB.batch([
-    context.env.DB.prepare("UPDATE messages SET status = ?, discarded_at = NULL WHERE id = ?").bind(next, message.id),
-    auditFor(context, { action: verdict === "spam" ? "message_marked_spam" : "message_marked_not_spam", target: message.id, outcome: "done" }),
+  const guard = stillAsRead(message.id, message.status, message.note);
+  const [, updated] = await context.env.DB.batch([
+    auditFor(context, { action: verdict === "spam" ? "message_marked_spam" : "message_marked_not_spam", target: message.id, outcome: "done" }, guard),
+    context.env.DB.prepare(`UPDATE messages SET status = ?, discarded_at = NULL WHERE id = ? AND ${guard.sql}`).bind(next, message.id, ...guard.bindings),
   ]);
+  if (updated?.meta.changes !== 1) throw conflict("This message changed in the meantime. Reload and try again.");
   context.ctx.waitUntil(reportToAkismet(context.env, { kind: "message", id: message.id, name: message.name, email: message.email, body: message.body, ...NO_SENDER, permalink: `${context.env.SITE_ORIGIN}${CONTACT_PAGE_PATH}` }, verdict));
   return json({ ok: true });
 }

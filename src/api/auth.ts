@@ -61,18 +61,25 @@ async function requestCode(context: ApiContext): Promise<Response> {
   return json(SAME_ANSWER);
 }
 
+/** Records tries over the limit, a few an hour per network, so a flood of them cannot fill the audit log. */
+async function recordRateLimited(context: ApiContext, method: SignInMethod): Promise<void> {
+  if (await rateLimit(context.env, "refusalRecord", [{ ip: context.ip }])) await auditFor(context, { action: "sign_in", target: `${method}:rate_limited`, outcome: "refused" }).run();
+}
+
 async function verifyCode(context: ApiContext): Promise<Response> {
   const body = asBody(await readJson(context.request, 8_000));
   const address = email(body, "email");
   const code = text(body, "code", { max: 12 }).replace(/\s/g, "");
-  const allowed = (await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }, { email: address }])) && (await underLimit(context.env, "codeFailure", { email: address }));
+  // Per address, only wrong guesses at a live code count. Counting every try would let anyone lock a
+  // known address out by posting codes nobody asked for; with no live code there is nothing to guess.
+  const allowed = (await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }])) && (await underLimit(context.env, "codeFailure", { email: address }));
   if (!allowed) {
-    await auditFor(context, { action: "sign_in", target: "code:rate_limited", outcome: "refused" }).run();
+    await recordRateLimited(context, "code");
     throw tooMany();
   }
-  const userId = await redeemSignInCode(context.env, address, code);
+  const { userId, guessed } = await redeemSignInCode(context.env, address, code);
   if (!userId) {
-    await rateLimit(context.env, "codeFailure", [{ email: address }]);
+    if (guessed) await rateLimit(context.env, "codeFailure", [{ email: address }]);
     await auditFor(context, { action: "sign_in", target: "code", outcome: "refused" }).run();
     throw unauthorized(WRONG_CODE);
   }
@@ -88,7 +95,7 @@ async function passkeyOptions(context: ApiContext): Promise<Response> {
 
 async function passkeyVerify(context: ApiContext): Promise<Response> {
   if (!(await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }]))) {
-    await auditFor(context, { action: "sign_in", target: "passkey:rate_limited", outcome: "refused" }).run();
+    await recordRateLimited(context, "passkey");
     throw tooMany();
   }
   const flow = readCookie(context.request, FLOW_COOKIE);

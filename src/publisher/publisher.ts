@@ -320,7 +320,7 @@ export class Publisher extends DurableObject<Env> {
 
   /**
    * Site versions kept with their pages: the last 20 and any from the last 30 days, except those
-   * started before the latest erase. Those may still show the erased person's comments and Make live
+   * started before the latest erase. Those may still show the erased comments and Make live
    * refuses them, so they are dropped (the live one only once it is replaced), and their files then
    * leave R2 within the 30-day grace below.
    */

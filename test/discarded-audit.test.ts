@@ -4,6 +4,8 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { runCron } from "../src/cron";
+import { RATE_LIMITS } from "../src/config";
+import { LAST_ERASE_KEY, readSiteState } from "../src/db/site-state";
 import { eraseDiscarded } from "../src/forms/cleanup";
 import { call, signedInAs } from "./helpers";
 
@@ -64,6 +66,36 @@ describe("erasing what was discarded", () => {
   });
 });
 
+describe("site versions that hold erased comments", () => {
+  const erase = async (wasPublic: number, status: string, discardedAt: string) => {
+    const id = await addComment(status, discardedAt);
+    await env.DB.prepare("UPDATE comments SET was_public = ? WHERE id = ?").bind(wasPublic, id).run();
+    await eraseDiscarded(env);
+    return readSiteState(env.DB, LAST_ERASE_KEY);
+  };
+
+  it("rules out versions from before a public comment was discarded, and never fewer", async () => {
+    await env.DB.prepare("DELETE FROM site_state WHERE key = ?").bind(LAST_ERASE_KEY).run();
+    const [older, newer] = [ago(60), ago(40)];
+    expect(await erase(0, "spam", newer)).toBeNull();
+    expect(await erase(1, "deleted", newer)).toBe(newer);
+    expect(await erase(1, "spam", older)).toBe(newer);
+    expect(await erase(1, "deleted", ago(29))).toBe(newer);
+  });
+
+  it("remembers that a comment was public when a person discards it", async () => {
+    const cookie = await signedInAs("public-owner@site.example", "owner");
+    const wasPublic = async (status: string) => {
+      const id = await addComment(status);
+      expect((await call(`/ctrl/api/comments/${id}/spam`, { body: {}, cookie })).status).toBe(200);
+      expect((await call(`/ctrl/api/comments/${id}`, { method: "DELETE", cookie })).status).toBe(200);
+      return (await env.DB.prepare("SELECT was_public FROM comments WHERE id = ?").bind(id).first<{ was_public: number }>())?.was_public;
+    };
+    expect(await wasPublic("approved")).toBe(1);
+    expect(await wasPublic("waiting")).toBe(0);
+  });
+});
+
 describe("the audit log", () => {
   it("records comment moderation and replies by id", async () => {
     const cookie = await signedInAs("audit-owner@site.example", "owner");
@@ -94,6 +126,23 @@ describe("the audit log", () => {
     await put({ status: "archived", note: "Answered" });
     await call(`/ctrl/api/messages/${id}/spam`, { body: {}, cookie });
     expect(await actionsFor(id)).toEqual(["message_updated done", "message_updated done", "message_marked_spam done"]);
+  });
+
+  it("records one row when two people move the same message at once", async () => {
+    const cookie = await signedInAs("audit-inbox-race@site.example", "owner");
+    const id = await addMessage("read");
+    await Promise.all([1, 2].map(() => call(`/ctrl/api/messages/${id}`, { method: "PUT", body: { status: "archived" }, cookie })));
+    expect(await actionsFor(id)).toEqual(["message_updated done"]);
+    await Promise.all([1, 2].map(() => call(`/ctrl/api/messages/${id}/spam`, { body: {}, cookie })));
+    expect(await actionsFor(id)).toEqual(["message_updated done", "message_marked_spam done"]);
+  });
+
+  it("stops recording a person's refusals past the hourly limit", async () => {
+    const cookie = await signedInAs("audit-flood@site.example", "author");
+    const me = ((await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string } }).user.id;
+    for (let index = 0; index < RATE_LIMITS.refusalRecord.limit + 3; index++) expect((await call("/ctrl/api/users", { cookie })).status).toBe(403);
+    const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE user_id = ? AND action = 'permission'").bind(me).first<{ n: number }>();
+    expect(rows?.n).toBe(RATE_LIMITS.refusalRecord.limit);
   });
 
   it("records refused permissions, but not the editor's own routine reads", async () => {

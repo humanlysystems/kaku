@@ -59,6 +59,8 @@ export const RATE_LIMITS = {
   publish: { limit: 120, windowMs: HOUR_MS },
   /** Draft previews per signed-in user; each one reads the whole build input and renders a page. */
   preview: { limit: 120, windowMs: HOUR_MS },
+  /** Audit rows for refused requests, per network or user; past this they are refused without a row. */
+  refusalRecord: { limit: 20, windowMs: HOUR_MS },
   /** Wrong sign-in codes per address. Past this, codes stop working for the address until the window clears (NIST SP 800-63B: at most 100 failures). */
   codeFailure: { limit: 100, windowMs: 30 * DAY_MS },
 } as const;

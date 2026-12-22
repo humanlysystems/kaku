@@ -18,6 +18,7 @@ import { type ApiContext, auditFor } from "./context";
 import { OWNER_PASSKEY_GRACE_MS } from "../config";
 import { readSettings } from "../db/settings";
 import { mustAddPasskey, readSession } from "../auth/sessions";
+import { rateLimit } from "../limiter";
 import { assertSameOrigin, clientIp, isChangeMethod } from "../http/request";
 import { forbidden, HttpError, json, notFound, unauthorized } from "../http/respond";
 import { Router } from "../http/router";
@@ -86,6 +87,7 @@ async function recordRefusal(context: ApiContext, apiPath: string): Promise<void
   const { method } = context.request;
   if (!context.session || (!isChangeMethod(method) && ROUTINE_READS.has(apiPath))) return;
   try {
+    if (!(await rateLimit(context.env, "refusalRecord", [{ user: context.session.user.id }]))) return;
     await auditFor(context, { action: "permission", target: `${method} ${apiPath}`.slice(0, REFUSED_TARGET_CHARS), outcome: "refused" }).run();
   } catch (error) {
     console.error(JSON.stringify({ event: "refusal_audit_failed", message: error instanceof Error ? error.message : String(error) }));

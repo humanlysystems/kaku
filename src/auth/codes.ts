@@ -69,9 +69,10 @@ export async function issueSignInCode(env: Env, email: string, defer: (work: Pro
 /**
  * Checks a code and returns the user id it signs in, or null. The attempt is counted in the same
  * statement that reads the code, so parallel guesses cannot get past the limit, and the code is
- * marked used with a guard so two correct submissions cannot both succeed.
+ * marked used with a guard so two correct submissions cannot both succeed. `guessed` is true when there
+ * was a live code to get wrong; it says nothing about the account, since every address gets a code.
  */
-export async function redeemSignInCode(env: Env, email: string, code: string): Promise<string | null> {
+export async function redeemSignInCode(env: Env, email: string, code: string): Promise<{ userId: string | null; guessed: boolean }> {
   const db = env.DB;
   const emailHash = await keyedHash(env.HASH_SECRET, email);
   const row = await db
@@ -85,9 +86,9 @@ export async function redeemSignInCode(env: Env, email: string, code: string): P
     .first<{ id: string; code_hash: string }>();
   const submitted = /^\d{6}$/.test(code) ? code : "000000x";
   const expected = await codeHash(env, emailHash, submitted);
-  if (!row || !constantTimeEqual(row.code_hash, expected)) return null;
+  if (!row || !constantTimeEqual(row.code_hash, expected)) return { userId: null, guessed: row !== null };
   const used = await db.prepare("UPDATE sign_in_codes SET used_at = ? WHERE id = ? AND used_at IS NULL RETURNING id").bind(nowIso(), row.id).first();
-  if (!used) return null;
+  if (!used) return { userId: null, guessed: false };
   const [user, security] = await Promise.all([findUserForCode(db, email), readSettings(db, "security")]);
-  return user && mayUseCodes(user, security.ownerEmailCodes) ? user.id : null;
+  return { userId: user && mayUseCodes(user, security.ownerEmailCodes) ? user.id : null, guessed: false };
 }

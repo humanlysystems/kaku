@@ -145,6 +145,44 @@ describe("invites, passkeys and sessions", () => {
     expect((await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow })).status).toBe(401);
   });
 
+  it("signs out a person's other sessions when they add their first passkey", async () => {
+    const email = "first-key@site.example";
+    const [mine, elsewhere] = [await signedInAs(email, "editor"), `other${randomId()}`];
+    const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
+    const openElsewhere = async (token: string) => {
+      const now = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix) VALUES (?, ?, ?, ?, ?, ?, 'code', '', '')")
+        .bind(await sha256Hex(token), id, now, now, new Date(Date.now() + 3600_000).toISOString(), now)
+        .run();
+      return `__Host-hp_session=${token}`;
+    };
+    const addKey = async () => {
+      const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: mine })).json()) as { challenge: string };
+      const registration = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+      expect((await call("/ctrl/api/me/passkeys", { body: { credential: { id: registration.credentialId, response: registration.response }, label: "Key" }, cookie: mine })).status).toBe(200);
+    };
+    const status = async (cookie: string) => (await call("/ctrl/api/me", { cookie })).status;
+    const byCode = await openElsewhere(elsewhere);
+    expect(await status(byCode)).toBe(200);
+    await addKey();
+    expect([await status(byCode), await status(mine)]).toEqual([401, 200]);
+    // A second passkey changes nothing about how the person signs in, so other devices stay signed in.
+    const second = await openElsewhere(`second${randomId()}`);
+    await addKey();
+    expect(await status(second)).toBe(200);
+  });
+
+  it("makes someone an owner only once they have a passkey, unless owners may use codes", async () => {
+    const owner = await signedInAs("promoter@site.example", "owner");
+    const id = await addUser("promoted@site.example", "editor");
+    const promote = () => call(`/ctrl/api/users/${id}`, { method: "PUT", body: { role: "owner" }, cookie: owner });
+    const refused = await promote();
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain("needs a passkey");
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), id, randomId(), new Date().toISOString()).run();
+    expect((await promote()).status).toBe(200);
+  });
+
   it("keeps at least one active owner", async () => {
     const cookie = await signedInAs("solo-owner@site.example", "owner");
     const { results } = await env.DB.prepare("SELECT id FROM users WHERE role = 'owner' AND disabled_at IS NULL").all<{ id: string }>();
@@ -196,6 +234,19 @@ describe("recovery and limits", () => {
     for (const id of ids) await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(id, userId, randomId(), new Date().toISOString()).run();
     const results = await Promise.all(ids.map((id) => call(`/ctrl/api/me/passkeys/${id}`, { method: "DELETE", cookie })));
     expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
+  });
+
+  it("does not let codes nobody asked for lock an address out", async () => {
+    const address = "targeted@site.example";
+    await addUser(address, "editor");
+    for (let failure = 1; failure < RATE_LIMITS.codeFailure.limit; failure++) await rateLimit(env, "codeFailure", [{ email: address }]);
+    const enter = (code: string) => call("/ctrl/api/auth/code/verify", { body: { email: address, code } });
+    expect((await enter("123456")).status).toBe(401);
+    await call("/ctrl/api/auth/code", { body: { email: address, turnstileToken: "t" } });
+    const code = (await latestCode(address)) as string;
+    // One wrong guess at a live code is the hundredth, so it does count.
+    expect((await enter(code === "000000" ? "111111" : "000000")).status).toBe(401);
+    expect((await enter(code)).status).toBe(429);
   });
 
   it("stops accepting codes for an address after 100 wrong ones", async () => {

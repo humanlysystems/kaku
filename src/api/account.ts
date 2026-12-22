@@ -6,7 +6,7 @@ import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
 import { createInvite } from "../auth/invites";
 import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
-import { endAllSessionsStatements, mustAddPasskey, rotateSessionStatement, sessionCookie } from "../auth/sessions";
+import { endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, rotateSessionStatement, sessionCookie } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
 import { readSettings } from "../db/settings";
 import { rateLimit } from "../limiter";
@@ -59,7 +59,10 @@ async function addPasskey(context: ApiContext): Promise<Response> {
       { clientDataJSON: text(response, "clientDataJSON", { max: 4096 }), attestationObject: text(response, "attestationObject", { max: 16_384 }), transports },
       text(body, "label", { max: 60, optional: true }) || "Passkey",
     );
-    await auditFor(context, { action: "passkey_added", target: added.id, outcome: "done" }).run();
+    // The first passkey ends emailed codes, so sessions a code opened elsewhere end with it: someone
+    // who had only read the mailbox is signed out too. This session stays.
+    const isFirst = session.user.passkeys === 0;
+    await context.env.DB.batch([...(isFirst ? endOtherSessionsStatements(context.env.DB, session.user.id, session.tokenHash) : []), auditFor(context, { action: "passkey_added", target: added.id, outcome: "done" })]);
     await noticePasskeyChange(context, "added");
     return json({ ok: true, ...added });
   } catch (error) {
@@ -220,7 +223,11 @@ async function cancelInvite(context: ApiContext, params: Record<string, string>)
   return json({ ok: true });
 }
 
-/** Changes a person's role or disables them. The last active owner cannot lose that role. */
+/**
+ * Changes a person's role or disables them. The last active owner cannot lose that role. Someone made
+ * an owner needs a passkey first while emailed codes for owners are off: the change ends their
+ * sessions, and without one they could not sign in again.
+ */
 async function updateUser(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
   requireRecentSignIn(context);
@@ -231,14 +238,17 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
   const role = oneOf(body, "role", ROLES, target.role);
   const disabled = bool(body, "disabled", target.disabled_at !== null);
   const losesOwner = target.role === "owner" && (role !== "owner" || disabled);
-  // The guard sits in the statement itself, so two owners demoting each other at once cannot both succeed.
+  const needsPasskey = role === "owner" && target.role !== "owner" && !(await readSettings(DB, "security")).ownerEmailCodes;
+  // The guards sit in the statement itself, so two owners demoting each other at once cannot both succeed.
   const updated = await DB.prepare(
     `UPDATE users SET role = ?, disabled_at = ? WHERE id = ?
        AND (? = 0 OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND disabled_at IS NULL AND id != ?) > 0)
+       AND (? = 0 OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?))
      RETURNING id`,
   )
-    .bind(role, disabled ? (target.disabled_at ?? new Date().toISOString()) : null, target.id, losesOwner ? 1 : 0, target.id)
+    .bind(role, disabled ? (target.disabled_at ?? new Date().toISOString()) : null, target.id, losesOwner ? 1 : 0, target.id, needsPasskey ? 1 : 0, target.id)
     .first();
+  if (!updated && needsPasskey) throw conflict(`${target.name || target.email} needs a passkey to be an owner. Ask them to add one under Your account first.`);
   if (!updated) throw conflict(`${target.name || target.email} is the only owner, so this can’t change. Invite another owner first.`);
   const changed = role !== target.role || disabled !== (target.disabled_at !== null);
   await DB.batch([

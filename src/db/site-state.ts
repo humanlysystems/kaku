@@ -4,7 +4,10 @@
 
 import { nowIso } from "../lib/time";
 
-/** Set by Erase a person's data. Make live refuses a site version started before it. */
+/**
+ * Set by Erase a person's data, and by the daily clean-up when it erases a comment visitors could once
+ * see. Make live refuses a site version started before it, and the Publisher drops those versions.
+ */
 export const LAST_ERASE_KEY = "last_erase_at";
 /** The watermark of one kind of owner notification. */
 export const notifiedKey = (kind: string): string => `notified:${kind}`;

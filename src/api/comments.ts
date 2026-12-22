@@ -123,7 +123,8 @@ async function moveComment(context: ApiContext, comment: StoredCommentRow, next:
   const change: RecordedOp | null = visibleChange ? commentsChange(db, comment.entry_id, context.session?.user.id ?? null) : null;
   const [, updated] = await db.batch([
     auditFor(context, { action, target: comment.id, outcome: "done" }, stillHas(comment.id, comment.status)),
-    db.prepare("UPDATE comments SET status = ?, discarded_at = NULL WHERE id = ? AND status = ?").bind(next, comment.id, comment.status),
+    // was_public tells the clean-up that kept site versions still hold this comment.
+    db.prepare("UPDATE comments SET was_public = CASE WHEN status = 'approved' THEN 1 ELSE was_public END, status = ?, discarded_at = NULL WHERE id = ? AND status = ?").bind(next, comment.id, comment.status),
     ...(change?.statements ?? []),
   ]);
   if ((updated?.meta.changes ?? 0) !== 1) throw conflict("This comment changed in the meantime. Reload and try again.");

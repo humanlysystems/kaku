@@ -110,10 +110,13 @@ export const endSessionStatement = (db: D1Database, tokenHash: string): D1Prepar
  * account, an owner reset), and a pending change asked for from one of those sessions must not
  * survive to move the account to an address the attacker holds.
  */
-export const endAllSessionsStatements = (db: D1Database, userId: string): D1PreparedStatement[] => {
+export const endAllSessionsStatements = (db: D1Database, userId: string): D1PreparedStatement[] => endOtherSessionsStatements(db, userId, "");
+
+/** The same for every session but one, whose token hash is `keptTokenHash`. */
+export const endOtherSessionsStatements = (db: D1Database, userId: string, keptTokenHash: string): D1PreparedStatement[] => {
   const now = nowIso();
   return [
-    db.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL").bind(now, userId),
+    db.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ?").bind(now, userId, keptTokenHash),
     db.prepare("UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(now, userId),
   ];
 };

@@ -8,6 +8,8 @@ import { runVisitorScript, VISITOR_SCRIPT, type VisitorElement, type VisitorPage
 import type { PublicSettings } from "../src/render/input";
 import { publishedVideos, type VideoServices } from "../src/render/videos";
 import { readBuildInput } from "../src/publisher/build";
+import { buildInputKey, versionListKey } from "../src/publisher/version";
+import { randomId } from "../src/lib/crypto";
 import { type PolicyContact, policyEntry, policyFacts, withPolicyDate } from "../src/render/privacy";
 import { applyOp } from "../src/publisher/state";
 import type { BuildInput } from "../src/render/input";
@@ -307,6 +309,28 @@ describe("the privacy policy on the site", () => {
     expect(removed.videos).toBe(false);
     expect(removed.date! > added.date!).toBe(true);
     expect((await savePrivacy(owner, {})).status).toBe(200);
+  });
+
+  it("refuses Make live for a version whose own page would replace the policy", async () => {
+    const owner = await signedInAs("privacy-restore@site.example", "owner");
+    const version = async (path: string) => {
+      const id = randomId();
+      const reading = { sections: [] };
+      await env.MEDIA.put(buildInputKey(id), JSON.stringify({ adminPath: "/ctrl", settings: { reading }, entries: [{ path }] }));
+      await env.MEDIA.put(versionListKey(id), "{}");
+      await env.DB.prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, 0, ?, ?, 0, 'replaced', ?)").bind(id, versionListKey(id), buildInputKey(id), new Date().toISOString()).run();
+      return id;
+    };
+    const conflicting = await version("/privacy");
+    expect((await savePrivacy(owner, { policy: true })).status).toBe(200);
+    try {
+      const refused = await call(`/ctrl/api/site-versions/${conflicting}/make-live`, { body: {}, cookie: owner });
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toContain("/privacy");
+    } finally {
+      await savePrivacy(owner, {});
+      await env.DB.prepare("DELETE FROM site_versions WHERE id = ?").bind(conflicting).run();
+    }
   });
 
   it("keeps naming the services that receive data after an older site version is made live", async () => {

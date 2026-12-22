@@ -4,6 +4,7 @@
 
 import { MINUTE_MS } from "../config";
 import { cancelSchedule, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
+import { policyHolds } from "../content/paths";
 import { getEntry, type EntryRow } from "../content/entries";
 import { asBody, int, text } from "../http/validate";
 import { badRequest, conflict, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
@@ -12,8 +13,9 @@ import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
 import { randomId } from "../lib/crypto";
 import { recordOp, sendJob } from "../publisher/ops";
+import { PRIVACY_PATH } from "../render/privacy";
 import { versionListKey } from "../publisher/version";
-import { readVersionList } from "../publisher/build";
+import { readStoredInput, readVersionList } from "../publisher/build";
 import { diffVersionLists, fillSummaries, type ListedVersion } from "../publisher/summary";
 import { assertMayEdit } from "./entries";
 import { auditFor, requestMeta, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
@@ -122,6 +124,17 @@ async function siteVersionDiff(context: ApiContext, params: Record<string, strin
   return json({ liveId, ...diff, titles: Object.fromEntries(results.map((row) => [row.public_path, row.title])) });
 }
 
+/**
+ * True when the privacy policy is on and the site version has its own page, section or admin at the
+ * policy's address. Make live keeps the policy on, and that page would take its place without a word.
+ */
+async function hidesPrivacyPolicy(env: Env, siteVersionId: string): Promise<boolean> {
+  if (!(await policyHolds(env.DB, PRIVACY_PATH))) return false;
+  const input = await readStoredInput(env, siteVersionId);
+  if (!input) throw notFound("That site version is no longer kept.");
+  return input.adminPath === PRIVACY_PATH || input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || input.entries.some((entry) => entry.path === PRIVACY_PATH);
+}
+
 /** Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. */
 async function makeLive(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "site_versions");
@@ -131,10 +144,11 @@ async function makeLive(context: ApiContext, params: Record<string, string>): Pr
   const target = await db.prepare("SELECT id, status, started_at FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; status: string; started_at: string }>();
   if (!target || (target.status !== "live" && target.status !== "replaced")) throw notFound("That site version is no longer kept.");
   if (target.status === "live") throw conflict("That site version is already live.", { code: "already_live" });
-  // A version started before the latest erase may still show the erased person's comments.
+  // A version started before the latest erase may still show the erased comments.
   const lastErase = await readSiteState(db, LAST_ERASE_KEY);
-  if (lastErase !== null && target.started_at < lastErase) throw new HttpError(409, "erased_since", "This site version was built before a person’s data was erased and may still show it, so it can’t be made live.");
+  if (lastErase !== null && target.started_at < lastErase) throw new HttpError(409, "erased_since", "This site version was built before visitors’ data was erased and may still show it, so it can’t be made live.");
   if (!(await context.env.MEDIA.head(versionListKey(target.id)))) throw notFound("That site version is no longer kept.");
+  if (await hidesPrivacyPolicy(context.env, target.id)) throw conflict(`This site version uses ${PRIVACY_PATH}, where your privacy policy is now. Turn the policy off under Settings › Privacy first.`);
   const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id);
   await db.batch([...recorded.statements, auditFor(context, { action: "make_live", target: target.id, outcome: "done" })]);
   await sendJob(context.env, recorded.jobId);

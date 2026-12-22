@@ -65,7 +65,8 @@ textarea.inp { height: auto; padding: 8px 10px; line-height: 1.45; resize: verti
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line-soft); }
 .panel-title { font-size: 15px; font-weight: 600; }
 .panel-sub { font-size: 13px; color: var(--text-3); }
-.panel-scroll { overflow-x: auto; }
+/* Positioned, so a visually hidden heading in a wide table scrolls with it instead of widening the page. */
+.panel-scroll { position: relative; overflow-x: auto; }
 .panels { display: flex; flex-direction: column; gap: 16px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }

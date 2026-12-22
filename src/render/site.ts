@@ -16,6 +16,7 @@ import { hasOwnPage, parseFields } from "./entry-fields";
 import { newsletterFormData } from "./newsletter";
 import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
 import { publishedVideos } from "./videos";
+import { FORM_DRAFT_SCRIPT } from "../lib/form-draft-script";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { VISITOR_SCRIPT } from "../lib/visitor-script";
 import { DEFAULT_SETTINGS } from "../db/settings";
@@ -46,6 +47,7 @@ export interface RenderedSite {
 }
 
 const HTML_TYPE = "text/html; charset=utf-8";
+const SCRIPT_TYPE = "text/javascript; charset=utf-8";
 const FEED_ENTRIES = 20;
 const ASSET_PREFIX = "/_kaku/site/";
 const HASHED_NAME_CHARS = 20;
@@ -397,7 +399,7 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   // Google Analytics likewise: any page may load it, after Accept or at once.
   const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
-  const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, "text/javascript; charset=utf-8") : undefined;
+  const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
   const page = (path: string, head: HeadInfo, render: PageRender, forms = false, scripts: string[] = []) => {
     const context = contextFor(path);
     files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
@@ -411,7 +413,10 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], false);
     // Themes put the newsletter form at the end of every post.
-    const scripts = view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, "text/javascript; charset=utf-8")] : [];
+    const scripts = [
+      ...(view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE)] : []),
+      ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
+    ];
     page(entry.path, view.head, view.render, view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts);
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }

@@ -34,6 +34,9 @@ describe("Manage a user", () => {
     const ownerKey = await addPasskey(ownerId);
     const refused = await call(`/ctrl/api/users/${ownerId}/passkeys/${ownerKey}`, { method: "DELETE", cookie });
     expect(refused.status).toBe(409);
+    // The log holds the removal that happened and nothing about the one that did not.
+    const { results } = await env.DB.prepare("SELECT target FROM audit_log WHERE action = 'passkey_removed' AND (target LIKE ? OR target LIKE ?)").bind(`${editorId}:%`, `${ownerId}:%`).all();
+    expect(results).toEqual([{ target: `${editorId}:${editorKey}` }]);
   });
 
   it("names the only owner when refusing to demote them", async () => {

@@ -60,12 +60,17 @@ export async function handleApi(request: Request, env: Env, ctx: ExecutionContex
   const session = await readSession(env.DB, request);
   const isPublicRoute = PUBLIC_API_ROUTES.has(apiPath) || PUBLIC_ACCOUNT_ROUTES.has(apiPath);
   if (!session && !isPublicRoute) throw unauthorized();
-  if (session && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) && !PASSKEY_SETUP_ROUTES.has(apiPath) && !isPublicRoute) {
+  const context: ApiContext = { request, env, ctx, url, adminPath, session, ip: clientIp(request) };
+  const owesPasskey = session !== null && mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS);
+  const isPasskeySetup = PASSKEY_SETUP_ROUTES.has(`${request.method} ${apiPath}`);
+  if (owesPasskey && !isPasskeySetup && !isPublicRoute) {
+    await recordRefusal(context, apiPath);
     throw forbidden("Add a passkey to keep using the admin.");
   }
-  // Changes stop during maintenance, apart from signing in and turning maintenance off.
-  if (isChangeMethod(request.method) && !apiPath.startsWith("/auth/") && !MAINTENANCE_ROUTES.has(apiPath) && (await maintenanceOn(env))) throw maintenanceError();
-  const context: ApiContext = { request, env, ctx, url, adminPath, session, ip: clientIp(request) };
+  // Changes stop during maintenance, apart from signing in, turning maintenance off and adding a
+  // passkey someone owes: the owner who has to turn maintenance off may be held at that step.
+  const allowedInMaintenance = apiPath.startsWith("/auth/") || MAINTENANCE_ROUTES.has(apiPath) || (owesPasskey && isPasskeySetup);
+  if (isChangeMethod(request.method) && !allowedInMaintenance && (await maintenanceOn(env))) throw maintenanceError();
   try {
     return await match.handler(context, match.params);
   } catch (error) {
@@ -82,7 +87,7 @@ const ROUTINE_READS: ReadonlySet<string> = new Set(["/settings", "/appearance"])
 /** An address may carry a long made-up id; the audit row keeps this much of it. */
 const REFUSED_TARGET_CHARS = 200;
 
-/** Records a signed-in person refused for lack of permission. The refusal stands even if the log cannot be written. */
+/** Records a signed-in person refused for lack of permission, or until they add a passkey. The refusal stands even if the log cannot be written. */
 async function recordRefusal(context: ApiContext, apiPath: string): Promise<void> {
   const { method } = context.request;
   if (!context.session || (!isChangeMethod(method) && ROUTINE_READS.has(apiPath))) return;

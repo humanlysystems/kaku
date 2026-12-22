@@ -13,4 +13,4 @@
 .dash-health { font-size: 13px; color: var(--text-2); padding-left: 16px; position: relative; }
 .dash-health::before { content: ""; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; border-radius: 4px; background: var(--ok); }
 .dash-failure { display: flex; flex-direction: column; gap: 4px; }
-@media (max-width: 1000px) { .dash-columns { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .dash-columns { grid-template-columns: minmax(0, 1fr); } }

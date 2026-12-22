@@ -10,6 +10,10 @@ import { confirmDialog } from "./ui";
 
 type SignInRules = Pick<SettingsGroups["security"], "requirePasskeys" | "ownerEmailCodes">;
 
+/** The fields of `wanted` that differ from what the screen was opened with. */
+export const changedFields = <T extends object>(shown: T, wanted: Partial<T>): Partial<T> =>
+  Object.fromEntries(Object.entries(wanted).filter(([field, value]) => value !== shown[field as keyof T])) as Partial<T>;
+
 export interface SignInSwitches {
   rows: HTMLElement[];
   everyone: HTMLInputElement;

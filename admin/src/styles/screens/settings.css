@@ -5,7 +5,8 @@
 .set-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .set-columns { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
 .set-main { flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px; }
-.set-main-wide { flex: 3 1 560px; max-width: none; gap: 24px; }
+/* Wide enough for the Users table with its buttons; the cards beside it move below when that does not fit. */
+.set-main-wide { flex: 3 1 680px; max-width: none; gap: 24px; }
 .set-aside { flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
 .set-aside-wide { max-width: 400px; }
 

@@ -6,7 +6,7 @@ import { displayName, ROLE_CHOICES, ROLE_LABEL } from "../components/people-form
 import { withRecentSignIn } from "../components/reauth";
 import { saveSecurity } from "../components/settings-security";
 import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, twoColumns } from "../components/settings-rows";
-import { confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
+import { changedFields, confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
 import type { SettingsData } from "../components/settings-types";
 import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast, when } from "../components/ui";
 import { h, replace } from "../dom";
@@ -161,13 +161,12 @@ function inviteForm(reload: () => void): HTMLElement {
 
 /** The sign-in switches from Settings › Security, saved as soon as one changes. */
 function signInRules(data: SettingsData): HTMLElement {
-  const rules = signInSwitches(data.settings.security, "Off: owners sign in with a passkey only. Editors and authors can use emailed codes until they add a passkey.");
+  const rules = signInSwitches(data.settings.security, "Off: once owners have a passkey, only that signs them in. Editors and authors can use emailed codes until they add a passkey.");
   const save = async (done: () => string) => {
-    const wanted = rules.value();
+    const wanted = changedFields<SettingsData["settings"]["security"]>(data.settings.security, rules.value());
     rules.setBusy(true);
     try {
-      const turnsOn = wanted.requirePasskeys && !data.settings.security.requirePasskeys;
-      const stored = turnsOn && !(await confirmPasskeyRule()) ? null : await saveSecurity({ ...data.settings.security, ...wanted });
+      const stored = wanted.requirePasskeys && !(await confirmPasskeyRule()) ? null : await saveSecurity(wanted);
       if (stored) {
         data.settings.security = stored;
         toast(done());
@@ -180,7 +179,7 @@ function signInRules(data: SettingsData): HTMLElement {
     rules.setBusy(false);
   };
   rules.everyone.addEventListener("change", () => void save(() => (data.settings.security.requirePasskeys ? "Everyone must use a passkey." : "Editors and authors can sign in with emailed codes.")));
-  rules.ownerCodes.addEventListener("change", () => void save(() => (data.settings.security.ownerEmailCodes ? "Owners can sign in with emailed codes." : "Owners sign in with a passkey only.")));
+  rules.ownerCodes.addEventListener("change", () => void save(() => (data.settings.security.ownerEmailCodes ? "Owners can sign in with emailed codes." : "Owners who have a passkey sign in with it only.")));
   return group("Sign-in rules", rules.rows);
 }
 

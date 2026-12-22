@@ -22,6 +22,9 @@ export function afterSignIn(query: URLSearchParams): string {
 }
 
 export async function finishSignIn(query: URLSearchParams): Promise<void> {
+  // The address typed for a code must not wait in this tab for whoever uses the browser next.
+  sessionStorage.removeItem(EMAIL_KEY);
+  sessionStorage.removeItem(PAUSED_KEY);
   await loadMe();
   await loadCounts().catch(() => undefined);
   await navigate(session.mustAddPasskey ? passkeySetupPath(afterSignIn(query)) : afterSignIn(query), { replace: true });

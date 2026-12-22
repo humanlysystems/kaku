@@ -5,14 +5,18 @@ import { api } from "../api";
 import { h } from "../dom";
 import { withRecentSignIn } from "./reauth";
 import { group, inputRow, switchRow, twoColumns } from "./settings-rows";
-import { confirmPasskeyRule, signInSwitches } from "./signin-rules";
+import { changedFields, confirmPasskeyRule, signInSwitches } from "./signin-rules";
 import type { SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 
 type Security = SettingsGroups["security"];
 
-/** Saves the security group, asking the person to confirm it's them when their sign-in is old. */
-export async function saveSecurity(value: Security): Promise<Security | null> {
+/**
+ * Saves the security fields given, asking the person to confirm it's them when their sign-in is old. Only
+ * what was changed on the screen is sent; the server keeps the rest, which another owner may have
+ * changed since this screen was opened.
+ */
+export async function saveSecurity(value: Partial<Security>): Promise<Security | null> {
   const result = await withRecentSignIn(() => api.put<{ settings: Security }>("/settings/security", value), "Changing security settings");
   return result ? result.value.settings : null;
 }
@@ -32,14 +36,19 @@ export function securityTab(initial: Security): SettingsTab {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
-    const body: Security = { adminPath: adminPath.input.value.trim(), ...rules.value(), newDeviceEmail: newDevice.input.checked };
+    const wanted: Security = { adminPath: adminPath.input.value.trim(), ...rules.value(), newDeviceEmail: newDevice.input.checked };
+    const body = changedFields(initial, wanted);
     const saved = await busy(saveButton, async () => {
       try {
-        if (body.requirePasskeys && !initial.requirePasskeys && !(await confirmPasskeyRule())) return false;
-        const moved = body.adminPath !== initial.adminPath;
+        if (body.requirePasskeys && !(await confirmPasskeyRule())) return false;
+        const moved = body.adminPath !== undefined;
         const stored = await saveSecurity(body);
         if (!stored) return false;
         Object.assign(initial, stored);
+        // Another owner's change may have come back with this save.
+        rules.show(stored);
+        newDevice.input.checked = stored.newDeviceEmail;
+        adminPath.input.value = stored.adminPath;
         // The new address goes live with the next site version, everywhere within about a minute;
         // the old one stops answering then, so the person is told where to go rather than sent now.
         toast(moved ? `Saved. Within a minute the admin moves to ${stored.adminPath}.` : "Settings saved.");

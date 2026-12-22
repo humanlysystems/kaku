@@ -57,8 +57,9 @@ describe("everyone must use a passkey", () => {
 
     const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: author })).json()) as { challenge: string };
     const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
-    expect((await call("/ctrl/api/me/passkeys", { cookie: author, body: { credential: { response }, label: "Mac" } })).status).toBe(200);
-    expect((await call("/ctrl/api/entries?type=post", { cookie: author })).status).toBe(200);
+    const added = await call("/ctrl/api/me/passkeys", { cookie: author, body: { credential: { response }, label: "Mac" } });
+    expect(added.status).toBe(200);
+    expect((await call("/ctrl/api/entries?type=post", { cookie: cookieFrom(added) })).status).toBe(200);
   });
 
   it("holds an invited person at the same step", async () => {
@@ -93,10 +94,64 @@ describe("everyone must use a passkey", () => {
     expect((await codeSignIn("audited@site.example")).status).toBe(401);
   });
 
+  it("is not lifted by a tab that saves another switch without having seen the rule", async () => {
+    const owner = await ownerWithPasskey("stale-tab@site.example");
+    await saveSecurity(owner, RULE_ON);
+    const { settings } = (await (await saveSecurity(owner, { newDeviceEmail: true })).json()) as { settings: Record<string, unknown> };
+    expect(settings).toEqual({ ...RULE_ON, newDeviceEmail: true });
+  });
+
+  it("ends what an emailed code opened for owners with a passkey, but not the session saving it", async () => {
+    const saver = await ownerWithPasskey("ends-codes@site.example");
+    await saveSecurity(saver, { ...RULE_OFF, ownerEmailCodes: true });
+    const email = "mailbox-owner@site.example";
+    const byInvite = await ownerWithPasskey(email);
+    const byCode = cookieFrom(await codeSignIn(email));
+    const status = async (cookie: string) => (await call("/ctrl/api/me", { cookie })).status;
+    expect(await status(byCode)).toBe(200);
+    expect((await saveSecurity(saver, { requirePasskeys: true })).status).toBe(200);
+    expect([await status(byCode), await status(byInvite), await status(saver)]).toEqual([401, 200, 200]);
+  });
+
   it("changes nothing while it is off", async () => {
     await saveSecurity(await ownerWithPasskey("off-owner@site.example"), RULE_OFF);
     const author = await signedInAs("code-only@site.example", "author");
     expect(await mustAdd(author)).toMatchObject({ mustAddPasskey: false, passkeysForAll: false });
+  });
+});
+
+describe("an owner past the first 7 days without a passkey", () => {
+  const lateOwner = async (email: string): Promise<string> => {
+    await addUser(email, "owner");
+    await env.DB.prepare("UPDATE users SET first_sign_in_at = '2020-01-01T00:00:00.000Z' WHERE email = ?").bind(email).run();
+    const signedIn = await codeSignIn(email);
+    expect(signedIn.status).toBe(200);
+    return cookieFrom(signedIn);
+  };
+
+  it("still signs in with a code, but only to add a passkey, and what it is refused is recorded", async () => {
+    const email = "late-owner@site.example";
+    const cookie = await lateOwner(email);
+    expect(await mustAdd(cookie)).toMatchObject({ mustAddPasskey: true, passkeysForAll: false });
+    expect((await call("/ctrl/api/dashboard", { cookie })).status).toBe(403);
+    expect((await call("/ctrl/api/me", { method: "PUT", cookie, body: { name: "Changed", adminTheme: "dark" } })).status).toBe(403);
+    const { results } = await env.DB.prepare("SELECT target, outcome FROM audit_log WHERE user_id = ? AND action = 'permission' ORDER BY rowid").bind(await idOf(email)).all();
+    expect(results).toEqual([{ target: "GET /dashboard", outcome: "refused" }, { target: "PUT /me", outcome: "refused" }]);
+  });
+
+  it("can add the passkey during maintenance, which only a full sign-in can end", async () => {
+    const cookie = await lateOwner("maintenance-owner@site.example");
+    const other = await ownerWithPasskey("maintenance-on@site.example");
+    const setMaintenance = (on: boolean) => call("/ctrl/api/maintenance", { method: "PUT", cookie: other, body: { on } });
+    expect((await setMaintenance(true)).status).toBe(200);
+    try {
+      const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string };
+      const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+      expect((await call("/ctrl/api/me/passkeys", { cookie, body: { credential: { response }, label: "Mac" } })).status).toBe(200);
+      expect((await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: other })).status).toBe(503);
+    } finally {
+      expect((await setMaintenance(false)).status).toBe(200);
+    }
   });
 });
 
@@ -124,6 +179,7 @@ describe("allowing codes again", () => {
     expect(await isBlocked()).toBe(false);
     expect((await codeSignIn(email)).status).toBe(200);
     expect(await env.DB.prepare("SELECT outcome FROM audit_log WHERE action = 'codes_allowed' AND target = ?").bind(id).first()).toEqual({ outcome: "done" });
+    expect(await env.DB.prepare("SELECT kind FROM mail_outbox WHERE to_address = ? AND subject = 'Sign-in codes work for your account again'").bind(email).first()).toEqual({ kind: "new_device" });
   });
 
   it("does not call someone with a passkey blocked, since codes are off for them anyway", async () => {

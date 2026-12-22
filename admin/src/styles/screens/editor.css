@@ -59,24 +59,25 @@
 @keyframes ed-gap-blink { to { visibility: hidden; } }
 .ed-drop { background: var(--accent); }
 
+/* :where keeps the resets weaker than the gap between blocks. */
+.ed-prose :where(p, blockquote, pre, ul, ol, .ed-embed) { margin: 0; }
 .ed-prose > * + * { margin-top: 22px; }
-.ed-prose p { margin: 0; }
 .ed-prose h1, .ed-prose h2 { margin: 40px 0 -6px; font-family: var(--font-ui); font-size: 26px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
 .ed-prose h3, .ed-prose h4, .ed-prose h5, .ed-prose h6 { margin: 32px 0 -8px; font-family: var(--font-ui); font-size: 20px; line-height: 1.3; font-weight: 700; }
 .ed-prose > :first-child { margin-top: 0; }
-.ed-prose blockquote { margin: 0; padding-left: 20px; border-left: 3px solid var(--text); font-style: italic; }
+.ed-prose blockquote { padding-left: 20px; border-left: 3px solid var(--text); font-style: italic; }
 .ed-prose blockquote > * + * { margin-top: 12px; }
-.ed-prose pre { margin: 0; padding: 16px; border-radius: 8px; background: var(--muted-soft); font-family: var(--font-mono); font-size: 15px; line-height: 1.5; overflow-x: auto; }
+.ed-prose pre { padding: 16px; border-radius: 8px; background: var(--muted-soft); font-family: var(--font-mono); font-size: 15px; line-height: 1.5; overflow-x: auto; }
 .ed-prose code { font-family: var(--font-mono); font-size: 0.82em; padding: 2px 4px; border-radius: 4px; background: var(--muted-soft); }
 .ed-prose pre code { padding: 0; background: transparent; font-size: inherit; }
-.ed-prose ul, .ed-prose ol { margin: 0; padding-left: 30px; }
+.ed-prose ul, .ed-prose ol { padding-left: 30px; }
 .ed-prose li + li { margin-top: 6px; }
 .ed-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.ed-prose img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.ed-prose img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .ed-prose hr { border: 0; height: 32px; text-align: center; }
 .ed-prose hr::before { content: "···"; font-size: 24px; letter-spacing: 12px; color: var(--text-3); }
 
-.ed-embed { margin: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--ground); display: flex; flex-direction: column; gap: 4px; font-family: var(--font-ui); }
+.ed-embed { padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--ground); display: flex; flex-direction: column; gap: 4px; font-family: var(--font-ui); }
 .ed-embed-kind { font-size: 14px; font-weight: 600; }
 .ed-embed-url { font-size: 13px; color: var(--text-3); word-break: break-all; }
 .ed-table { overflow-x: auto; font-family: var(--font-ui); font-size: 15px; line-height: 1.45; }

@@ -72,9 +72,11 @@ async function updateMessage(context: ApiContext, params: Record<string, string>
 
 async function deleteMessage(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "messages");
-  const deleted = await context.env.DB.prepare("DELETE FROM messages WHERE id = ? RETURNING id").bind(params.id).first();
-  if (!deleted) throw notFound();
-  await auditFor(context, { action: "message_deleted", target: params.id ?? "", outcome: "done" }).run();
+  const [, deleted] = await context.env.DB.batch([
+    auditFor(context, { action: "message_deleted", target: params.id ?? "", outcome: "done" }, { sql: "EXISTS (SELECT 1 FROM messages WHERE id = ?)", bindings: [params.id] }),
+    context.env.DB.prepare("DELETE FROM messages WHERE id = ?").bind(params.id),
+  ]);
+  if (!deleted?.meta.changes) throw notFound();
   return json({ ok: true });
 }
 

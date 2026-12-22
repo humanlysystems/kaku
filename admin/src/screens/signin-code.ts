@@ -48,7 +48,6 @@ const screen: Screen = {
           submit.disabled = true;
           try {
             await api.post("/auth/code/verify", { email: address, code });
-            sessionStorage.removeItem(EMAIL_KEY);
             await finishSignIn(query);
           } catch (error) {
             if (error instanceof ApiError && error.status === 401) {

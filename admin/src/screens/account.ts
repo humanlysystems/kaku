@@ -1,8 +1,8 @@
 // Your account at /account (Account mockup), for every role: name, sign-in email, passkeys, where
 // you are signed in, and the admin's colours. A new email takes effect only from the link mailed to
-// it (src/auth/email-change.ts). Someone who must add a passkey lands here with the add-a-passkey
-// panel first (from ?add-passkey=1 or the session), and the rest of the admin waits until they do.
-// Where the site asks everyone for a passkey, the passkey step (passkey-step.ts) takes its place.
+// it (src/auth/email-change.ts). A new person lands here from their invite with the add-a-passkey
+// panel first (?add-passkey=1). Someone who must add one never gets this far: the passkey step
+// (passkey-step.ts) comes before every screen.
 
 import { api } from "../api";
 import { registerPasskey } from "../components/add-passkey";
@@ -45,10 +45,6 @@ const COLOURS: { value: AdminTheme; label: string; icon: IconName }[] = [
 let nameChanged = false;
 let emailChanged = false;
 
-/** Redraws the rail. Someone who must add a passkey may not read the rail's counts yet, so it waits. */
-const refreshRailIfAllowed = async (): Promise<void> => {
-  if (!session.mustAddPasskey) await refreshRail();
-};
 const reloadAccount = () => void navigate("/account", { replace: true });
 
 /** Makes a passkey on this device and stores it, then refreshes what the admin knows about the person. */
@@ -62,12 +58,12 @@ async function addPasskey(control: HTMLButtonElement): Promise<void> {
   });
 }
 
-/** The panel that comes first when the person has to add a passkey before anything else. */
+/** The panel that comes first for someone who has just accepted an invite. */
 function mustAddPanel(addButton: HTMLButtonElement): HTMLElement {
   const isOwner = session.me?.role === "owner";
   const text = isOwner
-    ? "A new owner has 7 days from their first sign-in. After that, signing in needs a passkey. If you lose every passkey, someone with access to the Cloudflare account runs npx kaku reset-owner to get a one-time invite."
-    : "You signed in with an emailed code and have no passkey on this account. Add one to keep using the admin.";
+    ? "A new owner has 7 days from their first sign-in. After that, you add a passkey before anything else opens. If you lose every passkey, someone with access to the Cloudflare account runs npx kaku reset-owner to get a one-time invite."
+    : "Add one now to sign in with your fingerprint, face or screen lock. Until you do, sign in with an emailed code.";
   return h("div", { class: "acc-must-add", role: "status" }, h("strong", {}, "Add a passkey"), h("span", {}, text), addButton);
 }
 
@@ -96,7 +92,7 @@ function passkeysGroup(passkeys: Passkey[], addButton: HTMLButtonElement): HTMLE
     "Passkeys",
     [...rows, actionRow(h("span", { class: "set-hint" }, passkeysSupported() ? "Adding a passkey needs a sign-in in the last 10 minutes." : "This browser can’t make passkeys. Try another browser or device."), addButton)],
     session.me?.role === "owner"
-      ? "Kaku won’t remove an owner’s last passkey. Owners sign in with passkeys only, unless emailed codes for owners are turned on in Settings › Security."
+      ? "Kaku won’t remove an owner’s last passkey. Once you have one, only passkeys sign you in, unless emailed codes for owners are turned on in Settings › Security."
       : "Emailed codes stop once you have a passkey. If you lose it, ask an owner to remove it, then sign in with an emailed code.",
   );
 }
@@ -142,7 +138,7 @@ function coloursGroup(): HTMLElement {
     applyTheme(theme);
     try {
       await api.put("/me", { name: session.me.name, adminTheme: theme });
-      await refreshRailIfAllowed();
+      await refreshRail();
     } catch (error) {
       toast(errorMessage(error), "error");
     }
@@ -176,7 +172,7 @@ function draw(holder: HTMLElement, passkeys: Passkey[], sessions: SignedInSessio
       }
       me.name = name;
       nameChanged = false;
-      await refreshRailIfAllowed();
+      await refreshRail();
       if (!emailChanged) return toast("Saved.");
       // The address changes only once the link mailed to it is opened, so the field goes back to the
       // current one and the toast says where to look.
@@ -206,11 +202,9 @@ const screen: Screen = {
     emailChanged = false;
     const holder = h("div", { class: "set-stack" });
     if (!session.me) return holder;
-    const addFirst = session.mustAddPasskey || query.get("add-passkey") === "1";
+    const addFirst = query.get("add-passkey") === "1";
     const stopLoading = loadingAfterDelay(holder, "Loading your account", groupsSkeleton);
-    // Someone who must add a passkey may not list sessions yet; that list waits until they have one.
-    const sessionsLoad = session.mustAddPasskey ? Promise.resolve({ sessions: [] as SignedInSession[] }) : api.get<{ sessions: SignedInSession[] }>("/me/sessions");
-    Promise.all([api.get<{ passkeys: Passkey[] }>("/me/passkeys"), sessionsLoad])
+    Promise.all([api.get<{ passkeys: Passkey[] }>("/me/passkeys"), api.get<{ sessions: SignedInSession[] }>("/me/sessions")])
       .then(([passkeys, sessions]) => {
         stopLoading();
         draw(holder, passkeys.passkeys, sessions.sessions, addFirst);

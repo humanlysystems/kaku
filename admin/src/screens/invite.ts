@@ -6,6 +6,7 @@ import { signInCard } from "../components/signin-card";
 import { errorMessage, notice } from "../components/ui";
 import { h } from "../dom";
 import { href, type Screen } from "../router";
+import { ADD_PASSKEY_PATH } from "../session";
 import { finishSignIn } from "./signin";
 
 const screen: Screen = {
@@ -32,7 +33,7 @@ const screen: Screen = {
             submit.disabled = true;
             try {
               await api.post("/auth/invite", { token, name: name.value.trim() });
-              await finishSignIn(new URLSearchParams({ next: "/account?add-passkey=1" }));
+              await finishSignIn(new URLSearchParams({ next: ADD_PASSKEY_PATH }));
             } catch (error) {
               status.replaceChildren(notice(errorMessage(error), "danger"));
               submit.disabled = false;

@@ -4,7 +4,7 @@
 
 import { FORMS } from "../config";
 import type { RateLimitName } from "../config";
-import { verifyTurnstile } from "../auth/turnstile";
+import { isTurnstileUnavailable, verifyTurnstile } from "../auth/turnstile";
 import { PUBLIC_HEADERS } from "../http/headers";
 import { HttpError, readTextCapped } from "../http/respond";
 import { clientIp } from "../http/request";
@@ -87,7 +87,8 @@ export async function gateChecks(env: Env, form: URLSearchParams, limit: RateLim
   try {
     await verifyTurnstile(env, form.get("cf-turnstile-response") ?? "", action, ip);
   } catch (error) {
-    if (error instanceof HttpError) return error.code === "turnstile_unconfigured" ? "unavailable" : "turnstile_failed";
+    if (isTurnstileUnavailable(error)) return "unavailable";
+    if (error instanceof HttpError) return "turnstile_failed";
     throw error;
   }
   return null;

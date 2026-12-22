@@ -44,14 +44,16 @@ describe("what the privacy policy says", () => {
 
   it("says how long only the things this site keeps are kept", () => {
     const kept = (value: PublicSettings) => [...policyText(value).matchAll(/<li>([^<]+)<\/li>/g)].map((match) => match[1]!);
-    const signIns = "Attempts to sign in to the site’s admin: one year.";
-    const address = "The scrambled code made from your IP address: 30 days.";
-    const comments = "Published comments: until you ask for them to be deleted, or the site’s owner deletes them.";
+    const signIns = "Attempts to sign in to the site’s admin, with a scrambled code made from the email address used: one year.";
+    const backups = "Backups: up to 30 more days after something is deleted from the site.";
+    const hidden = "Anything sent through a form the site no longer shows: until the site’s owner deletes it.";
+    const address = "The scrambled code made from your IP address: about 30 days.";
+    const comments = "Comments, published or waiting for approval: until you ask for them to be deleted, or the site’s owner deletes them.";
     const messages = "Messages: until the site’s owner deletes them.";
-    expect(kept(settings())).toEqual([signIns]);
-    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: 30 days.", address, signIns]);
-    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: 30 days.", address, signIns]);
-    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: 30 days.", address, signIns]);
+    expect(kept(settings())).toEqual([hidden, signIns, backups]);
+    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", address, hidden, signIns, backups]);
+    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", address, hidden, signIns, backups]);
+    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: about 30 days.", address, signIns, backups]);
   });
 
   it("names each outside check only for the forms that are on", () => {

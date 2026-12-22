@@ -4,6 +4,7 @@
 import { CHALLENGE_TTL_MS } from "../config";
 import { PASSKEY_ALGORITHMS } from "./cose";
 import { type AssertionResponse, type RegistrationResponse, type RelyingParty, verifyAssertion, verifyRegistration, WebAuthnError } from "./webauthn";
+import type { SqlCondition } from "../db/audit";
 import { base64UrlDecode, base64UrlEncode, randomBytes, randomId } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
 
@@ -57,16 +58,21 @@ export async function registrationOptions(env: Env, sessionTokenHash: string, us
   };
 }
 
-export async function finishRegistration(env: Env, sessionTokenHash: string, userId: string, response: RegistrationResponse, label: string, alongside: (passkeyId: string) => D1PreparedStatement[]): Promise<{ id: string; algorithm: number }> {
+export async function finishRegistration(env: Env, sessionTokenHash: string, userId: string, response: RegistrationResponse, label: string, alongside: (passkeyId: string, added: SqlCondition) => D1PreparedStatement[]): Promise<{ id: string; algorithm: number }> {
   const challenge = challengeFromClientData(response.clientDataJSON);
   const taken = await takeChallenge(env.DB, "register", sessionTokenHash, challenge);
   if (!taken || taken.user_id !== userId) throw new WebAuthnError("This passkey request has expired. Try again.");
   const verified = await verifyRegistration(response, challenge, relyingParty(env));
   const transports = (response.transports ?? []).filter((transport) => TRANSPORTS.has(transport));
   const id = randomId();
+  const added: SqlCondition = { sql: "EXISTS (SELECT 1 FROM passkeys WHERE id = ?)", bindings: [id] };
+  let stored: D1Result | undefined;
   try {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, transports, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
+    [stored] = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, transports, label, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND ended_at IS NULL)`,
+      ).bind(
         id,
         userId,
         base64UrlEncode(verified.credentialId),
@@ -76,15 +82,17 @@ export async function finishRegistration(env: Env, sessionTokenHash: string, use
         JSON.stringify(transports),
         label,
         nowIso(),
+        sessionTokenHash,
       ),
-      env.DB.prepare("UPDATE users SET passkey_required = 1 WHERE id = ?").bind(userId),
-      ...alongside(id),
+      env.DB.prepare(`UPDATE users SET passkey_required = 1 WHERE id = ? AND ${added.sql}`).bind(userId, ...added.bindings),
+      ...alongside(id, added),
     ]);
   } catch (error) {
     // credential_id is unique
     if (error instanceof Error && error.message.includes("UNIQUE")) throw new WebAuthnError("This passkey is already registered.");
     throw error;
   }
+  if (!stored?.meta.changes) throw new WebAuthnError("You were signed out before the passkey was added. Sign in and try again.");
   return { id, algorithm: verified.key.algorithm };
 }
 

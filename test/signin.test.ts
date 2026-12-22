@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
+import { createSession } from "../src/auth/sessions";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
 import { emailHash } from "../src/forms/common";
 import { RATE_LIMITS } from "../src/config";
@@ -148,7 +149,8 @@ describe("invites, passkeys and sessions", () => {
 
   it("signs out a person's other sessions when they add their first passkey", async () => {
     const email = "first-key@site.example";
-    const [mine, elsewhere] = [await signedInAs(email, "editor"), `other${randomId()}`];
+    let mine = await signedInAs(email, "editor");
+    const elsewhere = `other${randomId()}`;
     const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
     const openElsewhere = async (token: string) => {
       const now = new Date().toISOString();
@@ -160,16 +162,20 @@ describe("invites, passkeys and sessions", () => {
     const addKey = async () => {
       const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: mine })).json()) as { challenge: string };
       const registration = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
-      expect((await call("/ctrl/api/me/passkeys", { body: { credential: { id: registration.credentialId, response: registration.response }, label: "Key" }, cookie: mine })).status).toBe(200);
+      const added = await call("/ctrl/api/me/passkeys", { body: { credential: { id: registration.credentialId, response: registration.response }, label: "Key" }, cookie: mine });
+      expect(added.status).toBe(200);
+      return cookieFrom(added);
     };
     const status = async (cookie: string) => (await call("/ctrl/api/me", { cookie })).status;
     const byCode = await openElsewhere(elsewhere);
     expect(await status(byCode)).toBe(200);
-    await addKey();
-    expect([await status(byCode), await status(mine)]).toEqual([401, 200]);
+    // The session that adds it goes on under a new token, and its old cookie stops working.
+    const before = mine;
+    mine = await addKey();
+    expect([await status(byCode), await status(before), await status(mine)]).toEqual([401, 401, 200]);
     // A second passkey changes nothing about how the person signs in, so other devices stay signed in.
     const second = await openElsewhere(`second${randomId()}`);
-    await addKey();
+    expect(await addKey()).toBe("");
     expect(await status(second)).toBe(200);
   });
 
@@ -208,7 +214,45 @@ describe("invites, passkeys and sessions", () => {
   });
 });
 
+describe("a first passkey and an emailed code at the same moment", () => {
+  it("starts no session from a code once the person has a passkey, unless owners may use codes", async () => {
+    const id = await addUser("late-code@site.example", "owner");
+    const start = () => createSession(env.DB, id, "code", { userAgent: "", ipPrefix: "" });
+    expect(await start()).not.toBeNull();
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), id, randomId(), new Date().toISOString()).run();
+    expect(await start()).toBeNull();
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('security', '{\"ownerEmailCodes\":true}', '')").run();
+    expect(await start()).not.toBeNull();
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'security'").run();
+  });
+
+  it("keeps only one of two first passkeys added at once from two sessions", async () => {
+    const email = "two-firsts@site.example";
+    const mine = await signedInAs(email, "editor");
+    const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
+    const other = `__Host-hp_session=${await createSession(env.DB, id, "code", { userAgent: "", ipPrefix: "" })}`;
+    const prepare = async (cookie: string) => {
+      const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string };
+      const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+      return () => call("/ctrl/api/me/passkeys", { body: { credential: { response }, label: "Key" }, cookie });
+    };
+    const adds = [await prepare(mine), await prepare(other)];
+    const statuses = await Promise.all(adds.map(async (add) => (await add()).status));
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    const left = async (sql: string) => (await env.DB.prepare(sql).bind(id).first<{ n: number }>())?.n;
+    expect(await left("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?")).toBe(1);
+    expect(await left("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND ended_at IS NULL")).toBe(1);
+  });
+});
+
 describe("recovery and limits", () => {
+  it("does not count an unreachable bot check against the network", async () => {
+    const ip = "2001:db8:cccc:1::1";
+    const ask = (turnstileToken: string) => call("/ctrl/api/auth/code", { body: { email: "outage@site.example", turnstileToken }, ip });
+    for (let request = 0; request <= RATE_LIMITS.botCheckFailure.limit; request++) expect((await ask("unreachable-token")).status).toBe(503);
+    expect((await ask("t")).status).toBe(200);
+  });
+
   it("recovers an owner only with a printed reset invite, ending their old sessions and passkeys", async () => {
     const oldSession = await signedInAs("recover@site.example", "owner");
     const userId = ((await (await call("/ctrl/api/me", { cookie: oldSession })).json()) as { user: { id: string } }).user.id;

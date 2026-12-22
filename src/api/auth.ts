@@ -6,9 +6,9 @@ import { issueSignInCode, redeemSignInCode } from "../auth/codes";
 import { acceptInvite } from "../auth/invites";
 import { finishSignIn, type SignInAssertion, signInOptions } from "../auth/passkeys";
 import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInMethod } from "../auth/sessions";
-import { verifyTurnstile } from "../auth/turnstile";
+import { isTurnstileUnavailable, verifyTurnstile } from "../auth/turnstile";
 import { WebAuthnError } from "../auth/webauthn";
-import { MINUTE_MS, RATE_LIMITS } from "../config";
+import { MINUTE_MS, RATE_LIMITS, SESSION } from "../config";
 import { emailHash } from "../forms/common";
 import { readSettings } from "../db/settings";
 import { rateLimit, underLimit } from "../limiter";
@@ -24,8 +24,6 @@ const CODES_PAUSED = `Too many sign-in codes were asked for. Wait ${RATE_LIMITS.
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
 
 async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
-  const old = readCookie(context.request, "__Host-hp_session");
-  if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
   try {
     await notifyNewDevice(context, userId);
   } catch (error) {
@@ -33,6 +31,12 @@ async function startSession(context: ApiContext, userId: string, method: SignInM
     console.error(JSON.stringify({ event: "new_device_notice_failed", message: error instanceof Error ? error.message : String(error) }));
   }
   const token = await createSession(context.env.DB, userId, method, requestMeta(context));
+  if (!token) {
+    await auditFor(context, { userId, action: "sign_in", target: method, outcome: "refused" }).run();
+    throw unauthorized(WRONG_CODE);
+  }
+  const old = readCookie(context.request, SESSION.cookieName);
+  if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
   await auditFor(context, { userId, action: "sign_in", target: method, outcome: "done" }).run();
   return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token) });
 }
@@ -62,6 +66,8 @@ async function requestCode(context: ApiContext): Promise<Response> {
   try {
     await verifyTurnstile(context.env, text(body, "turnstileToken", { max: 2048 }), "sign_in_code", context.ip);
   } catch (error) {
+    // An outage of the check is not a failed try: counting it would pause everyone on this network.
+    if (isTurnstileUnavailable(error)) throw error;
     await rateLimit(context.env, "botCheckFailure", [{ ip: context.ip }]);
     await recordCapped(context, "sign_in_code", "bot_check");
     throw error;

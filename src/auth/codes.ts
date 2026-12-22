@@ -1,7 +1,7 @@
 // Emailed six-digit sign-in codes. Known and unknown addresses get the same answer and the same
 // work: a lookup and a stored code. Only a code for an account allowed to use codes is mailed.
 
-import { OWNER_PASSKEY_GRACE_MS, SIGN_IN_CODE } from "../config";
+import { SIGN_IN_CODE } from "../config";
 import { readSettings, type SettingsGroups } from "../db/settings";
 import { keyedHash, randomDigits, randomId, constantTimeEqual } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
@@ -10,30 +10,24 @@ import { outboxInsert } from "../mail/outbox";
 interface CodeUser {
   id: string;
   role: string;
-  first_sign_in_at: string | null;
   passkeys: number;
 }
 
 const findUserForCode = (db: D1Database, email: string) =>
   db
-    .prepare("SELECT u.id, u.role, u.first_sign_in_at, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys FROM users u WHERE u.email = ? AND u.disabled_at IS NULL")
+    .prepare("SELECT u.id, u.role, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys FROM users u WHERE u.email = ? AND u.disabled_at IS NULL")
     .bind(email)
     .first<CodeUser>();
 
 /**
  * Codes are for people without a passkey: once someone adds one, access to their mailbox alone no
  * longer signs anyone in. A person who loses their passkey asks an owner to remove it, and codes work
- * again until they add a new one. An owner may use codes for at most 7 days after their first
- * sign-in, and with or without a passkey while an owner has turned codes for owners back on.
- * Where everyone must use a passkey, a code signs in anyone without one, owners included, because the
- * API then lets them do nothing but add it (mustAddPasskey).
+ * again until they add a new one. An owner may use codes beside their passkey while an owner has
+ * turned codes for owners on.
+ * A code never lets anyone put off a passkey they owe: an owner past their first 7 days, or anyone
+ * where everyone must use one, reaches only the step that adds it (mustAddPasskey).
  */
-export function mayUseCodes(user: Pick<CodeUser, "role" | "passkeys" | "first_sign_in_at">, security: Pick<SettingsGroups["security"], "ownerEmailCodes" | "requirePasskeys">, now: number = Date.now()): boolean {
-  if (user.role === "owner" && security.ownerEmailCodes) return true;
-  if (user.passkeys > 0) return false;
-  if (user.role !== "owner" || security.requirePasskeys) return true;
-  return user.first_sign_in_at === null || Date.parse(user.first_sign_in_at) > now - OWNER_PASSKEY_GRACE_MS;
-}
+export const mayUseCodes = (user: Pick<CodeUser, "role" | "passkeys">, security: Pick<SettingsGroups["security"], "ownerEmailCodes">): boolean => user.passkeys === 0 || (user.role === "owner" && security.ownerEmailCodes);
 
 const codeHash = (env: Env, emailHash: string, code: string) => keyedHash(env.HASH_SECRET, `${emailHash}:${code}`);
 

@@ -2,6 +2,7 @@
 // re-reads the person's role and whether they are disabled, so a change takes effect at once.
 
 import { type Role, SESSION } from "../config";
+import type { SqlCondition } from "../db/audit";
 import { randomToken, sha256Hex } from "../lib/crypto";
 import { isoAfter, isoBefore, nowIso } from "../lib/time";
 
@@ -46,17 +47,36 @@ export function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-/** Starts a session and returns the token for the cookie. The token itself is never stored. */
-export async function createSession(db: D1Database, userId: string, method: SignInMethod, meta: SessionMeta): Promise<string> {
+/**
+ * The rule of mayUseCodes (./codes.ts) as SQL, checked again as the session is stored: a first passkey
+ * or a settings save that lands between checking the code and this insert ends sessions that exist
+ * by then, and would miss this one.
+ */
+const codeStillAllowed = (userId: string): SqlCondition => ({
+  sql: `NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)
+        OR (EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'owner')
+            AND EXISTS (SELECT 1 FROM settings WHERE key = 'security' AND json_extract(value_json, '$.ownerEmailCodes') = 1))`,
+  bindings: [userId, userId],
+});
+
+/**
+ * Starts a session and returns the token for the cookie. The token itself is never stored. Returns
+ * null when emailed codes stopped for the person while their code was being checked.
+ */
+export async function createSession(db: D1Database, userId: string, method: SignInMethod, meta: SessionMeta): Promise<string | null> {
   const token = randomToken(SESSION.tokenBytes);
   const now = nowIso();
-  await db.batch([
+  const allowed: SqlCondition = method === "code" ? codeStillAllowed(userId) : { sql: "1", bindings: [] };
+  const [created] = await db.batch([
     db
-      .prepare("INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, method, meta.userAgent, meta.ipPrefix),
+      .prepare(
+        `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${allowed.sql}`,
+      )
+      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, method, meta.userAgent, meta.ipPrefix, ...allowed.bindings),
     db.prepare("UPDATE users SET first_sign_in_at = ? WHERE id = ? AND first_sign_in_at IS NULL").bind(now, userId),
   ]);
-  return token;
+  return created?.meta.changes ? token : null;
 }
 
 interface SessionRow {
@@ -113,18 +133,27 @@ export const endSessionStatement = (db: D1Database, tokenHash: string): D1Prepar
  * Ends every session of a person and cancels their pending email change in the same batch. Ending all
  * sessions means the account may be in the wrong hands (a lost device, Log out everywhere, a disabled
  * account, an owner reset), and a pending change asked for from one of those sessions must not
- * survive to move the account to an address the attacker holds.
+ * survive to move the account to an address the attacker holds. With `onlyIf`, nothing ends unless
+ * the condition holds, for a batch whose main change is guarded the same way.
  */
-export const endAllSessionsStatements = (db: D1Database, userId: string): D1PreparedStatement[] => endOtherSessionsStatements(db, userId, "");
+export const endAllSessionsStatements = (db: D1Database, userId: string, onlyIf?: SqlCondition): D1PreparedStatement[] => endOtherSessionsStatements(db, userId, "", onlyIf);
 
 /** The same for every session but one, whose token hash is `keptTokenHash`. */
-export const endOtherSessionsStatements = (db: D1Database, userId: string, keptTokenHash: string): D1PreparedStatement[] => {
+export const endOtherSessionsStatements = (db: D1Database, userId: string, keptTokenHash: string, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement[] => {
   const now = nowIso();
   return [
-    db.prepare("UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ?").bind(now, userId, keptTokenHash),
-    db.prepare("UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(now, userId),
+    db.prepare(`UPDATE sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND token_hash != ? AND (${onlyIf.sql})`).bind(now, userId, keptTokenHash, ...onlyIf.bindings),
+    db.prepare(`UPDATE email_changes SET used_at = ? WHERE user_id = ? AND used_at IS NULL AND (${onlyIf.sql})`).bind(now, userId, ...onlyIf.bindings),
   ];
 };
+
+/**
+ * Ends the sessions an emailed code opened for people who have a passkey, for when codes for owners
+ * are turned off: what someone with only the mailbox opened before does not outlive the setting. The
+ * session of the owner saving it stays.
+ */
+export const endCodeSessionsStatement = (db: D1Database, keptTokenHash: string): D1PreparedStatement =>
+  db.prepare("UPDATE sessions SET ended_at = ? WHERE method = 'code' AND ended_at IS NULL AND token_hash != ? AND user_id IN (SELECT user_id FROM passkeys)").bind(nowIso(), keptTokenHash);
 
 /**
  * Moves a live session to a new token, keeping its sign-in time, method and expiry. The old row is

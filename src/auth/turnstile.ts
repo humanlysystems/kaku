@@ -14,20 +14,25 @@ interface SiteverifyResult {
 
 const SITEVERIFY_TIMEOUT_MS = 10_000;
 
-/**
- * Asks Cloudflare about a token. An answer that never comes, or is not JSON, reads as a failed
- * check: the visitor sees "try again" (400) rather than a server error, and nothing is stored.
- */
-async function siteverify(form: FormData): Promise<SiteverifyResult> {
+/** Answers that are about the service or the site's own secret, never about the visitor. */
+const NOT_THE_VISITOR: ReadonlySet<string> = new Set(["internal-error", "missing-input-secret", "invalid-input-secret"]);
+
+/** Asks Cloudflare about a token. Returns null when no usable answer came, which says nothing about the visitor. */
+async function siteverify(form: FormData): Promise<SiteverifyResult | null> {
   try {
     const response = await fetch(SITEVERIFY, { method: "POST", body: form, signal: AbortSignal.timeout(SITEVERIFY_TIMEOUT_MS) });
     const result = (await response.json()) as SiteverifyResult | null;
-    if (result && typeof result === "object") return result;
+    const fault = result?.["error-codes"]?.find((code) => NOT_THE_VISITOR.has(code));
+    if (result && typeof result === "object" && !fault) return result;
+    console.error(JSON.stringify({ event: "turnstile_unreachable", error: fault ?? "bad_answer" }));
   } catch (error) {
     console.error(JSON.stringify({ event: "turnstile_unreachable", error: error instanceof Error ? error.name : "unknown" }));
   }
-  return { success: false };
+  return null;
 }
+
+/** True for a refusal the visitor did not cause: the check is not set up or cannot be reached. */
+export const isTurnstileUnavailable = (error: unknown): boolean => error instanceof HttpError && error.status === 503;
 
 export async function verifyTurnstile(env: Env, token: string, action: string, ip: string): Promise<void> {
   if (!env.TURNSTILE_SECRET) throw new HttpError(503, "turnstile_unconfigured", "This form is turned off until the site's bot check is set up.");
@@ -37,6 +42,7 @@ export async function verifyTurnstile(env: Env, token: string, action: string, i
   form.append("response", token);
   form.append("remoteip", ip);
   const result = await siteverify(form);
+  if (!result) throw new HttpError(503, "turnstile_unreachable", "The bot check can’t be reached right now. Try again in a few minutes.");
   // Cloudflare's test secrets answer with hostname "example.com" and no action, so the hostname and
   // action checks apply only to real keys.
   const isTestSecret = env.TURNSTILE_SECRET.startsWith("1x0000000000000000000000000000000");

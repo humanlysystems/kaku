@@ -88,7 +88,7 @@ describe("Minimal theme", () => {
       expect(body.match(/<h1[\s>]/g)?.length, `${path} h1 count`).toBe(1);
       expect(body, `${path} style attribute`).not.toMatch(/\sstyle=/);
       expect(body, `${path} style element`).not.toMatch(/<style[\s>]/);
-      expect(body.match(/<script(?![^>]*(?:type="application\/ld\+json"|src="https:\/\/challenges\.cloudflare\.com\/turnstile\/))/g), `${path} script`).toBeNull();
+      expect(body.match(/<script(?![^>]*(?:type="application\/ld\+json"|src="(?:https:\/\/challenges\.cloudflare\.com\/turnstile\/|\/_kaku\/site\/)))/g), `${path} script`).toBeNull();
       expect(body, `${path} skip link`).toContain('href="#main"');
     }
     expect(pageText(site, "/")).toContain('<details class="menu-phone">');

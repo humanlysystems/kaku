@@ -10,6 +10,7 @@ import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../a
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
 import { endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, rotateSessionStatement, sessionCookie } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
+import type { SqlCondition } from "../db/audit";
 import { readSettings, type SettingsGroups } from "../db/settings";
 import { clearLimit, rateLimit, underLimit } from "../limiter";
 import { nowIso } from "../lib/time";
@@ -59,18 +60,22 @@ async function addPasskey(context: ApiContext): Promise<Response> {
   const transports = Array.isArray(response.transports) ? response.transports.filter((item): item is string => typeof item === "string").slice(0, 8) : [];
   try {
     // The first passkey ends emailed codes, so sessions a code opened elsewhere end with it: someone
-    // who had only read the mailbox is signed out too. This session stays.
-    const isFirst = session.user.passkeys === 0;
+    // who had only read the mailbox is signed out too. This session goes on under a new token, so a
+    // cookie copied while a code was enough stops working.
+    const rotated = session.user.passkeys === 0 ? await rotateSessionStatement(context.env.DB, session.tokenHash) : null;
     const added = await finishRegistration(
       context.env,
       session.tokenHash,
       session.user.id,
       { clientDataJSON: text(response, "clientDataJSON", { max: 4096 }), attestationObject: text(response, "attestationObject", { max: 16_384 }), transports },
       text(body, "label", { max: 60, optional: true }) || "Passkey",
-      (id) => [...(isFirst ? endOtherSessionsStatements(context.env.DB, session.user.id, session.tokenHash) : []), auditFor(context, { action: "passkey_added", target: id, outcome: "done" })],
+      (id, stored) => [
+        ...(rotated ? [rotated.statement, ...endOtherSessionsStatements(context.env.DB, session.user.id, rotated.tokenHash, stored)] : []),
+        auditFor(context, { action: "passkey_added", target: id, outcome: "done" }, stored),
+      ],
     );
     await noticePasskeyChange(context, "added");
-    return json({ ok: true, ...added });
+    return json({ ok: true, ...added }, 200, rotated ? { "Set-Cookie": sessionCookie(rotated.token) } : {});
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
     await auditFor(context, { action: "passkey_added", outcome: "refused" }).run();
@@ -78,35 +83,52 @@ async function addPasskey(context: ApiContext): Promise<Response> {
   }
 }
 
-/** Tells the account holder by email whenever a passkey is added or removed. */
-async function noticePasskeyChange(context: ApiContext, change: "added" | "removed", to: string = requireSession(context).user.email): Promise<void> {
+/** Emails an account holder about a change to how they sign in. The change stands even if the mail cannot be queued. */
+async function noticeSignInChange(context: ApiContext, to: string, subject: string, message: string): Promise<void> {
   try {
-    await queueMail(context.env, {
-      kind: "new_device",
-      to,
-      subject: `A passkey was ${change}`,
-      // Emailed codes stop with the first passkey, so someone whose mailbox was used to add one may be locked out.
-      text: `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere. If you cannot sign in, ask an owner of the site to do it for you.\n`,
-    });
+    await queueMail(context.env, { kind: "new_device", to, subject, text: message });
   } catch (error) {
-    console.error(JSON.stringify({ event: "passkey_notice_failed", message: error instanceof Error ? error.message : String(error) }));
+    console.error(JSON.stringify({ event: "sign_in_notice_failed", message: error instanceof Error ? error.message : String(error) }));
   }
+}
+
+/** Tells the account holder by email whenever a passkey is added or removed. */
+const noticePasskeyChange = (context: ApiContext, change: "added" | "removed", to: string = requireSession(context).user.email): Promise<void> =>
+  noticeSignInChange(
+    context,
+    to,
+    `A passkey was ${change}`,
+    // Emailed codes stop with the first passkey, so someone whose mailbox was used to add one may be locked out.
+    `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere. If you cannot sign in, ask an owner of the site to do it for you.\n`,
+  );
+
+/**
+ * Deletes a passkey with its audit row, and with `endSessions` every session of its holder, in one
+ * batch. With `keepLast` the last one stays: an owner's passkey is what keeps their mailbox alone from
+ * being enough. The count is part of each statement, so two removals at once cannot both pass.
+ */
+async function deletePasskey(context: ApiContext, passkey: { id: string; userId: string }, options: { keepLast: boolean; endSessions: boolean; target: string }): Promise<"deleted" | "last" | "missing"> {
+  const { DB } = context.env;
+  const removable: SqlCondition = {
+    sql: "EXISTS (SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?) AND (? = 0 OR (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1)",
+    bindings: [passkey.id, passkey.userId, options.keepLast ? 1 : 0, passkey.userId],
+  };
+  const results = await DB.batch([
+    auditFor(context, { action: "passkey_removed", target: options.target, outcome: "done" }, removable),
+    ...(options.endSessions ? endAllSessionsStatements(DB, passkey.userId, removable) : []),
+    DB.prepare(`DELETE FROM passkeys WHERE id = ? AND ${removable.sql}`).bind(passkey.id, ...removable.bindings),
+  ]);
+  if (results.at(-1)?.meta.changes) return "deleted";
+  return (await DB.prepare("SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?").bind(passkey.id, passkey.userId).first()) ? "last" : "missing";
 }
 
 async function removePasskey(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireRecentSignIn(context);
   const security = await readSettings(context.env.DB, "security");
-  // An owner whose emailed codes are off would lock themself out by removing their last passkey. The
-  // count is checked inside the DELETE so two removals at once cannot both pass.
-  const keepOne = session.user.role === "owner" && !security.ownerEmailCodes ? 1 : 0;
-  const removed = await context.env.DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ? AND (? = 0 OR (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1) RETURNING id")
-    .bind(params.id, session.user.id, keepOne, session.user.id)
-    .first();
-  if (!removed) {
-    const exists = await context.env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?").bind(params.id, session.user.id).first();
-    throw exists ? conflict("Add another passkey before removing your last one.") : notFound();
-  }
-  await auditFor(context, { action: "passkey_removed", target: params.id, outcome: "done" }).run();
+  const id = params.id ?? "";
+  const keepLast = session.user.role === "owner" && !security.ownerEmailCodes;
+  const outcome = await deletePasskey(context, { id, userId: session.user.id }, { keepLast, endSessions: false, target: id });
+  if (outcome !== "deleted") throw outcome === "last" ? conflict("Add another passkey before removing your last one.") : notFound();
   await noticePasskeyChange(context, "removed");
   return json({ ok: true });
 }
@@ -250,8 +272,8 @@ async function cancelInvite(context: ApiContext, params: Record<string, string>)
 
 /**
  * Changes a person's role or disables them. The last active owner cannot lose that role. Someone made
- * an owner needs a passkey first while emailed codes for owners are off: the change ends their
- * sessions, and without one they could not sign in again.
+ * an owner needs a passkey first while emailed codes for owners are off, so access to their mailbox
+ * alone never becomes access to an owner's account.
  */
 async function updateUser(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
@@ -264,22 +286,22 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
   const disabled = bool(body, "disabled", target.disabled_at !== null);
   const losesOwner = target.role === "owner" && (role !== "owner" || disabled);
   const needsPasskey = role === "owner" && target.role !== "owner" && !(await readSettings(DB, "security")).ownerEmailCodes;
-  // The guards sit in the statement itself, so two owners demoting each other at once cannot both succeed.
-  const updated = await DB.prepare(
-    `UPDATE users SET role = ?, disabled_at = ? WHERE id = ?
-       AND (? = 0 OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND disabled_at IS NULL AND id != ?) > 0)
-       AND (? = 0 OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?))
-     RETURNING id`,
-  )
-    .bind(role, disabled ? (target.disabled_at ?? new Date().toISOString()) : null, target.id, losesOwner ? 1 : 0, target.id, needsPasskey ? 1 : 0, target.id)
-    .first();
+  const changed = role !== target.role || disabled !== (target.disabled_at !== null);
+  // The guards sit in the statements themselves, so two owners demoting each other at once cannot both
+  // succeed, and the audit row and ended sessions follow the same guards.
+  const allowed: SqlCondition = {
+    sql: `(? = 0 OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND disabled_at IS NULL AND id != ?) > 0)
+          AND (? = 0 OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?))`,
+    bindings: [losesOwner ? 1 : 0, target.id, needsPasskey ? 1 : 0, target.id],
+  };
+  const results = await DB.batch([
+    auditFor(context, { action: "user_updated", target: `${target.id}:${role}${disabled ? ":disabled" : ""}`, outcome: "done" }, allowed),
+    ...(changed ? endAllSessionsStatements(DB, target.id, allowed) : []),
+    DB.prepare(`UPDATE users SET role = ?, disabled_at = ? WHERE id = ? AND ${allowed.sql}`).bind(role, disabled ? (target.disabled_at ?? nowIso()) : null, target.id, ...allowed.bindings),
+  ]);
+  const updated = results.at(-1)?.meta.changes;
   if (!updated && needsPasskey) throw conflict(`${target.name || target.email} needs a passkey to be an owner. Ask them to add one under Your account first.`);
   if (!updated) throw conflict(`${target.name || target.email} is the only owner, so this can’t change. Invite another owner first.`);
-  const changed = role !== target.role || disabled !== (target.disabled_at !== null);
-  await DB.batch([
-    ...(changed ? endAllSessionsStatements(DB, target.id) : []),
-    auditFor(context, { action: "user_updated", target: `${target.id}:${role}${disabled ? ":disabled" : ""}`, outcome: "done" }),
-  ]);
   return json({ ok: true });
 }
 
@@ -298,8 +320,8 @@ async function readUser(context: ApiContext, params: Record<string, string>): Pr
 }
 
 /**
- * An owner removes someone else's passkey, for a lost device. An owner who cannot use emailed codes
- * keeps their last one, checked inside the DELETE as for Your account.
+ * An owner removes someone else's passkey, for a lost device. An owner keeps their last one while
+ * emailed codes for owners are off, as in Your account.
  */
 async function removeUserPasskey(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
@@ -308,24 +330,19 @@ async function removeUserPasskey(context: ApiContext, params: Record<string, str
   const target = await DB.prepare("SELECT role, email FROM users WHERE id = ?").bind(params.id).first<{ role: Role; email: string }>();
   if (!target) throw notFound();
   const security = await readSettings(DB, "security");
-  const keepOne = target.role === "owner" && !security.ownerEmailCodes ? 1 : 0;
-  const removed = await DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ? AND (? = 0 OR (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1) RETURNING id")
-    .bind(params.passkeyId, params.id, keepOne, params.id)
-    .first();
-  if (!removed) {
-    const exists = await DB.prepare("SELECT 1 FROM passkeys WHERE id = ? AND user_id = ?").bind(params.passkeyId, params.id).first();
-    throw exists ? conflict("An owner keeps their last passkey while emailed codes for owners are off.") : notFound();
-  }
   // A removed passkey usually means a lost device, so whoever holds it loses the sessions it opened.
   // passkey_required is already set from their first registration, so the next sign-in asks for a new one.
-  await DB.batch([...endAllSessionsStatements(DB, params.id ?? ""), auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" })]);
+  const keepLast = target.role === "owner" && !security.ownerEmailCodes;
+  const outcome = await deletePasskey(context, { id: params.passkeyId ?? "", userId: params.id ?? "" }, { keepLast, endSessions: true, target: `${params.id}:${params.passkeyId}` });
+  if (outcome !== "deleted") throw outcome === "last" ? conflict("An owner keeps their last passkey while emailed codes for owners are off.") : notFound();
   await noticePasskeyChange(context, "removed", target.email);
   return json({ ok: true });
 }
 
 /**
  * Lifts the block that 100 wrong codes put on a person's address, and any pause on asking for codes.
- * An owner decides, because the block is what bounds guessing at codes.
+ * An owner decides, because the block is what bounds guessing at codes. The person hears about it by
+ * email: someone was guessing at their account, and can now ask for codes again.
  */
 async function allowCodes(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
@@ -335,6 +352,12 @@ async function allowCodes(context: ApiContext, params: Record<string, string>): 
   // Recorded first: a lifted block with no row would hide who lifted it.
   await auditFor(context, { action: "codes_allowed", target: params.id ?? "", outcome: "done" }).run();
   await Promise.all([clearLimit(context.env, "codeFailure", { email: target.email }), clearLimit(context.env, "codeRequest", { email: target.email })]);
+  await noticeSignInChange(
+    context,
+    target.email,
+    "Sign-in codes work for your account again",
+    `Sign-in codes had stopped for your account, because too many wrong or repeated ones were asked for or entered with your address. An owner of the site allowed them again at ${new Date().toUTCString()}.\n\nIf those tries were not yours, someone may be trying to get into your account. Adding a passkey stops emailed codes for it.\n`,
+  );
   return json({ ok: true });
 }
 
@@ -379,8 +402,8 @@ export function accountRoutes(router: Router<ApiContext>): void {
     .get("/users/:id/sign-ins", signInHistory);
 }
 
-/** Routes someone who must add a passkey may still call. */
-export const PASSKEY_SETUP_ROUTES = new Set(["/me", "/me/passkeys", "/me/passkeys/options", "/auth/logout"]);
+/** What someone who must add a passkey may still call, by method and path. */
+export const PASSKEY_SETUP_ROUTES: ReadonlySet<string> = new Set(["GET /me", "GET /me/passkeys", "POST /me/passkeys", "POST /me/passkeys/options"]);
 
 /** Account routes a signed-out visitor may call: confirming a new email from the link in its mailbox. */
 export const PUBLIC_ACCOUNT_ROUTES = new Set(["/account/email/confirm"]);

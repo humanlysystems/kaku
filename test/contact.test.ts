@@ -56,12 +56,12 @@ describe("contact form", () => {
     expect(location(await postForm("/_kaku/forms/contact", message(), { ip }))).toContain("message-error=rate_limited");
   });
 
-  it("treats a Turnstile answer that is not JSON, or no answer, as a failed bot check", async () => {
+  it("treats a Turnstile answer that is not JSON, or no answer, as the form being unavailable", async () => {
     await setContactForm(true);
     for (const token of ["not-json-token", "unreachable-token"]) {
       const response = await postForm("/_kaku/forms/contact", message({ email: `${token}@mail.example`, "cf-turnstile-response": token }));
       expect(response.status, token).toBe(303);
-      expect(location(response), token).toBe("/contact?message-error=turnstile_failed#message-error-turnstile_failed");
+      expect(location(response), token).toBe("/contact?message-error=unavailable#message-error-unavailable");
       expect(await messagesFrom(`${token}@mail.example`), token).toEqual([]);
     }
   });

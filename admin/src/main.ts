@@ -5,7 +5,7 @@ import "./styles/app.css";
 import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
-import { applyTheme, loadConfig, loadCounts, loadMe, passkeySetupPath, session } from "./session";
+import { applyTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
 import { loadMaintenance } from "./components/maintenance";
 import { mountScreen, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
 
@@ -42,7 +42,7 @@ route("/users/:id", () => import("./screens/user"));
 route("/account", () => import("./screens/account"));
 
 /**
- * The server asked for a passkey while a screen was open: an owner has just made them a rule. The person
+ * The server asked for a passkey while a screen was open: an owner has just made them a rule, or an owner’s first 7 days ended. The person
  * is taken to add one once; if they stay to copy unsaved work, the next screen they open is that step.
  */
 async function askForPasskey(): Promise<void> {
@@ -73,8 +73,8 @@ async function start(): Promise<void> {
   router.mount = async (screen, context) => {
     const isPublic = PUBLIC_PATHS.includes(adminPath());
     if (!isPublic && !session.me) return void navigate(`/login?next=${encodeURIComponent(adminPath() + location.search)}`, { replace: true });
-    if (session.mustAddPasskey && !isPublic && adminPath() !== passkeySetupPath("/").split("?")[0]) return void navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
-    if (!session.mustAddPasskey && adminPath() === "/passkey") return void navigate("/", { replace: true });
+    if (session.mustAddPasskey && !isPublic && adminPath() !== PASSKEY_STEP_PATH) return void navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
+    if (!session.mustAddPasskey && adminPath() === PASSKEY_STEP_PATH) return void navigate("/", { replace: true });
     await mountScreen(app, screen, context);
   };
   router.notFound = async () => {

@@ -3,6 +3,7 @@
 // rather than stored.
 
 import type { ApiContext } from "./context";
+import { endCodeSessionsStatement } from "../auth/sessions";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
@@ -211,13 +212,16 @@ function appearance(body: Body): SettingsGroups["appearance"] {
   };
 }
 
-/** `before` keeps the passkey rule when a save does not mention it, so it is never lifted by omission. */
+/**
+ * A field the save does not mention keeps its stored value, so a tab opened before another owner's
+ * change, which sends only what was changed in it, never undoes that change.
+ */
 function security(body: Body, before: SettingsGroups["security"]): SettingsGroups["security"] {
-  const adminPath = pathField(body, "adminPath");
+  const adminPath = body.adminPath === undefined ? before.adminPath : pathField(body, "adminPath");
   if (adminPath.split("/").length !== 2 || !isValidSlug(adminPath.slice(1)) || adminPath.length < 4) throw badRequest("The admin address is one word of at least 3 letters, such as /ctrl.", { field: "adminPath" });
   if (RESERVED_PATH_PREFIXES.some((prefix) => prefix !== "/ctrl" && (adminPath === prefix || adminPath.startsWith(`${prefix}/`)))) throw badRequest("That address is reserved.", { field: "adminPath" });
   const requirePasskeys = bool(body, "requirePasskeys", before.requirePasskeys);
-  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes") && !requirePasskeys, requirePasskeys, newDeviceEmail: bool(body, "newDeviceEmail") };
+  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes", before.ownerEmailCodes) && !requirePasskeys, requirePasskeys, newDeviceEmail: bool(body, "newDeviceEmail", before.newDeviceEmail) };
 }
 
 /** Email and forms. The person who gets new messages must be an active owner or editor. */
@@ -289,6 +293,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   const group = params.group;
   let value: SettingsGroups[keyof SettingsGroups];
+  let codesStop = false;
   if (group === "general") value = general(body);
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
@@ -312,6 +317,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     if (next.requirePasskeys && !current.requirePasskeys && user.passkeys === 0) throw conflict("Add a passkey in Your account first, then ask everyone else for one.");
     // A new admin address takes effect when the Publisher writes it into the next live pointer.
     value = next;
+    codesStop = current.ownerEmailCodes && !next.ownerEmailCodes;
     const taken = await adminPathTaken(context.env.DB, next.adminPath);
     if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
@@ -320,6 +326,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   await context.env.DB.batch([
     writeSettingsStatement(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id),
     ...change.statements,
+    ...(codesStop ? [endCodeSessionsStatement(context.env.DB, session.tokenHash)] : []),
     auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
   ]);
   await sendJob(context.env, change.jobId);

@@ -36,7 +36,7 @@ export const session = {
   config: null as SiteConfig | null,
   me: null as Me | null,
   mustAddPasskey: false,
-  /** The site asks everyone for a passkey, so the one they must add has a step of its own. */
+  /** The site asks everyone for a passkey; the step that adds one says so. */
   passkeysForAll: false,
   /** Whether maintenance mode is on, for the notice in the frame; null until first read. */
   maintenance: null as MaintenanceState | null,
@@ -74,16 +74,16 @@ export async function loadMe(): Promise<Me | null> {
   }
 }
 
-const ADD_PASSKEY_PATH = "/account?add-passkey=1";
+/** Your account with its add-a-passkey panel first, where an accepted invite leads. */
+export const ADD_PASSKEY_PATH = "/account?add-passkey=1";
+/** The step that comes before every other screen for someone who must add a passkey. */
+export const PASSKEY_STEP_PATH = "/passkey";
 
-/**
- * Where someone who must add a passkey goes: the step that holds `next` for afterwards where the site
- * asks everyone for one, and Your account otherwise.
- */
+/** Where someone who must add a passkey goes: the step, holding `next` for afterwards. */
 export function passkeySetupPath(next: string): string {
-  if (!session.passkeysForAll) return ADD_PASSKEY_PATH;
-  if (next.startsWith("/passkey")) return next;
-  return `/passkey?next=${encodeURIComponent(next === ADD_PASSKEY_PATH ? "/" : next)}`;
+  const [path = ""] = next.split("?");
+  if (path.replace(/\/+$/, "") === PASSKEY_STEP_PATH) return next;
+  return `${PASSKEY_STEP_PATH}?next=${encodeURIComponent(next === ADD_PASSKEY_PATH ? "/" : next)}`;
 }
 
 interface DashboardCounts {

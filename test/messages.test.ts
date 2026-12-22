@@ -44,6 +44,7 @@ describe("messages inbox", () => {
     expect(archived.messages.some((message) => message.id === id)).toBe(true);
     expect((await call(`/ctrl/api/messages/${id}`, { method: "DELETE", cookie })).status).toBe(200);
     expect((await call(`/ctrl/api/messages/${id}`, { method: "DELETE", cookie })).status).toBe(404);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'message_deleted' AND target = ?").bind(id).first()).toEqual({ n: 1 });
 
     const author = await signedInAs("inbox-author@site.example", "author");
     expect((await call("/ctrl/api/messages", { cookie: author })).status).toBe(403);

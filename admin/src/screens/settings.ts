@@ -1,10 +1,11 @@
-// Settings at /settings and /settings/:tab: six tabs (General, Reading, SEO, Email and forms, Site
-// versions, Security), each one page of grouped panels with Save changes in the header. Owners only;
+// Settings at /settings and /settings/:tab: seven tabs (General, Reading, SEO, Email and forms,
+// Privacy, Site versions, Security), each one page of grouped panels with Save changes in the header. Owners only;
 // the rail hides Settings from everyone else and the server answers them 403.
 
 import { api } from "../api";
 import { emailTab } from "../components/settings-email";
 import { generalTab } from "../components/settings-general";
+import { privacyTab } from "../components/settings-privacy";
 import { readingTab } from "../components/settings-reading";
 import { groupsSkeleton, loadingAfterDelay } from "../components/settings-rows";
 import { securityTab } from "../components/settings-security";
@@ -27,6 +28,7 @@ const TABS: TabDefinition[] = [
   { key: "reading", label: "Reading", build: (data) => readingTab(data.settings) },
   { key: "seo", label: "SEO", build: (data) => seoTab(data.settings) },
   { key: "email", label: "Email & forms", build: (data) => emailTab(data) },
+  { key: "privacy", label: "Privacy", build: (data) => privacyTab(data) },
   { key: "versions", label: "Site versions", build: () => versionsTab() },
   { key: "security", label: "Security", build: (data) => securityTab(data.settings.security) },
 ];
@@ -36,7 +38,7 @@ const tabPath = (key: string) => (key === "general" ? "/settings" : `/settings/$
 const LEAVE_WARNING = "You have unsaved changes in Settings. Leave without saving?";
 let unsaved = false;
 
-const SKELETON_TAB_WIDTHS = ["70px", "70px", "50px", "80px", "60px", "100px"];
+const SKELETON_TAB_WIDTHS = ["70px", "70px", "50px", "80px", "60px", "80px", "70px"];
 
 /** Grey title, button, tabs and rows (LoadingSettings mockup). */
 const settingsSkeleton = () =>

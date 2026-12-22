@@ -3,6 +3,7 @@
 // the text size setting scales the whole page. Measurements follow the Minimal mocks.
 
 import { formsCss } from "../shared/forms-style";
+import { privacyCss } from "../shared/privacy";
 
 // The dark palette is written once and used twice: for data-mode="dark", and for data-mode="auto"
 // when the visitor's system asks for dark.
@@ -263,6 +264,13 @@ main:focus { outline: none; }
 /* Comments, the contact form and the support button, as in PostComments and MinimalContact: Charter
    for headings and comment text, Plex for the rest, rounded fields and a pill button. */
 ${formsCss}
+/* The cookie notice, as in MinimalCookies: a rounded card with two pill buttons. */
+${privacyCss}
+.cookie-notice, .cookie-change {
+  --cookie-bg: var(--field-bg); --cookie-text: var(--text); --cookie-border: var(--chip-line); --cookie-radius: 14px; --cookie-shadow: 0 12px 32px rgba(0,0,0,.12); --cookie-font: var(--ui);
+  --cookie-button-bg: var(--invert-bg); --cookie-button-text: var(--invert-text); --cookie-button-radius: 22px; --cookie-button-weight: 500;
+  --cookie-link: var(--accent-text); --cookie-change-gap: 8px;
+}
 .comments, .comment-form, .contact-form, .support, .newsletter {
   --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
   --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;

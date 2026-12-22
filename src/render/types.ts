@@ -92,6 +92,12 @@ export interface SiteData {
   support?: PublicSupportLink;
   /** Cloudflare Web Analytics' site token, only when Integrations has it on; the shared core adds the beacon. */
   webAnalyticsToken?: string;
+  /** The Google Analytics measurement ID, only when Integrations has it on; the shared core loads it. */
+  googleAnalyticsId?: string;
+  /** The cookie notice's text, only while Settings › Privacy has the notice on; the shared core draws the card and themes style it. */
+  cookieNotice?: { text: string };
+  /** The privacy policy's address, only while the policy is on; themes link it from the footer. */
+  privacyPath?: string;
   /** The newsletter signup form, only when Integrations has it on; themes place it at the end of posts and on the home page. */
   newsletter?: NewsletterFormData;
 }
@@ -235,6 +241,8 @@ export interface PageContext {
   asset(name: string): string;
   /** Set only on the page at /contact, when the contact form is on. */
   contactForm?: ContactFormData;
+  /** True only on the generated privacy policy, which ends with its own date line. */
+  policyPage?: boolean;
 }
 
 /** A page template's result. The shared core adds the document head around it. */

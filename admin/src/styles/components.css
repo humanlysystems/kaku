@@ -35,7 +35,8 @@ textarea.inp { height: auto; padding: 8px 10px; line-height: 1.45; resize: verti
 .counter-over { color: var(--danger); }
 
 .switch { position: relative; display: inline-flex; width: 42px; height: 26px; flex-shrink: 0; }
-.switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+/* The invisible checkbox covers the whole switch and sits over the drawn knob, so a click anywhere on it counts. */
+.switch input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .switch span { width: 100%; height: 100%; border-radius: 13px; background: var(--chip-line); transition: background-color 150ms ease; }
 .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 200ms var(--spring); }
 .switch input:checked + span { background: var(--ok); }

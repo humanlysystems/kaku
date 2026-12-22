@@ -5,6 +5,7 @@
 import { html, raw, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { menuList } from "../../src/render/document";
 import type { PageContext } from "../../src/render/types";
+import { privacyLinks } from "../shared/privacy";
 
 const CLOSE_ICON = raw('<svg class="icon-close" aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg>');
 
@@ -48,7 +49,9 @@ function siteFooter(context: PageContext): SafeHtml {
   const footerNav = menus.footer.length ? html`<nav aria-label="${headerMenuShown(context) ? "Footer" : "Main"}">${menuList(menus.footer, { nested: false })}</nav>` : "";
   const profiles = appearance.showSocial ? social : [];
   const socialList = profiles.length ? html`<ul class="social-links">${profiles.map((link) => html`<li><a href="${safeUrl(link.url) ?? "/"}" rel="me">${link.label}</a></li>`)}</ul>` : "";
-  return html`<footer class="site-footer"><div class="footer-bar"><div class="footer-links">${footerNav}${socialList}</div>${footerNote(context)}</div></footer>`;
+  const policy = privacyLinks(context.site);
+  const policyList = policy.length ? html`<ul>${policy.map((link) => html`<li><a href="${link.url}">${link.label}</a></li>`)}</ul>` : "";
+  return html`<footer class="site-footer"><div class="footer-bar"><div class="footer-links">${footerNav}${socialList}${policyList}</div>${footerNote(context)}</div></footer>`;
 }
 
 /** Wraps a page's main content in the shared header and footer. */

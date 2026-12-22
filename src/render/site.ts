@@ -13,7 +13,9 @@ import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderMarkdown } from "./markdown";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { newsletterFormData } from "./newsletter";
+import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
+import { VISITOR_SCRIPT } from "../lib/visitor-script";
 import { DEFAULT_SETTINGS } from "../db/settings";
 import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
@@ -31,6 +33,8 @@ export interface RenderedFile {
   forms?: boolean;
   /** The page carries the Cloudflare Web Analytics beacon and is served with the CSP that allows it. */
   analytics?: boolean;
+  /** The page may load Google Analytics and is served with the CSP that allows it. */
+  googleAnalytics?: boolean;
 }
 
 export interface RenderedSite {
@@ -97,7 +101,7 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
 }
 
 function siteData(input: BuildInput): SiteData {
-  const { general, reading, seo, appearance } = input.settings;
+  const { general, reading, seo, appearance, privacy } = input.settings;
   return {
     title: general.title,
     tagline: general.tagline,
@@ -118,6 +122,9 @@ function siteData(input: BuildInput): SiteData {
     timeZone: general.timeZone,
     ...(input.settings.integrations?.support ? { support: input.settings.integrations.support } : {}),
     ...(input.settings.integrations?.webAnalyticsToken ? { webAnalyticsToken: input.settings.integrations.webAnalyticsToken } : {}),
+    ...(input.settings.integrations?.googleAnalyticsId ? { googleAnalyticsId: input.settings.integrations.googleAnalyticsId } : {}),
+    ...(privacy?.cookieNotice ? { cookieNotice: { text: privacy.cookieText } } : {}),
+    ...(privacy?.policy ? { privacyPath: PRIVACY_PATH } : {}),
     // The form needs Turnstile like the other forms, so without a site key it is left out rather than drawn broken.
     ...(input.settings.integrations?.newsletter && input.turnstileSiteKey ? { newsletter: newsletterFormData(input.turnstileSiteKey) } : {}),
   };
@@ -125,10 +132,10 @@ function siteData(input: BuildInput): SiteData {
 
 /**
  * The draft preview shows unpublished text to one signed-in person under the admin's policy, so it
- * carries no form that posts and no analytics beacon that would count the visit.
+ * carries no form that posts, no analytics that would count the visit and no cookie notice.
  */
 function withoutVisitorServices(context: PageContext): PageContext {
-  const { webAnalyticsToken: _analytics, newsletter: _newsletter, ...site } = context.site;
+  const { webAnalyticsToken: _webAnalytics, googleAnalyticsId: _googleAnalytics, cookieNotice: _cookieNotice, newsletter: _newsletter, ...site } = context.site;
   return { ...context, site };
 }
 
@@ -382,14 +389,28 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   };
 }
 
+/** The generated privacy policy, drawn by the theme's page template. */
+function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean): { head: HeadInfo; render: PageRender } {
+  const contact = { pagePath: hasContactPage ? CONTACT_PAGE_PATH : null, email: input.settings.general.contactEmail };
+  const { formatDate } = base.contextFor(PRIVACY_PATH);
+  const entry = policyEntry(policyFacts(input.settings), contact, input.settings.privacy?.updatedAt ?? input.builtAt, formatDate);
+  return {
+    // The policy has no Markdown copy: it is rebuilt from the settings, not written by anyone.
+    head: { ...entryHead(base.site, entry, base.defaults), markdownPath: null },
+    render: (context) => base.theme.entry({ ...context, policyPage: true }, entry, relatedTo(entry, base.entries)),
+  };
+}
+
 export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
   const base = await renderBase(input, { kind: "build", loadAsset });
   const { files, site, theme, stylesheets, entries, sections, defaults, contextFor } = base;
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
-  const analyticsFlag = site.webAnalyticsToken ? { analytics: true } : {};
+  // Google Analytics likewise: any page may load it, after Accept or at once.
+  const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
+  const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, "text/javascript; charset=utf-8") : undefined;
   const page = (path: string, head: HeadInfo, render: PageRender, forms = false, scripts: string[] = []) => {
     const context = contextFor(path);
-    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlag });
+    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
@@ -424,6 +445,12 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
     }
   }
 
+  // A page, post or section the owner already has at /privacy stays: generated text never replaces it.
+  if (site.privacyPath && !files.has(site.privacyPath)) {
+    const policy = policyPage(input, base, files.has(CONTACT_PAGE_PATH));
+    page(site.privacyPath, policy.head, policy.render);
+  }
+
   const posts = entries.filter((entry) => entry.type === "post").sort(newestFirst);
   files.set("/feed.xml", { body: atomFeed(site, posts.slice(0, FEED_ENTRIES), input.builtAt), contentType: "application/atom+xml; charset=utf-8" });
   files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), entries), contentType: "application/xml; charset=utf-8" });
@@ -437,7 +464,7 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
 
   const notFoundContext = contextFor("/404");
-  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets }), contentType: HTML_TYPE, ...analyticsFlag };
+  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets, visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
 
   return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
 }

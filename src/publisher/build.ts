@@ -41,8 +41,8 @@ const pickPublic = (settings: SettingsGroups): PublicSettings => ({
   ...publicExtras(settings),
 });
 
-/** The public parts of the email and integrations groups. */
-const publicExtras = (settings: SettingsGroups): Pick<PublicSettings, "email" | "integrations"> => ({ email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
+/** The public parts of the email and integrations groups, and the privacy group, which is all public. */
+const publicExtras = (settings: SettingsGroups): Pick<PublicSettings, "email" | "integrations" | "privacy"> => ({ email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations), privacy: settings.privacy });
 
 /**
  * Public settings published before the forms named their checks carry no `checks`; they take the
@@ -134,7 +134,7 @@ async function storeBytes(env: Env, bytes: Uint8Array, contentType: string, know
 
 async function storeObject(env: Env, file: RenderedFile, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<ListedObject> {
   const key = await storeBytes(env, toBytes(file.body), file.contentType, known, namer, newKeys);
-  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}), ...(file.analytics ? { analytics: true } : {}) };
+  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}), ...(file.analytics ? { analytics: true } : {}), ...(file.googleAnalytics ? { googleAnalytics: true } : {}) };
 }
 
 /** Every object key a list uses, its route files included. Clean-up marks these; a build skips uploading them. */

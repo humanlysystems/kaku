@@ -124,7 +124,7 @@ function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
   return html`<header class="page-intro"><h1 class="page-title">${entry.title}</h1>${lead ? html`<p class="page-lead">${lead}</p>` : ""}</header>
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${updatedLine(context, entry)}</div></div>`;
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {

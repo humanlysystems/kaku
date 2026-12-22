@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Privacy policy (Ma theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+a:focus-visible{outline:2px solid #111;outline-offset:3px}
+@media (prefers-reduced-motion: no-preference){.rise{animation:rise .8s ease-out both}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-wrap: wrap; background: #FFFFFF; color: #111111; font-family: 'Jost', system-ui, sans-serif; font-size: 15px; font-weight: 400; line-height: 1.6">
+  <header style="flex: 1 1 200px; max-width: 240px; box-sizing: border-box; padding: 48px 0 48px 48px; display: flex; flex-direction: column; gap: 72px">
+    <a href="MaHome.dc.html" style="font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Sam Lee</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-direction: column; gap: 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: #6B6B6B"><li><a href="MaProjects.dc.html">Work</a></li><li><a href="#">Journal</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    <ul style="margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #6B6B6B"><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li><li><a href="MaPrivacy.dc.html">Privacy</a></li><li>© 2026 · Built with Kaku</li></ul>
+  </header>
+  <main style="flex: 999 1 640px; min-width: 0; box-sizing: border-box; padding: 168px 64px 120px 24px; display: flex; flex-direction: column; gap: 64px">
+    <div style="display: flex; flex-direction: column; gap: 12px; "><h1 style="margin: 0; font-size: 56px; line-height: 1.05; font-weight: 300; text-transform: uppercase; letter-spacing: 0.22em; letter-spacing: 0.12em">Privacy policy</h1></div>
+    <div style="display: flex; flex-wrap: wrap; gap: 56px; align-items: flex-start; max-width: 1040px">
+      <div style="flex: 1 1 360px; max-width: 680px; display: flex; flex-direction: column; gap: 32px">
+        <p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">This page says what this site collects about you, why, and who else sees it.</p>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Visiting the site</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">Pages reach you through Cloudflare, which handles your IP address and browser details to deliver the site and keep it safe.</p></div>
+        <sc-if value="{{ comments }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Comments</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">When you leave a comment, the site keeps your name, the comment, the time, and your email address if you give one. Your email address is never shown. Your IP address is kept only as a scrambled code, used to stop spam.</p></div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Contact form</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">When you write through the contact form, the site keeps your name, email address and message so it can answer you.</p></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Spam protection</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">Forms use Cloudflare Turnstile to tell people from bots. It looks at signals from your browser and shows no puzzle in most cases.</p></div>
+        <sc-if value="{{ newsletter }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Newsletter</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">If you subscribe, your email address goes to Buttondown, which sends the newsletter. Every issue has an unsubscribe link.</p></div></sc-if>
+        <sc-if value="{{ analytics }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Google Analytics</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">This site uses Google Analytics to count visits and see which pages are read. Google receives the pages you open, your browser and device type, and your rough location. It sets cookies named _ga that last up to two years.</p></div></sc-if>
+        <sc-if value="{{ cookieNotice }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Cookies</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">The site asks once whether you accept cookies and remembers your answer in this browser.<sc-if value="{{ analytics }}" hint-placeholder-val="{{ true }}"><span> If you decline, Google Analytics does not load.</span></sc-if></p><button type="button" onClick="{{ ask }}" style="align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 16px; cursor: pointer; color: {{accent}}; text-decoration: underline; text-underline-offset: 3px">Change your cookie choice</button></div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.22em">Your data</h2><p style="margin: 0; font-size: 18px; line-height: 1.75; font-weight: 300">To see or delete what you have sent, use the <a href="MaContact.dc.html" style="color: {{accent}}; text-decoration: underline; text-underline-offset: 3px">contact page</a>.</p></div>
+        <p style="margin: 0; font-size: 14px; opacity: 0.75">Last updated 22 December 2026</p>
+      </div>
+    </div>
+  </main>
+  <sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}">
+    <section aria-label="Cookies" style="position: absolute; right: 24px; bottom: 24px; width: 380px; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px; font-size: 15px; line-height: 1.5; background: #FFFFFF; color: #111111; border: 1px solid #111111">
+      <p style="margin: 0">This site uses cookies to count visits. You can accept or decline them. <a href="MaPrivacy.dc.html" style="text-decoration: underline; text-underline-offset: 3px">Privacy policy</a></p>
+      <div style="display: flex; gap: 10px"><button type="button" onClick="{{ decline }}" style="flex: 1; min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border: 1px solid #111111; background: #FFFFFF; color: #111111; font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em">Decline</button><button type="button" onClick="{{ accept }}" style="flex: 1; min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border: 1px solid #111111; background: #FFFFFF; color: #111111; font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em">Accept</button></div>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#111111","options":["#111111","#B4532A","#2E5E8C","#5A6B3B"]},"comments":{"editor":"boolean","default":true},"newsletter":{"editor":"boolean","default":true},"analytics":{"editor":"boolean","default":true},"cookieNotice":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":1610}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { asking: false }; }
+  renderVals() {
+    const answer = () => this.setState({ asking: false });
+    return {
+      accent: this.props.accent ?? '#111111',
+      asking: this.state.asking, accept: answer, decline: answer, ask: () => this.setState({ asking: true }),
+      comments: this.props.comments ?? true, newsletter: this.props.newsletter ?? true, analytics: this.props.analytics ?? true, cookieNotice: this.props.cookieNotice ?? true,
+    };
+  }
+}
+</script>
+</body>
+</html>

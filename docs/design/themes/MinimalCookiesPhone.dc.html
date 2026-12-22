@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cookie notice · phone (Minimal theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid #1D1D1F;outline-offset:3px;border-radius:4px}
+ul,ol{list-style:none;margin:0;padding:0}
+.prose p{margin:0;font-family:Charter, 'Iowan Old Style', Georgia, serif;font-size:19px;line-height:1.7}
+</style>
+</helmet>
+<div style="position: relative; height: 844px; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1D1F; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="box-sizing: border-box; padding: 20px 20px 0; display: flex; align-items: center; justify-content: space-between">
+    <a href="Main.dc.html" aria-label="Your Site, home" style="width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #1D1D1F; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">YS</a>
+    <a href="MinimalMenuPhone.dc.html" aria-label="Open menu" style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #1D1D1F"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h12M3 12h12"/></svg>Menu</a>
+  </header>
+  <main style="flex: 1; width: 100%; box-sizing: border-box; padding: 48px 0 80px; display: flex; flex-direction: column; gap: 32px">
+    <div style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 14px">
+      <p style="margin: 0; font-size: 14px; color: #6E6E73"><time>18 December 2026</time> · 4 min read</p>
+      <h1 style="margin: 0; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 32px; line-height: 1.15; letter-spacing: -0.015em; font-weight: 700">Notes on slow mornings</h1>
+      <p style="margin: 0; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 21px; line-height: 1.5; color: #48484A">Why I keep the first hour of the day for the kettle, not the inbox.</p>
+    </div>
+    <figure style="margin: 0 auto; width: 100%; max-width: 960px; box-sizing: border-box; padding: 0 20px"><div data-picture-slot style="width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #EEF0F2; display: flex; align-items: center; justify-content: center; color: #6E6E73; font-size: 13px">Cover photo · wide</div></figure>
+    <div class="prose" style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 22px">
+      <p>Most mornings I used to open my laptop before I had opened my eyes properly. This year I tried the opposite: the kettle first, the phone later, and nothing that asks for a reply before nine.</p>
+      <p>The first week was harder than I expected. By the second week the reaching stopped, and the hour started to feel long in a good way.</p>
+      <blockquote style="margin: 8px 0; padding: 0 0 0 20px; border-left: 3px solid {{accent}}; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 24px; line-height: 1.45; font-style: italic">The hour is not empty. It is just not for anyone else.</blockquote>
+      <p>I am not strict about it. But the default has changed, and defaults are most of what a day is made of.</p>
+    </div>
+    <div style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E6E73">2 comments</h2>
+      <a href="#" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid #1D1D1F; font-size: 14px; font-weight: 500">Read and leave comments</a>
+    </div>
+  </main>
+  <footer style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 24px 20px 32px; border-top: 1px solid #E5E5EA; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #6E6E73">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 18px"><li><a href="MinimalPage.dc.html">Now</a></li><li><a href="MinimalContact.dc.html">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">GitHub</a></li><li><a href="#">Mastodon</a></li></ul></nav>
+    <span>© 2026 Sam Lee · Built with Kaku</span>
+  </footer>
+  <sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}">
+    <section aria-label="Cookies" style="position: absolute; left: 16px; right: 16px; bottom: 16px; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px; font-size: 15px; line-height: 1.5; background: #FFFFFF; color: #1D1D1F; border: 1px solid #D1D1D6; border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.12)">
+      <p style="margin: 0">This site uses cookies to count visits. You can accept or decline them. <a href="MinimalPrivacy.dc.html" style="text-decoration: underline; text-underline-offset: 3px">Privacy policy</a></p>
+      <div style="display: flex; gap: 10px"><button type="button" onClick="{{ decline }}" style="flex: 1; min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border: 0; border-radius: 22px; background: #1D1D1F; color: #FFFFFF; font-weight: 500">Decline</button><button type="button" onClick="{{ accept }}" style="flex: 1; min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border: 0; border-radius: 22px; background: #1D1D1F; color: #FFFFFF; font-weight: 500">Accept</button></div>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C2410C","options":["#C2410C","#1D4ED8","#1F6B37","#1D1D1F"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { asking: true }; }
+  renderVals() {
+    const answer = () => this.setState({ asking: false });
+    return {
+      accent: this.props.accent ?? '#C2410C',
+      asking: this.state.asking, accept: answer, decline: answer, ask: () => this.setState({ asking: true }),
+      comments: this.props.comments ?? true, newsletter: this.props.newsletter ?? true, analytics: this.props.analytics ?? true, cookieNotice: this.props.cookieNotice ?? true,
+    };
+  }
+}
+</script>
+</body>
+</html>

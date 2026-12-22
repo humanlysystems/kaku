@@ -15,14 +15,14 @@ import { recordOp, type RecordedOp } from "./ops";
  * Groups whose values reach visitors, or (security) the admin address in the live pointer. Email and
  * integrations publish only their public parts: whether the contact form is on, and the support button.
  */
-const PUBLISHED_GROUPS: ReadonlySet<SettingsGroup> = new Set(["general", "reading", "seo", "appearance", "security", "email", "integrations"]);
+const PUBLISHED_GROUPS: ReadonlySet<SettingsGroup> = new Set(["general", "reading", "seo", "appearance", "security", "email", "integrations", "privacy"]);
 
 export async function settingsChange<G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string, alsoChanged: Partial<SettingsGroups> = {}): Promise<RecordedOp> {
   if (!PUBLISHED_GROUPS.has(group)) return { statements: [], jobId: null };
   const next = { ...(await readAllSettings(db)), ...alsoChanged, [group]: value } as SettingsGroups;
-  const { general, reading, seo, appearance, security, email, integrations } = next;
+  const { general, reading, seo, appearance, security, email, integrations, privacy } = next;
   const groups = [...new Set([group, ...(Object.keys(alsoChanged) as SettingsGroup[])])].filter((changed) => PUBLISHED_GROUPS.has(changed));
-  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations) }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
+  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations), privacy }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
 }
 
 export async function menusChange(db: D1Database, location: "header" | "footer", items: MenuLink[], userId: string): Promise<RecordedOp> {

@@ -50,11 +50,20 @@ export interface MediaInfo {
 export type PublicSettings = Pick<SettingsGroups, "general" | "reading" | "seo" | "appearance"> & {
   email?: PublicEmailSettings;
   integrations?: PublicIntegrationSettings;
+  /** Absent in site versions built before the privacy policy existed. */
+  privacy?: PublicPrivacySettings;
 };
 
 export interface PublicEmailSettings {
   contactForm: boolean;
+  /** Messages in another language go to the AI model, which the privacy policy says. Absent in older site versions. */
+  translateMessages?: boolean;
 }
+
+export type PublicPrivacySettings = SettingsGroups["privacy"] & {
+  /** When what the policy says last changed; the Publisher sets it (src/publisher/state.ts). */
+  updatedAt?: string;
+};
 
 /** The support button as themes draw it: shown only when it is on and its address is https. */
 export interface PublicSupportLink {
@@ -77,6 +86,8 @@ export interface PublicIntegrationSettings {
   checks?: { comments: FormCheckServices; messages: FormCheckServices };
   /** Cloudflare Web Analytics' site token when it is on. Absent when off, and in site versions built before it existed. */
   webAnalyticsToken?: string;
+  /** Google Analytics' measurement ID when it is on. Absent when off, and in site versions built before it existed. */
+  googleAnalyticsId?: string;
   /** True when the newsletter signup form shows. Absent when off, and in site versions built before it existed. */
   newsletter?: boolean;
 }
@@ -84,7 +95,10 @@ export interface PublicIntegrationSettings {
 /** A Cloudflare Web Analytics site token: letters and digits only, so it is safe in a script attribute. */
 export const WEB_ANALYTICS_TOKEN = /^[A-Za-z0-9]{16,64}$/;
 
-export const publicEmailSettings = (email: SettingsGroups["email"]): PublicEmailSettings => ({ contactForm: email.contactForm });
+/** A Google Analytics 4 measurement ID. The strict shape keeps it safe in a script attribute and address. */
+export const MEASUREMENT_ID = /^G-[A-Z0-9]{4,20}$/;
+
+export const publicEmailSettings = (email: SettingsGroups["email"]): PublicEmailSettings => ({ contactForm: email.contactForm, translateMessages: email.translateMessages });
 
 export function publicIntegrationSettings(integrations: SettingsGroups["integrations"]): PublicIntegrationSettings {
   const checks = {
@@ -92,8 +106,9 @@ export function publicIntegrationSettings(integrations: SettingsGroups["integrat
     messages: { akismet: integrations.akismet.messages, ai: integrations.aiSpam.messages },
   };
   // Only set fields are written, so a site with neither on publishes exactly what it did before they existed.
-  const siteServices: Pick<PublicIntegrationSettings, "webAnalyticsToken" | "newsletter"> = {
+  const siteServices: Pick<PublicIntegrationSettings, "webAnalyticsToken" | "googleAnalyticsId" | "newsletter"> = {
     ...(WEB_ANALYTICS_TOKEN.test(integrations.webAnalyticsToken ?? "") ? { webAnalyticsToken: integrations.webAnalyticsToken } : {}),
+    ...(MEASUREMENT_ID.test(integrations.googleAnalyticsId ?? "") ? { googleAnalyticsId: integrations.googleAnalyticsId } : {}),
     ...(integrations.newsletter ? { newsletter: true } : {}),
   };
   const support = integrations.support;

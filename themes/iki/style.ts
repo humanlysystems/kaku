@@ -4,6 +4,7 @@
 
 import type { ThemeAsset } from "../../src/render/types";
 import { formsCss } from "../shared/forms-style";
+import { privacyCss } from "../shared/privacy";
 
 const font = (file: string): ThemeAsset => ({ source: `/_kaku/fonts/${file}.woff2`, contentType: "font/woff2" });
 
@@ -223,6 +224,14 @@ p.kicker{margin:0}
 /* Comments, the contact form and the support button, as in IkiContact: Bodoni headings, Lora comment
    text, Jost labels, square warm-grey fields and an ink button in spaced capitals. */
 ${formsCss}
+/* The cookie notice, as in IkiCookies: a square card with an ink border and ink buttons. */
+${privacyCss}
+.cookie-notice,.cookie-change{
+  --cookie-bg:var(--iki-bg);--cookie-text:var(--iki-ink);--cookie-border:var(--iki-ink);--cookie-radius:var(--iki-radius);--cookie-font:var(--iki-ui);
+  --cookie-button-bg:var(--iki-ink);--cookie-button-text:var(--iki-bg);--cookie-button-radius:var(--iki-radius);--cookie-button-weight:500;
+  --cookie-link:var(--iki-accent);
+}
+.cookie-actions button{font-size:12px;letter-spacing:0.18em;text-transform:uppercase}
 .comments,.comment-form,.contact-form,.support,.newsletter{
   --form-size:calc(15px * var(--iki-scale));
   --form-text:var(--iki-ink);--form-muted:var(--iki-muted);--form-line:var(--iki-line);

@@ -2,6 +2,7 @@
 // setting scales them from the root; --accent and the two font variables come from Style settings.
 
 import { formsCss } from "../shared/forms-style";
+import { privacyCss } from "../shared/privacy";
 
 export const css = String.raw`
 @font-face{font-family:"Playfair Display";font-style:normal;font-weight:700;font-display:swap;src:asset(playfair-700) format("woff2")}
@@ -216,6 +217,13 @@ a.project-name:hover{text-decoration:underline;text-underline-offset:4px}
 /* Comments, the contact form and the support button: Playfair headings over Plex, card-coloured
    fields and an accent pill, as in PostCommentsNight and NightContact. */
 ${formsCss}
+/* The cookie notice, as in NightCookies: a raised navy card with two light buttons. */
+${privacyCss}
+.cookie-notice,.cookie-change{
+  --cookie-bg:#1A2036;--cookie-text:var(--text);--cookie-border:#3A4262;--cookie-radius:10px;--cookie-font:var(--sans);
+  --cookie-button-bg:var(--text);--cookie-button-text:var(--bg);--cookie-button-radius:8px;--cookie-button-weight:600;
+  --cookie-link:var(--accent-color);
+}
 .comments,.comment-form,.contact-form,.support,.newsletter{
   --form-text:var(--text);--form-muted:var(--muted);--form-line:var(--line);
   --form-field-bg:var(--card);--form-field-border:var(--field);--form-radius:8px;--form-field-height:46px;

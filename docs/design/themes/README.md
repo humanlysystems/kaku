@@ -26,6 +26,9 @@ Text-first. Light, dark, or the visitor's setting. Posts grouped by year; Charte
 | Menu open, phone | `MinimalMenuPhone.dc.html` |
 | Post, phone | `MinimalPostPhone.dc.html` |
 | Home, header menu on the left | `MinimalMenuLeft.dc.html` |
+| Privacy policy | `MinimalPrivacy.dc.html` |
+| Cookie notice, first visit | `MinimalCookies.dc.html` |
+| Cookie notice, phone | `MinimalCookiesPhone.dc.html` |
 
 ## Night
 
@@ -44,6 +47,8 @@ Dark only. A magazine home page with tall photo cards, serif headlines and one a
 | 404 | `NightNotFound.dc.html` |
 | Post, phone | `NightPostPhone.dc.html` |
 | Menu open, phone | `NightMenuPhone.dc.html` |
+| Privacy policy | `NightPrivacy.dc.html` |
+| Cookie notice, first visit | `NightCookies.dc.html` |
 
 ## Iki
 
@@ -62,6 +67,8 @@ Light. Editorial and photo-led: a centred masthead, Bodoni headlines, drop caps,
 | 404 | `IkiNotFound.dc.html` |
 | Post, phone | `IkiPostPhone.dc.html` |
 | Menu open, phone | `IkiMenuPhone.dc.html` |
+| Privacy policy | `IkiPrivacy.dc.html` |
+| Cookie notice, first visit | `IkiCookies.dc.html` |
 
 ## Ma
 
@@ -81,6 +88,8 @@ Light. A portfolio with the menu on the left, wide-spaced capital headings, offs
 | 404 | `MaNotFound.dc.html` |
 | Post, phone | `MaPostPhone.dc.html` |
 | Menu open, phone | `MaMenuPhone.dc.html` |
+| Privacy policy | `MaPrivacy.dc.html` |
+| Cookie notice, first visit | `MaCookies.dc.html` |
 
 ## Satori
 
@@ -99,3 +108,14 @@ Dark only. Typewriter type with Georgia for large titles, cream text, a gold acc
 | 404 | `SatoriNotFound.dc.html` |
 | Post, phone | `SatoriPostPhone.dc.html` |
 | Menu open, phone | `SatoriMenuPhone.dc.html` |
+| Privacy policy | `SatoriPrivacy.dc.html` |
+| Cookie notice, first visit | `SatoriCookies.dc.html` |
+
+## Admin screens for these features
+
+These two sit on this canvas beside the pages they control.
+
+| Screen | File |
+| --- | --- |
+| Settings › Privacy | `SettingsPrivacy.dc.html` |
+| Integrations › Google Analytics | `IntegrationGoogleAnalytics.dc.html` |

@@ -50,6 +50,20 @@ function withForms(input: BuildInput, support: PublicSupportLink | null, checks?
   };
 }
 
+/** The site with every service on, the policy and the cookie notice, as an owner who uses it all would have it. */
+function withPrivacy(input: BuildInput): BuildInput {
+  const checks = { comments: { akismet: true, ai: false }, messages: { akismet: false, ai: true } };
+  const forms = withForms(input, null, checks);
+  return {
+    ...forms,
+    settings: {
+      ...forms.settings,
+      integrations: { support: null, checks, googleAnalyticsId: "G-TEST12345", webAnalyticsToken: "a".repeat(32), newsletter: true },
+      privacy: { policy: true, ownText: "Our **own** words.", cookieNotice: true, cookieText: "Cookies? <b>", updatedAt: "2026-12-20T10:00:00.000Z" },
+    },
+  };
+}
+
 const pageText = (site: RenderedSite, path: string): string => {
   const file = site.files.get(path);
   if (!file) throw new Error(`No page at ${path}`);
@@ -134,6 +148,32 @@ export function themeFormChecks(buildInput: () => BuildInput): void {
     expect(pageText(off, "/second-post")).not.toContain("support-link");
     const blockOnly = await renderSite(withForms(buildInput(), { ...SUPPORT, placement: "block-only" }), async () => null);
     expect(pageText(blockOnly, "/second-post")).not.toContain("support-link");
+  });
+
+  it("draws the privacy policy in its own page template, with the footer link and the cookie notice on every page", async () => {
+    const site = await renderSite(withPrivacy(buildInput()), async () => null);
+    const policy = pageText(site, "/privacy");
+    for (const heading of ["Comments", "Contact form", "Spam protection", "Newsletter", "Google Analytics", "Cloudflare Web Analytics", "Cookies", "Your data"]) expect(policy, heading).toContain(`<h2>${heading}</h2>`);
+    expect(policy).toContain("Our <strong>own</strong> words.");
+    expect(policy.match(/dated <time/g)?.length, "one date line").toBe(1);
+    expect(policy).toContain('data-cookie-change hidden');
+    for (const [path, body] of [...htmlPages(site), ["/404", String(site.notFound.body)] as const]) {
+      expect(body.match(/<h1[\s>]/g)?.length, `${path} h1 count`).toBe(1);
+      expect(body, `${path} footer link`).toMatch(/<footer[\s\S]*<a href="\/privacy">Privacy<\/a>/);
+      expect(body.match(/data-cookie-notice hidden/g)?.length, `${path} notice`).toBe(1);
+      expect(body, `${path} notice text`).toContain("Cookies? &lt;b&gt; <a");
+      expect(body, `${path} style attribute`).not.toMatch(/\sstyle=/);
+      expect(body, `${path} script`).toMatch(/<script src="\/_kaku\/site\/[0-9a-f]+\.js" data-analytics="G-TEST12345" defer>/);
+      expect(body, `${path} loads nothing from Google by itself`).not.toContain("googletagmanager");
+    }
+    const css = [...site.files.values()].filter((file) => file.contentType.startsWith("text/css")).map((file) => new TextDecoder().decode(file.body as Uint8Array)).join("");
+    expect(css).toContain("--cookie-button-bg:");
+  });
+
+  it("has no policy, link, notice or visitor script while they are off", async () => {
+    const site = await renderSite(withForms(buildInput(), null), async () => null);
+    expect(site.files.has("/privacy")).toBe(false);
+    for (const [path, body] of htmlPages(site)) expect(body, path).not.toMatch(/href="\/privacy"|data-cookie|data-analytics/);
   });
 
   it("keeps the form pages within the public CSP with one h1 each", async () => {

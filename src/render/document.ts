@@ -23,6 +23,8 @@ export interface DocumentAssets {
   stylesheets: string[];
   /** Kaku's own scripts, each a file of the site version, so the strict script policy covers them. */
   scripts?: string[];
+  /** The script behind the cookie notice and Google Analytics, on sites with either (src/lib/visitor-script.ts). */
+  visitorScript?: string;
 }
 
 const absolute = (origin: string, path: string): string => (path.startsWith("http") ? path : `${origin}${path}`);
@@ -64,6 +66,23 @@ const WEB_ANALYTICS_BEACON = "https://static.cloudflareinsights.com/beacon.min.j
 const analyticsBeacon = (token: string | undefined): SafeHtml | "" =>
   token ? html`<script defer src="${WEB_ANALYTICS_BEACON}" data-cf-beacon="${JSON.stringify({ token })}"></script>` : "";
 
+/**
+ * The cookie notice, first in the body so a keyboard or screen reader meets it before the page. It
+ * starts hidden and the visitor script shows it to a browser that holds no answer, so a visitor who
+ * has answered never sees it flash.
+ */
+function cookieNotice(site: PageContext["site"]): SafeHtml | "" {
+  if (!site.cookieNotice) return "";
+  return html`<section class="cookie-notice" aria-label="Cookies" tabindex="-1" data-cookie-notice hidden>
+<p>${site.cookieNotice.text}${site.privacyPath ? html` <a href="${site.privacyPath}">Privacy policy</a>` : ""}</p>
+<div class="cookie-actions"><button type="button" data-cookie-answer="declined">Decline</button><button type="button" data-cookie-answer="accepted">Accept</button></div>
+</section>
+`;
+}
+
+const visitorScriptTag = (site: PageContext["site"], src: string | undefined): SafeHtml | "" =>
+  src ? html`<script src="${src}"${site.googleAnalyticsId ? html` data-analytics="${site.googleAnalyticsId}"` : ""} defer></script>` : "";
+
 /** Wraps a theme's body in the full HTML document. */
 export function renderDocument(context: PageContext, head: HeadInfo, rendered: RenderedBody, assets: DocumentAssets): string {
   const { appearance } = context.site;
@@ -71,10 +90,10 @@ export function renderDocument(context: PageContext, head: HeadInfo, rendered: R
 <html lang="${context.site.language}" data-mode="${appearance.mode}" data-text-size="${appearance.textSize}" data-menu="${appearance.menuPlacement}"${appearance.roundedImages ? raw(' data-rounded=""') : ""}>
 <head>
 ${headTags(context, head)}
-${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}${(assets.scripts ?? []).map((src) => html`<script src="${src}" defer></script>`)}
+${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}${(assets.scripts ?? []).map((src) => html`<script src="${src}" defer></script>`)}${visitorScriptTag(context.site, assets.visitorScript)}
 </head>
 <body${rendered.bodyClass ? html` class="${rendered.bodyClass}"` : ""}>
-${rendered.body}${analyticsBeacon(context.site.webAnalyticsToken)}
+${cookieNotice(context.site)}${rendered.body}${analyticsBeacon(context.site.webAnalyticsToken)}
 </body>
 </html>
 `.toString();

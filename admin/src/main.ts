@@ -32,6 +32,7 @@ route("/integrations/support/:provider", () => import("./screens/integration"));
 route("/integrations/spam-ai", () => import("./screens/integration"));
 route("/integrations/akismet", () => import("./screens/integration"));
 route("/integrations/web-analytics", () => import("./screens/integration"));
+route("/integrations/google-analytics", () => import("./screens/integration"));
 route("/integrations/newsletter", () => import("./screens/integration"));
 route("/settings", () => import("./screens/settings"));
 route("/settings/:tab", () => import("./screens/settings"));

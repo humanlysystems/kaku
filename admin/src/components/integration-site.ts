@@ -1,4 +1,4 @@
-// The Site group's pages: Cloudflare Web Analytics and the newsletter signup with Buttondown. They use
+// The Site group's pages: Cloudflare Web Analytics, Google Analytics and the newsletter signup with Buttondown. They use
 // the same frame as the Akismet page (IntegrationAkismet mockup): a card of rows, notes under it, Save
 // changes in the header and Remove integration at the bottom.
 
@@ -53,6 +53,25 @@ export function webAnalyticsPage(data: IntegrationsData): HTMLElement {
 
   const remove = removeIntegration("Cloudflare Web Analytics", "Removing takes the beacon off every page. Cloudflare keeps the visits it already counted.", "/integrations/web-analytics");
   return integrationPage({ title: "Cloudflare Web Analytics", save, main: [site, current ? remove : null] });
+}
+
+export function googleAnalyticsPage(data: IntegrationsData): HTMLElement {
+  const current = data.googleAnalytics.measurementId;
+  const measurementId = h("input", { type: "text", class: ["inp", "set-input"], value: current, autocomplete: "off", spellcheck: "false", maxlength: 100, placeholder: "G-XXXXXXXXXX" });
+  const site = group(
+    "Site",
+    [controlRow("Measurement ID", "From Google Analytics › Admin › Data streams. It starts with G-", measurementId)],
+    "With the cookie notice on, a page loads Google Analytics only after the visitor accepts. The privacy policy, when on, says you use it.",
+  );
+
+  async function save(saveButton: HTMLButtonElement): Promise<void> {
+    if (!(await saveWithFieldErrors(saveButton, { measurementId }, () => api.put("/integrations/google-analytics", { measurementId: measurementId.value.trim() })))) return;
+    toast("Saved.");
+    void navigate("/integrations/google-analytics", { replace: true });
+  }
+
+  const remove = removeIntegration("Google Analytics", "Removing takes Google Analytics off every page and out of the privacy policy.", "/integrations/google-analytics");
+  return integrationPage({ title: "Google Analytics", save, main: [site, current ? remove : null] });
 }
 
 export function newsletterPage(data: IntegrationsData): HTMLElement {

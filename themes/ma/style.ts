@@ -5,6 +5,7 @@
 
 import type { ThemeAsset } from "../../src/render/types";
 import { formsCss } from "../shared/forms-style";
+import { privacyCss } from "../shared/privacy";
 
 const font = (file: string): ThemeAsset => ({ source: `/_kaku/fonts/${file}.woff2`, contentType: "font/woff2" });
 
@@ -230,6 +231,14 @@ p.label{margin:0}
 /* Comments, the contact form and the support button, as in MaContact: Jost throughout, light
    headings in spaced capitals, square grey fields and an ink button. */
 ${formsCss}
+/* The cookie notice, as in MaCookies: a square white card and outlined buttons in spaced capitals. */
+${privacyCss}
+.cookie-notice,.cookie-change{
+  --cookie-bg:var(--ma-bg);--cookie-text:var(--ma-ink);--cookie-border:var(--ma-ink);--cookie-radius:var(--ma-radius);--cookie-font:var(--ma-body);
+  --cookie-button-bg:var(--ma-bg);--cookie-button-text:var(--ma-ink);--cookie-button-border:1px solid var(--ma-ink);--cookie-button-radius:var(--ma-radius);
+  --cookie-link:var(--ma-accent);
+}
+.cookie-actions button{font-size:12px;letter-spacing:0.18em;text-transform:uppercase}
 .comments,.comment-form,.contact-form,.support,.newsletter{
   --form-size:calc(15px * var(--ma-scale));
   --form-text:var(--ma-ink);--form-muted:var(--ma-muted);--form-line:var(--ma-line);

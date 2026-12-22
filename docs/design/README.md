@@ -73,6 +73,7 @@ Integrations
 | AI spam check | `IntegrationSpamAI.dc.html` |
 | AI spam check when no AI model is set up | `IntegrationSpamAINoModel.dc.html` |
 | Akismet | `IntegrationAkismet.dc.html` |
+| Google Analytics | [`themes/IntegrationGoogleAnalytics.dc.html`](themes/IntegrationGoogleAnalytics.dc.html) |
 
 Settings, users and account
 
@@ -82,6 +83,7 @@ Settings, users and account
 | Reading | `SettingsReading.dc.html` |
 | SEO | `Settings.dc.html` |
 | Email and forms | `SettingsEmail.dc.html` |
+| Privacy | [`themes/SettingsPrivacy.dc.html`](themes/SettingsPrivacy.dc.html) |
 | Site versions | `SettingsVersions.dc.html` |
 | Make a site version live | `VersionsMakeLive.dc.html` |
 | Security | `SettingsSecurity.dc.html` |

@@ -22,6 +22,8 @@ export interface ListedObject {
   forms?: boolean;
   /** The page carries the Cloudflare Web Analytics beacon, so it is served with the CSP that allows it. */
   analytics?: boolean;
+  /** The page may load Google Analytics, so it is served with the CSP that allows it. */
+  googleAnalytics?: boolean;
 }
 
 export type ListedRedirect = { to: string; code: 301 | 302 };

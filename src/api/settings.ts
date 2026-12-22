@@ -3,13 +3,13 @@
 // rather than stored.
 
 import type { ApiContext } from "./context";
-import { adminPathTaken } from "../content/paths";
+import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { readAllSettings, readSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
+import { DEFAULT_SETTINGS, readAllSettings, readSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
 import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
 import { badRequest, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -17,6 +17,8 @@ import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
 import { isReservedPath, isValidSlug, normalizePath, PathError } from "../lib/paths";
 import { nowIso } from "../lib/time";
+import { publicEmailSettings, publicIntegrationSettings } from "../render/input";
+import { policyFacts } from "../render/privacy";
 import { senderAddress } from "../mail/outbox";
 
 const SETTINGS_BODY_BYTES = 64_000;
@@ -26,6 +28,9 @@ const MAX_SECTIONS = 12;
 const MAX_MENU_ITEMS = 40;
 /** The site summary opens llms.txt; the spec keeps it to 300 characters. */
 const LLMS_SUMMARY_MAX = 300;
+const POLICY_OWN_TEXT_MAX = 10_000;
+/** The notice is a small card on a phone, so its text stays short. */
+const COOKIE_TEXT_MAX = 300;
 const SOCIAL_HANDLE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const MASTODON_HANDLE = /^@[A-Za-z0-9_]{1,30}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
@@ -221,10 +226,21 @@ async function emailGroup(body: Body, db: D1Database): Promise<SettingsGroups["e
   return { contactForm: bool(body, "contactForm"), notifyUserId, translateMessages: bool(body, "translateMessages") };
 }
 
+/** An emptied notice text goes back to the default, so the card never shows two buttons and no question. */
+const privacy = (body: Body): SettingsGroups["privacy"] => ({
+  policy: bool(body, "policy"),
+  ownText: text(body, "ownText", { max: POLICY_OWN_TEXT_MAX, optional: true }),
+  cookieNotice: bool(body, "cookieNotice"),
+  cookieText: text(body, "cookieText", { max: COOKIE_TEXT_MAX, optional: true }) || DEFAULT_SETTINGS.privacy.cookieText,
+});
+
 async function readAll(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
   // The sending address follows from the site's domain, so Email and forms shows it read-only.
-  return json({ settings: await readAllSettings(context.env.DB), mailFrom: senderAddress(context.env.SITE_HOST) });
+  const settings = await readAllSettings(context.env.DB);
+  // What the policy covers comes from the code that writes it, so the Privacy tab never guesses.
+  const policyCovers = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
+  return json({ settings, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST) });
 }
 
 /** Saves one settings group. Security and the admin address need a recent sign-in. */
@@ -236,10 +252,17 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   if (group === "general") value = general(body);
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
+    for (const item of parsed.sections) if (await policyHolds(context.env.DB, item.path)) throw badRequest(`${item.path} is the privacy policy’s address.`, { field: "sections" });
     value = { ...parsed, sections: fitLayouts(parsed.sections, (await readSettings(context.env.DB, "appearance")).theme) };
   }
   else if (group === "seo") value = seo(body);
   else if (group === "email") value = await emailGroup(body, context.env.DB);
+  else if (group === "privacy") {
+    const next = privacy(body);
+    const taken = next.policy ? await privacyPathTaken(context.env.DB, context.adminPath) : null;
+    if (taken) throw badRequest(taken, { field: "policy" });
+    value = next;
+  }
   else if (group === "appearance") value = appearance(body);
   else if (group === "security") {
     requireRecentSignIn(context);

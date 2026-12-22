@@ -4,6 +4,7 @@
 import { html, raw, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { menuList, picture } from "../../src/render/document";
 import type { MediaRef, MenuLink, PageContext, PublishedEntry } from "../../src/render/types";
+import { privacyLinks } from "../shared/privacy";
 
 /** The photo shapes the mocks use; each maps to an aspect-ratio class in style.ts. */
 export type PhotoShape = "3x4" | "4x5" | "3x2" | "4x3" | "21x9";
@@ -127,7 +128,7 @@ function siteFooter(context: PageContext): SafeHtml {
   const label = appearance.menuPlacement === "off" || menus.header.length === 0 ? "Main" : "Footer";
   return html`<footer class="site-footer"><div class="footer-inner">
 <span class="footer-name">${context.site.title}</span>
-<div class="footer-links">${footerMenu ? html`<nav aria-label="${label}">${footerMenu}</nav>` : ""}${extraList(extraLinks(context), "footer-extra")}</div>
+<div class="footer-links">${footerMenu ? html`<nav aria-label="${label}">${footerMenu}</nav>` : ""}${extraList([...extraLinks(context), ...privacyLinks(context.site)], "footer-extra")}</div>
 ${footerNote(context)}
 </div></footer>`;
 }

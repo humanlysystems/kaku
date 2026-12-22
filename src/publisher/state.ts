@@ -6,7 +6,9 @@
 // Keys: applied_seq, settings, menus, entry:<id> (its publication id), schedule:<id> (the schedule
 // revision a due-publish must match), redirect:<old path> (the entry that used it).
 
+import { nowIso } from "../lib/time";
 import type { BuildInput, PublicSettings } from "../render/input";
+import { withPolicyDate } from "../render/privacy";
 import type { SiteOp } from "./ops";
 
 export const WATERMARK_KEY = "applied_seq";
@@ -39,16 +41,35 @@ async function publishStatements(db: D1Database, reader: StateReader, entryId: s
   return statements;
 }
 
+/**
+ * An older site version's settings, with what Make live does not bring back. The spam checks and
+ * translation run on the admin's switches, which Make live leaves alone, so the policy keeps naming
+ * the services that receive data now. A version from before the privacy settings existed keeps the
+ * current ones.
+ */
+function restoredSettings(restored: PublicSettings, current: PublicSettings | undefined): PublicSettings {
+  if (!current) return withPolicyDate(restored, undefined, nowIso());
+  const privacy = restored.privacy ?? current.privacy;
+  const settings: PublicSettings = {
+    ...restored,
+    ...(restored.integrations ? { integrations: { ...restored.integrations, checks: current.integrations?.checks } } : {}),
+    ...(restored.email ? { email: { ...restored.email, translateMessages: current.email?.translateMessages } } : {}),
+    ...(privacy ? { privacy } : {}),
+  };
+  return withPolicyDate(settings, current, nowIso());
+}
+
 /** Make live sets every entry, the settings, menus and redirects to what that site version showed. */
 async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersionId: string, seq: number): Promise<D1PreparedStatement[]> {
   const input = await reader.buildInput(siteVersionId);
   if (!input) throw new Error(`The build input of site version ${siteVersionId} is missing.`);
+  const current = (await reader.get("settings")) as PublishedSettings | undefined;
   return [
     deletePrefixStatement(db, "entry:", seq),
     deletePrefixStatement(db, "redirect:", seq),
     ...input.entries.map((entry) => setStatement(db, `entry:${entry.entryId}`, entry.publicationId, seq)),
     ...input.redirects.map((redirect) => setStatement(db, `redirect:${redirect.from}`, redirect.entryId, seq)),
-    setStatement(db, "settings", { settings: input.settings, adminPath: input.adminPath }, seq),
+    setStatement(db, "settings", { settings: restoredSettings(input.settings, current?.settings), adminPath: input.adminPath }, seq),
     setStatement(db, "menus", input.menus, seq),
   ];
 }
@@ -64,10 +85,10 @@ type MenusOp = Extract<SiteOp, { kind: "menus" }>;
  */
 async function mergedSettings(reader: StateReader, op: SettingsOp): Promise<PublishedSettings> {
   const current = (await reader.get("settings")) as PublishedSettings | undefined;
-  if (!current || !op.groups) return { settings: op.settings, adminPath: op.adminPath };
+  if (!current || !op.groups) return { settings: withPolicyDate(op.settings, current?.settings, nowIso()), adminPath: op.adminPath };
   const settings = { ...current.settings };
   for (const group of op.groups) if (group in op.settings) (settings as Record<string, unknown>)[group] = op.settings[group as keyof PublicSettings];
-  return { settings, adminPath: op.groups.includes("security") ? op.adminPath : current.adminPath };
+  return { settings: withPolicyDate(settings, current.settings, nowIso()), adminPath: op.groups.includes("security") ? op.adminPath : current.adminPath };
 }
 
 /** The public menus after a menus operation: only the locations it changed replace the public copy. */

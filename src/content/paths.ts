@@ -5,12 +5,35 @@
 
 import { isReservedPath, isValidSlug } from "../lib/paths";
 import { readSettings } from "../db/settings";
+import { PRIVACY_PATH } from "../render/privacy";
 
 export type PathCheck = { ok: true } | { ok: false; reason: string; suggestion: string };
+
+/** True while the generated privacy policy is on and `path` is its address. */
+export const policyHolds = async (db: D1Database, path: string): Promise<boolean> => path === PRIVACY_PATH && (await readSettings(db, "privacy")).policy;
+
+/** Why the privacy policy cannot be turned on: something the owner made already has its address. */
+export async function privacyPathTaken(db: D1Database, adminPath: string): Promise<string | null> {
+  const change = `${PRIVACY_PATH} is where the policy goes. Change that address first, then turn the policy on.`;
+  if (adminPath === PRIVACY_PATH) return `The admin uses ${PRIVACY_PATH}. ${change}`;
+  const sections = (await readSettings(db, "reading")).sections;
+  if (sections.some((section) => section.path === PRIVACY_PATH)) return `A section uses ${PRIVACY_PATH}. ${change}`;
+  // Only an entry that is, or is due to be, at the address counts. One that has moved away still owns
+  // it for its redirect, and the policy simply replaces that redirect.
+  const inUse = await db
+    .prepare(
+      `SELECT 1 FROM path_holds h WHERE h.path = ? AND (h.holder_kind = 'working'
+         OR (h.holder_kind = 'publication' AND EXISTS (SELECT 1 FROM entries e WHERE h.holder_id IN (e.published_publication_id, e.scheduled_publication_id)))) LIMIT 1`,
+    )
+    .bind(PRIVACY_PATH)
+    .first();
+  return inUse ? `A page or post uses ${PRIVACY_PATH}. ${change}` : null;
+}
 
 /** Returns why the path is not free for this entry, or null when it is unowned or the entry's own. */
 async function isFree(db: D1Database, path: string, entryId: string, adminPath: string): Promise<string | null> {
   if (isReservedPath(path, adminPath)) return "That address is reserved for the site itself.";
+  if (await policyHolds(db, path)) return "The privacy policy uses that address.";
   const sections = (await readSettings(db, "reading")).sections;
   if (sections.some((section) => section.path === path)) return "A section list uses that address.";
   const owner = await db.prepare("SELECT owner_kind, owner_id FROM path_owners WHERE path = ?").bind(path).first<{ owner_kind: string; owner_id: string }>();
@@ -23,6 +46,7 @@ async function isFree(db: D1Database, path: string, entryId: string, adminPath: 
  * admin is served before public pages, so taking a page's address would make that page unreachable.
  */
 export async function adminPathTaken(db: D1Database, adminPath: string): Promise<string | null> {
+  if (await policyHolds(db, adminPath)) return "The privacy policy uses that address.";
   const sections = (await readSettings(db, "reading")).sections;
   if (sections.some((section) => section.path === adminPath || section.path.startsWith(`${adminPath}/`))) return "A section list uses that address.";
   const owner = await db.prepare("SELECT 1 FROM path_owners WHERE path = ? OR path LIKE ? ESCAPE '\\' LIMIT 1").bind(adminPath, `${adminPath.replace(/[%_\\]/g, "\\$&")}/%`).first();

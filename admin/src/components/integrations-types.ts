@@ -34,6 +34,8 @@ export interface IntegrationsData {
   support: SupportSettings | null;
   /** The Cloudflare Web Analytics site token; empty when off. It is public, as every page carries it. */
   webAnalytics: { token: string };
+  /** The Google Analytics measurement ID; empty when off. */
+  googleAnalytics: { measurementId: string };
   /** Whether the signup form shows, and whether a Buttondown key is stored (the key itself never comes back). */
   newsletter: { enabled: boolean; hasKey: boolean };
 }

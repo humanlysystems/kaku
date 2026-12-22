@@ -4,6 +4,7 @@
 // readers skip them. Font sizes are in rem so the text size setting scales them from the root.
 
 import { formsCss } from "../shared/forms-style";
+import { privacyCss } from "../shared/privacy";
 
 export const css = String.raw`
 @font-face{font-family:"Courier Prime";font-style:normal;font-weight:400;font-display:swap;src:asset(courier-prime-400) format("woff2")}
@@ -219,6 +220,14 @@ a.project-name:hover{color:var(--accent-color)}
    lowercase, square outlined fields on the page's own background, and a bracketed accent button.
    Names and comment text keep their case. */
 ${formsCss}
+/* The cookie notice, as in SatoriCookies: lowercase on a near-black card with outlined buttons. */
+${privacyCss}
+.cookie-notice,.cookie-change{
+  --cookie-bg:#100E15;--cookie-text:var(--text);--cookie-border:rgba(238,228,207,.4);--cookie-font:var(--mono);
+  --cookie-button-bg:transparent;--cookie-button-text:var(--text);--cookie-button-border:1px solid var(--text);
+  --cookie-link:var(--accent-color);
+}
+.cookie-notice,.cookie-actions button{text-transform:lowercase}
 .comments,.comment-form,.contact-form,.support,.newsletter{
   --form-text:var(--text);--form-muted:var(--muted);--form-line:var(--line);
   --form-field-bg:transparent;--form-field-border:rgba(238,228,207,.35);--form-radius:0;--form-field-height:46px;

@@ -119,7 +119,7 @@ ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", 
 <div class="prose">${entry.html}</div>
 </div>
 ${context.contactForm ? contactForm(context.contactForm, "light") : ""}
-${entryFoot(context, entry)}
+${context.policyPage ? "" : entryFoot(context, entry)}
 </article>`;
 }
 

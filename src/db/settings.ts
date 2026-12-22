@@ -89,6 +89,15 @@ export interface SettingsGroups {
     showCredit: boolean;
     showSocial: boolean;
   };
+  privacy: {
+    /** Publish the generated policy at /privacy and link it from the footer. */
+    policy: boolean;
+    /** The owner's own Markdown, added to the end of the policy. */
+    ownText: string;
+    /** Ask each visitor once whether they accept cookies. */
+    cookieNotice: boolean;
+    cookieText: string;
+  };
   security: {
     adminPath: string;
     ownerEmailCodes: boolean;
@@ -97,6 +106,8 @@ export interface SettingsGroups {
   integrations: {
     support: SupportLink | null;
     webAnalyticsToken: string;
+    /** Google Analytics' measurement ID, such as G-ABC123DEF4; empty when off. */
+    googleAnalyticsId: string;
     newsletter: boolean;
     ai: { provider: AiProvider; model: string; baseUrl: string } | null;
     aiSpam: { comments: boolean; messages: boolean };
@@ -177,10 +188,13 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     showCredit: true,
     showSocial: true,
   },
+  // Both off: whether a site shows a policy or a notice is its owner's decision.
+  privacy: { policy: false, ownText: "", cookieNotice: false, cookieText: "This site uses cookies to count visits. You can accept or decline them." },
   security: { adminPath: DEFAULT_ADMIN_PATH, ownerEmailCodes: false, newDeviceEmail: true },
   integrations: {
     support: null,
     webAnalyticsToken: "",
+    googleAnalyticsId: "",
     newsletter: false,
     ai: null,
     aiSpam: { comments: false, messages: false },

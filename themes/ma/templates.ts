@@ -126,7 +126,7 @@ ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", 
 <div class="prose">${entry.html}</div>
 </div>
 ${context.contactForm ? contactForm(context.contactForm, "light") : ""}
-<p class="entry-foot">${joinDots([author ? `By ${author}` : "", html`Updated ${timeTag(context, entry.updatedAt)}`])}</p>
+${context.policyPage ? "" : html`<p class="entry-foot">${joinDots([author ? `By ${author}` : "", html`Updated ${timeTag(context, entry.updatedAt)}`])}</p>`}
 </article>`;
 }
 

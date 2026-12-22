@@ -1,5 +1,5 @@
-// Integrations (owners): AI models, spam protection, the support link, Cloudflare Web Analytics and
-// the newsletter signup. Keys are write-only: a request may set or replace one, and every answer
+// Integrations (owners): AI models, spam protection, the support link, Cloudflare Web Analytics,
+// Google Analytics and the newsletter signup. Keys are write-only: a request may set or replace one, and every answer
 // says only whether one is stored (hasKey).
 //
 // Every change here needs a sign-in in the last 10 minutes, as security settings do: these routes
@@ -18,7 +18,7 @@ import { defaultModel, modelLabel } from "../ai/models";
 import { MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
 import { BUTTONDOWN_KEY_NAME, readButtondownKey } from "../forms/buttondown";
-import { WEB_ANALYTICS_TOKEN } from "../render/input";
+import { MEASUREMENT_ID, WEB_ANALYTICS_TOKEN } from "../render/input";
 import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
 import { badRequest, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
@@ -350,7 +350,7 @@ async function deleteAkismet(context: ApiContext): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Site: Cloudflare Web Analytics and the newsletter signup
+// Site: Cloudflare Web Analytics, Google Analytics and the newsletter signup
 
 /** The token from the snippet Cloudflare shows (`data-cf-beacon='{"token": "…"}'`) or the token alone. */
 function webAnalyticsToken(body: Body): string {
@@ -372,6 +372,22 @@ async function deleteWebAnalytics(context: ApiContext): Promise<Response> {
   const userId = requireIntegrationsWrite(context);
   const current = await readSettings(context.env.DB, "integrations");
   await saveIntegrations(context, userId, current, { ...current, webAnalyticsToken: "" }, { action: "web_analytics_removed", target: "webAnalytics" });
+  return json({ ok: true });
+}
+
+async function putGoogleAnalytics(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const measurementId = text(asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES)), "measurementId", { max: 100, min: 1 }).toUpperCase();
+  if (!MEASUREMENT_ID.test(measurementId)) throw badRequest("Enter the measurement ID, such as G-ABC123DEF4.", { field: "measurementId" });
+  const current = await readSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, current, { ...current, googleAnalyticsId: measurementId }, { action: "google_analytics_saved", target: "googleAnalytics" });
+  return json({ googleAnalytics: { measurementId } });
+}
+
+async function deleteGoogleAnalytics(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const current = await readSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, current, { ...current, googleAnalyticsId: "" }, { action: "google_analytics_removed", target: "googleAnalytics" });
   return json({ ok: true });
 }
 
@@ -415,8 +431,9 @@ async function listIntegrations(context: ApiContext): Promise<Response> {
     aiSpam: integrations.aiSpam,
     akismet: { ...integrations.akismet, hasKey: Boolean(await readAkismetKey(context.env)) },
     support: storedSupport(integrations.support),
-    // The analytics token is public anyway (every page carries it); the Buttondown key never leaves.
+    // The analytics token and measurement ID are public anyway (every page carries them); the Buttondown key never leaves.
     webAnalytics: { token: integrations.webAnalyticsToken },
+    googleAnalytics: { measurementId: integrations.googleAnalyticsId },
     newsletter: { enabled: integrations.newsletter, hasKey: Boolean(await readButtondownKey(context.env)) },
   });
 }
@@ -437,6 +454,8 @@ export function integrationRoutes(router: Router<ApiContext>): void {
   router.delete("/integrations/support", deleteSupport);
   router.put("/integrations/web-analytics", putWebAnalytics);
   router.delete("/integrations/web-analytics", deleteWebAnalytics);
+  router.put("/integrations/google-analytics", putGoogleAnalytics);
+  router.delete("/integrations/google-analytics", deleteGoogleAnalytics);
   router.put("/integrations/newsletter", putNewsletter);
   router.delete("/integrations/newsletter", deleteNewsletter);
 }

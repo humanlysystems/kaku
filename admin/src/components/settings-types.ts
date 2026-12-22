@@ -55,12 +55,25 @@ export interface SettingsGroups {
     bingVerification: string;
   };
   email: { contactForm: boolean; notifyUserId: string | null; translateMessages: boolean };
+  privacy: { policy: boolean; ownText: string; cookieNotice: boolean; cookieText: string };
   security: { adminPath: string; ownerEmailCodes: boolean; newDeviceEmail: boolean };
 }
 
 export interface SettingsData {
   settings: SettingsGroups;
   mailFrom: string;
+  policyCovers: PolicyCovers;
+}
+
+/** What the privacy policy covers now, as src/render/privacy.ts works it out. */
+export interface PolicyCovers {
+  comments: boolean;
+  contactForm: boolean;
+  newsletter: boolean;
+  googleAnalytics: boolean;
+  webAnalytics: boolean;
+  akismet: { comments: boolean; messages: boolean };
+  aiCheck: { comments: boolean; messages: boolean };
 }
 
 /** One tab's page, and how its Save changes button stores it. Site versions has no save. */

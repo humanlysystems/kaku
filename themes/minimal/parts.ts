@@ -5,6 +5,7 @@
 import { html, raw, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { menuList } from "../../src/render/document";
 import type { MenuLink, PageContext, Pagination, PublishedEntry } from "../../src/render/types";
+import { privacyLinks } from "../shared/privacy";
 
 /** An entry's own address; entry paths are site paths, so the fallback is only a guard. */
 export const entryHref = (entry: PublishedEntry): string => safeUrl(entry.path) ?? "/";
@@ -68,7 +69,7 @@ function siteFooter(context: PageContext): SafeHtml {
   const { site } = context;
   const footerIsMain = site.appearance.menuPlacement === "off" || site.menus.header.length === 0;
   return html`<footer class="site-footer">
-<nav aria-label="${footerIsMain ? "Main" : "Footer"}">${menuList(site.menus.footer, { nested: false, className: "footer-menu" })}${extraList(extraLinks(context), "footer-extra")}</nav>
+<nav aria-label="${footerIsMain ? "Main" : "Footer"}">${menuList(site.menus.footer, { nested: false, className: "footer-menu" })}${extraList([...extraLinks(context), ...privacyLinks(site)], "footer-extra")}</nav>
 ${footerLine(context)}
 </footer>`;
 }

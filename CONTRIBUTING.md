@@ -27,7 +27,10 @@ The site is then at http://localhost:8787. `npm run dev` uses local copies of D1
 
    ```bash
    npm run check
+   npm test
    ```
+
+   GitHub runs the same checks on every pull request.
 
 4. Open a pull request against `main` and fill in the template.
 

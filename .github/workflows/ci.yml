@@ -1,0 +1,36 @@
+# Checks only: types, tests and the admin build. Nothing here deploys, and no secret is used.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # `wrangler types --check` reads the secrets' names from .dev.vars, which is not in the
+      # repository. The values are never used.
+      - run: printf 'HASH_SECRET=placeholder\nTURNSTILE_SECRET=placeholder\n' > .dev.vars
+      - run: npm run build
+      - run: npm run check
+      - run: npm test

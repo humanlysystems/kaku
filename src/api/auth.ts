@@ -17,7 +17,7 @@ import { asBody, email, text } from "../http/validate";
 import type { Router } from "../http/router";
 
 const FLOW_COOKIE = "__Host-hp_flow";
-const SAME_ANSWER = { ok: true, message: "If that address is invited, a code is on its way. It works for 10 minutes." };
+const SAME_ANSWER = { ok: true, message: "If that address can sign in by email, a code is on its way. It works for 10 minutes." };
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
 
 async function startSession(context: ApiContext, userId: string, method: SignInMethod): Promise<Response> {
@@ -109,7 +109,7 @@ async function passkeyVerify(context: ApiContext): Promise<Response> {
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
     await auditFor(context, { action: "sign_in", target: "passkey", outcome: "refused" }).run();
-    throw unauthorized("That passkey did not sign you in. Try again, or use an emailed code.");
+    throw unauthorized("That passkey did not sign you in. Try again. If it was removed from your account, use an emailed code.");
   }
 }
 

@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, readSettings } from "../src/db/settings";
 import { runVisitorScript, VISITOR_SCRIPT, type VisitorElement, type VisitorPage } from "../src/lib/visitor-script";
 import type { PublicSettings } from "../src/render/input";
 import { publishedVideos, type VideoServices } from "../src/render/videos";
+import { readBuildInput } from "../src/publisher/build";
 import { type PolicyContact, policyEntry, policyFacts, withPolicyDate } from "../src/render/privacy";
 import { applyOp } from "../src/publisher/state";
 import type { BuildInput } from "../src/render/input";
@@ -76,6 +77,18 @@ describe("what the privacy policy says", () => {
     const privacy = { ...DEFAULT_SETTINGS.privacy, cookieNotice: true };
     expect(policyText(settings({ privacy }), NO_CONTACT, videos)).toContain("Videos load whichever you choose.");
     expect(policyText(settings({ privacy: { ...privacy, ownText: youtube } }))).toContain("videos from YouTube.");
+  });
+
+  it("names the company that runs the AI model, and moves the date only when that text changes", () => {
+    const using = (aiProvider: "openai" | "custom" | "workers-ai", contactForm = true) => settings({ email: { contactForm, translateMessages: true }, integrations: { support: null, checks: { comments: NO_CHECKS.comments, messages: { akismet: false, ai: true } }, aiProvider } });
+    expect(policyText(using("openai"))).toContain("The site’s AI model, run by OpenAI, checks messages for spam.");
+    expect(policyText(using("openai"))).toContain("The site’s AI model, run by OpenAI, may receive your message to find its language");
+    expect(policyText(using("workers-ai"))).toContain("run by Cloudflare,");
+    expect(policyText(using("custom"))).toContain("The site’s AI model checks messages for spam.");
+    const first = withPolicyDate(using("openai"), undefined, "2026-01-01T00:00:00.000Z");
+    expect(withPolicyDate(using("custom"), first, "2026-02-01T00:00:00.000Z").privacy?.updatedAt).toBe("2026-02-01T00:00:00.000Z");
+    const unused = withPolicyDate(using("openai", false), undefined, "2026-01-01T00:00:00.000Z");
+    expect(withPolicyDate(using("custom", false), unused, "2026-02-01T00:00:00.000Z").privacy?.updatedAt).toBe("2026-01-01T00:00:00.000Z");
   });
 
   it("escapes HTML in the owner's own text", () => {
@@ -299,9 +312,9 @@ describe("the privacy policy on the site", () => {
   it("keeps naming the services that receive data after an older site version is made live", async () => {
     const running = { comments: { akismet: true, ai: false }, messages: { akismet: true, ai: false } };
     const privacy = { ...DEFAULT_SETTINGS.privacy, policy: true, updatedAt: "2026-01-01T00:00:00.000Z" };
-    const live = settings({ ...withComments, privacy, integrations: { support: null, checks: running } });
+    const live = settings({ ...withComments, privacy, integrations: { support: null, checks: running, aiProvider: "gemini" } });
     // The older version was published before the privacy settings existed and before Akismet was on.
-    const { privacy: _privacy, ...older } = settings({ ...withComments, integrations: { support: null, checks: NO_CHECKS, googleAnalyticsId: "G-REMOVED123", webAnalyticsToken: "a".repeat(32) } });
+    const { privacy: _privacy, ...older } = settings({ ...withComments, integrations: { support: null, checks: NO_CHECKS, aiProvider: "openai", googleAnalyticsId: "G-REMOVED123", webAnalyticsToken: "a".repeat(32) } });
     const before = await env.DB.prepare("SELECT key, value_json, op_seq FROM published_state").all<{ key: string; value_json: string; op_seq: number }>();
     const seq = Number(before.results.find((row) => row.key === "applied_seq")!.value_json);
     const reader = {
@@ -314,6 +327,7 @@ describe("the privacy policy on the site", () => {
       const row = await env.DB.prepare("SELECT value_json FROM published_state WHERE key = 'settings'").first<{ value_json: string }>();
       const { settings: restored } = JSON.parse(row!.value_json) as { settings: PublicSettings };
       expect(restored.integrations?.checks).toEqual(running);
+      expect(restored.integrations?.aiProvider).toBe("gemini");
       expect(restored.privacy).toEqual(privacy);
       expect([restored.integrations?.googleAnalyticsId, restored.integrations?.webAnalyticsToken]).toEqual([undefined, undefined]);
     } finally {
@@ -321,6 +335,19 @@ describe("the privacy policy on the site", () => {
         env.DB.prepare("DELETE FROM published_state"),
         ...before.results.map((row) => env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES (?, ?, ?)").bind(row.key, row.value_json, row.op_seq)),
       ]);
+    }
+  });
+
+  it("names the current AI company on a site published before the name was recorded", async () => {
+    const published = await env.DB.prepare("SELECT value_json FROM published_state WHERE key = 'settings'").first<{ value_json: string }>();
+    const { settings: stored, ...rest } = JSON.parse(published!.value_json) as { settings: PublicSettings; adminPath: string };
+    const { aiProvider: _recorded, ...integrations } = stored.integrations!;
+    const write = (value: string) => env.DB.prepare("UPDATE published_state SET value_json = ? WHERE key = 'settings'").bind(value).run();
+    try {
+      await write(JSON.stringify({ ...rest, settings: { ...stored, integrations } }));
+      expect((await readBuildInput(env)).settings.integrations?.aiProvider).toBe("workers-ai");
+    } finally {
+      await write(published!.value_json);
     }
   });
 

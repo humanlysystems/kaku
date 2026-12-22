@@ -5,6 +5,7 @@
 import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH } from "./config";
 import { readSettings } from "./db/settings";
 import { checkComment, checkMessage, NO_SENDER } from "./forms/checks";
+import { eraseDiscarded } from "./forms/cleanup";
 import { notifyNewMessages, notifyWaitingComments } from "./forms/notify";
 import { livePointer } from "./publisher/pointer";
 import { isoBefore, nowIso } from "./lib/time";
@@ -41,7 +42,9 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   await notifyWaitingComments(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
   await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
   await purgeExpiredTrash(env);
-  if (daily) await removeOrphanFiles(env, scheduledTime);
+  if (!daily) return;
+  await eraseDiscarded(env);
+  await removeOrphanFiles(env, scheduledTime);
 }
 
 /**

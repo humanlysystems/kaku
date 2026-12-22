@@ -88,6 +88,26 @@ describe("sign-in over the API", () => {
     expect(await latestCode("owner-pk@site.example")).toBeNull();
   });
 
+  it("stops codes once an editor has a passkey, even one already sent, until an owner removes it", async () => {
+    const email = "editor-pk@site.example";
+    const id = await addUser(email, "editor");
+    const ask = () => call("/ctrl/api/auth/code", { body: { email, turnstileToken: "t" } });
+    const enter = (code: string) => call("/ctrl/api/auth/code/verify", { body: { email, code } });
+    const answer = await (await ask()).json();
+    const sentBefore = (await latestCode(email)) as string;
+    const passkeyId = randomId();
+    await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(passkeyId, id, randomId(), new Date().toISOString()).run();
+    expect((await enter(sentBefore)).status).toBe(401);
+    await env.DB.prepare("DELETE FROM test_codes WHERE to_address = ?").bind(email).run();
+    expect(await (await ask()).json()).toEqual(answer);
+    expect(await latestCode(email)).toBeNull();
+
+    const owner = await signedInAs("removes-pk@site.example", "owner");
+    expect((await call(`/ctrl/api/users/${id}/passkeys/${passkeyId}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+    await ask();
+    expect((await enter((await latestCode(email)) as string)).status).toBe(200);
+  });
+
   it("refuses changes without the site's Origin", async () => {
     expect((await call("/ctrl/api/auth/code", { body: { email: "a@b.example", turnstileToken: "t" }, origin: null })).status).toBe(403);
     expect((await call("/ctrl/api/auth/code", { body: { email: "a@b.example", turnstileToken: "t" }, origin: "https://evil.example" })).status).toBe(403);

@@ -45,12 +45,15 @@ const pickPublic = (settings: SettingsGroups): PublicSettings => ({
 const publicExtras = (settings: SettingsGroups): Pick<PublicSettings, "email" | "integrations" | "privacy"> => ({ email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations), privacy: settings.privacy });
 
 /**
- * Public settings published before the forms named their checks carry no `checks`; they take the
- * admin's current switches, which are what actually check the forms, until the next save publishes them.
+ * Public settings published before the forms named their checks, or whose AI model runs them, carry
+ * no `checks` or `aiProvider`; they take the admin's current choices, which are what actually check
+ * the forms, until the next save publishes them.
  */
 function withFormChecks(settings: PublicSettings, admin: SettingsGroups): PublicSettings {
-  if (!settings.integrations || settings.integrations.checks) return settings;
-  return { ...settings, integrations: { ...settings.integrations, checks: publicIntegrationSettings(admin.integrations).checks } };
+  const published = settings.integrations;
+  if (!published || (published.checks && published.aiProvider)) return settings;
+  const { checks, aiProvider } = publicIntegrationSettings(admin.integrations);
+  return { ...settings, integrations: { ...published, checks: published.checks ?? checks, aiProvider: published.aiProvider ?? aiProvider } };
 }
 
 interface CommentRow {

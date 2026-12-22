@@ -44,8 +44,18 @@ async function updateMessage(context: ApiContext, params: Record<string, string>
   const body = asBody(await readJson(context.request, 4_000));
   const status = oneOf(body, "status", MESSAGE_STATUSES);
   const note = body.note === undefined ? null : text(body, "note", { max: 2000, optional: true });
-  const updated = await context.env.DB.prepare("UPDATE messages SET status = ?, note = COALESCE(?, note) WHERE id = ? RETURNING id").bind(status, note, params.id).first();
-  if (!updated) throw notFound();
+  const { DB } = context.env;
+  const current = await DB.prepare("SELECT status, note FROM messages WHERE id = ?").bind(params.id).first<{ status: string; note: string | null }>();
+  if (!current) throw notFound();
+  const noteChanged = note !== null && note !== (current.note ?? "");
+  // The admin marks a new message read when someone opens it; that is reading, not a change to record.
+  const onlyOpened = current.status === "new" && status === "read" && !noteChanged;
+  const recorded = !onlyOpened && (status !== current.status || noteChanged);
+  await DB.batch([
+    // Moving a message starts its 30 days in Spam again; saving a note on it does not.
+    DB.prepare("UPDATE messages SET discarded_at = CASE WHEN status = ? THEN discarded_at END, status = ?, note = COALESCE(?, note) WHERE id = ?").bind(status, status, note, params.id),
+    ...(recorded ? [auditFor(context, { action: "message_updated", target: `${params.id}:${status}`, outcome: "done" })] : []),
+  ]);
   return json({ ok: true });
 }
 
@@ -76,7 +86,10 @@ async function reclassifyMessage(context: ApiContext, id: string | undefined, ve
   if (verdict === "ham" && message.status !== "spam") throw conflict("This message is not in Spam.");
   const next = verdict === "spam" ? "spam" : "read";
   if (message.status === next) return json({ ok: true });
-  await context.env.DB.prepare("UPDATE messages SET status = ? WHERE id = ?").bind(next, message.id).run();
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE messages SET status = ?, discarded_at = NULL WHERE id = ?").bind(next, message.id),
+    auditFor(context, { action: verdict === "spam" ? "message_marked_spam" : "message_marked_not_spam", target: message.id, outcome: "done" }),
+  ]);
   context.ctx.waitUntil(reportToAkismet(context.env, { kind: "message", id: message.id, name: message.name, email: message.email, body: message.body, ...NO_SENDER, permalink: `${context.env.SITE_ORIGIN}${CONTACT_PAGE_PATH}` }, verdict));
   return json({ ok: true });
 }

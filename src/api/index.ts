@@ -14,7 +14,7 @@ import { maintenanceError, maintenanceOn } from "../publisher/maintenance";
 import { commentRoutes } from "./comments";
 import { integrationRoutes } from "./integrations";
 import { aiRoutes } from "./ai";
-import type { ApiContext } from "./context";
+import { type ApiContext, auditFor } from "./context";
 import { OWNER_PASSKEY_GRACE_MS } from "../config";
 import { readSettings } from "../db/settings";
 import { mustAddPasskey, readSession } from "../auth/sessions";
@@ -64,5 +64,30 @@ export async function handleApi(request: Request, env: Env, ctx: ExecutionContex
   }
   // Changes stop during maintenance, apart from signing in and turning maintenance off.
   if (isChangeMethod(request.method) && !apiPath.startsWith("/auth/") && !MAINTENANCE_ROUTES.has(apiPath) && (await maintenanceOn(env))) throw maintenanceError();
-  return match.handler({ request, env, ctx, url, adminPath, session, ip: clientIp(request) }, match.params);
+  const context: ApiContext = { request, env, ctx, url, adminPath, session, ip: clientIp(request) };
+  try {
+    return await match.handler(context, match.params);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "forbidden") await recordRefusal(context, apiPath);
+    throw error;
+  }
+}
+
+/**
+ * Reads the editor makes for every role, falling back when the role may not have them, so a refusal
+ * here is the screen working as intended.
+ */
+const ROUTINE_READS: ReadonlySet<string> = new Set(["/settings", "/appearance"]);
+/** An address may carry a long made-up id; the audit row keeps this much of it. */
+const REFUSED_TARGET_CHARS = 200;
+
+/** Records a signed-in person refused for lack of permission. The refusal stands even if the log cannot be written. */
+async function recordRefusal(context: ApiContext, apiPath: string): Promise<void> {
+  const { method } = context.request;
+  if (!context.session || (!isChangeMethod(method) && ROUTINE_READS.has(apiPath))) return;
+  try {
+    await auditFor(context, { action: "permission", target: `${method} ${apiPath}`.slice(0, REFUSED_TARGET_CHARS), outcome: "refused" }).run();
+  } catch (error) {
+    console.error(JSON.stringify({ event: "refusal_audit_failed", message: error instanceof Error ? error.message : String(error) }));
+  }
 }

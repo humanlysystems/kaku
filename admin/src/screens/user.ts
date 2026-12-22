@@ -107,7 +107,7 @@ function passkeysGroup(data: UserData): HTMLElement {
     );
     return valueRow(label, passkeyDetail(passkey), remove);
   });
-  return group("Passkeys", rows.length ? rows : [valueRow("No passkeys", `${first} signs in with an emailed code.`, "")], `If ${first} loses every passkey, they sign in with an emailed code and must add a new one.`);
+  return group("Passkeys", rows.length ? rows : [valueRow("No passkeys", `${first} signs in with an emailed code.`, "")], `Emailed codes stop once ${first} has a passkey. If they lose every passkey, remove them here: ${first} then signs in with an emailed code and must add a new one.`);
 }
 
 function historyGroup(userId: string): HTMLElement {

@@ -109,16 +109,23 @@ async function findComment(db: D1Database, id: string | undefined): Promise<Stor
   return row;
 }
 
+/** True while the comment has this status: the guard for audit rows written beside a change of status. */
+const stillHas = (id: string, status: StoredCommentRow["status"]) => ({ sql: "EXISTS (SELECT 1 FROM comments WHERE id = ? AND status = ?)", bindings: [id, status] });
+
 /**
  * Moves a comment to a new status in one batch with the rebuild of its post when what visitors see
  * changes (it was, or becomes, approved). The update holds only while the status is still the one
- * read, so two people acting at once cannot record a change twice.
+ * read, so two people acting at once cannot record a change twice; its audit row has the same guard.
  */
-async function moveComment(context: ApiContext, comment: StoredCommentRow, next: StoredCommentRow["status"], extra: D1PreparedStatement[] = []): Promise<void> {
+async function moveComment(context: ApiContext, comment: StoredCommentRow, next: StoredCommentRow["status"], action: string): Promise<void> {
   const db = context.env.DB;
   const visibleChange = comment.status === "approved" || next === "approved";
   const change: RecordedOp | null = visibleChange ? commentsChange(db, comment.entry_id, context.session?.user.id ?? null) : null;
-  const [updated] = await db.batch([db.prepare("UPDATE comments SET status = ? WHERE id = ? AND status = ?").bind(next, comment.id, comment.status), ...(change?.statements ?? []), ...extra]);
+  const [, updated] = await db.batch([
+    auditFor(context, { action, target: comment.id, outcome: "done" }, stillHas(comment.id, comment.status)),
+    db.prepare("UPDATE comments SET status = ?, discarded_at = NULL WHERE id = ? AND status = ?").bind(next, comment.id, comment.status),
+    ...(change?.statements ?? []),
+  ]);
   if ((updated?.meta.changes ?? 0) !== 1) throw conflict("This comment changed in the meantime. Reload and try again.");
   await sendJob(context.env, change?.jobId ?? null);
 }
@@ -139,7 +146,7 @@ async function approveComment(context: ApiContext, params: Record<string, string
   const comment = await findComment(context.env.DB, params.id);
   if (comment.status === "approved") return json({ ok: true });
   if (comment.status !== "waiting") throw conflict("Only a waiting comment can be approved. Use Not spam for one in Spam.");
-  await moveComment(context, comment, "approved");
+  await moveComment(context, comment, "approved", "comment_approved");
   return json({ ok: true });
 }
 
@@ -148,7 +155,7 @@ async function markSpam(context: ApiContext, params: Record<string, string>): Pr
   const comment = await findComment(context.env.DB, params.id);
   if (comment.status === "spam") return json({ ok: true });
   if (comment.status === "deleted") throw notFound();
-  await moveComment(context, comment, "spam");
+  await moveComment(context, comment, "spam", "comment_marked_spam");
   context.ctx.waitUntil(reportToAkismet(context.env, commentCheckInput(context, comment), "spam"));
   return json({ ok: true });
 }
@@ -157,7 +164,7 @@ async function markNotSpam(context: ApiContext, params: Record<string, string>):
   requireCapability(context, "messages");
   const comment = await findComment(context.env.DB, params.id);
   if (comment.status !== "spam") throw conflict("This comment is not in Spam.");
-  await moveComment(context, comment, "approved");
+  await moveComment(context, comment, "approved", "comment_marked_not_spam");
   context.ctx.waitUntil(reportToAkismet(context.env, commentCheckInput(context, comment), "ham"));
   return json({ ok: true });
 }
@@ -168,7 +175,7 @@ async function deleteComment(context: ApiContext, params: Record<string, string>
   if (comment.status === "deleted") throw notFound();
   // The row stays, so replies keep their place under "This comment was deleted"; its name and text
   // never reach a build input again (src/publisher/build.ts blanks them).
-  await moveComment(context, comment, "deleted", [auditFor(context, { action: "comment_deleted", target: comment.id, outcome: "done" })]);
+  await moveComment(context, comment, "deleted", "comment_deleted");
   return json({ ok: true });
 }
 
@@ -196,7 +203,13 @@ async function replyToComment(context: ApiContext, params: Record<string, string
   const change = commentsChange(db, parent.entry_id, session.user.id);
   // Replying to a waiting comment approves it, so the reply never shows under a hidden comment.
   const statements = [
-    ...(parent.status === "waiting" ? [db.prepare("UPDATE comments SET status = 'approved' WHERE id = ? AND status = 'waiting'").bind(parent.id)] : []),
+    ...(parent.status === "waiting"
+      ? [
+          auditFor(context, { action: "comment_approved", target: parent.id, outcome: "done" }, stillHas(parent.id, "waiting")),
+          db.prepare("UPDATE comments SET status = 'approved' WHERE id = ? AND status = 'waiting'").bind(parent.id),
+        ]
+      : []),
+    auditFor(context, { action: "comment_replied", target: `${parent.id}:${id}`, outcome: "done" }),
     // The reply is signed with the site's name, as "Reply as <site>" in the admin says; ip_hash is
     // empty because it was not sent by a visitor.
     db
@@ -219,7 +232,7 @@ interface ErasedCounts {
 
 /**
  * Counts what is stored for an address. Deleted comments count too: Delete keeps a comment's name,
- * address and text (only the build leaves them out), so they are still this person's data. A
+ * address and text for 30 days (only the build leaves them out), so they are still this person's data. A
  * comment erased before has neither address nor hash left, so it never counts twice.
  */
 async function countForAddress(db: D1Database, address: string, hash: string): Promise<ErasedCounts> {

@@ -2,7 +2,7 @@
 // stored in R2 next to the site version. Rendering reads only this, so a site version never mixes two
 // moments, and Make live can restore exactly what a site version showed.
 
-import type { SettingsGroups, SupportLink } from "../db/settings";
+import type { AiProvider, SettingsGroups, SupportLink } from "../db/settings";
 import { safeUrl } from "../lib/html";
 import type { MenuLink } from "./types";
 
@@ -84,6 +84,8 @@ export interface PublicIntegrationSettings {
   support: PublicSupportLink | null;
   /** Absent in site versions built before the forms named their checks. */
   checks?: { comments: FormCheckServices; messages: FormCheckServices };
+  /** Whose AI model checks and translates what visitors send. Absent in site versions built before the policy named it. */
+  aiProvider?: AiProvider;
   /** Cloudflare Web Analytics' site token when it is on. Absent when off, and in site versions built before it existed. */
   webAnalyticsToken?: string;
   /** Google Analytics' measurement ID when it is on. Absent when off, and in site versions built before it existed. */
@@ -105,17 +107,19 @@ export function publicIntegrationSettings(integrations: SettingsGroups["integrat
     comments: { akismet: integrations.akismet.comments, ai: integrations.aiSpam.comments },
     messages: { akismet: integrations.akismet.messages, ai: integrations.aiSpam.messages },
   };
-  // Only set fields are written, so a site with neither on publishes exactly what it did before they existed.
+  // Only set fields are written, so a service that is off leaves no trace in the site version.
   const siteServices: Pick<PublicIntegrationSettings, "webAnalyticsToken" | "googleAnalyticsId" | "newsletter"> = {
     ...(WEB_ANALYTICS_TOKEN.test(integrations.webAnalyticsToken ?? "") ? { webAnalyticsToken: integrations.webAnalyticsToken } : {}),
     ...(MEASUREMENT_ID.test(integrations.googleAnalyticsId ?? "") ? { googleAnalyticsId: integrations.googleAnalyticsId } : {}),
     ...(integrations.newsletter ? { newsletter: true } : {}),
   };
+  // No stored choice means Workers AI, as in activeConnection (src/ai/config.ts).
+  const aiProvider = integrations.ai?.provider ?? "workers-ai";
   const support = integrations.support;
   // A switched-off link, or one whose address is not https, is never published.
   const url = support && support.enabled !== false ? safeUrl(support.url) : null;
-  if (!support || !url || !url.startsWith("https://")) return { support: null, checks, ...siteServices };
-  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" }, checks, ...siteServices };
+  if (!support || !url || !url.startsWith("https://")) return { support: null, checks, aiProvider, ...siteServices };
+  return { support: { provider: support.provider, url, buttonText: support.buttonText || "Support", placement: support.placement ?? "end-of-post" }, checks, aiProvider, ...siteServices };
 }
 
 /**

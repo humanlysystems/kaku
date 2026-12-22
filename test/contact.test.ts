@@ -117,7 +117,7 @@ describe("support link", () => {
     const published = await env.DB.prepare("SELECT value_json FROM published_state WHERE key = 'settings'").first<{ value_json: string }>();
     const settings = JSON.parse(published?.value_json ?? "{}") as { settings: { integrations?: unknown; email?: unknown } };
     expect(settings.settings.integrations).toMatchObject({ support: { provider: "kofi", url: "https://ko-fi.com/someone", buttonText: "Support me", placement: "end-of-post" } });
-    expect(Object.keys(settings.settings.integrations as object).sort()).toEqual(["checks", "support"]);
+    expect(Object.keys(settings.settings.integrations as object).sort()).toEqual(["aiProvider", "checks", "support"]);
     expect(JSON.stringify(settings.settings.email)).not.toContain("notifyUserId");
   });
 });

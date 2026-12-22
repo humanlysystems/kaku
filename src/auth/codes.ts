@@ -21,13 +21,15 @@ const findUserForCode = (db: D1Database, email: string) =>
     .first<CodeUser>();
 
 /**
- * Owners sign in with passkeys. An owner may use codes until they add their first passkey, for at
- * most 7 days after their first sign-in, and after that only if an owner turned codes back on.
+ * Codes are for people without a passkey: once someone adds one, access to their mailbox alone no
+ * longer signs anyone in. A person who loses their passkey asks an owner to remove it, and codes work
+ * again until they add a new one. An owner may use codes for at most 7 days after their first
+ * sign-in, and with or without a passkey while an owner has turned codes for owners back on.
  */
 export function mayUseCodes(user: CodeUser, ownerEmailCodes: boolean, now: number = Date.now()): boolean {
-  if (user.role !== "owner") return true;
-  if (ownerEmailCodes) return true;
+  if (user.role === "owner" && ownerEmailCodes) return true;
   if (user.passkeys > 0) return false;
+  if (user.role !== "owner") return true;
   return user.first_sign_in_at === null || Date.parse(user.first_sign_in_at) > now - OWNER_PASSKEY_GRACE_MS;
 }
 

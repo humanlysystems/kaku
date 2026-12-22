@@ -76,7 +76,8 @@ async function noticePasskeyChange(context: ApiContext, change: "added" | "remov
       kind: "new_device",
       to,
       subject: `A passkey was ${change}`,
-      text: `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere.\n`,
+      // Emailed codes stop with the first passkey, so someone whose mailbox was used to add one may be locked out.
+      text: `A passkey was ${change} on your account at ${new Date().toUTCString()}.\n\nIf this was not you, sign in, remove passkeys you do not recognise and use Log out everywhere. If you cannot sign in, ask an owner of the site to do it for you.\n`,
     });
   } catch (error) {
     console.error(JSON.stringify({ event: "passkey_notice_failed", message: error instanceof Error ? error.message : String(error) }));

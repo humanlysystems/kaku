@@ -1,7 +1,7 @@
 // What every admin API handler receives, and the guards it calls before acting.
 
 import type { Role } from "../config";
-import { type AuditEvent, auditStatement } from "../db/audit";
+import { type AuditEvent, auditStatement, type SqlCondition } from "../db/audit";
 import { type Capability, can } from "../auth/permissions";
 import { isRecentSignIn, type Session } from "../auth/sessions";
 import { clientIp, ipPrefix, userAgent } from "../http/request";
@@ -37,8 +37,8 @@ export function requireRecentSignIn(context: ApiContext): Session {
 export const hasRole = (context: ApiContext, role: Role): boolean => context.session?.user.role === role;
 
 /** An audit statement filled in with the request's user, IP prefix and browser. */
-export const auditFor = (context: ApiContext, event: Omit<AuditEvent, "userId" | "ipPrefix" | "userAgent"> & { userId?: string | null }) =>
-  auditStatement(context.env.DB, { userId: context.session?.user.id ?? null, ...event, ipPrefix: ipPrefix(context.ip), userAgent: userAgent(context.request) });
+export const auditFor = (context: ApiContext, event: Omit<AuditEvent, "userId" | "ipPrefix" | "userAgent"> & { userId?: string | null }, onlyIf?: SqlCondition) =>
+  auditStatement(context.env.DB, { userId: context.session?.user.id ?? null, ...event, ipPrefix: ipPrefix(context.ip), userAgent: userAgent(context.request) }, onlyIf);
 
 export const requestMeta = (context: ApiContext) => ({ userAgent: userAgent(context.request), ipPrefix: ipPrefix(context.ip) });
 

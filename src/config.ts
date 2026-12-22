@@ -77,6 +77,8 @@ export const KEEP = {
   siteVersions: 20,
   siteVersionDays: 30,
   trashDays: 30,
+  /** Spam, and the name, address and text of deleted comments. */
+  discardedDays: 30,
   auditDays: 365,
   usedCodesDays: 1,
   endedSessionsDays: 30,

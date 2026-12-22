@@ -2,6 +2,8 @@
 // reads the public settings, and everything else (the page, the admin's "What the policy covers" and
 // the "Last updated" date) works from those facts, so the three cannot disagree.
 
+import { aiModelPhrase } from "../ai/providers";
+import type { AiProvider } from "../db/settings";
 import { html, type SafeHtml } from "../lib/html";
 import type { FormCheckServices, PublicSettings } from "./input";
 import { renderMarkdown } from "./markdown";
@@ -22,6 +24,8 @@ export interface PolicyFacts {
   /** Which forms Akismet and the AI model check; a form that is off is never listed. */
   akismet: { comments: boolean; messages: boolean };
   aiCheck: { comments: boolean; messages: boolean };
+  /** Whose AI model it is, set only while the policy mentions the model, so changing an unused one leaves the date alone. */
+  aiProvider?: AiProvider;
   cookieNotice: boolean;
   ownText: string;
 }
@@ -34,17 +38,19 @@ export function policyFacts(settings: PublicSettings): PolicyFacts {
   const contactForm = settings.email?.contactForm === true;
   const commentChecks = (comments && integrations?.checks?.comments) || NO_CHECKS;
   const messageChecks = (contactForm && integrations?.checks?.messages) || NO_CHECKS;
+  // Site versions published before this field existed do not say, and translation is on by default,
+  // so a missing value counts as on: the policy names a service rather than leaving it out.
+  const translatesMessages = contactForm && settings.email?.translateMessages !== false;
   return {
     comments,
     contactForm,
-    // Site versions published before this field existed do not say, and translation is on by default,
-    // so a missing value counts as on: the policy names a service rather than leaving it out.
-    translatesMessages: contactForm && settings.email?.translateMessages !== false,
+    translatesMessages,
     newsletter: integrations?.newsletter === true,
     googleAnalytics: Boolean(integrations?.googleAnalyticsId),
     webAnalytics: Boolean(integrations?.webAnalyticsToken),
     akismet: { comments: commentChecks.akismet, messages: messageChecks.akismet },
     aiCheck: { comments: commentChecks.ai, messages: messageChecks.ai },
+    ...(translatesMessages || commentChecks.ai || messageChecks.ai ? { aiProvider: integrations?.aiProvider } : {}),
     cookieNotice: privacy?.cookieNotice === true,
     ownText: privacy?.ownText ?? "",
   };
@@ -79,7 +85,7 @@ function spamSection(facts: PolicyFacts): SafeHtml | "" {
   return html`<h2>Spam protection</h2>
 <p>Forms use Cloudflare Turnstile to tell people from bots. It looks at signals from your browser and shows no puzzle in most cases.</p>
 ${akismet ? html`<p>Akismet checks ${akismet} for spam. It receives your name, email address, IP address, browser details and what you wrote.</p>` : ""}
-${aiCheck ? html`<p>The site’s AI model checks ${aiCheck} for spam. It receives your name and what you wrote.</p>` : ""}`;
+${aiCheck ? html`<p>${aiModelPhrase(facts.aiProvider)} checks ${aiCheck} for spam. It receives your name and what you wrote.</p>` : ""}`;
 }
 
 function videoSection(videos: VideoServices): SafeHtml | "" {
@@ -114,7 +120,7 @@ function policyBody(facts: PolicyFacts, contact: PolicyContact, published: Video
 ${facts.comments ? html`<h2>Comments</h2>
 <p>When you leave a comment, the site keeps your name, the comment, the time, and your email address if you give one. Your email address is never shown. Your IP address is kept only as a scrambled code, used to stop spam.</p>` : ""}
 ${facts.contactForm ? html`<h2>Contact form</h2>
-<p>When you write through the contact form, the site keeps your name, email address and message so it can answer you. Your IP address is kept only as a scrambled code, used to stop spam.${facts.translatesMessages ? " Your message may go to the site’s AI model to find its language and, if needed, translate it." : ""}</p>` : ""}
+<p>When you write through the contact form, the site keeps your name, email address and message so it can answer you. Your IP address is kept only as a scrambled code, used to stop spam.${facts.translatesMessages ? ` ${aiModelPhrase(facts.aiProvider)} may receive your message to find its language and, if needed, translate it.` : ""}</p>` : ""}
 ${spamSection(facts)}
 ${facts.newsletter ? html`<h2>Newsletter</h2>
 <p>If you subscribe, your email address goes to Buttondown, which sends the newsletter. Every issue has an unsubscribe link.</p>` : ""}

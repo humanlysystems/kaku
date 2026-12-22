@@ -362,10 +362,10 @@ type PageRender = (context: PageContext) => ReturnType<Theme["notFound"]>;
  */
 function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): { head: HeadInfo; render: PageRender; forms: boolean; showsComments: boolean } {
   const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
-  const formChecks = input.settings.integrations?.checks;
-  const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments);
+  const { checks: formChecks, aiProvider } = input.settings.integrations ?? {};
+  const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments, aiProvider);
   const comments = found && preview ? { ...found, open: false } : found;
-  const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages) : undefined;
+  const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
   const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}) };
   const head = entryHead(base.site, entry, base.defaults);
   return {

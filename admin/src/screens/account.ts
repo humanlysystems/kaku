@@ -99,7 +99,9 @@ function passkeysGroup(passkeys: Passkey[], addButton: HTMLButtonElement): HTMLE
   return group(
     "Passkeys",
     [...rows, actionRow(h("span", { class: "set-hint" }, passkeysSupported() ? "Adding a passkey needs a sign-in in the last 10 minutes." : "This browser can’t make passkeys. Try another browser or device."), addButton)],
-    "Kaku won’t remove an owner’s last passkey. Owners sign in with passkeys only, unless emailed codes for owners are turned on in Settings › Security.",
+    session.me?.role === "owner"
+      ? "Kaku won’t remove an owner’s last passkey. Owners sign in with passkeys only, unless emailed codes for owners are turned on in Settings › Security."
+      : "Emailed codes stop once you have a passkey. If you lose it, ask an owner to remove it, then sign in with an emailed code.",
   );
 }
 

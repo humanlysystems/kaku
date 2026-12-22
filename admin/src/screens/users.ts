@@ -152,7 +152,7 @@ function inviteForm(reload: () => void): HTMLElement {
 
 /** The emailed-codes switch from Settings › Security, saved as soon as it changes. */
 function signInRules(data: SettingsData): HTMLElement {
-  const codes = switchRow("Emailed codes for owners", "Off: owners sign in with a passkey only. Editors and authors can always use emailed codes.", data.settings.security.ownerEmailCodes);
+  const codes = switchRow("Emailed codes for owners", "Off: owners sign in with a passkey only. Editors and authors can use emailed codes until they add a passkey.", data.settings.security.ownerEmailCodes);
   codes.input.addEventListener("change", () => {
     const wanted = codes.input.checked;
     codes.input.disabled = true;

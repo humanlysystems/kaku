@@ -73,7 +73,7 @@ const screen: Screen = {
       holder,
       signInCard(
         "Check your email",
-        `If ${address} can sign in to ${siteTitle}, a 6-digit code is on its way. It works once and lasts 10 minutes.`,
+        `If ${address} can sign in to ${siteTitle} by email, a 6-digit code is on its way. It works once and lasts 10 minutes. If you have a passkey, sign in with that instead.`,
         form,
         h("div", { class: "signin-links" }, h("a", { href: href(`/login${location.search}`) }, "Send a new code"), h("a", { href: href("/login") }, "Use another email")),
       ),

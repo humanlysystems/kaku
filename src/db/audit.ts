@@ -15,10 +15,20 @@ export interface AuditEvent {
   userAgent?: string;
 }
 
-export const auditStatement = (db: D1Database, event: AuditEvent): D1PreparedStatement =>
+/** A condition for a statement: SQL that is true or false, and its values. */
+export interface SqlCondition {
+  sql: string;
+  bindings: readonly unknown[];
+}
+
+/**
+ * Writes one audit row. With `onlyIf`, the row is written only while the condition holds: put it in
+ * the batch before a guarded change, with the same guard, so a change that did not happen leaves no row.
+ */
+export const auditStatement = (db: D1Database, event: AuditEvent, onlyIf: SqlCondition = { sql: "1", bindings: [] }): D1PreparedStatement =>
   db
-    .prepare("INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(randomId(), event.userId, event.action, event.target ?? "", event.outcome, event.ipPrefix ?? "", event.userAgent ?? "", nowIso());
+    .prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${onlyIf.sql}`)
+    .bind(randomId(), event.userId, event.action, event.target ?? "", event.outcome, event.ipPrefix ?? "", event.userAgent ?? "", nowIso(), ...onlyIf.bindings);
 
 export const audit = async (db: D1Database, event: AuditEvent): Promise<void> => {
   await auditStatement(db, event).run();

@@ -13,7 +13,7 @@ import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderMarkdown } from "./markdown";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { newsletterFormData } from "./newsletter";
-import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
+import { policyEntry, policyFacts, policyVideos, PRIVACY_PATH } from "./privacy";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { VISITOR_SCRIPT } from "../lib/visitor-script";
 import { DEFAULT_SETTINGS } from "../db/settings";
@@ -393,7 +393,7 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
 function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean): { head: HeadInfo; render: PageRender } {
   const contact = { pagePath: hasContactPage ? CONTACT_PAGE_PATH : null, email: input.settings.general.contactEmail };
   const { formatDate } = base.contextFor(PRIVACY_PATH);
-  const entry = policyEntry(policyFacts(input.settings), contact, input.settings.privacy?.updatedAt ?? input.builtAt, formatDate);
+  const entry = policyEntry(policyFacts(input.settings), contact, policyVideos(base.entries.filter(hasOwnPage)), input.settings.privacy?.updatedAt ?? input.builtAt, formatDate);
   return {
     // The policy has no Markdown copy: it is rebuilt from the settings, not written by anyone.
     head: { ...entryHead(base.site, entry, base.defaults), markdownPath: null },

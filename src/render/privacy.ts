@@ -4,7 +4,7 @@
 
 import { html, type SafeHtml } from "../lib/html";
 import type { FormCheckServices, PublicSettings } from "./input";
-import { renderMarkdown } from "./markdown";
+import { renderMarkdown, VIMEO_PLAYER, YOUTUBE_PLAYER } from "./markdown";
 import type { PublishedEntry } from "./types";
 
 export const PRIVACY_PATH = "/privacy";
@@ -68,6 +68,24 @@ export interface PolicyContact {
   email: string;
 }
 
+/** Which video services the site's pages embed, and since when. Read from what is published, not from a setting. */
+export interface PolicyVideos {
+  youtube: boolean;
+  vimeo: boolean;
+  /** When the newest of the services first appeared among the pages that now embed them; null without videos. */
+  since: string | null;
+}
+
+/** Bodies hold no raw HTML, so an iframe with a player's address is always an embed the renderer made. */
+const embeds = (body: string, player: string): boolean => body.includes(`<iframe src="${player}`);
+
+export function policyVideos(entries: readonly Pick<PublishedEntry, "html" | "updatedAt">[]): PolicyVideos {
+  const firstWith = (player: string): string | undefined => entries.filter((entry) => embeds(entry.html.toString(), player)).map((entry) => entry.updatedAt).sort()[0];
+  const youtube = firstWith(YOUTUBE_PLAYER);
+  const vimeo = firstWith(VIMEO_PLAYER);
+  return { youtube: youtube !== undefined, vimeo: vimeo !== undefined, since: [youtube, vimeo].filter((date) => date !== undefined).sort().at(-1) ?? null };
+}
+
 /** "comments", "messages" or "comments and messages". */
 const checkedForms = (checked: { comments: boolean; messages: boolean }): string => [checked.comments ? "comments" : "", checked.messages ? "messages" : ""].filter(Boolean).join(" and ");
 
@@ -81,11 +99,19 @@ ${akismet ? html`<p>Akismet checks ${akismet} for spam. It receives your name, e
 ${aiCheck ? html`<p>The site’s AI model checks ${aiCheck} for spam. It receives your name and what you wrote.</p>` : ""}`;
 }
 
-function cookieSection(facts: PolicyFacts): SafeHtml | "" {
+function videoSection(videos: PolicyVideos): SafeHtml | "" {
+  if (!videos.youtube && !videos.vimeo) return "";
+  const services = [videos.youtube ? "YouTube" : "", videos.vimeo ? "Vimeo" : ""].filter(Boolean).join(" and ");
+  const receivers = [videos.youtube ? "Google, which runs YouTube," : "", videos.vimeo ? "Vimeo" : ""].filter(Boolean);
+  return html`<h2>Videos</h2>
+<p>Some pages show videos from ${services}. When a video loads, ${receivers.join(" or ")} receives your IP address, browser details and this site’s address, and may store data in your browser.</p>`;
+}
+
+function cookieSection(facts: PolicyFacts, hasVideos: boolean): SafeHtml | "" {
   if (!facts.cookieNotice) return "";
   // The button needs the visitor script, which shows it; without scripts there is no choice to change.
   return html`<h2>Cookies</h2>
-<p>The site asks once whether you accept cookies and remembers your answer in this browser.${facts.googleAnalytics ? " If you decline, Google Analytics does not load." : ""}</p>
+<p>The site asks once whether you accept cookies and remembers your answer in this browser.${facts.googleAnalytics ? " If you decline, Google Analytics does not load." : ""}${hasVideos ? " Videos load whichever you choose." : ""}</p>
 <button type="button" class="cookie-change" data-cookie-change hidden>Change your cookie choice</button>`;
 }
 
@@ -95,7 +121,10 @@ function yourData(contact: PolicyContact): SafeHtml {
   return html`<p>To see or delete what you have sent, ask the site’s owner.</p>`;
 }
 
-function policyBody(facts: PolicyFacts, contact: PolicyContact, updated: SafeHtml): SafeHtml {
+function policyBody(facts: PolicyFacts, contact: PolicyContact, published: PolicyVideos, updated: SafeHtml): SafeHtml {
+  const ownText = facts.ownText ? renderMarkdown(facts.ownText, () => null).html : "";
+  // The owner's own text can hold a video too, on this very page.
+  const videos = { ...published, youtube: published.youtube || embeds(ownText.toString(), YOUTUBE_PLAYER), vimeo: published.vimeo || embeds(ownText.toString(), VIMEO_PLAYER) };
   return html`<p>This page says what this site collects about you, why, and who else sees it.</p>
 <h2>Visiting the site</h2>
 <p>Pages reach you through Cloudflare, which handles your IP address and browser details to deliver the site and keep it safe.</p>
@@ -106,14 +135,15 @@ ${facts.contactForm ? html`<h2>Contact form</h2>
 ${spamSection(facts)}
 ${facts.newsletter ? html`<h2>Newsletter</h2>
 <p>If you subscribe, your email address goes to Buttondown, which sends the newsletter. Every issue has an unsubscribe link.</p>` : ""}
+${videoSection(videos)}
 ${facts.googleAnalytics ? html`<h2>Google Analytics</h2>
 <p>This site uses Google Analytics to count visits and see which pages are read. Google receives the pages you open, your browser and device type, and your rough location. It sets cookies named _ga that last up to two years.</p>` : ""}
 ${facts.webAnalytics ? html`<h2>Cloudflare Web Analytics</h2>
 <p>This site uses Cloudflare Web Analytics to count visits and see which pages are read. It sets no cookies.</p>` : ""}
-${cookieSection(facts)}
+${cookieSection(facts, videos.youtube || videos.vimeo)}
 <h2>Your data</h2>
 ${yourData(contact)}
-${facts.ownText ? renderMarkdown(facts.ownText, () => null).html : ""}
+${ownText}
 <p class="policy-updated">Last updated ${updated}</p>`;
 }
 
@@ -121,7 +151,9 @@ ${facts.ownText ? renderMarkdown(facts.ownText, () => null).html : ""}
  * The policy as a page entry, so each theme draws it with its own page template. Themes see
  * PageContext.policyPage and leave out their author and date line, since the policy ends with its own.
  */
-export function policyEntry(facts: PolicyFacts, contact: PolicyContact, updatedAt: string, formatDate: (iso: string) => string): PublishedEntry {
+export function policyEntry(facts: PolicyFacts, contact: PolicyContact, videos: PolicyVideos, settingsChangedAt: string, formatDate: (iso: string) => string): PublishedEntry {
+  // A first video adds a section without any setting changing, so its page's date counts as well.
+  const updatedAt = videos.since && videos.since > settingsChangedAt ? videos.since : settingsChangedAt;
   return {
     id: "privacy-policy",
     type: "page",
@@ -129,7 +161,7 @@ export function policyEntry(facts: PolicyFacts, contact: PolicyContact, updatedA
     section: null,
     title: "Privacy policy",
     subtitle: "",
-    html: policyBody(facts, contact, html`<time datetime="${updatedAt}">${formatDate(updatedAt)}</time>`),
+    html: policyBody(facts, contact, videos, html`<time datetime="${updatedAt}">${formatDate(updatedAt)}</time>`),
     markdown: "",
     excerpt: "",
     cover: null,

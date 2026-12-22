@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, readSettings } from "../src/db/settings";
 import { runVisitorScript, VISITOR_SCRIPT, type VisitorElement, type VisitorPage } from "../src/lib/visitor-script";
 import type { PublicSettings } from "../src/render/input";
-import { type PolicyContact, policyEntry, policyFacts, withPolicyDate } from "../src/render/privacy";
+import { renderMarkdown } from "../src/render/markdown";
+import { type PolicyContact, policyEntry, policyFacts, type PolicyVideos, policyVideos, withPolicyDate } from "../src/render/privacy";
 import { applyOp } from "../src/publisher/state";
 import type { BuildInput } from "../src/render/input";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
@@ -20,7 +21,8 @@ function settings(overrides: Partial<PublicSettings> = {}): PublicSettings {
 }
 
 const withComments = { reading: DEFAULT_SETTINGS.reading };
-const policyText = (value: PublicSettings, contact = NO_CONTACT): string => policyEntry(policyFacts(value), contact, "2026-12-22T00:00:00.000Z", (iso) => iso.slice(0, 10)).html.toString();
+const NO_VIDEOS: PolicyVideos = { youtube: false, vimeo: false, since: null };
+const policyText = (value: PublicSettings, contact = NO_CONTACT, videos = NO_VIDEOS): string => policyEntry(policyFacts(value), contact, videos, "2026-12-22T00:00:00.000Z", (iso) => iso.slice(0, 10)).html.toString();
 const headings = (value: PublicSettings): string[] => [...policyText(value).matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1]!);
 
 describe("what the privacy policy says", () => {
@@ -57,6 +59,25 @@ describe("what the privacy policy says", () => {
     expect(policyText(settings(), { pagePath: "/contact", email: "hello@site.example" })).toContain('<a href="/contact">contact page</a>');
     expect(policyText(settings(), { pagePath: null, email: "hello@site.example" })).toContain('href="mailto:hello@site.example"');
     expect(policyText(settings())).toContain("ask the site’s owner");
+  });
+
+  it("names the video services that published pages embed", () => {
+    const page = (markdown: string, updatedAt: string) => ({ html: renderMarkdown(markdown, () => null).html, updatedAt });
+    const youtube = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
+    expect(policyVideos([page(`See ${youtube} for more`, "2026-12-01"), page('`<iframe src="https://player.vimeo.com/video/1">`', "2026-12-01")])).toEqual(NO_VIDEOS);
+    const videos = policyVideos([page(youtube, "2026-12-05"), page(youtube, "2026-12-03"), page("https://vimeo.com/123456", "2026-12-04")]);
+    expect(videos).toEqual({ youtube: true, vimeo: true, since: "2026-12-04" });
+    expect(policyText(settings())).not.toContain("<h2>Videos</h2>");
+    expect(policyText(settings(), NO_CONTACT, videos)).toContain("videos from YouTube and Vimeo. When a video loads, Google, which runs YouTube, or Vimeo receives");
+    expect(policyText(settings(), NO_CONTACT, { ...videos, youtube: false })).toContain("videos from Vimeo. When a video loads, Vimeo receives");
+    const privacy = { ...DEFAULT_SETTINGS.privacy, cookieNotice: true };
+    expect(policyText(settings({ privacy }), NO_CONTACT, videos)).toContain("Videos load whichever you choose.");
+    expect(policyText(settings({ privacy: { ...privacy, ownText: youtube } }))).toContain("videos from YouTube.");
+  });
+
+  it("dates the policy from the first video when that is newer than the settings", () => {
+    const dated = (since: string | null) => policyEntry(policyFacts(settings()), NO_CONTACT, { youtube: since !== null, vimeo: false, since }, "2026-12-10", (iso) => iso).updatedAt;
+    expect([dated(null), dated("2026-12-01"), dated("2026-12-15")]).toEqual(["2026-12-10", "2026-12-10", "2026-12-15"]);
   });
 
   it("escapes HTML in the owner's own text", () => {

@@ -2,8 +2,10 @@
 // you are signed in, and the admin's colours. A new email takes effect only from the link mailed to
 // it (src/auth/email-change.ts). Someone who must add a passkey lands here with the add-a-passkey
 // panel first (from ?add-passkey=1 or the session), and the rest of the admin waits until they do.
+// Where the site asks everyone for a passkey, the passkey step (passkey-step.ts) takes its place.
 
 import { api } from "../api";
+import { registerPasskey } from "../components/add-passkey";
 import { ago } from "../components/format";
 import { agentLine, describeAgent, displayName, passkeyDetail, ROLE_LABEL } from "../components/people-format";
 import { withRecentSignIn } from "../components/reauth";
@@ -14,7 +16,7 @@ import { icon, type IconName } from "../icons";
 import { navigate, type Screen } from "../router";
 import { type AdminTheme, applyTheme, loadMe, session } from "../session";
 import { refreshRail } from "../shell";
-import { createPasskey, passkeysSupported } from "../webauthn";
+import { passkeysSupported } from "../webauthn";
 
 interface Passkey {
   id: string;
@@ -52,13 +54,7 @@ const reloadAccount = () => void navigate("/account", { replace: true });
 /** Makes a passkey on this device and stores it, then refreshes what the admin knows about the person. */
 async function addPasskey(control: HTMLButtonElement): Promise<void> {
   await busy(control, async () => {
-    const result = await withRecentSignIn(async () => {
-      const options = await api.post<Parameters<typeof createPasskey>[0]>("/me/passkeys/options");
-      const credential = await createPasskey(options);
-      // The device name from this browser labels the passkey, such as "iPhone" or "Mac".
-      await api.post("/me/passkeys", { credential, label: describeAgent(navigator.userAgent).device });
-    }, "Adding a passkey");
-    if (!result) return;
+    if (!(await registerPasskey())) return;
     await loadMe();
     await refreshRail();
     toast("Passkey added.");

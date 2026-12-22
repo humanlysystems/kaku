@@ -36,6 +36,8 @@ export const session = {
   config: null as SiteConfig | null,
   me: null as Me | null,
   mustAddPasskey: false,
+  /** The site asks everyone for a passkey, so the one they must add has a step of its own. */
+  passkeysForAll: false,
   /** Whether maintenance mode is on, for the notice in the frame; null until first read. */
   maintenance: null as MaintenanceState | null,
   counts: { posts: 0, pages: 0, projects: 0, media: 0, messages: 0 } as RailCounts,
@@ -61,14 +63,27 @@ export async function loadConfig(): Promise<SiteConfig> {
 /** Loads the signed-in person, or returns null when there is no session. */
 export async function loadMe(): Promise<Me | null> {
   try {
-    const data = await api.get<{ user: Me; mustAddPasskey: boolean }>("/me");
+    const data = await api.get<{ user: Me; mustAddPasskey: boolean; passkeysForAll: boolean }>("/me");
     session.me = data.user;
     session.mustAddPasskey = data.mustAddPasskey;
+    session.passkeysForAll = data.passkeysForAll;
     return session.me;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return (session.me = null);
     throw error;
   }
+}
+
+const ADD_PASSKEY_PATH = "/account?add-passkey=1";
+
+/**
+ * Where someone who must add a passkey goes: the step that holds `next` for afterwards where the site
+ * asks everyone for one, and Your account otherwise.
+ */
+export function passkeySetupPath(next: string): string {
+  if (!session.passkeysForAll) return ADD_PASSKEY_PATH;
+  if (next.startsWith("/passkey")) return next;
+  return `/passkey?next=${encodeURIComponent(next === ADD_PASSKEY_PATH ? "/" : next)}`;
 }
 
 interface DashboardCounts {

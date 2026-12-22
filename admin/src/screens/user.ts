@@ -40,6 +40,7 @@ interface UserData {
   user: ManagedUser;
   passkeys: Passkey[];
   sessions: number;
+  codesBlocked: boolean;
 }
 
 const SIGN_IN_METHOD: Record<string, string> = { passkey: "Passkey", code: "Emailed code", invite: "Invite" };
@@ -68,6 +69,18 @@ async function change(control: HTMLButtonElement | null, reason: string, action:
 
 const reloadUser = (id: string) => void navigate(`/users/${id}`, { replace: true });
 
+/** Shown only while 100 wrong codes in 30 days keep emailed codes off for this address. */
+function blockedCodesRow(user: ManagedUser): HTMLElement {
+  const allow: HTMLButtonElement = rowButton("Allow codes again", () =>
+    void change(allow, "Allowing codes again", () => api.post(`/users/${user.id}/allow-codes`), "Emailed codes work again.").then((done) => done && reloadUser(user.id)),
+  );
+  return valueRow(
+    h("span", { class: "ppl-blocked" }, "Emailed codes", h("span", { class: ["pill", "pill-danger"] }, "Blocked")),
+    `Someone entered 100 wrong codes for this address in 30 days. If ${firstName(user)} didn’t, allow codes again and ask them to add a passkey.`,
+    allow,
+  );
+}
+
 function accessGroup(data: UserData, role: ReturnType<typeof selectRow>): HTMLElement {
   const { user, sessions } = data;
   const first = firstName(user);
@@ -86,6 +99,7 @@ function accessGroup(data: UserData, role: ReturnType<typeof selectRow>): HTMLEl
   );
   return group("Access", [
     role.element,
+    data.codesBlocked ? blockedCodesRow(user) : null,
     valueRow("Disable access", disabled ? `${first} can’t sign in. Turning access back on lets them sign in again.` : `${first} can’t sign in until you turn access back on. Ends every session now.`, toggleAccess),
     valueRow("Log out everywhere", `Ends ${first}’s ${sessions} ${sessions === 1 ? "session" : "sessions"}`, logOut),
   ]);

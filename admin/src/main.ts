@@ -5,7 +5,7 @@ import "./styles/app.css";
 import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
-import { applyTheme, loadConfig, loadCounts, loadMe, session } from "./session";
+import { applyTheme, loadConfig, loadCounts, loadMe, passkeySetupPath, session } from "./session";
 import { loadMaintenance } from "./components/maintenance";
 import { mountScreen, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
 
@@ -15,6 +15,7 @@ route("/login", () => import("./screens/signin"));
 route("/login/code", () => import("./screens/signin-code"));
 route("/invite", () => import("./screens/invite"));
 route("/confirm-email", () => import("./screens/confirm-email"));
+route("/passkey", () => import("./screens/passkey-step"));
 route("/", () => import("./screens/dashboard"));
 route("/posts", () => import("./screens/posts"));
 route("/posts/:id", () => import("./screens/editor"));
@@ -40,6 +41,17 @@ route("/users", () => import("./screens/users"));
 route("/users/:id", () => import("./screens/user"));
 route("/account", () => import("./screens/account"));
 
+/**
+ * The server asked for a passkey while a screen was open: an owner has just made them a rule. The person
+ * is taken to add one once; if they stay to copy unsaved work, the next screen they open is that step.
+ */
+async function askForPasskey(): Promise<void> {
+  if (session.mustAddPasskey) return;
+  session.mustAddPasskey = true;
+  await loadMe();
+  if (session.mustAddPasskey) await navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
+}
+
 async function start(): Promise<void> {
   const app = document.getElementById("app");
   if (!app) return;
@@ -53,7 +65,7 @@ async function start(): Promise<void> {
     void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true });
   };
   new BroadcastChannel(SESSION_CHANNEL).onmessage = () => apiConfig.onSignedOut();
-  apiConfig.onNeedsPasskey = () => void navigate("/account?add-passkey=1", { replace: true });
+  apiConfig.onNeedsPasskey = () => void askForPasskey();
   apiConfig.onMaintenance = () => void loadMaintenance().then(refreshMaintenanceNotice);
   applyTheme("auto");
   interceptLinks(app);
@@ -61,7 +73,8 @@ async function start(): Promise<void> {
   router.mount = async (screen, context) => {
     const isPublic = PUBLIC_PATHS.includes(adminPath());
     if (!isPublic && !session.me) return void navigate(`/login?next=${encodeURIComponent(adminPath() + location.search)}`, { replace: true });
-    if (session.mustAddPasskey && !isPublic && adminPath() !== "/account") return void navigate("/account?add-passkey=1", { replace: true });
+    if (session.mustAddPasskey && !isPublic && adminPath() !== passkeySetupPath("/").split("?")[0]) return void navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
+    if (!session.mustAddPasskey && adminPath() === "/passkey") return void navigate("/", { replace: true });
     await mountScreen(app, screen, context);
   };
   router.notFound = async () => {

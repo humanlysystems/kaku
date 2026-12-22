@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Privacy policy, how long things are kept</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid #1D1D1F;outline-offset:3px;border-radius:4px}
+ul,ol{list-style:none;margin:0;padding:0}
+.prose p{margin:0;font-family:Charter, 'Iowan Old Style', Georgia, serif;font-size:19px;line-height:1.7}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1D1F; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 40px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <a href="Main.dc.html" aria-label="Your Site, home" style="width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #1D1D1F; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">YS</a>
+    <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: #6E6E73"><li><a href="MinimalBlog.dc.html">Writing</a></li><li><a href="MinimalProjects.dc.html">Projects</a></li><li><a href="MinimalPage.dc.html">About</a></li><li><a href="MinimalContact.dc.html">Contact</a></li></ul></nav>
+  </header>
+  <main style="flex: 1; width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 72px 24px 80px; display: flex; flex-direction: column; gap: 64px">
+    <article style="display: flex; flex-direction: column; gap: 28px">
+      <h1 style="margin: 0; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 40px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">Privacy policy</h1>
+      <div class="prose" style="flex: 1 1 360px; max-width: 680px; display: flex; flex-direction: column; gap: 32px">
+        <p>This page says what this site collects about you, why, and who else sees it.</p>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Visiting the site</h2><p>Pages reach you through Cloudflare, which handles your IP address and browser details to deliver the site and keep it safe.</p></div>
+        <sc-if value="{{ comments }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Comments</h2><p>When you leave a comment, the site keeps your name, the comment, the time, and your email address if you give one. Your email address is never shown. Your IP address is kept only as a scrambled code, used to stop spam.</p></div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Contact form</h2><p>When you write through the contact form, the site keeps your name, email address and message so it can answer you.</p></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Spam protection</h2><p>Forms use Cloudflare Turnstile to tell people from bots. It looks at signals from your browser and shows no puzzle in most cases.</p></div>
+        <sc-if value="{{ newsletter }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Newsletter</h2><p>If you subscribe, your email address goes to Buttondown, which sends the newsletter. Every issue has an unsubscribe link.</p></div></sc-if>
+        <sc-if value="{{ analytics }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Google Analytics</h2><p>This site uses Google Analytics to count visits and see which pages are read. Google receives the pages you open, your browser and device type, and your rough location. It sets cookies named _ga that last up to two years.</p></div></sc-if>
+        <sc-if value="{{ cookieNotice }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Cookies</h2><p>The site asks once whether you accept cookies and remembers your answer in this browser.<sc-if value="{{ analytics }}" hint-placeholder-val="{{ true }}"><span> If you decline, Google Analytics does not load.</span></sc-if></p><button type="button" onClick="{{ ask }}" style="align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 16px; cursor: pointer; color: {{accent}}; text-decoration: underline; text-underline-offset: 3px">Change your cookie choice</button></div></sc-if>
+        <div data-kept style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">How long things are kept</h2><ul style="margin: 0; padding-left: 22px; list-style: disc; display: flex; flex-direction: column; gap: 8px; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 19px; line-height: 1.6"><sc-if value="{{ comments }}" hint-placeholder-val="{{ true }}"><li style="padding-left: 4px">Published comments: until you ask for them to be deleted, or the site’s owner deletes them.</li></sc-if><li style="padding-left: 4px">Messages: until the site’s owner deletes them.</li><li style="padding-left: 4px">Spam and deleted comments: 30 days.</li><li style="padding-left: 4px">The scrambled code made from your IP address: 30 days.</li><li style="padding-left: 4px">Attempts to sign in to the site’s admin: one year.</li></ul></div>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 12px 0 0; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 22px; font-weight: 600">Your data</h2><p>To see or delete what you have sent, use the <a href="MinimalContact.dc.html" style="color: {{accent}}; text-decoration: underline; text-underline-offset: 3px">contact page</a>.</p></div>
+        <p style="margin: 0; font-size: 14px; opacity: 0.75">Last updated 22 December 2026</p>
+      </div>
+    </article>
+  </main>
+  <footer style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 24px 24px 40px; border-top: 1px solid #E5E5EA; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #6E6E73">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 18px"><li><a href="MinimalPage.dc.html">Now</a></li><li><a href="MinimalContact.dc.html">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">GitHub</a></li><li><a href="#">Mastodon</a></li><li><a href="MinimalPrivacy.dc.html">Privacy</a></li></ul></nav>
+    <span>© 2026 Sam Lee · Built with Kaku</span>
+  </footer>
+  <sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}">
+    <section aria-label="Cookies" style="position: absolute; right: 24px; bottom: 24px; width: 380px; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px; font-size: 15px; line-height: 1.5; background: #FFFFFF; color: #1D1D1F; border: 1px solid #D1D1D6; border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.12)">
+      <p style="margin: 0">This site uses cookies to count visits. You can accept or decline them. <a href="MinimalPrivacy.dc.html" style="text-decoration: underline; text-underline-offset: 3px">Privacy policy</a></p>
+      <div style="display: flex; gap: 10px"><button type="button" onClick="{{ decline }}" style="flex: 1; min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border: 0; border-radius: 22px; background: #1D1D1F; color: #FFFFFF; font-weight: 500">Decline</button><button type="button" onClick="{{ accept }}" style="flex: 1; min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border: 0; border-radius: 22px; background: #1D1D1F; color: #FFFFFF; font-weight: 500">Accept</button></div>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C2410C","options":["#C2410C","#1D4ED8","#1F6B37","#1D1D1F"]},"comments":{"editor":"boolean","default":true},"newsletter":{"editor":"boolean","default":true},"analytics":{"editor":"boolean","default":true},"cookieNotice":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":2100}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { asking: false }; }
+  renderVals() {
+    const answer = () => this.setState({ asking: false });
+    return {
+      accent: this.props.accent ?? '#C2410C',
+      asking: this.state.asking, accept: answer, decline: answer, ask: () => this.setState({ asking: true }),
+      comments: this.props.comments ?? true, newsletter: this.props.newsletter ?? true, analytics: this.props.analytics ?? true, cookieNotice: this.props.cookieNotice ?? true,
+    };
+  }
+}
+</script>
+</body>
+</html>

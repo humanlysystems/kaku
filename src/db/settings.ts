@@ -101,6 +101,8 @@ export interface SettingsGroups {
   security: {
     adminPath: string;
     ownerEmailCodes: boolean;
+    /** Everyone adds a passkey before anything else in the admin. Turns codes for owners off. */
+    requirePasskeys: boolean;
     newDeviceEmail: boolean;
   };
   integrations: {
@@ -190,7 +192,7 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
   },
   // Both off: whether a site shows a policy or a notice is its owner's decision.
   privacy: { policy: false, ownText: "", cookieNotice: false, cookieText: "This site uses cookies to count visits. You can accept or decline them." },
-  security: { adminPath: DEFAULT_ADMIN_PATH, ownerEmailCodes: false, newDeviceEmail: true },
+  security: { adminPath: DEFAULT_ADMIN_PATH, ownerEmailCodes: false, requirePasskeys: false, newDeviceEmail: true },
   integrations: {
     support: null,
     webAnalyticsToken: "",

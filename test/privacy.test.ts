@@ -30,16 +30,28 @@ const headings = (value: PublicSettings): string[] => [...policyText(value).matc
 
 describe("what the privacy policy says", () => {
   it("says only what every site does while every service is off", () => {
-    expect(headings(settings())).toEqual(["Visiting the site", "Your data"]);
+    expect(headings(settings())).toEqual(["Visiting the site", "How long things are kept", "Your data"]);
   });
 
   it("adds each service's part while it is on", () => {
     expect(headings(settings(withComments))).toContain("Comments");
     expect(headings(settings({ email: { contactForm: true } }))).toContain("Contact form");
-    expect(headings(settings({ integrations: { support: null, checks: NO_CHECKS, newsletter: true } }))).toEqual(["Visiting the site", "Spam protection", "Newsletter", "Your data"]);
+    expect(headings(settings({ integrations: { support: null, checks: NO_CHECKS, newsletter: true } }))).toEqual(["Visiting the site", "Spam protection", "Newsletter", "How long things are kept", "Your data"]);
     expect(headings(settings({ integrations: { support: null, checks: NO_CHECKS, googleAnalyticsId: "G-TEST12345" } }))).toContain("Google Analytics");
     expect(headings(settings({ integrations: { support: null, checks: NO_CHECKS, webAnalyticsToken: "a".repeat(32) } }))).toContain("Cloudflare Web Analytics");
     expect(headings(settings({ privacy: { ...DEFAULT_SETTINGS.privacy, cookieNotice: true } }))).toContain("Cookies");
+  });
+
+  it("says how long only the things this site keeps are kept", () => {
+    const kept = (value: PublicSettings) => [...policyText(value).matchAll(/<li>([^<]+)<\/li>/g)].map((match) => match[1]!);
+    const signIns = "Attempts to sign in to the site’s admin: one year.";
+    const address = "The scrambled code made from your IP address: 30 days.";
+    const comments = "Published comments: until you ask for them to be deleted, or the site’s owner deletes them.";
+    const messages = "Messages: until the site’s owner deletes them.";
+    expect(kept(settings())).toEqual([signIns]);
+    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: 30 days.", address, signIns]);
+    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: 30 days.", address, signIns]);
+    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: 30 days.", address, signIns]);
   });
 
   it("names each outside check only for the forms that are on", () => {

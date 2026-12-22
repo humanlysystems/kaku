@@ -554,6 +554,51 @@
 "title": "06 · Appearance › Layouts, Iki theme",
 "expand": "fill",
 "is_interactive": true
+},
+"UsersPasskeyRule.dc.html": {
+"x": 0,
+"y": 19700,
+"w": 1440,
+"h": 1060,
+"title": "1 · Users, everyone must use a passkey",
+"expand": "fill",
+"is_interactive": true
+},
+"UsersPasskeyConfirm.dc.html": {
+"x": 1520,
+"y": 19700,
+"w": 1440,
+"h": 1060,
+"title": "2 · Users, turning it on",
+"expand": "fill",
+"is_interactive": true
+},
+"PasskeyRequired.dc.html": {
+"x": 3040,
+"y": 19700,
+"w": 1440,
+"h": 760,
+"title": "3 · The passkey step, before any other screen",
+"expand": "fill",
+"is_interactive": true
+},
+"UserCodesBlocked.dc.html": {
+"x": 4560,
+"y": 19700,
+"w": 1440,
+"h": 900,
+"title": "4 · Users › Manage, codes blocked",
+"expand": "fill",
+"is_interactive": true
+},
+"MinimalPrivacyKept.dc.html": {
+"x": 6080,
+"y": 19700,
+"w": 1440,
+"h": 2100,
+"title": "5 · Privacy policy, how long things are kept",
+"expand": "fill",
+"is_interactive": true
 }
 },
 "order": [
@@ -617,7 +662,12 @@
 "IntegrationSpamAINoModel.dc.html",
 "IntegrationsNoModel.dc.html",
 "EditorAI.dc.html",
-"PostCommentsNight.dc.html"
+"PostCommentsNight.dc.html",
+"UsersPasskeyRule.dc.html",
+"UsersPasskeyConfirm.dc.html",
+"PasskeyRequired.dc.html",
+"UserCodesBlocked.dc.html",
+"MinimalPrivacyKept.dc.html"
 ],
 "notes": {
 "t1": {
@@ -654,6 +704,13 @@
 "w": 1400,
 "size": "s",
 "text": "Loading: every admin screen first draws grey shapes in its own layout, so nothing jumps when data arrives. They appear only if loading takes over 150 ms, shimmer unless reduced motion is on, and a hidden status line tells screen readers what is loading."
+},
+"passkeyrule": {
+"x": 0,
+"y": 19400,
+"text": "Passkeys for everyone, blocked codes, how long things are kept",
+"kind": "title1",
+"maxW": 7520
 }
 },
 "designSystems": []

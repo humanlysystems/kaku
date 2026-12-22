@@ -2,7 +2,7 @@
 // work: a lookup and a stored code. Only a code for an account allowed to use codes is mailed.
 
 import { OWNER_PASSKEY_GRACE_MS, SIGN_IN_CODE } from "../config";
-import { readSettings } from "../db/settings";
+import { readSettings, type SettingsGroups } from "../db/settings";
 import { keyedHash, randomDigits, randomId, constantTimeEqual } from "../lib/crypto";
 import { isoAfter, nowIso } from "../lib/time";
 import { outboxInsert } from "../mail/outbox";
@@ -25,11 +25,13 @@ const findUserForCode = (db: D1Database, email: string) =>
  * longer signs anyone in. A person who loses their passkey asks an owner to remove it, and codes work
  * again until they add a new one. An owner may use codes for at most 7 days after their first
  * sign-in, and with or without a passkey while an owner has turned codes for owners back on.
+ * Where everyone must use a passkey, a code signs in anyone without one, owners included, because the
+ * API then lets them do nothing but add it (mustAddPasskey).
  */
-export function mayUseCodes(user: CodeUser, ownerEmailCodes: boolean, now: number = Date.now()): boolean {
-  if (user.role === "owner" && ownerEmailCodes) return true;
+export function mayUseCodes(user: Pick<CodeUser, "role" | "passkeys" | "first_sign_in_at">, security: Pick<SettingsGroups["security"], "ownerEmailCodes" | "requirePasskeys">, now: number = Date.now()): boolean {
+  if (user.role === "owner" && security.ownerEmailCodes) return true;
   if (user.passkeys > 0) return false;
-  if (user.role !== "owner") return true;
+  if (user.role !== "owner" || security.requirePasskeys) return true;
   return user.first_sign_in_at === null || Date.parse(user.first_sign_in_at) > now - OWNER_PASSKEY_GRACE_MS;
 }
 
@@ -52,7 +54,7 @@ export async function issueSignInCode(env: Env, email: string, defer: (work: Pro
     db.prepare("INSERT INTO sign_in_codes (id, email_hash, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)").bind(randomId(), emailHash, await codeHash(env, emailHash, code), isoAfter(SIGN_IN_CODE.ttlMs), now),
   ];
   let outboxId: string | null = null;
-  if (user && mayUseCodes(user, security.ownerEmailCodes)) {
+  if (user && mayUseCodes(user, security)) {
     const mail = outboxInsert(db, {
       kind: "sign_in_code",
       to: email,
@@ -92,5 +94,5 @@ export async function redeemSignInCode(env: Env, email: string, code: string): P
   const used = await db.prepare("UPDATE sign_in_codes SET used_at = ? WHERE id = ? AND used_at IS NULL RETURNING id").bind(nowIso(), row.id).first();
   if (!used) return { userId: null, guessed: false };
   const [user, security] = await Promise.all([findUserForCode(db, email), readSettings(db, "security")]);
-  return { userId: user && mayUseCodes(user, security.ownerEmailCodes) ? user.id : null, guessed: false };
+  return { userId: user && mayUseCodes(user, security) ? user.id : null, guessed: false };
 }

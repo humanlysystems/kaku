@@ -23,6 +23,8 @@ export interface Session {
   user: SessionUser;
   authenticatedAt: string;
   method: SignInMethod;
+  /** The site asks everyone for a passkey (Settings › Security). */
+  passkeysForAll: boolean;
 }
 
 export interface SessionMeta {
@@ -70,6 +72,7 @@ interface SessionRow {
   first_sign_in_at: string | null;
   passkeys: number;
   passkey_required: number;
+  passkeys_for_all: number | null;
 }
 
 /** Returns the live session for the request's cookie, or null. Idle, expired, ended and disabled all read as none. */
@@ -81,7 +84,8 @@ export async function readSession(db: D1Database, request: Request): Promise<Ses
   const row = await db
     .prepare(
       `SELECT s.token_hash, s.authenticated_at, s.method, s.last_seen_at, u.id, u.email, u.name, u.role, u.admin_theme, u.first_sign_in_at,
-              u.passkey_required, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys
+              u.passkey_required, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
+              (SELECT json_extract(value_json, '$.requirePasskeys') FROM settings WHERE key = 'security') AS passkeys_for_all
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND s.last_seen_at > ? AND u.disabled_at IS NULL`,
     )
@@ -95,6 +99,7 @@ export async function readSession(db: D1Database, request: Request): Promise<Ses
     tokenHash,
     authenticatedAt: row.authenticated_at,
     method: row.method,
+    passkeysForAll: row.passkeys_for_all === 1,
     user: { id: row.id, email: row.email, name: row.name, role: row.role, adminTheme: row.admin_theme, firstSignInAt: row.first_sign_in_at, passkeys: row.passkeys, passkeyRequired: row.passkey_required === 1 },
   };
 }
@@ -144,10 +149,11 @@ export const markReauthenticatedStatement = (db: D1Database, tokenHash: string, 
 
 /**
  * True when the person must add a passkey before doing anything else: they had one and lost them
- * all, or they are an owner whose 7-day grace after their first sign-in has run out.
+ * all, the site asks everyone for one, or they are an owner whose 7-day grace after their first
+ * sign-in has run out.
  */
 export function mustAddPasskey(session: Session, graceMs: number, now: number = Date.now()): boolean {
   if (session.user.passkeys > 0) return false;
-  if (session.user.passkeyRequired) return true;
+  if (session.user.passkeyRequired || session.passkeysForAll) return true;
   return session.user.role === "owner" && session.user.firstSignInAt !== null && Date.parse(session.user.firstSignInAt) < now - graceMs;
 }

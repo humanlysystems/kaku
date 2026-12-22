@@ -6,6 +6,7 @@ import { aiModelPhrase } from "../ai/providers";
 import type { AiProvider } from "../db/settings";
 import { html, type SafeHtml } from "../lib/html";
 import type { FormCheckServices, PublicSettings } from "./input";
+import { KEEP } from "../config";
 import { renderMarkdown } from "./markdown";
 import type { PublishedEntry } from "./types";
 import { mergeVideos, type VideoServices, videosInMarkdown } from "./videos";
@@ -104,6 +105,19 @@ function cookieSection(facts: PolicyFacts, hasVideos: boolean): SafeHtml | "" {
 <button type="button" class="cookie-change" data-cookie-change hidden>Change your cookie choice</button>`;
 }
 
+/** How long each thing the policy mentions is kept, from the same limits the daily clean-up uses. */
+function keptSection(facts: PolicyFacts): SafeHtml {
+  const forms = facts.comments || facts.contactForm;
+  return html`<h2>How long things are kept</h2>
+<ul>
+${facts.comments ? html`<li>Published comments: until you ask for them to be deleted, or the site’s owner deletes them.</li>` : ""}
+${facts.contactForm ? html`<li>Messages: until the site’s owner deletes them.</li>` : ""}
+${forms ? html`<li>${facts.comments ? "Spam and deleted comments" : "Spam"}: ${KEEP.discardedDays} days.</li>
+<li>The scrambled code made from your IP address: ${KEEP.networkHashDays} days.</li>` : ""}
+<li>Attempts to sign in to the site’s admin: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
+</ul>`;
+}
+
 function yourData(contact: PolicyContact): SafeHtml {
   if (contact.pagePath) return html`<p>To see or delete what you have sent, use the <a href="${contact.pagePath}">contact page</a>.</p>`;
   if (contact.email) return html`<p>To see or delete what you have sent, write to <a href="mailto:${contact.email}">${contact.email}</a>.</p>`;
@@ -130,6 +144,7 @@ ${facts.googleAnalytics ? html`<h2>Google Analytics</h2>
 ${facts.webAnalytics ? html`<h2>Cloudflare Web Analytics</h2>
 <p>This site uses Cloudflare Web Analytics to count visits and see which pages are read. It sets no cookies.</p>` : ""}
 ${cookieSection(facts, videos.youtube || videos.vimeo)}
+${keptSection(facts)}
 <h2>Your data</h2>
 ${yourData(contact)}
 ${ownText}

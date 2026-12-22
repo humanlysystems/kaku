@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add your passkey, Kaku sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.98)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 28px; width: 100%">
+    <div style="width: 100%; max-width: 400px; box-sizing: border-box; padding: 40px 36px 32px; background: #FFFFFF; border-radius: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 40px rgba(0,0,0,0.06); display: flex; flex-direction: column; align-items: center; gap: 22px">
+    <span role="img" aria-label="Your Site" style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 15px; background: #1D1D1F; color: #FFFFFF; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center"><h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em">Add your passkey</h1><p style="margin: 0; font-size: 14px; line-height: 1.5; color: #636366">Your Site asks everyone to sign in with a passkey: your fingerprint, face or screen lock. Add yours to carry on.</p></div>
+    <button type="button" style="width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="8" cy="8" r="4"></circle><path d="M3 20c.8-3.3 2.6-5 5-5 1.2 0 2.3.4 3.2 1.2"></path><circle cx="17" cy="13" r="3"></circle><path d="M17 16v5l1.5-1.2M17 18.5h1.6"></path></svg>Add a passkey</button>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: #636366"><span>Signed in as chen@yoursite.example</span><button type="button" style="min-height: 32px; border: 0; background: transparent; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 500; color: #C2410C; cursor: pointer">Log out</button></div>
+  </div>
+    <div style="width: 100%; max-width: 400px; box-sizing: border-box; padding: 40px 36px 32px; background: #FFFFFF; border-radius: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 40px rgba(0,0,0,0.06); display: flex; flex-direction: column; align-items: center; gap: 22px">
+    <span role="img" aria-label="Your Site" style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 15px; background: #1D1D1F; color: #FFFFFF; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center"><h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em">Add your passkey</h1><p style="margin: 0; font-size: 14px; line-height: 1.5; color: #636366">Your Site asks everyone to sign in with a passkey: your fingerprint, face or screen lock. Add yours to carry on.</p></div>
+    <div role="alert" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; background: #FDECEC; color: #912018; font-size: 13px; line-height: 1.5">No passkey was added. Try again when you’re ready.</div>
+    <button type="button" style="width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="8" cy="8" r="4"></circle><path d="M3 20c.8-3.3 2.6-5 5-5 1.2 0 2.3.4 3.2 1.2"></path><circle cx="17" cy="13" r="3"></circle><path d="M17 16v5l1.5-1.2M17 18.5h1.6"></path></svg>Try again</button>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: #636366"><span>Signed in as chen@yoursite.example</span><button type="button" style="min-height: 32px; border: 0; background: transparent; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 500; color: #C2410C; cursor: pointer">Log out</button></div>
+  </div>
+    <div style="width: 100%; max-width: 400px; box-sizing: border-box; padding: 40px 36px 32px; background: #FFFFFF; border-radius: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 40px rgba(0,0,0,0.06); display: flex; flex-direction: column; align-items: center; gap: 22px">
+    <span role="img" aria-label="Your Site" style="width: 56px; height: 56px; flex-shrink: 0; border-radius: 15px; background: #1D1D1F; color: #FFFFFF; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center">Y</span>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center"><h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em">Add your passkey</h1><p style="margin: 0; font-size: 14px; line-height: 1.5; color: #636366">Your Site asks everyone to sign in with a passkey: your fingerprint, face or screen lock. Add yours to carry on.</p></div>
+    <div role="alert" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; background: #FDECEC; color: #912018; font-size: 13px; line-height: 1.5">This browser can’t make passkeys. Log out, then sign in on your phone or in another browser.</div>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: #636366"><span>Signed in as chen@yoursite.example</span><button type="button" style="min-height: 32px; border: 0; background: transparent; padding: 0 8px; font: inherit; font-size: 13px; font-weight: 500; color: #C2410C; cursor: pointer">Log out</button></div>
+  </div>
+  </div>
+  <p style="margin: 0; max-width: 820px; font-size: 12px; line-height: 1.5; color: #636366; text-align: center">Left: the step. Middle: after cancelling or an error. Right: a browser without passkeys. There is no menu and no way past it; once the passkey is added, the page they asked for opens.</p>
+  <p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: #636366"><img src="../../brand/kaku-mark-light-512.png" alt="" width="16" height="16" style="display: block; flex-shrink: 0"><span><a href="https://getkaku.org" style="text-decoration: none">Kaku</a>, by <a href="https://humanly.is" style="text-decoration: none">Humanly Systems</a></span></p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

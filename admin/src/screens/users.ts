@@ -1,11 +1,12 @@
 // Users at /users (Users mockup): everyone who can sign in and every open invite, inviting someone,
-// the owners' emailed-codes rule, and what each role can do. Owners only.
+// the sign-in rules, and what each role can do. Owners only.
 
 import { api } from "../api";
 import { displayName, ROLE_CHOICES, ROLE_LABEL } from "../components/people-format";
 import { withRecentSignIn } from "../components/reauth";
 import { saveSecurity } from "../components/settings-security";
-import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, switchRow, twoColumns } from "../components/settings-rows";
+import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, twoColumns } from "../components/settings-rows";
+import { confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
 import type { SettingsData } from "../components/settings-types";
 import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast, when } from "../components/ui";
 import { h, replace } from "../dom";
@@ -21,6 +22,8 @@ interface Person {
   created_at: string;
   disabled_at: string | null;
   passkeys: number;
+  /** 100 wrong codes in 30 days stopped emailed codes for this address. */
+  codesBlocked: boolean;
   last_seen_at: string | null;
 }
 
@@ -55,6 +58,12 @@ function signInMark(passkeys: number): HTMLElement {
   return h("span", { class: "ppl-role-mark", role: "img", "aria-label": label, title: label }, icon(passkeys > 0 ? "key" : "messages", 15));
 }
 
+function statusPill(person: Person): HTMLElement {
+  if (person.disabled_at) return h("span", { class: ["pill", "pill-muted"] }, "Disabled");
+  if (person.codesBlocked) return h("span", { class: ["pill", "pill-danger"] }, "Codes blocked");
+  return h("span", { class: ["pill", "pill-ok"] }, "Active");
+}
+
 function personRow(person: Person): HTMLElement {
   const name = displayName(person);
   const isMe = person.id === session.me?.id;
@@ -65,7 +74,7 @@ function personRow(person: Person): HTMLElement {
     h("td", {}, h("span", { class: "ppl-role" }, ROLE_LABEL[person.role], signInMark(person.passkeys))),
     h("td", {}, signsInWith(person.passkeys)),
     h("td", { class: "nowrap" }, person.last_seen_at ? when(person.last_seen_at) : "—"),
-    h("td", {}, person.disabled_at ? h("span", { class: ["pill", "pill-muted"] }, "Disabled") : h("span", { class: ["pill", "pill-ok"] }, "Active")),
+    h("td", {}, statusPill(person)),
     h("td", { class: "end" }, isMe ? h("a", { class: "link", href: href("/account") }, "Your account") : h("a", { class: "link", href: href(`/users/${person.id}`), "aria-label": `Manage ${name}` }, "Manage")),
   );
 }
@@ -150,26 +159,29 @@ function inviteForm(reload: () => void): HTMLElement {
   return form;
 }
 
-/** The emailed-codes switch from Settings › Security, saved as soon as it changes. */
+/** The sign-in switches from Settings › Security, saved as soon as one changes. */
 function signInRules(data: SettingsData): HTMLElement {
-  const codes = switchRow("Emailed codes for owners", "Off: owners sign in with a passkey only. Editors and authors can use emailed codes until they add a passkey.", data.settings.security.ownerEmailCodes);
-  codes.input.addEventListener("change", () => {
-    const wanted = codes.input.checked;
-    codes.input.disabled = true;
-    saveSecurity({ ...data.settings.security, ownerEmailCodes: wanted })
-      .then((stored) => {
-        if (stored) {
-          data.settings.security = stored;
-          toast(wanted ? "Owners can sign in with emailed codes." : "Owners sign in with a passkey only.");
-        } else codes.input.checked = !wanted;
-      })
-      .catch((error: unknown) => {
-        codes.input.checked = !wanted;
-        toast(errorMessage(error), "error");
-      })
-      .finally(() => (codes.input.disabled = false));
-  });
-  return group("Sign-in rules", [codes.element]);
+  const rules = signInSwitches(data.settings.security, "Off: owners sign in with a passkey only. Editors and authors can use emailed codes until they add a passkey.");
+  const save = async (done: () => string) => {
+    const wanted = rules.value();
+    rules.setBusy(true);
+    try {
+      const turnsOn = wanted.requirePasskeys && !data.settings.security.requirePasskeys;
+      const stored = turnsOn && !(await confirmPasskeyRule()) ? null : await saveSecurity({ ...data.settings.security, ...wanted });
+      if (stored) {
+        data.settings.security = stored;
+        toast(done());
+      }
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+    // Shows what is stored: the new rules, or the old ones when the person cancels or the server refuses.
+    rules.show(data.settings.security);
+    rules.setBusy(false);
+  };
+  rules.everyone.addEventListener("change", () => void save(() => (data.settings.security.requirePasskeys ? "Everyone must use a passkey." : "Editors and authors can sign in with emailed codes.")));
+  rules.ownerCodes.addEventListener("change", () => void save(() => (data.settings.security.ownerEmailCodes ? "Owners can sign in with emailed codes." : "Owners sign in with a passkey only.")));
+  return group("Sign-in rules", rules.rows);
 }
 
 function rolesCard(): HTMLElement {

@@ -11,7 +11,7 @@ import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, readAllSettings, readSettings, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName, writeSettingsStatement } from "../db/settings";
 import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
-import { badRequest, json, readJson } from "../http/respond";
+import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
@@ -211,11 +211,13 @@ function appearance(body: Body): SettingsGroups["appearance"] {
   };
 }
 
-function security(body: Body): SettingsGroups["security"] {
+/** `before` keeps the passkey rule when a save does not mention it, so it is never lifted by omission. */
+function security(body: Body, before: SettingsGroups["security"]): SettingsGroups["security"] {
   const adminPath = pathField(body, "adminPath");
   if (adminPath.split("/").length !== 2 || !isValidSlug(adminPath.slice(1)) || adminPath.length < 4) throw badRequest("The admin address is one word of at least 3 letters, such as /ctrl.", { field: "adminPath" });
   if (RESERVED_PATH_PREFIXES.some((prefix) => prefix !== "/ctrl" && (adminPath === prefix || adminPath.startsWith(`${prefix}/`)))) throw badRequest("That address is reserved.", { field: "adminPath" });
-  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes"), newDeviceEmail: bool(body, "newDeviceEmail") };
+  const requirePasskeys = bool(body, "requirePasskeys", before.requirePasskeys);
+  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes") && !requirePasskeys, requirePasskeys, newDeviceEmail: bool(body, "newDeviceEmail") };
 }
 
 /** Email and forms. The person who gets new messages must be an active owner or editor. */
@@ -303,11 +305,15 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   }
   else if (group === "appearance") value = appearance(body);
   else if (group === "security") {
-    requireRecentSignIn(context);
+    const { user } = requireRecentSignIn(context);
+    const current = await readSettings(context.env.DB, "security");
+    const next = security(body, current);
+    // The person turning the rule on would otherwise be stopped by it at their next click.
+    if (next.requirePasskeys && !current.requirePasskeys && user.passkeys === 0) throw conflict("Add a passkey in Your account first, then ask everyone else for one.");
     // A new admin address takes effect when the Publisher writes it into the next live pointer.
-    value = security(body);
-    const taken = await adminPathTaken(context.env.DB, (value as SettingsGroups["security"]).adminPath);
-    if (taken && (value as SettingsGroups["security"]).adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
+    value = next;
+    const taken = await adminPathTaken(context.env.DB, next.adminPath);
+    if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
   const before = await readSettings(context.env.DB, group as keyof SettingsGroups);
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);

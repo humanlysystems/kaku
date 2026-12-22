@@ -4,13 +4,14 @@
 import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireSession } from "./context";
 import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
 import { recordCapped } from "./auth";
+import { mayUseCodes } from "../auth/codes";
 import { createInvite } from "../auth/invites";
 import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
 import { endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, rotateSessionStatement, sessionCookie } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
-import { readSettings } from "../db/settings";
-import { rateLimit } from "../limiter";
+import { readSettings, type SettingsGroups } from "../db/settings";
+import { clearLimit, rateLimit, underLimit } from "../limiter";
 import { nowIso } from "../lib/time";
 import { outboxInsert, queueMail } from "../mail/outbox";
 import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
@@ -19,7 +20,7 @@ import type { Router } from "../http/router";
 
 async function me(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
-  return json({ user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) });
+  return json({ user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
 }
 
 async function updateMe(context: ApiContext): Promise<Response> {
@@ -186,17 +187,33 @@ async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
 
 // Users (owners only)
 
+interface CodePerson {
+  email: string;
+  role: Role;
+  passkeys: number;
+  first_sign_in_at: string | null;
+  disabled_at: string | null;
+}
+
+/** Whether too many wrong codes have stopped codes for someone who would otherwise sign in with them. */
+async function codesBlocked(context: ApiContext, person: CodePerson, security: SettingsGroups["security"]): Promise<boolean> {
+  if (person.disabled_at || !mayUseCodes(person, security)) return false;
+  return !(await underLimit(context.env, "codeFailure", { email: person.email }));
+}
+
 async function listUsers(context: ApiContext): Promise<Response> {
   requireCapability(context, "users");
   const { DB } = context.env;
   const users = await DB.prepare(
-    `SELECT u.id, u.email, u.name, u.role, u.created_at, u.disabled_at,
+    `SELECT u.id, u.email, u.name, u.role, u.created_at, u.disabled_at, u.first_sign_in_at,
             (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
             (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen_at
      FROM users u ORDER BY u.created_at`,
-  ).all();
+  ).all<CodePerson>();
   const invites = await DB.prepare("SELECT id, email, role, delivery_status, expires_at, created_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC").bind(new Date().toISOString()).all();
-  return json({ users: users.results, invites: invites.results });
+  const security = await readSettings(DB, "security");
+  const people = await Promise.all(users.results.map(async (person) => ({ ...person, codesBlocked: await codesBlocked(context, person, security) })));
+  return json({ users: people, invites: invites.results });
 }
 
 async function inviteUser(context: ApiContext): Promise<Response> {
@@ -270,13 +287,14 @@ async function updateUser(context: ApiContext, params: Record<string, string>): 
 async function readUser(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "users");
   const { DB } = context.env;
-  const user = await DB.prepare("SELECT id, email, name, role, created_at, disabled_at FROM users WHERE id = ?").bind(params.id).first();
+  const user = await DB.prepare("SELECT id, email, name, role, created_at, disabled_at, first_sign_in_at FROM users WHERE id = ?").bind(params.id).first<Omit<CodePerson, "passkeys">>();
   if (!user) throw notFound();
   const [passkeys, sessions] = await DB.batch<Record<string, unknown>>([
     DB.prepare("SELECT id, label, algorithm, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at").bind(params.id),
     DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ?").bind(params.id, new Date().toISOString()),
   ]);
-  return json({ user, passkeys: passkeys?.results ?? [], sessions: Number(sessions?.results[0]?.n ?? 0) });
+  const blocked = await codesBlocked(context, { ...user, passkeys: passkeys?.results.length ?? 0 }, await readSettings(DB, "security"));
+  return json({ user, codesBlocked: blocked, passkeys: passkeys?.results ?? [], sessions: Number(sessions?.results[0]?.n ?? 0) });
 }
 
 /**
@@ -302,6 +320,21 @@ async function removeUserPasskey(context: ApiContext, params: Record<string, str
   // passkey_required is already set from their first registration, so the next sign-in asks for a new one.
   await DB.batch([...endAllSessionsStatements(DB, params.id ?? ""), auditFor(context, { action: "passkey_removed", target: `${params.id}:${params.passkeyId}`, outcome: "done" })]);
   await noticePasskeyChange(context, "removed", target.email);
+  return json({ ok: true });
+}
+
+/**
+ * Lifts the block that 100 wrong codes put on a person's address, and any pause on asking for codes.
+ * An owner decides, because the block is what bounds guessing at codes.
+ */
+async function allowCodes(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  requireCapability(context, "users");
+  requireRecentSignIn(context);
+  const target = await context.env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(params.id).first<{ email: string }>();
+  if (!target) throw notFound();
+  // Recorded first: a lifted block with no row would hide who lifted it.
+  await auditFor(context, { action: "codes_allowed", target: params.id ?? "", outcome: "done" }).run();
+  await Promise.all([clearLimit(context.env, "codeFailure", { email: target.email }), clearLimit(context.env, "codeRequest", { email: target.email })]);
   return json({ ok: true });
 }
 
@@ -342,6 +375,7 @@ export function accountRoutes(router: Router<ApiContext>): void {
     .put("/users/:id", updateUser)
     .delete("/users/:id/passkeys/:passkeyId", removeUserPasskey)
     .post("/users/:id/log-out-everywhere", logOutEverywhere)
+    .post("/users/:id/allow-codes", allowCodes)
     .get("/users/:id/sign-ins", signInHistory);
 }
 

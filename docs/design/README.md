@@ -12,6 +12,7 @@ Sign-in and dashboard
 | --- | --- |
 | Sign in | `Login.dc.html` |
 | Sign in, enter the code | `LoginCode.dc.html` |
+| Add your passkey, where everyone must use one | `PasskeyRequired.dc.html` |
 | Dashboard | `Main.dc.html` |
 | Dashboard, dark | `MainDark.dc.html` |
 | Dashboard, publish failed | `MainFailed.dc.html` |
@@ -83,12 +84,16 @@ Settings, users and account
 | Reading | `SettingsReading.dc.html` |
 | SEO | `Settings.dc.html` |
 | Email and forms | `SettingsEmail.dc.html` |
+| Privacy policy, how long things are kept, Minimal theme | `MinimalPrivacyKept.dc.html` |
 | Privacy | [`themes/SettingsPrivacy.dc.html`](themes/SettingsPrivacy.dc.html) |
 | Site versions | `SettingsVersions.dc.html` |
 | Make a site version live | `VersionsMakeLive.dc.html` |
 | Security | `SettingsSecurity.dc.html` |
 | Users | `Users.dc.html` |
+| Users, everyone must use a passkey | `UsersPasskeyRule.dc.html` |
+| Users, turning that rule on | `UsersPasskeyConfirm.dc.html` |
 | Manage a user, with Confirm it's you | `UserManage.dc.html` |
+| Manage a user whose emailed codes are blocked | `UserCodesBlocked.dc.html` |
 | Your account | `Account.dc.html` |
 
 Loading and missing pages

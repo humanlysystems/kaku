@@ -7,7 +7,7 @@ import { errorMessage, notice } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
 import { navigate, type Screen } from "../router";
-import { loadCounts, loadMe, session } from "../session";
+import { loadCounts, loadMe, passkeySetupPath, session } from "../session";
 import { turnstileWidget } from "../turnstile";
 import { conditionalMediationAvailable, getPasskey, passkeysSupported } from "../webauthn";
 
@@ -24,7 +24,7 @@ export function afterSignIn(query: URLSearchParams): string {
 export async function finishSignIn(query: URLSearchParams): Promise<void> {
   await loadMe();
   await loadCounts().catch(() => undefined);
-  await navigate(session.mustAddPasskey ? "/account?add-passkey=1" : afterSignIn(query), { replace: true });
+  await navigate(session.mustAddPasskey ? passkeySetupPath(afterSignIn(query)) : afterSignIn(query), { replace: true });
 }
 
 async function passkeySignIn(query: URLSearchParams, signal?: AbortSignal, conditional = false): Promise<void> {

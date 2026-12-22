@@ -40,6 +40,12 @@ export class Limiter extends DurableObject<Env> {
     return (this.ctx.storage.kv.get<number[]>("hits") ?? []).filter((at) => at > now - windowMs).length < limit;
   }
 
+  /** Forgets every counted attempt. */
+  async clear(): Promise<void> {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
   async alarm(): Promise<void> {
     await this.ctx.storage.deleteAll();
   }
@@ -62,19 +68,20 @@ export function limitKey(subject: LimitSubject): string {
   return `ip6:${full.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
+/** The object that counts one subject. Names are keyed hashes, so they never hold an address in the clear. */
+const limiterFor = async (env: Env, name: RateLimitName, subject: LimitSubject) =>
+  env.LIMITER.getByName(`${name}:${await keyedHash(env.HASH_SECRET, limitKey(subject))}`) as DurableObjectStub<Limiter>;
+
 /**
  * Counts one attempt against every subject (such as an IP and an email address). All subjects are
  * counted even after one refuses, so trying several addresses from one network still fills that
- * network's window. Object names are keyed hashes, so they never hold an address in the clear.
+ * network's window.
  */
 export async function rateLimit(env: Env, name: RateLimitName, subjects: LimitSubject[]): Promise<boolean> {
   const { limit, windowMs } = RATE_LIMITS[name];
   const pauseAfterLast = "pauseAfterLast" in RATE_LIMITS[name];
   const results = await Promise.all(
-    subjects.map(async (subject) => {
-      const stub = env.LIMITER.getByName(`${name}:${await keyedHash(env.HASH_SECRET, limitKey(subject))}`) as DurableObjectStub<Limiter>;
-      return stub.hit(limit, windowMs, pauseAfterLast);
-    }),
+    subjects.map(async (subject) => (await limiterFor(env, name, subject)).hit(limit, windowMs, pauseAfterLast)),
   );
   return results.every((result) => result.allowed);
 }
@@ -82,6 +89,10 @@ export async function rateLimit(env: Env, name: RateLimitName, subjects: LimitSu
 /** True while the subject still has room under the limit; counts nothing. */
 export async function underLimit(env: Env, name: RateLimitName, subject: LimitSubject): Promise<boolean> {
   const { limit, windowMs } = RATE_LIMITS[name];
-  const stub = env.LIMITER.getByName(`${name}:${await keyedHash(env.HASH_SECRET, limitKey(subject))}`) as DurableObjectStub<Limiter>;
-  return stub.peek(limit, windowMs);
+  return (await limiterFor(env, name, subject)).peek(limit, windowMs);
+}
+
+/** Starts the subject's count afresh, for a person who lifts a block by hand. */
+export async function clearLimit(env: Env, name: RateLimitName, subject: LimitSubject): Promise<void> {
+  await (await limiterFor(env, name, subject)).clear();
 }

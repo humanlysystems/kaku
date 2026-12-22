@@ -122,7 +122,7 @@ export const SESSION_CHANNEL = "kaku-session";
  * Logs out on the server first. If that request fails the session is still open, so the person
  * stays where they are and is told, rather than believing a shared computer is signed out.
  */
-async function logOut(): Promise<void> {
+export async function logOut(): Promise<void> {
   try {
     await api.post("/auth/logout");
   } catch {

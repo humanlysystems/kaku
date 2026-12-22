@@ -56,7 +56,7 @@ export interface SettingsGroups {
   };
   email: { contactForm: boolean; notifyUserId: string | null; translateMessages: boolean };
   privacy: { policy: boolean; ownText: string; cookieNotice: boolean; cookieText: string };
-  security: { adminPath: string; ownerEmailCodes: boolean; newDeviceEmail: boolean };
+  security: { adminPath: string; ownerEmailCodes: boolean; requirePasskeys: boolean; newDeviceEmail: boolean };
 }
 
 export interface SettingsData {

@@ -5,7 +5,10 @@ main { max-width: 440px; text-align: center; display: flex; flex-direction: colu
 img { border-radius: 12px; }
 h1 { margin: 6px 0 0; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
 p { margin: 0; color: #636366; }
-.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin-top: 8px; }
+/* The Turnstile widget shows only when it needs the visitor; then it takes its own row under the buttons. */
+.cf-turnstile { order: 1; flex-basis: 100%; display: flex; justify-content: center; }
+.cf-turnstile:empty { display: none; }
 form { display: contents; }
 a, button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 22px; font: 600 14px/1 inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
 a.primary { background: #1d1d1f; color: #ffffff; border: 0; }

@@ -22,7 +22,8 @@
 
   // HASH_SECRET and TURNSTILE_SECRET are Worker secrets. HASH_SECRET keys the hash that counts new copies
   // per network; TURNSTILE_SECRET checks the start page's bot check, and without it no playground starts.
-  "vars": { "SITE_HOST": "try.getkaku.org", "SITE_ORIGIN": "https://try.getkaku.org" },
+  // TURNSTILE_SITE_KEY is the public key of the "Kaku playground" widget, which allows try.getkaku.org only.
+  "vars": { "SITE_HOST": "try.getkaku.org", "SITE_ORIGIN": "https://try.getkaku.org", "TURNSTILE_SITE_KEY": "0x4AAAAAAG-CmLdda2OStvSY" },
 
   "env": {
     "local": {

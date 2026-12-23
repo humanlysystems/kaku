@@ -1,717 +1,744 @@
 {
-"v": 3,
-"createdOnFiles": {
-"v": 1,
-"at": "2026-12-21T12:00:00Z"
-},
-"title": "Kaku admin mockups",
-"launch": {
-"view": "canvas"
-},
-"pages": [],
-"boards": {
-"Login.dc.html": {
-"x": 0,
-"y": 40,
-"w": 1440,
-"h": 900,
-"title": "01 · Sign in (/ctrl)",
-"expand": "fill"
-},
-"Main.dc.html": {
-"x": 1520,
-"y": 40,
-"w": 1440,
-"h": 1040,
-"title": "02 · Dashboard",
-"expand": "fill",
-"is_interactive": true
-},
-"Posts.dc.html": {
-"x": 3040,
-"y": 40,
-"w": 1440,
-"h": 1040,
-"title": "03 · Posts",
-"expand": "fill",
-"is_interactive": true
-},
-"Editor.dc.html": {
-"x": 0,
-"y": 1300,
-"w": 1440,
-"h": 1500,
-"title": "04 · Post / page editor",
-"expand": "fill",
-"is_interactive": true
-},
-"Media.dc.html": {
-"x": 1520,
-"y": 1300,
-"w": 1440,
-"h": 1000,
-"title": "05 · Media library",
-"expand": "fill",
-"is_interactive": true
-},
-"Settings.dc.html": {
-"x": 3040,
-"y": 4360,
-"w": 1440,
-"h": 1460,
-"title": "09 · Settings › SEO",
-"expand": "fill",
-"is_interactive": true
-},
-"Sidebar.dc.html": {
-"x": -408,
-"y": 40,
-"w": 248,
-"h": 900,
-"title": "Component · Rail open (hover or keyboard)"
-},
-"Publish.dc.html": {
-"x": 0,
-"y": 2960,
-"w": 1440,
-"h": 1240,
-"title": "04b · Publish step",
-"expand": "fill",
-"is_interactive": true
-},
-"RailClosed.dc.html": {
-"x": -544,
-"y": 40,
-"w": 56,
-"h": 900,
-"title": "Rail closed (default)",
-"is_interactive": true
-},
-"SettingsGeneral.dc.html": {
-"x": 0,
-"y": 4360,
-"w": 1440,
-"h": 1820,
-"title": "07 · Settings › General",
-"expand": "fill",
-"is_interactive": true
-},
-"SettingsReading.dc.html": {
-"x": 1520,
-"y": 4360,
-"w": 1440,
-"h": 1900,
-"title": "08 · Settings › Reading",
-"expand": "fill",
-"is_interactive": true
-},
-"SettingsEmail.dc.html": {
-"x": 6080,
-"y": 4360,
-"w": 1440,
-"h": 1120,
-"title": "11 · Settings › Email & forms",
-"expand": "fill",
-"is_interactive": true
-},
-"SettingsVersions.dc.html": {
-"x": 7600,
-"y": 4360,
-"w": 1440,
-"h": 1180,
-"title": "12 · Settings › Site versions",
-"expand": "fill",
-"is_interactive": true
-},
-"Appearance.dc.html": {
-"x": 3040,
-"y": 1300,
-"w": 1440,
-"h": 900,
-"title": "06 · Appearance › Themes",
-"expand": "fill",
-"is_interactive": true
-},
-"Integrations.dc.html": {
-"x": 9120,
-"y": 1300,
-"w": 1440,
-"h": 1860,
-"title": "07 · Integrations",
-"expand": "fill",
-"is_interactive": true
-},
-"Pages.dc.html": {
-"x": 0,
-"y": 6340,
-"w": 1440,
-"h": 900,
-"title": "13 · Pages",
-"expand": "fill",
-"is_interactive": true
-},
-"Projects.dc.html": {
-"x": 1520,
-"y": 6340,
-"w": 1440,
-"h": 960,
-"title": "14 · Projects",
-"expand": "fill",
-"is_interactive": true
-},
-"Messages.dc.html": {
-"x": 3040,
-"y": 6340,
-"w": 1440,
-"h": 960,
-"title": "15 · Messages",
-"expand": "fill",
-"is_interactive": true
-},
-"Users.dc.html": {
-"x": 4560,
-"y": 6340,
-"w": 1440,
-"h": 1120,
-"title": "16 · Users",
-"expand": "fill",
-"is_interactive": true
-},
-"PostsPaged.dc.html": {
-"x": 4560,
-"y": 40,
-"w": 1440,
-"h": 1100,
-"title": "03b · Posts, a larger site (143 posts)",
-"expand": "fill",
-"is_interactive": true
-},
-"AppearanceLayouts.dc.html": {
-"x": 7600,
-"y": 1300,
-"w": 1440,
-"h": 1240,
-"title": "06 · Appearance › Layouts",
-"expand": "fill",
-"is_interactive": true
-},
-"AppearanceStyle.dc.html": {
-"x": 4560,
-"y": 1300,
-"w": 1440,
-"h": 1000,
-"title": "06 · Appearance › Style",
-"expand": "fill",
-"is_interactive": true
-},
-"AppearanceMenus.dc.html": {
-"x": 6080,
-"y": 1300,
-"w": 1440,
-"h": 1300,
-"title": "06 · Appearance › Menus",
-"expand": "fill",
-"is_interactive": true
-},
-"MainDark.dc.html": {
-"x": 1520,
-"y": -1160,
-"w": 1440,
-"h": 1040,
-"title": "01b · Dashboard, dark",
-"expand": "fill",
-"is_interactive": true
-},
-"LoginCode.dc.html": {
-"x": 0,
-"y": 7620,
-"w": 1440,
-"h": 960,
-"title": "01b · Sign in, enter the code",
-"expand": "fill",
-"is_interactive": true
-},
-"MainFailed.dc.html": {
-"x": 1520,
-"y": 7620,
-"w": 1440,
-"h": 1180,
-"title": "02c · Dashboard, publish failed",
-"expand": "fill",
-"is_interactive": true
-},
-"MainMaintenance.dc.html": {
-"x": 3040,
-"y": 7620,
-"w": 1440,
-"h": 1180,
-"title": "02d · Dashboard, maintenance mode",
-"expand": "fill",
-"is_interactive": true
-},
-"Account.dc.html": {
-"x": 4560,
-"y": 7620,
-"w": 1440,
-"h": 1180,
-"title": "11b · Your account",
-"expand": "fill",
-"is_interactive": true
-},
-"UserManage.dc.html": {
-"x": 6080,
-"y": 7620,
-"w": 1440,
-"h": 1000,
-"title": "11 · Users › Manage, with Confirm it’s you",
-"expand": "fill",
-"is_interactive": true
-},
-"EditorRevisions.dc.html": {
-"x": 0,
-"y": 8960,
-"w": 1440,
-"h": 1100,
-"title": "04b · Editor › Revisions",
-"expand": "fill",
-"is_interactive": true
-},
-"EditorConflict.dc.html": {
-"x": 1520,
-"y": 8960,
-"w": 1440,
-"h": 900,
-"title": "04c · Editor › Someone saved a newer version",
-"expand": "fill",
-"is_interactive": true
-},
-"PostUnpublish.dc.html": {
-"x": 3040,
-"y": 8960,
-"w": 1440,
-"h": 900,
-"title": "04d · Post › Unpublish",
-"expand": "fill",
-"is_interactive": true
-},
-"PublishSchedule.dc.html": {
-"x": 4560,
-"y": 8960,
-"w": 1440,
-"h": 900,
-"title": "05b · Publish › Scheduling",
-"expand": "fill",
-"is_interactive": true
-},
-"PublishPage.dc.html": {
-"x": 6080,
-"y": 8960,
-"w": 1440,
-"h": 1100,
-"title": "05c · Publish › Page",
-"expand": "fill",
-"is_interactive": true
-},
-"ProjectEditor.dc.html": {
-"x": 7600,
-"y": 8960,
-"w": 1440,
-"h": 1380,
-"title": "Project editor (Trailhead)",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationManage.dc.html": {
-"x": 0,
-"y": 10360,
-"w": 1440,
-"h": 960,
-"title": "07b · Integrations › Buy Me a Coffee",
-"expand": "fill",
-"is_interactive": true
-},
-"VersionsMakeLive.dc.html": {
-"x": 0,
-"y": 11480,
-"w": 1440,
-"h": 1120,
-"title": "12b · Site versions, Make live",
-"expand": "fill",
-"is_interactive": true
-},
-"LoadingDashboard.dc.html": {
-"x": 0,
-"y": 12800,
-"w": 1440,
-"h": 960,
-"title": "Skeleton · Dashboard",
-"expand": "fill",
-"is_interactive": true
-},
-"LoadingList.dc.html": {
-"x": 1520,
-"y": 12800,
-"w": 1440,
-"h": 960,
-"title": "Skeleton · Lists (Posts, Pages, Projects, Messages, Users)",
-"expand": "fill",
-"is_interactive": true
-},
-"LoadingEditor.dc.html": {
-"x": 3040,
-"y": 12800,
-"w": 1440,
-"h": 960,
-"title": "Skeleton · Editor",
-"expand": "fill",
-"is_interactive": true
-},
-"LoadingMedia.dc.html": {
-"x": 4560,
-"y": 12800,
-"w": 1440,
-"h": 960,
-"title": "Skeleton · Media",
-"expand": "fill",
-"is_interactive": true
-},
-"LoadingSettings.dc.html": {
-"x": 6080,
-"y": 12800,
-"w": 1440,
-"h": 960,
-"title": "Skeleton · Settings and Appearance",
-"expand": "fill",
-"is_interactive": true
-},
-"NotFoundAdmin.dc.html": {
-"x": 0,
-"y": 13960,
-"w": 1440,
-"h": 900,
-"title": "404 · Admin (/ctrl)",
-"expand": "fill",
-"is_interactive": true
-},
-"NotFoundMinimal.dc.html": {
-"x": 1520,
-"y": 13960,
-"w": 1440,
-"h": 900,
-"title": "404 · Public site, Minimal theme",
-"expand": "fill",
-"is_interactive": true
-},
-"NotFoundNight.dc.html": {
-"x": 3040,
-"y": 13960,
-"w": 1440,
-"h": 900,
-"title": "404 · Public site, Night theme",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationAI.dc.html": {
-"x": 1520,
-"y": 10360,
-"w": 1440,
-"h": 1020,
-"title": "07c · Integrations › Custom model server",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationClaude.dc.html": {
-"x": 3040,
-"y": 10360,
-"w": 1440,
-"h": 1020,
-"title": "07d · Integrations › Claude",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationOpenAI.dc.html": {
-"x": 4560,
-"y": 10360,
-"w": 1440,
-"h": 1020,
-"title": "07e · Integrations › OpenAI, before a key",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationOllama.dc.html": {
-"x": 6080,
-"y": 10360,
-"w": 1440,
-"h": 1020,
-"title": "07f · Integrations › Ollama Cloud",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationGrok.dc.html": {
-"x": 7600,
-"y": 10360,
-"w": 1440,
-"h": 1020,
-"title": "07g · Integrations › Grok, before a key",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationGemini.dc.html": {
-"x": 9120,
-"y": 10360,
-"w": 1440,
-"h": 1020,
-"title": "07h · Integrations › Gemini, before a key",
-"expand": "fill",
-"is_interactive": true
-},
-"Comments.dc.html": {
-"x": 0,
-"y": 15060,
-"w": 1440,
-"h": 1240,
-"title": "06b · Messages › Comments waiting",
-"expand": "fill",
-"is_interactive": true
-},
-"PostComments.dc.html": {
-"x": 1520,
-"y": 15060,
-"w": 1440,
-"h": 1440,
-"title": "Public post with comments, Minimal theme",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationAkismet.dc.html": {
-"x": 3040,
-"y": 15060,
-"w": 1440,
-"h": 1020,
-"title": "07i · Spam protection › Akismet",
-"expand": "fill",
-"is_interactive": true
-},
-"SettingsSecurity.dc.html": {
-"x": 0,
-"y": 16560,
-"w": 1440,
-"h": 900,
-"title": "09d · Settings › Security",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationSpamAI.dc.html": {
-"x": 4560,
-"y": 15060,
-"w": 1440,
-"h": 1020,
-"title": "07j · Spam protection › AI spam check",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationSpamAINoModel.dc.html": {
-"x": 6080,
-"y": 15060,
-"w": 1440,
-"h": 900,
-"title": "07k · AI spam check when no AI model is set up",
-"expand": "fill",
-"is_interactive": true
-},
-"IntegrationsNoModel.dc.html": {
-"x": 6080,
-"y": 16080,
-"w": 900,
-"h": 420,
-"title": "07l · Integrations › Spam protection when no AI model is set up",
-"expand": "fill",
-"is_interactive": true
-},
-"EditorAI.dc.html": {
-"x": 0,
-"y": 17660,
-"w": 1440,
-"h": 1000,
-"title": "04b · Editor › Write with AI",
-"expand": "fill",
-"is_interactive": true
-},
-"PostCommentsNight.dc.html": {
-"x": 1520,
-"y": 17660,
-"w": 1440,
-"h": 1440,
-"title": "Public post with comments, Night theme",
-"expand": "fill",
-"is_interactive": true
-},
-"AppearanceLayoutsIki.dc.html": {
-"x": 7600,
-"y": 2620,
-"w": 1440,
-"h": 720,
-"title": "06 · Appearance › Layouts, Iki theme",
-"expand": "fill",
-"is_interactive": true
-},
-"UsersPasskeyRule.dc.html": {
-"x": 0,
-"y": 19700,
-"w": 1440,
-"h": 1060,
-"title": "1 · Users, everyone must use a passkey",
-"expand": "fill",
-"is_interactive": true
-},
-"UsersPasskeyConfirm.dc.html": {
-"x": 1520,
-"y": 19700,
-"w": 1440,
-"h": 1060,
-"title": "2 · Users, turning it on",
-"expand": "fill",
-"is_interactive": true
-},
-"PasskeyRequired.dc.html": {
-"x": 3040,
-"y": 19700,
-"w": 1440,
-"h": 760,
-"title": "3 · The passkey step, before any other screen",
-"expand": "fill",
-"is_interactive": true
-},
-"UserCodesBlocked.dc.html": {
-"x": 4560,
-"y": 19700,
-"w": 1440,
-"h": 900,
-"title": "4 · Users › Manage, codes blocked",
-"expand": "fill",
-"is_interactive": true
-},
-"MinimalPrivacyKept.dc.html": {
-"x": 6080,
-"y": 19700,
-"w": 1440,
-"h": 2100,
-"title": "5 · Privacy policy, how long things are kept",
-"expand": "fill",
-"is_interactive": true
-}
-},
-"order": [
-"Login.dc.html",
-"LoginCode.dc.html",
-"Main.dc.html",
-"MainDark.dc.html",
-"MainFailed.dc.html",
-"MainMaintenance.dc.html",
-"Posts.dc.html",
-"PostsPaged.dc.html",
-"Editor.dc.html",
-"EditorRevisions.dc.html",
-"EditorConflict.dc.html",
-"PostUnpublish.dc.html",
-"Publish.dc.html",
-"PublishSchedule.dc.html",
-"PublishPage.dc.html",
-"Media.dc.html",
-"Settings.dc.html",
-"Sidebar.dc.html",
-"RailClosed.dc.html",
-"Appearance.dc.html",
-"AppearanceMenus.dc.html",
-"AppearanceStyle.dc.html",
-"AppearanceLayouts.dc.html",
-"AppearanceLayoutsIki.dc.html",
-"Integrations.dc.html",
-"IntegrationManage.dc.html",
-"IntegrationAI.dc.html",
-"IntegrationClaude.dc.html",
-"IntegrationOpenAI.dc.html",
-"IntegrationOllama.dc.html",
-"IntegrationGemini.dc.html",
-"IntegrationGrok.dc.html",
-"SettingsGeneral.dc.html",
-"SettingsReading.dc.html",
-"SettingsEmail.dc.html",
-"SettingsVersions.dc.html",
-"VersionsMakeLive.dc.html",
-"Pages.dc.html",
-"Projects.dc.html",
-"ProjectEditor.dc.html",
-"Messages.dc.html",
-"Users.dc.html",
-"UserManage.dc.html",
-"Account.dc.html",
-"LoadingDashboard.dc.html",
-"LoadingList.dc.html",
-"LoadingEditor.dc.html",
-"LoadingMedia.dc.html",
-"LoadingSettings.dc.html",
-"NotFoundAdmin.dc.html",
-"NotFoundMinimal.dc.html",
-"NotFoundNight.dc.html",
-"Comments.dc.html",
-"PostComments.dc.html",
-"IntegrationAkismet.dc.html",
-"SettingsSecurity.dc.html",
-"IntegrationSpamAI.dc.html",
-"IntegrationSpamAINoModel.dc.html",
-"IntegrationsNoModel.dc.html",
-"EditorAI.dc.html",
-"PostCommentsNight.dc.html",
-"UsersPasskeyRule.dc.html",
-"UsersPasskeyConfirm.dc.html",
-"PasskeyRequired.dc.html",
-"UserCodesBlocked.dc.html",
-"MinimalPrivacyKept.dc.html"
-],
-"notes": {
-"t1": {
-"x": 0,
-"y": -1320,
-"text": "Kaku · admin mockups, sample site Your Site",
-"kind": "title1",
-"maxW": 9200
-},
-"s1": {
-"x": -544,
-"y": 964,
-"w": 400,
-"text": "Left: the rail as every screen shows it, 56 px of icons. Right: the same rail opened by hover or Tab, 248 px over the page, each item with a one-line description. Hover the closed rail to see it open.",
-"size": "s"
-},
-"s2": {
-"x": 0,
-"y": 2824,
-"w": 900,
-"text": "Writing works like Medium: one clean column, no settings around it. Select text for the format bubble; on an empty line, + opens the insert menu. Tags, cover, URL, SEO and schedule live in the Publish step. Pages use the same editor; their Publish step shows menu place and page width instead of tags.",
-"size": "s"
-},
-"s3": {
-"x": 0,
-"y": 4230,
-"w": 900,
-"text": "Settings: six tabs, each a single page of grouped panels. No second sidebar and no third menu level.",
-"size": "s"
-},
-"sk": {
-"x": 0,
-"y": 12670,
-"w": 1400,
-"size": "s",
-"text": "Loading: every admin screen first draws grey shapes in its own layout, so nothing jumps when data arrives. They appear only if loading takes over 150 ms, shimmer unless reduced motion is on, and a hidden status line tells screen readers what is loading."
-},
-"passkeyrule": {
-"x": 0,
-"y": 19400,
-"text": "Passkeys for everyone, blocked codes, how long things are kept",
-"kind": "title1",
-"maxW": 7520
-}
-},
-"designSystems": []
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-21T12:00:00Z"
+ },
+ "title": "Kaku admin mockups",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Login.dc.html": {
+   "x": 0,
+   "y": 40,
+   "w": 1440,
+   "h": 900,
+   "title": "01 · Sign in (/ctrl)",
+   "expand": "fill"
+  },
+  "Main.dc.html": {
+   "x": 1520,
+   "y": 40,
+   "w": 1440,
+   "h": 1040,
+   "title": "02 · Dashboard",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Posts.dc.html": {
+   "x": 3040,
+   "y": 40,
+   "w": 1440,
+   "h": 1040,
+   "title": "03 · Posts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Editor.dc.html": {
+   "x": 0,
+   "y": 1300,
+   "w": 1440,
+   "h": 1500,
+   "title": "04 · Post / page editor",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Media.dc.html": {
+   "x": 1520,
+   "y": 1300,
+   "w": 1440,
+   "h": 1000,
+   "title": "05 · Media library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Settings.dc.html": {
+   "x": 3040,
+   "y": 4360,
+   "w": 1440,
+   "h": 1460,
+   "title": "09 · Settings › SEO",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Sidebar.dc.html": {
+   "x": -408,
+   "y": 40,
+   "w": 248,
+   "h": 900,
+   "title": "Component · Rail open (hover or keyboard)"
+  },
+  "Publish.dc.html": {
+   "x": 0,
+   "y": 2960,
+   "w": 1440,
+   "h": 1240,
+   "title": "04b · Publish step",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RailClosed.dc.html": {
+   "x": -544,
+   "y": 40,
+   "w": 56,
+   "h": 900,
+   "title": "Rail closed (default)",
+   "is_interactive": true
+  },
+  "SettingsGeneral.dc.html": {
+   "x": 0,
+   "y": 4360,
+   "w": 1440,
+   "h": 1820,
+   "title": "07 · Settings › General",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReading.dc.html": {
+   "x": 1520,
+   "y": 4360,
+   "w": 1440,
+   "h": 2600,
+   "title": "08 · Settings › Reading",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsEmail.dc.html": {
+   "x": 6080,
+   "y": 4360,
+   "w": 1440,
+   "h": 1120,
+   "title": "11 · Settings › Email & forms",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsVersions.dc.html": {
+   "x": 7600,
+   "y": 4360,
+   "w": 1440,
+   "h": 1180,
+   "title": "12 · Settings › Site versions",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Appearance.dc.html": {
+   "x": 3040,
+   "y": 1300,
+   "w": 1440,
+   "h": 2140,
+   "title": "06 · Appearance › Themes",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Integrations.dc.html": {
+   "x": 9120,
+   "y": 1300,
+   "w": 1440,
+   "h": 1860,
+   "title": "07 · Integrations",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Pages.dc.html": {
+   "x": 0,
+   "y": 6340,
+   "w": 1440,
+   "h": 900,
+   "title": "13 · Pages",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Projects.dc.html": {
+   "x": 1520,
+   "y": 6340,
+   "w": 1440,
+   "h": 960,
+   "title": "14 · Projects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Messages.dc.html": {
+   "x": 3040,
+   "y": 6340,
+   "w": 1440,
+   "h": 960,
+   "title": "15 · Messages",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Users.dc.html": {
+   "x": 4560,
+   "y": 6340,
+   "w": 1440,
+   "h": 1120,
+   "title": "16 · Users",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostsPaged.dc.html": {
+   "x": 4560,
+   "y": 40,
+   "w": 1440,
+   "h": 1100,
+   "title": "03b · Posts, a larger site (143 posts)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceLayouts.dc.html": {
+   "x": 7600,
+   "y": 1300,
+   "w": 1440,
+   "h": 1240,
+   "title": "06 · Appearance › Layouts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceStyle.dc.html": {
+   "x": 4560,
+   "y": 1300,
+   "w": 1440,
+   "h": 1000,
+   "title": "06 · Appearance › Style",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceMenus.dc.html": {
+   "x": 6080,
+   "y": 1300,
+   "w": 1440,
+   "h": 1300,
+   "title": "06 · Appearance › Menus",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MainDark.dc.html": {
+   "x": 1520,
+   "y": -1160,
+   "w": 1440,
+   "h": 1040,
+   "title": "01b · Dashboard, dark",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LoginCode.dc.html": {
+   "x": 0,
+   "y": 7620,
+   "w": 1440,
+   "h": 960,
+   "title": "01b · Sign in, enter the code",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MainFailed.dc.html": {
+   "x": 1520,
+   "y": 7620,
+   "w": 1440,
+   "h": 1180,
+   "title": "02c · Dashboard, publish failed",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MainMaintenance.dc.html": {
+   "x": 3040,
+   "y": 7620,
+   "w": 1440,
+   "h": 1180,
+   "title": "02d · Dashboard, maintenance mode",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Account.dc.html": {
+   "x": 4560,
+   "y": 7620,
+   "w": 1440,
+   "h": 1180,
+   "title": "11b · Your account",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "UserManage.dc.html": {
+   "x": 6080,
+   "y": 7620,
+   "w": 1440,
+   "h": 1000,
+   "title": "11 · Users › Manage, with Confirm it’s you",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditorRevisions.dc.html": {
+   "x": 0,
+   "y": 8960,
+   "w": 1440,
+   "h": 1100,
+   "title": "04b · Editor › Revisions",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditorConflict.dc.html": {
+   "x": 1520,
+   "y": 8960,
+   "w": 1440,
+   "h": 900,
+   "title": "04c · Editor › Someone saved a newer version",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostUnpublish.dc.html": {
+   "x": 3040,
+   "y": 8960,
+   "w": 1440,
+   "h": 900,
+   "title": "04d · Post › Unpublish",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PublishSchedule.dc.html": {
+   "x": 4560,
+   "y": 8960,
+   "w": 1440,
+   "h": 900,
+   "title": "05b · Publish › Scheduling",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PublishPage.dc.html": {
+   "x": 6080,
+   "y": 8960,
+   "w": 1440,
+   "h": 1100,
+   "title": "05c · Publish › Page",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ProjectEditor.dc.html": {
+   "x": 7600,
+   "y": 8960,
+   "w": 1440,
+   "h": 1380,
+   "title": "Project editor (Trailhead)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationManage.dc.html": {
+   "x": 0,
+   "y": 10360,
+   "w": 1440,
+   "h": 960,
+   "title": "07b · Integrations › Buy Me a Coffee",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "VersionsMakeLive.dc.html": {
+   "x": 0,
+   "y": 11480,
+   "w": 1440,
+   "h": 1120,
+   "title": "12b · Site versions, Make live",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LoadingDashboard.dc.html": {
+   "x": 0,
+   "y": 12800,
+   "w": 1440,
+   "h": 960,
+   "title": "Skeleton · Dashboard",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LoadingList.dc.html": {
+   "x": 1520,
+   "y": 12800,
+   "w": 1440,
+   "h": 960,
+   "title": "Skeleton · Lists (Posts, Pages, Projects, Messages, Users)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LoadingEditor.dc.html": {
+   "x": 3040,
+   "y": 12800,
+   "w": 1440,
+   "h": 960,
+   "title": "Skeleton · Editor",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LoadingMedia.dc.html": {
+   "x": 4560,
+   "y": 12800,
+   "w": 1440,
+   "h": 960,
+   "title": "Skeleton · Media",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LoadingSettings.dc.html": {
+   "x": 6080,
+   "y": 12800,
+   "w": 1440,
+   "h": 960,
+   "title": "Skeleton · Settings and Appearance",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NotFoundAdmin.dc.html": {
+   "x": 0,
+   "y": 13960,
+   "w": 1440,
+   "h": 900,
+   "title": "404 · Admin (/ctrl)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NotFoundMinimal.dc.html": {
+   "x": 1520,
+   "y": 13960,
+   "w": 1440,
+   "h": 900,
+   "title": "404 · Public site, Minimal theme",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NotFoundNight.dc.html": {
+   "x": 3040,
+   "y": 13960,
+   "w": 1440,
+   "h": 900,
+   "title": "404 · Public site, Night theme",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationAI.dc.html": {
+   "x": 1520,
+   "y": 10360,
+   "w": 1440,
+   "h": 1020,
+   "title": "07c · Integrations › Custom model server",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationClaude.dc.html": {
+   "x": 3040,
+   "y": 10360,
+   "w": 1440,
+   "h": 1020,
+   "title": "07d · Integrations › Claude",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationOpenAI.dc.html": {
+   "x": 4560,
+   "y": 10360,
+   "w": 1440,
+   "h": 1020,
+   "title": "07e · Integrations › OpenAI, before a key",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationOllama.dc.html": {
+   "x": 6080,
+   "y": 10360,
+   "w": 1440,
+   "h": 1020,
+   "title": "07f · Integrations › Ollama Cloud",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationGrok.dc.html": {
+   "x": 7600,
+   "y": 10360,
+   "w": 1440,
+   "h": 1020,
+   "title": "07g · Integrations › Grok, before a key",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationGemini.dc.html": {
+   "x": 9120,
+   "y": 10360,
+   "w": 1440,
+   "h": 1020,
+   "title": "07h · Integrations › Gemini, before a key",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Comments.dc.html": {
+   "x": 0,
+   "y": 15060,
+   "w": 1440,
+   "h": 1240,
+   "title": "06b · Messages › Comments waiting",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostComments.dc.html": {
+   "x": 1520,
+   "y": 15060,
+   "w": 1440,
+   "h": 1440,
+   "title": "Public post with comments, Minimal theme",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationAkismet.dc.html": {
+   "x": 3040,
+   "y": 15060,
+   "w": 1440,
+   "h": 1020,
+   "title": "07i · Spam protection › Akismet",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsSecurity.dc.html": {
+   "x": 0,
+   "y": 16560,
+   "w": 1440,
+   "h": 900,
+   "title": "09d · Settings › Security",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationSpamAI.dc.html": {
+   "x": 4560,
+   "y": 15060,
+   "w": 1440,
+   "h": 1020,
+   "title": "07j · Spam protection › AI spam check",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationSpamAINoModel.dc.html": {
+   "x": 6080,
+   "y": 15060,
+   "w": 1440,
+   "h": 900,
+   "title": "07k · AI spam check when no AI model is set up",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationsNoModel.dc.html": {
+   "x": 6080,
+   "y": 16080,
+   "w": 900,
+   "h": 420,
+   "title": "07l · Integrations › Spam protection when no AI model is set up",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditorAI.dc.html": {
+   "x": 0,
+   "y": 17660,
+   "w": 1440,
+   "h": 1000,
+   "title": "04b · Editor › Write with AI",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostCommentsNight.dc.html": {
+   "x": 1520,
+   "y": 17660,
+   "w": 1440,
+   "h": 1440,
+   "title": "Public post with comments, Night theme",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceLayoutsIki.dc.html": {
+   "x": 7600,
+   "y": 2620,
+   "w": 1440,
+   "h": 720,
+   "title": "06 · Appearance › Layouts, Iki theme",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "UsersPasskeyRule.dc.html": {
+   "x": 0,
+   "y": 19700,
+   "w": 1440,
+   "h": 1060,
+   "title": "1 · Users, everyone must use a passkey",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "UsersPasskeyConfirm.dc.html": {
+   "x": 1520,
+   "y": 19700,
+   "w": 1440,
+   "h": 1060,
+   "title": "2 · Users, turning it on",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PasskeyRequired.dc.html": {
+   "x": 3040,
+   "y": 19700,
+   "w": 1440,
+   "h": 760,
+   "title": "3 · The passkey step, before any other screen",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "UserCodesBlocked.dc.html": {
+   "x": 4560,
+   "y": 19700,
+   "w": 1440,
+   "h": 900,
+   "title": "4 · Users › Manage, codes blocked",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPrivacyKept.dc.html": {
+   "x": 6080,
+   "y": 19700,
+   "w": 1440,
+   "h": 2100,
+   "title": "5 · Privacy policy, how long things are kept",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReadingSectionEdit.dc.html": {
+   "x": 1520,
+   "y": 22000,
+   "w": 1440,
+   "h": 1900,
+   "title": "08b · Settings › Reading, edit a section",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceThemesFilter.dc.html": {
+   "x": 3040,
+   "y": 22000,
+   "w": 1440,
+   "h": 1000,
+   "title": "06 · Appearance › Themes, Photography picked",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReadingSharingOff.dc.html": {
+   "x": 4560,
+   "y": 22000,
+   "w": 1440,
+   "h": 2200,
+   "title": "08c · Settings › Reading, sharing off",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Login.dc.html",
+  "LoginCode.dc.html",
+  "Main.dc.html",
+  "MainDark.dc.html",
+  "MainFailed.dc.html",
+  "MainMaintenance.dc.html",
+  "Posts.dc.html",
+  "PostsPaged.dc.html",
+  "Editor.dc.html",
+  "EditorRevisions.dc.html",
+  "EditorConflict.dc.html",
+  "PostUnpublish.dc.html",
+  "Publish.dc.html",
+  "PublishSchedule.dc.html",
+  "PublishPage.dc.html",
+  "Media.dc.html",
+  "Settings.dc.html",
+  "Sidebar.dc.html",
+  "RailClosed.dc.html",
+  "Appearance.dc.html",
+  "AppearanceMenus.dc.html",
+  "AppearanceStyle.dc.html",
+  "AppearanceLayouts.dc.html",
+  "AppearanceLayoutsIki.dc.html",
+  "Integrations.dc.html",
+  "IntegrationManage.dc.html",
+  "IntegrationAI.dc.html",
+  "IntegrationClaude.dc.html",
+  "IntegrationOpenAI.dc.html",
+  "IntegrationOllama.dc.html",
+  "IntegrationGemini.dc.html",
+  "IntegrationGrok.dc.html",
+  "SettingsGeneral.dc.html",
+  "SettingsReading.dc.html",
+  "SettingsEmail.dc.html",
+  "SettingsVersions.dc.html",
+  "VersionsMakeLive.dc.html",
+  "Pages.dc.html",
+  "Projects.dc.html",
+  "ProjectEditor.dc.html",
+  "Messages.dc.html",
+  "Users.dc.html",
+  "UserManage.dc.html",
+  "Account.dc.html",
+  "LoadingDashboard.dc.html",
+  "LoadingList.dc.html",
+  "LoadingEditor.dc.html",
+  "LoadingMedia.dc.html",
+  "LoadingSettings.dc.html",
+  "NotFoundAdmin.dc.html",
+  "NotFoundMinimal.dc.html",
+  "NotFoundNight.dc.html",
+  "Comments.dc.html",
+  "PostComments.dc.html",
+  "IntegrationAkismet.dc.html",
+  "SettingsSecurity.dc.html",
+  "IntegrationSpamAI.dc.html",
+  "IntegrationSpamAINoModel.dc.html",
+  "IntegrationsNoModel.dc.html",
+  "EditorAI.dc.html",
+  "PostCommentsNight.dc.html",
+  "UsersPasskeyRule.dc.html",
+  "UsersPasskeyConfirm.dc.html",
+  "PasskeyRequired.dc.html",
+  "UserCodesBlocked.dc.html",
+  "MinimalPrivacyKept.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -1320,
+   "text": "Kaku · admin mockups, sample site Your Site",
+   "kind": "title1",
+   "maxW": 9200
+  },
+  "s1": {
+   "x": -544,
+   "y": 964,
+   "w": 400,
+   "text": "Left: the rail as every screen shows it, 56 px of icons. Right: the same rail opened by hover or Tab, 248 px over the page, each item with a one-line description. Hover the closed rail to see it open.",
+   "size": "s"
+  },
+  "s2": {
+   "x": 0,
+   "y": 2824,
+   "w": 900,
+   "text": "Writing works like Medium: one clean column, no settings around it. Select text for the format bubble; on an empty line, + opens the insert menu. Tags, cover, URL, SEO and schedule live in the Publish step. Pages use the same editor; their Publish step shows menu place and page width instead of tags.",
+   "size": "s"
+  },
+  "s3": {
+   "x": 0,
+   "y": 4230,
+   "w": 900,
+   "text": "Settings: six tabs, each a single page of grouped panels. No second sidebar and no third menu level.",
+   "size": "s"
+  },
+  "sk": {
+   "x": 0,
+   "y": 12670,
+   "w": 1400,
+   "size": "s",
+   "text": "Loading: every admin screen first draws grey shapes in its own layout, so nothing jumps when data arrives. They appear only if loading takes over 150 ms, shimmer unless reduced motion is on, and a hidden status line tells screen readers what is loading."
+  },
+  "passkeyrule": {
+   "x": 0,
+   "y": 19400,
+   "text": "Passkeys for everyone, blocked codes, how long things are kept",
+   "kind": "title1",
+   "maxW": 7520
+  }
+ },
+ "designSystems": []
 }

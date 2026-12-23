@@ -29,6 +29,9 @@ Text-first. Light, dark, or the visitor's setting. Posts grouped by year; Charte
 | Privacy policy | `MinimalPrivacy.dc.html` |
 | Cookie notice, first visit | `MinimalCookies.dc.html` |
 | Cookie notice, phone | `MinimalCookiesPhone.dc.html` |
+| Post, share buttons under the title | `MinimalPostShareTitle.dc.html` |
+| Post, share buttons below the post | `MinimalPostShareBelow.dc.html` |
+| Post, share buttons, phone | `MinimalPostSharePhone.dc.html` |
 
 ## Night
 

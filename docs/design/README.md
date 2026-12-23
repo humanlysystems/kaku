@@ -44,6 +44,7 @@ Appearance
 | Screen | File |
 | --- | --- |
 | Themes | `Appearance.dc.html` |
+| Themes, one kind picked | `AppearanceThemesFilter.dc.html` |
 | Style | `AppearanceStyle.dc.html` |
 | Menus | `AppearanceMenus.dc.html` |
 | Layouts | `AppearanceLayouts.dc.html` |
@@ -82,6 +83,8 @@ Settings, users and account
 | --- | --- |
 | General | `SettingsGeneral.dc.html` |
 | Reading | `SettingsReading.dc.html` |
+| Reading, edit a section | `SettingsReadingSectionEdit.dc.html` |
+| Reading, sharing off | `SettingsReadingSharingOff.dc.html` |
 | SEO | `Settings.dc.html` |
 | Email and forms | `SettingsEmail.dc.html` |
 | Privacy policy, how long things are kept, Minimal theme | `MinimalPrivacyKept.dc.html` |

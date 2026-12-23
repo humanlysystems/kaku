@@ -7,6 +7,7 @@ import { expect } from "vitest";
 import { base64UrlDecode, base64UrlEncode, randomId, sha256, sha256Hex } from "../src/lib/crypto";
 import { COSE_ALG } from "../src/auth/cose";
 import { handleApi } from "../src/api/index";
+import type { Publisher } from "../src/publisher/publisher";
 
 type Cbor = number | string | Uint8Array | boolean | Cbor[] | Map<Cbor, Cbor>;
 
@@ -182,6 +183,21 @@ export async function settleSite(): Promise<void> {
   for (let wait = 0; wait < 100 && (await publisher.publishing()); wait++) await new Promise((resolve) => setTimeout(resolve, 20));
   await forgetPointer();
   forgetLists();
+}
+
+/**
+ * Keeps the Publisher from starting a run until the returned function is called. A publish queue
+ * message can arrive after settleSite() and start one, which matters to a test that reads what the
+ * next run removes. It takes the lease a real runner takes, once no run is under way.
+ */
+export async function holdPublisher(): Promise<() => Promise<void>> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const publisher = env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
+  await runInDurableObject(publisher, async (instance: Publisher, state) => {
+    while (await instance.publishing()) await new Promise((resolve) => setTimeout(resolve, 5));
+    state.storage.kv.put("phase", { phase: "cleaning", runnerId: "held-by-test", leaseUntil: Date.now() + 60_000 });
+  });
+  return () => runInDurableObject(publisher, (_instance: Publisher, state) => state.storage.kv.put("phase", { phase: "idle", runnerId: "", leaseUntil: 0 }));
 }
 
 /** Creates, saves and publishes an entry through the admin API; returns its id. */

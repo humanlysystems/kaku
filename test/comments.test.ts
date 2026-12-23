@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, type SettingsGroups, writeSettingsStatement } from "../src/db/settings";
-import { call, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
+import { call, holdPublisher, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 const TOKEN = { "cf-turnstile-response": "test-token" };
@@ -255,6 +255,8 @@ describe("comment moderation", () => {
     const [deleted] = await storedComments(id);
     expect((await call(`/ctrl/api/comments/${deleted?.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
 
+    // A run after the erase drops the older version, and Make live then answers 404, not 409.
+    const releasePublisher = await holdPublisher();
     // The deleted comment still holds the name, address and text, so it counts and is erased.
     const address = { email: "erase-live@mail.example" };
     expect(await json(await call("/ctrl/api/erase/preview", { cookie: owner, body: address }))).toEqual({ comments: 2, messages: 0 });
@@ -266,6 +268,7 @@ describe("comment moderation", () => {
     const refused = await call(`/ctrl/api/site-versions/${beforeErase?.id}/make-live`, { cookie: owner, body: {} });
     expect(refused.status).toBe(409);
     expect(await json<{ error: string; message: string }>(refused)).toMatchObject({ error: "erased_since", message: expect.stringContaining("erased") });
+    await releasePublisher();
 
     // The next run drops versions started before the erase; one built after it can be made live.
     await publishEntry(owner, "post", "erase-live-three");

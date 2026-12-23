@@ -1,0 +1,58 @@
+// The parts Kaku draws for {{> kaku/<name>}}. They carry security or privacy rules (form fields,
+// Turnstile, honeypots, plain share links), so a theme places and styles them but never writes their
+// markup. The markup is the shared code every bundled theme already uses (themes/shared/).
+
+import type { SafeHtml } from "../lib/html";
+import { commentsSection, contactForm, newsletterSignup, type TurnstileTheme } from "../../themes/shared/forms";
+import { numberedPagination } from "../../themes/shared/pager";
+import { needsShareScript, shareButtons } from "../../themes/shared/share";
+import type { CommentsData, PageContext, Pagination, ShareData, ThemeManifest } from "../render/types";
+import type { KakuPart } from "./types";
+
+/** What the parts of one page draw from, besides the page's context. */
+export interface PartInput {
+  context: PageContext;
+  manifest: ThemeManifest;
+  comments?: CommentsData;
+  share?: ShareData;
+  /** The list's first page and where this page sits, on list and tag pages. */
+  pagination?: { base: string; pagination: Pagination };
+}
+
+/** What drawing the parts of one page has used, for the page's scripts. */
+export interface PartState {
+  sharesDrawn: number;
+  needsShareScript: boolean;
+}
+
+/** A one-mode theme gets the Turnstile widget in that mode; otherwise it follows the site's mode. */
+const turnstileTheme = (input: PartInput): TurnstileTheme => (input.manifest.modes.length === 1 ? (input.manifest.modes[0] ?? "auto") : input.context.site.appearance.mode);
+
+export function drawPart(name: KakuPart, input: PartInput, state: PartState): SafeHtml | string {
+  switch (name) {
+    case "comments":
+      return input.comments ? commentsSection(input.context, input.comments, turnstileTheme(input)) : "";
+    case "contact-form":
+      return input.context.contactForm ? contactForm(input.context.contactForm, turnstileTheme(input)) : "";
+    case "newsletter":
+      return newsletterSignup(input.context, turnstileTheme(input));
+    case "share": {
+      if (!input.share?.enabled) return "";
+      state.sharesDrawn += 1;
+      state.needsShareScript ||= needsShareScript(input.share);
+      return shareButtons(input.share, state.sharesDrawn);
+    }
+    case "pagination":
+      return input.pagination ? numberedPagination(input.pagination.base, input.pagination.pagination) : "";
+    case "cookie-notice":
+      // The shared core already writes the notice first in <body>, where a keyboard or screen reader
+      // meets it before the page (src/render/document.ts), so the part places nothing a second time.
+      return "";
+    case "search-box":
+      // Deferred: site search is not built. The part places nothing.
+      return "";
+    case "contents":
+      // Deferred: the post contents list is not built. The part places nothing.
+      return "";
+  }
+}

@@ -1,0 +1,5 @@
+<div class="stack">
+<div class="list-head"><h1 class="list-title">Tagged “{{tag.name}}”</h1><p class="list-subtitle">{{plural list.total "post" "posts"}}{{#if list.pagination.paged}} · page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></div>
+<ol class="dated-list dated-list-long">{{#each list.entries}}<li class="dated-row"><time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time><a href="{{url}}">{{title}}</a></li>{{/each}}</ol>
+{{> kaku/pagination}}
+</div>

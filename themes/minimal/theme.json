@@ -1,5 +1,10 @@
 {
   "name": "Minimal",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "minimal"
+  ],
   "modes": [
     "light",
     "dark",

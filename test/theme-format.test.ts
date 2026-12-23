@@ -1,0 +1,286 @@
+// The template reader on its own: the syntax, escaping by place, the checker's messages, the limits,
+// and templates written to break out of them.
+
+import { describe, expect, it } from "vitest";
+import { raw } from "../src/lib/html";
+import type { SiteData, ThemeManifest } from "../src/render/types";
+import { checkTemplate } from "../src/theme-format/check";
+import { compileTheme } from "../src/theme-format/compile";
+import { readStylesheet } from "../src/theme-format/css";
+import { TemplateError, TemplateRenderError } from "../src/theme-format/errors";
+import { MAX_NESTING_DEPTH, MAX_OUTPUT_CHARS, MAX_TEMPLATE_CHARS } from "../src/theme-format/limits";
+import { readManifest } from "../src/theme-format/manifest";
+import { parseTemplate } from "../src/theme-format/parser";
+import { renderTemplate, type RenderEnvironment } from "../src/theme-format/render";
+import { templateSchema, type ObjectSchema } from "../src/theme-format/schema";
+import minimalManifest from "../themes/minimal/theme.json";
+
+const manifest = minimalManifest as ThemeManifest;
+
+const site = { dateFormat: "d MMMM yyyy", timeZone: "UTC" } as SiteData;
+
+const environment = (partials: Record<string, string> = {}): RenderEnvironment => ({
+  partials: Object.fromEntries(Object.entries(partials).map(([name, source]) => [name, parseTemplate(source, `templates/partials/${name}.html`)])),
+  kakuPart: (name) => `[${name}]`,
+  helpers: { site, formatDate: (iso) => `full:${iso.slice(0, 10)}`, asset: (name) => `/_kaku/site/${name}` },
+});
+
+const render = (source: string, data: unknown, partials: Record<string, string> = {}): string => renderTemplate(parseTemplate(source, "templates/test.html"), data, environment(partials)).value;
+
+const parseError = (source: string): TemplateError => {
+  try {
+    parseTemplate(source, "templates/post.html");
+  } catch (error) {
+    if (error instanceof TemplateError) return error;
+    throw error;
+  }
+  throw new Error("The template parsed");
+};
+
+const SCHEMA: ObjectSchema = {
+  type: "object",
+  about: "",
+  fields: {
+    entry: { type: "object", about: "", fields: { title: { type: "text", about: "", example: "" }, html: { type: "html", about: "", example: "" }, publishedAt: { type: "date", about: "", example: "" }, pinned: { type: "boolean", about: "", example: "" } } },
+    list: { type: "object", about: "", fields: { total: { type: "number", about: "", example: "" }, entries: { type: "list", about: "", item: { type: "object", about: "", fields: { title: { type: "text", about: "", example: "" } } } } } },
+  },
+};
+
+const check = (source: string, partials: Record<string, string> = {}, assets: string[] = []): string[] =>
+  checkTemplate(parseTemplate(source, "templates/post.html"), SCHEMA, { partials: Object.fromEntries(Object.entries(partials).map(([name, text]) => [name, parseTemplate(text, `templates/partials/${name}.html`)])), assets: new Set(assets) }).map((error) => error.message);
+
+describe("Template syntax", () => {
+  it("places values escaped, and only SafeHtml as it is", () => {
+    expect(render("<p>{{entry.title}}</p>", { entry: { title: "<b>Hi</b> & \"you\"" } })).toBe("<p>&lt;b&gt;Hi&lt;/b&gt; &amp; &quot;you&quot;</p>");
+    expect(render("<div>{{entry.html}}</div>", { entry: { html: raw("<p>Body</p>") } })).toBe("<div><p>Body</p></div>");
+    expect(render('<a title="{{entry.html}}">x</a>', { entry: { html: raw('<p class="a">') } })).toBe('<a title="&lt;p class=&quot;a&quot;&gt;">x</a>');
+    expect(render("<p>{{missing.value}}</p>", {})).toBe("<p></p>");
+    expect(render("<p>{{n}}</p>", { n: 0 })).toBe("<p>0</p>");
+    expect(render("<p>{{flag}}{{group}}{{items}}</p>", { flag: true, group: { a: 1 }, items: [1] })).toBe("<p></p>");
+  });
+
+  it("chooses with #if, #unless and else, and repeats with #each and its loop values", () => {
+    expect(render("{{#if a}}yes{{else}}no{{/if}}", { a: "x" })).toBe("yes");
+    expect(render("{{#if a}}yes{{else}}no{{/if}}", { a: [] })).toBe("no");
+    expect(render("{{#unless a}}none{{/unless}}", { a: "" })).toBe("none");
+    expect(render("{{#each items}}{{@index}}:{{this}}{{#if @first}}F{{/if}}{{#if @last}}L{{/if}} {{/each}}", { items: ["a", "b", "c"] })).toBe("0:aF 1:b 2:cL ");
+    expect(render("{{#each items}}x{{else}}empty{{/each}}", { items: [] })).toBe("empty");
+    expect(render("{{items.1.name}}", { items: [{ name: "a" }, { name: "b" }] })).toBe("b");
+  });
+
+  it("looks names up from the innermost item outwards", () => {
+    const data = { title: "Site", groups: [{ name: "G", entries: [{ title: "E" }] }] };
+    expect(render("{{#each groups}}{{#each entries}}{{title}}/{{name}}/{{this.title}}{{/each}}{{/each}}|{{title}}", data)).toBe("E/G/E|Site");
+  });
+
+  it("never reads a prototype", () => {
+    expect(render("{{constructor}}{{__proto__}}{{title.length}}{{toString}}{{items.length}}", { title: "abc", items: [1, 2] })).toBe("");
+    expect(render("{{#if constructor}}bad{{/if}}{{#each __proto__}}bad{{/each}}", {})).toBe("");
+  });
+
+  it("drops the line of a standalone block tag", () => {
+    expect(render("<ul>\n  {{#each items}}\n  <li>{{this}}</li>\n  {{/each}}\n</ul>\n", { items: ["a", "b"] })).toBe("<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>\n");
+    expect(render("<p>{{#if a}}\nkept{{/if}}</p>", { a: true })).toBe("<p>\nkept</p>");
+  });
+
+  it("places partials with the same data, and Kaku's parts", () => {
+    expect(render("<div>{{> card}}{{> kaku/share}}</div>", { title: "T" }, { card: "<b>{{title}}</b>" })).toBe("<div><b>T</b>[share]</div>");
+  });
+
+  it("runs only the four helpers", () => {
+    expect(render('{{date d}}|{{date d "short"}}|{{date d "year"}}|{{date d "month-day"}}|{{date d "iso"}}', { d: "2026-12-18T09:00:00.000Z" })).toBe("full:2026-12-18|18 Dec 2026|2026|18 Dec|2026-12-18T09:00:00.000Z");
+    expect(render('{{plural n "post" "posts"}}/{{plural m "post" "posts"}}', { n: 1, m: 14 })).toBe("1 post/14 posts");
+    expect(render("{{first-letter t}}", { t: "  Éclair" })).toBe("É");
+    expect(render('<img src="{{asset "images/logo.png"}}" alt="">', {})).toBe('<img src="/_kaku/site/images/logo.png" alt="">');
+    expect(parseError("{{uppercase entry.title}}").message).toContain('Unknown helper "uppercase"');
+  });
+});
+
+describe("Escaping by place", () => {
+  it("lets only safe addresses into link attributes", () => {
+    expect(render('<a href="{{u}}">x</a>', { u: "javascript:alert(1)" })).toBe('<a href="">x</a>');
+    expect(render('<a href="{{u}}">x</a>', { u: " JaVaScRiPt:alert(1)" })).toBe('<a href="">x</a>');
+    expect(render('<a href="{{u}}">x</a>', { u: "//evil.example" })).toBe('<a href="">x</a>');
+    expect(render('<a href="{{u}}">x</a>', { u: "/blog?a=1&b=2" })).toBe('<a href="/blog?a=1&amp;b=2">x</a>');
+    expect(render('<a href="/tag/{{u}}">x</a>', { u: "javascript:alert(1)" })).toBe('<a href="/tag/">x</a>');
+    expect(render('<a href="mailto:{{u}}">x</a>', { u: "a@example.com" })).toBe('<a href="mailto:a@example.com">x</a>');
+    expect(render('<img src="{{#if a}}{{u}}{{/if}}" alt="">', { a: true, u: "data:text/html,x" })).toBe('<img src="" alt="">');
+    expect(render('<a href="{{#if a}}/x{{/if}}{{u}}">x</a>', { a: false, u: "javascript:alert(1)" })).toBe('<a href="">x</a>');
+  });
+
+  it("refuses placeholders where escaping cannot protect them", () => {
+    expect(parseError("<{{tag}}>").message).toContain("tag name");
+    expect(parseError("</{{tag}}>").message).toContain("tag name");
+    expect(parseError("<{{#if a}}script{{/if}}>").message).toContain("tag name");
+    expect(parseError('<a {{attr}}="x">').message).toContain("attribute name");
+    expect(parseError("<a href={{u}}>").message).toContain("must be quoted");
+    expect(parseError('<p style="color: {{c}}">').message).toContain("style attribute");
+    expect(parseError("<!-- {{x}} -->").message).toContain("comment");
+    expect(parseError('<a href="{{> card}}">x</a>').message).toContain("between tags");
+  });
+
+  it("refuses markup that runs script, so an uploaded theme's scripts stay off", () => {
+    expect(parseError("<script>alert(1)</script>").message).toContain("<script>");
+    expect(parseError("<SCRIPT src=x></SCRIPT>").message).toContain("<script>");
+    expect(parseError('<img src="x" onerror="alert(1)">').message).toContain("onerror");
+    expect(parseError('<a href="javascript:alert(1)">x</a>').message).toContain("javascript:");
+    expect(parseError('<a href=" java\tscript:alert(1)">x</a>').message).toContain("javascript:");
+    expect(parseError('<a href="java{{x}}script:alert(1)">x</a>').message).toContain("javascript:");
+    expect(parseError('<iframe srcdoc="x"></iframe>').message).toContain("<iframe>");
+    expect(parseError('<svg><animate attributeName="href" values="javascript:alert(1)"/></svg>').message).toContain("<animate>");
+    expect(parseError('<style>body{}</style>').message).toContain("<style>");
+    expect(parseError('<base href="https://evil.example/">').message).toContain("<base>");
+  });
+
+  it("needs each block to end in the same place in the HTML as it starts", () => {
+    expect(render('<a{{#if c}} class="x"{{/if}} href="/">y</a>', { c: true })).toBe('<a class="x" href="/">y</a>');
+    expect(parseError("{{#if a}}<a {{/if}}>").message).toContain("ends in a different place");
+    expect(parseError('<a class="{{#if a}}x" {{/if}}>').message).toContain("ends in a different place");
+    expect(parseError("{{#if a}}<p>{{else}}<a {{/if}}").message).toContain("ends in a different place");
+  });
+});
+
+describe("Reading mistakes", () => {
+  it("reports the file, line and column", () => {
+    const error = parseError("<p>\n  {{#if a}}\n</p>");
+    expect(error.message).toBe("templates/post.html:2:3: {{#if}} is never closed with {{/if}}.");
+    expect(parseError("{{#each a}}{{/if}}").message).toContain("{{/if}} closes {{#each}}, opened at line 1");
+    expect(parseError("{{/each}}").message).toContain("never opened");
+    expect(parseError("{{else}}").message).toContain("outside any");
+    expect(parseError("{{{entry.html}}}").message).toContain("Triple braces");
+    expect(parseError("{{entry.title").message).toContain("no closing }}");
+    expect(parseError("{{#with entry}}{{/with}}").message).toContain("The blocks are");
+    expect(parseError("{{#if a == b}}{{/if}}").message).toContain("no expressions");
+    expect(parseError("{{entry.title()}}").message).toContain("not a placeholder name");
+    expect(parseError('{{date "x}}').message).toContain("unclosed quote");
+    expect(parseError("<a").message).toContain("ends inside a tag");
+  });
+
+  it("checks names against the page's fields and suggests the nearest", () => {
+    expect(check("{{entry.titel}}")).toEqual(['templates/post.html:1:1: Unknown placeholder "entry.titel". Did you mean "entry.title"?']);
+    expect(check("{{entri.title}}")).toEqual(['templates/post.html:1:1: Unknown placeholder "entri.title". Did you mean "entry.title"?']);
+    expect(check("{{#each list.entries}}{{titl}}{{/each}}")[0]).toContain('Did you mean "title"?');
+    expect(check("{{#each list.entries}}{{entry.title}}{{list.total}}{{/each}}")).toEqual([]);
+    expect(check("{{entry}}")[0]).toContain("is a group of fields, not something to print. Place one of its fields, such as entry.title.");
+    expect(check("{{list.entries}}")[0]).toContain("Repeat it with {{#each}}");
+    expect(check("{{entry.pinned}}")[0]).toContain("Use it with {{#if}}");
+    expect(check("{{#each entry}}{{/each}}")[0]).toContain("needs a list");
+    expect(check("{{@index}}")[0]).toContain("only inside {{#each}}");
+    expect(check("{{entry.title.length}}")[0]).toContain("which has no fields");
+  });
+
+  it("checks partials, parts, helpers and assets", () => {
+    expect(check("{{> crad}}", { card: "" })[0]).toContain('There is no partial "crad" in templates/partials. Did you mean "card"?');
+    expect(check("{{> card}}", { card: "{{entry.nope}}" })[0]).toMatch(/^templates\/partials\/card\.html:1:1: Unknown placeholder "entry.nope"/);
+    expect(check("{{> kaku/coments}}")[0]).toContain('Did you mean "kaku/comments"?');
+    expect(check("{{> loop}}", { loop: "{{> loop}}" })[0]).toContain("more than 8 deep");
+    expect(check('{{date entry.publishedAt "long"}}')[0]).toContain("form is one of");
+    expect(check('{{plural list.total "post"}}')[0]).toContain("takes 3 values");
+    expect(check('{{plural entry.title "a" "b"}}')[0]).toContain("must be a number");
+    expect(check('{{asset "images/logo.pmg"}}', {}, ["images/logo.png"])[0]).toContain('Did you mean "images/logo.png"?');
+    expect(check('{{asset entry.title}}')[0]).toContain("file name in quotes");
+    expect(check('{{date entry.publishedAt}}{{asset "images/logo.png"}}{{first-letter entry.title}}{{plural list.total "a" "b"}}', {}, ["images/logo.png"])).toEqual([]);
+  });
+
+  it("knows every field Minimal's post template may use", () => {
+    const schema = templateSchema("post", manifest);
+    expect(Object.keys(schema.fields)).toEqual(["site", "menus", "options", "page", "entry", "related", "comments", "share", "support", "contactForm", "policyPage"]);
+  });
+});
+
+describe("Limits", () => {
+  it("refuses a template over the size limit", () => {
+    expect(parseError("x".repeat(MAX_TEMPLATE_CHARS + 1)).message).toContain(`the limit is ${MAX_TEMPLATE_CHARS}`);
+  });
+
+  it("refuses blocks nested too deep", () => {
+    const deep = "{{#if a}}".repeat(MAX_NESTING_DEPTH + 1) + "{{/if}}".repeat(MAX_NESTING_DEPTH + 1);
+    expect(parseError(deep).message).toContain(`nested more than ${MAX_NESTING_DEPTH} deep`);
+  });
+
+  it("stops a page that renders too much", () => {
+    const data = { items: Array.from({ length: 300 }, (_, index) => index), big: "x".repeat(200_000) };
+    expect(() => render("{{#each items}}{{big}}{{/each}}", data)).toThrow(TemplateRenderError);
+    expect(() => render("{{#each items}}{{big}}{{/each}}", data)).toThrow(`more than ${MAX_OUTPUT_CHARS} characters`);
+  });
+
+  it("stops loops inside loops that write nothing", () => {
+    const items = Array.from({ length: 200 }, (_, index) => index);
+    expect(() => render("{{#each items}}{{#each items}}{{#each items}}{{/each}}{{/each}}{{/each}}", { items })).toThrow("steps to render");
+  });
+
+  it("stops partials that place each other at render time too", () => {
+    expect(() => render("{{> a}}", {}, { a: "{{> b}}", b: "{{> a}}" })).toThrow("more than 8 deep");
+  });
+});
+
+describe("theme.json", () => {
+  const valid = { ...minimalManifest };
+
+  it("accepts the bundled manifests", async () => {
+    for (const name of ["minimal", "night", "iki", "ma", "satori"]) {
+      const json = (await import(`../themes/${name}/theme.json`)).default;
+      expect(readManifest(JSON.stringify(json)).errors.map((error) => error.message), name).toEqual([]);
+    }
+  });
+
+  it("names each field that is wrong", () => {
+    const messages = (value: unknown) => readManifest(JSON.stringify(value)).errors.map((error) => error.message);
+    expect(messages({ ...valid, version: "one" })).toEqual(['theme.json: version must look like "1.0.0".']);
+    expect(messages({ ...valid, categories: ["sports"] })[0]).toContain("categories must list one or more of minimal, editorial");
+    expect(messages({ ...valid, defaultMode: "sepia" })[0]).toContain("defaultMode must be one of the theme's modes");
+    expect(messages({ ...valid, accents: ["red"] })[0]).toContain("accents must list colours");
+    expect(messages({ ...valid, layouts: [{ id: "a", label: "A", kind: "text" }, { id: "a", label: "B", kind: "photo" }] })[0]).toContain('"a" is used twice');
+    expect(messages({ ...valid, optionz: [] })[0]).toContain('"optionz" is not a theme.json field');
+    expect(messages({ ...valid, options: [{ name: "photoSide", label: "Photo side", values: ["left"] }] })[0]).toContain("values must be [false, true]");
+    expect(messages({ ...valid, options: [{ name: "dropCaps", label: "Drop caps", values: [false, true] }] })).toEqual([]);
+    expect(readManifest("{nope").errors[0]?.message).toContain("theme.json: is not valid JSON");
+    expect(messages([])[0]).toContain("must be a JSON object");
+  });
+});
+
+describe("Stylesheets", () => {
+  const assets = new Set(["fonts/a.woff2", "images/b.png"]);
+
+  it("rewrites url() to the theme's own files", () => {
+    expect(readStylesheet("assets/style.css", 'src: url("fonts/a.woff2"); background: url(./images/b.png);', assets)).toEqual({ css: "src: asset(fonts/a.woff2); background: asset(images/b.png);", errors: [] });
+  });
+
+  it("refuses anything outside the theme, and @import", () => {
+    const errors = (css: string) => readStylesheet("assets/style.css", css, assets).errors.map((error) => error.message);
+    expect(errors("a{background:url(https://evil.example/x.png)}")[0]).toContain("points outside the theme");
+    expect(errors("a{background:url(/media/x.png)}")[0]).toContain("points outside the theme");
+    expect(errors("a{background:url(../../secrets.png)}")[0]).toContain("points outside the theme");
+    expect(errors("a{background:url(//evil.example/x.png)}")[0]).toContain("points outside the theme");
+    expect(errors("a{background:url(data:image/png;base64,AAAA)}")[0]).toContain("points outside the theme");
+    expect(errors("a{background:url(images/missing.png)}")[0]).toContain("which is not in the theme");
+    expect(errors('@import "other.css";')[0]).toContain("@import is not supported");
+    expect(errors("a{background:u\\72l(https://evil.example/x.png)}")[0]).toContain("backslash escapes");
+  });
+});
+
+describe("Theme folders", () => {
+  const text = (value: object) => JSON.stringify(value);
+  const folder = (templates: Record<string, string>, extra: Record<string, string> = {}) =>
+    new Map<string, string>([["theme.json", text(minimalManifest)], ...Object.entries(templates).map(([name, source]): [string, string] => [`templates/${name}.html`, source]), ...Object.entries(extra)]);
+  const required = { base: "{{content}}", home: "<p>{{site.title}}</p>", post: "<h1>{{entry.title}}</h1>", list: "<h1>{{section.name}}</h1>", "not-found": "<p>404</p>" };
+
+  it("builds a folder with the five required templates", () => {
+    const result = compileTheme("test", folder(required, { "assets/style.css": "body{}", "assets/fonts/a.woff2": "x", "assets/scripts/menu.js": "" }));
+    expect(result.errors).toEqual([]);
+    expect(result.bundle?.assets).toEqual({ "fonts/a.woff2": { source: "/_kaku/fonts/themes/test/fonts/a.woff2", contentType: "font/woff2" } });
+    expect(result.bundle?.scripts).toEqual(["scripts/menu.js"]);
+  });
+
+  it("lists each missing template and each mistake", () => {
+    const missing = compileTheme("test", folder({ base: "{{content}}" }));
+    expect(missing.errors.map((error) => error.file)).toEqual(["templates/home.html", "templates/post.html", "templates/list.html", "templates/not-found.html"]);
+    const broken = compileTheme("test", folder({ ...required, extra: "x" }, { "assets/x.svg": "<svg/>" }));
+    expect(broken.errors.map((error) => error.message)).toEqual([expect.stringContaining("templates/extra.html: is not a template Kaku draws"), expect.stringContaining("assets/x.svg: is not a file")]);
+  });
+
+  it("checks a fallback template under every page it draws", () => {
+    // tag.html is missing, so list.html also draws tag pages, where there is no section.
+    expect(compileTheme("test", folder({ ...required, list: "{{section.name}}{{tag.name}}{{secton.name}}" })).errors.map((error) => error.message)).toEqual(['templates/list.html:1:29: Unknown placeholder "secton.name". Did you mean "section.name"?']);
+  });
+});

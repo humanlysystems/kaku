@@ -1,0 +1,234 @@
+// Every field each template receives, with what it holds and an example. The checker reads this to
+// refuse a placeholder no template is ever given (and to suggest the nearest name), and
+// ./reference.ts writes it out as the theme reference. ./data.ts builds the values; a test checks
+// that the two agree. Two parts depend on the theme: `options` lists its theme.json options, and
+// `section.uses` its layouts and their choices.
+
+import type { ThemeManifest } from "../render/types";
+
+export type ScalarType = "text" | "html" | "number" | "boolean" | "date" | "url";
+
+export type FieldSchema =
+  | { type: ScalarType; about: string; example: string; optional?: boolean }
+  | { type: "object"; about: string; fields: Record<string, FieldSchema>; optional?: boolean; entry?: boolean }
+  | { type: "list"; about: string; item: FieldSchema; optional?: boolean };
+
+export type ObjectSchema = Extract<FieldSchema, { type: "object" }>;
+
+/** The templates a theme may hold. docs/design.md, "What a theme is made of". */
+export const TEMPLATE_NAMES = ["base", "home", "post", "page", "project", "list", "tag", "author", "search", "not-found"] as const;
+export type TemplateName = (typeof TEMPLATE_NAMES)[number];
+
+export const REQUIRED_TEMPLATES: readonly TemplateName[] = ["base", "home", "post", "list", "not-found"];
+
+/** A missing template falls back the way WordPress's do: project and page to post; tag, author and search to list. */
+export const TEMPLATE_FALLBACK: Partial<Record<TemplateName, TemplateName>> = { project: "post", page: "post", tag: "list", author: "list", search: "list" };
+
+const scalar = (type: ScalarType) => (about: string, example: string, optional = false): FieldSchema => ({ type, about, example, ...(optional ? { optional } : {}) });
+const text = scalar("text");
+const html = scalar("html");
+const number = scalar("number");
+const yesNo = scalar("boolean");
+const date = scalar("date");
+const url = scalar("url");
+const group = (about: string, fields: Record<string, FieldSchema>, optional = false): ObjectSchema => ({ type: "object", about, fields, ...(optional ? { optional } : {}) });
+const list = (about: string, item: FieldSchema): FieldSchema => ({ type: "list", about, item });
+
+const image = (about: string) =>
+  group(
+    about,
+    {
+      url: url("The file's address.", "/media/2f9c1a.jpg"),
+      alt: text("The description the owner wrote for it; empty for a decorative picture.", "The kitchen window at seven"),
+      width: number("Its width in pixels; empty when unknown.", "1600", true),
+      height: number("Its height in pixels; empty when unknown.", "1067", true),
+      hasSize: yesNo("True when both width and height are known.", "true"),
+      srcset: text("The smaller WebP copies for srcset; empty when there are none.", "/media/2f9c1a-800.webp 800w, /media/2f9c1a-1600.webp 1600w"),
+    },
+    true,
+  );
+
+const link = (about: string, label: string, address: string) => group(about, { label: text("The link's text.", label), url: url("Its address.", address) });
+
+const menuItem = (about: string, fields: Record<string, FieldSchema> = {}): ObjectSchema =>
+  group(about, {
+    label: text("The link's text.", "Writing"),
+    url: url("Its address.", "/blog"),
+    ariaCurrent: text('"page" when it is the page being shown, "true" when the page belongs to the list it leads to, else empty. Write it as aria-current.', "page"),
+    ...fields,
+  });
+
+const headerLink = menuItem("One header menu link.", {
+  hasChildren: yesNo("True when the link has sub-items.", "false"),
+  children: list("Its sub-items; the header menu holds one level.", menuItem("One sub-item.")),
+});
+
+/** An entry's fields. The reference lists them once, under "An entry". */
+export function entrySchema(about: string, optional = false): ObjectSchema {
+  return { ...entryGroup(about, optional), entry: true };
+}
+
+function entryGroup(about: string, optional: boolean): ObjectSchema {
+  return group(
+    about,
+    {
+      title: text("The title.", "Notes on slow mornings"),
+      subtitle: text("The subtitle; empty when there is none.", "A small habit"),
+      url: url("The entry's address.", "/notes-on-slow-mornings"),
+      excerpt: text("The excerpt, used as the opening short answer.", "Why I keep the first hour of the day for the kettle."),
+      html: html("The body, already made safe; placed as it is.", "<p>Most mornings…</p>"),
+      cover: image("The cover photo; in a section's list it is empty when the section hides covers. A project's cover is its icon."),
+      coverFull: yesNo("True when a post asks for its cover across the page.", "true"),
+      coverInline: yesNo("True when a post asks for its cover inside the text column.", "false"),
+      coverCaption: text("The line under the cover on the post's own page; empty when there is none.", "The kitchen window at seven, before anyone else is up."),
+      pageWidth: text("A page's reading width: standard, wide or full.", "standard"),
+      publishedAt: date("When it was published, as an ISO date. Format it with the date helper.", "2026-12-18T09:00:00.000Z"),
+      updatedAt: date("When it was last updated.", "2026-12-19T10:30:00.000Z"),
+      author: text("The author's name, else the owner's, else the site title.", "Sam Lee"),
+      readingMinutes: number("Minutes to read it.", "4"),
+      tags: list("Its tags that have a page.", link("One tag.", "mornings", "/tag/mornings")),
+      category: group("Its category; empty when it has none.", { name: text("The category's name.", "Notes") }, true),
+      isPost: yesNo("True for a post.", "true"),
+      isPage: yesNo("True for a page.", "false"),
+      isProject: yesNo("True for a project.", "false"),
+      pinned: yesNo("True when the owner pinned it.", "false"),
+      project: group(
+        "A project's own fields; empty for posts and pages.",
+        {
+          line: text("Its one-line description.", "A tiny tool for daily notes."),
+          group: text("The group it is listed under; empty when it has none.", "Making now"),
+          status: text("Active, Paused or Archived.", "Active"),
+          links: list("Its links.", link("One link.", "Source", "https://example.com/source")),
+          ownPage: yesNo("True when the project has a page of its own.", "true"),
+          url: url("Its own page, or its section's list when it has none.", "/notes-tool"),
+        },
+        true,
+      ),
+    },
+    optional,
+  );
+}
+
+function sectionSchema(manifest: ThemeManifest): ObjectSchema {
+  const uses: Record<string, FieldSchema> = {};
+  for (const layout of manifest.layouts) {
+    uses[layout.id] = yesNo(`True when the section uses the ${layout.label} layout.`, "true");
+    for (const [name, values] of Object.entries(layout.options ?? {})) for (const value of values) uses[`${name}-${value}`] = yesNo(`True when the ${layout.label} layout's ${name} is ${value}.`, "false");
+  }
+  return group("The section: a list of posts or of projects.", {
+    name: text("The section's name.", "Writing"),
+    nameInSentence: text('The name as it reads inside a sentence, as in "All writing".', "writing"),
+    url: url("The list's address.", "/blog"),
+    description: text("The line under the list's title; empty when there is none.", "Essays and notes, newest first."),
+    isPosts: yesNo("True for a list of posts.", "true"),
+    isProjects: yesNo("True for a list of projects.", "false"),
+    layout: text("The layout in use: the section's own when the theme offers it, else the theme's first.", manifest.layouts[0]?.id ?? "list"),
+    uses: group("One yes/no per layout and per layout choice in theme.json; the ones in use are true.", uses),
+    showCovers: yesNo("The section's Layouts switch for covers (or project icons).", "true"),
+    showExcerpts: yesNo("The switch for excerpts (or projects' one-line descriptions).", "true"),
+    showDates: yesNo("The switch for dates.", "true"),
+  });
+}
+
+const entries = (about: string) => list(about, entrySchema("One entry."));
+
+const listSchema = group("The entries on this page of the list.", {
+  entries: entries("The entries, in the list's order."),
+  years: list("The same entries under their years.", group("One year.", { year: text("The year, in the site's time zone.", "2026"), entries: entries("Its entries.") })),
+  groups: list("The same entries under their project groups; posts form one group with no name.", group("One group.", { name: text("The group's name; empty for entries with no group.", "Making now"), number: number("Its place among the groups, counting from 0.", "0"), entries: entries("Its entries.") })),
+  total: number("Entries in the whole list, across every page.", "14"),
+  pagination: group("Where this page sits in the list.", {
+    page: number("This page's number.", "2"),
+    pages: number("How many pages the list has.", "3"),
+    paged: yesNo("True when the list has more than one page.", "true"),
+    newer: url("The page of newer entries; empty on the first page.", "/blog", true),
+    older: url("The page of older entries; empty on the last page.", "/blog/page/3", true),
+  }),
+});
+
+function optionsSchema(manifest: ThemeManifest): ObjectSchema {
+  const fields: Record<string, FieldSchema> = {};
+  for (const option of manifest.options ?? []) fields[option.name] = typeof option.values[0] === "boolean" ? yesNo(option.label, String(option.values[0])) : text(`${option.label}: ${option.values.join(", ")}.`, String(option.values[0] ?? ""));
+  return group("The theme's own options from theme.json, as Appearance › Style sets them.", fields);
+}
+
+function commonFields(manifest: ThemeManifest): Record<string, FieldSchema> {
+  return {
+    site: group("The site.", {
+      title: text("The site's title.", "Your Site"),
+      tagline: text("The tagline; empty when there is none.", "Notes and projects"),
+      language: text("The site language.", "en"),
+      ownerName: text("The owner's name; empty when none is set.", "Sam Lee"),
+      displayName: text("The owner's name, else the site title.", "Sam Lee"),
+      initials: text("One or two capital letters from the site title, for a round site mark.", "YS"),
+      icon: image("The site icon; empty when none is set."),
+      social: list("The owner's social profiles, when Appearance › Menus shows them; else empty.", group("One profile.", { label: text("The network's name.", "GitHub"), url: url("The profile's address.", "https://github.com/example"), network: text("The network's key.", "github") })),
+      feedUrl: url("The Atom feed.", "/feed.xml"),
+      privacyLink: group("The Privacy link for the footer while the policy is on and the footer menu does not link it already.", { label: text("The link's text.", "Privacy"), url: url("Its address.", "/privacy") }, true),
+      footerText: text("The footer text from Appearance › Menus; empty when the owner left it empty.", "© Sam Lee"),
+      year: number("The current year, for a copyright line.", "2026"),
+      showCredit: yesNo("The Built with Kaku switch.", "true"),
+      showReadingTime: yesNo("The Settings › Reading switch for reading time on posts.", "true"),
+    }),
+    menus: group("The two menus. Links that are not safe addresses are already left out.", {
+      header: list("The header menu.", headerLink),
+      footer: list("The footer menu, always flat.", menuItem("One footer menu link.")),
+      headerShown: yesNo("True when the header menu is on and holds links.", "true"),
+      footerIsMain: yesNo("True when the footer menu is the site's navigation: the header menu is off or empty. Label its nav Main.", "false"),
+    }),
+    options: optionsSchema(manifest),
+    page: group("The page being drawn.", { path: text("Its path.", "/notes-on-slow-mornings") }),
+  };
+}
+
+const entryPageFields = (): Record<string, FieldSchema> => ({
+  entry: entrySchema("The post, page or project being shown."),
+  related: group("Entries around it.", {
+    older: entrySchema("The next older post in its section, or the next project; empty when there is none.", true),
+    newer: entrySchema("The next newer post, or the previous project; empty when there is none.", true),
+    latest: entries("Up to three other recent posts from the same section, newest first; empty for pages and projects."),
+  }),
+  comments: group("The post's comments, when it has them on; empty otherwise. Place {{> kaku/comments}} to draw them.", { count: number("Comments shown.", "2"), open: yesNo("False once the post no longer takes comments.", "true") }, true),
+  share: group("The share buttons, when Settings › Reading shows them on this entry; empty otherwise. Place {{> kaku/share}} where they go.", { underTitle: yesNo("True when they go under the title.", "false"), belowPost: yesNo("True when they go below the post.", "true") }, true),
+  support: group("The support button, when Integrations puts it at the end of every post; empty otherwise.", { url: url("Its address.", "https://example.com/support"), buttonText: text("Its text.", "Buy me a coffee"), provider: text("The service, for a class name.", "kofi") }, true),
+  contactForm: yesNo("True on the contact page while the contact form is on. Place {{> kaku/contact-form}} to draw it.", "false"),
+  policyPage: yesNo("True on the privacy policy Kaku writes.", "false"),
+});
+
+/** The fields one template receives in this theme. */
+export function templateSchema(name: TemplateName, manifest: ThemeManifest): ObjectSchema {
+  const common = commonFields(manifest);
+  switch (name) {
+    case "base":
+      return group("The frame around every page.", { ...common, content: html("The page drawn by its own template. Place it inside <main>.", "<article>…</article>") });
+    case "home":
+      return group("The home page.", {
+        ...common,
+        home: group("The home page's blocks, in the order Settings › Reading sets.", {
+          hasIntro: yesNo("True when one of the blocks is the intro.", "true"),
+          blocks: list(
+            "The blocks. Exactly one of intro, latest, projects and page is set on each.",
+            group("One block.", {
+              number: number("Its place on the page, counting from 1.", "1"),
+              intro: group("The intro text block.", { paragraphs: list("Its paragraphs.", text("One paragraph.", "I write about mornings and make small tools.")) }, true),
+              latest: group("The latest entries from a section.", { section: sectionSchema(manifest), entries: entries("The entries, newest first."), years: list("The same entries under their years.", group("One year.", { year: text("The year.", "2026"), entries: entries("Its entries.") })) }, true),
+              projects: group("The projects from a section.", { section: sectionSchema(manifest), entries: entries("The projects, in their own order.") }, true),
+              page: group("A page placed on the home page.", { entry: entrySchema("The page.") }, true),
+            }),
+          ),
+        }),
+      });
+    case "post":
+    case "page":
+    case "project":
+      return group(`The ${name} template. Also used for ${name === "post" ? "pages and projects when the theme has no page.html or project.html" : "nothing else"}.`, { ...common, ...entryPageFields() });
+    case "list":
+    case "author":
+    case "search":
+      return group("A section's list, one page of it.", { ...common, section: sectionSchema(manifest), list: listSchema });
+    case "tag":
+      return group("A tag's archive, one page of it.", { ...common, tag: group("The tag.", { name: text("The tag's name.", "mornings"), url: url("Its archive's address.", "/tag/mornings") }), list: listSchema });
+    case "not-found":
+      return group("The 404 page.", { ...common, notFound: group("Where a visitor with a broken link may have meant to go.", { sections: list("The menu's links to section lists.", group("One link.", { label: text("The link's text.", "Writing"), url: url("Its address.", "/blog"), nameInSentence: text("The text as it reads inside a sentence.", "writing") })) }) });
+  }
+}

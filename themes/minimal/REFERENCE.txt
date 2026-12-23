@@ -1,0 +1,641 @@
+KAKU THEME REFERENCE
+
+This file describes the theme format: what a theme folder holds, how templates are written, and
+every field each template receives. The starter theme next to this file is Minimal, written in
+this format. Kaku writes this reference from the same rules it checks themes with.
+
+
+THE FOLDER
+
+theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
+                    fonts, layouts, imageShape, noImage, menuDefault, textCase, motion, homeDefault,
+                    socialLinks and options
+templates/          base.html, home.html, post.html, page.html, project.html, list.html, tag.html,
+                    author.html, search.html, not-found.html
+templates/partials/ pieces the templates share, placed with {{> name}}; a partial in
+                    templates/partials/cards/row.html is {{> cards/row}}
+assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), images/ (PNG, JPEG,
+                    WebP, AVIF) and scripts/ (small optional scripts)
+
+Required: base.html, home.html, post.html, list.html, not-found.html. A missing template falls back
+the way WordPress's do: project.html falls back to post.html; page.html falls back to post.html;
+tag.html falls back to list.html; author.html falls back to list.html; search.html falls back to
+list.html.
+
+theme.json options: up to 12 switches and choices shown in Appearance › Style, each written as
+{"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false,
+true] for a switch. The first value is the default. Templates read them as {{options.<name>}}.
+
+A stylesheet loads only the theme's own files: url() must name a file under assets/, written
+relative to the stylesheet, and @import is refused. Kaku also adds a small stylesheet of CSS
+variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The
+<html> element carries data-mode, data-text-size, data-menu and data-rounded.
+
+
+TEMPLATES
+
+base.html is the frame around every page: the header, the menus and the footer. It places the page
+itself with {{content}}. Kaku writes the document head and the <body> element; base.html holds
+what goes inside <body>.
+
+{{entry.title}}              places a value, escaped for HTML. A value with no match prints
+                             nothing. Only values Kaku marks as HTML (such as entry.html and
+                             content) are placed as they are; escaping cannot be switched off.
+{{#if entry.cover}}…{{else}}…{{/if}}
+                             places its first part when the value is set (not empty, not false,
+                             not 0, not an empty list), else the part after {{else}}
+{{#unless x}}…{{/unless}}    the opposite of {{#if}}
+{{#each list.entries}}…{{else}}…{{/each}}
+                             repeats its part for each item of a list, or places the {{else}} part
+                             when the list is empty. Inside, names are looked up on the item first,
+                             then outwards, so {{title}} is the item's title and {{site.title}}
+                             still works. {{this}} is the item itself. @index counts from 0;
+                             @first and @last are true on the first and last item.
+{{notFound.sections.1}}      a number picks one item of a list, counting from 0
+{{> card}}                   places templates/partials/card.html, with the same data
+{{> kaku/comments}}          places one of the parts Kaku draws (below)
+
+There are no expressions and no other helpers. A line holding only a block tag or a partial
+leaves no blank line behind.
+
+Placeholders go between tags or inside quoted attribute values. A placeholder cannot be part of a
+tag name, an attribute name, an unquoted value, a style attribute or an HTML comment. In a link
+attribute (href, src, srcset, action and the like) a value that is not a safe address, such as
+javascript:, prints nothing. Templates cannot hold <script>, <style>, <iframe>, <object>, <embed>,
+<base>, <meta> or <link> elements, event handler attributes such as onclick, or javascript: links; a
+theme's scripts go in assets/scripts.
+
+
+HELPERS
+
+{{date entry.publishedAt}}            the site's date format, such as 18 December 2026
+{{date entry.publishedAt "short"}}    18 Dec 2026; the forms are "full", "short", "month-day", "year", "iso"
+                                      ("month-day" is 18 Dec, "year" is 2026, "iso" the date as stored)
+{{asset "images/logo.png"}}           the address of a file under assets/
+{{first-letter entry.title}}          the first letter, for a drop cap or a letter tile
+{{plural list.total "post" "posts"}}  1 post, 14 posts
+
+
+KAKU'S PARTS
+
+These carry security or privacy rules, so Kaku writes their markup and a theme places and styles
+them. Their class names stay the same from one version of Kaku to the next.
+
+{{> kaku/comments}}
+    A post's comments and the comment form. Classes: comments, comment-list, comment, comment-form,
+    comment-pill, form-field, form-button, form-notice.
+{{> kaku/contact-form}}
+    The contact form on the page at /contact. Classes: contact-form, form-row, form-field,
+    form-actions, form-button, form-note, form-notice.
+{{> kaku/newsletter}}
+    The newsletter signup, when Integrations has it on. Classes: newsletter, newsletter-title,
+    newsletter-row, form-field, form-button, form-note.
+{{> kaku/share}}
+    The share buttons, as plain links. Copy link and Share… show only where Kaku's share script
+    finds the browser can do them; the block then carries data-share-sheet when the phone has a
+    share sheet. Classes: share, share-label, share-list, share-item, share-item-network,
+    share-item-copy, share-item-native, share-button, share-<button>, share-status.
+{{> kaku/search-box}}
+    Site search. Search is not built, so it places nothing.
+{{> kaku/cookie-notice}}
+    The cookie notice. Kaku already writes it first in the page body, where keyboard and screen
+    reader users meet it first, so the part places nothing. Style it with the classes cookie-notice,
+    cookie-actions and cookie-change.
+{{> kaku/pagination}}
+    Newer, page numbers and Older on list and tag pages. Classes: pager, pager-newer, pager-older,
+    pager-number, pager-gap, pager-off.
+{{> kaku/contents}}
+    A post's contents list. It is not built, so it places nothing.
+
+
+BODY CLASSES
+
+Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages and projects,
+with width-standard, width-wide or width-full on pages; view-list on section lists, tag pages and
+the 404 page, with layout-wide on a list of posts drawn in a photo layout.
+
+
+LIMITS
+
+A template file holds at most 131072 characters. Blocks nest at most 24 deep, and
+partials at most 8 deep. A page renders to at most 8388608 characters, in at most
+2000000 steps. Templates are checked when a theme is built or uploaded, and each mistake is
+reported with its file, line and column.
+
+
+FIELDS
+
+Each field is listed with its kind: text, html (placed as it is), number, boolean (for {{#if}}),
+date (format it with the date helper), url, group (a set of fields) or list (for {{#each}}). The
+fields theme options and layouts add are those of the starter theme.
+
+Every template
+--------------
+These fields reach every template, base.html included.
+
+site (group)
+    The site.
+site.title (text)
+    The site's title. Example: Your Site
+site.tagline (text)
+    The tagline; empty when there is none. Example: Notes and projects
+site.language (text)
+    The site language. Example: en
+site.ownerName (text)
+    The owner's name; empty when none is set. Example: Sam Lee
+site.displayName (text)
+    The owner's name, else the site title. Example: Sam Lee
+site.initials (text)
+    One or two capital letters from the site title, for a round site mark. Example: YS
+site.icon (group)
+    The site icon; empty when none is set. May be empty.
+site.icon.url (url)
+    The file's address. Example: /media/2f9c1a.jpg
+site.icon.alt (text)
+    The description the owner wrote for it; empty for a decorative picture. Example: The kitchen
+    window at seven
+site.icon.width (number)
+    Its width in pixels; empty when unknown. May be empty. Example: 1600
+site.icon.height (number)
+    Its height in pixels; empty when unknown. May be empty. Example: 1067
+site.icon.hasSize (boolean)
+    True when both width and height are known. Example: true
+site.icon.srcset (text)
+    The smaller WebP copies for srcset; empty when there are none. Example: /media/2f9c1a-800.webp
+    800w, /media/2f9c1a-1600.webp 1600w
+site.social (list)
+    The owner's social profiles, when Appearance › Menus shows them; else empty. Repeat it with
+    {{#each}}; inside, each item's fields are named on their own.
+site.social[].label (text)
+    The network's name. Example: GitHub
+site.social[].url (url)
+    The profile's address. Example: https://github.com/example
+site.social[].network (text)
+    The network's key. Example: github
+site.feedUrl (url)
+    The Atom feed. Example: /feed.xml
+site.privacyLink (group)
+    The Privacy link for the footer while the policy is on and the footer menu does not link it
+    already. May be empty.
+site.privacyLink.label (text)
+    The link's text. Example: Privacy
+site.privacyLink.url (url)
+    Its address. Example: /privacy
+site.footerText (text)
+    The footer text from Appearance › Menus; empty when the owner left it empty. Example: © Sam Lee
+site.year (number)
+    The current year, for a copyright line. Example: 2026
+site.showCredit (boolean)
+    The Built with Kaku switch. Example: true
+site.showReadingTime (boolean)
+    The Settings › Reading switch for reading time on posts. Example: true
+menus (group)
+    The two menus. Links that are not safe addresses are already left out.
+menus.header (list)
+    The header menu. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+menus.header[].label (text)
+    The link's text. Example: Writing
+menus.header[].url (url)
+    Its address. Example: /blog
+menus.header[].ariaCurrent (text)
+    "page" when it is the page being shown, "true" when the page belongs to the list it leads to,
+    else empty. Write it as aria-current. Example: page
+menus.header[].hasChildren (boolean)
+    True when the link has sub-items. Example: false
+menus.header[].children (list)
+    Its sub-items; the header menu holds one level. Repeat it with {{#each}}; inside, each item's
+    fields are named on their own.
+menus.header[].children[].label (text)
+    The link's text. Example: Writing
+menus.header[].children[].url (url)
+    Its address. Example: /blog
+menus.header[].children[].ariaCurrent (text)
+    "page" when it is the page being shown, "true" when the page belongs to the list it leads to,
+    else empty. Write it as aria-current. Example: page
+menus.footer (list)
+    The footer menu, always flat. Repeat it with {{#each}}; inside, each item's fields are named on
+    their own.
+menus.footer[].label (text)
+    The link's text. Example: Writing
+menus.footer[].url (url)
+    Its address. Example: /blog
+menus.footer[].ariaCurrent (text)
+    "page" when it is the page being shown, "true" when the page belongs to the list it leads to,
+    else empty. Write it as aria-current. Example: page
+menus.headerShown (boolean)
+    True when the header menu is on and holds links. Example: true
+menus.footerIsMain (boolean)
+    True when the footer menu is the site's navigation: the header menu is off or empty. Label its
+    nav Main. Example: false
+options (group)
+    The theme's own options from theme.json, as Appearance › Style sets them.
+page (group)
+    The page being drawn.
+page.path (text)
+    Its path. Example: /notes-on-slow-mornings
+
+base.html
+---------
+The frame around every page.
+
+content (html)
+    The page drawn by its own template. Place it inside <main>. Example: <article>…</article>
+
+home.html
+---------
+The home page.
+
+home (group)
+    The home page's blocks, in the order Settings › Reading sets.
+home.hasIntro (boolean)
+    True when one of the blocks is the intro. Example: true
+home.blocks (list)
+    The blocks. Exactly one of intro, latest, projects and page is set on each. Repeat it with
+    {{#each}}; inside, each item's fields are named on their own.
+home.blocks[].number (number)
+    Its place on the page, counting from 1. Example: 1
+home.blocks[].intro (group)
+    The intro text block. May be empty.
+home.blocks[].intro.paragraphs (list)
+    Its paragraphs. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+home.blocks[].intro.paragraphs[] (text)
+    One paragraph. Placed with {{this}}. Example: I write about mornings and make small tools.
+home.blocks[].latest (group)
+    The latest entries from a section. May be empty.
+home.blocks[].latest.section (group)
+    The section: a list of posts or of projects.
+home.blocks[].latest.section.name (text)
+    The section's name. Example: Writing
+home.blocks[].latest.section.nameInSentence (text)
+    The name as it reads inside a sentence, as in "All writing". Example: writing
+home.blocks[].latest.section.url (url)
+    The list's address. Example: /blog
+home.blocks[].latest.section.description (text)
+    The line under the list's title; empty when there is none. Example: Essays and notes, newest
+    first.
+home.blocks[].latest.section.isPosts (boolean)
+    True for a list of posts. Example: true
+home.blocks[].latest.section.isProjects (boolean)
+    True for a list of projects. Example: false
+home.blocks[].latest.section.layout (text)
+    The layout in use: the section's own when the theme offers it, else the theme's first. Example:
+    year-list
+home.blocks[].latest.section.uses (group)
+    One yes/no per layout and per layout choice in theme.json; the ones in use are true.
+home.blocks[].latest.section.uses.year-list (boolean)
+    True when the section uses the List by year layout. Example: true
+home.blocks[].latest.section.uses.cards (boolean)
+    True when the section uses the Cards layout. Example: true
+home.blocks[].latest.section.uses.columns-2 (boolean)
+    True when the Cards layout's columns is 2. Example: false
+home.blocks[].latest.section.uses.columns-3 (boolean)
+    True when the Cards layout's columns is 3. Example: false
+home.blocks[].latest.section.uses.masonry (boolean)
+    True when the section uses the Masonry layout. Example: true
+home.blocks[].latest.section.showCovers (boolean)
+    The section's Layouts switch for covers (or project icons). Example: true
+home.blocks[].latest.section.showExcerpts (boolean)
+    The switch for excerpts (or projects' one-line descriptions). Example: true
+home.blocks[].latest.section.showDates (boolean)
+    The switch for dates. Example: true
+home.blocks[].latest.entries (list)
+    The entries, newest first. Repeat it with {{#each}}; inside, each item's fields are named on
+    their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].latest.years (list)
+    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+home.blocks[].latest.years[].year (text)
+    The year. Example: 2026
+home.blocks[].latest.years[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].projects (group)
+    The projects from a section. May be empty.
+home.blocks[].projects.section (group)
+    The section: a list of posts or of projects.
+home.blocks[].projects.section.name (text)
+    The section's name. Example: Writing
+home.blocks[].projects.section.nameInSentence (text)
+    The name as it reads inside a sentence, as in "All writing". Example: writing
+home.blocks[].projects.section.url (url)
+    The list's address. Example: /blog
+home.blocks[].projects.section.description (text)
+    The line under the list's title; empty when there is none. Example: Essays and notes, newest
+    first.
+home.blocks[].projects.section.isPosts (boolean)
+    True for a list of posts. Example: true
+home.blocks[].projects.section.isProjects (boolean)
+    True for a list of projects. Example: false
+home.blocks[].projects.section.layout (text)
+    The layout in use: the section's own when the theme offers it, else the theme's first. Example:
+    year-list
+home.blocks[].projects.section.uses (group)
+    One yes/no per layout and per layout choice in theme.json; the ones in use are true.
+home.blocks[].projects.section.uses.year-list (boolean)
+    True when the section uses the List by year layout. Example: true
+home.blocks[].projects.section.uses.cards (boolean)
+    True when the section uses the Cards layout. Example: true
+home.blocks[].projects.section.uses.columns-2 (boolean)
+    True when the Cards layout's columns is 2. Example: false
+home.blocks[].projects.section.uses.columns-3 (boolean)
+    True when the Cards layout's columns is 3. Example: false
+home.blocks[].projects.section.uses.masonry (boolean)
+    True when the section uses the Masonry layout. Example: true
+home.blocks[].projects.section.showCovers (boolean)
+    The section's Layouts switch for covers (or project icons). Example: true
+home.blocks[].projects.section.showExcerpts (boolean)
+    The switch for excerpts (or projects' one-line descriptions). Example: true
+home.blocks[].projects.section.showDates (boolean)
+    The switch for dates. Example: true
+home.blocks[].projects.entries (list)
+    The projects, in their own order. Repeat it with {{#each}}; inside, each item's fields are named
+    on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].page (group)
+    A page placed on the home page. May be empty.
+home.blocks[].page.entry (entry)
+    The page. Its fields are listed under "An entry".
+
+post.html, page.html and project.html
+-------------------------------------
+The post template. Also used for pages and projects when the theme has no page.html or project.html.
+
+entry (entry)
+    The post, page or project being shown. Its fields are listed under "An entry".
+related (group)
+    Entries around it.
+related.older (entry)
+    The next older post in its section, or the next project; empty when there is none. May be empty.
+    Its fields are listed under "An entry".
+related.newer (entry)
+    The next newer post, or the previous project; empty when there is none. May be empty. Its fields
+    are listed under "An entry".
+related.latest (list)
+    Up to three other recent posts from the same section, newest first; empty for pages and
+    projects. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+comments (group)
+    The post's comments, when it has them on; empty otherwise. Place {{> kaku/comments}} to draw
+    them. May be empty.
+comments.count (number)
+    Comments shown. Example: 2
+comments.open (boolean)
+    False once the post no longer takes comments. Example: true
+share (group)
+    The share buttons, when Settings › Reading shows them on this entry; empty otherwise. Place {{>
+    kaku/share}} where they go. May be empty.
+share.underTitle (boolean)
+    True when they go under the title. Example: false
+share.belowPost (boolean)
+    True when they go below the post. Example: true
+support (group)
+    The support button, when Integrations puts it at the end of every post; empty otherwise. May be
+    empty.
+support.url (url)
+    Its address. Example: https://example.com/support
+support.buttonText (text)
+    Its text. Example: Buy me a coffee
+support.provider (text)
+    The service, for a class name. Example: kofi
+contactForm (boolean)
+    True on the contact page while the contact form is on. Place {{> kaku/contact-form}} to draw it.
+    Example: false
+policyPage (boolean)
+    True on the privacy policy Kaku writes. Example: false
+
+list.html (also author.html and search.html)
+--------------------------------------------
+A section's list, one page of it.
+
+section (group)
+    The section: a list of posts or of projects.
+section.name (text)
+    The section's name. Example: Writing
+section.nameInSentence (text)
+    The name as it reads inside a sentence, as in "All writing". Example: writing
+section.url (url)
+    The list's address. Example: /blog
+section.description (text)
+    The line under the list's title; empty when there is none. Example: Essays and notes, newest
+    first.
+section.isPosts (boolean)
+    True for a list of posts. Example: true
+section.isProjects (boolean)
+    True for a list of projects. Example: false
+section.layout (text)
+    The layout in use: the section's own when the theme offers it, else the theme's first. Example:
+    year-list
+section.uses (group)
+    One yes/no per layout and per layout choice in theme.json; the ones in use are true.
+section.uses.year-list (boolean)
+    True when the section uses the List by year layout. Example: true
+section.uses.cards (boolean)
+    True when the section uses the Cards layout. Example: true
+section.uses.columns-2 (boolean)
+    True when the Cards layout's columns is 2. Example: false
+section.uses.columns-3 (boolean)
+    True when the Cards layout's columns is 3. Example: false
+section.uses.masonry (boolean)
+    True when the section uses the Masonry layout. Example: true
+section.showCovers (boolean)
+    The section's Layouts switch for covers (or project icons). Example: true
+section.showExcerpts (boolean)
+    The switch for excerpts (or projects' one-line descriptions). Example: true
+section.showDates (boolean)
+    The switch for dates. Example: true
+list (group)
+    The entries on this page of the list.
+list.entries (list)
+    The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
+    on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+list.years[].year (text)
+    The year, in the site's time zone. Example: 2026
+list.years[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.groups (list)
+    The same entries under their project groups; posts form one group with no name. Repeat it with
+    {{#each}}; inside, each item's fields are named on their own.
+list.groups[].name (text)
+    The group's name; empty for entries with no group. Example: Making now
+list.groups[].number (number)
+    Its place among the groups, counting from 0. Example: 0
+list.groups[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.total (number)
+    Entries in the whole list, across every page. Example: 14
+list.pagination (group)
+    Where this page sits in the list.
+list.pagination.page (number)
+    This page's number. Example: 2
+list.pagination.pages (number)
+    How many pages the list has. Example: 3
+list.pagination.paged (boolean)
+    True when the list has more than one page. Example: true
+list.pagination.newer (url)
+    The page of newer entries; empty on the first page. May be empty. Example: /blog
+list.pagination.older (url)
+    The page of older entries; empty on the last page. May be empty. Example: /blog/page/3
+
+tag.html
+--------
+A tag's archive, one page of it.
+
+tag (group)
+    The tag.
+tag.name (text)
+    The tag's name. Example: mornings
+tag.url (url)
+    Its archive's address. Example: /tag/mornings
+list (group)
+    The entries on this page of the list.
+list.entries (list)
+    The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
+    on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+list.years[].year (text)
+    The year, in the site's time zone. Example: 2026
+list.years[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.groups (list)
+    The same entries under their project groups; posts form one group with no name. Repeat it with
+    {{#each}}; inside, each item's fields are named on their own.
+list.groups[].name (text)
+    The group's name; empty for entries with no group. Example: Making now
+list.groups[].number (number)
+    Its place among the groups, counting from 0. Example: 0
+list.groups[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.total (number)
+    Entries in the whole list, across every page. Example: 14
+list.pagination (group)
+    Where this page sits in the list.
+list.pagination.page (number)
+    This page's number. Example: 2
+list.pagination.pages (number)
+    How many pages the list has. Example: 3
+list.pagination.paged (boolean)
+    True when the list has more than one page. Example: true
+list.pagination.newer (url)
+    The page of newer entries; empty on the first page. May be empty. Example: /blog
+list.pagination.older (url)
+    The page of older entries; empty on the last page. May be empty. Example: /blog/page/3
+
+not-found.html
+--------------
+The 404 page.
+
+notFound (group)
+    Where a visitor with a broken link may have meant to go.
+notFound.sections (list)
+    The menu's links to section lists. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+notFound.sections[].label (text)
+    The link's text. Example: Writing
+notFound.sections[].url (url)
+    Its address. Example: /blog
+notFound.sections[].nameInSentence (text)
+    The text as it reads inside a sentence. Example: writing
+
+An entry
+--------
+A post, page or project, wherever a template receives one: entry, related.older, each item of
+list.entries, and so on. The fields are named from the entry itself, as entry.title on a post page
+or title inside {{#each list.entries}}.
+
+entry (group)
+    The entry.
+entry.title (text)
+    The title. Example: Notes on slow mornings
+entry.subtitle (text)
+    The subtitle; empty when there is none. Example: A small habit
+entry.url (url)
+    The entry's address. Example: /notes-on-slow-mornings
+entry.excerpt (text)
+    The excerpt, used as the opening short answer. Example: Why I keep the first hour of the day for
+    the kettle.
+entry.html (html)
+    The body, already made safe; placed as it is. Example: <p>Most mornings…</p>
+entry.cover (group)
+    The cover photo; in a section's list it is empty when the section hides covers. A project's
+    cover is its icon. May be empty.
+entry.cover.url (url)
+    The file's address. Example: /media/2f9c1a.jpg
+entry.cover.alt (text)
+    The description the owner wrote for it; empty for a decorative picture. Example: The kitchen
+    window at seven
+entry.cover.width (number)
+    Its width in pixels; empty when unknown. May be empty. Example: 1600
+entry.cover.height (number)
+    Its height in pixels; empty when unknown. May be empty. Example: 1067
+entry.cover.hasSize (boolean)
+    True when both width and height are known. Example: true
+entry.cover.srcset (text)
+    The smaller WebP copies for srcset; empty when there are none. Example: /media/2f9c1a-800.webp
+    800w, /media/2f9c1a-1600.webp 1600w
+entry.coverFull (boolean)
+    True when a post asks for its cover across the page. Example: true
+entry.coverInline (boolean)
+    True when a post asks for its cover inside the text column. Example: false
+entry.coverCaption (text)
+    The line under the cover on the post's own page; empty when there is none. Example: The kitchen
+    window at seven, before anyone else is up.
+entry.pageWidth (text)
+    A page's reading width: standard, wide or full. Example: standard
+entry.publishedAt (date)
+    When it was published, as an ISO date. Format it with the date helper. Example:
+    2026-12-18T09:00:00.000Z
+entry.updatedAt (date)
+    When it was last updated. Example: 2026-12-19T10:30:00.000Z
+entry.author (text)
+    The author's name, else the owner's, else the site title. Example: Sam Lee
+entry.readingMinutes (number)
+    Minutes to read it. Example: 4
+entry.tags (list)
+    Its tags that have a page. Repeat it with {{#each}}; inside, each item's fields are named on
+    their own.
+entry.tags[].label (text)
+    The link's text. Example: mornings
+entry.tags[].url (url)
+    Its address. Example: /tag/mornings
+entry.category (group)
+    Its category; empty when it has none. May be empty.
+entry.category.name (text)
+    The category's name. Example: Notes
+entry.isPost (boolean)
+    True for a post. Example: true
+entry.isPage (boolean)
+    True for a page. Example: false
+entry.isProject (boolean)
+    True for a project. Example: false
+entry.pinned (boolean)
+    True when the owner pinned it. Example: false
+entry.project (group)
+    A project's own fields; empty for posts and pages. May be empty.
+entry.project.line (text)
+    Its one-line description. Example: A tiny tool for daily notes.
+entry.project.group (text)
+    The group it is listed under; empty when it has none. Example: Making now
+entry.project.status (text)
+    Active, Paused or Archived. Example: Active
+entry.project.links (list)
+    Its links. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+entry.project.links[].label (text)
+    The link's text. Example: Source
+entry.project.links[].url (url)
+    Its address. Example: https://example.com/source
+entry.project.ownPage (boolean)
+    True when the project has a page of its own. Example: true
+entry.project.url (url)
+    Its own page, or its section's list when it has none. Example: /notes-tool

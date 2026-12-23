@@ -1,0 +1,24 @@
+<div class="stack">
+{{#unless home.hasIntro}}
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{/unless}}
+{{#each home.blocks}}
+{{#if intro}}
+<section class="intro" aria-label="Introduction"><h1 class="intro-name">{{site.displayName}}</h1>{{#if site.tagline}}<p class="intro-tagline">{{site.tagline}}</p>{{/if}}{{#each intro.paragraphs}}<p class="intro-text">{{this}}</p>{{/each}}</section>
+{{/if}}
+{{#if latest}}
+<section class="home-block" aria-labelledby="home-block-{{number}}"><h2 class="label" id="home-block-{{number}}">{{latest.section.name}}</h2>
+<div class="year-list">{{#each latest.years}}<div class="year-group"><h3 class="year">{{year}}</h3><ol class="dated-list">{{#each entries}}<li class="dated-row{{#unless latest.section.showDates}} no-date{{/unless}}">{{#if latest.section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}<a href="{{url}}">{{title}}</a></li>{{/each}}</ol></div>{{/each}}</div>
+<a class="more-link" href="{{latest.section.url}}">All {{latest.section.nameInSentence}} →</a></section>
+{{/if}}
+{{#if projects}}
+<section class="home-block" aria-labelledby="home-block-{{number}}"><h2 class="label" id="home-block-{{number}}">{{projects.section.name}}</h2>
+<ul class="project-rows">{{#each projects.entries}}<li><a class="project-name" href="{{project.url}}">{{title}}</a><span class="project-status">{{project.status}}</span>{{#if project.line}}<span class="project-line">{{project.line}}</span>{{/if}}</li>{{/each}}</ul>
+<a class="more-link" href="{{projects.section.url}}">All {{projects.section.nameInSentence}} →</a></section>
+{{/if}}
+{{#if page}}
+<section class="home-block" aria-labelledby="home-block-{{number}}"><h2 class="label" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

@@ -1,5 +1,11 @@
 {
   "name": "Iki",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "editorial",
+    "photography"
+  ],
   "modes": [
     "light"
   ],

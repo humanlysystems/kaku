@@ -1,5 +1,10 @@
 {
   "name": "Ma",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "portfolio"
+  ],
   "modes": [
     "light"
   ],

@@ -1,0 +1,133 @@
+// Reads one theme folder (theme.json, templates/, assets/) into a ThemeBundle: the manifest, every
+// template read into its tree and checked, and the stylesheets with their url()s pointing at the
+// theme's own files. The build runs this on each bundled theme (scripts/build-themes.mjs), so a
+// mistake in a bundled template fails the build; an uploaded theme goes through the same function.
+
+import type { ThemeAsset, ThemeManifest } from "../render/types";
+import { checkTemplate, mergedSchema } from "./check";
+import { readStylesheet } from "./css";
+import { TemplateError } from "./errors";
+import { readManifest } from "./manifest";
+import { parseTemplate } from "./parser";
+import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "./schema";
+import type { ParsedTemplate } from "./types";
+
+export interface ThemeBundle {
+  manifest: ThemeManifest;
+  /** Each template the theme holds; a missing one falls back through TEMPLATE_FALLBACK. */
+  templates: Partial<Record<TemplateName, ParsedTemplate>> & Record<"base" | "home" | "post" | "list" | "not-found", ParsedTemplate>;
+  partials: Record<string, ParsedTemplate>;
+  /** The stylesheets in name order, joined, with asset(<path>) for each file they load. */
+  css: string;
+  /** Fonts and pictures under assets/, by their path there. */
+  assets: Record<string, ThemeAsset>;
+  /** Scripts under assets/scripts, by their path under assets/. */
+  // Deferred: pages do not load theme scripts. The list is checked and kept, and nothing reads it.
+  scripts: string[];
+}
+
+/** A file of the theme folder, by its path inside the folder: text for templates, JSON and CSS. */
+export type ThemeFiles = ReadonlyMap<string, string | Uint8Array>;
+
+const CONTENT_TYPES: Record<string, string> = { woff2: "font/woff2", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", js: "text/javascript; charset=utf-8" };
+const ASSET_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+const DRAWN: readonly TemplateName[] = ["base", "home", "post", "page", "project", "list", "tag", "not-found"];
+
+const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+
+function textOf(files: ThemeFiles, path: string): string | null {
+  const file = files.get(path);
+  return file === undefined ? null : typeof file === "string" ? file : new TextDecoder().decode(file);
+}
+
+/** The template that draws `name`: its own file, else the first fallback the theme holds. */
+export function templateFileFor(templates: ThemeBundle["templates"], name: TemplateName): ParsedTemplate {
+  let current: TemplateName | undefined = name;
+  while (current) {
+    const found = templates[current];
+    if (found) return found;
+    current = TEMPLATE_FALLBACK[current];
+  }
+  return templates.post;
+}
+
+function readTemplates(files: ThemeFiles, errors: TemplateError[]): { templates: Partial<Record<TemplateName, ParsedTemplate>>; partials: Record<string, ParsedTemplate> } {
+  const templates: Partial<Record<TemplateName, ParsedTemplate>> = {};
+  const partials: Record<string, ParsedTemplate> = {};
+  for (const path of [...files.keys()].filter((name) => name.startsWith("templates/")).sort()) {
+    const source = textOf(files, path) ?? "";
+    const partialName = path.match(/^templates\/partials\/(.+)\.html$/)?.[1];
+    const templateName = path.match(/^templates\/([a-z-]+)\.html$/)?.[1] as TemplateName | undefined;
+    if (!partialName && !(templateName && TEMPLATE_NAMES.includes(templateName))) {
+      errors.push(new TemplateError(path, null, `is not a template Kaku draws. Templates are ${TEMPLATE_NAMES.map((name) => `${name}.html`).join(", ")}; shared pieces go in templates/partials/.`));
+      continue;
+    }
+    try {
+      const parsed = parseTemplate(source, path);
+      if (partialName) partials[partialName] = parsed;
+      else if (templateName) templates[templateName] = parsed;
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      errors.push(error);
+    }
+  }
+  return { templates, partials };
+}
+
+/**
+ * Where a bundled theme's fonts and pictures sit in Kaku's static assets. The assets service already
+ * answers everything under /_kaku/fonts/, and the draft preview links a theme's files there before
+ * any site version holds them, so the theme build copies them to public/_kaku/fonts/themes/<name>/.
+ */
+export const bundledAssetFolder = (name: string): string => `/_kaku/fonts/themes/${name}`;
+
+function readAssets(name: string, files: ThemeFiles, errors: TemplateError[]): { assets: Record<string, ThemeAsset>; scripts: string[]; stylesheets: string[] } {
+  const assets: Record<string, ThemeAsset> = {};
+  const scripts: string[] = [];
+  const stylesheets: string[] = [];
+  for (const path of [...files.keys()].filter((file) => file.startsWith("assets/")).sort()) {
+    const inside = path.slice("assets/".length);
+    const extension = extensionOf(path);
+    if (!ASSET_PATH.test(inside)) errors.push(new TemplateError(path, null, "File names under assets/ may hold only letters, digits, dots, hyphens and underscores."));
+    else if (extension === "css" && !inside.includes("/")) stylesheets.push(path);
+    else if (extension === "js" && inside.startsWith("scripts/")) scripts.push(inside);
+    else if (CONTENT_TYPES[extension] && extension !== "js") assets[inside] = { source: `${bundledAssetFolder(name)}/${inside}`, contentType: CONTENT_TYPES[extension] ?? "" };
+    else if (extension !== "txt") errors.push(new TemplateError(path, null, "is not a file a theme's assets folder can hold: stylesheets at its top, fonts, pictures, and scripts in assets/scripts."));
+  }
+  return { assets, scripts, stylesheets };
+}
+
+/** Checks every template under each page it draws; one that stands in for another is read as both. */
+function checkTemplates(manifest: ThemeManifest, templates: ThemeBundle["templates"], partials: Record<string, ParsedTemplate>, assets: ReadonlySet<string>): TemplateError[] {
+  const served = new Map<ParsedTemplate, TemplateName[]>();
+  for (const name of DRAWN) {
+    const file = templateFileFor(templates, name);
+    served.set(file, [...(served.get(file) ?? []), name]);
+  }
+  // Author and search pages are not drawn yet; a theme that has the files gets them checked as lists.
+  for (const name of ["author", "search"] as const) {
+    const file = templates[name];
+    if (file && !served.has(file)) served.set(file, ["list"]);
+  }
+  return [...served].flatMap(([file, names]) => checkTemplate(file, mergedSchema(names.map((name) => templateSchema(name, manifest))), { partials, assets }));
+}
+
+/** Reads and checks a theme folder. Returns the bundle, or every mistake found with its file and line. */
+export function compileTheme(name: string, files: ThemeFiles): { bundle: ThemeBundle; errors: [] } | { bundle: null; errors: TemplateError[] } {
+  const manifestText = textOf(files, "theme.json");
+  if (manifestText === null) return { bundle: null, errors: [new TemplateError("theme.json", null, "is missing.")] };
+  const read = readManifest(manifestText);
+  if (!read.manifest) return { bundle: null, errors: read.errors };
+  const errors: TemplateError[] = [];
+  const { templates, partials } = readTemplates(files, errors);
+  for (const required of REQUIRED_TEMPLATES) if (!templates[required] && !errors.some((error) => error.file === `templates/${required}.html`)) errors.push(new TemplateError(`templates/${required}.html`, null, "is missing; every theme needs base, home, post, list and not-found."));
+  const { assets, scripts, stylesheets } = readAssets(name, files, errors);
+  const assetNames = new Set(Object.keys(assets));
+  const sheets = stylesheets.map((path) => readStylesheet(path, textOf(files, path) ?? "", assetNames));
+  errors.push(...sheets.flatMap((sheet) => sheet.errors));
+  if (errors.length > 0) return { bundle: null, errors };
+  const complete = templates as ThemeBundle["templates"];
+  const checked = checkTemplates(read.manifest, complete, partials, assetNames);
+  if (checked.length > 0) return { bundle: null, errors: checked };
+  return { bundle: { manifest: read.manifest, templates: complete, partials, css: sheets.map((sheet) => sheet.css).join("\n"), assets, scripts }, errors: [] };
+}

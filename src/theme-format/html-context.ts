@@ -1,0 +1,230 @@
+// Follows a template's literal HTML, character by character, so the parser knows where each
+// placeholder sits: between tags, inside a quoted attribute value, or somewhere it may not go (a tag
+// name, an attribute name, an unquoted value, a comment). It also refuses the markup that would let a
+// theme run script on the page, since an uploaded theme's scripts stay off until the owner turns
+// them on: <script> and friends, event handler attributes and javascript: links.
+
+import type { Escape } from "./types";
+
+export type HtmlState =
+  | "data"
+  /** Just after a literal "<": a placeholder here would write a tag name. */
+  | "tag-open"
+  | "tag-name"
+  | "end-tag"
+  | "in-tag"
+  | "attribute-name"
+  | "after-attribute-name"
+  | "before-value"
+  | "value-double"
+  | "value-single"
+  | "value-unquoted"
+  | "comment"
+  | "declaration";
+
+type AttributeKind = "plain" | "url" | "style";
+
+/** Everything a branch of a block must end with to match its start. */
+export interface HtmlSnapshot {
+  state: HtmlState;
+  attributeKind: AttributeKind;
+  /** True while nothing has been written in the current attribute value. */
+  valueStart: boolean;
+  literal: string;
+}
+
+/** Elements a template may not write. Styles live in assets/*.css and scripts in assets/scripts. */
+const REFUSED_ELEMENTS = new Set(["script", "style", "iframe", "frame", "frameset", "object", "embed", "base", "meta", "link", "html", "head", "body", "noscript", "template", "animate", "set", "animatemotion", "animatetransform", "handler"]);
+
+/** Attributes whose value is an address, so a placed value must not carry a script scheme. */
+const URL_ATTRIBUTES = new Set(["href", "src", "srcset", "action", "formaction", "poster", "cite", "data", "xlink:href", "background", "manifest", "ping", "longdesc", "usemap", "imagesrcset", "lowsrc", "dynsrc"]);
+
+const REFUSED_ATTRIBUTES = new Set(["srcdoc", "http-equiv"]);
+
+const SCRIPT_SCHEME = /^(?:javascript|vbscript|data):/i;
+
+export class HtmlRefusal extends Error {
+  constructor(readonly offset: number, reason: string) {
+    super(reason);
+  }
+}
+
+const isSpace = (character: string): boolean => character === " " || character === "\n" || character === "\t" || character === "\r" || character === "\f";
+const isLetter = (character: string): boolean => /[A-Za-z]/.test(character);
+
+export class HtmlContext {
+  private snapshotValue: HtmlSnapshot = { state: "data", attributeKind: "plain", valueStart: false, literal: "" };
+  private name = "";
+
+  get state(): HtmlState {
+    return this.snapshotValue.state;
+  }
+
+  snapshot(): HtmlSnapshot {
+    return { ...this.snapshotValue };
+  }
+
+  restore(snapshot: HtmlSnapshot): void {
+    this.snapshotValue = { ...snapshot };
+  }
+
+  /** True when two places in the HTML are the same kind of place, as a block's branches must be. */
+  static same(left: HtmlSnapshot, right: HtmlSnapshot): boolean {
+    return left.state === right.state && left.attributeKind === right.attributeKind;
+  }
+
+  /** Reads literal template text starting at `offset` in the file. */
+  feed(text: string, offset: number): void {
+    for (let index = 0; index < text.length; index++) this.step(text, index, offset + index);
+  }
+
+  /**
+   * Called before a block tag: a tag or attribute name in progress ends there, so a block can add
+   * attributes, as in <a{{#if x}} class="y"{{/if}}>.
+   */
+  beforeBlock(offset: number): void {
+    const current = this.snapshotValue;
+    if (current.state === "tag-name") this.endTagName(offset, "in-tag");
+    else if (current.state === "attribute-name" || current.state === "after-attribute-name") this.endAttributeName(offset, "in-tag");
+    else if (current.state === "before-value") throw new HtmlRefusal(offset, "A block cannot stand in place of an attribute value; put it inside the quotes.");
+    else if (current.state === "tag-open" || current.state === "value-unquoted" || current.state === "comment" || current.state === "declaration" || current.state === "end-tag") throw new HtmlRefusal(offset, this.misplacedReason());
+  }
+
+  /** How a value placed here is written, or a refusal when a value may not go here. */
+  escapeHere(offset: number): Escape {
+    const current = this.snapshotValue;
+    if (current.state === "data") return "html";
+    if (current.state === "value-double" || current.state === "value-single") {
+      if (current.attributeKind === "style") throw new HtmlRefusal(offset, "A value cannot be placed in a style attribute; themes style pages from assets/*.css.");
+      const escape: Escape = current.attributeKind === "url" ? (current.valueStart ? "url" : "url-part") : "attribute";
+      current.valueStart = false;
+      return escape;
+    }
+    throw new HtmlRefusal(offset, this.misplacedReason());
+  }
+
+  private misplacedReason(): string {
+    switch (this.snapshotValue.state) {
+      case "tag-open":
+      case "tag-name":
+      case "end-tag":
+        return "A placeholder cannot be part of a tag name.";
+      case "in-tag":
+      case "attribute-name":
+      case "after-attribute-name":
+        return "A placeholder cannot be an attribute name; place it inside a quoted value, as in class=\"{{name}}\".";
+      case "before-value":
+      case "value-unquoted":
+        return "Attribute values that hold a placeholder must be quoted, as in href=\"{{entry.url}}\".";
+      case "comment":
+      case "declaration":
+        return "A placeholder cannot sit inside an HTML comment.";
+      default:
+        return "A placeholder cannot sit here.";
+    }
+  }
+
+  private step(text: string, index: number, offset: number): void {
+    const character = text[index] ?? "";
+    const current = this.snapshotValue;
+    switch (current.state) {
+      case "data":
+        if (character === "<") current.state = "tag-open";
+        return;
+      case "tag-open":
+        if (isLetter(character)) {
+          this.name = character;
+          current.state = "tag-name";
+        } else if (character === "/") current.state = "end-tag";
+        else if (character === "!") current.state = text.startsWith("--", index + 1) ? "comment" : "declaration";
+        else if (character === "?") current.state = "declaration";
+        else if (character === "<") current.state = "tag-open";
+        else current.state = "data";
+        return;
+      case "tag-name":
+        if (isSpace(character) || character === "/") this.endTagName(offset, "in-tag");
+        else if (character === ">") this.endTagName(offset, "data");
+        else this.name += character;
+        return;
+      case "end-tag":
+      case "declaration":
+        if (character === ">") current.state = "data";
+        return;
+      case "comment":
+        if (character === ">" && text.slice(Math.max(0, index - 2), index) === "--") current.state = "data";
+        return;
+      case "in-tag":
+        if (character === ">") current.state = "data";
+        else if (!isSpace(character) && character !== "/") {
+          this.name = character;
+          current.state = "attribute-name";
+        }
+        return;
+      case "attribute-name":
+        if (character === "=") this.endAttributeName(offset, "before-value");
+        else if (isSpace(character)) this.endAttributeName(offset, "after-attribute-name");
+        else if (character === ">") this.endAttributeName(offset, "data");
+        else if (character === "/") this.endAttributeName(offset, "in-tag");
+        else this.name += character;
+        return;
+      case "after-attribute-name":
+        if (character === "=") current.state = "before-value";
+        else if (character === ">") current.state = "data";
+        else if (!isSpace(character) && character !== "/") {
+          this.name = character;
+          current.state = "attribute-name";
+        }
+        return;
+      case "before-value":
+        if (isSpace(character)) return;
+        current.valueStart = true;
+        current.literal = "";
+        if (character === '"') current.state = "value-double";
+        else if (character === "'") current.state = "value-single";
+        else if (character === ">") current.state = "data";
+        else {
+          current.state = "value-unquoted";
+          this.addLiteral(character);
+        }
+        return;
+      case "value-double":
+      case "value-single":
+        if (character === (current.state === "value-double" ? '"' : "'")) this.endValue(offset, "in-tag");
+        else this.addLiteral(character);
+        return;
+      case "value-unquoted":
+        if (isSpace(character)) this.endValue(offset, "in-tag");
+        else if (character === ">") this.endValue(offset, "data");
+        else this.addLiteral(character);
+        return;
+    }
+  }
+
+  private addLiteral(character: string): void {
+    this.snapshotValue.literal += character;
+    this.snapshotValue.valueStart = false;
+  }
+
+  private endTagName(offset: number, next: HtmlState): void {
+    const element = this.name.toLowerCase();
+    if (REFUSED_ELEMENTS.has(element)) throw new HtmlRefusal(offset, element === "script" ? "Templates cannot hold <script> elements; a theme's scripts go in assets/scripts." : `Templates cannot hold <${element}> elements.`);
+    this.snapshotValue.state = next;
+  }
+
+  private endAttributeName(offset: number, next: HtmlState): void {
+    const attribute = this.name.toLowerCase();
+    if (attribute.startsWith("on")) throw new HtmlRefusal(offset, `Event handler attributes such as ${attribute} are not allowed; a theme's scripts go in assets/scripts.`);
+    if (REFUSED_ATTRIBUTES.has(attribute)) throw new HtmlRefusal(offset, `The ${attribute} attribute is not allowed in templates.`);
+    this.snapshotValue.attributeKind = URL_ATTRIBUTES.has(attribute) ? "url" : attribute === "style" ? "style" : "plain";
+    this.snapshotValue.state = next;
+  }
+
+  private endValue(offset: number, next: HtmlState): void {
+    // Browsers drop whitespace and control characters inside a scheme, so they are dropped here too.
+    // eslint-disable-next-line no-control-regex
+    const scheme = this.snapshotValue.literal.replace(/[\u0000-\u0020]/g, "");
+    if (this.snapshotValue.attributeKind === "url" && SCRIPT_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot use javascript:, vbscript: or data: addresses.");
+    this.snapshotValue.state = next;
+    this.snapshotValue.attributeKind = "plain";
+  }
+}

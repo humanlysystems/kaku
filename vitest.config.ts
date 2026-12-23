@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
@@ -66,6 +67,9 @@ async function fakeTurnstile(request: Request): Promise<Response> {
 }
 
 export default defineConfig(async () => {
+  // The tests read the bundled themes as the Worker does, from the module the theme build writes,
+  // so a template edited since the last build is what they check.
+  execFileSync(process.execPath, ["scripts/build-themes.mjs"], { stdio: "inherit" });
   const migrations = await readD1Migrations("./migrations");
   return {
     // Lets tests run the admin's own save code; test/admin-modules.d.ts holds its types.

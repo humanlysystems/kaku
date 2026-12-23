@@ -1,0 +1,42 @@
+// Minimal in the template format draws what the TypeScript Minimal drew. test/golden/minimal-*.json
+// holds every page the TypeScript Minimal rendered for the sample sites in theme-golden-sites.ts,
+// captured before it was removed; each page here must match after normalising the whitespace
+// between tags, the footer year and the stylesheet's content hash (Minimal's stylesheet has grown
+// the share and caption rules since).
+
+import { describe, expect, it } from "vitest";
+import { renderSite } from "../src/render/site";
+import full from "./golden/minimal-full.json";
+import plain from "./golden/minimal-plain.json";
+import us from "./golden/minimal-us.json";
+import { GOLDEN_SITES } from "./theme-golden-sites";
+
+type SampleName = "full" | "plain" | "us";
+const GOLDEN: Record<SampleName, Record<string, string>> = { full, plain, us };
+const SAMPLE_NAMES: SampleName[] = ["full", "plain", "us"];
+
+const normalise = (page: string): string =>
+  page
+    .replace(/>\s*\n\s*</g, "><")
+    .replace(/© \d{4}/g, "© YEAR")
+    .replace(/\/_kaku\/site\/[0-9a-f]{20}\.css/g, "/_kaku/site/SHEET.css");
+
+async function pagesOf(name: SampleName): Promise<Record<string, string>> {
+  const build = GOLDEN_SITES[name];
+  if (!build) throw new Error(`No sample site named ${name}`);
+  const site = await renderSite(build(), async () => null);
+  const pages: Record<string, string> = {};
+  for (const [path, file] of site.files) if (file.contentType.startsWith("text/html")) pages[path] = String(file.body);
+  pages["/404"] = String(site.notFound.body);
+  return pages;
+}
+
+describe("Minimal templates against the TypeScript Minimal", () => {
+  for (const name of SAMPLE_NAMES) {
+    it(`draws every page of the ${name} sample site the same`, async () => {
+      const pages = await pagesOf(name);
+      expect(Object.keys(pages).sort()).toEqual(Object.keys(GOLDEN[name]).sort());
+      for (const [path, golden] of Object.entries(GOLDEN[name])) expect(normalise(pages[path] ?? ""), `${name} ${path}`).toBe(normalise(golden));
+    });
+  }
+});

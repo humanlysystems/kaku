@@ -285,6 +285,8 @@ export interface RenderedBody {
   body: SafeHtml;
   /** Extra classes on <body>, such as the layout in use. */
   bodyClass?: string;
+  /** The page holds share buttons whose Copy link and Share… need Kaku's share script. */
+  shareScript?: boolean;
 }
 
 export interface ThemeLayout {
@@ -294,9 +296,23 @@ export interface ThemeLayout {
   options?: Record<string, readonly (string | number)[]>;
 }
 
+/** The theme categories Appearance filters by. See docs/design.md, "Themes". */
+export const THEME_CATEGORIES = ["minimal", "editorial", "magazine", "fashion", "portfolio", "photography", "travel", "tech", "art-and-comic"] as const;
+export type ThemeCategory = (typeof THEME_CATEGORIES)[number];
+
+/** A switch or choice a theme offers in Appearance › Style, read by templates as {{options.<name>}}. The first value is the default. */
+export interface ThemeOption {
+  name: string;
+  label: string;
+  values: (string | boolean)[];
+}
+
 /** theme.json: what the admin reads without running theme code. See docs/design.md, "What a theme is made of". */
 export interface ThemeManifest {
   name: string;
+  version: string;
+  author: string;
+  categories: ThemeCategory[];
   modes: ("light" | "dark" | "auto")[];
   defaultMode: "light" | "dark" | "auto";
   accents: string[];
@@ -311,6 +327,7 @@ export interface ThemeManifest {
   motion: "none" | "fade-in";
   homeDefault: string[];
   socialLinks: "header" | "footer" | "none";
+  options?: ThemeOption[];
 }
 
 export interface ThemeAsset {

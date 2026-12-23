@@ -20,6 +20,7 @@ import { shareData } from "./share";
 import { FORM_DRAFT_SCRIPT } from "../lib/form-draft-script";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { VISITOR_SCRIPT } from "../lib/visitor-script";
+import { SHARE_SCRIPT } from "../lib/share-script";
 import { DEFAULT_SETTINGS } from "../db/settings";
 import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
@@ -295,7 +296,7 @@ async function hashedAsset(files: Map<string, RenderedFile>, name: string, body:
 
 /** The theme's stylesheet with each asset(name) pointing at its address, or at nothing when the asset is missing. */
 const themeCss = (theme: Theme, assetUrls: ReadonlyMap<string, string>): string =>
-  theme.css.replace(/asset\(([a-z0-9._-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
+  theme.css.replace(/asset\(([a-z0-9._/-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
 
 /** Copies the theme's files and stylesheet into the site version and returns the stylesheet links. */
 async function themeFiles(theme: Theme, site: SiteData, files: Map<string, RenderedFile>, loadAsset: AssetLoader): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
@@ -379,8 +380,8 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments, aiProvider);
   const comments = found && preview ? { ...found, open: false } : found;
   const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
-  // Deferred: the bundled themes do not draw entry.coverCaption, section.sectionDescription or
-  // related.share. Every theme receives them from here and shows nothing for them now.
+  // Deferred: Night, Iki, Ma and Satori, still written in TypeScript, do not draw entry.coverCaption,
+  // section.sectionDescription or related.share; they show nothing for them. Minimal draws all three.
   const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
   const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}), share };
   const head = entryHead(base.site, entry, base.defaults);
@@ -413,10 +414,14 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // Google Analytics likewise: any page may load it, after Accept or at once.
   const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
   const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
+  // Copy link and Share… need a script; a page whose theme drew them says so in its result.
+  const shareScript = input.settings.reading.sharing?.enabled ? await hashedAsset(files, "share.js", SHARE_SCRIPT, SCRIPT_TYPE) : undefined;
   const page: PageWriter = (path, head, render, options = {}) => {
     const { forms = false, scripts = [], sectionPath = null } = options;
     const context = contextFor(path, sectionPath);
-    files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
+    const rendered = render(context);
+    const pageScripts = rendered.shareScript && shareScript ? [...scripts, shareScript] : scripts;
+    files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, scripts: pageScripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
   const standalone = await sitePages(input, base, page, false);
 

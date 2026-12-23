@@ -1,0 +1,30 @@
+// Limits on templates, so a template, bundled or uploaded, can neither loop for ever nor fill the
+// Worker's memory. Each is checked where the template is read (size, nesting, partial depth) or while
+// it renders (output size, steps). See docs/design.md, "What a theme is made of".
+
+/** Characters in one template file. Minimal's largest template is under 4 000. */
+export const MAX_TEMPLATE_CHARS = 128 * 1024;
+
+/** Blocks ({{#if}}, {{#unless}}, {{#each}}) open inside one another in one file. */
+export const MAX_NESTING_DEPTH = 24;
+
+/** Partials placed inside partials, counting from the page template. A loop of partials stops here. */
+export const MAX_PARTIAL_DEPTH = 8;
+
+/**
+ * Characters one page may render to. A post's body is placed whole, so this sits well above the
+ * longest post and well below what a Worker can hold.
+ */
+export const MAX_OUTPUT_CHARS = 8 * 1024 * 1024;
+
+/**
+ * Nodes visited while one page renders. An {{#each}} inside an {{#each}} over the same list can
+ * multiply the work without writing anything, which the output limit alone does not catch.
+ */
+export const MAX_RENDER_STEPS = 2_000_000;
+
+/** Dots in one placeholder, such as entry.cover.url (two). */
+export const MAX_PATH_SEGMENTS = 8;
+
+/** Switches and choices one theme.json may offer in Appearance › Style. */
+export const MAX_THEME_OPTIONS = 12;

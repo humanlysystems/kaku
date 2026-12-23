@@ -1,5 +1,10 @@
 {
   "name": "Night",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "magazine"
+  ],
   "modes": [
     "dark"
   ],

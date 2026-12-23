@@ -17,7 +17,12 @@ const longAgo = () => new Date(Date.now() - 40 * 24 * 3600_000).toISOString();
  */
 async function cleanUp(): Promise<void> {
   await runDurableObjectAlarm(publisher());
-  await runInDurableObject(publisher(), (instance: Publisher) => instance.alarm());
+  await runInDurableObject(publisher(), async (instance: Publisher) => {
+    // The publish queue wakes the Publisher on its own time. A run it started holds the lease, and
+    // alarm() then returns without cleaning anything, so that run finishes first.
+    while (await instance.publishing()) await new Promise((resolve) => setTimeout(resolve, 5));
+    await instance.alarm();
+  });
 }
 
 async function save(cookie: string, id: string, body: Record<string, unknown>): Promise<number> {

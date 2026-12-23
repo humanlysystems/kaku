@@ -1,6 +1,8 @@
 {
   // The public playground at try.getkaku.org. Its own Worker: it shares no data and no binding with
   // the project's website or with anyone's install. `npm run playground:dev` serves it locally.
+  // Not named wrangler.jsonc on purpose: the Deploy to Cloudflare button reads the repo's Wrangler
+  // files, and a second one makes it treat Kaku as several Workers. Commands pass it with -c.
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "kaku-playground",
   "main": "src/index.ts",

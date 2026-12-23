@@ -1,5 +1,5 @@
-// Settings › Reading (SettingsReading mockup): the home page's blocks, the site's sections, lists
-// and the feed, and comments.
+// Settings › Reading (SettingsReading, SettingsReadingFeeds and SettingsReadingRedirects mockups):
+// the home page's blocks, the site's sections, lists, feeds, redirects and comments.
 
 import { api, query } from "../api";
 import { type Child, h, uid } from "../dom";
@@ -7,6 +7,8 @@ import { href } from "../router";
 import { formDialog } from "./settings-dialog";
 import { actionRow, addButton, group, rowButton, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
 import { saveSettings } from "./settings-save";
+import { feedsGroup } from "./settings-feeds";
+import { redirectsGroup } from "./settings-redirects";
 import { sharingPanel } from "./settings-sharing";
 import type { HomeBlock, Section, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, selectField, showFieldError, textField, toast } from "./ui";
@@ -279,6 +281,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   }
 
   function drawSections(): void {
+    feeds.drawAddresses(state.sections);
     const rows = state.sections.map((section) => {
       const count = state.counts.get(section.path);
       const what = section.type === "post" ? ["post", "posts"] : ["project", "projects"];
@@ -314,10 +317,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     String(initial.postsPerPage),
     [...new Set([...POSTS_PER_PAGE, initial.postsPerPage])].sort((a, b) => a - b).map((count) => ({ value: String(count), label: String(count) })),
   );
-  const feed = selectRow("Feed (/feed.xml) contains", "The site’s Atom feed", initial.feedContent, [
-    { value: "full", label: "Full post" },
-    { value: "excerpt", label: "Excerpt only" },
-  ]);
+  const feeds = feedsGroup(initial, state.sections);
   const readingTime = switchRow("Show reading time", "Worked out from the word count; shown on posts and in lists", initial.readingTime);
   const comments = switchRow("Allow comments on posts", "Each post can turn them off in its Publish step. Pages and projects never take comments", initial.comments.enabled);
   const closeAfter = selectRow("Close comments on older posts", "No new comments once a post is this old", String(initial.comments.closeAfterDays), CLOSE_AFTER);
@@ -335,7 +335,9 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     twoColumns([
       h("section", { class: "set-group", "aria-label": "Home page" }, h("h2", { class: "set-group-title" }, "Home page"), homeCard, h("p", { class: "set-note" }, "The theme decides how each block looks. A block that lists posts or projects uses that section’s layout from Appearance › Layouts.")),
       h("section", { class: "set-group", "aria-label": "Sections" }, h("h2", { class: "set-group-title" }, "Sections"), sectionsCard, sectionsNote),
-      group("Lists and feed", [postsPerPage.element, feed.element, readingTime.element, valueRow("Last updated date", "Shown on every post and page, with the author; search engines and AI answers read it too", "Always")]),
+      group("Lists", [postsPerPage.element, readingTime.element, valueRow("Last updated date", "Shown on every post and page, with the author; search engines and AI answers read it too", "Always")]),
+      feeds.element,
+      redirectsGroup(),
       group(
         "Comments",
         [comments.element, closeAfter.element, holdFirst.element, nestDepth.element, notify.element],
@@ -361,7 +363,8 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
     const wanted: Partial<Reading> = {
       postsPerPage: Number(postsPerPage.select.value),
-      feedContent: feed.select.value as Reading["feedContent"],
+      feedContent: feeds.content.value as Reading["feedContent"],
+      feedItems: Number(feeds.items.value) as Reading["feedItems"],
       readingTime: readingTime.input.checked,
       sections: state.sections,
       home: state.home,
@@ -374,7 +377,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       },
       sharing: sharing.read(),
     };
-    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feed.select, sections: addSection, home: addBlock, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget() };
+    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feeds.content, feedItems: feeds.items, sections: addSection, home: addBlock, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget() };
     const saved = await busy(saveButton, async () => {
       try {
         await saveSettings("reading", initial, wanted);

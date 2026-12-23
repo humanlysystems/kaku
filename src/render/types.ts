@@ -22,6 +22,27 @@ export interface TermRef {
   slug: string;
   /** The tag's archive page, such as /tag/walking. Categories have no page of their own. */
   path: string | null;
+  /** Published posts with this tag, for tag lists. Set on tags only. */
+  count?: number;
+  /** The tag's own Atom feed, such as /tag/walking/feed.xml. Set on tags only. */
+  feedPath?: string;
+}
+
+/** The public profile of an entry's author (Your account › Profile), and their author page. */
+export interface AuthorProfile {
+  /** The display name. */
+  name: string;
+  slug: string;
+  /** The author page listing their published posts, such as /author/sam-lee. */
+  path: string;
+  photo: MediaRef | null;
+  /** Up to 200 characters of plain text; empty when none is written. */
+  bio: string;
+  /** An http or https address; null when none is set. */
+  website: string | null;
+  social: SocialLink[];
+  /** "Show my author box on posts": themes draw the box after the text only when this is true. */
+  showBox: boolean;
 }
 
 export interface PublishedEntry {
@@ -55,8 +76,11 @@ export interface PublishedEntry {
   tags: TermRef[];
   category: TermRef | null;
   author: string;
+  /** The author's public profile. Missing for the generated privacy policy and for an author no longer on the site. */
+  authorProfile?: AuthorProfile;
   publishedAt: string;
   updatedAt: string;
+  /** Pinned to the top of its section: shown first in the section's list and the home page's latest posts. */
   pinned: boolean;
   menuOrder: number;
   readingMinutes: number;
@@ -92,7 +116,9 @@ export interface SiteData {
   social: SocialLink[];
   menus: { header: MenuLink[]; footer: MenuLink[] };
   appearance: SettingsGroups["appearance"];
-  reading: Pick<SettingsGroups["reading"], "postsPerPage" | "readingTime" | "feedContent" | "sections">;
+  reading: Pick<SettingsGroups["reading"], "postsPerPage" | "readingTime" | "feedContent" | "feedItems" | "sections">;
+  /** Every tag with published posts, with its count, most used first. */
+  tags: TermRef[];
   seo: Pick<SettingsGroups["seo"], "noindex" | "googleVerification" | "bingVerification">;
   dateFormat: SettingsGroups["general"]["dateFormat"];
   timeZone: string;
@@ -121,6 +147,10 @@ export interface SectionInfo {
   showCovers: boolean;
   showExcerpts: boolean;
   showDates: boolean;
+  /** Entries the section lists, across every page. */
+  total: number;
+  /** The section's own Atom feed, such as /blog/feed.xml. */
+  feedPath: string;
 }
 
 export interface Pagination {
@@ -345,6 +375,11 @@ export interface Theme {
   entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody;
   section(context: PageContext, section: SectionInfo, list: ListData): RenderedBody;
   tag(context: PageContext, term: TermRef, list: ListData): RenderedBody;
+  /**
+   * An author page. Deferred: no bundled theme has one, so site.ts draws each author page with the
+   * theme's section list, titled with the author's name and bio (drawAuthorPage).
+   */
+  author?(context: PageContext, author: AuthorProfile, list: ListData): RenderedBody;
   notFound(context: PageContext): RenderedBody;
 }
 

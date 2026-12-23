@@ -2,6 +2,7 @@
 // screen for the current address. Signed-out visitors go to the sign-in screen.
 
 import "./styles/app.css";
+import "./styles/screens/pins-feeds-redirects.css";
 import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
@@ -42,6 +43,7 @@ route("/settings/:tab", () => import("./screens/settings"));
 route("/users", () => import("./screens/users"));
 route("/users/:id", () => import("./screens/user"));
 route("/account", () => import("./screens/account"));
+route("/account/security", () => import("./screens/account-security"));
 
 /**
  * The server asked for a passkey while a screen was open: an owner has just made them a rule, or an owner’s first 7 days ended. The person

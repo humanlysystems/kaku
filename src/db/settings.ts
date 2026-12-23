@@ -1,7 +1,7 @@
 // Site settings, stored as one JSON row per group. Each group has typed defaults; a stored row is
 // merged over them, so a setting added in a later release reads its default until someone saves it.
 
-import { DEFAULT_ADMIN_PATH } from "../config";
+import { DEFAULT_ADMIN_PATH, DEFAULT_FEED_ITEMS, type FEED_ITEM_CHOICES } from "../config";
 import { nowIso } from "../lib/time";
 import type { SqlCondition } from "./audit";
 
@@ -61,6 +61,8 @@ export interface SettingsGroups {
     postsPerPage: number;
     readingTime: boolean;
     feedContent: "full" | "excerpt";
+    /** Posts in each feed, newest first. Missing in settings published before it existed, which had 20. */
+    feedItems?: (typeof FEED_ITEM_CHOICES)[number];
     sections: Section[];
     home: HomeBlock[];
     comments: {
@@ -176,6 +178,7 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     postsPerPage: 10,
     readingTime: true,
     feedContent: "full",
+    feedItems: DEFAULT_FEED_ITEMS,
     sections: [
       { path: "/blog", name: "Blog", type: "post", layout: "year-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true },
     ],

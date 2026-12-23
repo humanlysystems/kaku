@@ -289,13 +289,16 @@ function readingSwitchRow(label: string, ariaLabel: string, on: boolean, hint: P
   return row.element;
 }
 
-function pinRow(options: PublishOptions): HTMLElement {
-  const input = h("input", { type: "checkbox", class: "ed-check-input", checked: options.draft.pinned });
-  input.addEventListener("change", () => {
-    options.draft.pinned = input.checked;
+/** The PublishPinned switch. More than one post can be pinned in a section; the hint names the section chosen above it. */
+function pinRow(options: PublishOptions): { element: HTMLElement; refresh: () => void } {
+  const hintText = () => `Shows first in the ${sectionName(options.draft.section, options.sections)} list and in the home page’s latest posts, marked Pinned`;
+  const row = switchRow("Pin to the top of its section", options.draft.pinned, hintText());
+  row.input.addEventListener("change", () => {
+    options.draft.pinned = row.input.checked;
     options.changed();
   });
-  return h("label", { class: "ed-check" }, input, h("span", {}, "Pin to the home page", h("span", { class: "ed-check-hint" }, "Keeps it at the top of the home page’s latest posts.")));
+  const hint = row.element.querySelector(".hint");
+  return { element: row.element, refresh: () => void (hint && (hint.textContent = hintText())) };
 }
 
 /** A post's date and time; a page shows no date on the site, so its day is enough. */
@@ -383,11 +386,17 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
   const menuPlace = !isPost && menus ? menuPlaceField(menus, entry.public_path) : null;
   const reading = isPost ? readingDefaults() : Promise.resolve(null);
   const search = searchSection(options, isPost);
+  const pin = isPost && options.canPin ? pinRow(options) : null;
+  const onSectionChange = () => {
+    pin?.refresh();
+    onSection();
+  };
   const element = h(
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
     h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"))),
-    isPost ? sectionAndCategory(options, categories, onSection) : null,
+    isPost ? sectionAndCategory(options, categories, onSectionChange) : null,
+    pin?.element,
     isPost ? tagField(draft.tags, tagNames, (tags) => ((draft.tags = tags), options.changed())) : null,
     isPost
       ? segmentedField(
@@ -420,7 +429,6 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
           (value) => fields({ width: value as PageWidth }),
         ),
     search.element,
-    isPost && options.canPin ? pinRow(options) : null,
     actionsArea(options, menuPlace),
     isPost ? null : h("p", { class: "ed-pub-note" }, "Pages have no section, category, tags or date, and are not scheduled."),
   );

@@ -22,6 +22,13 @@ export type SiteOp =
   // A comment on this post was approved, replied to, deleted or erased. Comments are read fresh at
   // build time, so the operation only asks for a build and changes no published state.
   | { kind: "comments"; entryId: string }
+  // A person's public profile changed. Profiles are read fresh at build time, like comments, so the
+  // operation only asks for a build that redraws their posts, their author page and the feeds.
+  | { kind: "profile"; userId: string }
+  // A redirect added by hand or by an import (`to` set), or removed (`to` null).
+  | { kind: "redirect"; from: string; to: string | null }
+  // An entry's address-change redirect removed in Settings › Reading; the old address then answers 404.
+  | { kind: "drop_redirect"; from: string }
   | { kind: "rebuild" };
 
 /** The publish_jobs kind for an operation that needs a build; null for one that only changes order. */
@@ -35,6 +42,9 @@ const JOB_KIND: Record<SiteOp["kind"], "publish" | "unpublish" | "rebuild" | "ma
   menus: "rebuild",
   make_live: "make_live",
   comments: "rebuild",
+  profile: "rebuild",
+  redirect: "rebuild",
+  drop_redirect: "rebuild",
   rebuild: "rebuild",
 };
 

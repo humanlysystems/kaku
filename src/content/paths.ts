@@ -39,6 +39,7 @@ async function isFree(db: D1Database, path: string, entryId: string, adminPath: 
   const sections = (await readSettings(db, "reading")).sections;
   if (sections.some((section) => section.path === path)) return "A section list uses that address.";
   const owner = await db.prepare("SELECT owner_kind, owner_id FROM path_owners WHERE path = ?").bind(path).first<{ owner_kind: string; owner_id: string }>();
+  if (owner?.owner_kind === "redirect") return "A redirect in Settings › Reading uses that address.";
   if (owner && !(owner.owner_kind === "entry" && owner.owner_id === entryId)) return "Another entry already uses that address.";
   return null;
 }

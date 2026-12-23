@@ -20,6 +20,8 @@ import { nudgeMailQueue, outboxInsert, queueMail } from "../mail/outbox";
 import { badRequest, conflict, json, notFound, readJson, tooMany, unauthorized } from "../http/respond";
 import { asBody, bool, email, oneOf, text } from "../http/validate";
 import type { Router } from "../http/router";
+import { nameChangeOp, profileRoutes } from "./profiles";
+import { sendJob } from "../publisher/ops";
 
 async function me(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
@@ -32,10 +34,13 @@ async function updateMe(context: ApiContext): Promise<Response> {
   const name = text(body, "name", { max: 100 });
   const adminTheme = oneOf(body, "adminTheme", ["light", "dark", "auto"] as const);
   const changed = [...(name !== session.user.name ? ["name"] : []), ...(adminTheme !== session.user.adminTheme ? ["adminTheme"] : [])];
+  const recorded = name !== session.user.name ? nameChangeOp(context.env.DB, session.user.id) : null;
   await context.env.DB.batch([
     context.env.DB.prepare("UPDATE users SET name = ?, admin_theme = ? WHERE id = ?").bind(name, adminTheme, session.user.id),
+    ...(recorded?.statements ?? []),
     ...(changed.length ? [auditFor(context, { action: "profile_updated", target: changed.join(","), outcome: "done" })] : []),
   ]);
+  await sendJob(context.env, recorded?.jobId ?? null);
   return json({ ok: true });
 }
 
@@ -467,6 +472,7 @@ export function accountRoutes(router: Router<ApiContext>): void {
     .post("/users/:id/log-out-everywhere", logOutEverywhere)
     .post("/users/:id/allow-codes", allowCodes)
     .get("/users/:id/sign-ins", signInHistory);
+  profileRoutes(router);
 }
 
 /** What someone who must add a passkey may still call, by method and path. */

@@ -4,7 +4,8 @@
 // only where the watermark holds this number, so an operation applied out of turn changes nothing.
 //
 // Keys: applied_seq, settings, menus, entry:<id> (its publication id), schedule:<id> (the schedule
-// revision a due-publish must match), redirect:<old path> (the entry that used it).
+// revision a due-publish must match), redirect:<old path> (the entry that used it), custom_redirect:<old
+// path> (a redirect added by hand or by an import, with where it points).
 
 import { nowIso } from "../lib/time";
 import type { BuildInput, PublicSettings } from "../render/input";
@@ -12,6 +13,8 @@ import { withPolicyDate } from "../render/privacy";
 import type { SiteOp } from "./ops";
 
 export const WATERMARK_KEY = "applied_seq";
+/** The key prefix of redirects added by hand or by an import. It does not start with "redirect:", so the entries' redirects never match it. */
+export const CUSTOM_REDIRECT_PREFIX = "custom_redirect:";
 
 export interface StateReader {
   get(key: string): Promise<unknown>;
@@ -71,6 +74,9 @@ async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersi
     deletePrefixStatement(db, "redirect:", seq),
     ...input.entries.map((entry) => setStatement(db, `entry:${entry.entryId}`, entry.publicationId, seq)),
     ...input.redirects.map((redirect) => setStatement(db, `redirect:${redirect.from}`, redirect.entryId, seq)),
+    // Redirects added by hand or by an import are left as they are: they live in the redirects
+    // table and own their addresses there, and Settings › Reading lists that table, so restoring an
+    // older list would serve redirects the screen no longer shows, or drop ones it still shows.
     setStatement(db, "settings", { settings: restoredSettings(input.settings, current?.settings), adminPath: input.adminPath }, seq),
     setStatement(db, "menus", input.menus, seq),
   ];
@@ -123,7 +129,12 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
       return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
     case "make_live":
       return makeLiveStatements(db, reader, op.siteVersionId, seq);
+    case "redirect":
+      return [op.to === null ? deleteStatement(db, `${CUSTOM_REDIRECT_PREFIX}${op.from}`, seq) : setStatement(db, `${CUSTOM_REDIRECT_PREFIX}${op.from}`, op.to, seq)];
+    case "drop_redirect":
+      return [deleteStatement(db, `redirect:${op.from}`, seq)];
     case "comments":
+    case "profile":
     case "rebuild":
       return [];
   }

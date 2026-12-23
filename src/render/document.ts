@@ -14,6 +14,8 @@ export interface HeadInfo {
   type?: "website" | "article";
   jsonLd?: object[];
   noindex?: boolean;
+  /** The page's own Atom feeds, named after the site's: a section's or a tag's list. */
+  feeds?: { title: string; href: string }[];
 }
 
 export interface DocumentAssets {
@@ -48,6 +50,7 @@ ${image ? html`<meta property="og:image" content="${image}">${head.image?.width 
 ${site.seo.googleVerification ? html`<meta name="google-site-verification" content="${site.seo.googleVerification}">` : ""}
 ${site.seo.bingVerification ? html`<meta name="msvalidate.01" content="${site.seo.bingVerification}">` : ""}
 <link rel="alternate" type="application/atom+xml" title="${site.title}" href="/feed.xml">
+${(head.feeds ?? []).map((feed) => html`<link rel="alternate" type="application/atom+xml" title="${feed.title}" href="${feed.href}">`)}
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ${(head.jsonLd ?? []).map((data) => html`<script type="application/ld+json">${jsonForScript(data)}</script>`)}`;

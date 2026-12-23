@@ -1,10 +1,13 @@
-// Manage a user at /users/:id (UserManage mockup): role, disabling access, log out everywhere, their
-// passkeys and their sign-in history. Each change needs a sign-in in the last 10 minutes, and the
-// server refuses to leave the site without an active owner; that refusal shows above the panels.
+// Manage a user at /users/:id (UserProfileEdit mockup): their public profile, role, disabling access,
+// log out everywhere, their passkeys and their sign-ins, read only. Each access change needs a
+// sign-in in the last 10 minutes, and the server refuses to leave the site without an active owner;
+// that refusal shows above the panels. A profile save is recorded under the owner's name.
 
 import { api, ApiError } from "../api";
-import { formatDateTime, formatDayMonth } from "../components/format";
+import { formatDayMonth } from "../components/format";
 import { displayName, firstName, passkeyDetail, ROLE_CHOICES } from "../components/people-format";
+import { type ProfileData, type ProfileForm, profileForm } from "../components/people-profile";
+import { signInSections } from "../components/people-signins";
 import { withRecentSignIn } from "../components/reauth";
 import { group, groupsSkeleton, loadingAfterDelay, rowButton, selectRow, twoColumns, valueRow } from "../components/settings-rows";
 import { busy, button, confirmDialog, emptyState, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
@@ -29,15 +32,6 @@ interface Passkey {
   last_used_at: string | null;
 }
 
-interface SignIn {
-  target: string;
-  /** The name of the passkey used, while it is still on the account. */
-  passkey_label: string | null;
-  outcome: "done" | "refused" | "failed";
-  ip_prefix: string;
-  at: string;
-}
-
 interface UserData {
   user: ManagedUser;
   passkeys: Passkey[];
@@ -45,24 +39,10 @@ interface UserData {
   codesBlocked: boolean;
 }
 
-const SIGN_IN_METHOD: Record<string, string> = { passkey: "Passkey", code: "Emailed code", invite: "Invite" };
-
-/** "Passkey (Pixel 8)", "Emailed code", from the audit row's target such as "passkey:<id>" or "code". */
-function signInMethod(row: SignIn): string {
-  const method = row.target.split(":")[0] ?? "";
-  const name = SIGN_IN_METHOD[method] ?? method;
-  return row.passkey_label ? `${name} (${row.passkey_label})` : name;
-}
-
-/** A refused "code" is a wrong or expired one; "code:rate_limited" and the like were refused before the code was read. */
-function signInResult(row: SignIn): string {
-  if (row.outcome === "done") return row.target === "invite" ? "Joined" : "Signed in";
-  return row.target === "code" ? "Refused: wrong code" : "Refused";
-}
-
 /** Where refusals such as "the only owner" show, above the panels. */
 let problemBox: HTMLElement | null = null;
 let roleChanged = false;
+let profile: ProfileForm | null = null;
 
 const showProblem = (error: unknown) => problemBox?.replaceChildren(notice(errorMessage(error), "danger", "warning"));
 
@@ -155,60 +135,64 @@ function passkeysGroup(data: UserData): HTMLElement {
   return group("Passkeys", rows.length ? rows : [valueRow("No passkeys", `${first} signs in with an emailed code.`, "")], `Emailed codes stop once ${first} has a passkey. If they lose every passkey, remove them here: ${first} then signs in with an emailed code and must add a new one.`);
 }
 
-function historyGroup(userId: string): HTMLElement {
-  const body = h("tbody", {}, h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Loading sign-ins…")));
-  void api
-    .get<{ signIns: SignIn[] }>(`/users/${userId}/sign-ins`)
-    .then(({ signIns }) => {
-      const rows = signIns.map((row) => h("tr", {}, h("td", { class: "nowrap" }, formatDateTime(row.at)), h("td", {}, signInMethod(row)), h("td", {}, row.ip_prefix || "—"), h("td", {}, signInResult(row))));
-      body.replaceChildren(...(rows.length ? rows : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "No sign-ins yet."))]));
-    })
-    .catch((error: unknown) => body.replaceChildren(h("tr", {}, h("td", { colspan: 4 }, errorMessage(error)))));
-  return h(
-    "section",
-    { class: "set-group", "aria-label": "Sign-in history" },
-    h("h2", { class: "set-group-title" }, "Sign-in history"),
-    h("div", { class: ["panel", "panel-scroll"] }, h("table", { class: ["tbl", "tbl-bold-head"] }, h("thead", {}, h("tr", {}, ["When", "How", "Where", "Result"].map((title) => h("th", { scope: "col" }, title)))), body)),
-    h("p", { class: "set-note" }, "From the audit log, kept for a year. Where is the network the sign-in came from."),
-  );
+/** Saves the profile first; a refused field stops the save there, before any role change. */
+async function saveProfile(save: HTMLButtonElement, userId: string, form: ProfileForm): Promise<boolean> {
+  if (form.bioOver()) return (form.focusBio(), false);
+  const saved = await busy(save, async () => {
+    try {
+      await api.put(`/users/${encodeURIComponent(userId)}/profile`, form.read());
+      return true;
+    } catch (error) {
+      if (form.showError(error)) return false;
+      throw error;
+    }
+  });
+  return saved === true;
 }
 
-function draw(holder: HTMLElement, data: UserData): void {
+function draw(holder: HTMLElement, data: UserData, profileData: ProfileData): void {
   const { user } = data;
   const first = firstName(user);
   const role = selectRow("Role", `Changing the role ends ${first}’s sessions`, user.role, ROLE_CHOICES, "set-select-role");
   role.select.addEventListener("change", () => (roleChanged = role.select.value !== user.role));
-  const save: HTMLButtonElement = button("Save changes", () => {
-    if (!roleChanged) return void toast("Nothing to save.");
-    void change(save, "Changing someone’s role", () => api.put(`/users/${user.id}`, { role: role.select.value }), `Role saved. ${first}’s sessions have ended.`).then((done) => {
+  const form = profileForm(profileData, { firstName: first, showsSiteLinksNote: false, onChange: () => undefined });
+  profile = form;
+  const save: HTMLButtonElement = button("Save changes", () =>
+    void (async () => {
+      if (!roleChanged && !form.changed()) return void toast("Nothing to save.");
+      if (form.changed() && !(await saveProfile(save, user.id, form))) return;
+      profile = null;
+      if (!roleChanged) return void (toast("Saved."), reloadUser(user.id));
+      const done = await change(save, "Changing someone’s role", () => api.put(`/users/${user.id}`, { role: role.select.value }), `Role saved. ${first}’s sessions have ended.`);
       if (!done) return;
       roleChanged = false;
       afterSessionsEnded(user.id);
-    });
-  });
+    })(),
+  );
   problemBox = h("div", { class: "ppl-problem", "aria-live": "polite" });
   replace(
     holder,
     h("a", { class: "ppl-back", href: href("/users") }, "← Users"),
     pageHead(displayName(user), { kicker: `${user.email} · joined ${formatDayMonth(user.created_at)}`, actions: [linkButton("Cancel", "/users", { kind: "btn2" }), save] }),
     problemBox,
-    twoColumns([accessGroup(data, role), passkeysGroup(data), historyGroup(user.id)]),
+    twoColumns([...form.groups, accessGroup(data, role), passkeysGroup(data), ...signInSections({ userId: user.id, role: user.role, firstName: first }, `Read only. ${first} sees the same lists on the Security tab of Your account.`)], [], { wide: true }),
   );
 }
 
 const screen: Screen = {
   rail: "users",
-  leaveWarning: () => (roleChanged ? "The role change is not saved. Leave without saving?" : null),
+  leaveWarning: () => (roleChanged || profile?.changed() ? "Your changes are not saved. Leave without saving?" : null),
   render({ params }) {
     roleChanged = false;
+    profile = null;
     if (!can("users")) return h("div", { class: "panels" }, pageHead("Manage a user"), h("section", { class: "panel" }, emptyState("Only owners manage users", "Your own passkeys and sessions are in Your account.")));
     const holder = h("div", { class: "set-stack" });
     const stopLoading = loadingAfterDelay(holder, "Loading this person", groupsSkeleton);
-    api
-      .get<UserData>(`/users/${encodeURIComponent(params.id ?? "")}`)
-      .then((data) => {
+    const id = encodeURIComponent(params.id ?? "");
+    Promise.all([api.get<UserData>(`/users/${id}`), api.get<{ profile: ProfileData }>(`/users/${id}/profile`)])
+      .then(([data, { profile: profileData }]) => {
         stopLoading();
-        draw(holder, data);
+        draw(holder, data, profileData);
       })
       .catch((error: unknown) => {
         stopLoading();

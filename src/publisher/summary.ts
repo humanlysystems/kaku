@@ -52,6 +52,11 @@ function describe(op: OpRow, payload: OpPayload, publicationTitles: Map<string, 
       return `Comments on ${quoted(entryTitles.get(payload.entryId ?? ""))}`;
     case "settings":
       return "Settings changed";
+    case "profile":
+      return "Profile changed";
+    case "redirect":
+    case "drop_redirect":
+      return "Redirects changed";
     case "menus":
       return payload.locations?.length === 1 ? `Changed the ${payload.locations[0]} menu` : "Menus changed";
     case "make_live": {

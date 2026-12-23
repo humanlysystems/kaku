@@ -19,6 +19,8 @@ import { isValidSlug } from "../lib/paths";
 
 const ENTRY_TYPES = ["post", "page", "project"] as const satisfies readonly EntryType[];
 const STATUSES = ["all", "draft", "scheduled", "published"] as const;
+/** The Pinned chip of Posts (PostsPinned mockup): a filter beside the statuses, not a status of its own. */
+const PINNED_FILTER = "pinned";
 const PAGE_SIZE = 20;
 /** The row counts an admin list may ask for (docs/design.md, "Admin at /ctrl"); others get PAGE_SIZE. */
 const PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -48,6 +50,7 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const params = context.url.searchParams;
   const type = (ENTRY_TYPES as readonly string[]).includes(params.get("type") ?? "") ? (params.get("type") as EntryType) : "post";
   assertTypeAllowed(session, type);
+  const pinnedOnly = type === "post" && params.get("status") === PINNED_FILTER;
   const status = (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as (typeof STATUSES)[number]) : "all";
   const query = (params.get("q") ?? "").trim().slice(0, 100);
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
@@ -56,6 +59,7 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const conditions = ["e.type = ?", "e.deleted_at IS NULL"];
   const bindings: unknown[] = [type];
   if (status !== "all") conditions.push("e.status = ?"), bindings.push(status);
+  if (pinnedOnly) conditions.push("e.pinned = 1");
   const category = (params.get("category") ?? "").slice(0, 60);
   if (category) conditions.push("EXISTS (SELECT 1 FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category' AND t.slug = ?)"), bindings.push(category);
   const section = (params.get("section") ?? "").slice(0, 120);
@@ -64,6 +68,7 @@ async function listEntries(context: ApiContext): Promise<Response> {
   // Authors see only their own entries.
   if (!can(session.user.role, "edit_others")) conditions.push("e.created_by = ?"), bindings.push(session.user.id);
   const where = conditions.join(" AND ");
+  const ownOnly = can(session.user.role, "edit_others") ? "" : "AND e.created_by = ?2";
   const order = type === "post" ? "COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : "e.menu_order, e.title";
   const [rows, total, counts] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(
@@ -73,7 +78,11 @@ async function listEntries(context: ApiContext): Promise<Response> {
        FROM entries e LEFT JOIN users u ON u.id = e.created_by WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ).bind(...bindings, pageSize, (page - 1) * pageSize),
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e WHERE ${where}`).bind(...bindings),
-    context.env.DB.prepare(`SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ? AND e.deleted_at IS NULL ${can(session.user.role, "edit_others") ? "" : "AND e.created_by = ?"} GROUP BY status`).bind(
+    // Pinned counts beside the statuses; it overlaps them, so the All chip adds up the statuses only.
+    context.env.DB.prepare(
+      `SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NULL ${ownOnly} GROUP BY status
+       UNION ALL SELECT 'pinned', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.type = 'post' AND e.pinned = 1 AND e.deleted_at IS NULL ${ownOnly}`,
+    ).bind(
       ...(can(session.user.role, "edit_others") ? [type] : [type, session.user.id]),
     ),
   ]);

@@ -8,7 +8,8 @@ import { bodyFromText } from "../content/body";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
-import { RESERVED_PATH_PREFIXES } from "../config";
+import { redirectRoutes } from "./redirects";
+import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
@@ -74,7 +75,7 @@ const pathField = (body: Body, field: string): string => {
  * A social profile is stored as a handle only; themes add the address part from a fixed table
  * (docs/design.md, "Owner profile and admin details"), so no stored value can point anywhere else.
  */
-function socialHandle(social: Body, network: SocialNetwork): string {
+export function socialHandle(social: Body, network: SocialNetwork): string {
   const value = text(social, network, { max: 100, optional: true }).replace(/^@(?=[^@]*$)/, "");
   if (!value) return "";
   const pattern = network === "mastodon" ? MASTODON_HANDLE : SOCIAL_HANDLE;
@@ -185,6 +186,7 @@ function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
     postsPerPage: int(body, "postsPerPage", { min: 1, max: 100 }) ?? 10,
     readingTime: bool(body, "readingTime", true),
     feedContent: oneOf(body, "feedContent", ["full", "excerpt"] as const),
+    feedItems: numberOf(body, "feedItems", FEED_ITEM_CHOICES, DEFAULT_FEED_ITEMS),
     sections,
     home: body.home.map(homeBlock),
     comments: {
@@ -505,4 +507,5 @@ export function settingsRoutes(router: Router<ApiContext>): void {
 router.get("/appearance/preview-pages", previewPages);
   router.put("/menus/:location", saveMenu);
   installDetailsRoutes(router);
+  redirectRoutes(router);
 }

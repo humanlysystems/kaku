@@ -6,11 +6,15 @@ export const DAY_MS = 24 * HOUR_MS;
 
 export const DEFAULT_ADMIN_PATH = "/ctrl";
 /** Paths that no entry, section or redirect may take. The admin path setting is added at run time. */
-export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known", "/tag"] as const;
+export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known", "/tag", "/author"] as const;
 export const GENERATED_PATHS = [
   "/sitemap.xml",
   "/robots.txt",
   "/feed.xml",
+  "/rss.xml",
+  // The feed addresses WordPress and Ghost use; each redirects to /rss.xml.
+  "/feed",
+  "/rss",
   "/llms.txt",
   "/llms-full.txt",
   "/favicon.ico",
@@ -158,3 +162,25 @@ export const PUBLISH = {
 
 export const ROLES = ["owner", "editor", "author"] as const;
 export type Role = (typeof ROLES)[number];
+
+/** Your account › Profile (Account mockup). The server refuses anything past these. */
+export const PROFILE_LIMITS = {
+  nameChars: 100,
+  bioChars: 200,
+  websiteChars: 300,
+  authorSlugChars: 60,
+  /** The photo is square and at least this many pixels a side. */
+  photoMinPixels: 400,
+} as const;
+
+/** Settings › Reading › Feeds (SettingsReadingFeeds mockup). */
+export const FEED_ITEM_CHOICES = [10, 20, 50, 100] as const;
+export const DEFAULT_FEED_ITEMS = 20;
+
+/** Settings › Reading › Redirects (SettingsReadingRedirects mockup). */
+export const REDIRECT_LIMITS = {
+  pageSize: 25,
+  /** Redirects followed when checking a new one for a loop. */
+  maxHops: 20,
+  urlChars: 2000,
+} as const;

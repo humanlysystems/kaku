@@ -9,7 +9,8 @@ import { type BuildInput, type MediaInfo, type PublicationData, type PublicSetti
 import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
 import type { MenuLink } from "../render/types";
 import { PUBLISH } from "../config";
-import { WATERMARK_KEY } from "./state";
+import { CUSTOM_REDIRECT_PREFIX, WATERMARK_KEY } from "./state";
+import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type ListedObject, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
 
 const PUBLIC_GROUPS = ["general", "reading", "seo", "appearance"] as const;
@@ -69,15 +70,24 @@ interface CommentRow {
 
 const toStoredComment = (row: CommentRow): StoredComment => ({ id: row.id, entryId: row.entry_id, parentId: row.parent_id, name: row.name, body: row.body, byUser: row.by_user === 1, createdAt: row.created_at, deleted: row.deleted === 1 });
 
+/** The public profiles of the people who wrote published entries; nobody else's profile reaches the build input. */
+function authorProfiles(rows: ProfileRow[], entries: readonly PublicationData[]): Record<string, StoredProfile> {
+  const writers = new Set(entries.flatMap((entry) => (entry.author_id ? [entry.author_id] : [])));
+  const slugs = authorSlugs(rows);
+  return Object.fromEntries(rows.filter((row) => writers.has(row.id)).map((row) => [row.id, storedProfile(row, slugs.get(row.id) ?? row.id)]));
+}
+
 /**
  * Reads everything the site version shows in one batch, which D1 runs as one transaction. Until the
  * first settings or menus operation is applied, the admin's copies are what visitors get.
  */
 export async function readBuildInput(env: Env): Promise<BuildInput> {
   const db = env.DB;
-  const [state, publications, media, settings, menus, comments] = await db.batch([
+  const [state, publications, media, settings, menus, comments, people] = await db.batch([
     db.prepare("SELECT key, value_json FROM published_state"),
-    db.prepare("SELECT p.id, p.data_json FROM entry_publications p WHERE p.id IN (SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%')"),
+    // An entry's author never changes (docs/design.md, "Data model"), so publications from before
+    // author_id existed take it from the entry.
+    db.prepare("SELECT p.id, p.data_json, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%')"),
     db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
     db.prepare("SELECT key, value_json FROM settings"),
     db.prepare("SELECT location, items_json FROM menus"),
@@ -85,6 +95,8 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     db.prepare(
       "SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%') ORDER BY created_at, id",
     ),
+    // Everyone's slug is worked out together, so the build reads every profile and keeps only the authors'.
+    db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users`),
   ]);
   const stateRows = (state?.results ?? []) as StateRow[];
   const stateMap = new Map(stateRows.map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
@@ -94,6 +106,11 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
   const adminMenus = { header: [] as MenuLink[], footer: [] as MenuLink[] };
   for (const row of menuRows) if (row.location === "header" || row.location === "footer") adminMenus[row.location] = JSON.parse(row.items_json) as MenuLink[];
 
+  const entries = ((publications?.results ?? []) as { id: string; data_json: string; created_by: string | null }[]).map((row) => {
+    const data = JSON.parse(row.data_json) as PublicationData;
+    const authorId = data.author_id ?? row.created_by;
+    return { ...data, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
+  });
   const mediaMap: Record<string, MediaInfo> = {};
   for (const row of (media?.results ?? []) as MediaRow[]) {
     mediaMap[row.id] = { id: row.id, url: `/${row.r2_key}`, alt: row.alt, width: row.width, height: row.height, variants: JSON.parse(row.variants_json) as number[], mime: row.mime };
@@ -106,9 +123,11 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     // Groups published after the public copy was first written read the admin's copy until their first save.
     settings: publishedSettings ? withFormChecks({ ...publicExtras(admin), ...publishedSettings.settings }, admin) : pickPublic(admin),
     menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
-    entries: ((publications?.results ?? []) as { id: string; data_json: string }[]).map((row) => ({ ...(JSON.parse(row.data_json) as PublicationData), publicationId: row.id })),
+    entries,
+    authors: authorProfiles((people?.results ?? []) as ProfileRow[], entries),
     media: mediaMap,
     redirects: stateRows.filter((row) => row.key.startsWith("redirect:")).map((row) => ({ from: row.key.slice("redirect:".length), entryId: JSON.parse(row.value_json) as string })),
+    customRedirects: stateRows.filter((row) => row.key.startsWith(CUSTOM_REDIRECT_PREFIX)).map((row) => ({ from: row.key.slice(CUSTOM_REDIRECT_PREFIX.length), to: JSON.parse(row.value_json) as string })),
     comments: ((comments?.results ?? []) as CommentRow[]).map(toStoredComment),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
   };

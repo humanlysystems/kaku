@@ -8,7 +8,7 @@ import { html } from "../lib/html";
 import { isReservedPath, slugify } from "../lib/paths";
 import { sha256Hex } from "../lib/crypto";
 import { renderDocument, styleVariables, markCurrent, type HeadInfo } from "./document";
-import { atomFeed, llmsFull, llmsIndex, robotsTxt, securityTxt, sitemapXml } from "./generated";
+import { atomFeed, type FeedInfo, llmsFull, llmsIndex, robotsTxt, rssFeed, securityTxt, siteFeed, sitemapXml } from "./generated";
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderStoredBody } from "./body";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
@@ -27,7 +27,9 @@ import { projectIconId } from "../content/entries";
 import { socialLabel, socialUrl } from "./social";
 import type { SocialNetwork } from "../db/settings";
 import { themeFor } from "../../themes/index";
-import type { CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SectionInfo, SiteData, TermRef, Theme } from "./types";
+import { DEFAULT_FEED_ITEMS } from "../config";
+import { authorPath, type SocialHandles, type StoredProfile, websiteUrl } from "../content/profiles";
+import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
 
 export interface RenderedFile {
   body: string | Uint8Array;
@@ -50,7 +52,6 @@ export interface RenderedSite {
 
 const HTML_TYPE = "text/html; charset=utf-8";
 const SCRIPT_TYPE = "text/javascript; charset=utf-8";
-const FEED_ENTRIES = 20;
 const ASSET_PREFIX = "/_kaku/site/";
 const HASHED_NAME_CHARS = 20;
 
@@ -59,15 +60,62 @@ export const mediaRef = (media: MediaInfo | undefined): MediaRef | null =>
     ? { url: media.url, alt: media.alt, width: media.width, height: media.height, mime: media.mime, srcset: media.variants.map((width) => `${media.url.replace(/\.[a-z0-9]+$/i, "")}-${width}.webp ${width}w`).join(", ") }
     : null;
 
-const tagRef = (name: string): TermRef => ({ kind: "tag", name, slug: slugify(name, 60), path: `/tag/${slugify(name, 60)}` });
+const TAG_SLUG_CHARS = 60;
+const FEED_FILE = "feed.xml";
+const ATOM_TYPE = "application/atom+xml; charset=utf-8";
+const RSS_TYPE = "application/rss+xml; charset=utf-8";
+/** The site's RSS feed, and the addresses WordPress and Ghost use for their feeds, which point at it. */
+const RSS_PATH = "/rss.xml";
+const OLD_FEED_PATHS = ["/feed", "/rss"] as const;
 
-function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>): PublishedEntry {
+/** A list's own Atom feed: /blog/feed.xml for /blog. */
+const feedPathOf = (listPath: string): string => `${listPath}/${FEED_FILE}`;
+
+/** How many published posts carry each tag, by slug, with the name the first of them used. */
+function tagCounts(input: BuildInput): Map<string, { name: string; count: number }> {
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const publication of input.entries) {
+    if (publication.type !== "post") continue;
+    for (const name of new Set(publication.tags)) {
+      const slug = slugify(name, TAG_SLUG_CHARS);
+      counts.set(slug, { name: counts.get(slug)?.name ?? name, count: (counts.get(slug)?.count ?? 0) + 1 });
+    }
+  }
+  return counts;
+}
+
+const tagRef = (name: string, counts: ReadonlyMap<string, { count: number }>): TermRef => {
+  const slug = slugify(name, TAG_SLUG_CHARS);
+  return { kind: "tag", name, slug, path: `/tag/${slug}`, count: counts.get(slug)?.count ?? 0, feedPath: feedPathOf(`/tag/${slug}`) };
+};
+
+/** Social links from stored handles, each address built from the network's fixed table; empty or broken handles are left out. */
+const socialLinks = (handles: SocialHandles): SocialLink[] =>
+  Object.entries(handles).flatMap(([network, handle]) => {
+    const url = typeof handle === "string" && handle ? socialUrl(network as SocialNetwork, handle) : null;
+    return url ? [{ network: network as SocialNetwork, label: socialLabel(network as SocialNetwork), url }] : [];
+  });
+
+const authorProfile = (profile: StoredProfile, input: BuildInput): AuthorProfile => ({
+  name: profile.name,
+  slug: profile.slug,
+  path: authorPath(profile.slug),
+  photo: profile.photoMediaId ? mediaRef(input.media[profile.photoMediaId]) : null,
+  bio: profile.bio,
+  website: websiteUrl(profile.website),
+  social: socialLinks(profile.social),
+  showBox: profile.showBox,
+});
+
+function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>): PublishedEntry {
   const fields = parseFields(publication.fields_json);
   const { html: body, text, onlyPhotos, readingMinutes } = renderStoredBody(publication.body_json, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
   const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
   const coverCaption = typeof fields.coverCaption === "string" ? fields.coverCaption.trim() : "";
+  const stored = publication.author_id ? input.authors?.[publication.author_id] : undefined;
+  const profile = stored ? authorProfile(stored, input) : undefined;
   return {
     id: publication.entryId,
     type: publication.type,
@@ -89,9 +137,11 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     previewTitle: publication.preview_title,
     previewDescription: publication.preview_description,
     fields,
-    tags: publication.tags.map(tagRef),
+    tags: publication.tags.map((name) => tagRef(name, counts)),
     category: publication.category ? { kind: "category", name: publication.category, slug: slugify(publication.category, 60), path: null } : null,
-    author: publication.author,
+    // The name as it is now; publications keep the name from when they were published, for older site versions.
+    author: profile?.name || publication.author,
+    ...(profile ? { authorProfile: profile } : {}),
     publishedAt: publication.published_at,
     updatedAt: publication.updated_at,
     pinned: publication.pinned === 1,
@@ -102,6 +152,7 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
 
 function siteData(input: BuildInput): SiteData {
   const { general, reading, seo, appearance, privacy } = input.settings;
+  const counts = tagCounts(input);
   return {
     title: general.title,
     tagline: general.tagline,
@@ -110,13 +161,11 @@ function siteData(input: BuildInput): SiteData {
     ownerName: general.ownerName,
     intro: general.intro,
     icon: general.iconMediaId ? mediaRef(input.media[general.iconMediaId]) : null,
-    social: Object.entries(general.social).flatMap(([network, handle]) => {
-      const url = typeof handle === "string" && handle ? socialUrl(network as SocialNetwork, handle) : null;
-      return url ? [{ network: network as SocialNetwork, label: socialLabel(network as SocialNetwork), url }] : [];
-    }),
+    social: socialLinks(general.social),
     menus: input.menus,
     appearance,
-    reading: { postsPerPage: reading.postsPerPage, readingTime: reading.readingTime, feedContent: reading.feedContent, sections: reading.sections },
+    reading: { postsPerPage: reading.postsPerPage, readingTime: reading.readingTime, feedContent: reading.feedContent, feedItems: reading.feedItems ?? DEFAULT_FEED_ITEMS, sections: reading.sections },
+    tags: [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map(({ name }) => tagRef(name, counts)),
     seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification },
     dateFormat: general.dateFormat,
     timeZone: general.timeZone,
@@ -159,9 +208,12 @@ function dateFormatter(site: SiteData): (iso: string) => string {
 const newestFirst = (a: PublishedEntry, b: PublishedEntry) => b.publishedAt.localeCompare(a.publishedAt);
 const byMenuOrder = (a: PublishedEntry, b: PublishedEntry) => a.menuOrder - b.menuOrder || a.title.localeCompare(b.title);
 
-function sectionEntries(section: SectionInfo, entries: PublishedEntry[]): PublishedEntry[] {
+/** Pinned posts first, then the rest; each part keeps its order, so both stay newest first. */
+const pinnedFirst = (entries: PublishedEntry[]): PublishedEntry[] => [...entries.filter((entry) => entry.pinned), ...entries.filter((entry) => !entry.pinned)];
+
+function sectionEntries(section: Pick<SectionInfo, "path" | "type">, entries: PublishedEntry[]): PublishedEntry[] {
   if (section.type === "project") return entries.filter((entry) => entry.type === "project").sort(byMenuOrder);
-  return entries.filter((entry) => entry.type === "post" && entry.section === section.path).sort(newestFirst);
+  return pinnedFirst(entries.filter((entry) => entry.type === "post" && entry.section === section.path).sort(newestFirst));
 }
 
 /** The path of the list an entry belongs to: a post's own section, the projects list, or none for a page. */
@@ -219,7 +271,8 @@ function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: Publish
       const section = sections.find((candidate) => candidate.path === block.section);
       if (!section) continue;
       const listed = sectionEntries(section, entries);
-      const ordered = block.kind === "latest" ? [...listed.filter((entry) => entry.pinned), ...listed.filter((entry) => !entry.pinned)].slice(0, block.count) : listed;
+      // sectionEntries already puts a post section's pinned posts first.
+      const ordered = block.kind === "latest" ? listed.slice(0, block.count) : listed;
       blocks.push(block.kind === "latest" ? { kind: "latest", section, entries: ordered } : { kind: "projects", section, entries: ordered });
     }
   }
@@ -250,7 +303,7 @@ function entryHead(site: SiteData, entry: PublishedEntry, defaults: HeadDefaults
   const url = `${site.origin}${entry.path}`;
   const jsonLd =
     entry.type === "post"
-      ? [{ "@context": "https://schema.org", "@type": "BlogPosting", headline: entry.title, description, url, datePublished: entry.publishedAt, dateModified: entry.updatedAt, author: { "@type": "Person", name: entry.author || site.ownerName }, ...(entry.cover ? { image: `${site.origin}${entry.cover.url}` } : {}) }]
+      ? [{ "@context": "https://schema.org", "@type": "BlogPosting", headline: entry.title, description, url, datePublished: entry.publishedAt, dateModified: entry.updatedAt, author: { "@type": "Person", name: entry.author || site.ownerName, ...(entry.authorProfile ? { url: `${site.origin}${entry.authorProfile.path}` } : {}) }, ...(entry.cover ? { image: `${site.origin}${entry.cover.url}` } : {}) }]
       : [{ "@context": "https://schema.org", "@type": "WebPage", name: entry.title, description, url, dateModified: entry.updatedAt }];
   return {
     title: entry.seoTitle || entry.previewTitle || `${entry.title} · ${site.title}`,
@@ -276,12 +329,13 @@ function homeHead(site: SiteData, defaults: HeadDefaults): HeadInfo {
   };
 }
 
-function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[], defaults: HeadDefaults, description = ""): HeadInfo {
+function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[], defaults: HeadDefaults, description = "", feeds: HeadInfo["feeds"] = []): HeadInfo {
   return {
     title: `${title} · ${site.title}`,
     description: description || `${title} on ${site.title}`,
     path,
     image: defaults.shareImage,
+    feeds,
     jsonLd: [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: `${site.origin}${crumb.path}` })) }],
   };
 }
@@ -346,23 +400,32 @@ interface RenderBase {
 /** Where a render's theme files come from: stored with the site version, or served for the preview. */
 type ThemeSource = { kind: "build"; loadAsset: AssetLoader } | { kind: "preview"; prefix: string };
 
+/** The data every template receives: the site, its published entries and its sections with their totals. */
+export function renderData(input: BuildInput): Pick<RenderBase, "site" | "entries" | "sections"> {
+  const site = siteData(input);
+  const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
+  const counts = tagCounts(input);
+  const entries = input.entries.map((publication) => toEntry(publication, input, byUrl, counts));
+  const sections = input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "", total: sectionEntries(section, entries).length, feedPath: feedPathOf(section.path) }));
+  return { site, entries, sections };
+}
+
 async function renderBase(input: BuildInput, source: ThemeSource): Promise<RenderBase> {
   const files = new Map<string, RenderedFile>();
-  const site = siteData(input);
+  const { site, entries, sections } = renderData(input);
   const theme = themeFor(input.settings.appearance.theme);
   const { stylesheets, assetUrls } =
     source.kind === "build"
       ? await themeFiles(theme, site, files, source.loadAsset)
       : { stylesheets: [...(await previewStylesheets(input, source.prefix)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
-  const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
   const formatDate = dateFormatter(site);
   return {
     files,
     site,
     theme,
     stylesheets,
-    entries: input.entries.map((publication) => toEntry(publication, input, byUrl)),
-    sections: input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "" })),
+    entries,
+    sections,
     defaults: headDefaults(input),
     contextFor: (path, sectionPath = null) => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path, sectionPath), footer: markCurrent(site.menus.footer, path, sectionPath) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
   };
@@ -382,6 +445,9 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
   // Deferred: Night, Iki, Ma and Satori, still written in TypeScript, do not draw entry.coverCaption,
   // section.sectionDescription or related.share; they show nothing for them. Minimal draws all three.
+  // Deferred: no theme draws entry.authorProfile (the author box and the byline's link to the
+  // author page), section.total, section.feedPath or a tag's count yet. The data is here; pages show
+  // the plain byline now.
   const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
   const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}), share };
   const head = entryHead(base.site, entry, base.defaults);
@@ -425,8 +491,7 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   };
   const standalone = await sitePages(input, base, page, false);
 
-  const posts = base.entries.filter((entry) => entry.type === "post").sort(newestFirst);
-  files.set("/feed.xml", { body: atomFeed(site, posts.slice(0, FEED_ENTRIES), input.builtAt), contentType: "application/atom+xml; charset=utf-8" });
+  feedFiles(base, input.builtAt);
   files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), base.entries), contentType: "application/xml; charset=utf-8" });
   files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
   // Settings saved before the switch existed have no llmsTxt, and the files were published then.
@@ -442,6 +507,65 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
 
   return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
 }
+
+/**
+ * The site's Atom and RSS feeds, and an Atom feed for each section and each tag, every one newest
+ * first with as many items as Settings › Reading asks for.
+ */
+function feedFiles(base: RenderBase, builtAt: string): void {
+  const { files, site, entries, sections } = base;
+  const newest = (listed: PublishedEntry[]) => [...listed].sort(newestFirst).slice(0, site.reading.feedItems ?? DEFAULT_FEED_ITEMS);
+  const posts = newest(entries.filter((entry) => entry.type === "post"));
+  const atom = (path: string, listed: PublishedEntry[], feed: FeedInfo) => files.set(path, { body: atomFeed(site, newest(listed), builtAt, feed), contentType: ATOM_TYPE });
+  files.set("/feed.xml", { body: atomFeed(site, posts, builtAt), contentType: ATOM_TYPE });
+  files.set(RSS_PATH, { body: rssFeed(site, posts, builtAt), contentType: RSS_TYPE });
+  for (const section of sections) atom(section.feedPath, sectionEntries(section, entries), { title: `${section.name} · ${site.title}`, selfPath: section.feedPath, pagePath: section.path });
+  for (const { term, entries: tagged } of tagGroups(entries)) {
+    const feedPath = term.feedPath ?? feedPathOf(term.path ?? `/tag/${term.slug}`);
+    atom(feedPath, tagged, { title: `Tagged ${term.name} · ${site.title}`, selfPath: feedPath, pagePath: term.path ?? `/tag/${term.slug}` });
+  }
+}
+
+/** The posts under each tag, keyed by the tag's slug. */
+function tagGroups(entries: readonly PublishedEntry[]): { term: TermRef; entries: PublishedEntry[] }[] {
+  const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();
+  for (const entry of entries.filter((candidate) => candidate.type === "post")) {
+    for (const term of entry.tags) {
+      const group = tags.get(term.slug) ?? { term, entries: [] };
+      group.entries.push(entry);
+      tags.set(term.slug, group);
+    }
+  }
+  return [...tags.values()];
+}
+
+/** The posts of each author, keyed by author page address. Only posts list on an author page, as in WordPress. */
+function authorGroups(entries: readonly PublishedEntry[]): { author: AuthorProfile; entries: PublishedEntry[] }[] {
+  const authors = new Map<string, { author: AuthorProfile; entries: PublishedEntry[] }>();
+  for (const entry of entries) {
+    if (entry.type !== "post" || !entry.authorProfile) continue;
+    const group = authors.get(entry.authorProfile.path) ?? { author: entry.authorProfile, entries: [] };
+    group.entries.push(entry);
+    authors.set(entry.authorProfile.path, group);
+  }
+  return [...authors.values()];
+}
+
+/**
+ * Draws an author page with the theme's own author template, or else its section list titled with the
+ * author's name and bio, in the layout of the section most of their posts are in (docs/design.md:
+ * a missing author template falls back to the list).
+ */
+function drawAuthorPage(base: RenderBase, author: AuthorProfile, mainSection: string | null, list: ListData): PageRender {
+  const { theme, sections } = base;
+  if (theme.author) return (context) => theme.author!(context, author, list);
+  // Deferred: no bundled theme has an author template, so every author page is drawn this way now.
+  const like = sections.find((section) => section.path === mainSection) ?? sections.find((section) => section.type === "post") ?? sections[0];
+  const asSection: SectionInfo = { ...(like ?? EMPTY_SECTION), path: author.path, name: author.name, sectionDescription: author.bio, type: "post", total: list.total, feedPath: feedPathOf(author.path) };
+  return (context) => theme.section(context, asSection, list);
+}
+
+const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: "", type: "post", layout: "", layoutOptions: {}, showCovers: true, showExcerpts: true, showDates: true, total: 0, feedPath: "" };
 
 /** Writes one page of a render: its address, head, the theme's drawing and what it carries. */
 type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
@@ -471,22 +595,23 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
     for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
-      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription), (context) => theme.section(context, section, list));
+      const feeds = [{ title: `${section.name} · ${site.title}`, href: section.feedPath }];
+      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), (context) => theme.section(context, section, list));
     }
   }
-  const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();
-  for (const entry of entries.filter((candidate) => candidate.type === "post")) {
-    for (const term of entry.tags) {
-      const group = tags.get(term.slug) ?? { term, entries: [] };
-      group.entries.push(entry);
-      tags.set(term.slug, group);
-    }
-  }
-  for (const { term, entries } of tags.values()) {
+  for (const { term, entries } of tagGroups(base.entries)) {
     const tagged = entries.sort(newestFirst);
     const sectionPath = mainSectionOf(tagged);
+    const feeds = term.feedPath ? [{ title: `Tagged ${term.name} · ${site.title}`, href: term.feedPath }] : [];
     for (const { path, list } of paginate(term.path ?? `/tag/${term.slug}`, tagged, site.reading.postsPerPage)) {
-      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults), (context) => theme.tag(context, term, list), { sectionPath });
+      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults, "", feeds), (context) => theme.tag(context, term, list), { sectionPath });
+    }
+  }
+  for (const { author, entries } of authorGroups(base.entries)) {
+    const written = entries.sort(newestFirst);
+    const sectionPath = mainSectionOf(written);
+    for (const { path, list } of paginate(author.path, written, site.reading.postsPerPage)) {
+      page(path, listHead(site, author.name, path, [{ name: site.title, path: "/" }, { name: author.name, path: author.path }], defaults, author.bio), drawAuthorPage(base, author, sectionPath, list), { sectionPath });
     }
   }
 
@@ -543,11 +668,18 @@ export async function renderEntryPreview(input: BuildInput, working: Publication
 function resolveRedirects(input: BuildInput, entries: PublishedEntry[], files: Map<string, RenderedFile>): RenderedSite["redirects"] {
   const pathOf = new Map(entries.map((entry) => [entry.id, entry.path]));
   const redirects: RenderedSite["redirects"] = new Map();
+  const blocked = (from: string, to: string) => to === from || files.has(from) || isReservedPath(from, input.adminPath) || (GENERATED_PATHS as readonly string[]).includes(from);
   for (const { from, entryId } of input.redirects) {
     const to = pathOf.get(entryId);
-    if (!to || to === from || files.has(from) || isReservedPath(from, input.adminPath) || (GENERATED_PATHS as readonly string[]).includes(from)) continue;
+    if (!to || blocked(from, to)) continue;
     redirects.set(from, { to, code: 301 });
   }
+  // Redirects added by hand or by an import were checked when they were added; a page that has since
+  // taken the old address wins, as it does over an entry's old address.
+  for (const { from, to } of input.customRedirects ?? []) {
+    if (!blocked(from, to) && !redirects.has(from)) redirects.set(from, { to, code: 301 });
+  }
+  for (const from of OLD_FEED_PATHS) redirects.set(from, { to: RSS_PATH, code: 301 });
   return redirects;
 }
 

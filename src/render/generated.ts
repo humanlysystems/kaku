@@ -1,4 +1,4 @@
-// Generated files rebuilt with every site version: the Atom feed, the sitemap, robots.txt, the two
+// Generated files rebuilt with every site version: the Atom and RSS feeds, the sitemap, robots.txt, the two
 // llms files and security.txt. See docs/design.md, "SEO and discovery".
 
 import type { SettingsGroups } from "../db/settings";
@@ -13,14 +13,42 @@ const DAY_MS = 86_400_000;
 export const ANSWER_ENGINE_BOTS = ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"] as const;
 export const TRAINING_BOTS = ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot"] as const;
 
-export function atomFeed(site: SiteData, posts: PublishedEntry[], builtAt: string): string {
+/** One feed: its title, its own address and the page it stands for. */
+export interface FeedInfo {
+  title: string;
+  /** The feed's own path, such as /feed.xml or /blog/feed.xml. */
+  selfPath: string;
+  /** The list it follows, such as / or /blog. */
+  pagePath: string;
+}
+
+export const siteFeed = (site: SiteData, selfPath = "/feed.xml"): FeedInfo => ({ title: site.title, selfPath, pagePath: "/" });
+
+/** Settings › Reading: "Summary uses the post’s excerpt, or its first paragraph when it has none". */
+const feedSummary = (post: PublishedEntry): string => post.excerpt || post.text.split("\n\n")[0] || "";
+
+const feedAuthor = (site: SiteData, post: PublishedEntry): string => post.authorProfile?.name || post.author || site.ownerName || site.title;
+
+export function atomFeed(site: SiteData, posts: PublishedEntry[], builtAt: string, feed: FeedInfo = siteFeed(site)): string {
   const updated = posts[0]?.updatedAt ?? builtAt;
   const entry = (post: PublishedEntry) => {
     const url = `${site.origin}${post.path}`;
-    const content = site.reading.feedContent === "full" ? `<content type="html">${xml(post.html.toString())}</content>` : `<summary>${xml(post.excerpt)}</summary>`;
-    return `<entry><title>${xml(post.title)}</title><link href="${xml(url)}"/><id>${xml(url)}</id><published>${post.publishedAt}</published><updated>${post.updatedAt}</updated><author><name>${xml(post.author || site.ownerName || site.title)}</name></author>${content}</entry>`;
+    const content = site.reading.feedContent === "full" ? `<content type="html">${xml(post.html.toString())}</content>` : `<summary>${xml(feedSummary(post))}</summary>`;
+    return `<entry><title>${xml(post.title)}</title><link href="${xml(url)}"/><id>${xml(url)}</id><published>${post.publishedAt}</published><updated>${post.updatedAt}</updated><author><name>${xml(feedAuthor(site, post))}</name></author>${content}</entry>`;
   };
-  return `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>${xml(site.title)}</title>${site.tagline ? `<subtitle>${xml(site.tagline)}</subtitle>` : ""}<link href="${xml(site.origin)}/"/><link rel="self" href="${xml(site.origin)}/feed.xml"/><id>${xml(site.origin)}/</id><updated>${updated}</updated>${posts.map(entry).join("")}</feed>\n`;
+  const page = `${site.origin}${feed.pagePath === "/" ? "/" : feed.pagePath}`;
+  return `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>${xml(feed.title)}</title>${site.tagline ? `<subtitle>${xml(site.tagline)}</subtitle>` : ""}<link href="${xml(page)}"/><link rel="self" href="${xml(site.origin + feed.selfPath)}"/><id>${xml(page)}</id><updated>${updated}</updated>${posts.map(entry).join("")}</feed>\n`;
+}
+
+/** RSS 2.0, with the full text in content:encoded when Settings › Reading asks for it. */
+export function rssFeed(site: SiteData, posts: PublishedEntry[], builtAt: string, feed: FeedInfo = siteFeed(site, "/rss.xml")): string {
+  const rfc822 = (iso: string) => new Date(iso).toUTCString();
+  const item = (post: PublishedEntry) => {
+    const url = `${site.origin}${post.path}`;
+    const full = site.reading.feedContent === "full" ? `<content:encoded>${xml(post.html.toString())}</content:encoded>` : "";
+    return `<item><title>${xml(post.title)}</title><link>${xml(url)}</link><guid isPermaLink="true">${xml(url)}</guid><pubDate>${rfc822(post.publishedAt)}</pubDate><dc:creator>${xml(feedAuthor(site, post))}</dc:creator><description>${xml(feedSummary(post))}</description>${full}</item>`;
+  };
+  return `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${xml(feed.title)}</title><link>${xml(site.origin + feed.pagePath)}</link><description>${xml(site.tagline || site.title)}</description><language>${xml(site.language)}</language><lastBuildDate>${rfc822(posts[0]?.updatedAt ?? builtAt)}</lastBuildDate><atom:link href="${xml(site.origin + feed.selfPath)}" rel="self" type="application/rss+xml"/>${posts.map(item).join("")}</channel></rss>\n`;
 }
 
 export function sitemapXml(site: SiteData, htmlPaths: string[], entries: PublishedEntry[]): string {

@@ -43,6 +43,7 @@ export async function publicationData(db: D1Database, entry: EntryRow, author: s
     tags: labels.tags,
     category: labels.category,
     author,
+    author_id: entry.created_by,
     published_at: publishedAt,
     updated_at: now,
   };

@@ -5,6 +5,7 @@
 import type { AiProvider, SettingsGroups, SupportLink } from "../db/settings";
 import { safeUrl } from "../lib/html";
 import type { MenuLink } from "./types";
+import type { StoredProfile } from "../content/profiles";
 
 /** An entry as published: the frozen copy stored in entry_publications.data_json. */
 export interface PublicationData {
@@ -28,6 +29,8 @@ export interface PublicationData {
   tags: string[];
   category: string | null;
   author: string;
+  /** Who wrote the entry (entries.created_by). Missing in publications made before author pages; the build fills it in. */
+  author_id?: string;
   published_at: string;
   updated_at: string;
 }
@@ -148,6 +151,10 @@ export interface BuildInput {
   menus: { header: MenuLink[]; footer: MenuLink[] };
   /** Published entries with the id of the publication each shows. */
   entries: (PublicationData & { publicationId: string })[];
+  /** The public profiles of the people who wrote those entries, by user id. Missing from site versions built before profiles. */
+  authors?: Record<string, StoredProfile>;
+  /** Redirects added by hand or by an import, each to a path on the site or a full address. Missing from older site versions. */
+  customRedirects?: { from: string; to: string }[];
   media: Record<string, MediaInfo>;
   /** Old addresses kept by the entries that used them. */
   redirects: { from: string; entryId: string }[];

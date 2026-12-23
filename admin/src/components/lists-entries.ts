@@ -24,14 +24,19 @@ export interface EntryRow {
   scheduled_for: string | null;
   updated_at: string;
   category: string | null;
+  /** 1 when the post is pinned to the top of its section. */
+  pinned?: number;
 }
+
+/** The Pinned chip of Posts (PostsPinned mockup) filters like a status but counts across them. */
+export const PINNED_FILTER = "pinned";
 
 interface EntryList {
   entries: EntryRow[];
   total: number;
   page: number;
   pageSize: number;
-  counts: Partial<Record<EntryStatus, number>>;
+  counts: Partial<Record<EntryStatus | typeof PINNED_FILTER, number>>;
 }
 
 interface MenuLink {
@@ -62,7 +67,7 @@ export interface EntryListConfig {
   one: string;
   newLabel: string;
   newPath: string;
-  statuses: { value: "all" | EntryStatus; label: string }[];
+  statuses: { value: "all" | EntryStatus | typeof PINNED_FILTER; label: string }[];
   /** Posts filter by section and category; pages do not. */
   filters: boolean;
   columns: Column[];
@@ -107,7 +112,8 @@ const fetchList = (type: string, state: ListState) =>
   api.get<EntryList>(`/entries${query({ type, status: state.status === "all" ? undefined : state.status, q: state.q, section: state.section, category: state.category, page: state.page, perPage: state.perPage })}`);
 
 function statusChips(config: EntryListConfig, state: ListState, counts: EntryList["counts"], choose: (status: string) => void): HTMLElement {
-  const total = Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
+  // Pinned posts are counted under their status too, so All adds up the statuses only.
+  const total = Object.entries(counts).reduce((sum, [key, n]) => (key === PINNED_FILTER ? sum : sum + (n ?? 0)), 0);
   const items = config.statuses.map((status) => ({
     label: status.label,
     count: status.value === "all" ? total : (counts[status.value] ?? 0),

@@ -1,0 +1,26 @@
+/* A pinned post's title with its Pinned label (PostsPinned mockup), and Settings › Reading's Feeds
+   and Redirects groups (SettingsReadingFeeds and SettingsReadingRedirects mockups). The grouped rows
+   come from settings.css. */
+
+.lists-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.lists-pinned { gap: 4px; }
+
+.feed-subtitle { margin: 10px 0 0 16px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.feed-path { font-size: 14px; overflow-wrap: anywhere; }
+.feed-copy { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--text-3); border-radius: 15px; background: var(--panel); font: inherit; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; cursor: pointer; }
+.feed-copy:active { transform: scale(0.97); }
+.feed-copy-done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+
+.rd-search-row { gap: 12px; }
+.rd-search { flex: 1; max-width: 320px; }
+.rd-count { font-size: 13px; color: var(--text-3); white-space: nowrap; }
+.rd-table { table-layout: fixed; }
+.rd-table td { overflow-wrap: anywhere; }
+.rd-col-from { width: 140px; }
+.rd-col-remove { width: 52px; }
+.rd-remove { color: var(--text-3); }
+.rd-remove:hover { color: var(--danger); }
+.rd-more-row { border-top: 1px solid var(--line-soft); }
+.rd-more { min-height: 30px; }
+.rd-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px; }
+.rd-add .fld { flex: 1; min-width: 180px; margin: 0; }

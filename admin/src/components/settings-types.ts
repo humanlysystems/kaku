@@ -52,6 +52,8 @@ export interface SettingsGroups {
     postsPerPage: number;
     readingTime: boolean;
     feedContent: "full" | "excerpt";
+    /** Missing from settings saved before feeds had a size; the server treats that as 20. */
+    feedItems?: 10 | 20 | 50 | 100;
     sections: Section[];
     home: HomeBlock[];
     comments: { enabled: boolean; closeAfterDays: 0 | 30 | 90 | 365; holdFirst: "always" | "none"; nestDepth: 0 | 2 | 3 | 4 | 5; notifyOwners: boolean };

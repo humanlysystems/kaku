@@ -1,39 +1,19 @@
-// Your account at /account (Account mockup), for every role: name, sign-in email, passkeys, where
-// you are signed in, and the admin's colours. A new email takes effect only from the link mailed to
-// it (src/auth/email-change.ts). A new person lands here from their invite with the add-a-passkey
-// panel first (?add-passkey=1). Someone who must add one never gets this far: the passkey step
-// (passkey-step.ts) comes before every screen.
+// Your account › Profile at /account (Account mockup), for every role: the public profile, the
+// sign-in email and the admin's colours. Passkeys, sessions and sign-ins are on the Security tab
+// (account-security.ts). A new email takes effect only from the link mailed to it
+// (src/auth/email-change.ts).
 
 import { api } from "../api";
-import { registerPasskey } from "../components/add-passkey";
-import { ago } from "../components/format";
-import { agentLine, describeAgent, displayName, passkeyDetail, ROLE_LABEL } from "../components/people-format";
+import { ACCOUNT_SECURITY_PATH, accountHead } from "../components/people-account";
+import { type ProfileData, profileForm } from "../components/people-profile";
 import { withRecentSignIn } from "../components/reauth";
-import { actionRow, group, groupsSkeleton, inputRow, loadingAfterDelay, rowButton, twoColumns, valueRow } from "../components/settings-rows";
-import { busy, button, confirmDialog, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
+import { group, groupsSkeleton, inputRow, loadingAfterDelay, twoColumns } from "../components/settings-rows";
+import { busy, button, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
 import { h, replace, uid } from "../dom";
 import { icon, type IconName } from "../icons";
 import { navigate, type Screen } from "../router";
-import { type AdminTheme, applyTheme, loadMe, session } from "../session";
+import { type AdminTheme, applyTheme, session } from "../session";
 import { refreshRail } from "../shell";
-import { passkeysSupported } from "../webauthn";
-
-interface Passkey {
-  id: string;
-  label: string;
-  created_at: string;
-  last_used_at: string | null;
-}
-
-interface SignedInSession {
-  id: string;
-  created_at: string;
-  last_seen_at: string;
-  user_agent: string;
-  ip_prefix: string;
-  method: string;
-  current: boolean;
-}
 
 const COLOURS: { value: AdminTheme; label: string; icon: IconName }[] = [
   { value: "light", label: "Light", icon: "light" },
@@ -41,95 +21,9 @@ const COLOURS: { value: AdminTheme; label: string; icon: IconName }[] = [
   { value: "auto", label: "Automatic", icon: "auto" },
 ];
 
-let nameChanged = false;
-let emailChanged = false;
+let unsaved: () => boolean = () => false;
 
-const reloadAccount = () => void navigate("/account", { replace: true });
-
-/** Makes a passkey on this device and stores it, then refreshes what the admin knows about the person. */
-async function addPasskey(control: HTMLButtonElement): Promise<void> {
-  await busy(control, async () => {
-    if (!(await registerPasskey())) return;
-    await loadMe();
-    await refreshRail();
-    toast("Passkey added.");
-    reloadAccount();
-  });
-}
-
-/** The panel that comes first for someone who has just accepted an invite. */
-function mustAddPanel(addButton: HTMLButtonElement): HTMLElement {
-  const isOwner = session.me?.role === "owner";
-  const text = isOwner
-    ? "A new owner has 7 days from their first sign-in. After that, you add a passkey before anything else opens. If you lose every passkey, someone with access to the Cloudflare account runs npx kaku reset-owner to get a one-time invite."
-    : "Add one now to sign in with your fingerprint, face or screen lock. Until you do, sign in with an emailed code.";
-  return h("div", { class: "acc-must-add", role: "status" }, h("strong", {}, "Add a passkey"), h("span", {}, text), addButton);
-}
-
-/** Passkeys only is true for an owner who has one; before that an emailed code still signs them in. */
-const ownerNote = (hasPasskey: boolean): string =>
-  `Kaku won’t remove an owner’s last passkey. ${hasPasskey ? "Owners sign in with passkeys only" : "Once you have one, only passkeys sign you in"}, unless emailed codes for owners are turned on in Settings › Security.`;
-
-function passkeysGroup(passkeys: Passkey[], addButton: HTMLButtonElement): HTMLElement {
-  const rows = passkeys.map((passkey) => {
-    const label = passkey.label || "Passkey";
-    const remove: HTMLButtonElement = rowButton(
-      "Remove",
-      () =>
-        void (async () => {
-          if (!(await confirmDialog({ title: `Remove passkey ${label}?`, text: "You can no longer sign in with it. Kaku emails you about the change.", confirm: "Remove", danger: true }))) return;
-          await busy(remove, async () => {
-            // The server refuses an owner's last passkey; busy shows its message.
-            const result = await withRecentSignIn(() => api.delete(`/me/passkeys/${passkey.id}`), "Removing a passkey");
-            if (!result) return;
-            await loadMe();
-            toast("Passkey removed.");
-            reloadAccount();
-          });
-        })(),
-      { danger: true, ariaLabel: `Remove passkey ${label}` },
-    );
-    return valueRow(label, passkeyDetail(passkey), remove);
-  });
-  return group(
-    "Passkeys",
-    [...rows, actionRow(h("span", { class: "set-hint" }, passkeysSupported() ? "Adding a passkey needs a sign-in in the last 10 minutes." : "This browser can’t make passkeys. Try another browser or device."), addButton)],
-    session.me?.role === "owner"
-      ? ownerNote(passkeys.length > 0)
-      : "Emailed codes stop once you have a passkey. If you lose it, ask an owner to remove it, then sign in with an emailed code.",
-  );
-}
-
-function sessionRow(item: SignedInSession): HTMLElement {
-  const where = [agentLine(item.user_agent), item.ip_prefix, item.current ? "now" : ago(item.last_seen_at)].filter(Boolean).join(" · ");
-  const name = item.current ? "This browser" : describeAgent(item.user_agent).device;
-  if (item.current) return valueRow(name, where, h("span", { class: "set-hint" }, "This session"));
-  const signOut: HTMLButtonElement = rowButton(
-    "Sign out",
-    () =>
-      void busy(signOut, async () => {
-        await api.delete(`/me/sessions/${item.id}`);
-        toast(`Signed out ${name}.`);
-        reloadAccount();
-      }),
-    { ariaLabel: `Sign out ${name}` },
-  );
-  return valueRow(name, where, signOut);
-}
-
-function sessionsGroup(sessions: SignedInSession[]): HTMLElement {
-  // Always offered: it also cancels an email change asked for by someone who has logged out since.
-  const everywhereElse: HTMLButtonElement = rowButton("Sign out everywhere else", () =>
-    void busy(everywhereElse, async () => {
-      await api.post("/me/sessions/end-others");
-      toast("Signed out everywhere else.");
-      reloadAccount();
-    }),
-  );
-  return group("Signed in on", [...sessions.map(sessionRow), actionRow(h("span"), everywhereElse)]);
-}
-
-/** Light, Dark or Automatic, saved to the person's account so it follows them. */
+/** Light, Dark or Automatic, saved to the person's account as soon as it is picked, so it follows them. */
 function coloursGroup(): HTMLElement {
   const labelId = uid("colours");
   const name = uid("colours");
@@ -155,61 +49,72 @@ function coloursGroup(): HTMLElement {
   ]);
 }
 
-function draw(holder: HTMLElement, passkeys: Passkey[], sessions: SignedInSession[], addFirst: boolean): void {
+/** Asks for the new address; it changes only once the link mailed to it is opened. */
+async function requestEmailChange(holder: HTMLElement, field: HTMLInputElement, newEmail: string): Promise<boolean> {
+  try {
+    const requested = await withRecentSignIn(() => api.post("/account/email", { email: newEmail }), "Changing your sign-in email");
+    if (!requested) return false;
+  } catch (error) {
+    if (showFieldError(holder, error, { email: field })) return false;
+    throw error;
+  }
+  field.value = session.me!.email;
+  return true;
+}
+
+function draw(holder: HTMLElement, profile: ProfileData): void {
   const me = session.me!;
-  const nameField = inputRow("Name", "Shown on your posts", me.name, { max: 100, autocomplete: "name" });
-  const emailField = inputRow("Email", "Where sign-in codes and alerts go", me.email, { type: "email", max: 254, autocomplete: "email" });
-  nameField.input.addEventListener("input", () => (nameChanged = nameField.input.value.trim() !== me.name));
-  emailField.input.addEventListener("input", () => (emailChanged = emailField.input.value.trim().toLowerCase() !== me.email.toLowerCase()));
-  const addButton: HTMLButtonElement = button("Add a passkey", () => void addPasskey(addButton), { disabled: !passkeysSupported() });
+  let emailChanged = false;
+  const email = inputRow("Email", "Where sign-in codes and alerts go. Never shown on the site.", me.email, { type: "email", max: 254, autocomplete: "email" });
+  email.input.addEventListener("input", () => (emailChanged = email.input.value.trim().toLowerCase() !== me.email.toLowerCase()));
+  const form = profileForm(profile, { afterName: email.element, showsSiteLinksNote: me.role === "owner", onChange: () => undefined });
+  unsaved = () => form.changed() || emailChanged;
   const save: HTMLButtonElement = button("Save changes", () =>
     void busy(save, async () => {
-      const name = nameField.input.value.trim();
-      const newEmail = emailField.input.value.trim().toLowerCase();
-      try {
-        await api.put("/me", { name, adminTheme: me.adminTheme });
-      } catch (error) {
-        if (showFieldError(holder, error, { name: nameField.input })) return;
-        throw error;
+      // The counter already says why; the server refuses it too.
+      if (form.bioOver()) return void form.focusBio();
+      const wanted = form.read();
+      if (form.changed()) {
+        try {
+          await api.put("/me/profile", wanted);
+        } catch (error) {
+          if (form.showError(error)) return;
+          throw error;
+        }
+        me.name = wanted.name;
+        await refreshRail();
       }
-      me.name = name;
-      nameChanged = false;
-      await refreshRail();
-      if (!emailChanged) return toast("Saved.");
-      // The address changes only once the link mailed to it is opened, so the field goes back to the
-      // current one and the toast says where to look.
-      try {
-        const requested = await withRecentSignIn(() => api.post("/account/email", { email: newEmail }), "Changing your sign-in email");
-        if (!requested) return;
-      } catch (error) {
-        if (showFieldError(holder, error, { email: emailField.input })) return;
-        throw error;
-      }
-      emailField.input.value = me.email;
-      emailChanged = false;
-      toast(`Saved. Open the link we sent to ${newEmail} to finish changing your email.`);
+      const newEmail = email.input.value.trim().toLowerCase();
+      if (emailChanged && !(await requestEmailChange(holder, email.input as HTMLInputElement, newEmail))) return;
+      toast(emailChanged ? `Saved. Open the link we sent to ${newEmail} to finish changing your email.` : "Saved.");
+      // Drawn again from what the server stored, so the form's starting point is the saved profile.
+      unsaved = () => false;
+      reloadProfile();
     }),
   );
-  const profile = group("Profile", [nameField.element, emailField.element]);
-  const main = addFirst ? [mustAddPanel(addButton), profile, passkeysGroup(passkeys, addButton)] : [profile, passkeysGroup(passkeys, addButton)];
-  replace(holder, pageHead("Your account", { kicker: `${displayName(me)} · ${ROLE_LABEL[me.role]}`, actions: [save] }), twoColumns([...main, sessionsGroup(sessions), coloursGroup()]));
-  if (addFirst) addButton.focus();
+  replace(holder, ...accountHead("profile", [save]), twoColumns([...form.groups, coloursGroup()]));
 }
+
+const reloadProfile = () => void navigate("/account", { replace: true });
 
 const screen: Screen = {
   rail: "account",
-  leaveWarning: () => (nameChanged || emailChanged ? "Your changes are not saved. Leave without saving?" : null),
+  leaveWarning: () => (unsaved() ? "Your changes are not saved. Leave without saving?" : null),
   render({ query }) {
-    nameChanged = false;
-    emailChanged = false;
+    unsaved = () => false;
     const holder = h("div", { class: "set-stack" });
     if (!session.me) return holder;
-    const addFirst = query.get("add-passkey") === "1";
+    // An invite lands on /account?add-passkey=1 (ADD_PASSKEY_PATH); adding a passkey is on the Security tab.
+    if (query.get("add-passkey") === "1") {
+      void navigate(`${ACCOUNT_SECURITY_PATH}?add-passkey=1`, { replace: true });
+      return holder;
+    }
     const stopLoading = loadingAfterDelay(holder, "Loading your account", groupsSkeleton);
-    Promise.all([api.get<{ passkeys: Passkey[] }>("/me/passkeys"), api.get<{ sessions: SignedInSession[] }>("/me/sessions")])
-      .then(([passkeys, sessions]) => {
+    api
+      .get<{ profile: ProfileData }>("/me/profile")
+      .then(({ profile }) => {
         stopLoading();
-        draw(holder, passkeys.passkeys, sessions.sessions, addFirst);
+        draw(holder, profile);
       })
       .catch((error: unknown) => {
         stopLoading();

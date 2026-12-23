@@ -12,13 +12,16 @@ Posts, pages and projects are written in a plain editor that shows the text as i
 
 ## Install
 
-You need Node.js 22.19 or newer, a Cloudflare account on the Workers Paid plan, and a domain on that account. Sign Wrangler in first:
+You need Node.js 22.19 or newer, a Cloudflare account on the Workers Paid plan, and a domain on that account. Download Kaku and sign Wrangler in:
 
 ```bash
+git clone https://github.com/humanlysystems/kaku
+cd kaku
+npm ci
 npx wrangler login
 ```
 
-Then, from this folder, on macOS or Linux:
+Then, on macOS or Linux:
 
 ```bash
 ./install.sh

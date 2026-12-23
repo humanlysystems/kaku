@@ -356,6 +356,8 @@ Motion in the admin is small and written in CSS, with no animation library. Swit
 
 Kaku installs into the owner’s Cloudflare account with one command: `install.sh` (macOS and Linux) or `install.ps1` (Windows) creates the D1 database, the R2 bucket and the Durable Object, applies the migrations, deploys the Worker and prints the `/ctrl` address with a one-time invite for the owner. A Deploy to Cloudflare button does the same from the browser.
 
+- **Names.** Both ways ask for the Worker’s name. The installer names the database, bucket and queues after it; the button’s form asks for each. The Worker tells its queues apart by what a message carries, so any queue name works.
+- **The button.** Cloudflare copies the repository, creates the database, bucket and queues, and runs `npm run deploy` in its own build. That build cannot ask anything, so it reads the form’s answers from `wrangler.jsonc`, stops with the name of any setting that is wrong, makes `HASH_SECRET` on the first run and never replaces it, and prints the owner invite in the build log while the site has no people. Without a domain the site runs on its workers.dev address, which cannot send email.
 - **Licence.** Apache 2.0.
 - **First owner.** The installer prints a one-time invite link that works for 24 hours. Running the installer again picks up where it stopped, because each step first checks whether its resource already exists.
 - **Email.** The installer sets up the site’s domain for Email Sending without turning on inbound Email Routing, so existing MX records stay as they are. Kaku sends from `noreply@` the site’s own domain (for example `noreply@example.com`), worked out from the site address, so the installer does not ask for it.

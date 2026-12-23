@@ -64,7 +64,10 @@
     "SITE_ORIGIN": "http://localhost:8787",
     // Turnstile's public site key (this one is Cloudflare's always-passes test key). The secret key
     // is the TURNSTILE_SECRET Worker secret.
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    // For the Deploy to Cloudflare button only: its form fills this in, and the build invites this
+    // person as the owner. The deployed Worker does not get it.
+    "OWNER_EMAIL": ""
   },
 
   "observability": {

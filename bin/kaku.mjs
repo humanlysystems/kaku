@@ -5,14 +5,14 @@
 // whose sessions table brings back sessions that had ended. Both run `wrangler d1 execute` against
 // the database in wrangler.jsonc, so they work only for someone who can already reach the
 // Cloudflare account. --local uses the local development database; --dry-run prints the command
-// and changes nothing.
+// and changes nothing. reset-owner reads another config with --config <file>.
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { EMAIL, parseJsonc } from "./deploy-config.mjs";
 
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
-const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 function fail(message) {
   console.error(`kaku: ${message}`);
@@ -24,30 +24,8 @@ function option(args, name) {
   return index === -1 ? undefined : args[index + 1];
 }
 
-/** Reads wrangler.jsonc, dropping comments outside strings. */
-function readWranglerConfig() {
-  const source = readFileSync("wrangler.jsonc", "utf8");
-  let out = "";
-  let inString = false;
-  for (let index = 0; index < source.length; index++) {
-    const character = source[index];
-    if (inString) {
-      out += character;
-      if (character === "\\") out += source[++index];
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
-      inString = true;
-      out += character;
-    } else if (character === "/" && source[index + 1] === "/") {
-      while (index < source.length && source[index] !== "\n") index++;
-      out += "\n";
-    } else out += character;
-  }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
-}
-
-function d1(sql, local, dryRun = false) {
-  const args = ["wrangler", "d1", "execute", "DB", local ? "--local" : "--remote", "--json", "--command", sql];
+function d1(sql, local, { dryRun = false, configFile = "wrangler.jsonc" } = {}) {
+  const args = ["wrangler", "d1", "execute", "DB", local ? "--local" : "--remote", "--json", "--config", configFile, "--command", sql];
   if (dryRun) {
     console.log(`Would run: npx ${args.slice(0, -1).join(" ")} "${sql.replace(/\s+/g, " ").trim()}"`);
     return [];
@@ -73,7 +51,7 @@ function endSessions(args) {
      UPDATE email_changes SET used_at = '${now}' WHERE used_at IS NULL;
      INSERT INTO audit_log (id, user_id, action, target, outcome, at) VALUES ('${randomUUID().replace(/-/g, "")}', NULL, 'end_sessions', 'all', 'done', '${now}');`,
     local,
-    dryRun,
+    { dryRun },
   );
   console.log(dryRun ? "Dry run: nothing changed." : "Everyone is signed out. Each person signs in again with a passkey or an emailed code.");
 }
@@ -82,10 +60,10 @@ function resetOwner(args) {
   const email = (option(args, "--email") ?? "").trim().toLowerCase();
   if (!EMAIL.test(email)) fail("give the owner's address: kaku reset-owner --email you@example.com");
   const local = args.includes("--local");
-  const config = readWranglerConfig();
-  const origin = config.vars?.SITE_ORIGIN;
-  if (!origin) fail("wrangler.jsonc has no SITE_ORIGIN");
-  const settings = d1("SELECT value_json FROM settings WHERE key = 'security'", local)[0]?.results?.[0];
+  const configFile = option(args, "--config") ?? "wrangler.jsonc";
+  const origin = parseJsonc(readFileSync(configFile, "utf8")).vars?.SITE_ORIGIN;
+  if (!origin) fail(`${configFile} has no SITE_ORIGIN`);
+  const settings = d1("SELECT value_json FROM settings WHERE key = 'security'", local, { configFile })[0]?.results?.[0];
   const adminPath = settings ? JSON.parse(settings.value_json).adminPath ?? "/ctrl" : "/ctrl";
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -98,6 +76,7 @@ function resetOwner(args) {
      VALUES ('${id}', '${email}', 'owner', '${tokenHash}', 'printed', '${new Date(now.getTime() + INVITE_TTL_MS).toISOString()}', NULL, '${now.toISOString()}');
      INSERT INTO audit_log (id, user_id, action, target, outcome, at) VALUES ('${randomUUID().replace(/-/g, "")}', NULL, 'reset_owner', '${id}', 'done', '${now.toISOString()}');`,
     local,
+    { configFile },
   );
   console.log(`One-time owner invite for ${email}, valid for 24 hours:\n\n  ${origin}${adminPath}/invite#${token}\n\nOpen it, then add a passkey.`);
 }
@@ -105,4 +84,4 @@ function resetOwner(args) {
 const [command, ...rest] = process.argv.slice(2);
 if (command === "reset-owner") resetOwner(rest);
 else if (command === "end-sessions") endSessions(rest);
-else fail("commands: reset-owner --email <address> [--local] | end-sessions [--local] [--dry-run]");
+else fail("commands: reset-owner --email <address> [--local] [--config <file>] | end-sessions [--local] [--dry-run]");

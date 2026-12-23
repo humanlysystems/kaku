@@ -16,16 +16,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { EMAIL, HOSTNAME, nameConfig, resourceNames, secretNames, setConfigValue, TEST_TURNSTILE_SITE_KEYS, WORKER_NAME } from "./deploy-config.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const ANSWERS_FILE = ".kaku-install.json";
-const DATABASE_NAME = "kaku-db";
-const BUCKET_NAME = "kaku-media";
-const QUEUES = ["kaku-publish", "kaku-mail", "kaku-checks"];
+const DEFAULT_WORKER_NAME = "kaku";
 const PLACEHOLDER_DATABASE_ID = "00000000-0000-0000-0000-000000000000";
-const TEST_TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
-const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 function fail(message) {
   console.error(`\nkaku install: ${message}`);
@@ -77,12 +73,13 @@ async function ask(prompt, { current, validate, hint }) {
 
 async function gatherAnswers() {
   const saved = readAnswers();
+  const worker = await ask("Worker name in Cloudflare. The database, bucket and queues are named after it", { current: saved.worker ?? DEFAULT_WORKER_NAME, validate: (value) => WORKER_NAME.test(value), hint: "Use up to 55 small letters, digits and hyphens, starting with a letter." });
   const host = (await ask("Site address, without https:// (for example example.com)", { current: saved.host, validate: (value) => HOSTNAME.test(value.toLowerCase()), hint: "Give a domain name such as example.com or blog.example.com." })).toLowerCase();
   const ownerEmail = (await ask("Your email address, for the owner invite and sign-in codes", { current: saved.ownerEmail, validate: (value) => EMAIL.test(value), hint: "Give an email address." })).toLowerCase();
   console.log("\nKaku uses Turnstile on its sign-in and public forms. Add a widget for this hostname at");
   console.log("https://dash.cloudflare.com/?to=/:account/turnstile and paste its site key here. The secret key is asked for separately.");
   const turnstileSiteKey = await ask("Turnstile site key", { current: saved.turnstileSiteKey, validate: (value) => /^0x[A-Za-z0-9_-]{10,64}$/.test(value), hint: "Site keys start with 0x." });
-  const answers = { host, ownerEmail, turnstileSiteKey };
+  const answers = { worker, host, ownerEmail, turnstileSiteKey };
   if (!DRY_RUN) writeFileSync(ANSWERS_FILE, `${JSON.stringify(answers, null, 2)}\n`);
   return answers;
 }
@@ -97,12 +94,12 @@ function checkSignedIn() {
   console.log("  signed in");
 }
 
-function ensureDatabase() {
-  step(`D1 database ${DATABASE_NAME}`);
-  const find = () => (DRY_RUN ? null : JSON.parse(wrangler(["d1", "list", "--json"], { quiet: true }).stdout).find((database) => database.name === DATABASE_NAME));
+function ensureDatabase(name) {
+  step(`D1 database ${name}`);
+  const find = () => (DRY_RUN ? null : JSON.parse(wrangler(["d1", "list", "--json"], { quiet: true }).stdout).find((database) => database.name === name));
   let database = find();
   if (!database) {
-    wrangler(["d1", "create", DATABASE_NAME]);
+    wrangler(["d1", "create", name]);
     database = find();
   } else console.log("  already exists");
   return database?.uuid ?? PLACEHOLDER_DATABASE_ID;
@@ -133,15 +130,9 @@ function ensureEmailSending(host) {
 
 // --- configuration -----------------------------------------------------------------------------
 
-/** Replaces one value in wrangler.jsonc, keeping its comments and layout. */
-function setConfigValue(source, pattern, replacement, label) {
-  if (!pattern.test(source)) fail(`wrangler.jsonc has no ${label} line to set.`);
-  return source.replace(pattern, replacement);
-}
-
-function writeConfig({ host, turnstileSiteKey }, databaseId) {
+function writeConfig({ host, turnstileSiteKey }, names, databaseId) {
   step("wrangler.jsonc");
-  let source = readFileSync("wrangler.jsonc", "utf8");
+  let source = nameConfig(readFileSync("wrangler.jsonc", "utf8"), names);
   source = setConfigValue(source, /"database_id": "[^"]*"/, `"database_id": "${databaseId}"`, "database_id");
   source = setConfigValue(source, /"SITE_HOST": "[^"]*"/, `"SITE_HOST": "${host}"`, "SITE_HOST");
   source = setConfigValue(source, /"SITE_ORIGIN": "[^"]*"/, `"SITE_ORIGIN": "https://${host}"`, "SITE_ORIGIN");
@@ -150,7 +141,7 @@ function writeConfig({ host, turnstileSiteKey }, databaseId) {
   // record and certificate; the zone must already be on this account.
   if (!/"routes":/.test(source)) source = source.replace(/("workers_dev": true,)/, `$1\n  "routes": [{ "pattern": "${host}", "custom_domain": true }],`);
   else source = setConfigValue(source, /"pattern": "[^"]*"/, `"pattern": "${host}"`, "routes pattern");
-  if (DRY_RUN) return console.log("  would write the database id, site address, Turnstile site key and route");
+  if (DRY_RUN) return console.log("  would write the Worker's name, the names after it, the database id, site address, Turnstile site key and route");
   writeFileSync("wrangler.jsonc", source);
   console.log("  written");
 }
@@ -159,9 +150,7 @@ function writeConfig({ host, turnstileSiteKey }, databaseId) {
 
 function existingSecretNames() {
   if (DRY_RUN) return new Set();
-  const { ok, stdout } = wrangler(["secret", "list", "--format", "json"], { allowFailure: true, quiet: true });
-  // No Worker yet means no secrets yet.
-  return ok ? new Set(JSON.parse(stdout).map((secret) => secret.name)) : new Set();
+  return secretNames(wrangler(["secret", "list", "--format", "json"], { allowFailure: true, quiet: true }));
 }
 
 async function missingSecrets() {
@@ -203,17 +192,18 @@ async function main() {
   if (!existsSync("wrangler.jsonc") || !existsSync("migrations")) fail("run the installer from the Kaku folder.");
   console.log(`Kaku installer${DRY_RUN ? " (dry run: nothing changes)" : ""}`);
   const answers = await gatherAnswers();
-  if (answers.turnstileSiteKey === TEST_TURNSTILE_SITE_KEY) fail("the Turnstile test key cannot protect a live site.");
+  if (TEST_TURNSTILE_SITE_KEYS.test(answers.turnstileSiteKey)) fail("the Turnstile test key cannot protect a live site.");
   checkSignedIn();
-  const databaseId = ensureDatabase();
-  ensureNamed(`R2 bucket ${BUCKET_NAME}`, ["r2", "bucket", "create", BUCKET_NAME]);
-  for (const queue of QUEUES) ensureNamed(`Queue ${queue}`, ["queues", "create", queue]);
+  const names = resourceNames(answers.worker);
+  const databaseId = ensureDatabase(names.database);
+  ensureNamed(`R2 bucket ${names.bucket}`, ["r2", "bucket", "create", names.bucket]);
+  for (const queue of names.queues) ensureNamed(`Queue ${queue}`, ["queues", "create", queue]);
   ensureEmailSending(mailDomain(answers.host));
-  writeConfig(answers, databaseId);
+  writeConfig(answers, names, databaseId);
   deploy(await missingSecrets());
   printInvite(answers.ownerEmail);
   console.log(`\nDone. The admin is at https://${answers.host}/ctrl. Open the invite above within 24 hours and add a passkey.`);
 }
 
-await main();
+await main().catch((error) => fail(error instanceof Error ? error.message : String(error)));
 input.close();

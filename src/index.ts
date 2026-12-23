@@ -23,10 +23,14 @@ export default {
   },
 
   async queue(batch, env): Promise<void> {
-    if (batch.queue === "kaku-mail") return handleMailBatch(batch as MessageBatch<MailQueueMessage>, env);
-    if (batch.queue === "kaku-publish") return handlePublishBatch(batch as MessageBatch<PublishMessage>, env);
-    if (batch.queue === "kaku-checks") return handleChecksBatch(batch as MessageBatch<ChecksQueueMessage>, env);
-    console.error(JSON.stringify({ message: "message from an unknown queue", queue: batch.queue }));
+    // Whoever installs Kaku can rename the queues, so what a message carries says which queue it came
+    // from. Each queue holds one kind of message, so the first speaks for the batch.
+    const first = batch.messages[0]?.body;
+    const carries = (field: string): boolean => typeof first === "object" && first !== null && field in first;
+    if (carries("outboxId")) return handleMailBatch(batch as MessageBatch<MailQueueMessage>, env);
+    if (carries("jobId")) return handlePublishBatch(batch as MessageBatch<PublishMessage>, env);
+    if (carries("task")) return handleChecksBatch(batch as MessageBatch<ChecksQueueMessage>, env);
+    console.error(JSON.stringify({ message: "unknown queue message", queue: batch.queue }));
     batch.ackAll();
   },
 

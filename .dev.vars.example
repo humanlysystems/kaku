@@ -1,0 +1,4 @@
+# The Deploy to Cloudflare button asks for each secret listed here. For local work, see "Develop" in README.md.
+# Empty on purpose: the form offers this file's values, and a live site never runs with the test secret.
+# HASH_SECRET is not here because the deploy makes it.
+TURNSTILE_SECRET=

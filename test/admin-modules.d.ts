@@ -46,3 +46,29 @@ declare module "*?raw" {
   const source: string;
   export default source;
 }
+
+/** The installer's rules, which are plain JavaScript because they run in Node without a build. */
+declare module "*/deploy-config.mjs" {
+  // The whole of wrangler.jsonc, whose shape belongs to wrangler.
+  type WranglerConfig = any;
+  interface ButtonSettings {
+    host: string;
+    turnstileSiteKey: string;
+    ownerEmail: string;
+    customDomain: boolean;
+  }
+  interface ResourceNames {
+    worker: string;
+    database: string;
+    bucket: string;
+    queues: string[];
+  }
+  export const WORKER_NAME: RegExp;
+  export function parseJsonc(source: string): WranglerConfig;
+  export function resourceNames(worker: string): ResourceNames;
+  export function nameConfig(source: string, names: ResourceNames): string;
+  export function isCloudflareBuild(env: Record<string, string>): boolean;
+  export function buttonSettings(vars: Record<string, string>, context: { workersDevHost: string | null; hasOwner: boolean }): ButtonSettings;
+  export function buttonConfig(config: WranglerConfig, settings: ButtonSettings): WranglerConfig;
+  export function secretNames(result: { ok: boolean; stdout: string; stderr: string }): Set<string>;
+}

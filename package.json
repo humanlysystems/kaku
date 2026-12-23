@@ -12,7 +12,7 @@
     "build": "npm run build:admin && npm run build:fonts",
     "build:admin": "vite build --config admin/vite.config.ts",
     "build:fonts": "node scripts/copy-fonts.mjs",
-    "deploy": "npm run build && wrangler d1 migrations apply DB --remote --force && wrangler deploy",
+    "deploy": "node bin/deploy.mjs",
     "types": "wrangler types",
     "check": "wrangler types --check && tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p admin",
     "test": "vitest run"
@@ -48,5 +48,24 @@
   },
   "bin": {
     "kaku": "bin/kaku.mjs"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SITE_HOST": {
+        "description": "Your site's address without `https://`, such as `example.com`. The domain must be on this Cloudflare account. Leave `localhost` to run on a free workers.dev address, which cannot send email. Passkeys belong to this address, so choose the one you mean to keep."
+      },
+      "SITE_ORIGIN": {
+        "description": "Leave it as it is. The deploy sets it from `SITE_HOST`."
+      },
+      "TURNSTILE_SITE_KEY": {
+        "description": "Site key of a [Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) widget made for your site's address. The default is a test key, and the deploy refuses it."
+      },
+      "TURNSTILE_SECRET": {
+        "description": "Secret key of the same Turnstile widget."
+      },
+      "OWNER_EMAIL": {
+        "description": "Your email address. The build log ends with a one-time link that makes you the site's owner. The address is saved in your copy's `wrangler.jsonc`, so tick **Create private Git repository**."
+      }
+    }
   }
 }

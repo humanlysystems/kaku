@@ -6,15 +6,16 @@ import { button, showDialog } from "./ui";
 
 /**
  * Shows `body` with Cancel and a confirm button. `check` runs before closing and may return a
- * message to keep the dialog open, such as a missing name. Resolves true on confirm.
+ * message to keep the dialog open, such as a missing name. `extraClass` sizes the card where a
+ * mockup draws it differently. Resolves true on confirm.
  */
-export function formDialog(title: string, body: Child[], confirm: string, check: () => string | null = () => null): Promise<boolean> {
+export function formDialog(title: string, body: Child[], confirm: string, check: () => string | null = () => null, extraClass?: string): Promise<boolean> {
   const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return new Promise((resolve) => {
     const titleId = uid("dialog");
     const problem = h("p", { class: "field-error", role: "alert" });
     problem.hidden = true;
-    const dialog = h("dialog", { class: "dialog", "aria-labelledby": titleId });
+    const dialog = h("dialog", { class: ["dialog", extraClass], "aria-labelledby": titleId });
     const close = (answer: boolean) => {
       dialog.close();
       dialog.remove();

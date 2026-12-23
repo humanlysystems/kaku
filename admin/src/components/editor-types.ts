@@ -79,6 +79,10 @@ export interface EntryFields {
   width?: "standard" | "wide" | "full";
   /** Whether this post takes comments (Publish mockup); missing means yes. */
   comments?: boolean;
+  /** The line under the cover on the post's own page (Publish mockup, "Cover caption"). */
+  coverCaption?: string;
+  /** Whether this post shows the site's share buttons; missing means it follows Settings › Reading. */
+  share?: boolean;
   [other: string]: unknown;
 }
 

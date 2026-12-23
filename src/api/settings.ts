@@ -11,11 +11,11 @@ import { installDetailsRoutes } from "./install-details";
 import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
+import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
 import { fitSectionLayouts, manifestFor, themeHome } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
-import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
+import { asBody, type Body, bool, int, oneOf, stringList, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
 import { isReservedPath, isValidSlug, normalizePath, PathError } from "../lib/paths";
 import { publicEmailSettings, publicIntegrationSettings } from "../render/input";
@@ -29,6 +29,8 @@ const SETTINGS_BODY_BYTES = 128_000;
 const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const MAX_SECTIONS = 12;
+/** A section's description sits under its list title and in search results, so it stays a line or two. */
+const SECTION_DESCRIPTION_MAX = 300;
 const MAX_MENU_ITEMS = 40;
 /** The site summary opens llms.txt; the spec keeps it to 300 characters. */
 const LLMS_SUMMARY_MAX = 300;
@@ -120,11 +122,14 @@ function section(value: unknown): Section {
     if (!/^[a-zA-Z]{1,30}$/.test(key) || !(typeof option === "number" || (typeof option === "string" && option.length <= 40))) throw badRequest("Unknown layout option.", { field: "layoutOptions" });
     layoutOptions[key] = option;
   }
+  const description = text(body, "description", { max: SECTION_DESCRIPTION_MAX, optional: true });
   const layout = text(body, "layout", { max: 40 });
   if (!isValidSlug(layout)) throw badRequest("Unknown layout.", { field: "layout" });
   return {
     path: pathField(body, "path"),
     name: text(body, "name", { max: 60, min: 1 }),
+    // Stored only when written, so saving a section that never had one changes nothing.
+    ...(description ? { description } : {}),
     type: oneOf(body, "type", ["post", "project"] as const),
     // Checked against the active theme's theme.json by fitSectionLayouts before saving.
     layout,
@@ -144,6 +149,25 @@ function homeBlock(value: unknown): SettingsGroups["reading"]["home"][number] {
   if (kind === "page") return { kind, entryId: text(body, "entryId", { max: 64 }) };
   if (kind === "projects") return { kind, section: pathField(body, "section") };
   return { kind, section: pathField(body, "section"), count: int(body, "count", { min: 1, max: 20 }) ?? 5 };
+}
+
+/**
+ * Share buttons. Buttons keep the fixed order of SHARE_BUTTONS whatever order they were sent in, and a
+ * hidden section that no longer exists is dropped, so a later section at that address starts shown.
+ */
+function sharing(value: unknown, sections: readonly Section[]): SharingSettings {
+  const body = asBody(value ?? DEFAULT_SETTINGS.reading.sharing);
+  const buttons = stringList(body, "buttons", { maxItems: SHARE_BUTTONS.length, maxLength: 20 });
+  const unknown = buttons.find((button) => !(SHARE_BUTTONS as readonly string[]).includes(button));
+  if (unknown !== undefined) throw badRequest(`Unknown share button ${unknown}.`, { field: "sharing.buttons" });
+  const hidden = stringList(body, "hiddenSections", { maxItems: MAX_SECTIONS, maxLength: 120 });
+  return {
+    enabled: bool(body, "enabled", false),
+    placement: oneOf(body, "placement", ["title", "end", "both"] as const, "end"),
+    buttons: SHARE_BUTTONS.filter((button) => buttons.includes(button)),
+    hiddenSections: sections.filter((section) => hidden.includes(section.path)).map((section) => section.path),
+    pages: bool(body, "pages", false),
+  };
 }
 
 function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
@@ -170,6 +194,7 @@ function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
       nestDepth: numberOf(comments, "nestDepth", [0, 2, 3, 4, 5] as const, 5),
       notifyOwners: bool(comments, "notifyOwners", true),
     },
+    sharing: sharing(body.sharing, sections),
   };
 }
 

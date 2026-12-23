@@ -185,6 +185,7 @@ export function policyEntry(facts: PolicyFacts, contact: PolicyContact, videos: 
     excerpt: "",
     cover: null,
     coverStyle: "none",
+    coverCaption: "",
     pageWidth: "standard",
     seoTitle: "",
     seoDescription: "What this site collects about you, why, and who else sees it.",

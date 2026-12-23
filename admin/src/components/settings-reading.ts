@@ -2,11 +2,12 @@
 // and the feed, and comments.
 
 import { api, query } from "../api";
-import { h } from "../dom";
+import { type Child, h, uid } from "../dom";
 import { href } from "../router";
 import { formDialog } from "./settings-dialog";
 import { actionRow, addButton, group, rowButton, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
 import { saveSettings } from "./settings-save";
+import { sharingPanel } from "./settings-sharing";
 import type { HomeBlock, Section, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, selectField, showFieldError, textField, toast } from "./ui";
 
@@ -24,6 +25,9 @@ const DEFAULT_LATEST_COUNT = 5;
 const PAGE_LIST_SIZE = 100;
 /** A new section starts with a plain layout; Appearance › Layouts changes it. */
 const STARTING_LAYOUT: Record<Section["type"], string> = { post: "year-list", project: "grid" };
+/** The server's limits for a section (src/api/settings.ts, section). */
+const SECTION_NAME_MAX = 60;
+const SECTION_DESCRIPTION_MAX = 300;
 
 const CLOSE_AFTER = [
   { value: "0", label: "Never" },
@@ -142,6 +146,50 @@ async function sectionDialog(state: ReadingState): Promise<Section | null> {
   return { path: path.input.value.trim(), name: name.input.value.trim(), type: sectionType, layout: STARTING_LAYOUT[sectionType], layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true };
 }
 
+/** A dialog field as the Edit section mockup draws it: label, control, and a hint under it. */
+function dialogField(label: Child, control: HTMLInputElement | HTMLTextAreaElement, hint?: string): HTMLElement {
+  control.id = uid("section-field");
+  const hintId = uid("hint");
+  if (hint) control.setAttribute("aria-describedby", hintId);
+  return h("div", { class: "fld" }, h("label", { for: control.id }, label), control, hint ? h("span", { class: "hint", id: hintId }, hint) : null);
+}
+
+/**
+ * Edits a section's name and description in place. The address stays as it was, like a WordPress
+ * category's slug once posts link to it, so it shows locked.
+ */
+async function editSectionDialog(section: Section): Promise<boolean> {
+  const name = h("input", { class: "inp", type: "text", value: section.name, maxlength: SECTION_NAME_MAX });
+  const path = h("input", { class: ["inp", "set-locked"], type: "text", value: section.path, disabled: true });
+  const description = h("textarea", { class: "inp", rows: 2, value: section.description ?? "", maxlength: SECTION_DESCRIPTION_MAX });
+  const confirmed = await formDialog(
+    "Edit section",
+    [
+      dialogField("Name", name),
+      dialogField("Address", path, "Set when the section was added, so old links keep working."),
+      dialogField(["Description ", h("span", { class: "set-light" }, "(optional)")], description, "Themes show it under the section’s title, and search results use it for the section’s page."),
+    ],
+    "Save",
+    () => (name.value.trim() ? null : "Give the section a name."),
+    "set-dialog-section",
+  );
+  if (!confirmed) return false;
+  section.name = name.value.trim();
+  section.description = description.value.trim();
+  return true;
+}
+
+/** A section's row: its name over its description, then its address and count with an Edit button. */
+function sectionRow(section: Section, detail: string, onEdit: () => void): HTMLElement {
+  const description = section.description?.trim();
+  return h(
+    "div",
+    { class: "set-row" },
+    h("span", { class: "set-label" }, h("span", {}, section.name), h("span", { class: ["set-hint", !description && "set-hint-empty"] }, description || "No description")),
+    h("span", { class: "set-inline" }, h("span", { class: ["set-value", "set-value-short"] }, detail), rowButton("Edit", onEdit, { ariaLabel: `Edit ${section.name}` })),
+  );
+}
+
 /** The numbered row of one block, with Edit, move and remove buttons. */
 function blockRow(state: ReadingState, index: number, actions: { edit: () => void; move: (by: number) => void; remove: () => void }): HTMLElement {
   const block = state.home[index]!;
@@ -234,10 +282,17 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     const rows = state.sections.map((section) => {
       const count = state.counts.get(section.path);
       const what = section.type === "post" ? ["post", "posts"] : ["project", "projects"];
-      return valueRow(section.name, undefined, count === undefined ? section.path : `${section.path} · ${plural(count, what[0]!, what[1]!)}`);
+      return sectionRow(section, count === undefined ? section.path : `${section.path} · ${plural(count, what[0]!, what[1]!)}`, () => void editSection(section));
     });
     sectionsCard.replaceChildren(...rows, actionRow(addSection));
     sectionsNote.textContent = `A section is a part of the site with its own list page, such as /blog. Each post belongs to one section; ${projectsLine(state.sections)}.`;
+    sharing.setSections(state.sections);
+  }
+
+  async function editSection(section: Section): Promise<void> {
+    if (!(await editSectionDialog(section))) return;
+    markChanged();
+    drawSections();
   }
 
   async function addNewSection(): Promise<void> {
@@ -272,6 +327,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   ]);
   const nestDepth = selectRow("Threaded replies", "Readers and you can reply to a comment, nested up to this many levels", String(initial.comments.nestDepth), NEST_DEPTH);
   const notify = switchRow("Email me when a comment is waiting", "Sent to each owner, at most one email an hour with everything that came in", initial.comments.notifyOwners);
+  const sharing = sharingPanel(initial.sharing, state.sections);
 
   const form = h(
     "form",
@@ -291,6 +347,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
           ".",
         ],
       ),
+      sharing.element,
     ]),
   );
 
@@ -315,8 +372,9 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
         nestDepth: Number(nestDepth.select.value) as Reading["comments"]["nestDepth"],
         notifyOwners: notify.input.checked,
       },
+      sharing: sharing.read(),
     };
-    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feed.select, sections: addSection, home: addBlock, path: addSection, name: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select };
+    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feed.select, sections: addSection, home: addBlock, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget() };
     const saved = await busy(saveButton, async () => {
       try {
         await saveSettings("reading", initial, wanted);

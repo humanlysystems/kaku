@@ -112,6 +112,8 @@ export const ENTRY_LIMITS = {
   seoTitleChars: 120,
   seoDescriptionChars: 320,
   slugChars: 120,
+  /** The line under a post's cover (fields.coverCaption). */
+  coverCaptionChars: 300,
 } as const;
 
 /** The public comment and contact forms (docs/design.md, "Limits, AI and comments"). */

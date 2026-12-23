@@ -54,6 +54,8 @@ export interface PublishOptions {
 }
 
 const EXCERPT_MAX = 1000;
+/** The server's limit (src/config.ts, ENTRY_LIMITS.coverCaptionChars). */
+const COVER_CAPTION_MAX = 300;
 const PREVIEW_TITLE_MAX = SEO_LIMITS.title;
 const PREVIEW_DESCRIPTION_MAX = SEO_LIMITS.description;
 const COVER_SIZES = "(max-width: 900px) 100vw, 520px";
@@ -95,6 +97,18 @@ function coverBlock(options: PublishOptions, onChange: () => void): HTMLElement 
   return holder;
 }
 
+/** The line under the cover on the post itself (Publish mockup, "Cover caption"), kept in fields. */
+function coverCaptionField(options: PublishOptions): HTMLElement {
+  const id = uid("caption");
+  const hintId = uid("hint");
+  const input = h("input", { id, class: "inp", type: "text", value: options.draft.fields.coverCaption ?? "", maxlength: COVER_CAPTION_MAX, "aria-describedby": hintId });
+  input.addEventListener("input", () => {
+    options.draft.fields = { ...options.draft.fields, coverCaption: input.value };
+    options.changed();
+  });
+  return h("div", { class: "fld" }, h("label", { for: id }, "Cover caption ", h("span", { class: "ed-light" }, "(optional)")), input, h("span", { class: "hint", id: hintId }, "Shown under the cover on the post itself."));
+}
+
 /** Where a post shows up, naming its section's list when the section is known. */
 function previewIntro(options: PublishOptions): string {
   if (options.entry.type === "page") return "How the page looks in search results and link previews.";
@@ -127,10 +141,11 @@ function previewColumn(options: PublishOptions, onChange: () => void): Column {
     h("h2", { class: "ed-pub-h2" }, "Search and share preview"),
     intro,
     coverBlock(options, onChange),
+    entry.type === "post" ? coverCaptionField(options) : null,
     title.element,
     description.element,
     h("div", { class: "fld" }, h("label", { for: excerptId }, "Excerpt"), excerpt),
-    h("p", { class: "ed-pub-note" }, `These change only how the ${noun} appears in lists, search results and link previews. The text itself stays as written.`),
+    h("p", { class: "ed-pub-note" }, `${entry.type === "post" ? "The preview title, description and excerpt change" : "These change"} only how the ${noun} appears in lists, search results and link previews. The text itself stays as written.`),
   );
   return { element, refresh: () => void (intro.textContent = previewIntro(options)) };
 }
@@ -235,28 +250,42 @@ function searchSection(options: PublishOptions, open: boolean): Column {
 
 const CLOSE_AFTER_TEXT: Record<number, string> = { 30: "30 days", 90: "90 days", 365: "a year" };
 
-/** The site's comment settings, read by owners only; everyone else sees the hint without them. */
-async function commentSettingsHint(): Promise<string> {
-  const base = "Starts from Settings › Reading.";
-  if (!can("settings")) return base;
+const STARTS_FROM_READING = "Starts from Settings › Reading.";
+
+interface ReadingDefaults {
+  comments: { enabled: boolean; closeAfterDays: number };
+  sharing: { enabled: boolean };
+}
+
+/** The site's Reading settings, read by owners only; null for everyone else or when the read fails. */
+async function readingDefaults(): Promise<ReadingDefaults | null> {
+  if (!can("settings")) return null;
   try {
-    const { settings } = await api.get<{ settings: { reading: { comments: { enabled: boolean; closeAfterDays: number } } } }>("/settings");
-    const { enabled, closeAfterDays } = settings.reading.comments;
-    if (!enabled) return `${base} Comments are off for the whole site there.`;
-    const closes = CLOSE_AFTER_TEXT[closeAfterDays];
-    return closes ? `${base} Comments close ${closes} after publishing` : base;
+    return (await api.get<{ settings: { reading: ReadingDefaults } }>("/settings")).settings.reading;
   } catch {
-    return base;
+    // The hint only adds detail to "Starts from Settings › Reading", so a failed read leaves it plain.
+    return null;
   }
 }
 
-/** Comments on this post (Publish mockup); on unless the post turns them off. */
-function commentsRow(current: EntryFields, onChange: (allowed: boolean) => void): HTMLElement {
-  const row = switchRow("Comments", current.comments !== false, "Starts from Settings › Reading.");
-  row.input.setAttribute("aria-label", "Allow comments on this post");
+function commentSettingsHint(reading: ReadingDefaults | null): string {
+  if (!reading) return STARTS_FROM_READING;
+  const { enabled, closeAfterDays } = reading.comments;
+  if (!enabled) return `${STARTS_FROM_READING} Comments are off for the whole site there.`;
+  const closes = CLOSE_AFTER_TEXT[closeAfterDays];
+  return closes ? `${STARTS_FROM_READING} Comments close ${closes} after publishing` : STARTS_FROM_READING;
+}
+
+/** Share buttons are off unless Settings › Reading turns them on, so the hint says when they are. */
+const shareSettingsHint = (reading: ReadingDefaults | null): string => (reading && !reading.sharing.enabled ? `${STARTS_FROM_READING} Share buttons are off for the whole site there.` : STARTS_FROM_READING);
+
+/** A switch that follows a Reading setting unless the post turns it off, with the setting's state as its hint. */
+function readingSwitchRow(label: string, ariaLabel: string, on: boolean, hint: Promise<string>, onChange: (on: boolean) => void): HTMLElement {
+  const row = switchRow(label, on, STARTS_FROM_READING);
+  row.input.setAttribute("aria-label", ariaLabel);
   row.input.addEventListener("change", () => onChange(row.input.checked));
-  const hint = row.element.querySelector(".hint");
-  void commentSettingsHint().then((text) => hint && (hint.textContent = text));
+  const hintElement = row.element.querySelector(".hint");
+  void hint.then((text) => hintElement && (hintElement.textContent = text));
   return row.element;
 }
 
@@ -352,6 +381,7 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
   const categories = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=category").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const tagNames = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=tag").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const menuPlace = !isPost && menus ? menuPlaceField(menus, entry.public_path) : null;
+  const reading = isPost ? readingDefaults() : Promise.resolve(null);
   const search = searchSection(options, isPost);
   const element = h(
     "section",
@@ -372,7 +402,9 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
           (value) => fields({ cover: value as CoverStyle }),
         )
       : null,
-    isPost ? commentsRow(draft.fields, (allowed) => fields({ comments: allowed })) : null,
+    isPost ? readingSwitchRow("Comments", "Allow comments on this post", draft.fields.comments !== false, reading.then(commentSettingsHint), (allowed) => fields({ comments: allowed })) : null,
+    // No mockup draws this switch: the Sharing note in Settings › Reading says each post can turn the buttons off here, so it matches the Comments row.
+    isPost ? readingSwitchRow("Share buttons", "Show share buttons on this post", draft.fields.share !== false, reading.then(shareSettingsHint), (shown) => fields({ share: shown })) : null,
     menuPlace?.element,
     isPost
       ? null

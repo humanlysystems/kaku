@@ -143,6 +143,12 @@ function checkProjectLinks(fields: Body): void {
   }
 }
 
+/** The Publish step's cover caption and share switch reach the public page, so each is checked here. */
+function checkPublishFields(fields: Body): void {
+  if (fields.coverCaption !== undefined) text(fields, "coverCaption", { max: ENTRY_LIMITS.coverCaptionChars, optional: true });
+  if (fields.share !== undefined && typeof fields.share !== "boolean") throw badRequest("share must be true or false.", { field: "share" });
+}
+
 /** The body from the request, refused unless it is a document the editor could have written. */
 function entryBody(body: Body): string {
   const sent = text(body, "body_json", { max: ENTRY_LIMITS.bodyChars, optional: true, trim: false });
@@ -157,6 +163,7 @@ function entryBody(body: Body): string {
 /** Builds the next working copy from the request: fields the role may not set keep their stored value. */
 function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSections: string[]): WorkingCopy {
   if (entry.type === "project" && body.fields !== undefined) checkProjectLinks(asBody(body.fields));
+  if (body.fields !== undefined) checkPublishFields(asBody(body.fields));
   const fields = body.fields === undefined ? entry.fields_json : JSON.stringify(asBody(body.fields));
   if (fields.length > 20_000) throw badRequest("fields is too large.", { field: "fields" });
   const slug = body.slug === undefined ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();

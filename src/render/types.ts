@@ -3,7 +3,7 @@
 // input, so a page never mixes two moments.
 
 import type { SafeHtml } from "../lib/html";
-import type { HomeBlock, SettingsGroups, SocialNetwork } from "../db/settings";
+import type { HomeBlock, SettingsGroups, ShareButton, SocialNetwork } from "../db/settings";
 import type { PublicSupportLink } from "./input";
 
 export interface MediaRef {
@@ -42,6 +42,8 @@ export interface PublishedEntry {
   cover: MediaRef | null;
   /** How the post shows its cover: across the page, inside the text column, or not at all. */
   coverStyle: "full" | "inline" | "none";
+  /** The line shown under the cover on the post's own page; empty when there is none. */
+  coverCaption: string;
   /** A page's reading width. */
   pageWidth: "standard" | "wide" | "full";
   seoTitle: string;
@@ -111,6 +113,8 @@ export interface SiteData {
 export interface SectionInfo {
   path: string;
   name: string;
+  /** The line under the list's title; empty when the section has none. */
+  sectionDescription: string;
   type: "post" | "project";
   layout: string;
   layoutOptions: Record<string, string | number>;
@@ -153,6 +157,29 @@ export interface RelatedEntries {
    * site or for this post, and in site versions built before comments existed.
    */
   comments?: CommentsData;
+  /** The share buttons. Missing on the generated privacy policy. */
+  share?: ShareData;
+}
+
+/** One share button. Every one is a plain link: no social site's script loads and nothing tracks the reader. */
+export interface ShareLink {
+  button: ShareButton;
+  /** The button's text, such as Facebook or Copy link. */
+  label: string;
+  /**
+   * The address the link opens. For Copy link and Share… it is the entry's own address, which the
+   * theme's button copies or hands to the phone's share sheet (navigator.share).
+   */
+  url: string;
+}
+
+export interface ShareData {
+  /** False when Settings › Reading has sharing off, the entry's section or type is left out, or the post turns it off. */
+  enabled: boolean;
+  /** Under the title, below the post, or both. */
+  placement: "title" | "end" | "both";
+  /** In the order Settings › Reading lists them; empty when sharing is off. */
+  links: ShareLink[];
 }
 
 /** One comment and its replies. Deleted comments keep their place, with no name or text, while replies remain. */

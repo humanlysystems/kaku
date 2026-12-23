@@ -9,6 +9,8 @@ export interface Section {
   /** The list's address, such as /blog. */
   path: string;
   name: string;
+  /** A line about the section; themes show it under the list's title. Missing in sections saved before descriptions existed. */
+  description?: string;
   /** What the section lists. */
   type: "post" | "project";
   layout: string;
@@ -17,6 +19,22 @@ export interface Section {
   showCovers: boolean;
   showExcerpts: boolean;
   showDates: boolean;
+}
+
+/** The share buttons Settings › Reading offers, in the order themes draw them. */
+export const SHARE_BUTTONS = ["copy", "facebook", "x", "linkedin", "bluesky", "threads", "pinterest", "reddit", "email", "native"] as const;
+export type ShareButton = (typeof SHARE_BUTTONS)[number];
+
+/** Share buttons on entry pages (Settings › Reading › Sharing). Each button is a plain link. */
+export interface SharingSettings {
+  enabled: boolean;
+  /** Under the title, below the post, or both. */
+  placement: "title" | "end" | "both";
+  buttons: ShareButton[];
+  /** Sections whose entries show no buttons. Kept as the ones turned off, so a section added later shows them. */
+  hiddenSections: string[];
+  /** Whether pages show the buttons too. */
+  pages: boolean;
 }
 
 export type HomeBlock =
@@ -52,6 +70,7 @@ export interface SettingsGroups {
       nestDepth: 0 | 2 | 3 | 4 | 5;
       notifyOwners: boolean;
     };
+    sharing: SharingSettings;
   };
   seo: {
     /** The home page's title in search results; empty falls back to the site title. */
@@ -162,6 +181,8 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     ],
     home: [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }],
     comments: { enabled: true, closeAfterDays: 0, holdFirst: "always", nestDepth: 5, notifyOwners: true },
+    // Off, as in WordPress and Ghost: a site shows share buttons only once its owner turns them on.
+    sharing: { enabled: false, placement: "end", buttons: ["copy", "facebook", "x", "linkedin", "bluesky", "pinterest", "email", "native"], hiddenSections: [], pages: false },
   },
   seo: {
     searchTitle: "",

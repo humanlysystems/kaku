@@ -16,6 +16,7 @@ import { hasOwnPage, parseFields } from "./entry-fields";
 import { newsletterFormData } from "./newsletter";
 import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
 import { publishedVideos } from "./videos";
+import { shareData } from "./share";
 import { FORM_DRAFT_SCRIPT } from "../lib/form-draft-script";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { VISITOR_SCRIPT } from "../lib/visitor-script";
@@ -65,6 +66,7 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
   const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
+  const coverCaption = typeof fields.coverCaption === "string" ? fields.coverCaption.trim() : "";
   return {
     id: publication.entryId,
     type: publication.type,
@@ -79,6 +81,7 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     // A project without a cover shows its icon, so themes have one image field to draw.
     cover: mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]),
     coverStyle,
+    coverCaption,
     pageWidth,
     seoTitle: publication.seo_title,
     seoDescription: publication.seo_description,
@@ -272,10 +275,10 @@ function homeHead(site: SiteData, defaults: HeadDefaults): HeadInfo {
   };
 }
 
-function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[], defaults: HeadDefaults): HeadInfo {
+function listHead(site: SiteData, title: string, path: string, crumbs: { name: string; path: string }[], defaults: HeadDefaults, description = ""): HeadInfo {
   return {
     title: `${title} · ${site.title}`,
-    description: `${title} on ${site.title}`,
+    description: description || `${title} on ${site.title}`,
     path,
     image: defaults.shareImage,
     jsonLd: [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: `${site.origin}${crumb.path}` })) }],
@@ -358,7 +361,7 @@ async function renderBase(input: BuildInput, source: ThemeSource): Promise<Rende
     theme,
     stylesheets,
     entries: input.entries.map((publication) => toEntry(publication, input, byUrl)),
-    sections: input.settings.reading.sections.map((section) => ({ ...section })),
+    sections: input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "" })),
     defaults: headDefaults(input),
     contextFor: (path, sectionPath = null) => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path, sectionPath), footer: markCurrent(site.menus.footer, path, sectionPath) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
   };
@@ -376,7 +379,10 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments, aiProvider);
   const comments = found && preview ? { ...found, open: false } : found;
   const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
-  const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}) };
+  // Deferred: the bundled themes do not draw entry.coverCaption, section.sectionDescription or
+  // related.share. Every theme receives them from here and shows nothing for them now.
+  const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
+  const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}), share };
   const head = entryHead(base.site, entry, base.defaults);
   return {
     head: preview ? { ...head, noindex: true } : head,
@@ -460,7 +466,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
     for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
-      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults), (context) => theme.section(context, section, list));
+      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription), (context) => theme.section(context, section, list));
     }
   }
   const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();

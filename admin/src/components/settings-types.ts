@@ -9,6 +9,8 @@ export type DateFormat = "d MMMM yyyy" | "MMMM d, yyyy" | "yyyy-MM-dd";
 export interface Section {
   path: string;
   name: string;
+  /** Missing in sections saved before descriptions existed. */
+  description?: string;
   type: "post" | "project";
   layout: string;
   layoutOptions: Record<string, string | number>;
@@ -16,6 +18,19 @@ export interface Section {
   showCovers: boolean;
   showExcerpts: boolean;
   showDates: boolean;
+}
+
+/** The share buttons in the order Settings › Reading lists them (src/db/settings.ts, SHARE_BUTTONS). */
+export const SHARE_BUTTONS = ["copy", "facebook", "x", "linkedin", "bluesky", "threads", "pinterest", "reddit", "email", "native"] as const;
+export type ShareButton = (typeof SHARE_BUTTONS)[number];
+
+export interface SharingSettings {
+  enabled: boolean;
+  placement: "title" | "end" | "both";
+  buttons: ShareButton[];
+  /** Sections whose entries show no buttons; a section added later shows them. */
+  hiddenSections: string[];
+  pages: boolean;
 }
 
 export type HomeBlock = { kind: "intro" } | { kind: "latest"; section: string; count: number } | { kind: "projects"; section: string } | { kind: "page"; entryId: string };
@@ -40,6 +55,7 @@ export interface SettingsGroups {
     sections: Section[];
     home: HomeBlock[];
     comments: { enabled: boolean; closeAfterDays: 0 | 30 | 90 | 365; holdFirst: "always" | "none"; nestDepth: 0 | 2 | 3 | 4 | 5; notifyOwners: boolean };
+    sharing: SharingSettings;
   };
   seo: {
     searchTitle: string;

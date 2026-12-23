@@ -60,8 +60,8 @@ export interface Choice {
   label: string;
 }
 
-export function selectRow(label: string, hint: string | undefined, value: string, choices: Choice[]): { element: HTMLElement; select: HTMLSelectElement } {
-  const select = h("select", { class: ["inp", "set-select"] }, choices.map((choice) => h("option", { value: choice.value, selected: choice.value === value }, choice.label)));
+export function selectRow(label: string, hint: string | undefined, value: string, choices: Choice[], extraClass?: string): { element: HTMLElement; select: HTMLSelectElement } {
+  const select = h("select", { class: ["inp", "set-select", extraClass] }, choices.map((choice) => h("option", { value: choice.value, selected: choice.value === value }, choice.label)));
   return { element: controlRow(label, hint, select), select };
 }
 
@@ -104,7 +104,7 @@ export function factsCard(title: string, load: () => Promise<string[]>): HTMLEle
 
 /** The two columns: grouped panels on the left, preview cards on the right. `wide` lets the left column grow past 760 px, for tables. */
 export const twoColumns = (main: Child[], aside: Child[] = [], options: { wide?: boolean } = {}): HTMLElement =>
-  h("div", { class: "set-columns" }, h("div", { class: ["set-main", options.wide && "set-main-wide"] }, main), aside.length ? h("aside", { class: ["set-aside", options.wide && "set-aside-wide"] }, aside) : null);
+  h("div", { class: ["set-columns", options.wide && "set-columns-wide"] }, h("div", { class: ["set-main", options.wide && "set-main-wide"] }, main), aside.length ? h("aside", { class: ["set-aside", options.wide && "set-aside-wide"] }, aside) : null);
 
 const SKELETON_ROWS_PER_GROUP = [4, 3, 2];
 
@@ -114,7 +114,7 @@ export function groupsSkeleton(): HTMLElement {
     "div",
     { class: "set-main" },
     SKELETON_ROWS_PER_GROUP.map((rows) =>
-      h("div", { class: "set-group" }, h("div", { class: "set-skeleton-heading" }, skeleton("120px", 12)), h("div", { class: "set-card" }, Array.from({ length: rows }, () => h("div", { class: "set-row" }, skeleton("30%"), skeleton("45%", 34))))),
+      h("div", { class: "set-group" }, h("div", { class: "set-skeleton-heading" }, skeleton("120px", 12)), h("div", { class: "set-card" }, Array.from({ length: rows }, () => h("div", { class: ["set-row", "set-skeleton-row"] }, skeleton("30%"), skeleton("45%", 34))))),
     ),
   );
 }

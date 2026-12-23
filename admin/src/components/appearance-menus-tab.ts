@@ -6,6 +6,7 @@ import { menuList } from "./appearance-menu-list";
 import { aside, columns, group, row, rowText } from "./appearance-parts";
 import type { AppearanceSettings, AppearanceStore } from "./appearance-state";
 import type { MenuPlacement } from "./appearance-themes";
+import { SOCIAL_PROFILES } from "./settings-social";
 import { notice, segmented, switchRow } from "./ui";
 
 const PLACEMENTS: { value: MenuPlacement; label: string }[] = [
@@ -57,11 +58,17 @@ function whereMenusAppear(settings: AppearanceSettings, themeLabel: string): str
 
 /** Kaku warns when both menus are empty, since the site then has no navigation (docs/design.md, Themes). */
 function emptyMenusWarning(store: AppearanceStore): HTMLElement {
-  const holder = h("div");
+  const holder = h("div", { class: "ap-menus-warning" });
   const draw = () => holder.replaceChildren(...(store.menus.header.length === 0 && store.menus.footer.length === 0 ? [notice("Both menus are empty, so visitors have no links to move around the site.", "warn", "warning")] : []));
   draw();
   store.onChange(draw);
   return holder;
+}
+
+/** Names the profiles that are filled in; with none the switch shows nothing yet, so only the place to add them. */
+function socialHint(store: AppearanceStore): string {
+  const names = SOCIAL_PROFILES.filter((profile) => store.saved.socialNetworks.includes(profile.network)).map((profile) => profile.label);
+  return `The profiles in Settings › General${names.length ? `: ${names.join(", ")}` : ""}`;
 }
 
 export function menusTab(store: AppearanceStore): HTMLElement {
@@ -79,7 +86,7 @@ export function menusTab(store: AppearanceStore): HTMLElement {
         "Drag an item by its handle, or use its up and down buttons. In the header menu, drag an item right to put it under the one above, and left to take it back out; with the keyboard, press the right or left arrow on its handle. The site shows each menu in exactly this order.",
       ),
       group("Footer menu", [menuList(store, "footer", sections)]),
-      group("Footer", [footerTextRow(store), switchSetting(store, "showCredit", "Show “Built with Kaku”"), switchSetting(store, "showSocial", "Show my social links", "The profiles in Settings › General")]),
+      group("Footer", [footerTextRow(store), switchSetting(store, "showCredit", "Show “Built with Kaku”"), switchSetting(store, "showSocial", "Show my social links", socialHint(store))]),
     ],
     aside("Where menus appear", asideText),
   );

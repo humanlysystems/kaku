@@ -137,9 +137,22 @@ describe("Minimal theme", () => {
     expect(newest).toContain('<nav class="post-nav" aria-label="More writing"><a class="post-nav-older" href="/first-post"><span class="post-nav-label">← Older</span><span class="post-nav-title">First post</span></a></nav>');
     expect(pageText(site, "/first-post")).toContain('<a class="post-nav-newer" href="/second-post"><span class="post-nav-label">Newer →</span>');
     expect(pageText(site, "/about")).not.toContain("post-nav");
-    expect(pageText(site, "/blog")).toContain('<p class="list-subtitle">2 posts · page 1 of 2</p>');
-    expect(pageText(site, "/blog/page/2")).toContain("2 posts · page 2 of 2");
+    expect(pageText(site, "/blog")).toContain('<p class="list-subtitle">2 posts</p>');
+    expect(pageText(site, "/blog/page/2")).toContain('<p class="list-subtitle">2 posts</p>');
     expect(pageText(site, "/tag/walking")).toContain('<p class="list-subtitle">2 posts</p>');
     expect(pageText(site, "/tag/notes")).toContain('<p class="list-subtitle">1 post</p>');
+  });
+
+  it("shows a page's cover as a small portrait above its text", async () => {
+    const input = buildInput();
+    input.media = { m1: { id: "m1", url: "/media/m1.jpg", alt: "The author", width: 1200, height: 1500, variants: [], mime: "image/jpeg" } };
+    for (const entry of input.entries) if (entry.type === "page") entry.cover_media_id = "m1";
+    expect(pageText(await renderSite(input, async () => null), "/about")).toMatch(/class="page-portrait"[^>]*>\s*<img [^>]*alt="The author"/);
+  });
+
+  it("sends the accent for dark mode only for an accent the theme pairs", async () => {
+    const stylesFor = async (accent: string) => [...(await renderSite(buildInput({ accent }), async () => null)).files.values()].filter((file) => file.contentType.startsWith("text/css")).map((file) => (typeof file.body === "string" ? file.body : new TextDecoder().decode(file.body))).join("");
+    expect(await stylesFor("#C2410C")).toContain("--accent-on-dark:#FB923C;");
+    expect(await stylesFor("#123456")).not.toContain("--accent-on-dark:");
   });
 });

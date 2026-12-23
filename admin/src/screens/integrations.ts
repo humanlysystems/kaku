@@ -24,7 +24,7 @@ interface CardOptions {
   state: CardState;
   description: string;
   region?: Region;
-  action?: { label: string; to: string };
+  action?: { label: string; to: string; short?: boolean };
 }
 
 /** "Worldwide ▾": opens a small card saying who can pay, who gets paid and in which currencies. */
@@ -58,7 +58,7 @@ function card(options: CardOptions): HTMLElement {
     h("h3", { class: "int-card-title" }, options.title),
     options.region ? regionButton(options.title, options.region) : null,
     h("p", { class: "int-card-text" }, options.description),
-    options.action ? h("a", { class: "int-card-action", href: href(options.action.to) }, options.action.label) : null,
+    options.action ? h("a", { class: ["int-card-action", options.action.short && "int-card-action-short"], href: href(options.action.to) }, options.action.label) : null,
   );
 }
 
@@ -82,7 +82,7 @@ function supportCard(provider: SupportProviderInfo, data: IntegrationsData): HTM
     state: isThisOne && data.support?.enabled ? "on" : "off",
     description: provider.description,
     region: provider.region,
-    action: { label: isThisOne ? "Manage" : "Set up", to: `/integrations/support/${provider.id}` },
+    action: { label: isThisOne ? "Manage" : "Set up", to: `/integrations/support/${provider.id}`, short: isThisOne },
   });
 }
 
@@ -130,7 +130,7 @@ function draw(data: IntegrationsData): HTMLElement[] {
     cardGroup(
       "Support links",
       SUPPORT_PROVIDERS.map((provider) => supportCard(provider, data)),
-      { note: "These are links only: payment happens on the provider’s site, so no card data or keys touch Kaku. One support link shows at a time." },
+      { note: "These are links only: payment happens on the provider’s site, so no card data or keys touch Kaku." },
     ),
     cardGroup("Site", siteCards(data)),
     cardGroup("Spam protection", spamCards(data), { intro: "Turnstile, a hidden field and a rate limit always guard the comment and contact forms. These checks add to them." }),

@@ -4,12 +4,15 @@ import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
-import { ALL_DETAILS, featureRows, journalList, offsetGrid, plainRows } from "./lists";
-import { authorName, entryHref, frame, groupOf, joinDots, photo, projectLine, projectLinks, sectionOf, tagList, textField, timeTag, updatedNote } from "./parts";
+import { ALL_DETAILS, featureRows, journalList, numberedGroup, offsetGrid, plainRows } from "./lists";
+import { nameInSentence } from "../shared/labels";
+import { besideTallPhotos } from "../shared/photo-rows";
+import { authorName, entryHref, frame, groupOf, joinDots, photo, projectLine, projectLinks, sectionOf, statusLabel, tagList, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
 
 const LAYOUT_IDS = manifest.layouts.map((layout) => layout.id);
 const DEFAULT_LAYOUT = LAYOUT_IDS[0] ?? "offset-grid";
+const NOT_FOUND_LINKS = 3;
 
 /* Home */
 
@@ -54,11 +57,11 @@ function readingTime(context: PageContext, entry: PublishedEntry): string {
   return context.site.reading.readingTime && entry.readingMinutes > 0 ? `${entry.readingMinutes} min read` : "";
 }
 
-/** The link back to the entry's list at the foot of a post or project. */
-function backLink(context: PageContext, entry: PublishedEntry): SafeHtml | "" {
+/** The foot of a post: the post before it on the left, the link back to its list on the right. */
+function backLink(context: PageContext, entry: PublishedEntry, earlier: PublishedEntry | null = null): SafeHtml | "" {
   const list = sectionOf(context, entry);
   const href = list ? safeUrl(list.path) : null;
-  return list && href ? html`<nav class="entry-nav" aria-label="${list.name}"><a href="${href}">All ${list.name}</a></nav>` : "";
+  return list && href ? html`<nav class="entry-nav" aria-label="${list.name}">${earlier ? html`<a class="entry-nav-earlier" href="${entryHref(earlier)}">${earlier.title}</a>` : ""}<a class="entry-nav-all" href="${href}">All ${nameInSentence(list.name)}</a></nav>` : "";
 }
 
 function postArticle(context: PageContext, entry: PublishedEntry, related: RelatedEntries): SafeHtml {
@@ -66,25 +69,27 @@ function postArticle(context: PageContext, entry: PublishedEntry, related: Relat
   const author = authorName(context, entry);
   const fullCover = entry.coverStyle === "full" && entry.cover;
   const inlineCover = entry.coverStyle === "inline" && entry.cover;
+  const date = timeTag(context, entry.publishedAt);
+  const byline = joinDots([author ? `By ${author}` : "", readingTime(context, entry), updatedNote(context, entry)]);
   return html`<article class="post-article">
 <header class="post-head">
-<span class="label">${joinDots([list?.name ?? "", timeTag(context, entry.publishedAt)])}</span>
+<span class="label">${list ? html`${list.name}<span class="post-date-wide"> · ${date}</span>` : date}</span>
 <h1 class="post-title">${entry.title}</h1>
 ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
-<p class="byline">${joinDots([author ? `By ${author}` : "", readingTime(context, entry), updatedNote(context, entry)])}</p>
+<p class="byline">${list ? html`<span class="post-date-phone">${date}${byline.value ? " · " : ""}</span>` : ""}${byline}</p>
 </header>
 ${fullCover ? photo(fullCover, "16x9", "(min-width: 1100px) 75vw, 100vw", true) : ""}
 <div class="prose">${inlineCover ? html`<figure>${photo(inlineCover, "3x2", "(min-width: 721px) 640px, 100vw", true)}</figure>` : ""}${entry.html}</div>
 ${supportButton(context.site)}${newsletterSignup(context, "light")}
 ${tagList(entry)}
 ${related.comments ? commentsSection(context, related.comments, "light") : ""}
-${backLink(context, entry)}
+${backLink(context, entry, related.older)}
 </article>`;
 }
 
 /** Status and last update as a small definition list beside a project's title. */
 function projectFacts(context: PageContext, entry: PublishedEntry): SafeHtml {
-  const status = textField(entry, "status");
+  const status = statusLabel(entry);
   return html`<dl class="facts">${status ? html`<dt>Status</dt><dd>${status}</dd>` : ""}<dt>Updated</dt><dd>${timeTag(context, entry.updatedAt)}</dd></dl>`;
 }
 
@@ -105,12 +110,12 @@ function projectArticle(context: PageContext, entry: PublishedEntry, related: Re
   const year = new Date(entry.publishedAt).getUTCFullYear();
   return html`<article class="project-article">
 <header class="project-head">
-<div class="project-heading"><span class="label">${joinDots([groupOf(entry), String(year)])}</span><h1 class="project-title">${entry.title}</h1></div>
+<div class="project-heading"><span class="label">${joinDots([related.position ? numberedGroup(related.position, groupOf(entry)) : groupOf(entry), String(year)])}</span><h1 class="project-title">${entry.title}</h1></div>
 ${projectFacts(context, entry)}
 </header>
 ${oneLine ? html`<p class="standfirst">${oneLine}</p>` : ""}
 ${entry.cover ? photo(entry.cover, "16x9", "(min-width: 1100px) 75vw, 100vw", true) : ""}
-<div class="prose">${entry.html}</div>
+<div class="prose">${besideTallPhotos(entry.html, "paragraph")}</div>
 ${links.length ? html`<ul class="project-links">${links.map((link) => html`<li><a class="text-link" href="${link.url}">${link.label}</a></li>`)}</ul>` : ""}
 ${projectNav(context, entry, related)}
 </article>`;
@@ -119,12 +124,14 @@ ${projectNav(context, entry, related)}
 /** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function pageArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
   const author = authorName(context, entry);
-  return html`<article class="page-article width-${entry.pageWidth}">
+  // A page with no text and no photo, such as a contact page that is only its form, leaves no gap for them.
+  const hasBody = entry.cover !== null || entry.html.value.trim() !== "";
+  return html`<article class="page-article width-${entry.pageWidth}${context.policyPage ? " is-policy" : ""}">
 <header class="page-head"><h1 class="page-title">${entry.title}</h1>${entry.excerpt ? html`<p class="page-lede">${entry.excerpt}</p>` : ""}</header>
-<div class="page-body">
+${hasBody ? html`<div class="page-body">
 ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", true)}</div>` : ""}
 <div class="prose">${entry.html}</div>
-</div>
+</div>` : ""}
 ${context.contactForm ? contactForm(context.contactForm, "light") : ""}
 ${context.policyPage ? "" : html`<p class="entry-foot">${joinDots([author ? `By ${author}` : "", html`Updated ${timeTag(context, entry.updatedAt)}`])}</p>`}
 </article>`;
@@ -154,7 +161,7 @@ export function section(context: PageContext, section: SectionInfo, list: ListDa
     body: frame(context, html`<div class="listing">
 <header class="list-head"><h1 class="list-title">${section.name}</h1></header>
 ${sectionEntries(context, section, layout, list.entries)}
-${paginationNav(list.pagination)}
+${paginationNav(list.pagination, { previous: "Newer", next: "Older", countPlace: "first" })}
 </div>`),
     bodyClass: `is-section layout-${layout}`,
   };
@@ -178,13 +185,13 @@ ${paginationNav(list.pagination)}
   };
 }
 
-/** The 404 page: a short message, the home page and the top level of the header menu. */
+/** The 404 page: a short message and the first links of the header menu, or the home page without a menu. */
 export function notFound(context: PageContext): RenderedBody {
   const menuLinks = context.site.menus.header.flatMap((link) => {
     const url = safeUrl(link.url);
     return url ? [{ label: link.label, url }] : [];
   });
-  const links = [{ label: "Home", url: "/" }, ...menuLinks];
+  const links = menuLinks.length > 0 ? menuLinks.slice(0, NOT_FOUND_LINKS) : [{ label: "Home", url: "/" }];
   return {
     body: frame(context, html`<div class="not-found">
 <p class="label">404</p>

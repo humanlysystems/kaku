@@ -154,8 +154,15 @@ describe("Night theme", () => {
     expect(newest).toContain('<nav class="post-nav" aria-label="More stories"><a class="post-nav-older" href="/first-post"><span class="post-nav-label">← Previous</span><strong>First post</strong></a></nav>');
     expect(pageText(site, "/first-post")).toContain('<a class="post-nav-newer" href="/second-post"><span class="post-nav-label">Next →</span><strong>Second post</strong></a>');
     expect(pageText(site, "/a-project")).not.toContain("post-nav");
-    expect(pageText(site, "/blog")).toContain('<p class="list-count">2 stories · page 1 of 2</p>');
-    expect(pageText(site, "/work")).toContain('<p class="list-count">1 project</p>');
-    expect(pageText(site, "/tag/walking")).toContain('<p class="list-count">2 posts</p>');
+    expect(pageText(site, "/blog")).toContain('<p class="list-count">2 stories</p>');
+    expect(pageText(site, "/blog")).toContain('<nav class="pagination pagination-count-first" aria-label="Pages"><span class="pagination-count">Page 1 of 2</span><span class="pagination-links"><a rel="next" href="/blog/page/2">Older stories →</a></span></nav>');
+    expect(pageText(site, "/work")).toContain('<p class="page-lead">1 project</p>');
+    expect(pageText(site, "/tag/walking")).toContain('<p class="page-lead">2 posts</p>');
+  });
+
+  it("ends the phone menu with the footer menu and the social links", async () => {
+    const panel = pageText(await renderSite(buildInput(), async () => null), "/").split('<div class="phone-extras">')[1]?.split("</nav>")[0] ?? "";
+    expect(panel).toContain('href="/about"');
+    expect(panel).toContain('href="https://github.com/example"');
   });
 });

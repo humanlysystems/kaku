@@ -145,7 +145,7 @@ export async function checkMessage(env: Env, messageId: string, sender: SenderMe
     if (verdict.score !== null) await db.prepare("UPDATE messages SET spam_score = ? WHERE id = ?").bind(verdict.score, message.id).run();
     if (translate && message.body_translated === null) {
       const translation = await translateMessage(env, message.body);
-      if (translation) await db.prepare("UPDATE messages SET body_translated = ?, language = ? WHERE id = ?").bind(translation.text, translation.language, message.id).run();
+      if (translation) await db.prepare("UPDATE messages SET body_translated = ?, language = ?, translated_by = ? WHERE id = ?").bind(translation.text, translation.language, translation.provider, message.id).run();
     }
     return true;
   } catch (error) {

@@ -6,7 +6,7 @@ import { api } from "../api";
 import { type Child, h, replace, uid } from "../dom";
 import { icon } from "../icons";
 import { can, session } from "../session";
-import { formatDateTime } from "./format";
+import { formatDateTime, formatDayMonth } from "./format";
 import { type Menus, menuPlaceField, type MenuPlace } from "./editor-page-menus";
 import { counterField, searchPreview, SEO_GUIDANCE, SEO_LIMITS, slugField, slugFromTitle, tagField, underlineField } from "./editor-publish-fields";
 import { chooseTimeCard, scheduledCard, scheduleZone } from "./editor-schedule";
@@ -95,32 +95,58 @@ function coverBlock(options: PublishOptions, onChange: () => void): HTMLElement 
   return holder;
 }
 
-function previewColumn(options: PublishOptions, onChange: () => void): HTMLElement {
+/** Where a post shows up, naming its section's list when the section is known. */
+function previewIntro(options: PublishOptions): string {
+  if (options.entry.type === "page") return "How the page looks in search results and link previews.";
+  const section = sectionName(options.draft.section, options.sections);
+  return `How the post looks on the home page, in ${section ? `the ${section}` : "its section’s"} list, in search results and in link previews.`;
+}
+
+interface Column {
+  element: HTMLElement;
+  /** Shows values again that follow something edited in the other column. */
+  refresh: () => void;
+}
+
+function previewColumn(options: PublishOptions, onChange: () => void): Column {
   const { draft, entry } = options;
   const noun = entry.type === "page" ? "page" : "post";
-  const title = underlineField("Preview title", draft.preview_title, { placeholder: draft.title || "Untitled", hint: `Uses the ${noun} title until you change it.`, max: PREVIEW_TITLE_MAX, big: true, onInput: (value) => ((draft.preview_title = value), onChange()) });
-  const description = underlineField("Preview description", draft.preview_description, { placeholder: draft.excerpt, hint: "Uses the excerpt until you change it.", max: PREVIEW_DESCRIPTION_MAX, onInput: (value) => ((draft.preview_description = value), onChange()) });
+  const title = underlineField("Preview title", { stored: draft.preview_title, fallback: () => draft.title || "Untitled", hint: `Uses the ${noun} title until you change it.`, max: PREVIEW_TITLE_MAX, big: true, onInput: (value) => ((draft.preview_title = value), onChange()) });
+  const description = underlineField("Preview description", { stored: draft.preview_description, fallback: () => draft.excerpt, hint: "Uses the excerpt until you change it.", max: PREVIEW_DESCRIPTION_MAX, onInput: (value) => ((draft.preview_description = value), onChange()) });
   const excerptId = uid("excerpt");
   const excerpt = h("textarea", { id: excerptId, class: ["ed-u", "ed-u-small", "ed-u-area"], rows: 2, maxlength: EXCERPT_MAX, value: draft.excerpt });
   excerpt.addEventListener("input", () => {
     draft.excerpt = excerpt.value;
-    description.input.placeholder = excerpt.value;
+    description.refresh();
     onChange();
   });
-  return h(
+  const intro = h("p", { class: "ed-pub-intro" }, previewIntro(options));
+  const element = h(
     "section",
     { class: "ed-pub-col" },
     h("h2", { class: "ed-pub-h2" }, "Search and share preview"),
-    h("p", { class: "ed-pub-intro" }, entry.type === "page" ? "How the page looks in search results and link previews." : "How the post looks on the home page, in its section’s list, in search results and in link previews."),
+    intro,
     coverBlock(options, onChange),
     title.element,
     description.element,
     h("div", { class: "fld" }, h("label", { for: excerptId }, "Excerpt"), excerpt),
     h("p", { class: "ed-pub-note" }, `These change only how the ${noun} appears in lists, search results and link previews. The text itself stays as written.`),
   );
+  return { element, refresh: () => void (intro.textContent = previewIntro(options)) };
 }
 
-function sectionAndCategory(options: PublishOptions, categories: Promise<string[]>): Child[] {
+/**
+ * What moving the post to another section does. With two sections the one it can move to is named
+ * before it is picked; with more, only the picked one can be.
+ */
+function moveHint(sections: PostSection[], from: string | null, picked: string | null): string {
+  const others = sections.filter((section) => section.path !== from);
+  const to = picked !== from ? picked : others.length === 1 ? others[0]!.path : null;
+  const leaves = `keeps its address; it leaves the ${sectionName(from, sections)} list and joins`;
+  return to ? `Moving it to ${sectionName(to, sections)} ${leaves} the ${sectionName(to, sections)} list.` : `Moving it to another section ${leaves} the new one.`;
+}
+
+function sectionAndCategory(options: PublishOptions, categories: Promise<string[]>, onSection: () => void): Child[] {
   const { draft } = options;
   const sectionId = uid("section");
   const original = draft.section;
@@ -132,15 +158,14 @@ function sectionAndCategory(options: PublishOptions, categories: Promise<string[
   );
   const sectionHint = h("p", { class: "ed-pub-note" });
   const updateHint = () => {
-    const from = sectionName(original, options.sections);
-    const to = sectionName(draft.section, options.sections);
     sectionHint.hidden = options.sections.length < 2 || !options.canChangeSection;
-    sectionHint.textContent = draft.section === original ? `Moving it to another section keeps its address; it leaves the ${from} list and joins the new one.` : `Moving it to ${to} keeps its address; it leaves the ${from} list and joins the ${to} list.`;
+    sectionHint.textContent = moveHint(options.sections, original, draft.section);
   };
   sectionSelect.addEventListener("change", () => {
     draft.section = sectionSelect.value;
     draft.sectionChanged = draft.section !== original;
     updateHint();
+    onSection();
     options.changed();
   });
   updateHint();
@@ -174,7 +199,7 @@ function segmentedField(legend: string, value: string, choices: { value: string;
   return h("fieldset", { class: "ed-fieldset" }, h("legend", { class: "ed-legend" }, legend), control.element, h("span", { class: "hint" }, hint));
 }
 
-function searchSection(options: PublishOptions, open: boolean): HTMLElement {
+function searchSection(options: PublishOptions, open: boolean): Column {
   const { draft, entry } = options;
   const host = siteHost();
   const siteTitle = session.config?.siteTitle ?? "";
@@ -182,7 +207,7 @@ function searchSection(options: PublishOptions, open: boolean): HTMLElement {
   let path = `/${draft.slug}`;
   const titleFallback = () => [draft.preview_title || draft.title || "Untitled", siteTitle].filter(Boolean).join(" · ");
   const descriptionFallback = () => draft.preview_description || draft.excerpt;
-  const refresh = () => preview.update({ path, title: draft.seo_title || titleFallback(), description: draft.seo_description || descriptionFallback() });
+  const drawPreview = () => preview.update({ path, title: draft.seo_title || titleFallback(), description: draft.seo_description || descriptionFallback() });
   // A draft keeps its placeholder address until it is published; like Ghost, the first publish step
   // offers one made from the title instead.
   const placeholder = entry.status === "draft" && !entry.published_at && /^draft-[0-9a-f]{8}$/.test(draft.slug);
@@ -197,12 +222,15 @@ function searchSection(options: PublishOptions, open: boolean): HTMLElement {
       draft.slug = value;
       options.changed();
     },
-    (value) => ((path = `/${value}`), refresh()),
+    (value) => ((path = `/${value}`), drawPreview()),
   );
-  const seoTitle = counterField("Search title", draft.seo_title, { guidance: SEO_GUIDANCE.title, max: SEO_LIMITS.title, placeholder: titleFallback(), onInput: (value) => ((draft.seo_title = value), refresh(), options.changed()) });
-  const seoDescription = counterField("Search description", draft.seo_description, { guidance: SEO_GUIDANCE.description, max: SEO_LIMITS.description, rows: 3, placeholder: descriptionFallback(), onInput: (value) => ((draft.seo_description = value), refresh(), options.changed()) });
-  refresh();
-  return h("details", { class: "ed-details", open }, h("summary", {}, "Search and sharing"), h("div", { class: "ed-details-body" }, slug, seoTitle, seoDescription, preview.element));
+  const seoTitle = counterField("Search title", { stored: draft.seo_title, fallback: titleFallback, guidance: SEO_GUIDANCE.title, max: SEO_LIMITS.title, onInput: (value) => ((draft.seo_title = value), drawPreview(), options.changed()) });
+  const seoDescription = counterField("Search description", { stored: draft.seo_description, fallback: descriptionFallback, guidance: SEO_GUIDANCE.description, max: SEO_LIMITS.description, rows: 3, onInput: (value) => ((draft.seo_description = value), drawPreview(), options.changed()) });
+  drawPreview();
+  return {
+    element: h("details", { class: "ed-details", open }, h("summary", {}, "Search and sharing"), h("div", { class: "ed-details-body" }, slug, seoTitle.element, seoDescription.element, preview.element)),
+    refresh: () => (seoTitle.refresh(), seoDescription.refresh(), drawPreview()),
+  };
 }
 
 const CLOSE_AFTER_TEXT: Record<number, string> = { 30: "30 days", 90: "90 days", 365: "a year" };
@@ -241,8 +269,11 @@ function pinRow(options: PublishOptions): HTMLElement {
   return h("label", { class: "ed-check" }, input, h("span", {}, "Pin to the home page", h("span", { class: "ed-check-hint" }, "Keeps it at the top of the home page’s latest posts.")));
 }
 
+/** A post's date and time; a page shows no date on the site, so its day is enough. */
+const liveSince = (entry: Entry, publishedAt: string): string => (entry.type === "page" ? formatDayMonth(publishedAt) : formatDateTime(publishedAt));
+
 function statusLine(entry: Entry, title: string): string {
-  if (entry.status === "published" && entry.published_at) return `${title} · live since ${formatDateTime(entry.published_at)}`;
+  if (entry.status === "published" && entry.published_at) return `${title} · live since ${liveSince(entry, entry.published_at)}`;
   if (entry.status === "scheduled" && entry.scheduled_for) return `${title} · scheduled for ${formatDateTime(entry.scheduled_for)}`;
   return `${title} · draft`;
 }
@@ -310,7 +341,7 @@ function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null): HTML
   return area;
 }
 
-function settingsColumn(options: PublishOptions, menus: Menus | null): HTMLElement {
+function settingsColumn(options: PublishOptions, menus: Menus | null, onSection: () => void): Column {
   const { entry, draft } = options;
   const isPost = entry.type === "post";
   const isLive = entry.status === "published";
@@ -321,11 +352,12 @@ function settingsColumn(options: PublishOptions, menus: Menus | null): HTMLEleme
   const categories = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=category").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const tagNames = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=tag").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const menuPlace = !isPost && menus ? menuPlaceField(menus, entry.public_path) : null;
-  return h(
+  const search = searchSection(options, isPost);
+  const element = h(
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
-    h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isLive ? "Publish changes" : isPost ? "Publish" : "Publish page"), h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"))),
-    isPost ? sectionAndCategory(options, categories) : null,
+    h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"))),
+    isPost ? sectionAndCategory(options, categories, onSection) : null,
     isPost ? tagField(draft.tags, tagNames, (tags) => ((draft.tags = tags), options.changed())) : null,
     isPost
       ? segmentedField(
@@ -355,11 +387,12 @@ function settingsColumn(options: PublishOptions, menus: Menus | null): HTMLEleme
           "Wide suits pages with tables or photos; Full fills the window, for a landing-style page.",
           (value) => fields({ width: value as PageWidth }),
         ),
-    searchSection(options, isPost),
+    search.element,
     isPost && options.canPin ? pinRow(options) : null,
     actionsArea(options, menuPlace),
     isPost ? null : h("p", { class: "ed-pub-note" }, "Pages have no section, category, tags or date, and are not scheduled."),
   );
+  return { element, refresh: search.refresh };
 }
 
 /** The whole publish step. Pages load their menus first, to show where they sit. */
@@ -371,7 +404,12 @@ export function publishPanel(options: PublishOptions): HTMLElement {
     h("button", { type: "button", class: "ed-pub-close", "aria-label": "Close and keep editing", onclick: options.onClose }, icon("close", 22)),
     columns,
   );
-  const draw = (menus: Menus | null) => replace(columns, previewColumn(options, options.changed), settingsColumn(options, menus));
+  const draw = (menus: Menus | null) => {
+    // The search fields follow the preview fields, and the preview's introduction names the section.
+    const preview = previewColumn(options, () => (settings.refresh(), options.changed()));
+    const settings = settingsColumn(options, menus, () => preview.refresh());
+    replace(columns, preview.element, settings.element);
+  };
   if (options.entry.type === "page") {
     void api.get<{ menus: Menus }>("/appearance").then(
       (data) => draw(data.menus),

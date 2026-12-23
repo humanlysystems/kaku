@@ -4,6 +4,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
 import type { PageContext, PublishedEntry, SectionInfo, TermRef } from "../../src/render/types";
+import { shortDate } from "../shared/dates";
 
 /** Which details a list shows; a section's Layouts switches decide them. */
 export interface ListDetails {
@@ -31,9 +32,11 @@ export const dateTag = (context: PageContext, iso: string): SafeHtml => html`<ti
 const readingTime = (context: PageContext, entry: PublishedEntry): SafeHtml | null =>
   context.site.reading.readingTime && entry.type === "post" ? html`${entry.readingMinutes} min read` : null;
 
-/** Date and reading time under a list headline. */
-export function listMeta(context: PageContext, entry: PublishedEntry, details: ListDetails): SafeHtml | "" {
-  const parts = [details.dates ? dateTag(context, entry.publishedAt) : null, readingTime(context, entry)].filter((part): part is SafeHtml => part !== null);
+const listDate = (context: PageContext, entry: PublishedEntry): SafeHtml => html`<time datetime="${entry.publishedAt}">${shortDate(context.site, entry.publishedAt)}</time>`;
+
+/** The short date under a card's headline, with the reading time. Rows show the date alone. */
+export function listMeta(context: PageContext, entry: PublishedEntry, details: ListDetails, withReadingTime = true): SafeHtml | "" {
+  const parts = [details.dates ? listDate(context, entry) : null, withReadingTime ? readingTime(context, entry) : null].filter((part): part is SafeHtml => part !== null);
   return parts.length ? html`<span class="meta">${joinWithDots(parts)}</span>` : "";
 }
 
@@ -66,7 +69,7 @@ export function gridCard(context: PageContext, entry: PublishedEntry, details: L
 /** A row with a thumbnail beside the headline. `withKicker` adds the category label above it. */
 export function thumbRow(context: PageContext, entry: PublishedEntry, details: ListDetails, withKicker: boolean): SafeHtml {
   const cover = coverFor(entry, details, "(max-width: 759px) 96px, 220px");
-  return html`<li class="thumb-row"><a href="${entryHref(entry)}"${cover ? "" : html` class="no-image"`}>${cover ? html`<span class="thumb">${cover}</span>` : ""}<span class="row-text">${withKicker ? kicker(entry) : ""}<span class="row-title t">${entry.title}</span>${details.excerpts && entry.excerpt ? html`<span class="excerpt">${entry.excerpt}</span>` : ""}${listMeta(context, entry, details)}</span></a></li>`;
+  return html`<li class="thumb-row"><a href="${entryHref(entry)}"${cover ? "" : html` class="no-image"`}>${cover ? html`<span class="thumb">${cover}</span>` : ""}<span class="row-text">${withKicker ? kicker(entry) : ""}<span class="row-title t">${entry.title}</span>${details.excerpts && entry.excerpt ? html`<span class="excerpt">${entry.excerpt}</span>` : ""}${listMeta(context, entry, details, false)}</span></a></li>`;
 }
 
 const PROJECT_STATUS_LABELS: Record<string, string> = { active: "Active", paused: "Paused", archived: "Archived" };
@@ -87,8 +90,7 @@ export const projectName = (entry: PublishedEntry, className: string): SafeHtml 
   projectHasPage(entry) ? html`<a class="${className}" href="${entryHref(entry)}">${entry.title}</a>` : html`<span class="${className}">${entry.title}</span>`;
 
 export function projectStatus(entry: PublishedEntry): string {
-  const status = fieldText(entry, "status");
-  return PROJECT_STATUS_LABELS[status] ?? status;
+  return PROJECT_STATUS_LABELS[fieldText(entry, "status")] ?? "";
 }
 
 /** A project's links, dropping any whose address safeUrl refuses. */

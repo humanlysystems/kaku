@@ -6,9 +6,10 @@
 .set-columns { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
 .set-main { flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px; }
 /* Wide enough for the Users table with its buttons; the cards beside it move below when that does not fit. */
+.set-columns-wide { gap: 24px; }
 .set-main-wide { flex: 3 1 680px; max-width: none; gap: 24px; }
 .set-aside { flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
-.set-aside-wide { max-width: 400px; }
+.set-aside-wide { flex-basis: 340px; max-width: 400px; }
 
 /* A group: grey heading, white card of rows, note under it. */
 .set-group { display: flex; flex-direction: column; gap: 8px; }
@@ -23,6 +24,7 @@
 .set-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; font-weight: 400; color: var(--text); }
 .set-hint { font-size: 12px; line-height: 1.4; color: var(--text-3); }
 .set-value { font-size: 14px; color: var(--text-2); text-align: right; }
+.set-value-short { flex-shrink: 0; white-space: nowrap; }
 .set-value-on { color: var(--text); }
 .set-inline { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 
@@ -30,18 +32,26 @@
 .set-control { width: 55%; flex-shrink: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .set-control-wide { width: 60%; }
 .set-control:has(> .set-input-narrow) { width: 40%; }
+/* The long hint of Site summary for AI takes more of the row than its field. */
+@media (min-width: 721px) { .set-row-long-hint .set-control { width: 41.5%; } }
 .set-control:has(> select) { width: auto; max-width: 55%; }
-.set-input { height: 34px; text-align: right; }
-.set-input-narrow, textarea.set-input { text-align: left; }
+.set-input { height: 34px; }
+/* Only the Settings tabs right-align their fields; Users, Your account and the integration pages do not. */
+.set-form .set-input { text-align: right; }
+.set-form .set-input-narrow, .set-form textarea.set-input { text-align: left; }
 textarea.set-input { height: auto; }
 .set-input[readonly] { background: var(--ground); color: var(--text-2); }
 .set-select { height: 34px; padding: 0 8px; width: auto; max-width: 100%; }
+/* The Role menu of Users and Manage a user, and the Model menu of an AI provider. */
+.set-select-role { height: 36px; min-width: 160px; }
+.set-control:has(> .set-select-full) { width: 55%; }
+.set-select-full { width: 100%; }
 
 .set-row-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; transition: transform 100ms ease-out; }
 .set-row-btn:hover { background: var(--panel-hover); }
 .set-row-btn:active { transform: scale(0.97); }
 .set-row-btn[disabled], .set-row-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; transform: none; }
-.set-row-btn-danger { border-color: var(--danger); color: var(--danger); font-size: 13px; font-weight: 500; min-height: 34px; }
+.set-row-btn-danger { border-color: var(--danger); color: var(--danger); font-size: 13px; min-height: 34px; border-radius: 17px; }
 .set-add { border: 0; background: transparent; padding: 0; min-height: 32px; color: var(--accent); font-size: 14px; cursor: pointer; }
 .set-add:hover { color: var(--accent-hover); }
 .set-icon-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13px; cursor: pointer; }
@@ -61,7 +71,15 @@ textarea.set-input { height: auto; }
 .set-preview-tagline { font-size: 13px; color: var(--text-3); }
 .set-social-name { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .set-social-mark { width: 24px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text); }
-.set-social-badge { width: 20px; height: 20px; border-radius: 5px; background: var(--text); color: var(--panel); font-size: 12px; font-weight: 700; letter-spacing: -0.5px; display: flex; align-items: center; justify-content: center; }
+.set-social-badge { width: 24px; height: 24px; border-radius: 6px; background: #0a66c2; color: #ffffff; font-size: 13px; font-weight: 700; letter-spacing: -0.5px; display: flex; align-items: center; justify-content: center; }
+/* Each network's own colour; the black marks use the text colour, so they show on the dark card too. */
+.set-social-mastodon { color: #6364ff; }
+.set-social-instagram { color: #ff0069; }
+.set-social-facebook { color: #0866ff; }
+.set-social-bluesky { color: #1185fe; }
+.set-social-tumblr { color: #36465d; }
+:root[data-theme="dark"] .set-social-tumblr { color: #8fa3bd; }
+.set-social-youtube { color: #ff0000; }
 .set-affix { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--panel); }
 .set-affix:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .set-affix-prefix { font-size: 13px; color: var(--text-3); white-space: nowrap; }
@@ -76,10 +94,11 @@ textarea.set-input { height: auto; }
 /* SEO previews. */
 .set-search { display: flex; flex-direction: column; gap: 3px; }
 .set-search-host { font-size: 12px; color: var(--text-2); }
-.set-search-title { font-size: 17px; color: var(--accent); }
+.set-search-title { font-size: 17px; color: var(--search-title); }
 .set-search-text { font-size: 13px; line-height: 1.45; color: var(--text-2); }
 .set-link-preview { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.set-share-image { aspect-ratio: 1200 / 630; background: var(--muted-soft); }
+.set-share-image { aspect-ratio: 1200 / 630; background: #d8d2c4; }
+:root[data-theme="dark"] .set-share-image { background: #4a463c; }
 .set-share-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .set-link-preview-text { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
 .set-link-preview-host { font-size: 11px; color: var(--text-3); }
@@ -97,10 +116,13 @@ textarea.set-input { height: auto; }
 .set-pill-live { background: var(--strong); color: var(--on-strong); }
 
 /* Dialogs: Make live, its refusal, and the block and section forms. */
-.set-dialog-wide { width: min(520px, calc(100vw - 32px)); }
+.set-dialog-wide { width: min(566px, calc(100vw - 32px)); }
+.set-dialog-wide .dialog-title { font-size: 19px; }
 .set-dialog-text { font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .set-dialog-subtitle { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-3); }
 .set-dialog-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.set-dialog-steps { gap: 6px; font-size: 14px; color: var(--text); }
+.set-dialog-wide code { font-family: var(--font-mono); font-size: 13px; }
 .set-dialog-note { padding: 10px 12px; border-radius: 10px; background: var(--ground); font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .set-dialog-fields { display: flex; flex-direction: column; gap: 14px; }
 
@@ -108,6 +130,7 @@ textarea.set-input { height: auto; }
 .set-skeleton-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .set-skeleton-tabs { display: flex; gap: 6px; }
 .set-skeleton-heading { margin-left: 16px; }
+.set-skeleton-row { padding: 14px 16px; }
 
 /* "Confirm it's you" (UserManage mockup). */
 .reauth { width: min(380px, calc(100vw - 32px)); border-radius: 18px; }
@@ -119,6 +142,7 @@ textarea.set-input { height: auto; }
 @media (max-width: 720px) {
   .set-row { flex-wrap: wrap; }
   .set-control, .set-control-wide, .set-control:has(> .set-input-narrow) { width: 100%; }
-  .set-input { text-align: left; }
+  .set-control:has(> select) { max-width: 100%; }
+  .set-form .set-input { text-align: left; }
 }
-.set-row-link { flex-shrink: 0; font-size: 14px; color: var(--text); white-space: nowrap; }
+.set-row-link { flex-shrink: 0; font-size: 14px; color: var(--text); white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }

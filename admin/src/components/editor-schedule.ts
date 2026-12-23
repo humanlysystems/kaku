@@ -50,8 +50,7 @@ function zonedInputs(iso: string, zone: string): { date: string; time: string } 
 /** "24 Dec at 09:00" in the given zone. */
 export function zonedLabel(iso: string, zone: string): string {
   const date = new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short" }).format(new Date(iso));
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
-  return `${date} at ${time}`;
+  return `${date} at ${zonedInputs(iso, zone).time}`;
 }
 
 export interface ChooseTimeOptions {
@@ -69,7 +68,12 @@ export function chooseTimeCard(options: ChooseTimeOptions): HTMLElement {
   const timeId = uid("time");
   const dateInput = h("input", { id: dateId, class: "inp", type: "date", value: start.date, required: true });
   const timeInput = h("input", { id: timeId, class: "inp", type: "time", value: start.time, required: true });
-  const error = h("div", {});
+  const freezeNote = h("p", { class: ["ed-sched-text", "ed-sched-small"] });
+  const drawFreezeNote = () =>
+    (freezeNote.textContent = `Kaku saves the changes exactly as they are now. Edits you make after scheduling stay unpublished at ${timeInput.value || "that time"} unless you schedule again.`);
+  timeInput.addEventListener("input", drawFreezeNote);
+  drawFreezeNote();
+  const error = h("div", { class: "ed-sched-error" });
   const schedule = button("Schedule", () => {
     const iso = zonedToIso(dateInput.value, timeInput.value, options.zone.zone);
     if (!iso || Date.parse(iso) <= Date.now()) return error.replaceChildren(notice("Pick a time in the future.", "danger"));
@@ -80,9 +84,9 @@ export function chooseTimeCard(options: ChooseTimeOptions): HTMLElement {
     "div",
     { class: "ed-sched-card" },
     h("h2", { class: "ed-sched-title" }, options.title),
-    h("div", { class: "fld-row" }, h("div", { class: "fld" }, h("label", { for: dateId }, "Date"), dateInput), h("div", { class: "fld" }, h("label", { for: timeId }, "Time"), timeInput)),
+    h("div", { class: ["fld-row", "ed-sched-when"] }, h("div", { class: "fld" }, h("label", { for: dateId }, "Date"), dateInput), h("div", { class: "fld" }, h("label", { for: timeId }, "Time"), timeInput)),
     h("span", { class: "hint" }, options.zone.isSite ? `Site time zone: ${options.zone.zone}. Change it in Settings › General.` : `Your time zone: ${options.zone.zone}.`),
-    h("p", { class: "ed-sched-text" }, `Kaku saves the changes exactly as they are now. Edits you make after scheduling stay unpublished at that time unless you schedule again.`),
+    freezeNote,
     error,
     h("div", { class: "ed-sched-actions" }, schedule, button("Cancel", options.onCancel, { kind: "btn2" })),
   );
@@ -106,15 +110,15 @@ export interface ScheduledOptions {
 }
 
 /** Card 3: the cancel reached the site after the changes went live. */
-function tooLateCard(title: string, onKeep: () => void, onUnpublish: () => void): HTMLElement {
+function tooLateCard(options: ScheduledOptions): HTMLElement {
   const titleId = uid("late");
   const bodyId = `${titleId}-body`;
   return h(
     "div",
-    { class: "ed-sched-card", role: "alertdialog", "aria-labelledby": titleId, "aria-describedby": bodyId },
-    h("h2", { class: "ed-sched-title", id: titleId }, `The changes to “${title}” were already published`),
-    h("p", { class: "ed-sched-text", id: bodyId }, "They went live before the cancel reached the site, so the schedule could not be cancelled. To go back, restore the earlier version from Revisions and publish it, or unpublish the post."),
-    h("div", { class: "ed-sched-actions" }, button("Keep it published", onKeep), button("Unpublish…", onUnpublish, { kind: "btn2" })),
+    { class: ["ed-sched-card", "ed-sched-late"], role: "alertdialog", "aria-labelledby": titleId, "aria-describedby": bodyId },
+    h("h2", { class: "ed-sched-title", id: titleId }, `The changes to “${options.title}” were already published`),
+    h("p", { class: "ed-sched-text", id: bodyId }, `They went live at ${zonedInputs(options.scheduledFor, options.zone.zone).time}, before the cancel reached the site, so the schedule could not be cancelled. To go back, restore the earlier version from Revisions and publish it, or unpublish the post.`),
+    h("div", { class: "ed-sched-actions" }, button("Keep it published", options.onKeepPublished), button("Unpublish…", options.onUnpublish, { kind: "btn2" })),
   );
 }
 
@@ -131,7 +135,7 @@ export function scheduledCard(options: ScheduledOptions): HTMLElement {
           await options.onCancelSchedule();
         } catch (error) {
           if (!(error instanceof ApiError && error.body.code === "already_published")) throw error;
-          card.replaceWith(tooLateCard(options.title, options.onKeepPublished, options.onUnpublish));
+          card.replaceWith(tooLateCard(options));
         }
       }),
     { kind: "btn2", extraClass: "ed-danger-text" },
@@ -147,7 +151,7 @@ export function scheduledCard(options: ScheduledOptions): HTMLElement {
       options.liveSince ? `Until then visitors see the version live since ${options.liveSince}.` : "Until then it is not on the site.",
     ),
     options.editedSince
-      ? h("p", { class: "ed-sched-text" }, `You have edited the ${options.editedSince.noun} since you scheduled the changes. The scheduled copy is the one saved on ${options.editedSince.savedAt}; schedule again to include your edits.`)
+      ? h("p", { class: ["ed-sched-text", "ed-sched-small", "ed-sched-note"], role: "note" }, `You have edited the ${options.editedSince.noun} since you scheduled the changes. The scheduled copy is the one saved on ${options.editedSince.savedAt}; schedule again to include your edits.`)
       : "",
     h("div", { class: "ed-sched-actions" }, again, button("Change time", options.onChangeTime, { kind: "btn2" }), now, cancel),
     h("span", { class: "hint" }, options.liveSince ? "Cancelling keeps the live version and leaves your changes unpublished." : "Cancelling leaves the post as a draft."),

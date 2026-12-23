@@ -354,14 +354,17 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
 
 async function readAppearance(context: ApiContext): Promise<Response> {
   requireCapability(context, "menus_theme");
-  const [appearanceSettings, readingSettings, menus] = await Promise.all([
+  const [appearanceSettings, readingSettings, generalSettings, menus] = await Promise.all([
     readSettings(context.env.DB, "appearance"),
     readSettings(context.env.DB, "reading"),
+    readSettings(context.env.DB, "general"),
     context.env.DB.prepare("SELECT location, items_json FROM menus").all<{ location: string; items_json: string }>(),
   ]);
   const menuMap: Record<string, unknown> = { header: [], footer: [] };
   for (const row of menus.results) menuMap[row.location] = JSON.parse(row.items_json);
-  return json({ appearance: appearanceSettings, sections: readingSettings.sections, postsPerPage: readingSettings.postsPerPage, menus: menuMap });
+  // Editors cannot open Settings, so they get the names of the networks and not the handles.
+  const socialNetworks = SOCIAL_NETWORKS.filter((network) => generalSettings.social[network]);
+  return json({ appearance: appearanceSettings, sections: readingSettings.sections, postsPerPage: readingSettings.postsPerPage, socialNetworks, menus: menuMap });
 }
 
 /** Theme and style, for owners and editors (Appearance). */

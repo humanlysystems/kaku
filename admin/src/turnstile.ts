@@ -2,7 +2,7 @@
 // which the admin CSP allows for scripts and frames and nothing else.
 
 interface TurnstileApi {
-  render(container: HTMLElement, options: { sitekey: string; action: string; callback: (token: string) => void; "expired-callback": () => void; "error-callback": () => void; appearance?: string }): string;
+  render(container: HTMLElement, options: { sitekey: string; action: string; callback: (token: string) => void; "expired-callback": () => void; "error-callback": () => void; "before-interactive-callback": () => void; appearance?: string }): string;
   reset(widgetId: string): void;
   remove(widgetId: string): void;
 }
@@ -38,6 +38,8 @@ export async function turnstileWidget(container: HTMLElement, siteKey: string, a
     callback: (token) => (current = token),
     "expired-callback": () => (current = ""),
     "error-callback": () => (current = ""),
+    // Only now does the widget show anything, so only now does the form make room for it.
+    "before-interactive-callback": () => container.classList.add("turnstile-asks"),
   });
   return { token: () => current, reset: () => ((current = ""), turnstile.reset(id)), remove: () => turnstile.remove(id) };
 }

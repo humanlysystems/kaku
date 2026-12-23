@@ -54,13 +54,14 @@ async function editorFeatures(): Promise<EditorFeatures> {
   return { ai: status?.configured ? status : null, supportLabel };
 }
 
-async function open(holder: HTMLElement, id: string, listPath: string): Promise<void> {
+async function open(holder: HTMLElement, id: string, listPath: string, onSchedule: boolean): Promise<void> {
   try {
     const [data, sections, features] = await Promise.all([api.get<EntryResponse>(`/entries/${encodeURIComponent(id)}`), postSections(), editorFeatures()]);
     if (!holder.isConnected) return;
     active = new EditorSession(data, sections, features);
     holder.replaceWith(active.root);
     active.focus();
+    if (onSchedule) active.openSchedule();
   } catch (error) {
     replace(holder, failedView(error, listPath));
   }
@@ -88,7 +89,7 @@ const screen: Screen = {
       active = null;
     });
     if (context.params.id === "new") void createDraft(holder, type, listPath);
-    else void open(holder, context.params.id ?? "", listPath);
+    else void open(holder, context.params.id ?? "", listPath, context.query.get("open") === "schedule");
     return holder;
   },
 };

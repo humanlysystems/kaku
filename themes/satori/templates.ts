@@ -1,10 +1,11 @@
 // Satori's page templates. Each returns the <body> content; the shared core adds the document head.
 
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
-import { paginationNav, picture } from "../../src/render/document";
-import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
+import { CONTACT_PAGE_PATH } from "../../src/render/comments";
+import { paginationNav, picture, type PagerOptions } from "../../src/render/document";
+import type { HomeBlockData, ListData, MenuLink, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
-import { frame, menuNumber } from "./frame";
+import { footerPages, frame, menuNumber } from "./frame";
 import manifest from "./theme.json";
 import {
   ALL_DETAILS,
@@ -26,7 +27,8 @@ import {
 /** A home column lists at most this many entries; the column's link leads to the rest. */
 const COLUMN_ITEMS = 5;
 const MAX_COLUMNS = 4;
-const PAGE_LABELS = { previous: "← Newer", next: "Older →" };
+const TAG_PAGER: PagerOptions = { previous: "← Newer", next: "Older →" };
+const SECTION_PAGER: PagerOptions = { previous: "<- newer", next: "older ->", count: (page, pages) => `page ${page} / ${pages}`, countPlace: "first" };
 
 type ColumnBlock = Exclude<HomeBlockData, { kind: "intro" }>;
 
@@ -41,53 +43,85 @@ const paragraphs = (text: string): string[] =>
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
 
+/** A paragraph that is one quotation, with whatever follows its dash as the person quoted. */
+const QUOTATION = /^(["“«„][^"”»]+["”»])(?:\s*[-–—]\s*(.+))?$/s;
+
+/** The intro's quotation stands beside the title. The intro is the only home text a site has, so its quote comes from there. */
+function homeQuote(paragraph: string): SafeHtml {
+  const [, quote = paragraph, person] = QUOTATION.exec(paragraph) ?? [];
+  return html`<figure class="hero-quote"><blockquote>${quote}</blockquote>${person ? html`<figcaption>- ${person}</figcaption>` : ""}</figure>`;
+}
+
 function homeHero(context: PageContext, text: string, exploreHref: string | null): SafeHtml {
   const { title, tagline, ownerName } = context.site;
-  return html`<section class="hero" aria-labelledby="hero-title">
+  const intro = paragraphs(text);
+  const quotation = intro.find((paragraph) => QUOTATION.test(paragraph));
+  return html`<section class="hero-row" aria-labelledby="hero-title"><div class="hero">
 <h1 class="hero-title" id="hero-title">${title}</h1>
 ${tagline ? html`<p class="hero-tagline">${tagline}</p>` : ""}
 <span class="hero-rule" aria-hidden="true">_</span>
-${paragraphs(text).map((paragraph) => html`<p class="hero-intro"><span class="marked">${paragraph}</span></p>`)}
+${intro.filter((paragraph) => paragraph !== quotation).map((paragraph) => html`<p class="hero-intro"><span class="marked">${paragraph}</span></p>`)}
 ${ownerName ? html`<p class="hero-byline">By ${ownerName}.</p>` : ""}
 ${exploreHref ? html`<a class="explore" href="${exploreHref}">+ explore</a>` : ""}
-</section>`;
+</div>${quotation ? homeQuote(quotation) : ""}</section>`;
 }
 
 interface Column {
   href: string;
   heading: string;
   items: SafeHtml | "";
-  more: string;
+  more: ColumnLink;
 }
 
-function columnOf(block: ColumnBlock): Column {
+interface ColumnLink {
+  label: string;
+  url: string;
+}
+
+const columnItems = (links: readonly ColumnLink[]): SafeHtml | "" =>
+  links.length ? html`<ul class="column-items">${links.map((link) => html`<li><a href="${link.url}"><span class="t">${link.label}</span><span class="arrow" aria-hidden="true">→</span></a></li>`)}</ul>` : "";
+
+/** A post that is only photos: nothing is left of its text once the images are taken out. */
+const isPhotoPost = (entry: PublishedEntry): boolean => entry.markdown.includes("![") && entry.markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim() === "";
+
+/** The column of a page leads to the page and to the pages of the footer menu, and ends at the contact page when the site has one there. */
+function pageColumn(entry: PublishedEntry, pages: readonly MenuLink[]): Column {
+  const contact = pages.find((page) => page.url === CONTACT_PAGE_PATH);
+  const links = [{ label: entry.title, url: entryHref(entry) }, ...pages.flatMap((page) => (page.url !== entry.path && safeUrl(page.url) ? [{ label: page.label, url: page.url }] : []))];
+  return { href: entryHref(entry), heading: entry.title, items: columnItems(links), more: contact ? { label: "Say hello →", url: contact.url } : { label: "Read →", url: entryHref(entry) } };
+}
+
+function columnOf(block: ColumnBlock, pages: readonly MenuLink[]): Column {
+  if (block.kind === "page" && pages.length) return pageColumn(block.entry, pages);
   if (block.kind === "page") {
     const { entry } = block;
-    return { href: entryHref(entry), heading: entry.title, items: entry.excerpt ? html`<p class="column-text">${entry.excerpt}</p>` : "", more: "Read →" };
+    return { href: entryHref(entry), heading: entry.title, items: entry.excerpt ? html`<p class="column-text">${entry.excerpt}</p>` : "", more: { label: "Read →", url: entryHref(entry) } };
   }
   const href = safeUrl(block.section.path) ?? "/";
   const entries = block.entries.slice(0, COLUMN_ITEMS);
   const linkFor = (entry: PublishedEntry) => (block.kind === "projects" && !entry.fields.ownPage ? href : entryHref(entry));
-  const items = entries.length ? html`<ul class="column-items">${entries.map((entry) => html`<li><a href="${linkFor(entry)}"><span class="t">${entry.title}</span><span class="arrow" aria-hidden="true">→</span></a></li>`)}</ul>` : "";
-  return { href, heading: block.section.name, items, more: block.kind === "projects" ? "View all projects →" : "Read all →" };
+  const moreLabel = block.kind === "projects" ? "View all projects →" : entries.length && entries.every(isPhotoPost) ? "View gallery →" : "Read all →";
+  return { href, heading: block.section.name, items: columnItems(entries.map((entry) => ({ label: entry.title, url: linkFor(entry) }))), more: { label: moreLabel, url: href } };
 }
 
-function homeColumns(blocks: readonly ColumnBlock[]): SafeHtml | "" {
+function homeColumns(context: PageContext, blocks: readonly ColumnBlock[]): SafeHtml | "" {
   if (!blocks.length) return "";
-  const columns = blocks.map(columnOf);
+  // With several pages on the home page the menu's pages belong to none of them.
+  const pages = blocks.filter((block) => block.kind === "page").length === 1 ? footerPages(context) : [];
+  const columns = blocks.map((block) => columnOf(block, pages));
   return html`<ul class="columns columns-${Math.min(columns.length, MAX_COLUMNS)}">${columns.map(
     (column, index) =>
-      html`<li class="column"><span class="number">${String(index + 1).padStart(2, "0")}.</span><h2 class="column-heading"><a href="${column.href}">${column.heading}</a></h2><span class="column-rule" aria-hidden="true">_</span>${column.items}<a class="column-more" href="${column.href}">${column.more}</a></li>`,
+      html`<li class="column"><span class="number">${String(index + 1).padStart(2, "0")}.</span><h2 class="column-heading"><a href="${column.href}">${column.heading}</a></h2><span class="column-rule" aria-hidden="true">_</span>${column.items}<a class="column-more" href="${column.more.url}">${column.more.label}</a></li>`,
   )}</ul>`;
 }
 
 export function home(context: PageContext, blocks: HomeBlockData[]): RenderedBody {
   const columnBlocks = blocks.filter((block): block is ColumnBlock => block.kind !== "intro");
   const intro = blocks.find((block) => block.kind === "intro");
-  const firstColumn = columnBlocks[0] ? columnOf(columnBlocks[0]).href : null;
+  const firstColumn = columnBlocks[0] ? columnOf(columnBlocks[0], []).href : null;
   // Without an intro block the page still needs one h1, so the site name carries it out of sight.
   const hero = intro ? homeHero(context, intro.text, firstColumn) : html`<h1 class="visually-hidden">${context.site.title}</h1>`;
-  return { body: frame(context, html`${hero}${homeColumns(columnBlocks)}${newsletterSignup(context, "dark")}`, "main main-home") };
+  return { body: frame(context, html`${hero}${homeColumns(context, columnBlocks)}${newsletterSignup(context, "dark")}`, "main main-home") };
 }
 
 /** Answer engines read the last update from the text as well as the structured data. */
@@ -104,7 +138,6 @@ function postDetails(context: PageContext, entry: PublishedEntry): SafeHtml {
     ...(label ? [["Category", label] as [string, string]] : []),
     ...(minutes ? [["Read time", minutes] as [string, string]] : []),
     ...(author ? [["By", author] as [string, string]] : []),
-    ["Updated", dateTag(context, entry.updatedAt)],
   ];
   return html`<aside class="post-details" aria-label="Post details"><dl>${rows.map(([term, value]) => html`<div><dt>${term}</dt><dd>${value}</dd></div>`)}</dl></aside>`;
 }
@@ -149,7 +182,7 @@ function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
   return html`<header class="list-intro">${numberLabel(menuNumber(context, entry.path))}<h1 class="list-title">${context.policyPage ? "Privacy" : entry.title}</h1>${lead ? html`<p class="list-lead">${lead}</p>` : ""}</header>
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body">${context.policyPage || entry.markdown.trim() ? html`<div class="prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>` : ""}${context.contactForm ? contactForm(context.contactForm, "dark", "Send") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {
@@ -166,15 +199,16 @@ export function entry(context: PageContext, item: PublishedEntry, related: Relat
 
 const emptyList = html`<p class="empty">Nothing here yet.</p>`;
 
-/** "38 entries, newest first" or "14 posts · page 2 of 3": the whole list's size, and where this page sits in it. */
-function countLine(list: ListData, count: string): SafeHtml {
-  const { page, pages } = list.pagination;
-  return html`<p class="list-lead">${pages > 1 ? `${count} · page ${page} of ${pages}` : count}</p>`;
-}
-
 const plural = (total: number, one: string, many: string): string => `${total} ${total === 1 ? one : many}`;
 
 const sectionCount = (info: SectionInfo, list: ListData): string => (info.type === "project" ? plural(list.total, "project", "projects") : `${plural(list.total, "entry", "entries")}, newest first`);
+
+/** "14 posts · page 2 of 3": how many posts carry the tag, and where this page sits among them. */
+function tagCount(list: ListData): string {
+  const { page, pages } = list.pagination;
+  const count = plural(list.total, "post", "posts");
+  return pages > 1 ? `${count} · page ${page} of ${pages}` : count;
+}
 
 function sectionItems(context: PageContext, section: SectionInfo, list: ListData): SafeHtml {
   const details = sectionDetails(section);
@@ -186,21 +220,22 @@ function sectionItems(context: PageContext, section: SectionInfo, list: ListData
 }
 
 export function section(context: PageContext, info: SectionInfo, list: ListData): RenderedBody {
-  const body = html`<header class="list-intro">${numberLabel(menuNumber(context, info.path))}<h1 class="list-title">${info.name}</h1>${countLine(list, sectionCount(info, list))}</header>${sectionItems(context, info, list)}${paginationNav(list.pagination, PAGE_LABELS)}`;
+  const body = html`<header class="list-intro">${numberLabel(menuNumber(context, info.path))}<h1 class="list-title">${info.name}</h1><p class="list-lead">${sectionCount(info, list)}</p></header>${sectionItems(context, info, list)}${paginationNav(list.pagination, SECTION_PAGER)}`;
   return { body: frame(context, body, "main"), bodyClass: `layout-${layoutOf(info)}` };
 }
 
 export function tag(context: PageContext, term: TermRef, list: ListData): RenderedBody {
   const details = { ...ALL_DETAILS, excerpts: false };
   const items = list.entries.length ? html`<ul class="row-list">${list.entries.map((item) => plainRow(context, item, details))}</ul>` : emptyList;
-  const body = html`<header class="list-intro"><h1 class="list-title tag-title">${term.name}</h1>${countLine(list, plural(list.total, "post", "posts"))}</header>${items}${paginationNav(list.pagination, PAGE_LABELS)}`;
+  const body = html`<header class="list-intro"><h1 class="list-title tag-title">${term.name}</h1><p class="list-lead">${tagCount(list)}</p></header>${items}${paginationNav(list.pagination, TAG_PAGER)}`;
   return { body: frame(context, body, "main") };
 }
 
-/** Home plus the first header menu links, so a visitor has somewhere to go. */
+/** The first header menu links, so a visitor has somewhere to go; the home page when the menu is empty. The site name leads home as well. */
 function notFoundLinks(context: PageContext): SafeHtml {
-  const links = context.site.menus.header.filter((link) => link.url !== "/" && safeUrl(link.url)).slice(0, 2);
-  return html`<ul class="not-found-links"><li><a href="/">Home →</a></li>${links.map((link) => html`<li><a href="${safeUrl(link.url) ?? "/"}">${link.label} →</a></li>`)}</ul>`;
+  const menu = context.site.menus.header.filter((link) => link.url !== "/" && safeUrl(link.url)).slice(0, 3);
+  const links = menu.length ? menu : [{ label: "Home", url: "/" }];
+  return html`<ul class="not-found-links">${links.map((link) => html`<li><a href="${safeUrl(link.url) ?? "/"}">${link.label} →</a></li>`)}</ul>`;
 }
 
 export function notFound(context: PageContext): RenderedBody {

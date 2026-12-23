@@ -6,22 +6,30 @@
 .ap-section { display: flex; flex-direction: column; gap: 8px; }
 .ap-section-title { margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: var(--text-3); }
 .ap-aside-card .ap-section-title { margin: 0; }
+/* The theme cards have no box around them, so their title and notes line up with the cards. */
+.ap-section-themes .ap-section-title { margin-left: 4px; }
+.ap-section-themes .ap-note { margin: 0 4px; }
 /* Every row draws a line under itself; the group clips the last one, whatever wraps the rows. */
 .ap-group { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); overflow: hidden; }
 .ap-group > :last-child { margin-bottom: -1px; }
 .ap-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
 .ap-row-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--text); min-width: 0; }
 .ap-row-hint { font-size: 12px; font-weight: 400; color: var(--text-3); line-height: 1.45; }
+/* A row's height comes from its padding, so its short lines keep the font's own spacing. */
+.ap-row .ap-row-text, .ap-row .ap-row-hint, .ap-row .switch-text { line-height: normal; }
 .ap-row .switch-text { font-size: 14px; font-weight: 400; }
 .ap-note { margin: 0 16px; font-size: 12px; line-height: 1.45; color: var(--text-3); }
 .ap-intro { max-width: 760px; margin-top: -4px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 
 .ap-columns { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
 .ap-main { flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px; }
+.ap-menus-warning:empty { display: none; }
 .ap-main-wide { flex-basis: 560px; max-width: 820px; gap: 16px; }
 .ap-aside { flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; }
 .ap-aside-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .ap-aside-text { font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.ap-columns-layouts { gap: 24px; }
+.ap-columns-layouts .ap-aside-card { padding: 16px; gap: 12px; }
 .ap-select { width: auto; height: 32px; padding: 0 8px; }
 
 /* Themes tab. */
@@ -67,6 +75,7 @@
 .ap-swatch-input:focus-visible + .ap-swatch-dot { outline: 2px solid var(--focus); outline-offset: 4px; }
 
 .ap-style-preview { padding: 16px; border-radius: 10px; background: var(--tp-bg); color: var(--tp-ink); display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ap-style-preview-paper { box-shadow: none; }
 .ap-style-preview-title { font-size: 22px; font-weight: 700; line-height: 1.2; }
 .ap-style-preview-meta { font-size: 11px; opacity: 0.7; }
 .ap-style-preview-body { font-size: 15px; line-height: 1.6; }
@@ -87,6 +96,7 @@
 
 /* Menus tab. */
 .ap-menu { list-style: none; margin: 0; padding: 0; }
+.ap-menu > :last-child { border-bottom: 0; }
 .ap-menu-row { position: relative; background: var(--panel); }
 .ap-menu-child { margin-left: 36px; }
 .ap-menu-item { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -103,7 +113,7 @@
 .ap-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .ap-drop-child.ap-drop-before { box-shadow: inset 36px 0 0 var(--panel), inset 0 2px 0 var(--accent); }
 .ap-drop-child.ap-drop-after { box-shadow: inset 36px 0 0 var(--panel), inset 0 -2px 0 var(--accent); }
-.ap-footer-text { width: 60%; height: 34px; }
+.ap-footer-text { width: calc(60% + 22px); height: 36px; }
 
 /* Layouts tab. */
 .ap-layout-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
@@ -119,6 +129,7 @@
 .ap-lay:has(.ap-lay-input:focus-visible) .ap-lay-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ap-lay-label { font-size: 12px; font-weight: 500; }
 
+.ap-option-holder:empty { display: none; }
 .ap-options { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 10px; background: var(--ground); }
 .ap-options-title { font-size: 12px; font-weight: 600; color: var(--text-3); }
 .ap-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
@@ -132,12 +143,15 @@
 /* Layout thumbnails. */
 .ap-th-rows { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; }
 .ap-th-row { display: flex; gap: 4px; align-items: center; }
+.ap-th-spaced { gap: 5px; }
 .ap-th-reverse { flex-direction: row-reverse; }
 .ap-th-block { display: block; background: var(--line); border-radius: 3px; }
 .ap-th-bar { display: block; flex: 1; height: 4px; background: var(--chip-line); border-radius: 2px; }
 .ap-th-square { width: 10px; height: 10px; }
 .ap-th-number { flex: 0 0 8px; }
 .ap-th-short { flex: 0 0 60%; }
+.ap-th-lines .ap-th-bar { flex: none; height: 3px; }
+.ap-th-lines .ap-th-short { width: 60%; }
 .ap-th-wide { width: 22px; height: 12px; }
 .ap-th-lines { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .ap-th-grid { display: grid; gap: 4px; align-content: center; height: 100%; overflow: hidden; }
@@ -146,7 +160,7 @@
 .ap-th-card, .ap-th-column { display: flex; flex-direction: column; gap: 2px; }
 .ap-th-masonry .ap-th-column { gap: 3px; }
 .ap-th-photo { height: 14px; }
-.ap-th-tall { height: 26px; }
+.ap-th-tall { height: 18px; }
 .ap-th-caption { flex: none; height: 3px; width: 80%; }
 .ap-th-h-s { height: 10px; }
 .ap-th-h-m { height: 14px; }
@@ -168,18 +182,30 @@
 .ap-pv-number { font-size: 10px; color: var(--tp-accent); }
 .ap-pv-title { flex: 1; font-size: 10px; font-weight: 600; line-height: 1.25; }
 .ap-pv-date { font-size: 9px; opacity: 0.65; }
-.ap-pv-photo { display: block; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--tp-ink); opacity: 0.16; }
-.ap-face-iki .ap-pv-photo { aspect-ratio: 3 / 4; border-radius: 0; }
+.ap-pv-photo { display: block; aspect-ratio: 4 / 3; border-radius: 6px; }
+/* Stand-ins for photos in the sample entries: picture colours, so the same in light and dark. */
+.ap-pv-photo-1 { background: #d8d2c4; }
+.ap-pv-photo-2 { background: #c9d3d8; }
+.ap-pv-photo-3 { background: #cfd8c9; }
+.ap-pv-photo-4 { background: #e0d6cf; }
+.ap-face-iki .ap-pv-photo { aspect-ratio: 3 / 4; border-radius: 0; background: #ece7e0; }
 .ap-face-ma .ap-pv-photo { aspect-ratio: 4 / 5; border-radius: 0; }
 .ap-pv-thumb { flex: 0 0 36px; }
 .ap-pv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; align-items: start; }
 .ap-pv-card { display: flex; flex-direction: column; gap: 5px; }
 .ap-pv-photo-tall { aspect-ratio: 3 / 4; }
 .ap-pv-offset .ap-pv-card:nth-child(even) { margin-top: 18px; }
-.ap-pv-alt { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.ap-pv-alternating { gap: 8px; padding: 12px 14px; }
+.ap-pv-alternating .ap-pv-list { gap: 0; }
+.ap-pv-alt { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--tp-ink) 10%, var(--tp-bg)); }
 .ap-pv-alt-reverse { flex-direction: row-reverse; }
-.ap-pv-alt-photo { flex: 0 0 45%; }
-.ap-pv-alt-text { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.ap-pv-alt-photo { flex: 0 0 120px; height: 80px; }
+.ap-pv-alt-text { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ap-pv-alt .ap-pv-title { font-size: 14px; font-weight: 400; line-height: 1.2; }
+.ap-pv-alt .ap-pv-date { font-family: var(--font-ui); font-size: 10px; }
+.ap-pv-kicker { font-family: var(--font-ui); font-size: 9px; letter-spacing: 0.16em; color: var(--tp-accent); }
+.ap-pv-pager { display: flex; justify-content: center; gap: 6px; font-size: 9px; color: color-mix(in srgb, var(--tp-ink) 70%, var(--tp-bg)); }
+.ap-pv-pager b { color: var(--tp-ink); }
 
 /* The list in the theme change confirmation. */
 .ap-confirm { display: flex; flex-direction: column; gap: 8px; }

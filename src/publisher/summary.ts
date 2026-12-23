@@ -1,7 +1,9 @@
 // What a site version changed, for Settings › Site versions: a one-line summary worked out from the
-// site operations it applied, and the paths Make live would add, remove or change. Both read only
-// what is already recorded (site_ops, publications, version lists), so neither touches a build.
+// site operations it applied, the people behind them, and what Make live would add, remove or change.
+// All of it reads only what is already recorded (site_ops, publications, version lists and stored build
+// inputs), so nothing here touches a build.
 
+import type { BuildInput } from "../render/input";
 import type { VersionList } from "./version";
 
 /** Theme files are content-named, so their paths change with every theme edit and say nothing to a reader. */
@@ -114,6 +116,67 @@ export async function fillSummaries<T extends ListedVersion>(db: D1Database, ver
   for (const version of missing) computed.set(version.id, await summarizeVersion(db, version));
   await db.batch([...computed].map(([id, summary]) => db.prepare("UPDATE site_versions SET summary = ? WHERE id = ? AND summary IS NULL").bind(summary, id)));
   return versions.map((version) => (computed.has(version.id) ? { ...version, summary: computed.get(version.id)! } : version));
+}
+
+/**
+ * The people whose changes each version applied, in the order they made them. A version's changes run
+ * from the version before it, by applied_seq: Make live gives a version a new generation, never a new
+ * applied_seq. The oldest kept version has no version before it, so only its last change counts. A
+ * scheduled publish runs with nobody signed in and belongs to the person who scheduled it.
+ */
+export async function versionAuthors(db: D1Database, versionIds: string[]): Promise<Map<string, string[]>> {
+  const shownOp = `kind NOT IN (${[...SILENT_KINDS].map((kind) => `'${kind}'`).join(", ")})`;
+  const { results } = await db
+    .prepare(
+      `WITH wanted AS (
+         SELECT id, applied_seq AS last, COALESCE(
+           (SELECT MAX(applied_seq) FROM site_versions earlier WHERE earlier.status IN ('live', 'replaced') AND earlier.applied_seq < version.applied_seq),
+           (SELECT MAX(seq) - 1 FROM site_ops WHERE seq <= version.applied_seq AND ${shownOp})
+         ) AS before
+         FROM site_versions version WHERE id IN (SELECT value FROM json_each(?))
+       )
+       SELECT wanted.id, COALESCE(NULLIF(users.name, ''), users.email) AS person
+       FROM wanted
+       JOIN site_ops op ON op.seq > wanted.before AND op.seq <= wanted.last AND op.${shownOp}
+       LEFT JOIN entry_publications publication ON op.kind = 'due_publish' AND publication.id = json_extract(op.payload_json, '$.publicationId')
+       JOIN users ON users.id = COALESCE(op.created_by, publication.published_by)
+       GROUP BY wanted.id, users.id ORDER BY MIN(op.seq)`,
+    )
+    .bind(JSON.stringify(versionIds))
+    .all<{ id: string; person: string }>();
+  const authors = new Map<string, string[]>();
+  for (const { id, person } of results) authors.set(id, [...(authors.get(id) ?? []), person]);
+  return authors;
+}
+
+const MENU_LOCATIONS = ["header", "footer"] as const;
+
+export interface MenuChange {
+  location: (typeof MENU_LOCATIONS)[number];
+  /** When the version's menu was saved; null when an earlier Make live put it there. */
+  savedAt: string | null;
+}
+
+/** The menus Make live changes, each with the date of the one it brings back. */
+export async function changedMenus(db: D1Database, live: BuildInput, target: BuildInput): Promise<MenuChange[]> {
+  const changed = MENU_LOCATIONS.filter((location) => JSON.stringify(live.menus[location]) !== JSON.stringify(target.menus[location]));
+  const lastSet = db.prepare(
+    `SELECT kind, created_at FROM site_ops WHERE seq <= ? AND (kind = 'make_live' OR (kind = 'menus' AND (
+       json_extract(payload_json, '$.locations') IS NULL OR EXISTS (SELECT 1 FROM json_each(payload_json, '$.locations') WHERE value = ?))))
+     ORDER BY seq DESC LIMIT 1`,
+  );
+  return Promise.all(
+    changed.map(async (location) => {
+      const op = await lastSet.bind(target.appliedSeq, location).first<{ kind: string; created_at: string }>();
+      return { location, savedAt: op?.kind === "menus" ? op.created_at : null };
+    }),
+  );
+}
+
+/** Entries whose own text differs in `target`, by path, with the date of the text it brings back. */
+export function changedTexts(live: BuildInput, target: BuildInput): Record<string, string> {
+  const now = new Map(live.entries.map((entry) => [entry.path, entry.publicationId]));
+  return Object.fromEntries(target.entries.filter((entry) => now.has(entry.path) && now.get(entry.path) !== entry.publicationId).map((entry) => [entry.path, entry.updated_at]));
 }
 
 export interface VersionDiff {

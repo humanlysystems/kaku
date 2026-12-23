@@ -12,6 +12,9 @@
     "#1F6B37",
     "#1D1D1F"
   ],
+  "accentsOnDark": {
+    "#C2410C": "#FB923C"
+  },
   "fonts": {
     "heading": [
       "Charter",

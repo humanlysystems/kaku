@@ -50,7 +50,7 @@ describe("translation guardrails", () => {
     const cookie = await signedInAs("translate-owner@site.example", "owner");
     await useClaude(cookie);
     await setGroup("email", { translateMessages: true });
-    expect(await translateMessage(env, "Bonjour, voir https://example.com/a")).toEqual({ language: "fr", text: "Hello friend, see https://example.com/a" });
+    expect(await translateMessage(env, "Bonjour, voir https://example.com/a")).toEqual({ language: "fr", text: "Hello friend, see https://example.com/a", provider: "claude" });
     expect(await translateMessage(env, "Bonjour EMDASH-REPLY, voir https://example.com/a")).toBeNull();
     expect(await translateMessage(env, "Bonjour EXTRA-PARAGRAPH, voir https://example.com/a")).toBeNull();
     expect(await translateMessage(env, "Bonjour LINK-CHANGE, voir https://example.com/a")).toBeNull();

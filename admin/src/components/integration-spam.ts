@@ -6,7 +6,7 @@ import { h, uid } from "../dom";
 import { href, navigate } from "../router";
 import { session } from "../session";
 import { type IntegrationsData, providerLabel } from "./integrations-types";
-import { groupWithCheck, integrationPage, integrationsChange, keyInput, removeSection, statusLine } from "./integration-page";
+import { groupWithCheck, integrationPage, integrationsChange, keyInput, keyRow, removeSection, statusLine } from "./integration-page";
 import { controlRow, group, switchRow } from "./settings-rows";
 import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, showFieldError, toast } from "./ui";
@@ -27,7 +27,8 @@ export function spamAiPage(data: IntegrationsData): HTMLElement {
     : h("p", { class: "set-note", id: noModelId }, "No AI model is set up, so these are off. ", h("a", { class: "set-note-link", href: href("/integrations#ai-models") }, "Set one up under AI models"), " to use them.");
   // With no model the switches stay off and cannot be turned on; the note under them says why.
   if (!hasModel) {
-    for (const input of [comments.input, messages.input]) {
+    for (const { element, input } of [comments, messages]) {
+      element.classList.add("int-row-off");
       input.disabled = true;
       input.setAttribute("aria-describedby", `${input.getAttribute("aria-describedby") ?? ""} ${noModelId}`.trim());
     }
@@ -44,9 +45,11 @@ export function spamAiPage(data: IntegrationsData): HTMLElement {
   return integrationPage({ title: "AI spam check", save, main: [section] });
 }
 
+const AKISMET_KEY_LENGTH = 12;
+
 export function akismetPage(data: IntegrationsData): HTMLElement {
   const { akismet } = data;
-  const key = keyInput(akismet.hasKey, "Paste your API key");
+  const key = keyInput(akismet.hasKey, "Paste your API key", AKISMET_KEY_LENGTH);
   const site = h("input", { type: "url", class: ["inp", "set-input"], value: session.config?.siteOrigin ?? location.origin, readonly: true });
   const comments = switchRow("Comments", "Each new comment, after Turnstile and the AI check", akismet.comments);
   const messages = switchRow("Contact messages", "Messages from the contact form as well", akismet.messages);
@@ -72,7 +75,7 @@ export function akismetPage(data: IntegrationsData): HTMLElement {
 
   const account = groupWithCheck(
     "Account",
-    [controlRow("API key", "From your Akismet account. Stored encrypted and never shown again", key), controlRow("Site address", "Sent with each check so Akismet knows which site it is", site)],
+    [keyRow("From your Akismet account. Stored encrypted and never shown again", key, akismet.hasKey), controlRow("Site address", "Sent with each check so Akismet knows which site it is", site)],
     check,
     status.element,
   );

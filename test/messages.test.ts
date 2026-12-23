@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { subjectAndText } from "#admin/components/messages-format";
 import { call, signedInAs } from "./helpers";
 
 interface MessageList {
@@ -17,7 +18,24 @@ async function addMessage(name: string, body: string, status: string, translated
   return id;
 }
 
+describe("the subject of a message", () => {
+  it("is the first line, and the text keeps a line that is all there is or a whole paragraph", () => {
+    expect(subjectAndText("The ridge walk\n\nWhich path?\nThe left one?")).toEqual({ subject: "The ridge walk", text: "Which path?\nThe left one?" });
+    expect(subjectAndText("Thanks!")).toEqual({ subject: "Thanks!", text: "Thanks!" });
+    const paragraph = "Long words. ".repeat(20).trim();
+    expect(subjectAndText(`${paragraph}\n\nMore.`)).toEqual({ subject: paragraph, text: `${paragraph}\n\nMore.` });
+  });
+});
+
 describe("messages inbox", () => {
+  it("says whose AI model translated a message", async () => {
+    const cookie = await signedInAs("inbox-translated@site.example", "editor");
+    const id = await addMessage("Iker", "Hola", "new", "Hello");
+    await env.DB.prepare("UPDATE messages SET translated_by = 'claude' WHERE id = ?").bind(id).run();
+    const { messages } = await json<{ messages: { id: string; translated_by: string | null }[] }>(await call("/ctrl/api/messages?q=Iker", { cookie }));
+    expect(messages).toEqual([expect.objectContaining({ id, translated_by: "claude" })]);
+  });
+
   it("lists by folder, searches name, address and text, and escapes wildcards", async () => {
     const cookie = await signedInAs("inbox@site.example", "editor");
     await addMessage("Pia", "A question about the ridge walk", "new");

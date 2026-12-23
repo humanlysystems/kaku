@@ -6,7 +6,7 @@ import { api } from "../api";
 import { type Child, h, uid } from "../dom";
 import { href } from "../router";
 import type { IntegrationsData } from "./integrations-types";
-import { group, loadingAfterDelay, twoColumns, groupsSkeleton } from "./settings-rows";
+import { controlRow, group, loadingAfterDelay, twoColumns, groupsSkeleton } from "./settings-rows";
 import { withRecentSignIn } from "./reauth";
 import { button, confirmDialog, emptyState, errorMessage, notice, pageHead } from "./ui";
 
@@ -138,14 +138,23 @@ export function groupWithCheck(title: string, rows: Child[], check: HTMLElement,
   return section;
 }
 
-/** A password input for a write-only key: it never holds the saved key, only says one is saved. */
-export function keyInput(hasKey: boolean, emptyPlaceholder: string): HTMLInputElement {
+const SAVED_KEY_DOTS = 16;
+
+/** A password input for a write-only key. It never holds the saved key: the dots are a placeholder, so saving never sends them. */
+export function keyInput(hasKey: boolean, emptyPlaceholder: string, dots = SAVED_KEY_DOTS): HTMLInputElement {
   return h("input", {
     type: "password",
-    class: ["inp", "set-input", "int-key"],
+    class: ["inp", "set-input", hasKey && "int-key-saved"],
     autocomplete: "off",
     spellcheck: "false",
     maxlength: 500,
-    placeholder: hasKey ? "Saved · paste a new key to replace it" : emptyPlaceholder,
+    placeholder: hasKey ? "•".repeat(dots) : emptyPlaceholder,
   });
+}
+
+/** The row of a key input. The dots say nothing to a screen reader, so the hint says there that a key is saved. */
+export function keyRow(hint: string, input: HTMLInputElement, hasKey: boolean): HTMLElement {
+  const row = controlRow("API key", hint, input);
+  if (hasKey) row.querySelector(".set-hint")?.append(h("span", { class: "vh" }, ". A key is saved; paste a new one to replace it"));
+  return row;
 }

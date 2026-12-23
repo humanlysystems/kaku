@@ -84,24 +84,35 @@ ${checkedByNote(data.form.checkedBy)}
 }
 
 /**
- * A post's comments: the count, the threads, the notices and the form, or "Comments are closed."
- * once the post is past the close-after age. The id keeps the shared core from adding its own.
+ * The form behind its pill. On a phone the same pill also opens the list, so its words name both; the
+ * stylesheet shows one label at a time (./forms-style.ts, "Pill").
+ */
+function commentFormBox(data: CommentsData, turnstileTheme: TurnstileTheme): SafeHtml {
+  const label = data.threads.length ? html`<span class="pill-wide">Leave a comment</span><span class="pill-narrow">Read and leave comments</span>` : "Leave a comment";
+  return html`<details class="comment-form-box"><summary class="comment-pill">${label}</summary>${commentForm(data, turnstileTheme)}</details>`;
+}
+
+/**
+ * A post's comments: the count, the threads, the notices and the form behind its pill, or "Comments
+ * are closed." once the post is past the close-after age. The notices stay outside the pill's box, so
+ * the answer to a sent form shows whether the box is open or not. The id keeps the shared core from
+ * adding its own.
  */
 export function commentsSection(context: PageContext, data: CommentsData, turnstileTheme: TurnstileTheme): SafeHtml {
   const list = data.threads.length ? html`<ol class="comment-list">${data.threads.map((comment) => commentItem(context, comment, false))}</ol>` : "";
-  const form = data.open ? commentForm(data, turnstileTheme) : html`<p class="comments-closed">Comments are closed.</p>`;
-  return html`<section class="comments" id="comments" aria-labelledby="comments-title"><h2 class="comments-title" id="comments-title">${commentCountHeading(data.count)}</h2>${list}${noticeList(data.form.notices)}${form}</section>`;
+  const form = data.open ? commentFormBox(data, turnstileTheme) : html`<p class="comments-closed">Comments are closed.</p>`;
+  return html`<section class="comments${data.open && data.threads.length ? " comments-folded" : ""}" id="comments" aria-labelledby="comments-title"><h2 class="comments-title" id="comments-title">${commentCountHeading(data.count)}</h2>${list}${noticeList(data.form.notices)}${form}</section>`;
 }
 
 /** The contact form on the page at /contact, with the site's address beside it when the owner shows one. */
-export function contactForm(data: ContactFormData, turnstileTheme: TurnstileTheme): SafeHtml {
+export function contactForm(data: ContactFormData, turnstileTheme: TurnstileTheme, sendLabel = "Send message"): SafeHtml {
   const email = data.showEmail ? html`<p class="contact-email">Or write to <a href="mailto:${data.showEmail}">${data.showEmail}</a>.</p>` : "";
   return html`<form class="contact-form" id="contact-form" method="post" action="${data.action}" aria-label="Contact">
 ${noticeList(data.notices)}
 <div class="form-row">${field("Name", html`<input id="contact-name" name="name" required maxlength="80" autocomplete="name">`)}${field("Email", html`<input id="contact-email" name="email" type="email" required maxlength="254" autocomplete="email">`)}</div>
 ${field("Message", html`<textarea id="contact-body" name="body" required maxlength="5000" rows="7"></textarea>`)}
 ${honeypot()}${turnstileWidget(data.turnstileSiteKey, "contact", turnstileTheme)}
-<div class="form-actions"><button class="form-button" type="submit">Send message</button><span class="form-note">${data.emailNote}</span></div>
+<div class="form-actions"><button class="form-button" type="submit">${sendLabel}</button><span class="form-note">${data.emailNote}</span></div>
 ${checkedByNote(data.checkedBy)}
 ${email}
 </form>`;

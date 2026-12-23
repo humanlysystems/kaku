@@ -32,7 +32,7 @@ const screen: Screen = {
           "That code has stopped working",
           "After 5 wrong tries, or after 10 minutes, a code can’t be used. Ask for a new one.",
           h("a", { class: ["btn", "btn-big"], href: href(`/login${location.search}`) }, "Send a new code"),
-          h("a", { class: "link", href: href("/login"), onclick: forgetPendingCode }, "Back to sign in"),
+          h("a", { class: "signin-back", href: href("/login"), onclick: forgetPendingCode }, "Back to sign in"),
         ),
       );
 

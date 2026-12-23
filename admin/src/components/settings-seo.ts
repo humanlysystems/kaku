@@ -36,6 +36,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
   const noindex = switchRow("Hide the whole site from search", "Adds noindex to every page, for a site that isn’t ready yet", initial.noindex);
   const llmsTxt = switchRow("Publish llms.txt and llms-full.txt", "A plain-text guide to the site for AI tools, rebuilt on every publish", initial.llmsTxt);
   const summary = inputRow("Site summary for AI", `The opening of llms.txt, and what AI tools quote when they describe the site. Up to ${SUMMARY_MAX} characters`, initial.llmsSummary, { rows: 3, max: SUMMARY_MAX });
+  summary.element.classList.add("set-row-long-hint");
   const markdown = switchRow("Markdown copy of every post and page", "Each entry also at its address plus .md, such as /notes-on-slow-mornings.md. When off, llms.txt links the pages instead", initial.markdownCopies);
   const google = inputRow("Google Search Console", undefined, initial.googleVerification, { placeholder: "Verification code", max: 100 });
   const bing = inputRow("Bing Webmaster Tools", undefined, initial.bingVerification, { placeholder: "Verification code", max: 100 });
@@ -78,11 +79,11 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
           answerEngines.element,
           training.element,
           noindex.element,
-          valueRow("Structured data", "Person with your social profiles and WebSite on the home page; BlogPosting with author, published and updated dates on posts; BreadcrumbList on section pages", "Always on"),
+          valueRow("Structured data", "Person with your social profiles and WebSite on the home page; BlogPosting with author, published and updated dates on posts; BreadcrumbList on section pages", h("span", { class: ["set-value", "set-value-short"] }, "Always on")),
         ]),
         group(
           "AI answers (GEO and AEO)",
-          [llmsTxt.element, summary.element, markdown.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", "Always on")],
+          [llmsTxt.element, summary.element, markdown.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", h("span", { class: ["set-value", "set-value-short"] }, "Always on"))],
           "All of this is rebuilt on every publish, so AI tools never read an old copy.",
         ),
         group("Verification", [google.element, bing.element]),

@@ -63,7 +63,7 @@
 .pg:not([aria-current]):hover { background: var(--muted-soft); color: var(--text); }
 .pg[aria-current] { background: var(--strong); color: var(--on-strong); font-weight: 600; }
 .pg-step { padding: 0 10px; color: var(--text-2); }
-.pg-step span { display: none; }
+@media (max-width: 720px) { .pg-step span { display: none; } }
 .pg-off { color: var(--text-3); opacity: 0.5; }
 .pg-gap { min-width: 24px; text-align: center; color: var(--text-3); font-size: 13px; }
 .media-main .lists-pager { border-top: 0; padding: 0; }
@@ -100,6 +100,7 @@
 .pe-body { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
 .pe-main { flex: 3 1 520px; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 22px; }
 .pe-panel { padding: 20px 22px; display: flex; flex-direction: column; gap: 18px; }
+.pe-panel ~ .pe-panel { gap: 14px; }
 .pe-panel-title { font-size: 15px; font-weight: 700; }
 .pe-icon { display: flex; align-items: center; gap: 14px; }
 .pe-icon-text { display: flex; flex-direction: column; gap: 6px; }

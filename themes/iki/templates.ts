@@ -4,6 +4,7 @@ import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { paginationNav } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
+import { besideTallPhotos } from "../shared/photo-rows";
 import { alternatingRows, cardGrid, photoGrid } from "./lists";
 import { authorName, entryHref, frame, joinDots, kicker, kickerText, photo, projectLine, projectLinks, tagList, timeTag, updatedNote } from "./parts";
 import manifest from "./theme.json";
@@ -11,6 +12,7 @@ import manifest from "./theme.json";
 type LatestBlock = Extract<HomeBlockData, { kind: "latest" }>;
 
 const LATEST_CARDS = 4;
+const NOT_FOUND_LINKS = 3;
 const LAYOUT_IDS = manifest.layouts.map((layout) => layout.id);
 const DEFAULT_LAYOUT = LAYOUT_IDS[0] ?? "alternating";
 
@@ -40,14 +42,31 @@ ${grid}
 </section>`;
 }
 
-const homeIntro = (text: string): SafeHtml | "" => (text.trim() ? html`<section class="home-intro" aria-label="Introduction"><p>${text}</p></section>` : "");
+/** The introduction across the page, or on the left with one story beside it. */
+function homeIntro(text: string, story: PublishedEntry | null): SafeHtml | "" {
+  if (!text.trim()) return story ? html`<section class="home-intro" aria-label="Story">${introStory(story)}</section>` : "";
+  return html`<section class="home-intro${story ? " has-story" : ""}" aria-label="Introduction"><p>${text}</p>${story ? introStory(story) : ""}</section>`;
+}
+
+const introStory = (entry: PublishedEntry): SafeHtml =>
+  html`<a class="intro-story${entry.cover ? "" : " no-photo"}" href="${entryHref(entry)}">${entry.cover ? photo(entry.cover, "1x1", "160px") : ""}<span class="intro-story-text">${kicker(kickerText(entry))}<span class="intro-story-title t">${entry.title}</span></span></a>`;
+
+/**
+ * The story that sits beside the introduction: when the block after the introduction is a list of
+ * posts showing one post, that post joins the introduction in one band and its own block is not drawn.
+ */
+function besideIntro(blocks: HomeBlockData[], index: number, leadBlock: LatestBlock | undefined): PublishedEntry | null {
+  const [intro, next] = [blocks[index], blocks[index + 1]];
+  return intro?.kind === "intro" && next?.kind === "latest" && next !== leadBlock && next.entries.length === 1 ? (next.entries[0] ?? null) : null;
+}
 
 const homePage = (entry: PublishedEntry, id: string): SafeHtml =>
   html`<section class="block" aria-labelledby="${id}"><div class="block-head"><h2 class="block-title" id="${id}">${entry.title}</h2></div><div class="prose">${entry.html}</div></section>`;
 
-function homeBlock(context: PageContext, block: HomeBlockData, index: number, leadBlock: LatestBlock | undefined): SafeHtml | "" {
+function homeBlock(context: PageContext, blocks: HomeBlockData[], block: HomeBlockData, index: number, leadBlock: LatestBlock | undefined): SafeHtml | "" {
   const id = `block-${index + 1}`;
-  if (block.kind === "intro") return homeIntro(block.text);
+  if (besideIntro(blocks, index - 1, leadBlock)) return "";
+  if (block.kind === "intro") return homeIntro(block.text, besideIntro(blocks, index, leadBlock));
   if (block.kind === "page") return homePage(block.entry, id);
   if (block.kind === "projects") return homeList(context, id, block.section.name, block.section, block.entries);
   // The first list of posts opens the page: its newest entry is the lead story and the page's heading.
@@ -62,7 +81,7 @@ export function home(context: PageContext, blocks: HomeBlockData[]): RenderedBod
   const leadBlock = blocks.find((block): block is LatestBlock => block.kind === "latest" && block.entries.length > 0);
   // Without a lead story the site title is the page's one h1, kept for screen readers and search.
   const hiddenTitle = leadBlock ? "" : html`<h1 class="visually-hidden">${context.site.title}</h1>`;
-  return { body: frame(context, html`${hiddenTitle}<div class="home-blocks">${blocks.map((block, index) => homeBlock(context, block, index, leadBlock))}</div>${newsletterSignup(context, "light")}`), bodyClass: "is-home" };
+  return { body: frame(context, html`${hiddenTitle}<div class="home-blocks">${blocks.map((block, index) => homeBlock(context, blocks, block, index, leadBlock))}</div>${newsletterSignup(context, "light")}`), bodyClass: "is-home" };
 }
 
 /* Entries */
@@ -95,7 +114,7 @@ ${entry.excerpt ? html`<p class="standfirst">${entry.excerpt}</p>` : ""}
 ${fullCover ? html`<figure class="cover-full">${photo(fullCover, "21x9", "100vw", true)}</figure>` : ""}
 <div class="prose-column">
 ${inlineCover ? html`<figure class="cover-inline">${photo(inlineCover, "3x2", "(min-width: 721px) 600px, 100vw", true)}</figure>` : ""}
-<div class="prose prose-drop">${entry.html}</div>
+<div class="prose prose-drop">${besideTallPhotos(entry.html, "quote")}</div>
 ${supportButton(context.site)}${newsletterSignup(context, "light")}
 ${tagList(entry)}
 ${related.comments ? commentsSection(context, related.comments, "light") : ""}
@@ -112,12 +131,14 @@ function entryFoot(context: PageContext, entry: PublishedEntry): SafeHtml {
 
 /** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function pageArticle(context: PageContext, entry: PublishedEntry): SafeHtml {
-  return html`<article class="page-article width-${entry.pageWidth}">
+  // A page with no text and no photo, such as a contact page that is only its form, leaves no gap for them.
+  const hasBody = entry.cover !== null || entry.html.value.trim() !== "";
+  return html`<article class="page-article width-${entry.pageWidth}${context.policyPage ? " is-policy" : ""}">
 <header class="page-head"><h1 class="page-title">${entry.title}</h1>${entry.excerpt ? html`<p class="page-lede">${entry.excerpt}</p>` : ""}</header>
-<div class="page-body${entry.cover ? "" : " no-portrait"}">
+${hasBody ? html`<div class="page-body${entry.cover ? "" : " no-portrait"}">
 ${entry.cover ? html`<div class="portrait">${photo(entry.cover, "4x5", "280px", true)}</div>` : ""}
 <div class="prose">${entry.html}</div>
-</div>
+</div>` : ""}
 ${context.contactForm ? contactForm(context.contactForm, "light") : ""}
 ${context.policyPage ? "" : entryFoot(context, entry)}
 </article>`;
@@ -145,7 +166,9 @@ export function entry(context: PageContext, entry: PublishedEntry, related: Rela
 
 const emptyList = html`<p class="empty">Nothing here yet.</p>`;
 
-const pagination = (list: ListData): SafeHtml => paginationNav(list.pagination);
+/** A section's pager: the count and the links together in the centre, worded for its stories. */
+const sectionPager = (section: SectionInfo, list: ListData): SafeHtml =>
+  paginationNav(list.pagination, { ...(section.type === "post" ? { previous: "Newer stories", next: "Older stories" } : { previous: "Newer", next: "Older" }), countPlace: "first" });
 
 /** "14 posts · page 2 of 3": the whole archive's size, and where this page sits in it. */
 function countLine(list: ListData): string {
@@ -158,13 +181,14 @@ export function section(context: PageContext, section: SectionInfo, list: ListDa
   // A layout id from another theme falls back to Iki's first layout.
   const layout = LAYOUT_IDS.includes(section.layout) ? section.layout : DEFAULT_LAYOUT;
   const entries = list.entries.length === 0 ? emptyList : layout === "alternating" ? alternatingRows(context, section, list.entries) : photoGrid(context, section, list.entries);
+  const isPosts = section.type === "post";
   return {
     body: frame(context, html`<div class="listing">
-<header class="list-head"><span class="kicker kicker-muted">Section</span><h1 class="list-title">${section.name}</h1></header>
+<header class="list-head">${isPosts ? html`<span class="kicker kicker-muted">Section</span>` : ""}<h1 class="list-title">${section.name}</h1></header>
 ${entries}
-${pagination(list)}
+${sectionPager(section, list)}
 </div>`),
-    bodyClass: `is-section layout-${layout}`,
+    bodyClass: `is-section is-${isPosts ? "stories" : "projects"} layout-${layout}`,
   };
 }
 
@@ -172,21 +196,21 @@ export function tag(context: PageContext, term: TermRef, list: ListData): Render
   const grid = cardGrid(context, list.entries, 3, { shape: "3x4", label: "date", showCover: true, showSummary: false, sizes: "(min-width: 721px) 33vw, 50vw" });
   return {
     body: frame(context, html`<div class="listing">
-<header class="list-head"><h1 class="list-title list-title-tag">Tagged “${term.name}”</h1><p class="list-note">${countLine(list)}</p></header>
+<header class="list-head"><h1 class="list-title">Tagged “${term.name}”</h1><p class="list-note">${countLine(list)}</p></header>
 ${list.entries.length ? grid : emptyList}
-${pagination(list)}
+${paginationNav(list.pagination)}
 </div>`),
     bodyClass: "is-tag",
   };
 }
 
-/** The 404 page: a short message, the home page and the top level of the header menu. */
+/** The 404 page: a short message and the first links of the header menu, or the home page without a menu. */
 export function notFound(context: PageContext): RenderedBody {
   const menuLinks = context.site.menus.header.flatMap((link) => {
     const url = safeUrl(link.url);
     return url ? [{ label: link.label, url }] : [];
   });
-  const links = [{ label: "Home", url: "/" }, ...menuLinks];
+  const links = menuLinks.length > 0 ? menuLinks.slice(0, NOT_FOUND_LINKS) : [{ label: "Home", url: "/" }];
   return {
     body: frame(context, html`<div class="not-found">
 <p class="kicker kicker-muted">404</p>

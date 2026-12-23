@@ -3,7 +3,7 @@
 // stylesheet generated from Style settings. A theme owns only the <body>.
 
 import { html, jsonForScript, raw, safeUrl, type SafeHtml } from "../lib/html";
-import type { MenuLink, PageContext, Pagination, RenderedBody } from "./types";
+import type { MenuLink, PageContext, Pagination, RenderedBody, ThemeManifest } from "./types";
 
 export interface HeadInfo {
   title: string;
@@ -100,10 +100,15 @@ ${cookieNotice(context.site)}${rendered.body}${analyticsBeacon(context.site.webA
 }
 
 /** CSS variables from Style settings; themes read these instead of fixed values. */
-export function styleVariables(appearance: PageContext["site"]["appearance"]): string {
+export function styleVariables(appearance: PageContext["site"]["appearance"], accentsOnDark: ThemeManifest["accentsOnDark"] = {}): string {
   const quote = (font: string) => `"${font.replace(/["\\]/g, "")}"`;
-  return `:root{--accent:${/^#[0-9a-f]{6}$/i.test(appearance.accent) ? appearance.accent : "#C2410C"};--font-heading:${quote(appearance.headingFont)};--font-body:${quote(appearance.bodyFont)};}\n`;
+  const accent = /^#[0-9a-f]{6}$/i.test(appearance.accent) ? appearance.accent : "#C2410C";
+  const onDark = accentsOnDark[accent.toUpperCase()];
+  return `:root{--accent:${accent};${onDark ? `--accent-on-dark:${onDark};` : ""}--font-heading:${quote(appearance.headingFont)};--font-body:${quote(appearance.bodyFont)};}\n`;
 }
+
+/** Only the link to the page itself claims to be the current page; a link to its section says "true". */
+const currentAttribute = (link: MenuLink): SafeHtml => raw(link.current === "page" ? ' aria-current="page"' : link.current === "section" ? ' aria-current="true"' : "");
 
 /** A menu as nested lists. Links that fail safeUrl are dropped rather than written. */
 export function menuList(items: readonly MenuLink[], options: { nested: boolean; className?: string }): SafeHtml {
@@ -111,18 +116,39 @@ export function menuList(items: readonly MenuLink[], options: { nested: boolean;
     const url = safeUrl(link.url);
     if (!url) return "";
     const children = options.nested && link.children.length > 0 ? html`<ul>${link.children.map(item)}</ul>` : "";
-    return html`<li${link.children.length && options.nested ? raw(' class="has-children"') : ""}><a href="${url}"${link.current ? raw(' aria-current="page"') : ""}>${link.label}</a>${children}</li>`;
+    return html`<li${link.children.length && options.nested ? raw(' class="has-children"') : ""}><a href="${url}"${currentAttribute(link)}>${link.label}</a>${children}</li>`;
   };
   return html`<ul${options.className ? html` class="${options.className}"` : ""}>${items.map(item)}</ul>`;
 }
 
-/** Previous and next links for a paged list, or nothing on a single page. */
-export function paginationNav(pagination: Pagination, labels = { previous: "Newer", next: "Older" }): SafeHtml {
-  if (pagination.pages <= 1) return html``;
+/** How a theme words and orders its pager. */
+export interface PagerOptions {
+  previous: string;
+  next: string;
+  /** The words of the count; "Page 2 of 3" when left out. */
+  count?: (page: number, pages: number) => string;
+  /** "between" puts the count between the two links, "first" puts it before both. */
+  countPlace?: "between" | "first";
+}
+
+/**
+ * Previous and next links for a paged list, or nothing on a single page. With the count first, the
+ * links share one wrapper, so a theme can set the count and the links at the two ends of the row or
+ * together in its centre.
+ */
+export function paginationNav(pagination: Pagination, options: PagerOptions = { previous: "Newer", next: "Older" }): SafeHtml {
+  const { page, pages, previous, next } = pagination;
+  if (pages <= 1) return html``;
+  const previousLink = previous ? html`<a rel="prev" href="${previous}">${options.previous}</a>` : "";
+  const nextLink = next ? html`<a rel="next" href="${next}">${options.next}</a>` : "";
+  const count = html`<span class="pagination-count">${options.count?.(page, pages) ?? `Page ${page} of ${pages}`}</span>`;
+  if (options.countPlace === "first") return html`<nav class="pagination pagination-count-first" aria-label="Pages">${count}<span class="pagination-links">${previousLink}${nextLink}</span></nav>`;
+  // An empty span holds the place of a missing link, so the count stays in the middle.
+  const placeholder = html`<span></span>`;
   return html`<nav class="pagination" aria-label="Pages">
-${pagination.previous ? html`<a rel="prev" href="${pagination.previous}">${labels.previous}</a>` : html`<span></span>`}
-<span class="pagination-count">Page ${pagination.page} of ${pagination.pages}</span>
-${pagination.next ? html`<a rel="next" href="${pagination.next}">${labels.next}</a>` : html`<span></span>`}
+${previousLink || placeholder}
+${count}
+${nextLink || placeholder}
 </nav>`;
 }
 
@@ -131,8 +157,14 @@ export function picture(media: { url: string; alt: string; width: number | null;
   return html`<img src="${media.url}" alt="${media.alt}"${media.width && media.height ? html` width="${media.width}" height="${media.height}"` : ""}${media.srcset ? html` srcset="${media.srcset}" sizes="${sizes}"` : ""}${options.eager ? raw(' fetchpriority="high"') : raw(' loading="lazy"')} decoding="async"${options.className ? html` class="${options.className}"` : ""}>`;
 }
 
-/** Marks the menu links that lead to the current page. */
-export function markCurrent(items: readonly MenuLink[], path: string): MenuLink[] {
-  const matches = (url: string) => url === path || (url !== "/" && path.startsWith(`${url}/`));
-  return items.map((link) => ({ ...link, current: matches(link.url), children: markCurrent(link.children, path) }));
+/**
+ * Marks the menu links that lead to the page at `path` or to a list it belongs to. Entries and tags
+ * have flat addresses, so `sectionPath` names the list a post, project or tag sits in.
+ */
+export function markCurrent(items: readonly MenuLink[], path: string, sectionPath: string | null = null): MenuLink[] {
+  const currentFor = (url: string): MenuLink["current"] => {
+    if (url === path) return "page";
+    return url !== "/" && (url === sectionPath || path.startsWith(`${url}/`)) ? "section" : undefined;
+  };
+  return items.map((link) => ({ ...link, current: currentFor(link.url), children: markCurrent(link.children, path, sectionPath) }));
 }

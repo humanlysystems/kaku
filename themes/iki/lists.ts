@@ -3,7 +3,7 @@
 
 import { html, type SafeHtml } from "../../src/lib/html";
 import type { PageContext, PublishedEntry, SectionInfo } from "../../src/render/types";
-import { entryHref, kicker, kickerText, photo, projectLine, timeTag, type PhotoShape } from "./parts";
+import { entryHref, kicker, kickerText, photo, projectLine, shortTimeTag, type PhotoShape } from "./parts";
 
 export type ImageSide = "alternate" | "left" | "right";
 
@@ -20,7 +20,7 @@ export interface CardOptions {
 const summaryOf = (entry: PublishedEntry): string => (entry.type === "project" ? projectLine(entry) || entry.excerpt : entry.excerpt);
 
 function cardLabel(context: PageContext, entry: PublishedEntry, label: CardOptions["label"]): SafeHtml | "" {
-  if (label === "date") return html`<span class="kicker kicker-muted">${timeTag(context, entry.publishedAt)}</span>`;
+  if (label === "date") return html`<span class="kicker kicker-muted">${shortTimeTag(context, entry.publishedAt)}</span>`;
   return kicker(kickerText(entry));
 }
 
@@ -44,7 +44,7 @@ const sideFor = (imageSide: ImageSide, index: number): "left" | "right" => (imag
 function row(context: PageContext, section: SectionInfo, entry: PublishedEntry, side: "left" | "right"): SafeHtml {
   const cover = section.showCovers ? entry.cover : null;
   const summary = section.showExcerpts ? summaryOf(entry) : "";
-  const date = section.showDates && entry.type === "post" ? html`<span class="row-date">${timeTag(context, entry.publishedAt)}</span>` : "";
+  const date = section.showDates && entry.type === "post" ? html`<span class="row-date">${shortTimeTag(context, entry.publishedAt)}</span>` : "";
   return html`<li class="row ${cover ? `photo-${side}` : "no-photo"}"><a class="row-link" href="${entryHref(entry)}">
 ${cover ? html`<div class="row-photo">${photo(cover, "3x2", "(min-width: 1240px) 680px, (min-width: 721px) 56vw, 100vw")}</div>` : ""}
 <div class="row-text">${kicker(kickerText(entry))}<span class="row-title t">${entry.title}</span>${date}${summary ? html`<span class="row-summary">${summary}</span>` : ""}</div>

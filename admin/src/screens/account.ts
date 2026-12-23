@@ -21,7 +21,6 @@ import { passkeysSupported } from "../webauthn";
 interface Passkey {
   id: string;
   label: string;
-  algorithm: number;
   created_at: string;
   last_used_at: string | null;
 }
@@ -67,6 +66,10 @@ function mustAddPanel(addButton: HTMLButtonElement): HTMLElement {
   return h("div", { class: "acc-must-add", role: "status" }, h("strong", {}, "Add a passkey"), h("span", {}, text), addButton);
 }
 
+/** Passkeys only is true for an owner who has one; before that an emailed code still signs them in. */
+const ownerNote = (hasPasskey: boolean): string =>
+  `Kaku won’t remove an owner’s last passkey. ${hasPasskey ? "Owners sign in with passkeys only" : "Once you have one, only passkeys sign you in"}, unless emailed codes for owners are turned on in Settings › Security.`;
+
 function passkeysGroup(passkeys: Passkey[], addButton: HTMLButtonElement): HTMLElement {
   const rows = passkeys.map((passkey) => {
     const label = passkey.label || "Passkey";
@@ -92,7 +95,7 @@ function passkeysGroup(passkeys: Passkey[], addButton: HTMLButtonElement): HTMLE
     "Passkeys",
     [...rows, actionRow(h("span", { class: "set-hint" }, passkeysSupported() ? "Adding a passkey needs a sign-in in the last 10 minutes." : "This browser can’t make passkeys. Try another browser or device."), addButton)],
     session.me?.role === "owner"
-      ? "Kaku won’t remove an owner’s last passkey. Once you have one, only passkeys sign you in, unless emailed codes for owners are turned on in Settings › Security."
+      ? ownerNote(passkeys.length > 0)
       : "Emailed codes stop once you have a passkey. If you lose it, ask an owner to remove it, then sign in with an emailed code.",
   );
 }

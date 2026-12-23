@@ -44,6 +44,7 @@ const screen: Screen = {
         ],
         filters: false,
         columns: COLUMNS,
+        note: "Pages have no date, section or tags, and each has its own address such as /now. They open in the same editor as posts; their Publish step asks for the menu place and width instead. To show a page under another one, drag it right in Appearance › Menus.",
       },
       context,
     ),

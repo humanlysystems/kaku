@@ -23,6 +23,8 @@ interface SiteVersion {
   error: string | null;
   /** What the version applied, such as “Published “X”” or “3 changes”; null for one that never went live. */
   summary: string | null;
+  /** The people whose changes it applied; empty when only the system or visitors made them. */
+  by: string[];
 }
 
 /** GET /site-versions/:id/diff: what making a version live changes, by public path. */
@@ -32,6 +34,9 @@ interface VersionDiff {
   changed: string[];
   /** The current title of each entry at one of those paths. */
   titles: Record<string, string>;
+  /** For an entry whose own text changes, by path: the date of the text that comes back. */
+  texts: Record<string, string>;
+  menus: { location: "header" | "footer"; savedAt: string | null }[];
 }
 
 /** An entry waiting for its schedule; Make live leaves it scheduled. */
@@ -53,6 +58,13 @@ const RECENT_SIGN_IN_MS = 10 * MINUTE_MS;
 
 const dayAndTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** "Asha Rao", "Asha Rao and Ben Ito", "Asha Rao and 2 others". */
+function peopleLine([first, second, ...more]: string[]): string {
+  if (!first) return "—";
+  if (!second) return first;
+  return `${first} and ${more.length ? `${more.length + 1} others` : second}`;
+}
 
 const versionName = (version: SiteVersion) => `v${version.generation}`;
 
@@ -89,9 +101,9 @@ function versionsTable(versions: SiteVersion[], makeLive: (version: SiteVersion)
     { class: ["panel", "set-wide", "panel-scroll"] },
     h(
       "table",
-      { class: "tbl" },
+      { class: ["tbl", "tbl-bold-head"] },
       h("caption", { class: "vh" }, "Site versions"),
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Site version"), h("th", { scope: "col" }, "What changed"), h("th", { scope: "col" }, "When"), h("th", { scope: "col" }, h("span", { class: "vh" }, "Action")))),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Site version"), h("th", { scope: "col" }, "What changed"), h("th", { scope: "col" }, "By"), h("th", { scope: "col" }, "When"), h("th", { scope: "col" }, h("span", { class: "vh" }, "Action")))),
       h(
         "tbody",
         {},
@@ -101,6 +113,7 @@ function versionsTable(versions: SiteVersion[], makeLive: (version: SiteVersion)
             {},
             h("td", {}, h("strong", {}, versionName(version))),
             h("td", {}, version.status === "failed" ? (version.error ?? "The build failed.") : (version.summary ?? "—")),
+            h("td", { class: "nowrap" }, peopleLine(version.by)),
             h("td", { class: "nowrap" }, shortWhen(version.live_at ?? version.started_at)),
             h("td", { class: "end" }, actionCell(version, makeLive)),
           ),
@@ -119,7 +132,7 @@ async function signInNote(): Promise<HTMLElement | null> {
     const age = Date.now() - Date.parse(authenticatedAt);
     if (age < RECENT_SIGN_IN_MS) return null;
     const minutes = Math.round(age / MINUTE_MS);
-    return h("p", { class: "set-dialog-note" }, `You signed in ${minutes} minutes ago, so Kaku asks you to confirm it’s you with your passkey first.`);
+    return h("p", { class: "set-dialog-note" }, `You signed in ${minutes} minutes ago, so Kaku will ask you to confirm it’s you with your passkey first.`);
   } catch {
     return null;
   }
@@ -159,23 +172,26 @@ function scheduleLines(scheduled: Scheduled[]): string[] {
 const DIFF_LINES_NAMED = 8;
 
 /**
- * The entry-by-entry lines of the VersionsMakeLive mockup. Paths with an entry's title are named;
- * lists, tag pages, feeds and other generated files are counted in one closing line.
+ * The entry-by-entry lines of the VersionsMakeLive mockup. An entry that comes, goes or gets an earlier
+ * text back is named, and so is a menu. The rest is counted in one closing line: lists, tag pages,
+ * feeds, and pages that differ only in what surrounds their text.
  */
 function diffLines(diff: VersionDiff, name: string): string[] {
   const named: string[] = [];
   let others = 0;
-  const add = (paths: string[], line: (title: string) => string) => {
+  const add = (paths: string[], line: (title: string, path: string) => string | null) => {
     for (const path of paths) {
       const title = diff.titles[path];
-      if (title === undefined) others++;
-      else named.push(line(title || "Untitled"));
+      const text = title === undefined ? null : line(title || "Untitled", path);
+      if (text === null) others++;
+      else named.push(text);
     }
   };
   add(diff.removed, (title) => `“${title}” comes off the site; it wasn’t published yet in ${name}.`);
   add(diff.added, (title) => `“${title}” comes back to the site as it was in ${name}.`);
-  add(diff.changed, (title) => `“${title}” goes back to how it was in ${name}.`);
-  const lines = named.slice(0, DIFF_LINES_NAMED);
+  add(diff.changed, (title, path) => (diff.texts[path] ? `${title} goes back to its ${dayAndTime.format(new Date(diff.texts[path]))} text.` : null));
+  const menus = diff.menus.map((menu) => (menu.savedAt ? `The ${menu.location} menu goes back to the one from ${dayAndTime.format(new Date(menu.savedAt))}.` : `The ${menu.location} menu goes back to how it was in ${name}.`));
+  const lines = [...named.slice(0, DIFF_LINES_NAMED), ...menus];
   const unnamed = others + Math.max(0, named.length - DIFF_LINES_NAMED);
   if (unnamed) lines.push(`${unnamed} other ${unnamed === 1 ? "page or file changes" : "pages and files change"} with them, such as lists, tag pages and feeds.`);
   if (!lines.length) lines.push(`Every page is the same in ${name} as on the site now.`);
@@ -191,7 +207,7 @@ async function confirmMakeLive(version: SiteVersion, scheduled: Scheduled[]): Pr
   return versionDialog(
     `Make ${name} live?`,
     [
-      h("p", { class: "set-dialog-text" }, `Visitors see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}, within about 30 seconds.`),
+      h("p", { class: "set-dialog-text" }, `Visitors will see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}, within about 30 seconds.`),
       ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), `Site settings go back to how they were in ${name}.`, "Changes that were waiting to publish before now are replaced by this version and are not published."]),
       ...listSection("What stays", ["Drafts and everyone’s unsaved work.", ...scheduleLines(scheduled), "Anything published after this is added on top, as usual."]),
       note,
@@ -200,9 +216,16 @@ async function confirmMakeLive(version: SiteVersion, scheduled: Scheduled[]): Pr
   );
 }
 
-/** The refusal, such as a path from the older version now belonging to another entry. */
-function showRefusal(version: SiteVersion, message: string): Promise<boolean> {
-  return versionDialog(`${versionName(version)} can’t be made live`, [h("p", { class: "set-dialog-text" }, message)], (close) => [button("Close", () => close(false), { kind: "btn2" })]);
+/** A public path in a sentence, such as "/now" in "uses /now, where". */
+const PATH_IN_TEXT = /((?<=^|\s)\/[\w/-]+)/;
+
+/** The text with its paths set as code. */
+const withPaths = (text: string): (HTMLElement | string)[] => text.split(PATH_IN_TEXT).map((part) => (part.startsWith("/") ? h("code", {}, part) : part));
+
+/** The refusal, with what the owner can do about it when the server names a step. */
+function showRefusal(version: SiteVersion, { message, body }: ApiError): Promise<boolean> {
+  const step = typeof body.step === "string" ? [h("h3", { class: "set-dialog-subtitle" }, "What you can do"), h("ul", { class: ["set-dialog-list", "set-dialog-steps"] }, h("li", {}, withPaths(body.step)))] : [];
+  return versionDialog(`${versionName(version)} can’t be made live`, [h("p", { class: "set-dialog-text" }, withPaths(message)), ...step], (close) => [button("Close", () => close(false), { kind: "btn2" })]);
 }
 
 async function makeLive(version: SiteVersion, scheduled: Scheduled[], reload: () => void): Promise<void> {
@@ -214,7 +237,7 @@ async function makeLive(version: SiteVersion, scheduled: Scheduled[], reload: ()
     toast(`${versionName(version)} is going live.`);
     reload();
   } catch (error) {
-    if (error instanceof ApiError && error.status === 409 && stillHere()) await showRefusal(version, error.message);
+    if (error instanceof ApiError && error.status === 409 && stillHere()) await showRefusal(version, error);
     else toast(errorMessage(error), "error");
   }
 }
@@ -369,7 +392,7 @@ export function versionsTab(): SettingsTab {
   const explanation = h(
     "p",
     { class: ["set-wide", "set-explain"] },
-    "A site version is a frozen copy of the whole public site. Queued changes publish together as one site version, so a few quick publishes can share one. Make live switches visitors to an earlier one within about 30 seconds and shows what changes first. Owners only; if your last sign-in was more than 10 minutes ago, Kaku asks you to confirm it’s you.",
+    "A site version is a frozen copy of the whole public site. Queued changes publish together as one site version, so a few quick publishes can share one. Make live switches visitors to an earlier one within about 30 seconds and shows what will change first. Owners only; if your last sign-in was more than 10 minutes ago, Kaku asks you to confirm it’s you.",
   );
 
   const load = () => {

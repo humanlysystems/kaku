@@ -172,6 +172,7 @@ interface ListedVersion {
   generation: number;
   status: string;
   summary: string | null;
+  by: string[];
 }
 
 describe("site version summaries and the Make live diff", () => {
@@ -201,6 +202,37 @@ describe("site version summaries and the Make live diff", () => {
     const author = await signedInAs("versions-author@example.com", "author");
     expect((await call(`/ctrl/api/site-versions/${earlier!.id}/diff`, { cookie: author })).status).toBe(403);
     expect((await call("/ctrl/api/site-versions/nope/diff", { cookie })).status).toBe(404);
+  });
+
+  it("names the people behind each version, and dates the texts and menus Make live brings back", async () => {
+    const owner = await signedInAs("versions-by-owner@example.com", "owner");
+    const editor = await signedInAs("versions-by-editor@example.com", "editor");
+    await env.DB.prepare("UPDATE users SET name = CASE role WHEN 'editor' THEN 'Eda' ELSE '' END WHERE email LIKE 'versions-by-%'").run();
+    const newest = async () => (await json<{ versions: ListedVersion[] }>(await call("/ctrl/api/site-versions", { cookie: owner }))).versions.sort((a, b) => b.generation - a.generation)[0]!;
+    let post = await publish(owner, await draft(owner, "Third hill", "third-hill"));
+    await settleSite();
+    const first = await newest();
+    expect(first.by).toEqual(["versions-by-owner@example.com"]);
+    const { updated_at: firstText } = (await env.DB.prepare("SELECT json_extract(data_json, '$.updated_at') AS updated_at FROM entry_publications WHERE entry_id = ?").bind(post.id).first<{ updated_at: string }>())!;
+
+    // Two people's changes that publish together share one version, in the order they were made.
+    await publish(editor, await draft(editor, "Fourth hill", "fourth-hill"));
+    await tick();
+    post = await publish(owner, await save(owner, post, { body_md: "Other words." }));
+    expect((await call("/ctrl/api/menus/header", { method: "PUT", cookie: owner, body: { items: [{ label: "Hill", url: "/third-hill", children: [] }] } })).status).toBe(200);
+    await settleSite();
+    expect((await newest()).by).toEqual(["Eda", "versions-by-owner@example.com"]);
+
+    const diff = await json<{ texts: Record<string, string>; menus: { location: string; savedAt: string | null }[] }>(await call(`/ctrl/api/site-versions/${first.id}/diff`, { cookie: owner }));
+    expect(diff.texts).toEqual({ "/third-hill": firstText });
+    expect(diff.menus).toEqual([{ location: "header", savedAt: null }]);
+
+    // Once the menu changes again, the one that comes back has the date it was saved.
+    const second = await newest();
+    expect((await call("/ctrl/api/menus/header", { method: "PUT", cookie: owner, body: { items: [] } })).status).toBe(200);
+    await settleSite();
+    const { menus } = await json<typeof diff>(await call(`/ctrl/api/site-versions/${second.id}/diff`, { cookie: owner }));
+    expect(menus).toEqual([{ location: "header", savedAt: expect.any(String) }]);
   });
 
   it("compares two version lists by path, object and redirect", () => {

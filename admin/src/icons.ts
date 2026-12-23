@@ -37,6 +37,7 @@ const ICONS = {
   trash: [["path", "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"]],
   external: [["path", "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"]],
   warning: [["path", "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.3"]],
+  alert: [["path", "M12 8v5M12 16.5v.5"], ["circle", 12, 12, 9]],
   clock: [["circle", 12, 12, 8], ["path", "M12 7.5V12l3 2"]],
   drag: [["circle", 9, 7, 1.2, true], ["circle", 15, 7, 1.2, true], ["circle", 9, 12, 1.2, true], ["circle", 15, 12, 1.2, true], ["circle", 9, 17, 1.2, true], ["circle", 15, 17, 1.2, true]],
   chevronDown: [["path", "m6 9 6 6 6-6"]],

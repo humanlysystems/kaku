@@ -118,7 +118,7 @@ describe("Satori theme", () => {
     expect(post).toContain('<p class="standfirst">The short answer.</p>');
     expect(post).toContain("<dt>By</dt><dd>Owner</dd>");
     expect(post).toContain("min read");
-    expect(post).toContain("Last updated");
+    expect(post.match(/>(?:Last u|U)pdated/g)).toEqual([">Last updated"]);
     expect(post).toContain('href="/tag/notes"');
     expect(post).toContain('alt="A harbour at dawn"');
     expect(pageText(site, "/second-post")).not.toContain("post-cover");
@@ -135,6 +135,44 @@ describe("Satori theme", () => {
     expect(pageText(site, "/blog")).toContain('<span class="number">01.</span><h1 class="list-title">Stories</h1>');
     expect(pageText(site, "/about")).toContain('<span class="number">02.</span>');
     expect(pageText(site, "/about")).toContain('class="page-layout width-wide"');
+  });
+
+  it("sets the intro's quotation beside the title, with the person after the dash", async () => {
+    const input = buildInput();
+    input.settings.general.intro = 'First paragraph.\n\n"Slow is <b>fine</b>." - Alex';
+    const home = pageText(await renderSite(input, async () => null), "/");
+    expect(home).toContain('<figure class="hero-quote"><blockquote>&quot;Slow is &lt;b&gt;fine&lt;/b&gt;.&quot;</blockquote><figcaption>- Alex</figcaption></figure>');
+    expect(home.match(/class="marked"/g)?.length).toBe(1);
+    expect(pageText(await renderSite(buildInput(), async () => null), "/")).not.toContain("hero-quote");
+  });
+
+  it("fills a page's home column from the footer menu and ends it at the contact page", async () => {
+    const input = buildInput();
+    const about = input.entries.find((entry) => entry.entryId === "pg");
+    if (!about) throw new Error("The test site needs its About page");
+    input.entries.push({ ...about, entryId: "ct", publicationId: "pub-ct", path: "/contact", title: "Contact" });
+    input.menus.footer = [{ label: "Feed", url: "/feed.xml", children: [] }, { label: "Write to me", url: "/contact", children: [] }, { label: "Elsewhere", url: "https://example.org", children: [] }];
+    const site = await renderSite(input, async () => null);
+    const column = pageText(site, "/").split('<h2 class="column-heading"><a href="/about">')[1]?.split("</li></ul>")[0] ?? "";
+    expect(column).toContain('<a href="/contact"><span class="t">Write to me</span>');
+    expect(column).not.toMatch(/Feed|Elsewhere/);
+    expect(pageText(site, "/")).toContain('<a class="column-more" href="/contact">Say hello →</a>');
+    expect(pageText(site, "/contact")).toContain('<span class="number">03.</span>');
+  });
+
+  it("calls a section of photo-only posts a gallery", async () => {
+    const input = buildInput();
+    expect(pageText(await renderSite(input, async () => null), "/")).toContain(">Read all →</a>");
+    for (const entry of input.entries) if (entry.type === "post") entry.body_md = "![A harbour](/media/m1.jpg)";
+    expect(pageText(await renderSite(input, async () => null), "/")).toContain('<a class="column-more" href="/blog">View gallery →</a>');
+  });
+
+  it("leaves out a status it does not know and links the 404 page to the menu", async () => {
+    const input = buildInput();
+    for (const entry of input.entries) if (entry.type === "project") entry.fields_json = JSON.stringify({ status: "someday", ownPage: true });
+    const site = await renderSite(input, async () => null);
+    expect(pageText(site, "/work")).not.toMatch(/someday|class="status"/);
+    expect(String(site.notFound.body)).toContain('<ul class="not-found-links"><li><a href="/blog">Stories →</a></li><li><a href="/about">More →</a></li></ul>');
   });
 
   it("uses the chosen layout and falls back to the numbered list", async () => {
@@ -162,7 +200,8 @@ describe("Satori theme", () => {
     const newest = pageText(site, "/second-post");
     expect(newest).toContain('<nav class="post-nav" aria-label="Post navigation"><a class="post-nav-older" href="/first-post"><span class="post-nav-label">&lt;- previous</span>First post</a></nav>');
     expect(pageText(site, "/first-post")).toContain('<a class="post-nav-newer" href="/second-post"><span class="post-nav-label">next -&gt;</span>Second post</a>');
-    expect(pageText(site, "/blog")).toContain('<p class="list-lead">2 entries, newest first · page 1 of 2</p>');
+    expect(pageText(site, "/blog")).toContain('<p class="list-lead">2 entries, newest first</p>');
+    expect(pageText(site, "/blog")).toContain('<nav class="pagination pagination-count-first" aria-label="Pages"><span class="pagination-count">page 1 / 2</span><span class="pagination-links"><a rel="next" href="/blog/page/2">older -&gt;</a></span></nav>');
     expect(pageText(site, "/work")).toContain('<p class="list-lead">1 project</p>');
     expect(pageText(site, "/tag/walking")).toContain('<p class="list-lead">2 posts</p>');
     expect(stylesheets(site).some((css) => /\.post-nav,[^{]*\{text-transform:lowercase\}/.test(css))).toBe(true);

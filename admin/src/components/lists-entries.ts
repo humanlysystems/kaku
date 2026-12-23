@@ -66,6 +66,8 @@ export interface EntryListConfig {
   /** Posts filter by section and category; pages do not. */
   filters: boolean;
   columns: Column[];
+  /** A line under the table on how the list works. */
+  note: Child;
 }
 
 interface ListState {
@@ -200,7 +202,7 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
     .then(([loaded, data]) => {
       lookups = loaded;
       show(data);
-      loading.done(head(), toolbar(), results);
+      loading.done(head(), toolbar(), results, h("p", { class: "lists-note" }, config.note));
     })
     .catch((error: unknown) => loading.done(head(), notice(errorMessage(error), "danger")));
   return loading.element;

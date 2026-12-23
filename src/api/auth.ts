@@ -24,6 +24,9 @@ const CODES_PAUSED = `Too many sign-in codes were asked for. Wait ${RATE_LIMITS.
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
 const PASSKEY_REFUSED = "That passkey did not sign you in. Try again. If it was removed from your account, use an emailed code.";
 
+/** The method, with the passkey's id so the sign-in history can name the passkey used. */
+const doneTarget = (proof: SignInProof): string => (proof.method === "passkey" ? `passkey:${proof.passkeyId}` : proof.method);
+
 async function startSession(context: ApiContext, userId: string, proof: SignInProof): Promise<Response> {
   try {
     await notifyNewDevice(context, userId);
@@ -33,12 +36,13 @@ async function startSession(context: ApiContext, userId: string, proof: SignInPr
   }
   const token = await createSession(context.env.DB, userId, proof, requestMeta(context));
   if (!token) {
-    await auditFor(context, { userId, action: "sign_in", target: proof.method, outcome: "refused" }).run();
+    // The code itself was right here, so its target says so: the history calls a plain "code" a wrong one.
+    await auditFor(context, { userId, action: "sign_in", target: proof.method === "code" ? "code:not_allowed" : proof.method, outcome: "refused" }).run();
     throw unauthorized(proof.method === "passkey" ? PASSKEY_REFUSED : WRONG_CODE);
   }
   const old = readCookie(context.request, SESSION.cookieName);
   if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
-  await auditFor(context, { userId, action: "sign_in", target: proof.method, outcome: "done" }).run();
+  await auditFor(context, { userId, action: "sign_in", target: doneTarget(proof), outcome: "done" }).run();
   return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token) });
 }
 

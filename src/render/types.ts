@@ -61,8 +61,11 @@ export interface MenuLink {
   label: string;
   url: string;
   children: MenuLink[];
-  /** True when the link points at the page being rendered or one of its parents. */
-  current?: boolean;
+  /**
+   * "page" when the link points at the page being rendered; "section" when it points at a list that
+   * page belongs to, such as a post's section or the first page of a paged list.
+   */
+  current?: "page" | "section";
 }
 
 export interface SocialLink {
@@ -138,6 +141,8 @@ export interface RelatedEntries {
   /** The next newer post in the same section, or the previous project in the manual order. */
   newer: PublishedEntry | null;
   older: PublishedEntry | null;
+  /** A project's place in the projects' own order, counting from 1. Missing for posts and pages. */
+  position?: number;
   /** Up to three other recent posts from the same section, newest first. Empty for pages and projects. */
   latest: PublishedEntry[];
   /**
@@ -233,7 +238,7 @@ export interface NewsletterFormData {
 /** What every page template receives besides its own data. */
 export interface PageContext {
   site: SiteData;
-  /** The path being rendered, used to mark the current menu link. */
+  /** The path being rendered. */
   path: string;
   /** Formats an ISO date with the site's date format and time zone. */
   formatDate(iso: string): string;
@@ -265,6 +270,8 @@ export interface ThemeManifest {
   modes: ("light" | "dark" | "auto")[];
   defaultMode: "light" | "dark" | "auto";
   accents: string[];
+  /** The tone an accent takes on the theme's dark background, for accents drawn too dark for it. */
+  accentsOnDark?: Record<string, string>;
   fonts: { heading: string[]; body: string[] };
   layouts: ThemeLayout[];
   imageShape: string;

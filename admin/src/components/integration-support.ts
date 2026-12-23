@@ -32,7 +32,7 @@ function usernameField(provider: SupportProviderInfo, value: string): { element:
 function preview(provider: SupportProviderInfo, buttonText: () => string, placement: () => SupportPlacement): { element: HTMLElement; update: () => void } {
   const title = h("h2", { class: "set-aside-title" });
   const label = h("span", {});
-  const sample = h("div", { class: "int-preview", "aria-hidden": "true" }, h("span", { class: "int-preview-text" }, "…the last lines of a post."), h("span", { class: ["int-preview-button", `int-preview-${provider.id}`] }, provider.id === "buymeacoffee" ? "☕ " : null, label));
+  const sample = h("div", { class: "int-preview", "aria-hidden": "true" }, h("span", { class: "int-preview-text" }, "…and nothing that asks for a reply."), h("span", { class: ["int-preview-button", `int-preview-${provider.id}`] }, provider.id === "buymeacoffee" ? "☕ " : null, label));
   const element = h("section", { class: "set-aside-card", "aria-label": "Preview" }, title, sample);
   const update = () => {
     title.textContent = placement() === "end-of-post" ? "Preview · end of a post" : "Preview · Support block";

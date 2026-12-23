@@ -7,7 +7,7 @@ import { api } from "../api";
 import { h } from "../dom";
 import { navigate } from "../router";
 import { type AiProviderInfo, type IntegrationsData, type ProviderSummary } from "./integrations-types";
-import { groupWithCheck, integrationPage, integrationsChange, keyInput, optionGroup, removeSection, statusLine } from "./integration-page";
+import { groupWithCheck, integrationPage, integrationsChange, keyInput, keyRow, optionGroup, removeSection, statusLine } from "./integration-page";
 import { withRecentSignIn } from "./reauth";
 import { controlRow } from "./settings-rows";
 import { busy, button, errorMessage, showFieldError, toast } from "./ui";
@@ -36,7 +36,7 @@ function setModelChoices(select: HTMLSelectElement, known: readonly ModelChoice[
 
 /** A hosted provider's Model menu: ready at once with the models Kaku knows, then filled out from the provider when a key is saved. */
 function hostedModelMenu(provider: AiProviderInfo, summary: ProviderSummary | undefined, onProblem: (text: string) => void): HTMLSelectElement {
-  const select = h("select", { class: ["inp", "set-select", "int-model"] });
+  const select = h("select", { class: ["inp", "set-select", "set-select-full"] });
   const known = modelChoices(provider.id);
   setModelChoices(select, known, [], summary?.model || defaultModel(provider.id));
   if (canConnect(provider, summary)) {
@@ -61,7 +61,7 @@ interface CustomServerFields {
  */
 function customServerFields(summary: ProviderSummary | undefined, key: HTMLInputElement, status: ReturnType<typeof statusLine>): CustomServerFields {
   const address = h("input", { type: "url", class: ["inp", "set-input"], value: summary?.baseUrl ?? "", placeholder: "https://", autocomplete: "off", maxlength: 500 });
-  const menu = h("select", { class: ["inp", "set-select", "int-model"] });
+  const menu = h("select", { class: ["inp", "set-select", "set-select-full"] });
   const turnOff = () => {
     menu.replaceChildren(h("option", { value: "" }, "Check the address first"));
     menu.disabled = true;
@@ -117,9 +117,9 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
   const keyHint = isCustom ? "Optional. Stored encrypted and never shown again" : `Stored encrypted and never shown again. ${provider.keyHint}`;
   const custom = isCustom ? customServerFields(summary, key, status) : null;
   const model = custom?.menu ?? hostedModelMenu(provider, summary, (text) => status.show(text, "bad"));
-  const keyRow = controlRow("API key", keyHint, key);
-  const modelRow = controlRow("Model", provider.modelHint, model);
-  const rows = custom ? [controlRow("Address", "The server’s OpenAI-compatible base address, ending in /v1", custom.address, { shown: custom.addressControl }), keyRow, modelRow] : [keyRow, modelRow];
+  const keyControl = keyRow(keyHint, key, Boolean(summary?.hasKey));
+  const modelRow = controlRow("Model", (summary?.hasKey && provider.savedModelHint) || provider.modelHint, model);
+  const rows = custom ? [controlRow("Address", "The server’s OpenAI-compatible base address, ending in /v1", custom.address, { shown: custom.addressControl }), keyControl, modelRow] : [keyControl, modelRow];
   const customNote = isCustom
     ? "Works with Ollama on your own machine, LM Studio, vLLM and other OpenAI-compatible servers. Kaku runs on Cloudflare, so the server must be reachable from the internet over HTTPS, for example through Cloudflare Tunnel. A server only on your own network can’t be reached."
     : provider.note;
@@ -215,7 +215,7 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
   const page = integrationPage({
     title: provider.label,
     save,
-    main: [groupWithCheck("Connection", rows, test, status.element, customNote), use.element, summary && canConnect(provider, summary) ? remove : null],
+    main: [groupWithCheck("Connection", rows, test, status.element, customNote), use.element, remove],
   });
   page.addEventListener("input", markDirty);
   page.addEventListener("change", markDirty);

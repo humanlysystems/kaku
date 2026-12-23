@@ -38,7 +38,7 @@ const screen: Screen = {
   bare: true,
   async render({ query, onLeave }) {
     const config = session.config;
-    const status = h("div", { "aria-live": "polite" });
+    const status = h("div", { class: "signin-status", "aria-live": "polite" });
     const pending = pendingCode();
     const email = h("input", { id: "sign-in-email", class: ["inp", "inp-big"], type: "email", placeholder: "you@example.com", autocomplete: "username webauthn", required: true, value: pending?.address ?? "" });
     if (pending) onCodeExpired(pending, onLeave, () => void (email.value === pending.address && (email.value = "")));

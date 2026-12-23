@@ -1,7 +1,6 @@
 // Appearance › Style (AppearanceStyle mockup): colour mode, accent, fonts, text size and rounded
 // image corners, each limited to what the active theme offers, with a live preview beside them.
 
-import { formatLongDay } from "./format";
 import { h, uid } from "../dom";
 import type { AppearanceSettings, AppearanceStore } from "./appearance-state";
 import { aside, columns, fontClass, group, row, rowText, settingsLink, themeColours } from "./appearance-parts";
@@ -71,19 +70,22 @@ function roundedRow(store: AppearanceStore): HTMLElement {
   return control.element;
 }
 
-const SAMPLE_TITLE = "Notes on slow mornings";
+const SAMPLE_TITLE = "Notes on Slow Mornings";
 const SAMPLE_MINUTES = 4;
+/** "21 December 2026", as the site writes a post's date. */
+const sampleDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 /** The preview redraws on every change, so it always shows the draft's fonts, size and accent. */
 function preview(store: AppearanceStore): HTMLElement {
   const holder = h("div", { class: "ap-style-preview-holder" });
   const draw = () => {
     const settings = store.appearance;
+    const { paper } = store.theme.preview;
     const sample = h(
       "div",
-      { class: ["ap-style-preview", `ap-size-${settings.textSize}`], "aria-hidden": "true" },
+      { class: ["ap-style-preview", `ap-size-${settings.textSize}`, paper && "ap-style-preview-paper"], "aria-hidden": "true" },
       h("span", { class: ["ap-style-preview-title", fontClass(settings.headingFont)] }, SAMPLE_TITLE),
-      h("span", { class: "ap-style-preview-meta" }, `${formatLongDay()} · ${SAMPLE_MINUTES} min read`),
+      h("span", { class: "ap-style-preview-meta" }, `${sampleDate.format(new Date())} · ${SAMPLE_MINUTES} min read`),
       h(
         "span",
         { class: ["ap-style-preview-body", fontClass(settings.bodyFont)] },
@@ -92,7 +94,9 @@ function preview(store: AppearanceStore): HTMLElement {
         ": a notebook, a window, and nothing that asks for a reply.",
       ),
     );
-    holder.replaceChildren(themeColours(sample, store.theme, settings.accent));
+    themeColours(sample, store.theme, settings.accent);
+    if (paper) sample.style.setProperty("--tp-bg", paper);
+    holder.replaceChildren(sample);
   };
   draw();
   store.onChange(draw);
@@ -109,7 +113,7 @@ export function styleTab(store: AppearanceStore): HTMLElement {
         "Reading time on posts is set in ",
         settingsLink("Settings › Reading"),
         ". Dates and excerpts in lists are set per section in ",
-        h("a", { class: "link", href: href("/appearance/layouts") }, "Layouts"),
+        h("a", { class: "prose-link", href: href("/appearance/layouts") }, "Layouts"),
         ". Both stay when you change theme.",
       ]),
     ],

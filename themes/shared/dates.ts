@@ -1,6 +1,6 @@
-// Short dates for lists. The shared formatDate gives the full date a post shows; lists need the
-// month and day under a year heading, or a short date with the year. Both follow the site's date
-// format and time zone, the same way the shared core picks its locale.
+// Short dates for the lists of every theme. The shared formatDate gives the full date a post shows;
+// lists need the month and day under a year heading, or a short date with the year. Both follow the
+// site's date format and time zone, the same way the shared core picks its locale.
 
 import type { SiteData } from "../../src/render/types";
 
@@ -33,11 +33,14 @@ function formatter(site: SiteData, kind: DateKind): Intl.DateTimeFormat {
   return format;
 }
 
+/** British English shortens September to "Sept"; every month here takes three letters. */
+const threeLetterMonth = (date: string): string => date.replace("Sept", "Sep");
+
 /** "18 Dec" or "Dec 18", for a row under its year heading. The ISO format keeps "12-18". */
 export const monthDay = (site: SiteData, iso: string): string =>
-  site.dateFormat === "yyyy-MM-dd" ? shortDate(site, iso).slice("yyyy-".length) : formatter(site, "month-day").format(new Date(iso));
+  site.dateFormat === "yyyy-MM-dd" ? shortDate(site, iso).slice("yyyy-".length) : threeLetterMonth(formatter(site, "month-day").format(new Date(iso)));
 
 export const yearOf = (site: SiteData, iso: string): string => formatter(site, "year").format(new Date(iso));
 
 /** "18 Dec 2026", "Dec 18, 2026" or "2026-12-18". */
-export const shortDate = (site: SiteData, iso: string): string => formatter(site, "short").format(new Date(iso));
+export const shortDate = (site: SiteData, iso: string): string => threeLetterMonth(formatter(site, "short").format(new Date(iso)));

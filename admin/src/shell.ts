@@ -43,7 +43,7 @@ function railItem(item: RailItem, active: string | undefined): HTMLElement {
     icon(item.icon),
     isMessages && count ? h("span", { class: "rail-dot", "aria-hidden": "true" }) : null,
     h("span", { class: "rail-label" }, h("span", {}, item.label), h("span", { class: "rail-desc" }, item.description)),
-    item.count && (count || !isMessages) ? h("span", { class: ["rail-label", "badge", isMessages && "badge-accent"], "aria-hidden": "true" }, String(count)) : null,
+    item.count && (count || !isMessages) ? h("span", { class: ["badge", "rail-count", isMessages && "badge-accent"], "aria-hidden": "true" }, String(count)) : null,
   );
 }
 

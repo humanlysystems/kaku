@@ -349,7 +349,9 @@ describe("the privacy policy on the site", () => {
     try {
       const refused = await call(`/ctrl/api/site-versions/${conflicting}/make-live`, { body: {}, cookie: owner });
       expect(refused.status).toBe(409);
-      expect(await refused.text()).toContain("/privacy");
+      const refusal = (await refused.json()) as { message: string; step: string };
+      expect(refusal.message).toContain("/privacy");
+      expect(refusal.step).toContain("turn the privacy policy off");
     } finally {
       await savePrivacy(owner, {});
       await env.DB.prepare("DELETE FROM site_versions WHERE id = ?").bind(conflicting).run();

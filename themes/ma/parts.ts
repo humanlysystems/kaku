@@ -5,6 +5,7 @@
 import { html, raw, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { menuList, picture } from "../../src/render/document";
 import type { MediaRef, MenuLink, PageContext, PublishedEntry, SectionInfo } from "../../src/render/types";
+import { shortDate } from "../shared/dates";
 import { privacyLinks } from "../shared/privacy";
 
 /** The photo shapes the mocks use; each maps to an aspect-ratio class in style.ts. */
@@ -24,6 +25,9 @@ export interface LabelledLink {
 export const entryHref = (entry: PublishedEntry): string => safeUrl(entry.path) ?? "/";
 
 export const timeTag = (context: PageContext, iso: string): SafeHtml => html`<time datetime="${iso}">${context.formatDate(iso)}</time>`;
+
+/** The short date lists show, such as 18 Dec 2026. */
+export const shortTimeTag = (context: PageContext, iso: string): SafeHtml => html`<time datetime="${iso}">${shortDate(context.site, iso)}</time>`;
 
 /**
  * A cropped photo in one of the mock shapes. The `rise` class fades it in as it scrolls into view,
@@ -55,6 +59,11 @@ export function projectLinks(entry: PublishedEntry): LabelledLink[] {
 
 /** A post's excerpt or a project's one line, the short text under a title. */
 export const summaryOf = (entry: PublishedEntry): string => (entry.type === "project" ? projectLine(entry) || entry.excerpt : entry.excerpt);
+
+const STATUS_LABELS: Record<string, string> = { active: "Active", paused: "Paused", archived: "Archived" };
+
+/** A project's status as people read it, or empty when it has none. */
+export const statusLabel = (entry: PublishedEntry): string => STATUS_LABELS[textField(entry, "status")] ?? "";
 
 /** The grey word beside a title: a project's group, a post's category or first tag. */
 export function groupOf(entry: PublishedEntry): string {
@@ -88,11 +97,12 @@ export function tagList(entry: PublishedEntry): SafeHtml | "" {
   return html`<ul class="tags" aria-label="Tags">${tags.map((term) => html`<li><a href="${safeUrl(term.path ?? "") ?? "/"}">${term.name}</a></li>`)}</ul>`;
 }
 
-/** The social profiles, when the owner shows them, and the feed: the small links after the menus. */
-function extraLinks(context: PageContext): LabelledLink[] {
+const FEED_LINK: LabelledLink = { label: "Feed", url: "/feed.xml" };
+
+/** The social profiles, when the owner shows them. The footer lists them before the feed, the phone menu after it. */
+function socialLinks(context: PageContext): LabelledLink[] {
   // The core builds each profile address from the stored handle; safeUrl is a last guard.
-  const social = context.site.appearance.showSocial ? context.site.social.flatMap((link) => (safeUrl(link.url) ? [{ label: link.label, url: link.url }] : [])) : [];
-  return [...social, { label: "Feed", url: "/feed.xml" }];
+  return context.site.appearance.showSocial ? context.site.social.flatMap((link) => (safeUrl(link.url) ? [{ label: link.label, url: link.url }] : [])) : [];
 }
 
 const extraItems = (links: LabelledLink[]): SafeHtml[] => links.map((link) => html`<li><a href="${link.url}"${link.url.startsWith("http") ? raw(' rel="me"') : ""}>${link.label}</a></li>`);
@@ -107,7 +117,7 @@ function phoneMenu(context: PageContext, header: readonly MenuLink[]): SafeHtml 
 <div class="menu-panel">
 <p class="menu-panel-label" aria-hidden="true">Menu</p>
 <nav aria-label="Main">${menuList(header, { nested: true, className: "menu-panel-list" })}</nav>
-<ul class="menu-panel-extra">${extraItems(extraLinks(context))}</ul>
+<ul class="menu-panel-extra">${extraItems([FEED_LINK, ...socialLinks(context)])}</ul>
 </div>
 </details>`;
 }
@@ -122,10 +132,13 @@ ${showMenu ? html`${phoneMenu(context, header)}<nav class="menu-wide" aria-label
 </header>`;
 }
 
-/** The footer text the owner set, or a copyright line, then the credit when it is switched on. */
+/**
+ * The footer text the owner set, or a copyright line, then the credit when it is switched on. The
+ * side column already opens with the site's name, so style.ts leaves it out of the copyright line there.
+ */
 function footerNote(context: PageContext): SafeHtml {
   const { appearance, title } = context.site;
-  const text = appearance.footerText || `© ${new Date().getUTCFullYear()} ${title}`;
+  const text = appearance.footerText || html`© ${new Date().getUTCFullYear()}<span class="footer-owner"> ${title}</span>`;
   return joinDots([text, appearance.showCredit ? html`<a href="${CREDIT_URL}">Built with Kaku</a>` : ""]);
 }
 
@@ -136,7 +149,7 @@ function siteFooter(context: PageContext): SafeHtml {
   const label = appearance.menuPlacement === "off" || menus.header.length === 0 ? "Main" : "Footer";
   return html`<footer class="site-footer">
 ${menus.footer.length > 0 ? html`<nav class="footer-menu" aria-label="${label}">${menuList(menus.footer, { nested: false })}</nav>` : ""}
-<ul class="footer-extra">${extraItems([...extraLinks(context), ...privacyLinks(context.site)])}</ul>
+<ul class="footer-extra">${extraItems([...socialLinks(context), FEED_LINK, ...privacyLinks(context.site)])}</ul>
 <p class="footer-note">${footerNote(context)}</p>
 </footer>`;
 }

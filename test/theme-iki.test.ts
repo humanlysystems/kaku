@@ -72,6 +72,11 @@ const pageText = (site: RenderedSite, path: string): string => {
   return String(file.body);
 };
 
+const TALL_MEDIA: BuildInput["media"] = { m1: { id: "m1", url: "/media/tall.jpg", alt: "A chair", width: 800, height: 1200, variants: [], mime: "image/jpeg" } };
+
+/** The input with one entry's text replaced and a tall photo in the library. */
+const withBody = (input: BuildInput, entryId: string, body: string): BuildInput => ({ ...input, media: TALL_MEDIA, entries: input.entries.map((entry) => (entry.entryId === entryId ? { ...entry, body_md: body } : entry)) });
+
 const htmlPages = (site: RenderedSite): [string, string][] => [
   ...[...site.files].filter(([, file]) => file.contentType.startsWith("text/html")).map(([path, file]): [string, string] => [path, String(file.body)]),
   ["/404", String(site.notFound.body)],
@@ -158,5 +163,45 @@ describe("Iki theme", () => {
     expect(pageText(site, "/about")).not.toContain("more-stories");
     expect(pageText(site, "/tag/walking")).toContain('<p class="list-note">2 posts</p>');
     expect(pageText(site, "/tag/notes")).toContain('<p class="list-note">1 post</p>');
+  });
+
+  it("sets the one post after the introduction beside it, and draws that block once", async () => {
+    const input = buildInput();
+    const essays = { path: "/essays", name: "Essays", type: "post" as const, layout: "alternating", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true };
+    const reading = { ...input.settings.reading, sections: [...input.settings.reading.sections, essays], home: [{ kind: "latest" as const, section: "/blog", count: 5 }, { kind: "intro" as const }, { kind: "latest" as const, section: "/essays", count: 1 }] };
+    const essay = publication({ entryId: "e1", type: "post", path: "/an-essay", section: "/essays", title: "An essay" });
+    const home = pageText(await renderSite({ ...input, settings: { ...input.settings, reading }, entries: [...input.entries, essay] }, async () => null), "/");
+    expect(home).toMatch(/<section class="home-intro has-story"[^>]*><p>[\s\S]*?<a class="intro-story no-photo" href="\/an-essay">/);
+    expect(home.match(/href="\/an-essay"/g)?.length).toBe(1);
+  });
+
+  it("words and orders the section pager and the tag pager as in the mocks", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    const pager = (path: string) => /<nav class="pagination[\s\S]*?<\/nav>/.exec(pageText(site, path))?.[0] ?? "";
+    expect(pager("/blog")).toContain("pagination-count-first");
+    expect(pager("/blog")).toContain("Older stories");
+    expect(pager("/blog").indexOf("Page 1 of 2")).toBeLessThan(pager("/blog").indexOf("Older stories"));
+    expect(pager("/blog/page/2")).toContain("Newer stories");
+  });
+
+  it("shows short dates in lists and the full date on the post", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    expect(pageText(site, "/blog")).toContain(">18 Dec 2026</time>");
+    expect(pageText(site, "/second-post")).toContain(">18 December 2026</time>");
+  });
+
+  it("labels post sections and project statuses, and offers the first menu links on the not found page", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    expect(pageText(site, "/blog")).toContain(">Section<");
+    expect(pageText(site, "/work")).not.toContain(">Section<");
+    expect(pageText(site, "/work")).toContain(">Active<");
+    const main = String(site.notFound.body).split('id="main"')[1] ?? "";
+    expect(main.indexOf('href="/blog"')).toBeGreaterThan(-1);
+    expect(main.indexOf('href="/about"')).toBeGreaterThan(main.indexOf('href="/blog"'));
+  });
+
+  it("sets a tall photo beside the quote before it in a post", async () => {
+    const site = await renderSite(withBody(buildInput(), "p1", "Text.\n\n> One good piece.\n\n![A chair](/media/tall.jpg)"), async () => null);
+    expect(pageText(site, "/first-post")).toMatch(/<div class="beside"><blockquote>[\s\S]*?<\/blockquote><(p|figure) class="photo-block photo-tall">/);
   });
 });

@@ -101,11 +101,15 @@ describe("entries", () => {
     const cookie = await signedInAs("revs@site.example", "owner");
     const post = await newPost(cookie);
     const id = post.id;
+    const revisionCount = async () => (await json<{ revisionCount: number }>(await call(`/ctrl/api/entries/${id}`, { cookie }))).revisionCount;
+    const countBefore = await revisionCount();
     let version = post.version;
     for (let save = 0; save < KEEP.revisionsPerEntry + 3; save++) {
       const response = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, title: `Title ${save}` }, cookie });
       version = (await json<{ version: number }>(response)).version;
+      if (save === 0) expect(await revisionCount()).toBe(countBefore + 1);
     }
+    expect(await revisionCount()).toBe(KEEP.revisionsPerEntry);
     const { revisions } = await json<{ revisions: { id: string; version: number }[] }>(await call(`/ctrl/api/entries/${id}/revisions`, { cookie }));
     expect(revisions).toHaveLength(KEEP.revisionsPerEntry);
     const target = revisions.find((revision) => revision.version === version - 5)!;

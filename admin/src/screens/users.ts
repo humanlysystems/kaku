@@ -2,6 +2,7 @@
 // the sign-in rules, and what each role can do. Owners only.
 
 import { api, ApiError } from "../api";
+import { clockDayTime, formatDateTime } from "../components/format";
 import { displayName, ROLE_CHOICES, ROLE_LABEL } from "../components/people-format";
 import { withRecentSignIn } from "../components/reauth";
 import { saveSecurity } from "../components/settings-security";
@@ -9,7 +10,7 @@ import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRo
 import { changedFields } from "../components/settings-save";
 import { confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
 import type { SettingsData } from "../components/settings-types";
-import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast, when } from "../components/ui";
+import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { icon } from "../icons";
 import { href, navigate, type Screen } from "../router";
@@ -65,6 +66,9 @@ function statusPill(person: Person): HTMLElement {
   return h("span", { class: ["pill", "pill-ok"] }, "Active");
 }
 
+/** "Today 08:30", with the full date and time on hover. */
+const lastSignIn = (iso: string): HTMLElement => h("time", { datetime: iso, title: formatDateTime(iso) }, clockDayTime(iso));
+
 function personRow(person: Person): HTMLElement {
   const name = displayName(person);
   const isMe = person.id === session.me?.id;
@@ -74,7 +78,7 @@ function personRow(person: Person): HTMLElement {
     h("td", {}, personCell(name, person.email)),
     h("td", {}, h("span", { class: "ppl-role" }, ROLE_LABEL[person.role], signInMark(person.passkeys))),
     h("td", {}, signsInWith(person.passkeys)),
-    h("td", { class: "nowrap" }, person.last_seen_at ? when(person.last_seen_at) : "—"),
+    h("td", { class: "nowrap" }, person.last_seen_at ? lastSignIn(person.last_seen_at) : "—"),
     h("td", {}, statusPill(person)),
     h("td", { class: "end" }, isMe ? h("a", { class: "link", href: href("/account") }, "Your account") : h("a", { class: "link", href: href(`/users/${person.id}`), "aria-label": `Manage ${name}` }, "Manage")),
   );
@@ -126,7 +130,7 @@ function peopleTable(data: UsersData, reload: () => void): HTMLElement {
     { class: ["panel", "panel-scroll"], "aria-label": "People" },
     h(
       "table",
-      { class: "tbl" },
+      { class: ["tbl", "tbl-bold-head"] },
       h("caption", { class: "vh" }, "People who can sign in"),
       h("thead", {}, h("tr", {}, ["Person", "Role", "Signs in with", "Last sign-in", "Status"].map((title) => h("th", { scope: "col" }, title)), h("th", { scope: "col" }, h("span", { class: "vh" }, "Actions")))),
       h("tbody", {}, data.users.map(personRow), data.invites.map((invite) => inviteRow(invite, reload))),
@@ -137,7 +141,7 @@ function peopleTable(data: UsersData, reload: () => void): HTMLElement {
 
 function inviteForm(reload: () => void): HTMLElement {
   const email = inputRow("Email address", undefined, "", { type: "email", placeholder: "name@example.com", autocomplete: "off", max: 254 });
-  const role = selectRow("Role", undefined, "author", ROLE_CHOICES);
+  const role = selectRow("Role", undefined, "author", ROLE_CHOICES, "set-select-role");
   const send = button("Send invite", () => undefined, { type: "submit" });
   const form: HTMLFormElement = h(
     "form",
@@ -171,9 +175,15 @@ function signInRules(data: SettingsData): HTMLElement {
   const rules = signInSwitches(data.settings.security, "Off: once owners have a passkey, only that signs them in. Editors and authors can use emailed codes until they add a passkey.");
   const save = async (done: () => string) => {
     const wanted = changedFields<SettingsData["settings"]["security"]>(data.settings.security, rules.value());
-    rules.setBusy(true);
     try {
-      const stored = wanted.requirePasskeys && !(await confirmPasskeyRule()) ? null : await saveSecurity(data.settings.security, wanted);
+      if (wanted.requirePasskeys) {
+        // The switches keep showing the stored rules until the owner has confirmed the new one.
+        rules.show(data.settings.security);
+        if (!(await confirmPasskeyRule())) return;
+        rules.show({ ...data.settings.security, ...wanted });
+      }
+      rules.setBusy(true);
+      const stored = await saveSecurity(data.settings.security, wanted);
       if (stored) {
         Object.assign(data.settings.security, stored);
         toast(done());
@@ -198,7 +208,7 @@ function rolesCard(): HTMLElement {
     h("h2", { class: "set-aside-title" }, "What each role can do"),
     h(
       "table",
-      { class: "tbl" },
+      { class: ["tbl", "tbl-bold-head"] },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "vh" }, "Permission")), h("th", { scope: "col" }, "Owner"), h("th", { scope: "col" }, "Editor"), h("th", { scope: "col" }, "Author"))),
       h("tbody", {}, ROLE_RIGHTS.map(([right, owner, editor, author]) => h("tr", {}, h("td", {}, right), mark(owner), mark(editor), mark(author)))),
     ),

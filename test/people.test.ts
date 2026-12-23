@@ -169,6 +169,17 @@ describe("settings groups for the admin tabs", () => {
     expect((await json<{ field: string }>(refused)).field).toBe("social.github");
   });
 
+  it("tells an editor which networks are filled in, without the handles", async () => {
+    const owner = await signedInAs("social-owner@site.example", "owner");
+    const editor = await signedInAs("social-editor@site.example", "editor");
+    const { settings } = await json<{ settings: { general: { social: Record<string, string> } } }>(await call("/ctrl/api/settings", { cookie: owner }));
+    expect((await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, social: { mastodon: "@name@social.example", github: "yoursite" } }, cookie: owner })).status).toBe(200);
+    const response = await call("/ctrl/api/appearance", { cookie: editor });
+    const text = await response.text();
+    expect((JSON.parse(text) as { socialNetworks: string[] }).socialNetworks).toEqual(["github", "mastodon"]);
+    expect(text).not.toContain("@name@social.example");
+  });
+
   it("saves Email and forms with an owner or editor to notify, and SEO with its new fields", async () => {
     const cookie = await signedInAs("email-tab@site.example", "owner");
     const data = await json<{ settings: { email: Record<string, unknown>; seo: Record<string, unknown> }; mailFrom: string }>(await call("/ctrl/api/settings", { cookie }));

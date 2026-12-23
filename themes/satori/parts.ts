@@ -4,6 +4,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
 import type { PageContext, PublishedEntry, SectionInfo, TermRef } from "../../src/render/types";
+import { shortDate } from "../shared/dates";
 
 /** Which details a list shows; a section's Layouts switches decide them. */
 export interface ListDetails {
@@ -20,6 +21,8 @@ export const entryHref = (entry: PublishedEntry): string => safeUrl(entry.path) 
 
 export const dateTag = (context: PageContext, iso: string): SafeHtml => html`<time datetime="${iso}">${context.formatDate(iso)}</time>`;
 
+const listDate = (context: PageContext, entry: PublishedEntry): SafeHtml => html`<span class="row-date"><time datetime="${entry.publishedAt}">${shortDate(context.site, entry.publishedAt)}</time></span>`;
+
 export const readingTime = (context: PageContext, entry: PublishedEntry): string | null =>
   context.site.reading.readingTime && entry.type === "post" ? `${entry.readingMinutes} min read` : null;
 
@@ -32,12 +35,12 @@ const rowExcerpt = (entry: PublishedEntry, details: ListDetails): SafeHtml | "" 
 
 /** The numbered list row: date, title, label and an arrow (the section list mock). */
 export function numberedRow(context: PageContext, entry: PublishedEntry, details: ListDetails): SafeHtml {
-  return html`<li><a class="entry-row${details.dates ? "" : " no-date"}" href="${entryHref(entry)}">${details.dates ? html`<span class="row-date">${dateTag(context, entry.publishedAt)}</span>` : ""}<span class="row-title t">${entry.title}</span><span class="row-label">${entryLabel(entry)}</span>${ARROW}${rowExcerpt(entry, details)}</a></li>`;
+  return html`<li><a class="entry-row${details.dates ? "" : " no-date"}" href="${entryHref(entry)}">${details.dates ? listDate(context, entry) : ""}<span class="row-title t">${entry.title}</span><span class="row-label">${entryLabel(entry)}</span>${ARROW}${rowExcerpt(entry, details)}</a></li>`;
 }
 
 /** The plain list row: date, title and an arrow (the tag archive mock). */
 export function plainRow(context: PageContext, entry: PublishedEntry, details: ListDetails): SafeHtml {
-  return html`<li><a class="plain-row${details.dates ? "" : " no-date"}" href="${entryHref(entry)}">${details.dates ? html`<span class="row-date">${dateTag(context, entry.publishedAt)}</span>` : ""}<span class="row-title t">${entry.title}</span>${ARROW}${rowExcerpt(entry, details)}</a></li>`;
+  return html`<li><a class="plain-row${details.dates ? "" : " no-date"}" href="${entryHref(entry)}">${details.dates ? listDate(context, entry) : ""}<span class="row-title t">${entry.title}</span>${ARROW}${rowExcerpt(entry, details)}</a></li>`;
 }
 
 const PROJECT_STATUS_LABELS: Record<string, string> = { active: "Active", paused: "Paused", archived: "Archived" };
@@ -51,8 +54,7 @@ const fieldText = (entry: PublishedEntry, key: string): string => {
 export const projectOneLine = (entry: PublishedEntry): string => fieldText(entry, "line") || fieldText(entry, "oneLine") || entry.excerpt;
 
 export function projectStatus(entry: PublishedEntry): string {
-  const status = fieldText(entry, "status");
-  return PROJECT_STATUS_LABELS[status] ?? status;
+  return PROJECT_STATUS_LABELS[fieldText(entry, "status")] ?? "";
 }
 
 /** A project links to its own page only when the owner gave it one. */

@@ -20,7 +20,7 @@ const screen: Screen = {
     if (!TOKEN.test(token)) {
       return signInCard("This link is not complete", "Open the link from the email again, or ask for a new one from Your account.", h("a", { class: "link", href: href("/login") }, "Back to sign in"));
     }
-    const status = h("div", { "aria-live": "polite" });
+    const status = h("div", { class: "signin-status", "aria-live": "polite" });
     const submit = h("button", { type: "submit", class: ["btn", "btn-big"] }, "Confirm new email");
     const form = h(
       "form",

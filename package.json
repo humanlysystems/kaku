@@ -45,6 +45,7 @@
     "wrangler": "^4.176.0"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.1",
     "@noble/post-quantum": "0.8.0",
     "markdown-it": "15.2.0"
   },

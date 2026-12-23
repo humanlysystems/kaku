@@ -17,7 +17,7 @@ const screen: Screen = {
     if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
       return signInCard("This invite link is not complete", "Open the link from the email again, or ask the person who invited you for a new one.", h("a", { class: "link", href: href("/login") }, "Back to sign in"));
     }
-    const status = h("div", { "aria-live": "polite" });
+    const status = h("div", { class: "signin-status", "aria-live": "polite" });
     const name = h("input", { id: "invite-name", class: ["inp", "inp-big"], autocomplete: "name", required: true, maxlength: 100 });
     const submit = h("button", { type: "submit", class: ["btn", "btn-big"] }, "Accept and continue");
     return signInCard(

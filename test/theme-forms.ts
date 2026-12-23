@@ -96,6 +96,22 @@ export function themeFormChecks(buildInput: () => BuildInput): void {
     expect(post).not.toContain("Comments are closed.");
   });
 
+  it("keeps the comment form behind its pill, with the comments and the notices outside it", async () => {
+    const post = pageText(await renderSite(withForms(buildInput(), SUPPORT), async () => null), "/second-post");
+    const box = /<details class="comment-form-box">([\s\S]*?)<\/details>/.exec(post)?.[1] ?? "";
+    expect(box).toContain('<summary class="comment-pill"><span class="pill-wide">Leave a comment</span><span class="pill-narrow">Read and leave comments</span></summary>');
+    expect(box).toContain('id="comment-form"');
+    expect(box).not.toContain("comment-list");
+    expect(box).not.toContain("form-notice");
+    expect(post).toContain('<section class="comments comments-folded" id="comments"');
+  });
+
+  it("marks the section of a post, a project and a tag in the menu", async () => {
+    const site = await renderSite(buildInput(), async () => null);
+    for (const path of ["/first-post", "/tag/walking"]) expect(pageText(site, path), path).toContain('<a href="/blog" aria-current="true">');
+    expect(pageText(site, "/a-project")).toContain('<a href="/work" aria-current="true">');
+  });
+
   it("shows the list and a closed line once a post stops taking comments", async () => {
     const post = pageText(await renderSite(withForms(buildInput(), SUPPORT), async () => null), "/first-post");
     expect(post).toContain(">1 comment</h2>");

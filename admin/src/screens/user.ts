@@ -25,13 +25,14 @@ interface ManagedUser {
 interface Passkey {
   id: string;
   label: string;
-  algorithm: number;
   created_at: string;
   last_used_at: string | null;
 }
 
 interface SignIn {
   target: string;
+  /** The name of the passkey used, while it is still on the account. */
+  passkey_label: string | null;
   outcome: "done" | "refused" | "failed";
   ip_prefix: string;
   at: string;
@@ -46,6 +47,19 @@ interface UserData {
 
 const SIGN_IN_METHOD: Record<string, string> = { passkey: "Passkey", code: "Emailed code", invite: "Invite" };
 
+/** "Passkey (Pixel 8)", "Emailed code", from the audit row's target such as "passkey:<id>" or "code". */
+function signInMethod(row: SignIn): string {
+  const method = row.target.split(":")[0] ?? "";
+  const name = SIGN_IN_METHOD[method] ?? method;
+  return row.passkey_label ? `${name} (${row.passkey_label})` : name;
+}
+
+/** A refused "code" is a wrong or expired one; "code:rate_limited" and the like were refused before the code was read. */
+function signInResult(row: SignIn): string {
+  if (row.outcome === "done") return row.target === "invite" ? "Joined" : "Signed in";
+  return row.target === "code" ? "Refused: wrong code" : "Refused";
+}
+
 /** Where refusals such as "the only owner" show, above the panels. */
 let problemBox: HTMLElement | null = null;
 let roleChanged = false;
@@ -55,9 +69,19 @@ const showProblem = (error: unknown) => problemBox?.replaceChildren(notice(error
 /** Runs a change; the server's refusal (last owner, missing passkey) shows above the panels. */
 async function change(control: HTMLButtonElement | null, reason: string, action: () => Promise<unknown>, done: string): Promise<boolean> {
   problemBox?.replaceChildren();
-  const result = await busy(control, async () => {
+  // The button is off only while the server works. Behind the "Confirm it's you" dialog the page is
+  // inert already, and the button looks as it does before the click.
+  const run = async () => {
+    if (control) control.disabled = true;
     try {
-      return await withRecentSignIn(action, reason);
+      return await action();
+    } finally {
+      if (control) control.disabled = false;
+    }
+  };
+  const result = await busy(null, async () => {
+    try {
+      return await withRecentSignIn(run, reason);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) return void showProblem(error);
       throw error;
@@ -136,11 +160,7 @@ function historyGroup(userId: string): HTMLElement {
   void api
     .get<{ signIns: SignIn[] }>(`/users/${userId}/sign-ins`)
     .then(({ signIns }) => {
-      const rows = signIns.map((row) => {
-        const method = row.target.split(":")[0] ?? "";
-        const result = row.outcome === "done" ? (method === "invite" ? "Joined" : "Signed in") : "Refused";
-        return h("tr", {}, h("td", { class: "nowrap" }, formatDateTime(row.at)), h("td", {}, SIGN_IN_METHOD[method] ?? method), h("td", {}, row.ip_prefix || "—"), h("td", {}, result));
-      });
+      const rows = signIns.map((row) => h("tr", {}, h("td", { class: "nowrap" }, formatDateTime(row.at)), h("td", {}, signInMethod(row)), h("td", {}, row.ip_prefix || "—"), h("td", {}, signInResult(row))));
       body.replaceChildren(...(rows.length ? rows : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "No sign-ins yet."))]));
     })
     .catch((error: unknown) => body.replaceChildren(h("tr", {}, h("td", { colspan: 4 }, errorMessage(error)))));
@@ -148,7 +168,7 @@ function historyGroup(userId: string): HTMLElement {
     "section",
     { class: "set-group", "aria-label": "Sign-in history" },
     h("h2", { class: "set-group-title" }, "Sign-in history"),
-    h("div", { class: ["panel", "panel-scroll"] }, h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, ["When", "How", "Where", "Result"].map((title) => h("th", { scope: "col" }, title)))), body)),
+    h("div", { class: ["panel", "panel-scroll"] }, h("table", { class: ["tbl", "tbl-bold-head"] }, h("thead", {}, h("tr", {}, ["When", "How", "Where", "Result"].map((title) => h("th", { scope: "col" }, title)))), body)),
     h("p", { class: "set-note" }, "From the audit log, kept for a year. Where is the network the sign-in came from."),
   );
 }
@@ -156,7 +176,7 @@ function historyGroup(userId: string): HTMLElement {
 function draw(holder: HTMLElement, data: UserData): void {
   const { user } = data;
   const first = firstName(user);
-  const role = selectRow("Role", `Changing the role ends ${first}’s sessions`, user.role, ROLE_CHOICES);
+  const role = selectRow("Role", `Changing the role ends ${first}’s sessions`, user.role, ROLE_CHOICES, "set-select-role");
   role.select.addEventListener("change", () => (roleChanged = role.select.value !== user.role));
   const save: HTMLButtonElement = button("Save changes", () => {
     if (!roleChanged) return void toast("Nothing to save.");
@@ -166,7 +186,7 @@ function draw(holder: HTMLElement, data: UserData): void {
       afterSessionsEnded(user.id);
     });
   });
-  problemBox = h("div", { "aria-live": "polite" });
+  problemBox = h("div", { class: "ppl-problem", "aria-live": "polite" });
   replace(
     holder,
     h("a", { class: "ppl-back", href: href("/users") }, "← Users"),

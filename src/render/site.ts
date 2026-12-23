@@ -159,6 +159,20 @@ function sectionEntries(section: SectionInfo, entries: PublishedEntry[]): Publis
   return entries.filter((entry) => entry.type === "post" && entry.section === section.path).sort(newestFirst);
 }
 
+/** The path of the list an entry belongs to: a post's own section, the projects list, or none for a page. */
+const listPathOf = (entry: PublishedEntry, sections: readonly SectionInfo[]): string | null =>
+  entry.type === "project" ? (sections.find((section) => section.type === "project")?.path ?? null) : entry.section;
+
+/**
+ * The section most of a tag's posts belong to. `tagged` runs newest first and the sort keeps that
+ * order between equal counts, so on a tie the section with the newest post wins.
+ */
+function mainSectionOf(tagged: readonly PublishedEntry[]): string | null {
+  const counts = new Map<string, number>();
+  for (const { section } of tagged) if (section) counts.set(section, (counts.get(section) ?? 0) + 1);
+  return [...counts].sort(([, a], [, b]) => b - a)[0]?.[0] ?? null;
+}
+
 /** Splits a list into pages at `/base`, `/base/page/2` and so on. */
 function paginate(base: string, entries: PublishedEntry[], perPage: number): { path: string; list: ListData }[] {
   const pages = Math.max(1, Math.ceil(entries.length / perPage));
@@ -178,6 +192,7 @@ function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): RelatedEnt
   return {
     newer: siblings[index - 1] ?? null,
     older: siblings[index + 1] ?? null,
+    ...(entry.type === "project" ? { position: index + 1 } : {}),
     latest: entry.type === "post" ? siblings.filter((candidate) => candidate.id !== entry.id).slice(0, LATEST_STRIP) : [],
   };
 }
@@ -296,7 +311,7 @@ async function themeFiles(theme: Theme, site: SiteData, files: Map<string, Rende
     if (bytes) assetUrls.set(name, await hashedAsset(files, name, bytes, asset.contentType));
   }
   const css = themeCss(theme, assetUrls);
-  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance), "text/css; charset=utf-8")], assetUrls };
+  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest.accentsOnDark), "text/css; charset=utf-8")], assetUrls };
 }
 
 /**
@@ -310,7 +325,7 @@ export async function previewStylesheets(input: BuildInput, prefix: string): Pro
   const theme = themeFor(input.settings.appearance.theme);
   const assetUrls = new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source]));
   const sheets = new Map<string, string>();
-  for (const css of [themeCss(theme, assetUrls), styleVariables(siteData(input).appearance)]) {
+  for (const css of [themeCss(theme, assetUrls), styleVariables(siteData(input).appearance, theme.manifest.accentsOnDark)]) {
     sheets.set(`${prefix}${(await sha256Hex(new TextEncoder().encode(css))).slice(0, HASHED_NAME_CHARS)}.css`, css);
   }
   return sheets;
@@ -328,7 +343,8 @@ interface RenderBase {
   entries: PublishedEntry[];
   sections: SectionInfo[];
   defaults: HeadDefaults;
-  contextFor: (path: string) => PageContext;
+  /** `sectionPath` is the list the page belongs to, whose menu link is marked with it. */
+  contextFor: (path: string, sectionPath?: string | null) => PageContext;
 }
 
 /** Where a render's theme files come from: stored with the site version, or served for the preview. */
@@ -352,7 +368,7 @@ async function renderBase(input: BuildInput, source: ThemeSource): Promise<Rende
     entries: input.entries.map((publication) => toEntry(publication, input, byUrl)),
     sections: input.settings.reading.sections.map((section) => ({ ...section })),
     defaults: headDefaults(input),
-    contextFor: (path) => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path), footer: markCurrent(site.menus.footer, path) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
+    contextFor: (path, sectionPath = null) => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path, sectionPath), footer: markCurrent(site.menus.footer, path, sectionPath) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
   };
 }
 
@@ -400,15 +416,16 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // Google Analytics likewise: any page may load it, after Accept or at once.
   const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
   const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
-  const page = (path: string, head: HeadInfo, render: PageRender, forms = false, scripts: string[] = []) => {
-    const context = contextFor(path);
+  const page = (path: string, head: HeadInfo, render: PageRender, options: { forms?: boolean; scripts?: string[]; sectionPath?: string | null } = {}) => {
+    const { forms = false, scripts = [], sectionPath = null } = options;
+    const context = contextFor(path, sectionPath);
     files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
-  page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)), Boolean(site.newsletter));
+  page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)), { forms: Boolean(site.newsletter) });
   const commentsByEntry = groupComments(input.comments ?? []);
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], false);
@@ -417,7 +434,7 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
       ...(view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE)] : []),
       ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
     ];
-    page(entry.path, view.head, view.render, view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts);
+    page(entry.path, view.head, view.render, { forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts, sectionPath: listPathOf(entry, sections) });
     if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }
   for (const section of sections) {
@@ -434,9 +451,11 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
       tags.set(term.slug, group);
     }
   }
-  for (const { term, entries: tagged } of tags.values()) {
-    for (const { path, list } of paginate(term.path ?? `/tag/${term.slug}`, tagged.sort(newestFirst), site.reading.postsPerPage)) {
-      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults), (context) => theme.tag(context, term, list));
+  for (const { term, entries } of tags.values()) {
+    const tagged = entries.sort(newestFirst);
+    const sectionPath = mainSectionOf(tagged);
+    for (const { path, list } of paginate(term.path ?? `/tag/${term.slug}`, tagged, site.reading.postsPerPage)) {
+      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults), (context) => theme.tag(context, term, list), { sectionPath });
     }
   }
 
@@ -476,7 +495,7 @@ export async function renderEntryPreview(input: BuildInput, working: Publication
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
   if (!entry) throw new Error("The previewed entry is missing from its own build input.");
   const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), true);
-  const context = withoutVisitorServices(base.contextFor(entry.path));
+  const context = withoutVisitorServices(base.contextFor(entry.path, listPathOf(entry, base.sections)));
   return { body: renderDocument(context, view.head, view.render(context), { stylesheets: base.stylesheets }), contentType: HTML_TYPE };
 }
 

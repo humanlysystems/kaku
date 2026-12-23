@@ -4,7 +4,7 @@
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
 import type { PageContext, PublishedEntry, SectionInfo } from "../../src/render/types";
-import { monthDay, shortDate, yearOf } from "./dates";
+import { monthDay, shortDate, yearOf } from "../shared/dates";
 import { entryHref } from "./parts";
 
 const timeTag = (iso: string, text: string): SafeHtml => html`<time datetime="${iso}">${text}</time>`;

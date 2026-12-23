@@ -1,9 +1,10 @@
 // Night's page templates. Each returns the <body> content; the shared core adds the document head.
 
 import { html, safeUrl, type SafeHtml } from "../../src/lib/html";
-import { paginationNav, picture } from "../../src/render/document";
+import { paginationNav, picture, type PagerOptions } from "../../src/render/document";
 import type { HomeBlockData, ListData, PageContext, PublishedEntry, RelatedEntries, RenderedBody, SectionInfo, TermRef } from "../../src/render/types";
 import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
+import { nameInSentence } from "../shared/labels";
 import { frame } from "./frame";
 import manifest from "./theme.json";
 import {
@@ -27,12 +28,14 @@ import {
 /** The home page's lead block shows its first three entries as photo cards. */
 const LEAD_CARDS = 3;
 const HOME_TOPICS = 12;
-const PAGE_LABELS = { previous: "← Newer", next: "Older →" };
+const PAGER: PagerOptions = { previous: "← Newer", next: "Older →" };
+/** A section's pager opens with the count and names its stories. */
+const STORIES_PAGER: PagerOptions = { previous: "← Newer stories", next: "Older stories →", countPlace: "first" };
 
 type LatestBlock = Extract<HomeBlockData, { kind: "latest" }>;
 type ProjectsBlock = Extract<HomeBlockData, { kind: "projects" }>;
 
-const allLabel = (section: SectionInfo): string => (section.type === "project" ? "All projects →" : "All posts →");
+const allLabel = (section: SectionInfo): string => `All ${nameInSentence(section.name)} →`;
 
 const layoutOf = (section: SectionInfo): string => (manifest.layouts.some((layout) => layout.id === section.layout) ? section.layout : (manifest.layouts[0]?.id ?? "photo-cards"));
 
@@ -119,12 +122,14 @@ ${related.comments ? commentsSection(context, related.comments, "dark") : ""}
 </div></article>`;
 }
 
+const pageIntro = (title: string, lead: string): SafeHtml => html`<header class="page-intro"><h1 class="page-title">${title}</h1>${lead ? html`<p class="page-lead">${lead}</p>` : ""}</header>`;
+
 /** A page at its width; the page at /contact carries the contact form under its text when it is on. */
 function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
-  return html`<header class="page-intro"><h1 class="page-title">${entry.title}</h1>${lead ? html`<p class="page-lead">${lead}</p>` : ""}</header>
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body"><div class="prose">${entry.html}</div>${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
+  return html`${pageIntro(entry.title, lead)}
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body">${context.policyPage || entry.markdown.trim() ? html`<div class="prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>` : ""}${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {
@@ -139,14 +144,14 @@ export function entry(context: PageContext, item: PublishedEntry, related: Relat
   return { body: frame(context, page(context, item), item.pageWidth === "full" ? "main main-full" : "main"), bodyClass: "type-page" };
 }
 
-/** "64 stories" or "14 posts · page 2 of 3": the whole list's size, and where this page sits in it. */
-function countLine(list: ListData, one: string, many: string): SafeHtml {
-  const { page, pages } = list.pagination;
-  const count = `${list.total} ${list.total === 1 ? one : many}`;
-  return html`<p class="list-count">${pages > 1 ? `${count} · page ${page} of ${pages}` : count}</p>`;
-}
+const plural = (total: number, one: string, many: string): string => `${total} ${total === 1 ? one : many}`;
 
-const sectionCount = (info: SectionInfo, list: ListData): SafeHtml => (info.type === "project" ? countLine(list, "project", "projects") : countLine(list, "story", "stories"));
+/** "14 posts · page 2 of 3": how many posts carry the tag, and where this page sits among them. */
+function tagCount(list: ListData): string {
+  const { page, pages } = list.pagination;
+  const count = plural(list.total, "post", "posts");
+  return pages > 1 ? `${count} · page ${page} of ${pages}` : count;
+}
 
 const emptyList = html`<p class="empty">Nothing here yet.</p>`;
 
@@ -160,15 +165,21 @@ function sectionItems(context: PageContext, section: SectionInfo, list: ListData
 }
 
 export function section(context: PageContext, info: SectionInfo, list: ListData): RenderedBody {
-  const body = html`<header class="list-intro"><h1 class="list-title">${info.name}</h1>${sectionCount(info, list)}</header>${sectionItems(context, info, list)}${paginationNav(list.pagination, PAGE_LABELS)}`;
-  return { body: frame(context, body, "main main-list"), bodyClass: `layout-${layoutOf(info)}` };
+  const items = sectionItems(context, info, list);
+  // The mocks open the projects list like a page and a list of stories more closely.
+  if (info.type === "project") {
+    const projects = html`${pageIntro(info.name, plural(list.total, "project", "projects"))}${items}${paginationNav(list.pagination, PAGER)}`;
+    return { body: frame(context, projects, "main"), bodyClass: `layout-${layoutOf(info)}` };
+  }
+  const stories = html`<header class="list-intro"><h1 class="list-title">${info.name}</h1><p class="list-count">${plural(list.total, "story", "stories")}</p></header>${items}${paginationNav(list.pagination, STORIES_PAGER)}`;
+  return { body: frame(context, stories, "main main-list"), bodyClass: `layout-${layoutOf(info)}` };
 }
 
 export function tag(context: PageContext, term: TermRef, list: ListData): RenderedBody {
   const details = { ...ALL_DETAILS, excerpts: false };
   const items = list.entries.length ? html`<ul class="thumb-list tag-list">${list.entries.map((item) => thumbRow(context, item, details, false))}</ul>` : emptyList;
-  const body = html`<header class="list-intro"><h1 class="list-title">Tagged “${term.name}”</h1>${countLine(list, "post", "posts")}</header>${items}${paginationNav(list.pagination, PAGE_LABELS)}`;
-  return { body: frame(context, body, "main main-list") };
+  const body = html`${pageIntro(`Tagged “${term.name}”`, tagCount(list))}${items}${paginationNav(list.pagination, PAGER)}`;
+  return { body: frame(context, body, "main") };
 }
 
 /** Home plus the first header menu links, so a visitor has somewhere to go. */

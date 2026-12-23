@@ -17,6 +17,8 @@ import { refreshRail } from "../shell";
 
 /** R2's included storage (docs/design.md, "Install, open source and cost"), shown as the room there is. */
 const INCLUDED_STORAGE = "10 GB";
+/** The order of the folder filters in the mockup; any other folder follows, A to Z. */
+const FOLDER_ORDER = ["posts", "pages", "projects", "library"];
 const DEFAULTS: QueryValues = { show: "all", page: 1 };
 
 interface MediaListing {
@@ -42,7 +44,8 @@ function listQuery(view: MediaView): string {
 
 /** Entry folders such as "posts/notes-on-slow-mornings" group under their top folder, "posts/". */
 function topFolders(folders: MediaListing["folders"]): string[] {
-  return [...new Set(folders.map((row) => row.folder.split("/")[0] ?? "").filter(Boolean))];
+  const place = (folder: string): number => (FOLDER_ORDER.includes(folder) ? FOLDER_ORDER.indexOf(folder) : FOLDER_ORDER.length);
+  return [...new Set(folders.map((row) => row.folder.split("/")[0] ?? "").filter(Boolean))].sort((a, b) => place(a) - place(b) || a.localeCompare(b));
 }
 
 const uploadIcon = () => s("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2.4, "aria-hidden": "true" }, s("path", { d: "M12 19V6M6 11l6-6 6 6" }));

@@ -55,6 +55,12 @@ interface ReadingState {
   counts: Map<string, number>;
 }
 
+/** Where projects show: "projects live in Work", or a general line when no one section can be named. */
+function projectsLine(sections: Section[]): string {
+  const [first, ...more] = sections.filter((section) => section.type === "project");
+  return first && !more.length ? `projects live in ${first.name}` : "projects live in their own section";
+}
+
 const sectionName = (state: ReadingState, path: string) => state.sections.find((section) => section.path === path)?.name ?? path;
 
 /** The name and the line under it for each kind of block. */
@@ -168,6 +174,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   ]);
   const homeCard = h("div", { class: "set-card" });
   const sectionsCard = h("div", { class: "set-card" });
+  const sectionsNote = h("p", { class: "set-note" });
   const addBlock = addButton("+ Add block", () => void addNewBlock());
   const addSection = addButton("+ Add section", () => void addNewSection());
   const markChanged = () => homeCard.dispatchEvent(new Event("input", { bubbles: true }));
@@ -230,6 +237,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       return valueRow(section.name, undefined, count === undefined ? section.path : `${section.path} · ${plural(count, what[0]!, what[1]!)}`);
     });
     sectionsCard.replaceChildren(...rows, actionRow(addSection));
+    sectionsNote.textContent = `A section is a part of the site with its own list page, such as /blog. Each post belongs to one section; ${projectsLine(state.sections)}.`;
   }
 
   async function addNewSection(): Promise<void> {
@@ -270,7 +278,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     { class: "set-form", onsubmit: (event: SubmitEvent) => event.preventDefault() },
     twoColumns([
       h("section", { class: "set-group", "aria-label": "Home page" }, h("h2", { class: "set-group-title" }, "Home page"), homeCard, h("p", { class: "set-note" }, "The theme decides how each block looks. A block that lists posts or projects uses that section’s layout from Appearance › Layouts.")),
-      h("section", { class: "set-group", "aria-label": "Sections" }, h("h2", { class: "set-group-title" }, "Sections"), sectionsCard, h("p", { class: "set-note" }, "A section is a part of the site with its own list page, such as /blog. Each post belongs to one section; projects live in their own section.")),
+      h("section", { class: "set-group", "aria-label": "Sections" }, h("h2", { class: "set-group-title" }, "Sections"), sectionsCard, sectionsNote),
       group("Lists and feed", [postsPerPage.element, feed.element, readingTime.element, valueRow("Last updated date", "Shown on every post and page, with the author; search engines and AI answers read it too", "Always")]),
       group(
         "Comments",
@@ -327,11 +335,11 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   return { element: form, save };
 }
 
-/** Page titles for the blocks and how many entries each section lists. */
+/** Page titles for the blocks and how many entries each section lists. Projects carry no section, so a projects section lists them all. */
 async function loadLookups(state: ReadingState): Promise<void> {
   const pages = api.get<{ entries: PageEntry[] }>(`/entries${query({ type: "page", perPage: PAGE_LIST_SIZE })}`).then((data) => (state.pages = data.entries));
   const counts = state.sections.map((section) =>
-    api.get<{ total: number }>(`/entries${query({ type: section.type, section: section.path })}`).then((data) => state.counts.set(section.path, data.total)),
+    api.get<{ total: number }>(`/entries${query({ type: section.type, section: section.type === "post" ? section.path : undefined })}`).then((data) => state.counts.set(section.path, data.total)),
   );
   await Promise.allSettled([pages, ...counts]);
 }

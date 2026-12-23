@@ -15,6 +15,8 @@ export interface AutosaveOptions {
   /** Everything the save sends except the version. Called once per save. */
   collect: () => Record<string, unknown>;
   onState: (state: SaveState) => void;
+  /** One save reached the server. */
+  onSaved: () => void;
   onConflict: () => void;
   onError: (error: unknown) => void;
 }
@@ -62,6 +64,7 @@ export class Autosave {
       .put<{ version: number; updatedAt: string }>(`/entries/${this.options.entryId}`, { ...this.options.collect(), version: this.version })
       .then((result) => {
         this.version = result.version;
+        this.options.onSaved();
         this.setState(this.dirty ? "pending" : "saved");
       })
       .catch((error: unknown) => {

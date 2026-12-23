@@ -12,9 +12,10 @@
 .ppl-small-btn { min-height: 30px; padding: 0 14px; font-weight: 500; }
 
 /* The note under the table for an invite that was not delivered. */
-.ppl-failed { margin: 0 16px 14px; padding: 12px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: 13px; line-height: 1.5; }
+.ppl-failed { margin: 0 16px 14px; padding: 12px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger-text); font-size: 13px; line-height: 1.5; }
 .ppl-failed-actions { display: flex; gap: 8px; margin-top: 10px; }
 
+.ppl-problem:empty { display: none; }
 .ppl-roles { padding: 4px 0 6px; gap: 0; }
 .ppl-roles .set-aside-title { margin: 12px 16px 4px; }
 .ppl-aside-text { font-size: 13px; line-height: 1.5; color: var(--text-2); }

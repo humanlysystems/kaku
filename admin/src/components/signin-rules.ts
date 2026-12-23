@@ -90,5 +90,6 @@ export async function confirmPasskeyRule(): Promise<boolean> {
     title: "Require passkeys for everyone?",
     text: `${nameList(missing)} ${missing.length === 1 ? "has" : "have"} no passkey yet. The next thing they open in the admin is the step to add one, even if they are signed in now.`,
     confirm: "Require passkeys",
+    roomy: true,
   });
 }

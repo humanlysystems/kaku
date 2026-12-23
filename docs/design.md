@@ -134,7 +134,7 @@ The admin follows the mockups: a 56 px icon rail that opens to 248 px, each item
 
 | Menu item | What it holds | First version |
 | --- | --- | --- |
-| Dashboard | Counts, recent posts, quick draft, latest messages, site health | Yes |
+| Dashboard | Counts, recent posts, quick draft, latest messages, site health; when an update of the public site failed, what failed and Retry | Yes |
 | Posts | List with status tabs, search and category filter; opens the editor | Yes |
 | Pages | About, legal and other standalone pages; same editor | Yes |
 | Media | Library by folder, alt text, where each file is used | Yes |
@@ -153,7 +153,7 @@ Writing works like Medium: one centred column, the text shown as it reads on the
 
 - **Editor.** ProseMirror with a Markdown parser and serializer. Selecting text shows a bubble with bold, italic, link, two heading sizes and quote. A `+` on an empty line inserts an image from Media, an upload, an embed, a code block or a divider.
 - **Saving.** Autosave two seconds after typing stops; the last 50 revisions of each entry are kept and can be restored.
-- **Publish step.** Cover image, preview title and description (falling back to the title and the excerpt), tags (up to 5), URL, SEO title and description with counters, a search preview, pin to home, Publish now or Schedule. Pages show the menu place and page width instead of tags. Pages have no parent: each page has its own address, such as /now, and showing one page under another is done in the header menu.
+- **Publish step.** Cover image, preview title and description (falling back to the title and the excerpt), the excerpt itself, tags (up to 5), URL, SEO title and description with counters, a search preview, pin to home, Publish now or Schedule. Pages show the menu place and page width instead of tags. Pages have no parent: each page has its own address, such as /now, and showing one page under another is done in the header menu.
 - **Write with AI.** When an AI model is set up, the editor shows a floating Write with AI button; with no AI model set up, the button is not shown at all. It opens a drawer half the screen wide with a chat: the author asks for a draft, a title or an excerpt, and each reply has Use this, which inserts it at the cursor, and, for a short reply, Use as excerpt or Use as title. Nothing goes into the post until the author picks it. Replies follow the same writing rules as translations: the author’s plain voice, no em dashes, no flourishes, no verse or rhyme, no emoji. The chat is not saved.
 - **Format.** CommonMark plus GitHub tables. Raw HTML is not allowed. Embeds are a short allowlisted syntax (YouTube, Vimeo) turned into markup at render time.
 - **Rendering.** markdown-it on the Worker, then an allowlist sanitizer, before the theme template wraps the result.
@@ -290,6 +290,7 @@ Each theme is a folder in the repository, `themes/<name>/`, with four parts: `th
 - **`theme.json`** is data the admin reads without running theme code. Appearance builds its choices from it, and shows nothing the active theme does not declare. It declares:
   - `modes` and `defaultMode`: the colour modes the theme draws and the one a new site starts with.
   - `accents`: the accent colours on offer; the first is the default.
+  - `accentsOnDark`: a lighter tone for an accent that is too dark on the theme’s dark background. Optional.
   - `fonts`: the heading and body fonts on offer.
   - `layouts`: the list layouts, each with an id, a label and its options. An option is a named choice with a fixed set of values, for example `imageSide` on the alternating layout: alternate, left or right. The first layout is the default for a new section.
   - `imageShape`: the photo shape the layouts crop to, such as `3:2` or `3:4`.

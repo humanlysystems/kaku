@@ -5,6 +5,8 @@
 // run before anything is stored. These run afterwards, away from the visitor's request, so a slow or
 // unreachable provider never delays or loses a submission: an item nobody could check stays waiting.
 
+import type { AiProvider } from "../db/settings";
+
 export type CheckedKind = "comment" | "message";
 
 /** What a check is given. The text is data only; prompts never let it steer the model. */
@@ -36,4 +38,6 @@ export interface CheckVerdict {
 export interface Translation {
   language: string;
   text: string;
+  /** Whose AI model translated it. */
+  provider: AiProvider;
 }

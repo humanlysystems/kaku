@@ -3,7 +3,7 @@
 
 import { api } from "../api";
 import { h, replace, uid } from "../dom";
-import { diffBodies, diffWords } from "./editor-diff";
+import { type BlockChange, diffBodies, diffWords } from "./editor-diff";
 import { changeNodes, wordNodes } from "./editor-diff-view";
 import { type RevisionSnapshot, type RevisionSummary, revisionTime } from "./editor-types";
 import { busy, button, errorMessage, notice, skeleton } from "./ui";
@@ -17,6 +17,7 @@ export interface CurrentText {
 
 export interface RevisionsOptions {
   entryId: string;
+  kind: "post" | "page";
   current: () => CurrentText;
   /** When the live copy was published, to mark the revision it was made from. */
   publishedAt: string | null;
@@ -25,7 +26,7 @@ export interface RevisionsOptions {
 }
 
 /** Kept in step with KEEP.revisionsPerEntry on the server. */
-const KEPT_REVISIONS = 50;
+export const KEPT_REVISIONS = 50;
 
 /** The revision a publication was made from: the newest one saved at or before it. */
 function publishedRevisionId(revisions: RevisionSummary[], publishedAt: string | null): string | null {
@@ -33,13 +34,16 @@ function publishedRevisionId(revisions: RevisionSummary[], publishedAt: string |
   return revisions.find((revision) => revision.saved_at <= publishedAt)?.id ?? null;
 }
 
+/** The comparison is of text, so a picture is named only where one was added, removed or changed. */
+const isUnchangedImage = (change: BlockChange): boolean => change.kind === "same" && change.block.kind === "image";
+
 function revisionView(snapshot: RevisionSnapshot, current: CurrentText): HTMLElement {
   return h(
     "article",
     { class: ["ed-writing", "ed-rev-article"] },
     h("h1", { class: "ed-d-title" }, wordNodes(diffWords(snapshot.title ?? "", current.title), "both")),
     snapshot.subtitle || current.subtitle ? h("p", { class: "ed-d-subtitle" }, wordNodes(diffWords(snapshot.subtitle ?? "", current.subtitle), "both")) : null,
-    changeNodes(diffBodies(snapshot.body_md ?? "", current.body), "both"),
+    changeNodes(diffBodies(snapshot.body_md ?? "", current.body).filter((change) => !isUnchangedImage(change)), "both"),
     h("p", { class: "ed-rev-legend" }, h("span", { class: "ed-legend-ins" }, "Underlined green"), " was added after this revision; ", h("span", { class: "ed-legend-del" }, "struck red"), " was removed."),
   );
 }
@@ -53,7 +57,7 @@ export function revisionsPanel(options: RevisionsOptions): HTMLElement {
     { class: "ed-rev-aside", "aria-labelledby": titleId },
     h("h2", { class: "ed-rev-title", id: titleId }, "Revisions"),
     list,
-    h("p", { class: "ed-rev-note" }, `Kaku keeps the last ${KEPT_REVISIONS} revisions of each entry. Restoring one makes it the newest revision, so nothing is lost; it is not published until you publish.`),
+    h("p", { class: "ed-rev-note" }, `Kaku keeps the last ${KEPT_REVISIONS} revisions of each ${options.kind}. Restoring one makes it the newest revision, so nothing is lost; it is not published until you publish.`),
   );
   let revisions: RevisionSummary[] = [];
   let selectedId = "";

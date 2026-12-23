@@ -52,6 +52,8 @@ export interface AiProviderInfo {
   keyHint: string;
   /** The Model hint once models can be listed. */
   modelHint: string;
+  /** The Model hint once a key is saved, when the menu comes from the account. */
+  savedModelHint?: string;
   /** An extra line under the Connection card, if the mockup has one. */
   note?: string;
 }
@@ -70,6 +72,7 @@ export const AI_PROVIDERS: AiProviderInfo[] = [
     company: "Ollama",
     keyHint: "Create one at ollama.com under Settings › Keys",
     modelHint: LISTED_MODELS,
+    savedModelHint: "Listed from the cloud models your account can use",
     note: "This is Ollama’s hosted cloud. To use Ollama on your own machine, add it as a Custom model server.",
   },
   { id: "grok", label: "Grok", mark: "grok", description: "xAI’s models, with your API key.", company: "xAI", keyHint: "Create one at console.x.ai", modelHint: LISTED_MODELS },

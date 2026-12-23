@@ -144,6 +144,9 @@ describe("invites, passkeys and sessions", () => {
     const assertion = await makeAssertion(key, registration.credentialId, challenge, userId, { signCount: 1 });
     const signedIn = await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow });
     expect(signedIn.status).toBe(200);
+    // The history names the passkey while it is on the account.
+    const newest = async () => ((await (await call(`/ctrl/api/users/${userId}/sign-ins`, { cookie: cookieFrom(signedIn) })).json()) as { signIns: { passkey_label: string | null }[] }).signIns[0];
+    expect(await newest()).toMatchObject({ passkey_label: "Laptop" });
     // The same challenge cannot be used twice.
     expect((await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow })).status).toBe(401);
   });

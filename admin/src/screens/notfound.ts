@@ -9,10 +9,10 @@ const screen: Screen = {
     h(
       "div",
       { class: "notfound" },
-      h("p", { class: "notfound-code" }, "404"),
-      h("h1", { class: "page-title" }, "There’s nothing at this address"),
-      h("p", { class: "muted" }, "The page may have moved, or the link has a typo."),
-      linkButton("Back to the dashboard", "/"),
+      h("span", { class: "notfound-code", "aria-hidden": "true" }, "404"),
+      h("h1", { class: "notfound-title" }, "There’s no admin page here"),
+      h("p", { class: "notfound-text" }, h("code", {}, location.pathname), " isn’t a page in the admin. It may have been a typo, or an old bookmark."),
+      linkButton("Go to the dashboard", "/"),
     ),
 };
 

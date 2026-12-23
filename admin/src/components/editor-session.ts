@@ -12,7 +12,7 @@ import { conflictPanel } from "./editor-conflict";
 import { pickFromMedia } from "./editor-media-picker";
 import { createProseEditor, type ProseEditor } from "./editor-prosemirror";
 import { publishPanel, type PublishDraft } from "./editor-publish";
-import { revisionsPanel } from "./editor-revisions";
+import { KEPT_REVISIONS, revisionsPanel } from "./editor-revisions";
 import { type AiProviderId, providerLabel } from "./integrations-types";
 import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, type ScheduledCopy, sectionName } from "./editor-types";
 import { confirmDialog, errorMessage, toast } from "./ui";
@@ -92,6 +92,8 @@ export class EditorSession {
   private unpublishedChanges: boolean;
   /** The schedule's frozen copy; typing here after scheduling marks it as left behind. */
   private scheduledCopy: ScheduledCopy | null;
+  /** Revisions on the server, for the count in More options; every save adds one. */
+  private revisionCount: number;
 
   constructor(data: EntryResponse, sections: PostSection[], features: EditorFeatures = { ai: null, supportLabel: null }) {
     this.entry = data.entry;
@@ -100,6 +102,7 @@ export class EditorSession {
     this.sections = sections;
     this.unpublishedChanges = hasUnpublishedChanges(data.entry);
     this.scheduledCopy = data.scheduledCopy ?? null;
+    this.revisionCount = data.revisionCount;
     const listPath = this.type === "page" ? "/pages" : "/posts";
     this.bar = editorBar({
       listPath,
@@ -135,6 +138,7 @@ export class EditorSession {
       version: data.entry.version,
       collect: () => this.payload(),
       onState: (state) => this.showSave(state),
+      onSaved: () => (this.revisionCount = Math.min(this.revisionCount + 1, KEPT_REVISIONS)),
       onConflict: () => void this.openConflict(),
       onError: (error) => toast(errorMessage(error), "error"),
     });
@@ -217,6 +221,7 @@ export class EditorSession {
     if (mode === "publish" && content) replace(this.root, content);
     else replace(this.root, this.bar.element, mode === "edit" ? [this.article, this.ai?.launcher, this.ai?.panel] : content);
     this.root.classList.toggle("ed-root-publish", mode === "publish");
+    this.root.classList.toggle("ed-root-revisions", mode === "revisions");
     this.updatePublishButton();
     if (mode === "edit") this.updateDocumentTitle();
     window.scrollTo(0, 0);
@@ -261,7 +266,7 @@ export class EditorSession {
     const live = this.entry.status === "published";
     const entries: MenuEntry[] = [
       { label: "Preview", run: () => void this.preview() },
-      { label: "Revisions", run: () => void this.openRevisions() },
+      { label: "Revisions", detail: this.revisionCount ? String(this.revisionCount) : undefined, run: () => void this.openRevisions() },
     ];
     if (live) entries.push({ label: "Copy link", run: () => void this.copyLink() });
     if (live || this.entry.status === "scheduled") entries.push({ label: "Unpublish…", separated: true, run: () => void this.unpublish() });
@@ -328,6 +333,7 @@ export class EditorSession {
       "revisions",
       revisionsPanel({
         entryId: this.entry.id,
+        kind: this.type,
         current: () => ({ title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.markdown(), version: this.autosave.version }),
         publishedAt: this.entry.published_at,
         onBack: this.backToEditing,
@@ -352,6 +358,7 @@ export class EditorSession {
   private apply(data: EntryResponse, keepChanges: boolean): void {
     this.entry = data.entry;
     this.scheduledCopy = data.scheduledCopy ?? null;
+    this.revisionCount = data.revisionCount;
     if (keepChanges) this.markEditedSinceScheduled();
     this.unpublishedChanges = keepChanges || hasUnpublishedChanges(data.entry);
     if (!keepChanges) {
@@ -396,6 +403,11 @@ export class EditorSession {
   }
 
   // ----- publishing -----
+
+  /** Opens a scheduled post on its schedule, where the list of posts links to. */
+  openSchedule(): void {
+    if (this.entry.status === "scheduled" || this.scheduledCopy) void this.openPublish();
+  }
 
   private async openPublish(): Promise<void> {
     this.draft.title = this.titleField.value;

@@ -52,11 +52,14 @@ const small = (label: string, onclick: (control: HTMLButtonElement) => void, kin
   return control;
 };
 
-/** Why a waiting comment waits: a first comment, or a spam check that was not sure. */
+/** From this score up a waiting comment looks like spam, which matters more than being a first comment. */
+const DOUBTFUL_SCORE = 0.5;
+
+/** Why a waiting comment waits: a spam check that was not sure, or a first comment. */
 function reasonPill(comment: AdminComment): HTMLElement | null {
   if (comment.byUser) return h("span", { class: ["pill", "pill-muted", "msg-pill"] }, "Author");
   if (comment.status !== "waiting") return null;
-  if (comment.firstFromPerson) return h("span", { class: ["pill", "cm-pill-first", "msg-pill"] }, "First comment from this person");
+  if (comment.firstFromPerson && (comment.spamScore ?? 0) < DOUBTFUL_SCORE) return h("span", { class: ["pill", "cm-pill-first", "msg-pill"] }, "First comment from this person");
   if (comment.spamScore !== null) return h("span", { class: ["pill", "pill-warn", "msg-pill"] }, "Held: may be spam");
   return null;
 }

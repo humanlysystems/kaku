@@ -14,13 +14,48 @@ const SLUG_MAX_CHARS = 120;
 /** Wait this long after the last keystroke before asking the server about an address. */
 const SLUG_CHECK_DELAY_MS = 350;
 
+export interface FollowingValue {
+  /** What is stored; empty while the field follows its fallback. */
+  stored: string;
+  /** The text the site uses while nothing is stored. */
+  fallback: () => string;
+  max: number;
+  /** Gets the person's own text, or "" while the field follows its fallback. */
+  onInput: (value: string) => void;
+}
+
+/**
+ * Shows the text in use as the field's value, whether it is the person's own or the fallback, and
+ * stores only their own, so an untouched field keeps following the title or excerpt. The returned
+ * function shows the fallback again after it changed.
+ */
+function followFallback(input: HTMLInputElement | HTMLTextAreaElement, value: FollowingValue): () => void {
+  let isOwn = value.stored !== "";
+  let shownFallback = "";
+  const showFallback = () => {
+    if (isOwn) return;
+    // Cut to the field's limit: the server refuses anything longer once the person edits it.
+    input.value = value.fallback().slice(0, value.max);
+    // Read back, because a one-line field drops line breaks.
+    shownFallback = input.value;
+  };
+  input.value = value.stored;
+  showFallback();
+  input.addEventListener("input", () => {
+    isOwn = input.value !== "" && input.value !== shownFallback;
+    value.onInput(isOwn ? input.value : "");
+  });
+  input.addEventListener("blur", showFallback);
+  return showFallback;
+}
+
 /** A text field drawn as a single underline, in the writing font (preview title and description). */
-export function underlineField(label: string, value: string, options: { placeholder: string; hint: string; max: number; big?: boolean; onInput: (value: string) => void }): { element: HTMLElement; input: HTMLInputElement } {
+export function underlineField(label: string, options: FollowingValue & { hint: string; big?: boolean }): { element: HTMLElement; refresh: () => void } {
   const id = uid("field");
   const hintId = `${id}-hint`;
-  const input = h("input", { id, class: ["ed-u", options.big ? "ed-u-big" : "ed-u-small"], type: "text", value, placeholder: options.placeholder, maxlength: options.max, "aria-describedby": hintId });
-  input.addEventListener("input", () => options.onInput(input.value));
-  return { element: h("div", { class: "fld" }, h("label", { for: id }, label), input, h("span", { class: "hint", id: hintId }, options.hint)), input };
+  const input = h("input", { id, class: ["ed-u", options.big ? "ed-u-big" : "ed-u-small"], type: "text", maxlength: options.max, "aria-describedby": hintId });
+  const refresh = followFallback(input, options);
+  return { element: h("div", { class: "fld" }, h("label", { for: id }, label), input, h("span", { class: "hint", id: hintId }, options.hint)), refresh };
 }
 
 /** Tags as removable chips with a field to add more, up to five. */
@@ -137,21 +172,24 @@ export function slugField(entryId: string, saved: string, suggested: string, hos
 }
 
 /** A search field with the "34 / 60" counter from the mockup: green within the guidance, amber past it. */
-export function counterField(label: string, value: string, options: { guidance: number; max: number; rows?: number; placeholder: string; onInput: (value: string) => void }): HTMLElement {
+export function counterField(label: string, options: FollowingValue & { guidance: number; rows?: number }): { element: HTMLElement; refresh: () => void } {
   const id = uid("seo");
   const input = options.rows
-    ? h("textarea", { id, class: "inp", rows: options.rows, value, maxlength: options.max, placeholder: options.placeholder })
-    : h("input", { id, class: "inp", type: "text", value, maxlength: options.max, placeholder: options.placeholder });
+    ? h("textarea", { id, class: "inp", rows: options.rows, maxlength: options.max })
+    : h("input", { id, class: "inp", type: "text", maxlength: options.max });
   const counter = h("span", { class: "ed-counter" });
   const update = () => {
-    const length = (input.value || input.placeholder).length;
+    const length = input.value.length;
     counter.textContent = `${length} / ${options.guidance}`;
     counter.setAttribute("aria-label", `${length} of ${options.guidance} characters`);
     counter.classList.toggle("ed-counter-over", length > options.guidance);
   };
-  input.addEventListener("input", () => (update(), options.onInput(input.value)));
+  const showFallback = followFallback(input, options);
+  const refresh = () => (showFallback(), update());
+  // After followFallback's own listener, so the count is of what the field shows.
+  for (const event of ["input", "blur"]) input.addEventListener(event, update);
   update();
-  return h("div", { class: "fld" }, h("span", { class: "ed-counter-row" }, h("label", { for: id }, label), counter), input);
+  return { element: h("div", { class: "fld" }, h("span", { class: "ed-counter-row" }, h("label", { for: id }, label), counter), input), refresh };
 }
 
 export interface SearchPreview {

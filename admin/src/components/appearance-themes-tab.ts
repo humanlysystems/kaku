@@ -58,7 +58,7 @@ export function themesTab(store: AppearanceStore): HTMLElement {
   redraw();
   return h(
     "section",
-    { class: "ap-section", "aria-labelledby": "ap-theme-title" },
+    { class: ["ap-section", "ap-section-themes"], "aria-labelledby": "ap-theme-title" },
     h("h2", { class: "ap-section-title", id: "ap-theme-title" }, "Theme"),
     grid,
     h(

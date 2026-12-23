@@ -16,7 +16,7 @@ import { recordOp, sendJob } from "../publisher/ops";
 import { PRIVACY_PATH } from "../render/privacy";
 import { versionListKey } from "../publisher/version";
 import { readStoredInput, readVersionList } from "../publisher/build";
-import { diffVersionLists, fillSummaries, type ListedVersion } from "../publisher/summary";
+import { changedMenus, changedTexts, diffVersionLists, fillSummaries, versionAuthors, type ListedVersion } from "../publisher/summary";
 import { assertMayEdit } from "./entries";
 import { auditFor, requestMeta, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
 
@@ -94,7 +94,8 @@ async function listSiteVersions(context: ApiContext): Promise<Response> {
   // Summaries are worked out here the first time a version is listed after it went live, so the
   // Publisher's build path stays as it is.
   const listed = await fillSummaries(db, (versions?.results ?? []) as unknown as (ListedVersion & Record<string, unknown>)[]);
-  return json({ versions: listed.map(({ applied_seq: _seq, ...version }) => version), scheduled: scheduled?.results ?? [] });
+  const authors = await versionAuthors(db, listed.map((version) => version.id));
+  return json({ versions: listed.map(({ applied_seq: _seq, ...version }) => ({ ...version, by: authors.get(version.id) ?? [] })), scheduled: scheduled?.results ?? [] });
 }
 
 /** Paths listed with a title at most; the rest of a large diff shows as a count. */
@@ -102,7 +103,8 @@ const DIFF_TITLES = 200;
 
 /**
  * What Make live would change: the paths added, removed and changed between the live version and
- * this one, plus the current title of each entry at one of those paths.
+ * this one, the current title of each entry at one of those paths, the dates of the texts that come
+ * back (`texts`, by path) and the menus that change.
  */
 async function siteVersionDiff(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "site_versions");
@@ -114,14 +116,20 @@ async function siteVersionDiff(context: ApiContext, params: Record<string, strin
   const targetRow = target?.results[0];
   if (!targetRow || (targetRow.status !== "live" && targetRow.status !== "replaced")) throw notFound("That site version is no longer kept.");
   const liveId = live?.results[0]?.id ?? null;
-  const [targetList, liveList] = await Promise.all([readVersionList(context.env, targetRow.id), liveId ? readVersionList(context.env, liveId) : Promise.resolve(null)]);
+  const [targetList, liveList, targetInput, liveInput] = await Promise.all([
+    readVersionList(context.env, targetRow.id),
+    liveId ? readVersionList(context.env, liveId) : null,
+    readStoredInput(context.env, targetRow.id),
+    liveId ? readStoredInput(context.env, liveId) : null,
+  ]);
   if (!targetList) throw notFound("That site version is no longer kept.");
   const diff = diffVersionLists(liveList, targetList);
   const paths = [...diff.added, ...diff.removed, ...diff.changed].slice(0, DIFF_TITLES);
   const { results } = paths.length
     ? await db.prepare("SELECT public_path, title FROM entries WHERE deleted_at IS NULL AND public_path IN (SELECT value FROM json_each(?))").bind(JSON.stringify(paths)).all<{ public_path: string; title: string }>()
     : { results: [] };
-  return json({ liveId, ...diff, titles: Object.fromEntries(results.map((row) => [row.public_path, row.title])) });
+  const inputs = targetInput && liveInput ? { texts: changedTexts(liveInput, targetInput), menus: await changedMenus(db, liveInput, targetInput) } : { texts: {}, menus: [] };
+  return json({ liveId, ...diff, ...inputs, titles: Object.fromEntries(results.map((row) => [row.public_path, row.title])) });
 }
 
 /**
@@ -135,20 +143,23 @@ async function hidesPrivacyPolicy(env: Env, siteVersionId: string): Promise<bool
   return input.adminPath === PRIVACY_PATH || input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || input.entries.some((entry) => entry.path === PRIVACY_PATH);
 }
 
-/** Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. */
+/**
+ * Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. A refusal
+ * the owner can do something about carries that `step` next to its message.
+ */
 async function makeLive(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "site_versions");
   const session = requireRecentSignIn(context);
   await limitPublishing(context, session.user.email);
   const db = context.env.DB;
-  const target = await db.prepare("SELECT id, status, started_at FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; status: string; started_at: string }>();
+  const target = await db.prepare("SELECT id, generation, status, started_at FROM site_versions WHERE id = ?").bind(params.id ?? "").first<{ id: string; generation: number; status: string; started_at: string }>();
   if (!target || (target.status !== "live" && target.status !== "replaced")) throw notFound("That site version is no longer kept.");
   if (target.status === "live") throw conflict("That site version is already live.", { code: "already_live" });
   // A version started before the latest erase may still show the erased comments.
   const lastErase = await readSiteState(db, LAST_ERASE_KEY);
-  if (lastErase !== null && target.started_at < lastErase) throw new HttpError(409, "erased_since", "This site version was built before visitors’ data was erased and may still show it, so it can’t be made live.");
+  if (lastErase !== null && target.started_at < lastErase) throw new HttpError(409, "erased_since", "This site version was built before visitors’ data was erased and may still show it, so it can’t be made live.", { step: "Make a site version built after the erase live instead." });
   if (!(await context.env.MEDIA.head(versionListKey(target.id)))) throw notFound("That site version is no longer kept.");
-  if (await hidesPrivacyPolicy(context.env, target.id)) throw conflict(`This site version uses ${PRIVACY_PATH}, where your privacy policy is now. Turn the policy off under Settings › Privacy first.`);
+  if (await hidesPrivacyPolicy(context.env, target.id)) throw conflict(`This site version uses ${PRIVACY_PATH}, where your privacy policy is now, and making it live would take that path away from the policy.`, { step: `To make v${target.generation} live, first turn the privacy policy off under Settings › Privacy. That is its own step, recorded like any other change.` });
   const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id);
   await db.batch([...recorded.statements, auditFor(context, { action: "make_live", target: target.id, outcome: "done" })]);
   await sendJob(context.env, recorded.jobId);

@@ -44,6 +44,7 @@ function keepDraftOnAppearanceLinks(event: MouseEvent): void {
 }
 
 async function save(control: HTMLButtonElement, current: AppearanceStore): Promise<void> {
+  if (!current.dirty()) return void toast("Nothing to save.");
   const changes = current.themeChanges();
   if (changes.length) {
     const confirmed = await confirmDialog({
@@ -67,9 +68,6 @@ async function save(control: HTMLButtonElement, current: AppearanceStore): Promi
 function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[number]): void {
   current.clearListeners();
   const saveButton = button("Save changes", () => void save(saveButton, current));
-  const sync = () => (saveButton.disabled = !current.dirty());
-  sync();
-  current.onChange(sync);
   replace(holder, pageHead("Appearance", { actions: [saveButton] }), tabNav(tab.key), tab.draw(current));
 }
 

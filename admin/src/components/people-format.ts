@@ -1,5 +1,5 @@
 // Words for people, passkeys and sessions on Users, Manage a user and Your account: role names,
-// passkey algorithms, "Safari on macOS" from a browser's user agent, and short times.
+// "Safari on macOS" from a browser's user agent, and short times.
 
 import { formatDayMonth } from "./format";
 import type { Role } from "../session";
@@ -11,11 +11,6 @@ export const ROLE_CHOICES = [
   { value: "editor", label: "Editor" },
   { value: "owner", label: "Owner" },
 ];
-
-/** COSE algorithm ids the server accepts, by the name people see. */
-const ALGORITHM_NAMES: Record<number, string> = { [-7]: "ES256", [-8]: "EdDSA", [-257]: "RS256", [-48]: "ML-DSA-44", [-49]: "ML-DSA-65", [-50]: "ML-DSA-87" };
-
-export const algorithmName = (algorithm: number): string => ALGORITHM_NAMES[algorithm] ?? `Algorithm ${algorithm}`;
 
 /** The first word of a name, or the part of the email before @, for sentences like "Ends Ben's sessions". */
 export const firstName = (person: { name: string; email: string }): string => person.name.trim().split(/\s+/)[0] || person.email.split("@")[0] || person.email;
@@ -43,9 +38,9 @@ export function dayWord(iso: string, now: Date = new Date()): string {
   return days === 0 ? "today" : days === 1 ? "yesterday" : formatDayMonth(iso);
 }
 
-/** "Added 2 Dec · last used today · ES256" for a passkey row. */
-export const passkeyDetail = (passkey: { created_at: string; last_used_at: string | null; algorithm: number }): string =>
-  [`Added ${formatDayMonth(passkey.created_at)}`, passkey.last_used_at ? `last used ${dayWord(passkey.last_used_at)}` : "not used yet", algorithmName(passkey.algorithm)].join(" · ");
+/** "Added 2 Dec · last used today" for a passkey row. */
+export const passkeyDetail = (passkey: { created_at: string; last_used_at: string | null }): string =>
+  `Added ${formatDayMonth(passkey.created_at)} · ${passkey.last_used_at ? `last used ${dayWord(passkey.last_used_at)}` : "not used yet"}`;
 
 interface Agent {
   browser: string;

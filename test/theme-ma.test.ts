@@ -72,6 +72,11 @@ const pageText = (site: RenderedSite, path: string): string => {
   return String(file.body);
 };
 
+const TALL_MEDIA: BuildInput["media"] = { m1: { id: "m1", url: "/media/tall.jpg", alt: "A chair", width: 800, height: 1200, variants: [], mime: "image/jpeg" } };
+
+/** The input with one entry's text replaced and a tall photo in the library. */
+const withBody = (input: BuildInput, entryId: string, body: string): BuildInput => ({ ...input, media: TALL_MEDIA, entries: input.entries.map((entry) => (entry.entryId === entryId ? { ...entry, body_md: body } : entry)) });
+
 const htmlPages = (site: RenderedSite): [string, string][] => [
   ...[...site.files].filter(([, file]) => file.contentType.startsWith("text/html")).map(([path, file]): [string, string] => [path, String(file.body)]),
   ["/404", String(site.notFound.body)],
@@ -153,8 +158,34 @@ describe("Ma theme", () => {
     expect(pageText(site, "/b-project")).toContain('<a class="project-nav-before" href="/a-project"><span aria-hidden="true">← </span>A project</a>');
     // A project with no neighbours keeps the link back to its list.
     const alone = pageText(await renderSite(input, async () => null), "/a-project");
-    expect(alone).toContain('<nav class="entry-nav" aria-label="Projects"><a href="/work">All Projects</a></nav>');
+    expect(alone).toContain('<nav class="entry-nav" aria-label="Projects"><a class="entry-nav-all" href="/work">All projects</a></nav>');
     expect(pageText(site, "/tag/walking")).toContain('<p class="list-note">2 posts</p>');
     expect(pageText(site, "/tag/notes")).toContain('<p class="list-note">1 post</p>');
+  });
+
+  it("ends a post with the earlier post and the way back to its list", async () => {
+    const post = pageText(await renderSite(buildInput(), async () => null), "/second-post");
+    expect(post).toContain('<nav class="entry-nav" aria-label="Writing"><a class="entry-nav-earlier" href="/first-post">First post</a><a class="entry-nav-all" href="/blog">All writing</a></nav>');
+  });
+
+  it("numbers a project by its place in the list and names its status", async () => {
+    const project = pageText(await renderSite(buildInput(), async () => null), "/a-project");
+    expect(project).toContain("01 \u2014 Making now · 2026");
+    expect(project).toContain("<dt>Status</dt><dd>Active</dd>");
+  });
+
+  it("puts the page count before the links in a section and shows short dates in the journal", async () => {
+    const list = pageText(await renderSite(buildInput({}, "journal-list"), async () => null), "/blog");
+    const pager = /<nav class="pagination[\s\S]*?<\/nav>/.exec(list)?.[0] ?? "";
+    expect(pager).toContain("pagination-count-first");
+    expect(pager.indexOf("Page 1 of 2")).toBeLessThan(pager.indexOf("Older"));
+    expect(list).toContain(">18 Dec 2026</time>");
+  });
+
+  it("sets a tall photo beside the paragraph before it in a project, not in a post", async () => {
+    const body = "A chair for a small room.\n\n![A chair](/media/tall.jpg)";
+    const input = buildInput();
+    expect(pageText(await renderSite(withBody(input, "pr", body), async () => null), "/a-project")).toMatch(/<div class="beside"><p>A chair for a small room\.<\/p><(p|figure) class="photo-block photo-tall">/);
+    expect(pageText(await renderSite(withBody(input, "p1", body), async () => null), "/first-post")).not.toContain('class="beside"');
   });
 });

@@ -15,7 +15,7 @@ export const formsCss = String.raw`
 .comment-replies>.comment{margin-left:28px;padding-left:16px;border-left:2px solid var(--form-line)}
 .comment-meta{margin:0;font-size:.8667em;color:var(--form-muted)}
 .comment-name{color:var(--form-text);font-weight:600}
-.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.7333em;font-weight:600;vertical-align:1px}
+.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.8462em;font-weight:600;vertical-align:1px}
 .comment-body{font-family:var(--form-body-font);font-size:1.1333em;line-height:1.6;overflow-wrap:anywhere}
 .comment-body p{margin:0 0 .6em}
 .comment-body p:last-child{margin-bottom:0}
@@ -25,7 +25,23 @@ export const formsCss = String.raw`
 .comment-reply:hover,.comment-cancel-reply:hover{text-decoration:underline;text-underline-offset:3px}
 .comments-closed{margin:12px 0 0;padding-top:18px;border-top:1px solid var(--form-line);font-size:.9333em;color:var(--form-muted)}
 
-.comment-form,.contact-form{display:flex;flex-direction:column;gap:14px;color:var(--form-text)}
+/* Pill: a <details> holds the form. An open box drops its pill from view, since the form has its own
+   heading; the pill shows again on keyboard focus, so a keyboard can still close the box. */
+.comment-pill{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;border:var(--form-pill-border,1px solid var(--form-text));border-radius:var(--form-pill-radius,var(--form-button-radius,0));color:var(--form-pill-text,var(--form-text));font-size:.9333em;font-weight:500;cursor:pointer;list-style:none}
+.comment-pill::-webkit-details-marker{display:none}
+.comment-pill:hover{text-decoration:underline;text-underline-offset:3px}
+.comment-pill:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.pill-narrow{display:none}
+.comment-form-box[open]>.comment-pill:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+/* A Reply, or a send the server refused, opens the form without the pill. Pointing at Reply first
+   renders the form at no height: only a rendered radio takes the focus that scrolls to the form. */
+@supports selector(::details-content){
+.comments:has(.comment-reply:hover) .comment-form-box:not([open])::details-content{content-visibility:visible;height:0;overflow:clip}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-form-box:not([open])::details-content,.comments:has(.form-notice-error:target) .comment-form-box:not([open])::details-content{content-visibility:visible;height:auto;overflow:visible}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-pill,.comments:has(.form-notice-error:target) .comment-pill{display:none}
+}
+
+.comment-form,.contact-form{display:flex;flex-direction:column;gap:var(--form-gap,14px);color:var(--form-text)}
 .comment-form{margin-top:24px;padding-top:18px;border-top:1px solid var(--form-line)}
 .comment-form-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
 .comment-form-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
@@ -33,7 +49,7 @@ export const formsCss = String.raw`
 .reply-radio:not(:checked)+.reply-title{display:none}
 .reply-radio:focus-visible+.reply-title{outline:2px solid currentColor;outline-offset:3px}
 .comment-form-head:has(#reply-to-none:checked) .comment-cancel-reply{display:none}
-.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--form-gap,14px)}
 .form-field{display:flex;flex-direction:column;gap:6px}
 .field-label{font-size:.8667em;font-weight:600}
 .field-hint{font-weight:400;color:var(--form-muted)}
@@ -42,7 +58,7 @@ export const formsCss = String.raw`
 .form-field input:focus-visible,.form-field textarea:focus-visible{outline:2px solid var(--form-text);outline-offset:1px}
 .form-turnstile{min-height:65px}
 .form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
-.form-button{min-height:44px;padding:0 22px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}
+.form-button{min-height:var(--form-button-height,44px);padding:0 var(--form-button-padding,22px);border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}
 .form-button:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
 .form-note{font-size:.8667em;color:var(--form-muted)}
 /* The honeypot sits off the page rather than display:none, which some scripts check for. */
@@ -67,6 +83,10 @@ export const formsCss = String.raw`
 .support-link:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
 
 @media (max-width:600px){
+/* A phone shows the comments once their pill is pressed, or when an address or a Reply leads to them. */
+.comments-folded:not(:has(.comment-form-box[open])):not(:has(:target)):not(:target):not(:has(.reply-radio:checked:not(#reply-to-none))) .comment-list{display:none}
+.pill-wide{display:none}
+.comments-folded .pill-narrow{display:inline}
 .form-row{grid-template-columns:1fr}
 .comment-replies>.comment{margin-left:10px;padding-left:12px}
 .comment-reply,.comment-cancel-reply{min-height:44px}

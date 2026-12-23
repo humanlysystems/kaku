@@ -3,8 +3,8 @@
 
 .msg-toolbar-end { display: flex; align-items: center; }
 .cm-counts { font-size: 13px; color: var(--text-3); }
-.cm-counts a { color: var(--text-3); text-decoration: underline; text-underline-offset: 3px; }
-.cm-counts a:hover { color: var(--text); }
+.cm-counts a { color: var(--text-3); text-underline-offset: 3px; }
+.cm-counts a:hover, .cm-counts a:focus-visible { color: var(--text); text-decoration: underline; }
 
 .cm-columns { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .cm-list { flex: 3 1 520px; min-width: 0; max-width: 820px; display: flex; flex-direction: column; gap: 14px; }
@@ -21,9 +21,9 @@
 
 .cm-reply { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .cm-reply-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
-.cm-reply-field { border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
+textarea.cm-reply-field { border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
 
-.cm-aside { flex: 1 1 260px; min-width: 0; max-width: 340px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
+.cm-aside { flex: 1 1 260px; min-width: 0; max-width: 376px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
 .cm-aside-title { font-size: 13px; font-weight: 600; color: var(--text-3); }
 .cm-aside-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .cm-aside-note { font-size: 12px; line-height: 1.5; color: var(--text-3); }

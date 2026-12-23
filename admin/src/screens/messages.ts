@@ -7,7 +7,7 @@ import { api, query } from "../api";
 import { type AdminComment, commentCard, type CommentPage, type CommentStatus, howCommentsAreChecked } from "../components/messages-comments";
 import { eraseSection } from "../components/messages-erase";
 import { messageLink } from "../components/messages-list";
-import { type Message, type MessageStatus, readTime } from "../components/messages-format";
+import type { Message, MessageStatus } from "../components/messages-format";
 import { type Folder as MessageFolder, reader, type ReaderActions } from "../components/messages-reader";
 import { busy, chips, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, toast } from "../components/ui";
 import { h, replace } from "../dom";
@@ -96,7 +96,7 @@ function render(params: URLSearchParams): HTMLElement {
   function drawChips(): void {
     const counts = data?.counts ?? {};
     const known = Boolean(data && commentCounts);
-    replace(chipsHolder, chips("Message folders", FOLDERS.map((item) => ({ label: item.label, count: known ? folderCount(item.key, counts, commentCounts ?? NO_COMMENT_COUNTS) : undefined, to: addressFor({ folder: item.key }), current: item.key === state.folder }))));
+    replace(chipsHolder, chips("Message folders", FOLDERS.map((item) => ({ label: item.label, count: known ? folderCount(item.key, counts, commentCounts ?? NO_COMMENT_COUNTS) : undefined, to: addressFor({ folder: item.key }), current: item.key === state.folder })), "chips-folders"));
   }
 
   async function act(change: () => Promise<unknown>, done: string): Promise<void> {
@@ -164,7 +164,7 @@ function render(params: URLSearchParams): HTMLElement {
     if (state.folder === "comments") return;
     const messageFolder: MessageFolder = state.folder;
     const message = data?.messages.find((item) => item.id === state.open);
-    replace(readerHolder, message ? reader(message, messageFolder, actionsFor(message), readTime(message.created_at)) : h("div", { class: ["panel", "msg-reader", "msg-reader-empty"] }, h("p", { class: "muted" }, "Choose a message to read it.")));
+    replace(readerHolder, message ? reader(message, messageFolder, actionsFor(message)) : h("div", { class: ["panel", "msg-reader", "msg-reader-empty"] }, h("p", { class: "muted" }, "Choose a message to read it.")));
   }
 
   /** In Spam, messages and comments page together, so Older shows while either list has more. */

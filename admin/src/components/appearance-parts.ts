@@ -34,7 +34,7 @@ export function themeColours<T extends HTMLElement>(element: T, theme: ThemeDefi
 }
 
 /** A link to Settings › Reading for owners; editors cannot open Settings, so they get the words only. */
-export const settingsLink = (label: string): Child => (can("settings") ? h("a", { class: "link", href: href("/settings/reading") }, label) : label);
+export const settingsLink = (label: string): Child => (can("settings") ? h("a", { class: "prose-link", href: href("/settings/reading") }, label) : label);
 
 /** The CSS class for a font name the appearance settings accept. */
 export const fontClass = (font: string): string => `ap-font-${font.toLowerCase().replace(/\s+/g, "-")}`;

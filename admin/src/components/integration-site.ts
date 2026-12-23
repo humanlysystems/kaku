@@ -6,7 +6,7 @@ import { api, ApiError } from "../api";
 import { h } from "../dom";
 import { navigate } from "../router";
 import type { IntegrationsData } from "./integrations-types";
-import { integrationPage, integrationsChange, keyInput, removeSection } from "./integration-page";
+import { integrationPage, integrationsChange, keyInput, keyRow, removeSection } from "./integration-page";
 import { controlRow, group, switchRow } from "./settings-rows";
 import { busy, errorMessage, showFieldError, toast } from "./ui";
 
@@ -78,7 +78,7 @@ export function newsletterPage(data: IntegrationsData): HTMLElement {
   const { newsletter } = data;
   const key = keyInput(newsletter.hasKey, "Paste your API key");
   const enabled = switchRow("Signup form", "At the end of every post and on the home page", newsletter.hasKey && newsletter.enabled);
-  const account = group("Account", [controlRow("API key", "From Buttondown › Settings › API. Stored encrypted and never shown again", key)]);
+  const account = group("Account", [keyRow("From Buttondown › Settings › API. Stored encrypted and never shown again", key, newsletter.hasKey)]);
   const form = group("On the site", [enabled.element]);
   form.append(
     h("p", { class: "set-note" }, "The form has the same bot check, hidden field and rate limit as the contact form. Buttondown receives only the address someone types, and sends its own confirmation email."),

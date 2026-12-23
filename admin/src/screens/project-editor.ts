@@ -114,13 +114,13 @@ class ProjectForm {
     ].filter((part): part is HTMLElement => Boolean(part));
   }
 
+  /** Unpublish sits in the page editor's menu, behind "Write the page", as it does for posts and pages. */
   private publishingActions(): HTMLElement[] {
     const published = this.entry.status === "published";
     return [
       linkButton("Cancel", "/projects", { kind: "btn2" }),
-      published ? button("Unpublish", (event) => void this.publishStep(event.currentTarget as HTMLButtonElement, "unpublish"), { kind: "btn-quiet" }) : null,
-      button(published ? "Publish changes" : "Publish", (event) => void this.publishStep(event.currentTarget as HTMLButtonElement, "publish")),
-    ].filter((control): control is HTMLButtonElement | HTMLAnchorElement => Boolean(control));
+      button(published ? "Publish changes" : "Publish", (event) => void this.publish(event.currentTarget as HTMLButtonElement)),
+    ];
   }
 
   private drawTitle(): void {
@@ -238,13 +238,12 @@ class ProjectForm {
     void saveOrder(next, this.draft.id).catch((error: unknown) => toast(errorMessage(error), "error"));
   }
 
-  private async publishStep(control: HTMLButtonElement, step: "publish" | "unpublish"): Promise<void> {
+  private async publish(control: HTMLButtonElement): Promise<void> {
     await this.flush();
     if (this.failed) return;
-    const body = step === "publish" ? { version: this.entry.version, scheduledFor: null } : { version: this.entry.version };
     const done = await busy(control, async () => {
       try {
-        await api.post(`/entries/${this.draft.id}/${step}`, body);
+        await api.post(`/entries/${this.draft.id}/publish`, { version: this.entry.version, scheduledFor: null });
         return true;
       } catch (error) {
         if (error instanceof ApiError && error.status === 409 && error.body.code === "stale_version") {
@@ -255,7 +254,7 @@ class ProjectForm {
       }
     });
     if (!done) return;
-    toast(step === "publish" ? "Published." : "Unpublished. The project is a draft again.");
+    toast("Published.");
     await navigate(`/projects/${this.draft.id}`, { replace: true });
   }
 }

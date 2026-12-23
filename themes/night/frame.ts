@@ -12,13 +12,20 @@ const CLOSE_ICON = raw('<svg class="icon-close" aria-hidden="true" width="18" he
 /** The header menu shows unless the owner turned it off or left it empty. */
 export const headerMenuShown = (context: PageContext): boolean => context.site.appearance.menuPlacement !== "off" && context.site.menus.header.length > 0;
 
+/** The social profiles, when the owner shows them. */
+function socialLinks(context: PageContext, className: string): SafeHtml | "" {
+  const { appearance, social } = context.site;
+  if (!appearance.showSocial || !social.length) return "";
+  return html`<ul class="${className}">${social.map((link) => html`<li><a href="${safeUrl(link.url) ?? "/"}" rel="me">${link.label}</a></li>`)}</ul>`;
+}
+
 function phoneMenu(context: PageContext): SafeHtml {
   const { header, footer } = context.site.menus;
   return html`<details class="phone-menu">
 <summary>${MENU_ICON}${CLOSE_ICON}<span class="label-open">Menu</span><span class="label-close">Close</span></summary>
 <div class="phone-panel">
 <span class="phone-panel-label" aria-hidden="true">Menu</span>
-<nav class="phone-nav" aria-label="Main">${menuList(header, { nested: true })}${footer.length ? menuList(footer, { nested: false, className: "phone-extra" }) : ""}</nav>
+<nav class="phone-nav" aria-label="Main">${menuList(header, { nested: true, className: "phone-list" })}<div class="phone-extras">${footer.length ? menuList(footer, { nested: false, className: "phone-extra" }) : ""}${socialLinks(context, "social-links phone-extra")}</div></nav>
 </div>
 </details>`;
 }
@@ -38,14 +45,12 @@ function footerNote(context: PageContext): SafeHtml {
 }
 
 function siteFooter(context: PageContext): SafeHtml {
-  const { menus, appearance, social } = context.site;
+  const { menus } = context.site;
   // With the header menu off, the footer menu is the site's navigation landmark.
   const footerNav = menus.footer.length ? html`<nav aria-label="${headerMenuShown(context) ? "Footer" : "Main"}">${menuList(menus.footer, { nested: false })}</nav>` : "";
-  const profiles = appearance.showSocial ? social : [];
-  const socialList = profiles.length ? html`<ul class="social-links">${profiles.map((link) => html`<li><a href="${safeUrl(link.url) ?? "/"}" rel="me">${link.label}</a></li>`)}</ul>` : "";
   const policy = privacyLinks(context.site);
   const policyList = policy.length ? html`<ul>${policy.map((link) => html`<li><a href="${link.url}">${link.label}</a></li>`)}</ul>` : "";
-  return html`<footer class="site-footer"><div class="footer-bar"><div class="footer-links">${footerNav}${socialList}${policyList}</div>${footerNote(context)}</div></footer>`;
+  return html`<footer class="site-footer"><div class="footer-bar"><div class="footer-links">${footerNav}${socialLinks(context, "social-links")}${policyList}</div>${footerNote(context)}</div></footer>`;
 }
 
 /** Wraps a page's main content in the shared header and footer. */

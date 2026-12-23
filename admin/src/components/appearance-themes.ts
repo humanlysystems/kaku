@@ -60,7 +60,7 @@ export interface ThemeDefinition {
   textCase: "as-written" | "lower";
   motion: "none" | "fade-in";
   /** Colours and site name the preview tiles draw with; set as CSS variables at run time. */
-  preview: { background: string; ink: string; accent: string; siteName: string; sideMenu: boolean };
+  preview: { background: string; ink: string; accent: string; siteName: string; sideMenu: boolean; /** Behind the Style tab's sample text, where it is not the background above. */ paper?: string };
 }
 
 /** The fields of theme.json the admin reads; the full schema is ThemeManifest in src/render/types.ts. */
@@ -155,7 +155,7 @@ export const THEMES: ThemeDefinition[] = [
     manifest: minimalManifest as ThemeManifestFile,
     description: "Text-first, posts by year",
     homePage: "Intro, latest posts, projects",
-    preview: { background: "#FFFFFF", ink: "#1D1D1F", siteName: "Your Site", sideMenu: false },
+    preview: { background: "#FFFFFF", ink: "#1D1D1F", siteName: "Your Site", sideMenu: false, paper: "#FBFAF7" },
     shapes: { "year-list": "year-list", cards: "cards", masonry: "masonry" },
   }),
   definition("night", {

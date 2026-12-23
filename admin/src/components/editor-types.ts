@@ -45,6 +45,8 @@ export interface EntryResponse {
   tags: string[];
   category: string | null;
   scheduledCopy?: ScheduledCopy | null;
+  /** How many revisions the server keeps of this entry now. */
+  revisionCount: number;
 }
 
 export interface RevisionSummary {

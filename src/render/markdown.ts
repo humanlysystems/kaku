@@ -18,6 +18,14 @@ export type MediaLookup = (url: string) => MediaRef | null;
 const HEADING_ID_CHARS = 80;
 const WORDS_PER_MINUTE = 230;
 
+/** Each paragraph's three tokens, in page order. */
+function* paragraphs<T extends { type: string }>(tokens: readonly T[]): Generator<{ open: T; inline: T; close: T }> {
+  for (let index = 0; index + 2 < tokens.length; index++) {
+    const [open, inline, close] = [tokens[index], tokens[index + 1], tokens[index + 2]];
+    if (open?.type === "paragraph_open" && inline?.type === "inline" && close?.type === "paragraph_close") yield { open, inline, close };
+  }
+}
+
 function createRenderer(lookup: MediaLookup, support: PublicSupportLink | null): InstanceType<typeof MarkdownIt> {
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
   const defaultValidate = md.validateLink.bind(md);
@@ -52,6 +60,35 @@ function createRenderer(lookup: MediaLookup, support: PublicSupportLink | null):
     (tokens[index] as Token).attrSet("id", id);
     return self.renderToken(tokens, index, options);
   };
+
+  // A paragraph holding only one image is a photo of its own. The classes let a theme place it by its
+  // shape, and the image's Markdown title, which the editor writes as the caption, shows under it.
+  md.core.ruler.push("photo_blocks", (state) => {
+    for (const { open, inline, close } of paragraphs(state.tokens)) {
+      const image = inline.children?.length === 1 ? inline.children[0] : undefined;
+      if (image?.type !== "image" || open.hidden) continue;
+      const media = lookup(String(image.attrGet("src") ?? ""));
+      open.attrJoin("class", "photo-block");
+      if (media?.width && media.height && media.height > media.width) open.attrJoin("class", "photo-tall");
+      const caption = String(image.attrGet("title") ?? "").trim();
+      if (!caption) continue;
+      image.attrs = image.attrs?.filter(([name]) => name !== "title") ?? null;
+      const figcaption = new state.Token("html_inline", "", 0);
+      figcaption.content = `<figcaption>${escapeHtml(caption)}</figcaption>`;
+      inline.children = [image, figcaption];
+      open.tag = close.tag = "figure";
+    }
+  });
+
+  // A paragraph holding only a link that ends in an arrow is a way onward, not part of the text, so
+  // themes set it as a small link of its own.
+  md.core.ruler.push("standalone_links", (state) => {
+    for (const { open, inline } of paragraphs(state.tokens)) {
+      const children = inline.children ?? [];
+      if (children[0]?.type !== "link_open" || children.at(-1)?.type !== "link_close" || children.filter((token) => token.type === "link_open").length !== 1) continue;
+      if (/(?:→|->)\s*$/.test(md.renderer.renderInlineAsText(children, md.options, {}))) open.attrJoin("class", "standalone-link");
+    }
+  });
 
   // A paragraph whose only content is a video link becomes an embed, as the editor writes it.
   md.core.ruler.push("video_embeds", (state) => {

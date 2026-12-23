@@ -5,7 +5,7 @@
 import { api, query } from "../api";
 import { h, uid } from "../dom";
 import { session } from "../session";
-import { layoutPreview, layoutThumb } from "./appearance-layout-drawings";
+import { layoutPreview, layoutThumb, type PageCounts } from "./appearance-layout-drawings";
 import { settingsLink } from "./appearance-parts";
 import type { AppearanceStore, Section } from "./appearance-state";
 import { anyLayout, defaultLayoutOptions, type LayoutOption, type ThemeLayout } from "./appearance-themes";
@@ -110,21 +110,28 @@ function sectionNote(section: Section, counts: SectionCounts | null, siteDefault
     const base = siteDefault ? `Per page overrides the site default (${siteDefault}) from Settings › Reading for this section only.` : "Per page overrides the site default from Settings › Reading for this section only.";
     return `${base} ${section.name} has ${plural(counts.published, "published post")}, so at ${section.perPage} a page its list has ${plural(pages, "page")}.`;
   }
-  const label = anyLayout(section.layout)?.label ?? section.layout;
-  return `If you switch to a theme without ${label}, ${section.name} moves to the closest layout it offers, and Kaku tells you before it rebuilds.`;
+  const layout = anyLayout(section.layout);
+  // Every theme has a text layout much like the next, so only photo layouts carry the warning.
+  if (layout?.kind !== "photo") return "";
+  const { label } = layout;
+  // Iki's and Ma's rows without a photo still count when the side alternates.
+  const swapsSides = layout.id === "alternating" && section.showCovers && (section.layoutOptions.imageSide ?? "alternate") === "alternate";
+  const rowsWithoutPhoto = swapsSides ? "A post without a cover image keeps a text-only row, so the photo side still alternates. " : "";
+  return `${rowsWithoutPhoto}If you switch to a theme without ${label}, ${section.name} moves to the closest layout it offers, and Kaku tells you before it rebuilds.`;
 }
 
-function sectionCard(store: AppearanceStore, section: Section): HTMLElement {
+function sectionCard(store: AppearanceStore, section: Section, onCounts: (counts: SectionCounts) => void): HTMLElement {
   const titleId = uid("ap-sec");
   const meta = h("span", { class: "ap-row-hint" }, section.path);
   const note = h("p", { class: "ap-row-hint" });
-  const options = h("div");
+  const options = h("div", { class: "ap-option-holder" });
   let counts: SectionCounts | null = null;
   const siteDefault = store.saved.postsPerPage;
 
   const refresh = () => {
     meta.textContent = countsLine(section, counts);
     note.textContent = sectionNote(section, counts, siteDefault);
+    note.hidden = !note.textContent;
   };
   const changed = () => {
     store.previewPath = section.path;
@@ -140,6 +147,7 @@ function sectionCard(store: AppearanceStore, section: Section): HTMLElement {
     .then((result) => {
       counts = result;
       refresh();
+      onCounts(result);
     })
     .catch(() => undefined);
   refresh();
@@ -160,7 +168,13 @@ function sectionCard(store: AppearanceStore, section: Section): HTMLElement {
   );
 }
 
-function previewPanel(store: AppearanceStore): HTMLElement {
+/** What the preview's page line needs; only posts, whose per-page number the card explains too. */
+function pageCounts(section: Section, counts: SectionCounts | undefined, siteDefault: number | undefined): PageCounts | null {
+  const perPage = section.perPage ?? siteDefault;
+  return section.type === "post" && counts && perPage ? { published: counts.published, perPage } : null;
+}
+
+function previewPanel(store: AppearanceStore, counts: Map<string, SectionCounts>): { element: HTMLElement; draw: () => void } {
   const title = h("h2", { class: "ap-section-title" });
   const holder = h("div");
   const host = session.config?.siteOrigin ? new URL(session.config.siteOrigin).host : "";
@@ -169,26 +183,36 @@ function previewPanel(store: AppearanceStore): HTMLElement {
     if (!section) return;
     title.textContent = `Preview · ${section.name}`;
     const shape = (store.theme.layouts.find((item) => item.id === section.layout) ?? store.theme.layouts[0]!).shape;
-    holder.replaceChildren(layoutPreview(store.theme, section, shape, host, store.appearance.accent));
+    holder.replaceChildren(layoutPreview(store.theme, section, shape, host, store.appearance.accent, pageCounts(section, counts.get(section.path), store.saved.postsPerPage)));
   };
   draw();
   store.onChange(draw);
-  return h("aside", { class: "ap-aside" }, h("section", { class: ["panel", "ap-aside-card"] }, title, holder, h("p", { class: "ap-row-hint" }, "Updates as you choose. Saving rebuilds this section’s list pages and the home page block that shows it.")));
+  const element = h("aside", { class: "ap-aside" }, h("section", { class: ["panel", "ap-aside-card"] }, title, holder, h("p", { class: "ap-row-hint" }, "Updates as you choose. Saving rebuilds this section’s list pages and the home page block that shows it.")));
+  return { element, draw };
 }
 
 export function layoutsTab(store: AppearanceStore): HTMLElement {
   const theme = store.theme;
   const offers = listWords(theme.layouts.map((item) => item.label));
-  const hasOptions = theme.layouts.some((item) => item.options.length > 0);
+  // Said only where a section starts out with options on the screen.
+  const defaultHasOptions = Boolean(theme.layouts[0]?.options.length);
   const intro = h(
     "p",
     { class: "ap-intro" },
     `How each section’s list looks. Your theme, ${theme.label}, offers ${offers}; other themes offer their own layouts, and only the active theme’s appear here. `,
-    hasOptions ? "A layout’s own options appear under it when it is chosen. " : null,
+    defaultHasOptions ? "A layout’s own options appear under it when it is chosen. " : null,
     "Single posts, pages and projects follow the theme; a post can change only its cover, and a page only its width, in its Publish step. What the home page shows is set in ",
     settingsLink("Settings › Reading › Home page"),
     ".",
   );
   if (store.sections.length === 0) return h("div", { class: "panels" }, intro, h("div", { class: "panel" }, emptyState("No sections yet", "Sections such as a blog or a projects list are created in Settings › Reading.")));
-  return h("div", { class: "panels" }, intro, h("div", { class: "ap-columns" }, h("div", { class: ["ap-main", "ap-main-wide"] }, store.sections.map((section) => sectionCard(store, section))), previewPanel(store)));
+  const counts = new Map<string, SectionCounts>();
+  const preview = previewPanel(store, counts);
+  const cards = store.sections.map((section) =>
+    sectionCard(store, section, (result) => {
+      counts.set(section.path, result);
+      preview.draw();
+    }),
+  );
+  return h("div", { class: "panels" }, intro, h("div", { class: ["ap-columns", "ap-columns-layouts"] }, h("div", { class: ["ap-main", "ap-main-wide"] }, cards), preview.element));
 }

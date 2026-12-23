@@ -4,10 +4,11 @@
 import { html, raw, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { menuList, picture } from "../../src/render/document";
 import type { MediaRef, MenuLink, PageContext, PublishedEntry } from "../../src/render/types";
+import { shortDate } from "../shared/dates";
 import { privacyLinks } from "../shared/privacy";
 
 /** The photo shapes the mocks use; each maps to an aspect-ratio class in style.ts. */
-export type PhotoShape = "3x4" | "4x5" | "3x2" | "4x3" | "21x9";
+export type PhotoShape = "1x1" | "3x4" | "4x5" | "3x2" | "4x3" | "21x9";
 
 const CREDIT_URL = "https://getkaku.org";
 
@@ -24,6 +25,9 @@ export interface LabelledLink {
 export const entryHref = (entry: PublishedEntry): string => safeUrl(entry.path) ?? "/";
 
 export const timeTag = (context: PageContext, iso: string): SafeHtml => html`<time datetime="${iso}">${context.formatDate(iso)}</time>`;
+
+/** The short date lists show, such as 18 Dec 2026. */
+export const shortTimeTag = (context: PageContext, iso: string): SafeHtml => html`<time datetime="${iso}">${shortDate(context.site, iso)}</time>`;
 
 /** A cropped photo in one of the mock shapes. The grey slot shows while the image loads. */
 export const photo = (media: MediaRef, shape: PhotoShape, sizes: string, eager = false): SafeHtml =>
@@ -50,9 +54,11 @@ export function projectLinks(entry: PublishedEntry): LabelledLink[] {
   });
 }
 
+const STATUS_LABELS: Record<string, string> = { active: "Active", paused: "Paused", archived: "Archived" };
+
 /** The small accent label over a title: a post's category or first tag, a project's status. */
 export function kickerText(entry: PublishedEntry): string {
-  if (entry.type === "project") return textField(entry, "status");
+  if (entry.type === "project") return STATUS_LABELS[textField(entry, "status")] ?? "";
   return entry.category?.name ?? entry.tags[0]?.name ?? "";
 }
 
@@ -78,11 +84,12 @@ export function tagList(entry: PublishedEntry): SafeHtml | "" {
   return html`<ul class="tags" aria-label="Tags">${tags.map((term) => html`<li><a href="${safeUrl(term.path ?? "") ?? "/"}">${term.name}</a></li>`)}</ul>`;
 }
 
-/** The feed and, when the owner shows them, the social profiles: the small links after the menus. */
-function extraLinks(context: PageContext): LabelledLink[] {
+const FEED_LINK: LabelledLink = { label: "Feed", url: "/feed.xml" };
+
+/** The social profiles, when the owner shows them. The footer lists them before the feed, the phone menu after it. */
+function socialLinks(context: PageContext): LabelledLink[] {
   // The core builds each profile address from the stored handle; safeUrl is a last guard.
-  const social = context.site.appearance.showSocial ? context.site.social.flatMap((link) => (safeUrl(link.url) ? [{ label: link.label, url: link.url }] : [])) : [];
-  return [...social, { label: "Feed", url: "/feed.xml" }];
+  return context.site.appearance.showSocial ? context.site.social.flatMap((link) => (safeUrl(link.url) ? [{ label: link.label, url: link.url }] : [])) : [];
 }
 
 const extraList = (links: LabelledLink[], className: string): SafeHtml =>
@@ -98,7 +105,7 @@ function phoneMenu(context: PageContext, header: readonly MenuLink[]): SafeHtml 
 <div class="menu-panel">
 <p class="menu-panel-label" aria-hidden="true">Menu</p>
 <nav aria-label="Main">${menuList(header, { nested: true, className: "menu-panel-list" })}</nav>
-${extraList(extraLinks(context), "menu-panel-extra")}
+${extraList([FEED_LINK, ...socialLinks(context)], "menu-panel-extra")}
 </div>
 </details>`;
 }
@@ -128,7 +135,7 @@ function siteFooter(context: PageContext): SafeHtml {
   const label = appearance.menuPlacement === "off" || menus.header.length === 0 ? "Main" : "Footer";
   return html`<footer class="site-footer"><div class="footer-inner">
 <span class="footer-name">${context.site.title}</span>
-<div class="footer-links">${footerMenu ? html`<nav aria-label="${label}">${footerMenu}</nav>` : ""}${extraList([...extraLinks(context), ...privacyLinks(context.site)], "footer-extra")}</div>
+<div class="footer-links">${footerMenu ? html`<nav aria-label="${label}">${footerMenu}</nav>` : ""}${extraList([...socialLinks(context), FEED_LINK, ...privacyLinks(context.site)], "footer-extra")}</div>
 ${footerNote(context)}
 </div></footer>`;
 }

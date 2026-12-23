@@ -2,13 +2,14 @@
 // as CommonMark plus GitHub tables with raw HTML switched off. This module holds no DOM code, so the
 // parser and serializer can be exercised without a browser.
 //
-// Two additions to plain CommonMark:
+// Additions to plain CommonMark:
 // - Embeds. A paragraph that holds nothing but one allowlisted YouTube or Vimeo address, such as
 //   `https://www.youtube.com/watch?v=aaaaaaaaaaa` or `https://vimeo.com/123456`, is an embed. The
 //   Markdown stays readable as a bare link anywhere else, and the site's renderer turns that same
 //   paragraph into a player. Any other address in a paragraph of its own stays a plain paragraph.
 // - Tables. The editor does not edit tables; it keeps each one as the exact Markdown lines it was
 //   written in and writes them back unchanged.
+// - Captions. An image's caption is its Markdown title: `![alt text](/media/a.jpg "The caption")`.
 // - Support blocks. A paragraph that holds nothing but `[[support]]` is where the owner's support
 //   button goes (Integrations › Support links). The marker holds no address, so the button always
 //   follows the current support link, and turning the link off or removing it takes every block
@@ -219,18 +220,26 @@ export function tableCells(markdown: string): TableCells {
   return cells;
 }
 
-/** The plain text of a block, with images and embeds named so a diff can show them. */
+const imageText = (image: ProseNode): string => [`[Image: ${(image.attrs.alt as string) || "no description"}]`, image.attrs.title as string].filter(Boolean).join(" ");
+
+/** The plain text of a block, with images (and their captions) and embeds named so a diff can show them. */
 export function blockText(node: ProseNode): string {
   if (node.type.name === "embed") return node.attrs.url as string;
   if (node.type.name === "table") return node.attrs.markdown as string;
   if (node.type.name === "horizontal_rule") return "···";
-  return node.textBetween(0, node.content.size, "\n", (leaf) => (leaf.type.name === "image" ? `[Image: ${(leaf.attrs.alt as string) || "no description"}]` : leaf.type.name === "hard_break" ? "\n" : ""));
+  return node.textBetween(0, node.content.size, "\n", (leaf) => (leaf.type.name === "image" ? imageText(leaf) : leaf.type.name === "hard_break" ? "\n" : ""));
 }
 
 /** A top-level block as a kind and its text, for comparing two versions of a body. */
 export interface TextBlock {
-  kind: "heading2" | "heading3" | "paragraph" | "quote" | "code" | "list" | "divider" | "embed" | "table";
+  kind: "heading2" | "heading3" | "paragraph" | "quote" | "code" | "list" | "divider" | "embed" | "table" | "image";
   text: string;
+}
+
+function holdsOnlyImages(node: ProseNode): boolean {
+  let only = node.childCount > 0;
+  node.forEach((child) => (only &&= child.type === NODES.image));
+  return only;
 }
 
 function blockKind(node: ProseNode): TextBlock["kind"] {
@@ -251,7 +260,7 @@ function blockKind(node: ProseNode): TextBlock["kind"] {
     case "table":
       return "table";
     default:
-      return "paragraph";
+      return holdsOnlyImages(node) ? "image" : "paragraph";
   }
 }
 

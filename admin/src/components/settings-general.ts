@@ -53,29 +53,24 @@ function timeZones(current: string): { value: string; label: string }[] {
 
 const withCurrent = (choices: { value: string; label: string }[], current: string) => (choices.some((choice) => choice.value === current) ? choices : [{ value: current, label: current }, ...choices]);
 
-/** What GET /about answers (src/api/install-details.ts). */
+/** What "About this install" shows of GET /about (src/api/install-details.ts). */
 interface InstallDetails {
   version: string;
-  siteHost: string;
   databaseBytes: number | null;
-  media: { files: number; bytes: number };
-  siteVersions: number;
+  media: { bytes: number };
 }
 
-const plural = (count: number, one: string, many: string): string => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
-
 /**
- * The lines of "About this install". The mockup's Cloudflare account line is replaced by the site's
- * host: the Worker cannot read the account's name without a Cloudflare API token, which Kaku does not hold.
+ * The lines of "About this install". The mockup also names the Cloudflare account, the database and
+ * the bucket, and gives the database a limit. The Worker can read none of those without a Cloudflare
+ * API token, which Kaku does not hold.
  */
 async function installFacts(): Promise<string[]> {
   const about = await api.get<InstallDetails>("/about");
   return [
     `Kaku ${about.version}`,
-    `Site host: ${about.siteHost}`,
     `Database: ${about.databaseBytes === null ? "size unknown" : fileSize(about.databaseBytes)}`,
-    `Media: ${plural(about.media.files, "file", "files")} · ${fileSize(about.media.bytes)}`,
-    `Site versions kept: ${about.siteVersions.toLocaleString("en-GB")}`,
+    `Media: ${fileSize(about.media.bytes)} of 10 GB free on R2`,
   ];
 }
 

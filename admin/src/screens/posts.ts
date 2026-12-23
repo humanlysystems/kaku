@@ -14,7 +14,7 @@ const COLUMNS: Column[] = [
     label: "Title",
     className: "lists-col-title",
     cell: (row) =>
-      h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(`/posts/${row.id}`) }, h("span", { class: "lists-title" }, row.title || "Untitled"), h("span", { class: "lists-path" }, row.public_path))),
+      h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(row.status === "scheduled" ? `/posts/${row.id}?open=schedule` : `/posts/${row.id}`) }, h("span", { class: "lists-title" }, row.title || "Untitled"), h("span", { class: "lists-path" }, row.public_path))),
   },
   { label: "Section", className: "lists-col-section", cell: (row, lookups) => h("td", {}, sectionName(row, lookups)) },
   { label: "Category", className: "lists-col-category", cell: (row) => h("td", {}, row.category ?? "") },
@@ -41,6 +41,7 @@ const screen: Screen = {
         ],
         filters: true,
         columns: COLUMNS,
+        note: "Posts are listed newest first: drafts by their last edit, scheduled posts by the time they are set for. A scheduled post opens on its schedule, where it can be moved, cancelled or published now.",
       },
       context,
     ),

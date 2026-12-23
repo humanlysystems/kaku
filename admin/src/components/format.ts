@@ -2,15 +2,22 @@
 
 import { relativeTime } from "../../../src/lib/relative-time";
 
-const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+const DAY_MS = 86_400_000;
 
-export const formatDate = (iso: string): string => dayMonthYear.format(new Date(iso));
-export const formatDayMonth = (iso: string): string => dayMonth.format(new Date(iso));
-export const formatDateTime = (iso: string): string => `${dayMonth.format(new Date(iso))}, ${time.format(new Date(iso))}`;
-export const formatLongDay = (date: Date = new Date()): string => longDay.format(date);
+const dayMonthFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const dayMonthYearFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
+const longDayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+
+/** Browsers shorten September to "Sept" in British English; the admin gives every month three letters. */
+const threeLetterMonth = (date: string): string => date.replace("Sept", "Sep");
+
+export const formatDate = (iso: string): string => threeLetterMonth(dayMonthYearFormat.format(new Date(iso)));
+export const formatDayMonth = (iso: string): string => threeLetterMonth(dayMonthFormat.format(new Date(iso)));
+export const formatDateTime = (iso: string): string => `${formatDayMonth(iso)}, ${time.format(new Date(iso))}`;
+/** "Monday, 21 December". */
+export const formatLongDay = (date: Date = new Date()): string => `${weekday.format(date)}, ${longDayMonth.format(date)}`;
 
 /** "Edited 20 Dec" for drafts, the schedule for scheduled posts, the date for published ones. */
 export function entryDate(entry: { status: string; updated_at: string; published_at: string | null; scheduled_for: string | null }): string {
@@ -22,6 +29,53 @@ export function entryDate(entry: { status: string; updated_at: string; published
 /** "now", "5 minutes ago", "yesterday", then the date and time, in this browser's time zone. */
 export const ago = (iso: string, now: number = Date.now()): string => relativeTime(iso, now, "en-GB");
 
+/** Whole calendar days between a moment and now, in this browser's time zone. */
+function calendarDaysAgo(iso: string, now: Date): number {
+  const then = new Date(iso);
+  // Compared as UTC days, so a day with a clock change still counts as one.
+  const dayNumber = (date: Date): number => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
+  return dayNumber(now) - dayNumber(then);
+}
+
+/** "21 Dec", with the year once it is not this one. */
+export const shortDate = (iso: string, now: Date = new Date()): string => (new Date(iso).getFullYear() === now.getFullYear() ? formatDayMonth(iso) : formatDate(iso));
+
+/** "09:41" today, "yesterday", then the date. */
+export function clockTime(iso: string, now: Date = new Date()): string {
+  const days = calendarDaysAgo(iso, now);
+  if (days <= 0) return time.format(new Date(iso));
+  return days === 1 ? "yesterday" : shortDate(iso, now);
+}
+
+/** "Today 09:41", "Yesterday 22:03", then "21 Dec, 09:41". */
+export function clockDayTime(iso: string, now: Date = new Date()): string {
+  const days = calendarDaysAgo(iso, now);
+  const clock = time.format(new Date(iso));
+  if (days <= 0) return `Today ${clock}`;
+  return days === 1 ? `Yesterday ${clock}` : `${shortDate(iso, now)}, ${clock}`;
+}
+
 export const greeting = (date: Date = new Date()): string => (date.getHours() < 12 ? "Good morning" : date.getHours() < 18 ? "Good afternoon" : "Good evening");
 
-export const fileSize = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const KB = 1024;
+const MB = KB * 1024;
+const GB = MB * 1024;
+/** From this many of a unit the decimal says nothing useful: "22 MB", but "2.4 MB". */
+const WHOLE_FROM = 10;
+
+const sized = (amount: number, unit: string): string => `${amount < WHOLE_FROM ? amount.toFixed(1) : Math.round(amount)} ${unit}`;
+
+export function fileSize(bytes: number): string {
+  if (bytes < KB) return `${bytes} B`;
+  if (bytes < MB) return `${Math.round(bytes / KB)} KB`;
+  return bytes < GB ? sized(bytes / MB, "MB") : sized(bytes / GB, "GB");
+}
+
+/** The first words of a text on one line, cut between words with "…" when there is more. */
+export function firstWords(text: string, max: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max + 1);
+  const end = cut.lastIndexOf(" ");
+  return `${(end > 0 ? cut.slice(0, end) : line.slice(0, max)).replace(/[\s,;:.–-]+$/, "")}…`;
+}

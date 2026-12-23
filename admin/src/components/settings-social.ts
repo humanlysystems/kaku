@@ -1,6 +1,6 @@
 // The social profiles of Settings › General: each network's name, the address part shown before
 // the handle (the theme adds the same part, docs/design.md "Owner profile and admin details"), and
-// its mark. Marks are drawn in the text colour so they follow light and dark through the tokens.
+// its mark in the network's colour (settings.css).
 
 import { h, s } from "../dom";
 import type { SocialNetwork } from "./settings-types";
@@ -42,5 +42,5 @@ const MARK_PATHS: Partial<Record<SocialNetwork, string>> = {
 export function socialMark(network: SocialNetwork): HTMLElement {
   const path = MARK_PATHS[network];
   const mark = path ? s("svg", { width: 20, height: 20, viewBox: "0 0 24 24", fill: "currentColor" }, s("path", { d: path })) : h("span", { class: "set-social-badge" }, "in");
-  return h("span", { class: "set-social-mark", "aria-hidden": "true" }, mark);
+  return h("span", { class: ["set-social-mark", `set-social-${network}`], "aria-hidden": "true" }, mark);
 }

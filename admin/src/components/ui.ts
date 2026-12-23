@@ -11,11 +11,11 @@ import { session } from "../session";
 type Click = (event: MouseEvent) => void;
 
 export const button = (label: Child, onclick: Click, options: { kind?: "btn" | "btn2" | "btn-danger" | "btn-quiet"; icon?: IconName; type?: "button" | "submit"; disabled?: boolean; extraClass?: string } = {}) =>
-  h("button", { type: options.type ?? "button", class: [options.kind ?? "btn", options.extraClass], onclick, disabled: options.disabled }, options.icon ? icon(options.icon, 14, 2.2) : null, label);
+  h("button", { type: options.type ?? "button", class: [options.kind ?? "btn", options.extraClass], onclick, disabled: options.disabled }, options.icon ? icon(options.icon, 14, 2.4) : null, label);
 
 /** A link styled as a button, to an admin path or a full address. */
-export const linkButton = (label: Child, to: string, options: { kind?: "btn" | "btn2"; icon?: IconName; external?: boolean } = {}) =>
-  h("a", { class: options.kind ?? "btn", href: options.external ? to : href(to), ...(options.external ? { target: "_blank", rel: "noopener" } : {}) }, options.icon ? icon(options.icon, 14, 2.2) : null, label);
+export const linkButton = (label: Child, to: string, options: { kind?: "btn" | "btn2"; icon?: IconName; external?: boolean; extraClass?: string } = {}) =>
+  h("a", { class: [options.kind ?? "btn", options.extraClass], href: options.external ? to : href(to), ...(options.external ? { target: "_blank", rel: "noopener" } : {}) }, options.icon ? icon(options.icon, 14, 2.4) : null, label);
 
 export const iconButton = (name: IconName, label: string, onclick: Click) => h("button", { type: "button", class: "icon-button", "aria-label": label, title: label, onclick }, icon(name));
 
@@ -81,8 +81,8 @@ export function segmented(label: string, value: string, choices: { value: string
 }
 
 /** Filter chips that link to admin paths; the current one is marked. */
-export const chips = (label: string, items: { label: string; count?: number; to: string; current: boolean }[]) =>
-  h("nav", { class: "chips", "aria-label": label }, items.map((item) => h("a", { class: "chip", href: href(item.to), "aria-current": item.current ? "page" : undefined }, item.label, item.count === undefined ? null : h("b", {}, String(item.count)))));
+export const chips = (label: string, items: { label: string; count?: number; to: string; current: boolean }[], extraClass?: string) =>
+  h("nav", { class: ["chips", extraClass], "aria-label": label }, items.map((item) => h("a", { class: "chip", href: href(item.to), "aria-current": item.current ? "page" : undefined }, item.label, item.count === undefined ? null : h("b", {}, String(item.count)))));
 
 export const tabs = (label: string, items: { label: string; to: string; current: boolean }[]) =>
   h("nav", { class: "tabs", "aria-label": label }, items.map((item) => h("a", { class: "tab", href: href(item.to), "aria-current": item.current ? "page" : undefined }, item.label)));
@@ -133,10 +133,10 @@ export function showDialog(dialog: HTMLDialogElement): void {
 }
 
 /** Asks the user to confirm a step. Resolves true when they choose the confirm button. */
-export function confirmDialog(options: { title: string; text: Child; confirm: string; danger?: boolean }): Promise<boolean> {
+export function confirmDialog(options: { title: string; text: Child; confirm: string; danger?: boolean; roomy?: boolean }): Promise<boolean> {
   return new Promise((resolve) => {
     const titleId = uid("dialog");
-    const dialog = h("dialog", { class: "dialog", "aria-labelledby": titleId });
+    const dialog = h("dialog", { class: ["dialog", options.roomy && "dialog-roomy"], "aria-labelledby": titleId });
     const close = (answer: boolean) => {
       dialog.close();
       dialog.remove();
@@ -147,7 +147,7 @@ export function confirmDialog(options: { title: string; text: Child; confirm: st
         "div",
         { class: "dialog-body" },
         h("h2", { class: "dialog-title", id: titleId }, options.title),
-        h("div", { class: "muted" }, options.text),
+        h("div", { class: "dialog-text" }, options.text),
         h("div", { class: "dialog-actions" }, button("Cancel", () => close(false), { kind: "btn2" }), button(options.confirm, () => close(true), { kind: options.danger ? "btn-danger" : "btn" })),
       ),
     );

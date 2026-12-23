@@ -9,7 +9,7 @@ import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from
 import { keymap } from "prosemirror-keymap";
 import { type Node as ProseNode, Slice } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import { EditorState, type Plugin } from "prosemirror-state";
+import { EditorState, type Plugin, Selection } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import { bubbleFor, bubblePlugin } from "./editor-bubble";
 import { type InsertSources, insertFor, insertPlugin } from "./editor-insert";
@@ -78,6 +78,52 @@ function tableView(node: ProseNode): NodeView {
   return { dom };
 }
 
+/**
+ * Draws an image with its caption under it. The caption is the image's Markdown title and is typed in
+ * place; an image without one shows no field.
+ */
+function imageView(node: ProseNode, view: EditorView, getPos: () => number | undefined): NodeView {
+  let shown = node;
+  const image = h("img", {});
+  const caption = h("textarea", { class: "ed-caption", rows: 1, "aria-label": "Caption" });
+  const dom = h("span", { class: "ed-figure" }, image, caption);
+  const draw = () => {
+    image.src = shown.attrs.src as string;
+    image.alt = (shown.attrs.alt as string | null) ?? "";
+    const text = (shown.attrs.title as string | null) ?? "";
+    if (caption.value !== text) caption.value = text;
+    // While someone retypes a caption the emptied field stays; it goes once they leave it.
+    caption.hidden = !text && document.activeElement !== caption;
+  };
+  caption.addEventListener("input", () => {
+    const position = getPos();
+    // A Markdown title is one line, so pasted line breaks become spaces.
+    const title = caption.value.replace(/\s*\n\s*/g, " ");
+    if (position !== undefined) view.dispatch(view.state.tr.setNodeMarkup(position, null, { ...shown.attrs, title: title || null }));
+  });
+  caption.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    const position = getPos();
+    if (position !== undefined) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(view.state.doc.resolve(position).after()))));
+    view.focus();
+  });
+  caption.addEventListener("blur", () => (caption.hidden = !caption.value));
+  draw();
+  return {
+    dom,
+    update: (next) => {
+      if (next.type !== shown.type) return false;
+      shown = next;
+      draw();
+      return true;
+    },
+    // The caption field handles its own typing, clicks and selection.
+    stopEvent: (event) => event.target === caption,
+    ignoreMutation: (mutation) => mutation.type !== "selection" || document.activeElement === caption,
+  };
+}
+
 /** Pasted plain text is read as Markdown, so a pasted draft keeps its headings, lists and links. */
 function pasteMarkdown(text: string): Slice {
   const doc = parseMarkdown(text);
@@ -113,7 +159,7 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
   const view: EditorView = new EditorView(options.mount, {
     state: newState(options.markdown, plugins),
     attributes: { class: "ed-prose", role: "textbox", "aria-multiline": "true", "aria-label": options.label, spellcheck: "true" },
-    nodeViews: { table: tableView },
+    nodeViews: { table: tableView, image: imageView },
     clipboardTextParser: pasteMarkdown,
     dispatchTransaction(transaction) {
       view.updateState(view.state.apply(transaction));

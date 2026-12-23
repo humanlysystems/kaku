@@ -4,7 +4,6 @@
 
 import { api } from "../api";
 import { h, uid } from "../dom";
-import { href } from "../router";
 
 export interface MenuItem {
   label: string;
@@ -70,7 +69,7 @@ export function menuPlaceField(menus: Menus, currentPath: string): MenuPlace {
     header.element,
     footer.element,
     positionRow,
-    h("span", { class: "hint" }, "Menus can also be reordered in ", h("a", { class: "link", href: href("/appearance/menus") }, "Appearance › Menus"), "."),
+    h("span", { class: "hint" }, "Menus can also be reordered in Appearance › Menus."),
   );
 
   async function apply(path: string, label: string): Promise<void> {

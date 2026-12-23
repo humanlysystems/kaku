@@ -120,7 +120,8 @@ async function scheduledCopy(db: D1Database, entry: EntryRow): Promise<Scheduled
 
 async function readEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry } = await loadEditable(context, params.id);
-  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)), scheduledCopy: await scheduledCopy(context.env.DB, entry) });
+  const revisions = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM entry_revisions WHERE entry_id = ?").bind(entry.id).first<{ n: number }>();
+  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)), scheduledCopy: await scheduledCopy(context.env.DB, entry), revisionCount: revisions?.n ?? 0 });
 }
 
 const postSectionPaths = async (db: D1Database): Promise<string[]> => (await readSettings(db, "reading")).sections.filter((item) => item.type === "post").map((item) => item.path);

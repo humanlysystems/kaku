@@ -4,7 +4,7 @@
 
 import { html, raw, safeUrl, type SafeHtml } from "../../src/lib/html";
 import { menuList } from "../../src/render/document";
-import type { PageContext } from "../../src/render/types";
+import type { MenuLink, PageContext } from "../../src/render/types";
 import { privacyLinks } from "../shared/privacy";
 
 const CLOSE_ICON = raw('<svg class="icon-close" aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg>');
@@ -12,9 +12,15 @@ const CLOSE_ICON = raw('<svg class="icon-close" aria-hidden="true" width="18" he
 /** The header menu shows unless the owner turned it off or left it empty. */
 export const headerMenuShown = (context: PageContext): boolean => context.site.appearance.menuPlacement !== "off" && context.site.menus.header.length > 0;
 
-/** "01." for the header menu link to `path`, so a section or page carries its place in the menu. */
+/** The site's own addresses in the footer menu that the header menu leaves out, such as a contact page. */
+export function footerPages(context: PageContext): MenuLink[] {
+  const { header, footer } = context.site.menus;
+  return footer.filter((link) => link.url.startsWith("/") && !link.url.includes(".") && !header.some((other) => other.url === link.url));
+}
+
+/** "01." for the menu link to `path`, so a section or page carries its place in the menus: the header's links, then the footer's. */
 export function menuNumber(context: PageContext, path: string): string {
-  const index = context.site.menus.header.findIndex((link) => link.url === path);
+  const index = [...context.site.menus.header, ...footerPages(context)].findIndex((link) => link.url === path);
   return index < 0 ? "" : `${String(index + 1).padStart(2, "0")}.`;
 }
 

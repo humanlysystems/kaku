@@ -24,6 +24,28 @@ declare module "#admin/components/appearance-state" {
   }
 }
 
+declare module "#admin/components/editor-markdown" {
+  export function parseMarkdown(markdown: string): unknown;
+  export function serializeMarkdown(doc: unknown): string;
+}
+
+declare module "#admin/components/messages-format" {
+  export function subjectAndText(text: string): { subject: string; text: string };
+}
+
+declare module "#admin/components/format" {
+  export function shortDate(iso: string, now?: Date): string;
+  export function clockTime(iso: string, now?: Date): string;
+  export function clockDayTime(iso: string, now?: Date): string;
+  export function formatLongDay(date?: Date): string;
+  export function fileSize(bytes: number): string;
+  export function firstWords(text: string, max: number): string;
+}
+
+declare module "#admin/components/editor-diff" {
+  export function diffBodies(before: string, after: string): { kind: string; block?: { kind: string; text: string } }[];
+}
+
 /** A file read as text, for the command-line tool, which runs in Node and not in the Workers runtime. */
 declare module "*?raw" {
   const source: string;

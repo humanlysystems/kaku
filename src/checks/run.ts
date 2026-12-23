@@ -91,7 +91,7 @@ export async function translateMessage(env: Env, text: string): Promise<Translat
     for (let attempt = 1; attempt <= 2; attempt++) {
       const reply = await completeChat(env, connection, translateRequest(text, siteLanguage));
       const problem = translationProblem(text, reply);
-      if (!problem) return { language, text: reply };
+      if (!problem) return { language, text: reply, provider: connection.provider };
       console.warn(JSON.stringify({ event: "translation_rejected", attempt, problem, provider: connection.provider }));
     }
     return null;

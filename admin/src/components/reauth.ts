@@ -5,7 +5,6 @@
 
 import { api, ApiError } from "../api";
 import { h, uid } from "../dom";
-import { icon } from "../icons";
 import { adminPath, href, navigate, screenGuard } from "../router";
 import { loadMe, session } from "../session";
 import { getPasskey } from "../webauthn";
@@ -73,7 +72,7 @@ async function confirmItsYou(reason: string): Promise<boolean> {
       resolve(answer);
     };
     const usePasskey = button(
-      [icon("passkey", 18, 1.8), "Use your passkey"],
+      "Use your passkey",
       () => {
         usePasskey.disabled = true;
         status.replaceChildren();

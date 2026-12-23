@@ -3,7 +3,7 @@
 
 import { html, type SafeHtml } from "../../src/lib/html";
 import { picture } from "../../src/render/document";
-import type { PageContext, PublishedEntry, RelatedEntries } from "../../src/render/types";
+import type { ContactFormData, PageContext, PublishedEntry, RelatedEntries } from "../../src/render/types";
 import { commentsSection, contactForm, newsletterSignup, supportButton } from "../shared/forms";
 import { projectFields } from "./lists";
 import { entryHref } from "./parts";
@@ -59,15 +59,24 @@ ${full}
 ${comments}`;
 }
 
-/** A page at its chosen width; the page at /contact carries the contact form under its text when it is on. */
+/** The contact page opens like a list page, with its form close under the line about it. */
+function contactBody(context: PageContext, entry: PublishedEntry, form: ContactFormData): SafeHtml {
+  const intro = entry.subtitle || entry.excerpt;
+  return html`<article class="page-entry">
+<header class="col list-head"><h1 class="list-title">${entry.title}</h1>${intro ? html`<p class="list-subtitle">${intro}</p>` : ""}</header>
+${entry.markdown.trim() ? html`<div class="col prose">${entry.html}</div>` : ""}
+<div class="col">${contactForm(form, context.site.appearance.mode)}</div>
+</article>`;
+}
+
+/** A page at its chosen width, with its cover as a round portrait. The page at /contact carries the contact form when it is on. */
 export function pageBody(context: PageContext, entry: PublishedEntry): SafeHtml {
-  const { full, inline } = cover(entry);
-  const form = context.contactForm ? html`<div class="col">${contactForm(context.contactForm, context.site.appearance.mode)}</div>` : "";
+  if (context.contactForm) return contactBody(context, entry, context.contactForm);
+  const portrait = entry.cover ? html`<div class="col"><div class="page-portrait">${picture(entry.cover, "160px", { eager: true })}</div></div>` : "";
   return html`<article class="page-entry">
 <header class="col entry-head">${entry.subtitle ? html`<h1 class="entry-title">${entry.title}</h1><p class="standfirst">${entry.subtitle}</p>` : html`<h1 class="entry-title">${entry.title}</h1>`}</header>
-${full}
-<div class="col prose">${inline}${entry.html}</div>
-${form}
+${portrait}
+<div class="col prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>
 </article>`;
 }
 

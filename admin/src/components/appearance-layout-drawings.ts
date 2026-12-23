@@ -3,7 +3,7 @@
 // the choice's own label names the layout.
 
 import { type Child, h } from "../dom";
-import { formatDayMonth } from "./format";
+import { formatDate, formatDayMonth } from "./format";
 import { themeColours } from "./appearance-parts";
 import type { Section } from "./appearance-state";
 import type { LayoutShape, ThemeDefinition } from "./appearance-themes";
@@ -41,68 +41,103 @@ function thumbContent(shape: LayoutShape): Child {
     case "offset":
       return h("span", { class: ["ap-th-grid", "ap-th-grid-2"] }, h("span", { class: "ap-th-column" }, block("ap-th-h-xl")), h("span", { class: ["ap-th-column", "ap-th-offset"] }, block("ap-th-h-xl")));
     case "alternating":
-      return h("span", { class: "ap-th-rows" }, range(THUMB_ALTERNATING).map((index) => h("span", { class: ["ap-th-row", index % 2 === 1 && "ap-th-reverse"] }, block("ap-th-wide"), h("span", { class: "ap-th-lines" }, bar(), bar("ap-th-short")))));
+      return h("span", { class: ["ap-th-rows", "ap-th-spaced"] }, range(THUMB_ALTERNATING).map((index) => h("span", { class: ["ap-th-row", index % 2 === 1 && "ap-th-reverse"] }, block("ap-th-wide"), h("span", { class: "ap-th-lines" }, bar(), bar("ap-th-short")))));
   }
 }
 
 export const layoutThumb = (shape: LayoutShape) => h("span", { class: "ap-lay-thumb", "aria-hidden": "true" }, thumbContent(shape));
 
-const SAMPLE_TITLES = ["Notes on slow mornings", "Walking the ridge", "The lakes above the tree line", "What I keep in my notebook"];
-/** Days before today the sample entries are dated, newest first. */
-const SAMPLE_DAYS_AGO = [0, 2, 9, 39];
-const DAY_MS = 86_400_000;
-
 interface Sample {
   title: string;
-  date: string;
+  /** Days before today the sample entry is dated. */
+  daysAgo: number;
 }
 
-const samples = (): Sample[] => SAMPLE_TITLES.map((title, index) => ({ title, date: formatDayMonth(new Date(Date.now() - SAMPLE_DAYS_AGO[index]! * DAY_MS).toISOString()) }));
+const SAMPLES: Sample[] = [
+  { title: "Notes on Slow Mornings", daysAgo: 0 },
+  { title: "Walking the Ridge", daysAgo: 2 },
+  { title: "The Lakes Above the Tree Line", daysAgo: 9 },
+  { title: "What I Keep in My Notebook", daysAgo: 39 },
+];
+const ALTERNATING_SAMPLES: Sample[] = [
+  { title: "Best street style from the autumn shows", daysAgo: 3 },
+  { title: "Winter accessories worth keeping", daysAgo: 11 },
+  { title: "A week of linen in Lisbon", daysAgo: 20 },
+];
+const DAY_MS = 86_400_000;
+
+const dayOf = (sample: Sample): string => new Date(Date.now() - sample.daysAgo * DAY_MS).toISOString();
+const samplePhoto = (index: number, ...classes: (string | undefined)[]) => h("span", { class: ["ap-pv-photo", `ap-pv-photo-${index + 1}`, ...classes] });
 
 function textList(section: Section, shape: LayoutShape): Child {
   return h(
     "span",
     { class: "ap-pv-list" },
-    samples().map((sample, index) =>
+    SAMPLES.map((sample, index) =>
       h(
         "span",
         { class: "ap-pv-line" },
         shape === "numbered" ? h("span", { class: "ap-pv-number" }, String(index + 1).padStart(2, "0")) : null,
-        shape === "thumb-list" && section.showCovers ? h("span", { class: ["ap-pv-photo", "ap-pv-thumb"] }) : null,
+        shape === "thumb-list" && section.showCovers ? samplePhoto(index, "ap-pv-thumb") : null,
         h("span", { class: "ap-pv-title" }, sample.title),
-        section.showDates ? h("span", { class: "ap-pv-date" }, sample.date) : null,
+        section.showDates ? h("span", { class: "ap-pv-date" }, formatDayMonth(dayOf(sample))) : null,
       ),
     ),
   );
 }
 
-function photoCard(section: Section, sample: Sample, extraPhotoClass?: string): HTMLElement {
-  return h("span", { class: "ap-pv-card" }, section.showCovers ? h("span", { class: ["ap-pv-photo", extraPhotoClass] }) : null, h("span", { class: "ap-pv-title" }, sample.title), section.showDates ? h("span", { class: "ap-pv-date" }, sample.date) : null);
+function photoCard(section: Section, sample: Sample, index: number, extraPhotoClass?: string): HTMLElement {
+  return h("span", { class: "ap-pv-card" }, section.showCovers ? samplePhoto(index, extraPhotoClass) : null, h("span", { class: "ap-pv-title" }, sample.title), section.showDates ? h("span", { class: "ap-pv-date" }, formatDayMonth(dayOf(sample))) : null);
 }
 
 function photoGrid(section: Section, shape: LayoutShape): Child {
   const tall = (index: number) => (shape === "masonry" && index % 3 === 1 ? "ap-pv-photo-tall" : undefined);
-  return h("span", { class: ["ap-pv-grid", shape === "offset" && "ap-pv-offset"] }, samples().map((sample, index) => photoCard(section, sample, tall(index))));
+  return h("span", { class: ["ap-pv-grid", shape === "offset" && "ap-pv-offset"] }, SAMPLES.map((sample, index) => photoCard(section, sample, index, tall(index))));
 }
 
-function alternatingList(section: Section): Child {
+/** `kicker` is the small category line that Iki puts above each title. */
+function alternatingList(section: Section, kicker: string | null): Child {
   const side = String(section.layoutOptions.imageSide ?? "alternate");
   const reversed = (index: number) => side === "right" || (side === "alternate" && index % 2 === 1);
   return h(
     "span",
     { class: "ap-pv-list" },
-    samples()
-      .slice(0, THUMB_ALTERNATING)
-      .map((sample, index) =>
-        h("span", { class: ["ap-pv-alt", reversed(index) && "ap-pv-alt-reverse"] }, section.showCovers ? h("span", { class: ["ap-pv-photo", "ap-pv-alt-photo"] }) : null, h("span", { class: "ap-pv-alt-text" }, h("span", { class: "ap-pv-title" }, sample.title), section.showDates ? h("span", { class: "ap-pv-date" }, sample.date) : null)),
+    ALTERNATING_SAMPLES.map((sample, index) =>
+      h(
+        "span",
+        { class: ["ap-pv-alt", reversed(index) && "ap-pv-alt-reverse"] },
+        section.showCovers ? samplePhoto(index, "ap-pv-alt-photo") : null,
+        h("span", { class: "ap-pv-alt-text" }, kicker ? h("span", { class: "ap-pv-kicker" }, kicker) : null, h("span", { class: "ap-pv-title" }, sample.title), section.showDates ? h("span", { class: "ap-pv-date" }, formatDate(dayOf(sample))) : null),
       ),
+    ),
   );
 }
 
+export interface PageCounts {
+  published: number;
+  perPage: number;
+}
+
+/** Page numbers written out before the pager shortens to "1 2 3 … 12". */
+const PAGER_NUMBERS = 3;
+
+/** The list's page links and how many posts its first page holds; nothing while everything fits on one page. */
+function pagerLine({ published, perPage }: PageCounts): Child {
+  const pages = Math.ceil(published / perPage);
+  if (pages < 2) return null;
+  const others = range(Math.min(pages, PAGER_NUMBERS)).slice(1).map((index) => String(index + 1));
+  const last = pages > PAGER_NUMBERS ? ` … ${pages}` : "";
+  return h("span", { class: "ap-pv-pager" }, "‹ ", h("b", {}, "1"), ` ${others.join(" ")}${last} › · ${perPage} of ${published} published`);
+}
+
 /** The section's list page as the active theme draws it, in miniature, with the site's own address. */
-export function layoutPreview(theme: ThemeDefinition, section: Section, shape: LayoutShape, siteHost: string, accent: string): HTMLElement {
-  const listing = shape === "alternating" ? alternatingList(section) : ["year-list", "thumb-list", "lines", "numbered"].includes(shape) ? textList(section, shape) : photoGrid(section, shape);
-  const page = h("div", { class: ["ap-pv-page", `ap-face-${theme.name}`, theme.textCase === "lower" && "ap-pv-lower"] }, h("span", { class: "ap-pv-heading" }, section.name), listing);
+export function layoutPreview(theme: ThemeDefinition, section: Section, shape: LayoutShape, siteHost: string, accent: string, counts: PageCounts | null): HTMLElement {
+  const pageClasses = ["ap-pv-page", `ap-face-${theme.name}`, theme.textCase === "lower" && "ap-pv-lower"];
+  const heading = h("span", { class: "ap-pv-heading" }, section.name);
+  // Alternating rows need the width, so their preview has no browser bar.
+  if (shape === "alternating") return h("div", { class: "ap-pv", "aria-hidden": "true" }, themeColours(h("div", { class: [...pageClasses, "ap-pv-alternating"] }, heading, alternatingList(section, theme.name === "iki" ? "STYLE" : null)), theme, accent));
+  const listing = ["year-list", "thumb-list", "lines", "numbered"].includes(shape) ? textList(section, shape) : photoGrid(section, shape);
+  const page = h("div", { class: pageClasses }, heading, listing, counts ? pagerLine(counts) : null);
   return h(
     "div",
     { class: "ap-pv", "aria-hidden": "true" },

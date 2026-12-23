@@ -5,6 +5,7 @@
 import { api } from "../api";
 import { type MenuItem, type MenuRow, itemsFromRows, rowsFromItems } from "./appearance-menu-model";
 import { changesFrom } from "./settings-save";
+import type { SocialNetwork } from "./settings-types";
 import { anyLayout, type ColourMode, defaultLayoutOptions, MODE_LABEL, type MenuPlacement, singleModeLabel, type ThemeName, themeByName } from "./appearance-themes";
 
 export interface AppearanceSettings {
@@ -41,6 +42,8 @@ export interface AppearanceResponse {
   menus: Record<MenuLocation, MenuItem[]>;
   /** The site-wide per-page default from Settings › Reading, when the server sends it. */
   postsPerPage?: number;
+  /** The networks with a profile in Settings › General. */
+  socialNetworks: SocialNetwork[];
 }
 
 const clone = <T>(value: T): T => structuredClone(value);

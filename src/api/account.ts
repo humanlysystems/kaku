@@ -437,7 +437,10 @@ async function signInHistory(context: ApiContext, params: Record<string, string>
   // Anyone can fail to sign in as someone, so refused tries have their own, shorter limit and cannot
   // push the sign-ins that worked off the list.
   const newest = "SELECT * FROM (SELECT action, target, outcome, ip_prefix, user_agent, at FROM audit_log WHERE user_id = ?1 AND action = 'sign_in' AND outcome";
-  const { results } = await context.env.DB.prepare(`${newest} = 'done' ORDER BY at DESC LIMIT 40) UNION ALL ${newest} != 'done' ORDER BY at DESC LIMIT 10) ORDER BY at DESC`).bind(params.id).all();
+  const rows = `${newest} = 'done' ORDER BY at DESC LIMIT 40) UNION ALL ${newest} != 'done' ORDER BY at DESC LIMIT 10)`;
+  // A passkey removed since leaves its sign-ins without a name.
+  const label = "(SELECT label FROM passkeys WHERE user_id = ?1 AND 'passkey:' || id = target) AS passkey_label";
+  const { results } = await context.env.DB.prepare(`SELECT *, ${label} FROM (${rows}) ORDER BY at DESC`).bind(params.id).all();
   return json({ signIns: results });
 }
 

@@ -22,12 +22,15 @@ export class CopyPublisher extends Publisher {
 
 const LIMIT_PREFIX = "limit:";
 
-/** The Limiter's counts, kept in the copy: they pace one visitor, who is the only person there. */
-const copyLimiter = (kv: SyncKvStorage) => ({
+/**
+ * The Limiter's counts, kept in the copy: they pace one visitor, who is the only person there. Once
+ * the copy has ended nothing is written, so a request still running then cannot bring storage back.
+ */
+const copyLimiter = (kv: SyncKvStorage, isOpen: () => boolean) => ({
   getByName: (name: string) => ({
     hit: async (limit: number, windowMs: number, pauseAfterLast = false) => {
       const { result, hits } = countHit(kv.get<number[]>(LIMIT_PREFIX + name) ?? [], limit, windowMs, pauseAfterLast, Date.now());
-      kv.put(LIMIT_PREFIX + name, hits);
+      if (isOpen()) kv.put(LIMIT_PREFIX + name, hits);
       return result;
     },
     peek: async (limit: number, windowMs: number) => (kv.get<number[]>(LIMIT_PREFIX + name) ?? []).filter((at) => at > Date.now() - windowMs).length < limit,
@@ -43,10 +46,10 @@ export function clearLimits(kv: SyncKvStorage): void {
 /** Drops every message: mail is never sent, and spam checks need a service the playground has none of. */
 const silentQueue = { send: async () => undefined, sendBatch: async () => undefined };
 
-export function localServices(kv: SyncKvStorage, publisher: () => Publisher) {
+export function localServices(kv: SyncKvStorage, publisher: () => Publisher, isOpen: () => boolean) {
   return {
     PUBLISHER: { idFromName: (name: string) => name, get: publisher },
-    LIMITER: copyLimiter(kv),
+    LIMITER: copyLimiter(kv, isOpen),
     PUBLISH_QUEUE: { send: () => publisher().wake() },
     MAIL_QUEUE: silentQueue,
     CHECKS_QUEUE: silentQueue,

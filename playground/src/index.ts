@@ -97,10 +97,10 @@ async function route(request: Request, env: PlaygroundEnv): Promise<Response> {
   if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" } });
 
   const opensPlayground = url.pathname === TRY_PATH || (url.pathname === "/" && !token);
-  if (token && url.pathname === TRY_PATH) {
-    const adminPath = await copyFor(env, token).openAdminPath();
-    if (adminPath) return new Response(null, { status: 303, headers: { ...NO_STORE, Location: adminPath } });
-  } else if (token) {
+  const adminPath = token && url.pathname === TRY_PATH ? await copyFor(env, token).openAdminPath() : null;
+  // A copy whose admin the visitor moved to TRY_PATH itself is asked for that page like any other.
+  if (adminPath && adminPath !== TRY_PATH) return new Response(null, { status: 303, headers: { ...NO_STORE, Location: adminPath } });
+  if (token && (url.pathname !== TRY_PATH || adminPath)) {
     const answer = await copyFor(env, token).fetch(request);
     if (!answer.headers.has(ENDED_HEADER)) return withHeaders(answer, { "X-Robots-Tag": "noindex" });
   }

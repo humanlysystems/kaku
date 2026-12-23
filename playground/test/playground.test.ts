@@ -4,6 +4,7 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { PLAYGROUND } from "../src/env";
 
 const ORIGIN = "http://localhost:8810";
 const visit = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", Accept: "text/html" };
@@ -24,8 +25,8 @@ async function start(ip = "203.0.113.7"): Promise<string> {
 const copyOf = (cookie: string) => env.COPIES.getByName(cookie.split("=")[1]!.split(".")[0]!);
 
 const asVisitor = (cookie: string, path: string, init: RequestInit = {}) => call(path, { ...init, headers: { ...visit, Cookie: cookie, ...(init.headers as Record<string, string>) } });
-const api = (cookie: string, method: string, path: string, body?: unknown) =>
-  asVisitor(cookie, `/ctrl/api${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", Origin: ORIGIN }, body: body === undefined ? undefined : JSON.stringify(body) });
+const api = (cookie: string, method: string, path: string, body?: unknown, admin = "/ctrl") =>
+  asVisitor(cookie, `${admin}/api${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", Origin: ORIGIN }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 describe("playground", () => {
   it("starts a copy with the sample site, signed in as its owner, and shows the bar", async () => {
@@ -118,6 +119,29 @@ describe("playground", () => {
     expect(answer.headers.get("Location")).toBe("https://getkaku.org/.well-known/security.txt");
   });
 
+  it("follows the admin to a new address, even to the Try Kaku address itself", async () => {
+    const cookie = await start("203.0.113.19");
+    const moveAdmin = async (from: string, to: string) => {
+      const { settings } = (await (await api(cookie, "GET", "/settings", undefined, from)).json()) as { settings: { security: Record<string, unknown> } };
+      expect((await api(cookie, "PUT", "/settings/security", { ...settings.security, adminPath: to }, from)).status).toBe(200);
+      await runDurableObjectAlarm(copyOf(cookie));
+    };
+    await moveAdmin("/ctrl", "/manage");
+    expect((await call("/start", { headers: { ...visit, Cookie: cookie } })).headers.get("Location")).toBe("/manage");
+
+    await moveAdmin("/manage", "/start");
+    const admin = await call("/start", { headers: { ...visit, Cookie: cookie } });
+    expect(admin.status).toBe(200);
+    expect(await admin.text()).toContain('class="pg-bar"');
+  });
+
+  it("refuses changes at any /<word>/api/ address, but opens public pages there", async () => {
+    const cookie = await start("203.0.113.20");
+    expect((await api(cookie, "POST", "/ai/write", {}, "/journal")).status).toBe(403);
+    const page = await asVisitor(cookie, "/journal/api/integrations/ai/openai/models");
+    expect(page.status).toBe(404);
+  });
+
   it("refuses what is off, with a reason", async () => {
     const cookie = await start("203.0.113.11");
     for (const [method, path] of [["POST", "/media?filename=a.png&place=library"], ["POST", "/users/invite"], ["POST", "/me/passkeys/options"], ["POST", "/auth/logout"], ["PUT", "/integrations/akismet"], ["POST", "/ai/write"], ["POST", "/integrations/akismet/verify"]] as const) {
@@ -166,4 +190,14 @@ describe("playground", () => {
     expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
     // Twenty-one copies, each with the whole sample site built.
   }, 60_000);
+
+  // Last, since it uses up the hour's copies for everyone.
+  it("caps new copies across all networks", async () => {
+    const { limit, windowMs } = PLAYGROUND.allCopies;
+    const everyone = env.LIMITER.getByName("copy:all");
+    while ((await everyone.hit(limit, windowMs)).allowed);
+    const refused = await call("/start", { headers: { ...visit, "CF-Connecting-IP": "198.51.100.1" } });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Set-Cookie")).toBeNull();
+  });
 });

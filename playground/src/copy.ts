@@ -46,6 +46,20 @@ interface CopySecrets {
   session: string;
 }
 
+/**
+ * The admin API path a refusal is checked against, or null. A change (POST, PUT, DELETE) is checked
+ * at any /<segment>/api/ address, not only the current admin one: a build that moves the admin can
+ * finish between this check and Kaku's own reading of the address, and the public site takes no
+ * changes there. A read is checked only under the current admin address, so a public page such as
+ * /docs/api/... still opens; a read that slips through during a move reaches no other service,
+ * because the Worker blocks those requests (index.ts).
+ */
+function refusalPath(method: string, path: string, adminPath: string): string | null {
+  if (isUnderPath(path, `${adminPath}/api`)) return path.slice(`${adminPath}/api`.length) || "/";
+  const segments = path.split("/");
+  return isChangeMethod(method) && segments[2] === "api" ? `/${segments.slice(3).join("/")}` : null;
+}
+
 export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
   private readonly kv = this.ctx.storage.kv;
   private site: Env | null = null;
@@ -120,10 +134,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     try {
       const { adminPath } = await livePointer(site);
       const path = normalizePath(new URL(incoming.url).pathname);
-      // Refusals look at any /<segment>/api/ path, not only the current admin address: a build that
-      // moves the admin can finish between this check and Kaku's own reading of the address.
-      const segments = path.split("/");
-      const apiPath = segments[2] === "api" ? `/${segments.slice(3).join("/")}` : null;
+      const apiPath = refusalPath(incoming.method, path, adminPath);
       const refused = this.tooFull(incoming) ?? (apiPath === null ? null : await refusal(incoming.method, apiPath));
       if (refused) return refused;
       const request = await this.asOwner(incoming);
@@ -196,7 +207,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
       HASH_SECRET: this.kv.get<CopySecrets>(SECRETS)?.hash,
       DB: localD1(this.ctx.storage),
       MEDIA: localR2(this.ctx.storage, ASSETS),
-      ...localServices(this.kv, () => this.publisherOf(this.siteEnv())),
+      ...localServices(this.kv, () => this.publisherOf(this.siteEnv()), () => this.isOpen()),
     } as unknown as Env;
     this.site = site;
     return site;

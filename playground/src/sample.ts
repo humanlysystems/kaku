@@ -49,7 +49,8 @@ export const GENERAL = {
 
 const section = (path: string, name: string, type: "post" | "project", layout: string, showCovers = true) => ({ path, name, type, layout, layoutOptions: {}, perPage: null, showCovers, showExcerpts: true, showDates: type === "post" });
 export const SECTIONS = [section("/journal", "Journal", "post", "alternating"), section("/notes", "Notes", "post", "photo-grid", false), section("/work", "Work", "project", "photo-grid")];
-export const HOME = [{ kind: "latest", section: "/journal", count: 5 }, { kind: "intro" }, { kind: "projects", section: "/work" }];
+// Intro first, as on a new install, then the latest posts and the work.
+export const HOME = [{ kind: "intro" }, { kind: "latest", section: "/journal", count: 5 }, { kind: "projects", section: "/work" }];
 export const THEME = "iki";
 
 const link = (label: string, url: string) => ({ label, url, children: [] });

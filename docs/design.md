@@ -382,9 +382,9 @@ try.getkaku.org lets anyone use Kaku for 30 minutes with no sign-up. It is its o
 - **The sample site.** Each copy starts as a sample site in Iki: a journal with covers, notes, a scheduled post, a draft to edit, three projects, pages, comments and messages, and a second person. Dates count back from the moment the copy starts. The ten sample pictures are files of the playground Worker, shared by every copy.
 - **What works.** Writing, publishing and scheduling, site versions and Make live, all five themes and their settings, menus, layouts, the media library with the sample pictures, comments and messages, settings and export.
 - **What is off.** Uploads, invites, passkeys, signing in and out, changing the sign-in email, the public forms, AI models and other services. The server refuses each one with a sentence that says why, and no copy sends email or calls another service.
-- **The bar.** Every page of a copy has a bar with the time left, Start over and Get Kaku, and on the published site a link back to the admin. Start over makes a fresh copy and deletes the old one.
+- **The bar.** Every page of a copy has a bar with the time left and Get Kaku, and on the published site a link back to the admin.
 - **The end.** After 30 minutes the copy's alarm deletes its storage, and the next request shows that the time is up, with Get Kaku and Start a new playground. A copy that grows past 50 MB takes no more changes.
-- **Limits.** One network can start 20 copies an hour. Link previews and prefetches start none: a copy starts only on a browser's own visit or a Start over.
+- **Limits.** One network can start 20 copies an hour. Link previews and prefetches start none: a copy starts only on a browser's own visit or the ended page's Start a new playground button.
 
 ## Limits, AI and comments
 

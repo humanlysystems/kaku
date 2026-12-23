@@ -178,7 +178,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
 
   private tooFull(request: Request): Response | null {
     if (!isChangeMethod(request.method) || this.ctx.storage.sql.databaseSize < PLAYGROUND.maxBytes) return null;
-    return Response.json({ error: "playground", message: "This playground is full. Start over to get a fresh one." }, { status: 413 });
+    return Response.json({ error: "playground", message: "This playground is full, so it takes no more changes." }, { status: 413 });
   }
 
   /** The request as the copy's owner sends it, without the visitor's address and cookies. */

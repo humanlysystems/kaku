@@ -4,8 +4,10 @@
 import { ADMIN_HEADERS } from "../../src/http/headers";
 import { htmlResponse } from "../../src/http/respond";
 import { html } from "../../src/lib/html";
-import { START_PATH } from "./bar";
 import { PLAYGROUND } from "./env";
+
+/** Starts a fresh copy, from the ended page. Answers POST only. */
+export const START_PATH = "/_playground/start";
 
 interface Notice {
   status: number;

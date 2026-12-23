@@ -9,10 +9,9 @@ import { clientIp } from "../../src/http/request";
 import { keyedHash, randomToken } from "../../src/lib/crypto";
 import { isSameOriginPost } from "../../src/forms/common";
 import { limitKey } from "../../src/limiter";
-import { START_PATH } from "./bar";
 import { ENDED_HEADER } from "./copy";
 import { PLAYGROUND, type PlaygroundEnv } from "./env";
-import { noticePage } from "./pages";
+import { noticePage, START_PATH } from "./pages";
 
 export { Limiter } from "../../src/limiter";
 export { PlaygroundCopy } from "./copy";

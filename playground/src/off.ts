@@ -8,7 +8,7 @@ export const INVITES_OFF = { title: "Invites are off in the playground.", text: 
 
 const UPLOADS = "Uploads are off in the playground. Pick one of the sample pictures in Media.";
 const PASSKEYS = "Passkeys are off in the playground, because there is nothing to sign in to.";
-const SIGN_IN = "There is no signing in or out in the playground. Start over gives you a fresh copy.";
+const SIGN_IN = "There is no signing in or out in the playground: it ends by itself after 30 minutes.";
 const EMAIL = "Changing the sign-in email is off in the playground, because it sends no email.";
 const SERVICES = "Connections to other services are off in the playground.";
 

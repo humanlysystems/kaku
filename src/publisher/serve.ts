@@ -6,7 +6,7 @@
 
 import { PUBLISH } from "../config";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
-import { livePointer } from "./pointer";
+import { livePointer, siteKey } from "./pointer";
 import { readRouteFile, readStoredList } from "./build";
 import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type ListedRedirect, type RouteFile, type StoredVersionList } from "./version";
 
@@ -91,12 +91,12 @@ interface Match {
 
 /** Finds a path in a site version's list, reading only the route file it falls in. Null when the list is gone. */
 async function matchPath(env: Env, versionId: string, path: string): Promise<Match | null> {
-  const stored = await cached(`version:${versionId}`, () => readStoredList(env, versionId));
+  const stored = await cached(`${siteKey(env)}version:${versionId}`, () => readStoredList(env, versionId));
   if (!stored) return null;
   // A list written before route files holds every path itself.
   if (!isVersionIndex(stored)) return { object: stored.paths[path], redirect: stored.redirects[path], notFound: stored.notFound };
   const route = stored.routes[routeFor(stored, path)];
-  const file = route ? await cached(`route:${route.key}`, () => readRouteFile(env, route.key)) : null;
+  const file = route ? await cached(`${siteKey(env)}route:${route.key}`, () => readRouteFile(env, route.key)) : null;
   return { object: file?.paths[path], redirect: file?.redirects[path], notFound: stored.notFound };
 }
 

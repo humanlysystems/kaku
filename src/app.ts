@@ -32,7 +32,7 @@ const FORM_HANDLERS = new Map<string, (request: Request, env: Env) => Promise<Re
  * fonts before any site version holds them.
  */
 const ASSET_PATHS = ["/_kaku/admin/", "/_kaku/fonts/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
-const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
+export const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
 
 const notFoundPage = () =>
   htmlResponse(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Not found</title><p>There is no page at this address.</p></html>`, 404, { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" });

@@ -11,28 +11,30 @@ export interface LimitResult {
   retryAfterMs: number;
 }
 
+/**
+ * Decides one attempt from the times already counted, and gives the times to keep. With
+ * `pauseAfterLast`, reaching the limit refuses everything for a full window after the last allowed
+ * attempt, and the count then starts afresh, instead of making room as each attempt ages out.
+ */
+export function countHit(stored: number[], limit: number, windowMs: number, pauseAfterLast: boolean, now: number): { result: LimitResult; hits: number[] } {
+  if (pauseAfterLast && stored.length >= limit) {
+    const until = (stored.at(-1) ?? 0) + windowMs;
+    if (until > now) return { result: { allowed: false, remaining: 0, retryAfterMs: until - now }, hits: stored };
+  }
+  const recent = stored.filter((at) => at > now - windowMs);
+  if (recent.length >= limit) return { result: { allowed: false, remaining: 0, retryAfterMs: (recent[0] ?? now) + windowMs - now }, hits: recent };
+  const hits = [...recent, now];
+  return { result: { allowed: true, remaining: limit - hits.length, retryAfterMs: 0 }, hits };
+}
+
 export class Limiter extends DurableObject<Env> {
-  /**
-   * Records one attempt if the window has room, and reports whether it was allowed. With
-   * `pauseAfterLast`, reaching the limit refuses everything for a full window after the last allowed
-   * attempt, and the count then starts afresh, instead of making room as each attempt ages out.
-   */
+  /** Records one attempt if the window has room, and reports whether it was allowed. */
   async hit(limit: number, windowMs: number, pauseAfterLast = false, now: number = Date.now()): Promise<LimitResult> {
-    const stored = this.ctx.storage.kv.get<number[]>("hits") ?? [];
-    if (pauseAfterLast && stored.length >= limit) {
-      const until = (stored.at(-1) ?? 0) + windowMs;
-      if (until > now) return { allowed: false, remaining: 0, retryAfterMs: until - now };
-    }
-    const recent = stored.filter((at) => at > now - windowMs);
-    if (recent.length >= limit) {
-      this.ctx.storage.kv.put("hits", recent);
-      return { allowed: false, remaining: 0, retryAfterMs: (recent[0] ?? now) + windowMs - now };
-    }
-    recent.push(now);
-    this.ctx.storage.kv.put("hits", recent);
+    const { result, hits } = countHit(this.ctx.storage.kv.get<number[]>("hits") ?? [], limit, windowMs, pauseAfterLast, now);
+    this.ctx.storage.kv.put("hits", hits);
     // Once the window has passed with no new hits the object holds nothing worth keeping.
-    await this.ctx.storage.setAlarm(now + windowMs);
-    return { allowed: true, remaining: limit - recent.length, retryAfterMs: 0 };
+    if (result.allowed) await this.ctx.storage.setAlarm(now + windowMs);
+    return result;
   }
 
   /** Reports whether the window has room, without counting an attempt. */

@@ -256,7 +256,7 @@ export class Publisher extends DurableObject<Env> {
         continue;
       }
       this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, { versionId, generation: next.generation, appliedSeq: input.appliedSeq });
-      await forgetPointer();
+      await forgetPointer(this.env);
       await this.markLive({ versionId, generation: next.generation, appliedSeq: input.appliedSeq });
       // The summary is written once the version is live, so Site versions never has to work it out
       // on a page load; a failure here leaves it null and the list fills it in on its next load.

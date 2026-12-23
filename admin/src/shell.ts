@@ -1,6 +1,6 @@
 // The frame around every signed-in screen: the rail on the left and the screen beside it.
 
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { loadMaintenance, maintenanceNotice } from "./components/maintenance";
 import { avatar, siteMark, toast } from "./components/ui";
 import { h, replace, uid } from "./dom";
@@ -126,8 +126,9 @@ export async function logOut(): Promise<void> {
   if (!mayLeave()) return;
   try {
     await api.post("/auth/logout");
-  } catch {
-    toast("Couldn’t log out. Check your connection and try again.", "error");
+  } catch (error) {
+    // A refusal the server explains, such as the playground's, is shown as it is.
+    toast(error instanceof ApiError && error.status === 403 ? error.message : "Couldn’t log out. Check your connection and try again.", "error");
     return;
   }
   await leaveSignedOut();

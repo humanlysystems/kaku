@@ -36,6 +36,7 @@ const ICONS = {
   upload: [["path", "M12 16V4M7 9l5-5 5 5M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"]],
   trash: [["path", "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"]],
   external: [["path", "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"]],
+  info: [["path", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 7.6v.4"]],
   warning: [["path", "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.3"]],
   alert: [["path", "M12 8v5M12 16.5v.5"], ["circle", 12, 12, 9]],
   clock: [["circle", 12, 12, 8], ["path", "M12 7.5V12l3 2"]],

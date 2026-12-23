@@ -7,3 +7,4 @@ public/_kaku/
 wrangler.local.jsonc
 wrangler.button.jsonc
 .kaku-install.json
+playground/.build/

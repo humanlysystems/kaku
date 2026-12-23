@@ -14,8 +14,11 @@
     "build:fonts": "node scripts/copy-fonts.mjs",
     "deploy": "node bin/deploy.mjs",
     "types": "wrangler types",
-    "check": "wrangler types --check && tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p admin",
-    "test": "vitest run"
+    "check": "wrangler types --check && tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p admin && node scripts/playground-build.mjs && tsc --noEmit -p playground",
+    "test": "vitest run",
+    "playground:build": "npm run build && node scripts/playground-build.mjs",
+    "playground:dev": "npm run playground:build && wrangler dev -c playground/wrangler.jsonc --env local --port 8810",
+    "playground:test": "node scripts/playground-build.mjs && vitest run --root playground"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.1",

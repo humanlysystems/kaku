@@ -22,40 +22,53 @@ interface Held {
   expiresAt: number;
 }
 
-let held: Held | null = null;
+/** By site: one entry on a normal install, one per visitor's copy in the playground. */
+const held = new Map<string, Held>();
 
-const CACHE_URL = "https://kaku.internal/site/live.json";
+type SiteOf = Pick<Env, "SITE_COPY">;
+/** Names the site a value held in this isolate belongs to, so one copy never reads another's. */
+export const siteKey = (env: SiteOf): string => env.SITE_COPY ?? "";
+
+const cacheUrl = (env: SiteOf): string => `https://kaku.internal/${env.SITE_COPY ? `copies/${env.SITE_COPY}/` : ""}site/live.json`;
 
 function isPointer(value: unknown): value is LivePointer {
   const pointer = value as LivePointer;
   return typeof pointer === "object" && pointer !== null && Number.isInteger(pointer.generation) && typeof pointer.activationId === "string" && typeof pointer.adminPath === "string" && (pointer.versionId === null || typeof pointer.versionId === "string");
 }
 
-function keepNewest(candidate: Held): LivePointer {
-  if (!held || candidate.pointer.generation >= held.pointer.generation) held = candidate;
-  else held = { pointer: held.pointer, expiresAt: candidate.expiresAt };
-  return held.pointer;
+function keepNewest(env: SiteOf, candidate: Held): LivePointer {
+  const current = held.get(siteKey(env));
+  const newest = !current || candidate.pointer.generation >= current.pointer.generation ? candidate : { pointer: current.pointer, expiresAt: candidate.expiresAt };
+  held.set(siteKey(env), newest);
+  return newest.pointer;
+}
+
+async function readPointer(env: Env): Promise<LivePointer> {
+  const object = await env.MEDIA.get(POINTER_KEY);
+  const parsed = object ? ((await object.json()) as unknown) : EMPTY_POINTER;
+  return isPointer(parsed) ? parsed : EMPTY_POINTER;
 }
 
 async function refresh(env: Env, now: number): Promise<LivePointer> {
+  // A copy lives in one Durable Object, so its memory is the only place a pointer is held.
+  if (env.SITE_COPY) return keepNewest(env, { pointer: await readPointer(env), expiresAt: now + PUBLISH.pointerTtlMs });
   const cache = caches.default;
-  const cached = await cache.match(CACHE_URL);
+  const cached = await cache.match(cacheUrl(env));
   const cachedExpiry = Number(cached?.headers.get("X-Kaku-Expires") ?? "0");
   if (cached && cachedExpiry > now) {
     const pointer = (await cached.json()) as unknown;
-    if (isPointer(pointer)) return keepNewest({ pointer, expiresAt: cachedExpiry });
+    if (isPointer(pointer)) return keepNewest(env, { pointer, expiresAt: cachedExpiry });
   }
-  const object = await env.MEDIA.get(POINTER_KEY);
-  const parsed = object ? ((await object.json()) as unknown) : EMPTY_POINTER;
-  const pointer = isPointer(parsed) ? parsed : EMPTY_POINTER;
+  const pointer = await readPointer(env);
   const expiresAt = now + PUBLISH.pointerTtlMs;
   const ttlSeconds = Math.ceil(PUBLISH.pointerTtlMs / 1000);
-  await cache.put(CACHE_URL, new Response(JSON.stringify(pointer), { headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${ttlSeconds}`, "X-Kaku-Expires": String(expiresAt) } }));
-  return keepNewest({ pointer, expiresAt });
+  await cache.put(cacheUrl(env), new Response(JSON.stringify(pointer), { headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${ttlSeconds}`, "X-Kaku-Expires": String(expiresAt) } }));
+  return keepNewest(env, { pointer, expiresAt });
 }
 
 export async function livePointer(env: Env, now: number = Date.now()): Promise<LivePointer> {
-  if (held && held.expiresAt > now) return held.pointer;
+  const current = held.get(siteKey(env));
+  if (current && current.expiresAt > now) return current.pointer;
   return refresh(env, now);
 }
 
@@ -63,7 +76,7 @@ export async function livePointer(env: Env, now: number = Date.now()): Promise<L
  * Drops the copy in this isolate and in this location's cache, so the next read goes to R2. The
  * Publisher calls it after a switch; elsewhere the 30-second expiry applies.
  */
-export async function forgetPointer(): Promise<void> {
-  held = null;
-  await caches.default.delete(CACHE_URL);
+export async function forgetPointer(env: SiteOf = {}): Promise<void> {
+  held.delete(siteKey(env));
+  if (!env.SITE_COPY) await caches.default.delete(cacheUrl(env));
 }

@@ -92,6 +92,7 @@ export default defineConfig(async () => {
           bindings: { TEST_MIGRATIONS: migrations, TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", HASH_SECRET: "test-hash-secret-that-is-long-enough-0123456789" } },
       }),
     ],
-    test: { setupFiles: ["./test/apply-migrations.ts"] },
+    // The playground has its own Worker and its own tests (playground/vitest.config.ts).
+    test: { setupFiles: ["./test/apply-migrations.ts"], include: ["test/**/*.test.ts"] },
   };
 });

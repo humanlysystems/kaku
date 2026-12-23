@@ -12,9 +12,14 @@ interface KakuSecrets {
   AI_API_KEY?: string;
 }
 
-interface Env extends KakuSecrets {}
+/** Set only by the playground (playground/), where one Worker holds many sites; a normal install has one and leaves it out. */
+interface KakuSiteCopy {
+  SITE_COPY?: string;
+}
+
+interface Env extends KakuSecrets, KakuSiteCopy {}
 
 declare namespace Cloudflare {
-  interface Env extends KakuSecrets {}
+  interface Env extends KakuSecrets, KakuSiteCopy {}
 }
 

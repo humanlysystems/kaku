@@ -41,6 +41,8 @@ interface Invite {
 interface UsersData {
   users: Person[];
   invites: Invite[];
+  /** Why this site sends no invites. Only the playground answers with it; it replaces the invite form. */
+  invitesOff?: { title: string; text: string };
 }
 
 const ROLE_RIGHTS: [string, boolean, boolean, boolean][] = [
@@ -170,6 +172,9 @@ function inviteForm(reload: () => void): HTMLElement {
   return form;
 }
 
+const invitesOffNote = ({ title, text }: { title: string; text: string }): HTMLElement =>
+  h("section", { class: "set-group", "aria-label": "Invite someone" }, h("h2", { class: "set-group-title" }, "Invite someone"), h("div", { class: ["set-card", "ppl-invites-off"] }, icon("info", 20), h("p", {}, h("strong", {}, title), h("span", { class: "set-hint" }, text))));
+
 /** The sign-in switches from Settings › Security, saved as soon as one changes. */
 function signInRules(data: SettingsData): HTMLElement {
   const rules = signInSwitches(data.settings.security, "Off: once owners have a passkey, only that signs them in. Editors and authors can use emailed codes until they add a passkey.");
@@ -233,7 +238,7 @@ const screen: Screen = {
     Promise.all([api.get<UsersData>("/users"), api.get<SettingsData>("/settings")])
       .then(([people, settings]) => {
         stopLoading();
-        replace(holder, pageHead("Users"), twoColumns([peopleTable(people, reload), inviteForm(reload), signInRules(settings)], asideCards(), { wide: true }));
+        replace(holder, pageHead("Users"), twoColumns([peopleTable(people, reload), people.invitesOff ? invitesOffNote(people.invitesOff) : inviteForm(reload), signInRules(settings)], asideCards(), { wide: true }));
       })
       .catch((error: unknown) => {
         stopLoading();

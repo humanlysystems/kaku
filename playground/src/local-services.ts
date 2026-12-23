@@ -1,0 +1,55 @@
+// The rest of what Kaku expects around it, inside one Durable Object: the Publisher, the limits and
+// the queues. No email leaves a copy and no other service is reached.
+
+import { countHit } from "../../src/limiter";
+import { Publisher } from "../../src/publisher/publisher";
+
+/** The Publisher's own alarm. The copy has one real alarm and shares it out (copy.ts). */
+export interface BuildAlarm {
+  get(): number | null;
+  set(at: number): Promise<void>;
+}
+
+/** Kaku's Publisher, run inside the visitor's copy instead of in an object of its own. */
+export class CopyPublisher extends Publisher {
+  constructor(state: DurableObjectState, env: Env, buildAlarm: BuildAlarm) {
+    super(state, env);
+    const storage = { kv: state.storage.kv, getAlarm: async () => buildAlarm.get(), setAlarm: (at: number) => buildAlarm.set(at) };
+    // The Publisher reads only these three from its context.
+    this.ctx = { storage } as unknown as DurableObjectState<{}>;
+  }
+}
+
+const LIMIT_PREFIX = "limit:";
+
+/** The Limiter's counts, kept in the copy: they pace one visitor, who is the only person there. */
+const copyLimiter = (kv: SyncKvStorage) => ({
+  getByName: (name: string) => ({
+    hit: async (limit: number, windowMs: number, pauseAfterLast = false) => {
+      const { result, hits } = countHit(kv.get<number[]>(LIMIT_PREFIX + name) ?? [], limit, windowMs, pauseAfterLast, Date.now());
+      kv.put(LIMIT_PREFIX + name, hits);
+      return result;
+    },
+    peek: async (limit: number, windowMs: number) => (kv.get<number[]>(LIMIT_PREFIX + name) ?? []).filter((at) => at > Date.now() - windowMs).length < limit,
+    clear: async () => void kv.delete(LIMIT_PREFIX + name),
+  }),
+});
+
+/** Forgets every count, so what the sample content used up is not the visitor's. */
+export function clearLimits(kv: SyncKvStorage): void {
+  for (const [key] of [...kv.list({ prefix: LIMIT_PREFIX })]) kv.delete(key);
+}
+
+/** Drops every message: mail is never sent, and spam checks need a service the playground has none of. */
+const silentQueue = { send: async () => undefined, sendBatch: async () => undefined };
+
+export function localServices(kv: SyncKvStorage, publisher: () => Publisher) {
+  return {
+    PUBLISHER: { idFromName: (name: string) => name, get: publisher },
+    LIMITER: copyLimiter(kv),
+    PUBLISH_QUEUE: { send: () => publisher().wake() },
+    MAIL_QUEUE: silentQueue,
+    CHECKS_QUEUE: silentQueue,
+    EMAIL: { send: () => Promise.reject(new Error("The playground sends no email.")) },
+  };
+}

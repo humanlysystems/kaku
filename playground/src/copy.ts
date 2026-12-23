@@ -1,0 +1,217 @@
+// One visitor's copy of Kaku, whole, in one Durable Object: its database, its files, its Publisher
+// and its limits. Nothing in it is shared with another copy, and deleting the object's storage
+// deletes everything the visitor wrote.
+
+import { DurableObject } from "cloudflare:workers";
+import { handleRequest } from "../../src/app";
+import { createSession, SESSION_COOKIE_PAIR } from "./session";
+import { MINUTE_MS } from "../../src/config";
+import { runCron } from "../../src/cron";
+import { PUBLIC_HEADERS, withHeaders } from "../../src/http/headers";
+import { isChangeMethod } from "../../src/http/request";
+import { errorResponse } from "../../src/http/respond";
+import { randomToken, sha256Hex } from "../../src/lib/crypto";
+import { isUnderPath, normalizePath, PathError } from "../../src/lib/paths";
+import { nowIso } from "../../src/lib/time";
+import { forgetPointer, livePointer } from "../../src/publisher/pointer";
+import { SCHEMA } from "../.build/schema";
+import { withBar } from "./bar";
+import { PLAYGROUND, type PlaygroundEnv } from "./env";
+import { localD1 } from "./local-d1";
+import { localR2, OBJECTS_TABLE } from "./local-r2";
+import { clearLimits, CopyPublisher, localServices } from "./local-services";
+import { INVITES_OFF, refusal } from "./off";
+import { addPeople, addSampleSite, type AdminCall } from "./seed";
+import { EDITOR, OWNER } from "./sample";
+
+/** Tells the Worker that this copy is over, so it shows the ended page instead. */
+export const ENDED_HEADER = "X-Playground-Ended";
+/** What Kaku sees as every visitor's address: a documentation address, so no copy holds a real one. */
+const VISITOR_IP = "192.0.2.1";
+const CRON_EVERY_MS = 5 * MINUTE_MS;
+const BUILD_RETRY_MS = MINUTE_MS;
+
+const ENDS_AT = "endsAt";
+const BUILD_AT = "buildAt";
+const CRON_AT = "cronAt";
+const SECRETS = "secrets";
+
+interface CopySecrets {
+  /** The copy's own HASH_SECRET. */
+  hash: string;
+  /** The owner's session. It never leaves the server: fetch() adds it to each request. */
+  session: string;
+}
+
+export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
+  private readonly kv = this.ctx.storage.kv;
+  private site: Env | null = null;
+  private publisher: CopyPublisher | null = null;
+
+  /** Makes the copy: the tables, the sample site and its first build. Leaves nothing behind when it fails. */
+  async begin(): Promise<void> {
+    try {
+      this.ctx.storage.sql.exec(SCHEMA);
+      this.ctx.storage.sql.exec(OBJECTS_TABLE);
+      this.kv.put<CopySecrets>(SECRETS, { hash: randomToken(), session: "" });
+      const site = this.siteEnv();
+      await addPeople(site.DB);
+      const session = await createSession(site.DB, OWNER.id);
+      await createSession(site.DB, EDITOR.id, 3);
+      this.kv.put<CopySecrets>(SECRETS, { hash: site.HASH_SECRET ?? "", session });
+      await addSampleSite(site.DB, this.adminCall());
+      clearLimits(this.kv);
+      this.kv.delete(BUILD_AT);
+      await this.publisherOf(site).alarm();
+      const { versionId } = await livePointer(site);
+      if (!versionId) throw new Error("The sample site was not built.");
+      const now = Date.now();
+      this.kv.put(CRON_AT, now + CRON_EVERY_MS);
+      this.kv.put(ENDS_AT, now + PLAYGROUND.lifeMs);
+      await this.setNextAlarm();
+    } catch (error) {
+      await this.end();
+      throw error;
+    }
+  }
+
+  /** Whether the copy is still open, for the Try Kaku address, which needs no page from it. */
+  async isOpen(): Promise<boolean> {
+    return (this.kv.get<number>(ENDS_AT) ?? 0) > Date.now();
+  }
+
+  /** Deletes the copy and everything in it. */
+  async end(): Promise<void> {
+    await forgetPointer({ SITE_COPY: this.ctx.id.toString() });
+    // With this Worker's compatibility date, deleteAll removes the tables and the alarm too.
+    await this.ctx.storage.deleteAll();
+    this.site = null;
+    this.publisher = null;
+  }
+
+  override async fetch(incoming: Request): Promise<Response> {
+    const leftMs = (this.kv.get<number>(ENDS_AT) ?? 0) - Date.now();
+    if (leftMs <= 0) return new Response(null, { status: 410, headers: { [ENDED_HEADER]: "1" } });
+    const site = this.siteEnv();
+    try {
+      const { adminPath } = await livePointer(site);
+      const path = normalizePath(new URL(incoming.url).pathname);
+      const apiPath = isUnderPath(path, `${adminPath}/api`) ? path.slice(`${adminPath}/api`.length) : null;
+      const refused = this.tooFull(incoming) ?? (apiPath === null ? null : await refusal(incoming.method, apiPath));
+      if (refused) return refused;
+      const request = await this.asOwner(incoming);
+      const response = await handleRequest(request, site, this.executionContext());
+      if (apiPath === "/users" && request.method === "GET" && response.ok) return Response.json({ ...((await response.json()) as object), invitesOff: INVITES_OFF }, { headers: response.headers });
+      const isAdminApp = isUnderPath(path, adminPath) && !path.startsWith(`${adminPath}/preview`);
+      return this.dressed(response, { leftMs, adminPath: isAdminApp ? null : adminPath });
+    } catch (error) {
+      if (error instanceof PathError) return new Response("Not found", { status: 404, headers: PUBLIC_HEADERS });
+      return withHeaders(errorResponse(error), { ...PUBLIC_HEADERS, "Cache-Control": "no-store" });
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    if ((this.kv.get<number>(ENDS_AT) ?? 0) <= now) return this.end();
+    const site = this.siteEnv();
+    if ((this.kv.get<number>(BUILD_AT) ?? Infinity) <= now) {
+      // Cleared first, as a real alarm is while its handler runs, so the build may ask for the next one.
+      this.kv.delete(BUILD_AT);
+      try {
+        await this.publisherOf(site).alarm();
+      } catch (error) {
+        console.error(JSON.stringify({ event: "playground_build_failed", message: error instanceof Error ? error.message : String(error) }));
+        this.kv.put(BUILD_AT, Date.now() + BUILD_RETRY_MS);
+      }
+    }
+    if ((this.kv.get<number>(CRON_AT) ?? Infinity) <= now) {
+      this.kv.put(CRON_AT, now + CRON_EVERY_MS);
+      await runCron(site, now).catch((error: unknown) => console.error(JSON.stringify({ event: "playground_cron_failed", message: error instanceof Error ? error.message : String(error) })));
+    }
+    await this.setNextAlarm();
+  }
+
+  /** Points the object's one alarm at whichever comes first: a build, the five-minute run or the end. */
+  private async setNextAlarm(): Promise<void> {
+    const endsAt = this.kv.get<number>(ENDS_AT);
+    // While the copy is being made begin() builds it itself, once.
+    if (endsAt === undefined) return;
+    await this.ctx.storage.setAlarm(Math.min(endsAt, this.kv.get<number>(BUILD_AT) ?? Infinity, this.kv.get<number>(CRON_AT) ?? Infinity));
+  }
+
+  private publisherOf(site: Env): CopyPublisher {
+    this.publisher ??= new CopyPublisher(this.ctx as unknown as DurableObjectState, site, {
+      get: () => this.kv.get<number>(BUILD_AT) ?? null,
+      set: async (at) => {
+        this.kv.put(BUILD_AT, at);
+        await this.setNextAlarm();
+      },
+    });
+    return this.publisher;
+  }
+
+  /**
+   * The bindings Kaku runs with in this copy. No TURNSTILE_SECRET and no AI binding: the public forms
+   * stay off and no model is offered, which is how Kaku treats an install without them.
+   */
+  private siteEnv(): Env {
+    if (this.site) return this.site;
+    const { ASSETS, SITE_HOST, SITE_ORIGIN } = this.env;
+    const site = {
+      ASSETS,
+      SITE_HOST,
+      SITE_ORIGIN,
+      SITE_COPY: this.ctx.id.toString(),
+      TURNSTILE_SITE_KEY: "",
+      HASH_SECRET: this.kv.get<CopySecrets>(SECRETS)?.hash,
+      DB: localD1(this.ctx.storage),
+      MEDIA: localR2(this.ctx.storage, ASSETS),
+      ...localServices(this.kv, () => this.publisherOf(this.siteEnv())),
+    } as unknown as Env;
+    this.site = site;
+    return site;
+  }
+
+  private executionContext(): ExecutionContext {
+    return { waitUntil: (work: Promise<unknown>) => this.ctx.waitUntil(work), passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
+  }
+
+  private tooFull(request: Request): Response | null {
+    if (!isChangeMethod(request.method) || this.ctx.storage.sql.databaseSize < PLAYGROUND.maxBytes) return null;
+    return Response.json({ error: "playground", message: "This playground is full. Start over to get a fresh one." }, { status: 413 });
+  }
+
+  /** The request as the copy's owner sends it, without the visitor's address and cookies. */
+  private async asOwner(incoming: Request): Promise<Request> {
+    const { session } = this.kv.get<CopySecrets>(SECRETS) ?? { session: "" };
+    const headers = new Headers(incoming.headers);
+    headers.set("Cookie", SESSION_COOKIE_PAIR(session));
+    headers.set("CF-Connecting-IP", VISITOR_IP);
+    // Every page carries the time left, so a page is never answered with "not changed".
+    if (headers.get("Accept")?.includes("text/html")) headers.delete("If-None-Match");
+    // There is no sign-in to repeat, so changes that ask for a recent one always have it.
+    if (isChangeMethod(incoming.method)) await this.siteEnv().DB.prepare("UPDATE sessions SET authenticated_at = ?1, last_seen_at = ?1 WHERE token_hash = ?2").bind(nowIso(), await sha256Hex(session)).run();
+    return new Request(incoming, { headers });
+  }
+
+  private dressed(response: Response, facts: Parameters<typeof withBar>[1]): Response {
+    const isPage = response.headers.get("Content-Type")?.startsWith("text/html") && response.body !== null;
+    const own = new Response(response.body, response);
+    own.headers.delete("Set-Cookie");
+    if (!isPage) return own;
+    own.headers.delete("ETag");
+    own.headers.set("Cache-Control", "no-store");
+    return withBar(own, facts);
+  }
+
+  private adminCall(): AdminCall {
+    const site = this.siteEnv();
+    return async (method, path, body) => {
+      const request = new Request(`${site.SITE_ORIGIN}/ctrl/api${path}`, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json", Origin: site.SITE_ORIGIN } });
+      const response = await handleRequest(await this.asOwner(request), site, this.executionContext());
+      const answer = (await response.json()) as Record<string, unknown>;
+      if (!response.ok) throw new Error(`Sample site: ${method} ${path} answered ${response.status}: ${String(answer.message)}`);
+      return answer;
+    };
+  }
+}

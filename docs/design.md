@@ -374,6 +374,18 @@ Kaku needs the Workers Paid plan, $5 a month, which every Cloudflare product it 
 | R2 | 10 GB stored, 1 million writes and 10 million reads a month, no fee for traffic out | 22 MB of images |
 | Email Service | 3,000 emails to any address | A few emails a week |
 
+## Playground
+
+try.getkaku.org lets anyone use Kaku for 30 minutes with no sign-up. It is its own Worker (`playground/`), with no data or binding shared with the project's website or with anyone's install, and nothing in it runs on a normal install.
+
+- **A copy per visitor.** The first visit makes a copy of Kaku in one Durable Object: Kaku's tables in the object's SQLite, its files in a table beside them, and the Publisher, the limits and the queues inside the same object. Kaku's own code runs unchanged against that copy, with the database and bucket interfaces it already uses. The visitor holds only a random cookie; the owner's session never leaves the copy.
+- **The sample site.** Each copy starts as a sample site in Iki: a journal with covers, notes, a scheduled post, a draft to edit, three projects, pages, comments and messages, and a second person. Dates count back from the moment the copy starts. The ten sample pictures are files of the playground Worker, shared by every copy.
+- **What works.** Writing, publishing and scheduling, site versions and Make live, all five themes and their settings, menus, layouts, the media library with the sample pictures, comments and messages, settings and export.
+- **What is off.** Uploads, invites, passkeys, signing in and out, changing the sign-in email, the public forms, AI models and other services. The server refuses each one with a sentence that says why, and no copy sends email or calls another service.
+- **The bar.** Every page of a copy has a bar with the time left, Start over and Get Kaku, and on the published site a link back to the admin. Start over makes a fresh copy and deletes the old one.
+- **The end.** After 30 minutes the copy's alarm deletes its storage, and the next request shows that the time is up, with Get Kaku and Start a new playground. A copy that grows past 50 MB takes no more changes.
+- **Limits.** One network can start 20 copies an hour. Link previews and prefetches start none: a copy starts only on a browser's own visit or a Start over.
+
 ## Limits, AI and comments
 
 - **Rebuild limits.** A Worker request gets 30 seconds of CPU by default (up to 5 minutes when configured), 10,000 subrequests and 1,000 D1 queries. Batch size is set from measurements on the real theme, not assumed.

@@ -180,7 +180,7 @@ async function missingSecrets() {
 function deploy(secrets) {
   step("Build, migrate and deploy");
   npm(["run", "build"]);
-  wrangler(["d1", "migrations", "apply", "DB", "--remote"]);
+  wrangler(["d1", "migrations", "apply", "DB", "--remote", "--force"]);
   if (Object.keys(secrets).length === 0) return wrangler(["deploy"]);
   // The file is readable only by this user and removed even when the deploy fails.
   const folder = mkdtempSync(join(tmpdir(), "kaku-"));

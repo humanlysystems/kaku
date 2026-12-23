@@ -43,7 +43,7 @@ npm ci
 npm run deploy
 ```
 
-`npm run deploy` builds the admin, applies new migrations and deploys. Migrations only add tables and columns. Downgrades are not supported.
+`npm run deploy` builds the admin, applies new migrations and deploys, with no separate database step. Migrations only add tables and columns. Downgrades are not supported.
 
 ## Lost every passkey
 
@@ -74,7 +74,7 @@ npm install
 npm run dev
 ```
 
-The site is then at http://localhost:8787. `wrangler dev` with the AI binding needs a remote session; to work offline, copy `wrangler.jsonc` to `wrangler.local.jsonc` without the `"ai"` line and run `npx wrangler dev -c wrangler.local.jsonc`. Local secrets go in `.dev.vars` (`HASH_SECRET`, and `TURNSTILE_SECRET` set to Cloudflare's test secret).
+The site is then at http://localhost:8787. `wrangler dev` with the AI binding needs a remote session; to work offline, copy `wrangler.jsonc` to `wrangler.local.jsonc` without the `"ai"` line and run `npm run dev:offline`. Both commands bring the local database up to date before they start. Local secrets go in `.dev.vars` (`HASH_SECRET`, and `TURNSTILE_SECRET` set to Cloudflare's test secret).
 
 ```bash
 npm test

@@ -60,8 +60,8 @@ const SAMPLES: Sample[] = [
   { title: "What I Keep in My Notebook", daysAgo: 39 },
 ];
 const ALTERNATING_SAMPLES: Sample[] = [
-  { title: "Best street style from the autumn shows", daysAgo: 3 },
-  { title: "Winter accessories worth keeping", daysAgo: 11 },
+  { title: "Dressing for the desert light", daysAgo: 3 },
+  { title: "Winter colours worth keeping", daysAgo: 11 },
   { title: "A week of linen in Lisbon", daysAgo: 20 },
 ];
 const DAY_MS = 86_400_000;

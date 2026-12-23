@@ -48,16 +48,30 @@ async function copyNameFrom(request: Request, env: PlaygroundEnv): Promise<strin
 
 const copyFor = (env: PlaygroundEnv, copyName: string) => env.COPIES.getByName(copyName);
 
-/** A person opening the address in a browser. Link previews, crawlers and prefetches start nothing. */
+/** Where a visit may come from: typed in, a bookmark, this site, or getkaku.org (the same site). */
+const VISIT_SITES = new Set(["none", "same-origin", "same-site"]);
+
+/**
+ * A person opening the address in a browser, from getkaku.org or typed in. Link previews, crawlers and
+ * prefetches start nothing, and neither does another website sending its own visitors here: they get
+ * the page with the Try Kaku button.
+ */
 const isVisit = (request: Request): boolean =>
-  request.method === "GET" && request.headers.get("Sec-Fetch-Mode") === "navigate" && request.headers.get("Sec-Fetch-Dest") === "document" && !request.headers.get("Sec-Purpose")?.includes("prefetch");
+  request.method === "GET" &&
+  request.headers.get("Sec-Fetch-Mode") === "navigate" &&
+  request.headers.get("Sec-Fetch-Dest") === "document" &&
+  VISIT_SITES.has(request.headers.get("Sec-Fetch-Site") ?? "") &&
+  !request.headers.get("Sec-Purpose")?.includes("prefetch");
 
 /** Counts a new copy against the visitor's network and against every visitor at once. */
 async function underLimit(request: Request, env: PlaygroundEnv): Promise<LimitResult> {
+  const everyone = env.LIMITER.getByName("copy:all");
+  // Looked at first, so while everyone's copies are used up a refused visitor keeps their network's.
+  if (!(await everyone.peek(PLAYGROUND.allCopies.limit, PLAYGROUND.allCopies.windowMs))) return { allowed: false, remaining: 0, retryAfterMs: 60_000 };
   const network = env.LIMITER.getByName(`copy:${await keyedHash(env.HASH_SECRET, limitKey({ ip: clientIp(request) }))}`);
   const byNetwork = await network.hit(PLAYGROUND.newCopies.limit, PLAYGROUND.newCopies.windowMs);
   if (!byNetwork.allowed) return byNetwork;
-  return env.LIMITER.getByName("copy:all").hit(PLAYGROUND.allCopies.limit, PLAYGROUND.allCopies.windowMs);
+  return everyone.hit(PLAYGROUND.allCopies.limit, PLAYGROUND.allCopies.windowMs);
 }
 
 async function startCopy(request: Request, env: PlaygroundEnv): Promise<Response> {

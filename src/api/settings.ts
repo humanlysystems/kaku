@@ -12,7 +12,7 @@ import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
-import { manifestFor, nearestLayout, validLayoutOptions } from "../../themes/manifests";
+import { manifestFor, nearestLayout, themeHome, validLayoutOptions } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
@@ -373,11 +373,13 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   const held = await holdSettings(context.env.DB, "appearance");
   const value = appearance(overStored(sent, held.value));
-  // A theme switch moves each section to the nearest layout the new theme offers, in the same save.
+  // A theme switch moves each section to the nearest layout the new theme offers, and sets the home
+  // page out the way the new theme does, in the same save. Kaku lists both before the save.
   const heldReading = await holdSettings(context.env.DB, "reading");
   const reading = heldReading.value;
-  const nextReading = { ...reading, sections: fitLayouts(reading.sections, value.theme) };
-  const readingChanged = JSON.stringify(nextReading.sections) !== JSON.stringify(reading.sections);
+  const switched = held.value.theme !== value.theme;
+  const nextReading = { ...reading, sections: fitLayouts(reading.sections, value.theme), home: switched ? themeHome(manifestFor(value.theme), reading.sections, reading.home) : reading.home };
+  const readingChanged = JSON.stringify(nextReading) !== JSON.stringify(reading);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
   await context.env.DB.batch([
     replaceSettingsStatement(context.env.DB, "appearance", held.stored, value, session.user.id),
@@ -386,7 +388,7 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
     auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
   ]);
   await sendJob(context.env, change.jobId);
-  return json({ appearance: value, sections: nextReading.sections });
+  return json({ appearance: value, sections: nextReading.sections, home: nextReading.home });
 }
 
 /** Section layouts, for owners and editors: changes only the layout fields of existing sections. */

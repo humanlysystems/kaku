@@ -5,8 +5,10 @@
 import { randomId } from "../../src/lib/crypto";
 import { nowIso } from "../../src/lib/time";
 import { DAY_MS } from "../../src/config";
-import { COMMENTED_POST, comments, EDITOR, ENTRIES, GENERAL, HOME, isoDaysAgo, MENUS, messages, OWNER, PICTURES, PICTURE_SIZE, type PictureName, type SampleEntry, SECTIONS, THEME } from "./sample";
+import { COMMENTED_POST, comments, EDITOR, ENTRIES, GENERAL, isoDaysAgo, MENUS, messages, OWNER, PICTURES, PICTURE_SIZE, type PictureName, type SampleEntry, SECTIONS, THEME } from "./sample";
 import { sampleKey } from "./local-r2";
+import { manifestFor, themeHome } from "../../themes/manifests";
+import type { Section } from "../../src/db/settings";
 
 /** Calls the copy's admin API as the owner and returns the answer. Throws when it is refused. */
 export type AdminCall = (method: string, path: string, body: unknown) => Promise<Record<string, unknown>>;
@@ -64,7 +66,8 @@ export async function addSampleSite(db: D1Database, admin: AdminCall): Promise<v
   await admin("PUT", "/settings/general", GENERAL);
   await admin("PUT", "/settings/reading", { sections: [] , home: [] });
   await admin("PUT", "/appearance", { theme: THEME, mode: "light", accent: "#A8432B", headingFont: "Bodoni Moda", bodyFont: "Lora" });
-  await admin("PUT", "/settings/reading", { sections: SECTIONS, home: HOME });
+  // The home page is set out the way the theme does it, as a theme switch in Appearance would.
+  await admin("PUT", "/settings/reading", { sections: SECTIONS, home: themeHome(manifestFor(THEME), SECTIONS as Section[], []) });
   for (const entry of ENTRIES) {
     const id = await addEntry(db, admin, entry, pictures);
     if (entry.fields.title === COMMENTED_POST) await addReplies(db, id);

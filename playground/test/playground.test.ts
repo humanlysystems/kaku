@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { PLAYGROUND } from "../src/env";
 
 const ORIGIN = "http://localhost:8810";
-const visit = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", Accept: "text/html" };
+const visit = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "same-site", Accept: "text/html" };
 
 const call = (path: string, init: RequestInit = {}) => exports.default.fetch(new Request(`${ORIGIN}${path}`, { redirect: "manual", ...init }));
 
@@ -98,6 +98,13 @@ describe("playground", () => {
     expect(again.status).toBe(303);
     expect(again.headers.get("Location")).toBe("/ctrl");
     expect(again.headers.get("Set-Cookie")).toBeNull();
+  });
+
+  it("starts nothing when another website sends its visitors to /start", async () => {
+    const answer = await call("/start", { headers: { ...visit, "Sec-Fetch-Site": "cross-site", "CF-Connecting-IP": "203.0.113.21" } });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Set-Cookie")).toBeNull();
+    expect(await answer.text()).toContain("Try Kaku");
   });
 
   it("answers a cookie whose signature is wrong as if there were none", async () => {

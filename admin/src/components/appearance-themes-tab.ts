@@ -66,6 +66,6 @@ export function themesTab(store: AppearanceStore): HTMLElement {
       { class: "ap-note" },
       "Themes ship with Kaku; third-party themes cannot be installed. Each theme declares its colour modes, list layouts and where the header menu starts. Changing theme rebuilds every page, and Kaku first lists the settings that change (for example, a section using Masonry moves to the closest layout the new theme has).",
     ),
-    h("p", { class: "ap-note" }, "What the home page shows, and in which order, is set in ", settingsLink("Settings › Reading › Home page"), ". The theme sets the order a new site starts with."),
+    h("p", { class: "ap-note" }, "What the home page shows, and in which order, is set in ", settingsLink("Settings › Reading › Home page"), ". Switching theme sets it out the way the new theme does."),
   );
 }

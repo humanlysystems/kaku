@@ -125,7 +125,7 @@ export class AppearanceStore {
     const after = this.appearance;
     if (before.theme === after.theme) return [];
     const modeLabel = (mode: ColourMode) => singleModeLabel(this.theme) ?? MODE_LABEL[mode];
-    const lines = [`Theme: ${themeByName(before.theme).label} to ${this.theme.label}`];
+    const lines = [`Theme: ${themeByName(before.theme).label} to ${this.theme.label}`, `Home page: ${this.theme.homePage}, as ${this.theme.label} sets it out`];
     if (before.mode !== after.mode) lines.push(`Colour: ${MODE_LABEL[before.mode]} to ${modeLabel(after.mode)}`);
     if (before.accent.toLowerCase() !== after.accent.toLowerCase()) lines.push(`Accent colour: ${this.theme.accents.find((accent) => accent.value.toLowerCase() === after.accent.toLowerCase())?.label ?? after.accent}`);
     if (before.headingFont !== after.headingFont) lines.push(`Headings: ${before.headingFont} to ${after.headingFont}`);

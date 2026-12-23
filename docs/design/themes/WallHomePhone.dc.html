@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Wall theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Instrument+Sans:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+figure{margin:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px}
+.cap{display:flex;flex-direction:column;margin-top:8px;font-size:12px;line-height:1.35}
+.cap .g{color:#62645F}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #EDEEEB; color: #1B1C1A; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <header style="padding: 24px 20px 0; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <a href="WallHomePhone.dc.html" aria-current="page" style="font-family: 'Newsreader', Georgia, serif; font-size: 24px; line-height: 1.1; font-weight: 500">Sam Lee</a>
+      <a href="#" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; font-size: 14px">Menu</a>
+    </div>
+    <p style="margin: 0; max-width: 260px; font-size: 13px; color: #62645F">Photographs from the north, the coast and the workshop.</p>
+    <nav aria-label="Sections"><ul style="display: flex; gap: 20px; font-size: 14px"><li><a href="WallSection.dc.html">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li></ul></nav>
+  </header>
+  <main style="padding: 32px 20px 56px">
+    <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Latest photographs</h1>
+    <div style="display: flex; align-items: flex-start; gap: 14px">
+      <ul style="flex: 1; display: flex; flex-direction: column; gap: 32px">
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A lake under low cloud, seen from a train window" style="width: 100%; aspect-ratio: 4 / 5; background: #CBCDC7"></div><figcaption class="cap"><span>Ten days in the north with one camera</span><span class="g">travel, film</span></figcaption></figure></a></li>
+        <li style="width: 80%; align-self: flex-end"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Wood shavings on a bench under a work lamp" style="width: 100%; aspect-ratio: 1 / 1; background: #D5D7D2"></div><figcaption class="cap"><span>The workshop at night</span><span class="g">workshop, night</span></figcaption></figure></a></li>
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Wet stone steps down to a cove" style="width: 100%; aspect-ratio: 3 / 4; background: #B8BCB4"></div><figcaption class="cap"><span>Walking the coast path in five days</span><span class="g">coast, travel</span></figcaption></figure></a></li>
+      </ul>
+      <ul style="flex: 1; margin-top: 64px; display: flex; flex-direction: column; gap: 40px">
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="An oak chair against a white wall" style="width: 100%; aspect-ratio: 2 / 3; background: #D5D7D2"></div><figcaption class="cap"><span>Field Chair</span><span class="g">work, workshop</span></figcaption></figure></a></li>
+        <li style="width: 78%"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A dim room at dusk with one lamp on" style="width: 100%; aspect-ratio: 3 / 4; background: #B3B7AF"></div><figcaption class="cap"><span>Low Light</span><span class="g">work, night</span></figcaption></figure></a></li>
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Rain running down a window, harbour lights behind" style="width: 100%; aspect-ratio: 1 / 1; background: #C3C6C0"></div><figcaption class="cap"><span>Rain on the coast path</span><span class="g">coast</span></figcaption></figure></a></li>
+      </ul>
+    </div>
+    <a href="#" style="display: flex; justify-content: center; align-items: center; min-height: 44px; margin-top: 40px; font-size: 14px; border-top: 1px solid #D3D4CF">Older photographs</a>
+  </main>
+  <footer style="padding: 0 20px 32px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: #62645F"><a href="#">Instagram</a><a href="#">Feed</a><span>© 2026 Sam Lee</span><span>Built with Kaku</span></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#A2422E","options":["#A2422E","#1B1C1A","#2D5A73","#5E6B2F"]},"$preview":{"width":390,"height":1247}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#A2422E' }; }
+}
+</script>
+</body>
+</html>

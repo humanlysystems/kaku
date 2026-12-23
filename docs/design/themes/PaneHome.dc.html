@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Pane theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700;800&family=Red+Hat+Text:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+body{margin:0;background:#0F0E24}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3{text-wrap:balance}
+a:hover .t,a.u:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:#8FE3C4}
+a:focus-visible{outline:2px solid #8FE3C4;outline-offset:3px;border-radius:8px}
+.d{font-family:'Red Hat Display',system-ui,sans-serif}
+.pill{display:inline-flex;align-items:center;height:26px;padding:0 13px;border:1.5px solid #8FE3C4;border-radius:13px;font-size:13px;font-weight:500;color:#8FE3C4;background:#15142E}
+.slot{display:flex;align-items:center;justify-content:center;background:#262552;color:#A6A4C2;font-size:13px}
+.av{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#8FE3C4;color:#0F0E24;font-weight:700}
+.tab{position:relative;padding-top:13px}
+.tab>.pill{position:absolute;top:0;left:20px;z-index:1}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 40px 40px 32px; background: radial-gradient(900px 600px at 12% 0%, #2A2668 0%, rgba(42,38,104,0) 70%), radial-gradient(800px 700px at 100% 60%, #15505C 0%, rgba(18,62,74,0) 70%), #0F0E24; color: #ECEBF7; font-family: 'Red Hat Text', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+  <div style="max-width: 1280px; margin: 0 auto; border: 1px solid rgba(236,235,247,0.18); border-radius: 32px; background: rgba(21,20,46,0.72); box-shadow: inset 0 1px 0 rgba(255,255,255,0.06)">
+    <header style="padding: 28px 48px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-bottom: 1px solid rgba(236,235,247,0.12)">
+      <a href="PaneHome.dc.html" class="d" style="justify-self: start; font-size: 22px; font-weight: 800; letter-spacing: -0.02em">Sam Lee</a>
+      <nav aria-label="Main"><ul style="display: flex; gap: 32px; font-size: 15px; color: #A6A4C2"><li><a href="PaneHome.dc.html" aria-current="page" style="color: #ECEBF7; font-weight: 600; padding-bottom: 6px; border-bottom: 2px solid #8FE3C4">Home</a></li><li><a class="u" href="#">Journal</a></li><li><a class="u" href="#">Notes</a></li><li><a class="u" href="#">Work</a></li><li><a class="u" href="#">About</a></li><li><a class="u" href="#">Contact</a></li></ul></nav>
+      <a href="#" style="justify-self: end; display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 20px; border: 1.5px solid rgba(236,235,247,0.4); font-size: 14px; font-weight: 600">Subscribe</a>
+    </header>
+
+    <main style="padding: 56px 72px 64px">
+      <div style="text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center">
+        <h1 class="d" style="margin: 0; font-size: 46px; line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; max-width: 760px">New writing from a small workshop by the sea</h1>
+        <p style="margin: 0; font-size: 18px; color: #A6A4C2">I write about slow work, small tools and the places I walk to.</p>
+      </div>
+
+      <div style="margin-top: 56px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px">
+        <article style="display: flex; flex-direction: column; gap: 18px">
+          <a href="PanePost.dc.html" class="tab" aria-label="Ten days in the north with one camera"><span class="pill">Journal</span><div data-picture-slot role="img" aria-label="Cover photo for Ten days in the north with one camera" class="slot" style="aspect-ratio: 4 / 3; border-radius: 20px">Cover photo</div></a>
+          <p style="margin: -4px 0 0; font-size: 14px; font-style: italic; color: #A6A4C2">Low sun over the bay, ten past two in the afternoon.</p>
+          <h2 class="d" style="margin: 6px 0 0; font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em"><a href="PanePost.dc.html"><span class="t">Ten days in the north with one camera</span></a></h2>
+          <p style="margin: 0; font-size: 17px; color: #C9C7DF">One lens, short days and a lot of waiting for the light to come back. I came home with forty pictures of the same harbour wall.</p>
+          <p style="margin: 4px 0 0; display: flex; align-items: center; gap: 12px; font-size: 14px; color: #A6A4C2"><span class="av" aria-hidden="true" style="width: 36px; height: 36px; font-size: 12px">SL</span><span style="display: flex; flex-direction: column; line-height: 1.35"><span style="color: #ECEBF7; font-weight: 600">Sam Lee</span><span><time>18 Dec 2026</time>, 6 min read</span></span></p>
+        </article>
+
+        <ol style="display: flex; flex-direction: column">
+          <li style="padding: 0 0 28px; border-bottom: 1px solid rgba(236,235,247,0.14); display: flex; flex-direction: column; gap: 10px"><span class="pill" style="align-self: flex-start">Journal</span><h2 class="d" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em"><a href="PanePost.dc.html"><span class="t">Notes on slow mornings</span></a></h2><p style="margin: 0; font-size: 16px; color: #C9C7DF">Why I keep the first hour of the day for the kettle, not the inbox.</p><p style="margin: 0; font-size: 14px; color: #A6A4C2"><time>18 Dec 2026</time>, 4 min read</p></li>
+          <li style="padding: 28px 0; border-bottom: 1px solid rgba(236,235,247,0.14); display: flex; flex-direction: column; gap: 10px"><span class="pill" style="align-self: flex-start">Notes</span><h2 class="d" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em"><a href="PanePost.dc.html"><span class="t">A year of paper notebooks</span></a></h2><p style="margin: 0; font-size: 16px; color: #C9C7DF">Twelve notebooks, one pen, and the habits that stuck.</p><p style="margin: 0; font-size: 14px; color: #A6A4C2"><time>30 Nov 2026</time>, 3 min read</p></li>
+          <li style="padding: 28px 0; border-bottom: 1px solid rgba(236,235,247,0.14); display: flex; flex-direction: column; gap: 10px"><span class="pill" style="align-self: flex-start">Work</span><h2 class="d" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em"><a href="PanePost.dc.html"><span class="t">Field Chair, the second batch</span></a></h2><p style="margin: 0; font-size: 16px; color: #C9C7DF">Oak and wool again, with a lower back this time.</p><p style="margin: 0; font-size: 14px; color: #A6A4C2"><time>21 Nov 2026</time>, 5 min read</p></li>
+          <li style="padding: 28px 0 0; display: flex; flex-direction: column; gap: 10px"><span class="pill" style="align-self: flex-start">Journal</span><h2 class="d" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em"><a href="PanePost.dc.html"><span class="t">Walking the coast path in five days</span></a></h2><p style="margin: 0; font-size: 16px; color: #C9C7DF">Five stages, mostly wet, all worth it.</p><p style="margin: 0; font-size: 14px; color: #A6A4C2"><time>12 Oct 2026</time>, 7 min read</p></li>
+        </ol>
+      </div>
+      <div style="margin-top: 40px; display: flex; justify-content: center"><a href="#" style="display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 22px; border: 1.5px solid rgba(236,235,247,0.4); font-size: 15px; font-weight: 600">Show older posts</a></div>
+    </main>
+
+    <section aria-labelledby="sections-h" style="margin: 0 24px; padding: 48px; border-radius: 24px; border: 1px solid rgba(236,235,247,0.14); background: rgba(15,14,36,0.5)">
+      <h2 id="sections-h" class="d" style="margin: 0 0 24px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Sections</h2>
+      <ul style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px">
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px"><span class="d t" style="font-size: 20px; font-weight: 700">Journal</span><span style="color: #A6A4C2">Travel, making and the odd essay.</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px"><span class="d t" style="font-size: 20px; font-weight: 700">Notes</span><span style="color: #A6A4C2">Short things I want to remember.</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px"><span class="d t" style="font-size: 20px; font-weight: 700">Work</span><span style="color: #A6A4C2">Furniture, rooms and photographs.</span></a></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="work-h" style="padding: 56px 72px 64px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 28px"><h2 id="work-h" class="d" style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Projects</h2><a class="u" href="#" style="font-size: 15px; font-weight: 600; color: #8FE3C4">All projects</a></div>
+      <ul style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 14px"><span class="tab"><span class="pill">Furniture</span><span data-picture-slot role="img" aria-label="Photo of the Field Chair" class="slot" style="aspect-ratio: 3 / 2; border-radius: 18px">Photo</span></span><span style="display: flex; flex-direction: column"><span class="d t" style="font-size: 18px; font-weight: 700">Field Chair</span><span style="font-size: 15px; color: #A6A4C2">Oak and wool, made in a batch of twelve.</span></span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 14px"><span class="tab"><span class="pill">Rooms</span><span data-picture-slot role="img" aria-label="Photo of Salt House" class="slot" style="aspect-ratio: 3 / 2; border-radius: 18px">Photo</span></span><span style="display: flex; flex-direction: column"><span class="d t" style="font-size: 18px; font-weight: 700">Salt House</span><span style="font-size: 15px; color: #A6A4C2">A fisherman's cottage, kept simple.</span></span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 14px"><span class="tab"><span class="pill">Photographs</span><span data-picture-slot role="img" aria-label="Photo from Low Light" class="slot" style="aspect-ratio: 3 / 2; border-radius: 18px">Photo</span></span><span style="display: flex; flex-direction: column"><span class="d t" style="font-size: 18px; font-weight: 700">Low Light</span><span style="font-size: 15px; color: #A6A4C2">Rooms at dusk, one frame each.</span></span></a></li>
+      </ul>
+    </section>
+  </div>
+
+  <footer style="max-width: 1280px; margin: 0 auto; padding: 24px 48px 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: #A6A4C2"><nav aria-label="Footer"><ul style="display: flex; gap: 24px"><li><a class="u" href="#">Feed</a></li><li><a class="u" href="#">Mastodon</a></li><li><a class="u" href="#">Privacy</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></footer>
+</div>
+</x-dc>
+</body>
+</html>

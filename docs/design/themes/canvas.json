@@ -701,6 +701,1023 @@
    "title": "Minimal · Post, share buttons, phone",
    "expand": "fill",
    "is_interactive": true
+  },
+  "StageHome.dc.html": {
+   "x": 0,
+   "y": 31930,
+   "w": 1440,
+   "h": 1719,
+   "title": "Stage · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StageOpen.dc.html": {
+   "x": 1520,
+   "y": 31930,
+   "w": 1440,
+   "h": 900,
+   "title": "Stage · Post opened on the sheet",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StagePost.dc.html": {
+   "x": 3040,
+   "y": 31930,
+   "w": 1440,
+   "h": 1508,
+   "title": "Stage · Post, without scripts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StageHomePhone.dc.html": {
+   "x": 4560,
+   "y": 31930,
+   "w": 390,
+   "h": 1194,
+   "title": "Stage · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WallHome.dc.html": {
+   "x": 0,
+   "y": 33849,
+   "w": 1440,
+   "h": 2074,
+   "title": "Wall · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WallPost.dc.html": {
+   "x": 1520,
+   "y": 33849,
+   "w": 1440,
+   "h": 2803,
+   "title": "Wall · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WallSection.dc.html": {
+   "x": 3040,
+   "y": 33849,
+   "w": 1440,
+   "h": 2215,
+   "title": "Wall · Section",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WallHomePhone.dc.html": {
+   "x": 4560,
+   "y": 33849,
+   "w": 390,
+   "h": 1247,
+   "title": "Wall · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FrontPageHome.dc.html": {
+   "x": 0,
+   "y": 36852,
+   "w": 1440,
+   "h": 3878,
+   "title": "Front Page · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FrontPagePost.dc.html": {
+   "x": 1520,
+   "y": 36852,
+   "w": 1440,
+   "h": 3832,
+   "title": "Front Page · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FrontPageHomePhone.dc.html": {
+   "x": 3040,
+   "y": 36852,
+   "w": 390,
+   "h": 1668,
+   "title": "Front Page · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GazetteHome.dc.html": {
+   "x": 0,
+   "y": 40930,
+   "w": 1440,
+   "h": 2293,
+   "title": "Gazette · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GazettePost.dc.html": {
+   "x": 1520,
+   "y": 40930,
+   "w": 1440,
+   "h": 3205,
+   "title": "Gazette · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GazetteHomePhone.dc.html": {
+   "x": 3040,
+   "y": 40930,
+   "w": 390,
+   "h": 1046,
+   "title": "Gazette · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InterviewHome.dc.html": {
+   "x": 0,
+   "y": 44335,
+   "w": 1440,
+   "h": 1968,
+   "title": "Interview · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InterviewPost.dc.html": {
+   "x": 1520,
+   "y": 44335,
+   "w": 1440,
+   "h": 3396,
+   "title": "Interview · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InterviewHomePhone.dc.html": {
+   "x": 3040,
+   "y": 44335,
+   "w": 390,
+   "h": 1030,
+   "title": "Interview · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "JournalHome.dc.html": {
+   "x": 0,
+   "y": 47931,
+   "w": 1440,
+   "h": 2586,
+   "title": "Journal · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "JournalPost.dc.html": {
+   "x": 1520,
+   "y": 47931,
+   "w": 1440,
+   "h": 3518,
+   "title": "Journal · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "JournalHomePhone.dc.html": {
+   "x": 3040,
+   "y": 47931,
+   "w": 390,
+   "h": 931,
+   "title": "Journal · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PanelHome.dc.html": {
+   "x": 0,
+   "y": 51649,
+   "w": 1440,
+   "h": 2655,
+   "title": "Panel · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PanelPost.dc.html": {
+   "x": 1520,
+   "y": 51649,
+   "w": 1440,
+   "h": 3533,
+   "title": "Panel · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PanelHomePhone.dc.html": {
+   "x": 3040,
+   "y": 51649,
+   "w": 390,
+   "h": 1045,
+   "title": "Panel · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReferenceHome.dc.html": {
+   "x": 0,
+   "y": 55382,
+   "w": 1440,
+   "h": 1347,
+   "title": "Reference · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReferencePost.dc.html": {
+   "x": 1520,
+   "y": 55382,
+   "w": 1440,
+   "h": 2209,
+   "title": "Reference · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReferenceHomePhone.dc.html": {
+   "x": 3040,
+   "y": 55382,
+   "w": 390,
+   "h": 806,
+   "title": "Reference · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InitialHome.dc.html": {
+   "x": 0,
+   "y": 58191,
+   "w": 1440,
+   "h": 2581,
+   "title": "Initial · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InitialPost.dc.html": {
+   "x": 1520,
+   "y": 58191,
+   "w": 1440,
+   "h": 3036,
+   "title": "Initial · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InitialHomePhone.dc.html": {
+   "x": 3040,
+   "y": 58191,
+   "w": 390,
+   "h": 2128,
+   "title": "Initial · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RailHome.dc.html": {
+   "x": 0,
+   "y": 61627,
+   "w": 1440,
+   "h": 1904,
+   "title": "Rail · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RailPost.dc.html": {
+   "x": 1520,
+   "y": 61627,
+   "w": 1440,
+   "h": 2845,
+   "title": "Rail · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RailHomePhone.dc.html": {
+   "x": 3040,
+   "y": 61627,
+   "w": 390,
+   "h": 1705,
+   "title": "Rail · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FolioHome.dc.html": {
+   "x": 0,
+   "y": 64872,
+   "w": 1440,
+   "h": 1759,
+   "title": "Folio · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FolioPost.dc.html": {
+   "x": 1520,
+   "y": 64872,
+   "w": 1440,
+   "h": 2930,
+   "title": "Folio · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FolioHomePhone.dc.html": {
+   "x": 3040,
+   "y": 64872,
+   "w": 390,
+   "h": 1376,
+   "title": "Folio · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IndexHome.dc.html": {
+   "x": 0,
+   "y": 68202,
+   "w": 1440,
+   "h": 1069,
+   "title": "Index · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IndexPost.dc.html": {
+   "x": 1520,
+   "y": 68202,
+   "w": 1440,
+   "h": 2087,
+   "title": "Index · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IndexHomePhone.dc.html": {
+   "x": 3040,
+   "y": 68202,
+   "w": 390,
+   "h": 1439,
+   "title": "Index · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TackHome.dc.html": {
+   "x": 0,
+   "y": 70689,
+   "w": 1440,
+   "h": 2209,
+   "title": "Tack · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TackPost.dc.html": {
+   "x": 1520,
+   "y": 70689,
+   "w": 1440,
+   "h": 2893,
+   "title": "Tack · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TackHomePhone.dc.html": {
+   "x": 3040,
+   "y": 70689,
+   "w": 390,
+   "h": 2387,
+   "title": "Tack · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GraphiteHome.dc.html": {
+   "x": 0,
+   "y": 73982,
+   "w": 1440,
+   "h": 2267,
+   "title": "Graphite · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GraphitePost.dc.html": {
+   "x": 1520,
+   "y": 73982,
+   "w": 1440,
+   "h": 2683,
+   "title": "Graphite · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GraphiteHomePhone.dc.html": {
+   "x": 3040,
+   "y": 73982,
+   "w": 390,
+   "h": 1789,
+   "title": "Graphite · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SquareHome.dc.html": {
+   "x": 0,
+   "y": 77065,
+   "w": 1440,
+   "h": 2488,
+   "title": "Square · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SquarePost.dc.html": {
+   "x": 1520,
+   "y": 77065,
+   "w": 1440,
+   "h": 3207,
+   "title": "Square · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SquareHomePhone.dc.html": {
+   "x": 3040,
+   "y": 77065,
+   "w": 390,
+   "h": 2221,
+   "title": "Square · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BylineHome.dc.html": {
+   "x": 0,
+   "y": 80672,
+   "w": 1440,
+   "h": 1969,
+   "title": "Byline · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BylinePost.dc.html": {
+   "x": 1520,
+   "y": 80672,
+   "w": 1440,
+   "h": 3162,
+   "title": "Byline · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BylineHomePhone.dc.html": {
+   "x": 3040,
+   "y": 80672,
+   "w": 390,
+   "h": 1787,
+   "title": "Byline · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BylinePostPhone.dc.html": {
+   "x": 3510,
+   "y": 80672,
+   "w": 390,
+   "h": 1527,
+   "title": "Byline · Post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FacetHome.dc.html": {
+   "x": 0,
+   "y": 84234,
+   "w": 1440,
+   "h": 2324,
+   "title": "Facet · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FacetPost.dc.html": {
+   "x": 1520,
+   "y": 84234,
+   "w": 1440,
+   "h": 3071,
+   "title": "Facet · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FacetHomePhone.dc.html": {
+   "x": 3040,
+   "y": 84234,
+   "w": 390,
+   "h": 1990,
+   "title": "Facet · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DuskHome.dc.html": {
+   "x": 0,
+   "y": 87705,
+   "w": 1440,
+   "h": 2701,
+   "title": "Dusk · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DuskPost.dc.html": {
+   "x": 1520,
+   "y": 87705,
+   "w": 1440,
+   "h": 3430,
+   "title": "Dusk · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DuskHomePhone.dc.html": {
+   "x": 3040,
+   "y": 87705,
+   "w": 390,
+   "h": 1845,
+   "title": "Dusk · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DeskHome.dc.html": {
+   "x": 0,
+   "y": 91535,
+   "w": 1440,
+   "h": 1606,
+   "title": "Desk · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DeskPost.dc.html": {
+   "x": 1520,
+   "y": 91535,
+   "w": 1440,
+   "h": 2589,
+   "title": "Desk · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DeskHomePhone.dc.html": {
+   "x": 3040,
+   "y": 91535,
+   "w": 390,
+   "h": 1492,
+   "title": "Desk · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MarginHome.dc.html": {
+   "x": 0,
+   "y": 94524,
+   "w": 1440,
+   "h": 2432,
+   "title": "Margin · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MarginPost.dc.html": {
+   "x": 1520,
+   "y": 94524,
+   "w": 1440,
+   "h": 2752,
+   "title": "Margin · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MarginHomePhone.dc.html": {
+   "x": 3040,
+   "y": 94524,
+   "w": 390,
+   "h": 2113,
+   "title": "Margin · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SpreadHome.dc.html": {
+   "x": 0,
+   "y": 97676,
+   "w": 1440,
+   "h": 3207,
+   "title": "Spread · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SpreadPost.dc.html": {
+   "x": 1520,
+   "y": 97676,
+   "w": 1440,
+   "h": 3797,
+   "title": "Spread · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SpreadHomePhone.dc.html": {
+   "x": 3040,
+   "y": 97676,
+   "w": 390,
+   "h": 2823,
+   "title": "Spread · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TotemHome.dc.html": {
+   "x": 0,
+   "y": 101873,
+   "w": 1440,
+   "h": 2243,
+   "title": "Totem · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TotemPost.dc.html": {
+   "x": 1520,
+   "y": 101873,
+   "w": 1440,
+   "h": 3501,
+   "title": "Totem · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TotemHomePhone.dc.html": {
+   "x": 3040,
+   "y": 101873,
+   "w": 390,
+   "h": 2436,
+   "title": "Totem · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PaneHome.dc.html": {
+   "x": 0,
+   "y": 105774,
+   "w": 1440,
+   "h": 2043,
+   "title": "Pane · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PanePost.dc.html": {
+   "x": 1520,
+   "y": 105774,
+   "w": 1440,
+   "h": 3124,
+   "title": "Pane · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PaneHomePhone.dc.html": {
+   "x": 3040,
+   "y": 105774,
+   "w": 390,
+   "h": 1558,
+   "title": "Pane · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PatchHome.dc.html": {
+   "x": 0,
+   "y": 109298,
+   "w": 1440,
+   "h": 2531,
+   "title": "Patch · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PatchPost.dc.html": {
+   "x": 1520,
+   "y": 109298,
+   "w": 1440,
+   "h": 2764,
+   "title": "Patch · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PatchHomePhone.dc.html": {
+   "x": 3040,
+   "y": 109298,
+   "w": 390,
+   "h": 2177,
+   "title": "Patch · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LeafHome.dc.html": {
+   "x": 0,
+   "y": 112462,
+   "w": 1440,
+   "h": 2761,
+   "title": "Leaf · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LeafPost.dc.html": {
+   "x": 1520,
+   "y": 112462,
+   "w": 1440,
+   "h": 4571,
+   "title": "Leaf · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LeafHomePhone.dc.html": {
+   "x": 3040,
+   "y": 112462,
+   "w": 390,
+   "h": 2374,
+   "title": "Leaf · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SilverHome.dc.html": {
+   "x": 0,
+   "y": 117433,
+   "w": 1440,
+   "h": 2986,
+   "title": "Silver · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SilverPost.dc.html": {
+   "x": 1520,
+   "y": 117433,
+   "w": 1440,
+   "h": 3103,
+   "title": "Silver · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SilverHomePhone.dc.html": {
+   "x": 3040,
+   "y": 117433,
+   "w": 390,
+   "h": 1799,
+   "title": "Silver · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostcardHome.dc.html": {
+   "x": 0,
+   "y": 120936,
+   "w": 1440,
+   "h": 2293,
+   "title": "Postcard · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostcardPost.dc.html": {
+   "x": 1520,
+   "y": 120936,
+   "w": 1440,
+   "h": 2830,
+   "title": "Postcard · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostcardHomePhone.dc.html": {
+   "x": 3040,
+   "y": 120936,
+   "w": 390,
+   "h": 1830,
+   "title": "Postcard · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TrailHome.dc.html": {
+   "x": 0,
+   "y": 124166,
+   "w": 1440,
+   "h": 3198,
+   "title": "Trail · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TrailPost.dc.html": {
+   "x": 1520,
+   "y": 124166,
+   "w": 1440,
+   "h": 2748,
+   "title": "Trail · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TrailHomePhone.dc.html": {
+   "x": 3040,
+   "y": 124166,
+   "w": 390,
+   "h": 2063,
+   "title": "Trail · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FolderHome.dc.html": {
+   "x": 0,
+   "y": 127764,
+   "w": 1440,
+   "h": 2610,
+   "title": "Folder · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FolderPost.dc.html": {
+   "x": 1520,
+   "y": 127764,
+   "w": 1440,
+   "h": 2925,
+   "title": "Folder · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FolderHomePhone.dc.html": {
+   "x": 3040,
+   "y": 127764,
+   "w": 390,
+   "h": 1997,
+   "title": "Folder · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MountHome.dc.html": {
+   "x": 0,
+   "y": 131089,
+   "w": 1440,
+   "h": 2727,
+   "title": "Mount · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MountPost.dc.html": {
+   "x": 1520,
+   "y": 131089,
+   "w": 1440,
+   "h": 3263,
+   "title": "Mount · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MountHomePhone.dc.html": {
+   "x": 3040,
+   "y": 131089,
+   "w": 390,
+   "h": 1886,
+   "title": "Mount · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalAuthor.dc.html": {
+   "x": 0,
+   "y": 134952,
+   "w": 1440,
+   "h": 1043,
+   "title": "Minimal · Author page",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalAuthorPhone.dc.html": {
+   "x": 1520,
+   "y": 134952,
+   "w": 390,
+   "h": 1043,
+   "title": "Minimal · Author page, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostAuthorBox.dc.html": {
+   "x": 1990,
+   "y": 134952,
+   "w": 1440,
+   "h": 2795,
+   "title": "Minimal · Post with author box",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostAuthorBoxPhone.dc.html": {
+   "x": 3510,
+   "y": 134952,
+   "w": 390,
+   "h": 1627,
+   "title": "Minimal · Post with author box, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalSearchOpen.dc.html": {
+   "x": 3980,
+   "y": 134952,
+   "w": 1440,
+   "h": 1215,
+   "title": "Minimal · Search open",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalSearchResults.dc.html": {
+   "x": 5500,
+   "y": 134952,
+   "w": 1440,
+   "h": 1298,
+   "title": "Minimal · Search results",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalSearchEmpty.dc.html": {
+   "x": 0,
+   "y": 137947,
+   "w": 1440,
+   "h": 900,
+   "title": "Minimal · Search, no results",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalSearchPhone.dc.html": {
+   "x": 1520,
+   "y": 137947,
+   "w": 390,
+   "h": 1046,
+   "title": "Minimal · Search, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalHomePinned.dc.html": {
+   "x": 1990,
+   "y": 137947,
+   "w": 1440,
+   "h": 1426,
+   "title": "Minimal · Home with pinned posts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalTagCounts.dc.html": {
+   "x": 3510,
+   "y": 137947,
+   "w": 1440,
+   "h": 900,
+   "title": "Minimal · Tag page with counts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostGallery.dc.html": {
+   "x": 5030,
+   "y": 137947,
+   "w": 1440,
+   "h": 2114,
+   "title": "Minimal · Post with a gallery, Polaroid frames",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalLightbox.dc.html": {
+   "x": 0,
+   "y": 140261,
+   "w": 1440,
+   "h": 900,
+   "title": "Minimal · Full-screen photo view",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalLightboxPhone.dc.html": {
+   "x": 1520,
+   "y": 140261,
+   "w": 390,
+   "h": 844,
+   "title": "Minimal · Full-screen photo view, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostContents.dc.html": {
+   "x": 1990,
+   "y": 140261,
+   "w": 1440,
+   "h": 2066,
+   "title": "Minimal · Post with contents list",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostContentsPhone.dc.html": {
+   "x": 3510,
+   "y": 140261,
+   "w": 390,
+   "h": 2700,
+   "title": "Minimal · Post with contents list, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPostJustified.dc.html": {
+   "x": 3980,
+   "y": 140261,
+   "w": 1440,
+   "h": 2611,
+   "title": "Minimal · Post, justified text",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "QuireHome.dc.html": {
+   "x": 5500,
+   "y": 140261,
+   "w": 1440,
+   "h": 2246,
+   "title": "Quire · Home",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "QuirePost.dc.html": {
+   "x": 0,
+   "y": 143161,
+   "w": 1440,
+   "h": 4357,
+   "title": "Quire · Post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "QuireHomePhone.dc.html": {
+   "x": 1520,
+   "y": 143161,
+   "w": 390,
+   "h": 1841,
+   "title": "Quire · Home, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "QuirePostPhone.dc.html": {
+   "x": 1990,
+   "y": 143161,
+   "w": 390,
+   "h": 3296,
+   "title": "Quire · Post, phone",
+   "expand": "fill",
+   "is_interactive": true
   }
  },
  "order": [

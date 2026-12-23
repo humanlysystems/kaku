@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eight mornings at the window · photo 3 of 8, full screen (Minimal theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+.lb-btn{display:flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border:0;border-radius:24px;background:rgba(255,255,255,0.14);color:#FFFFFF;cursor:pointer}
+.lb-btn:hover{background:rgba(255,255,255,0.24)}
+.lb-btn:focus-visible{outline:2px solid #FFFFFF;outline-offset:3px}
+</style>
+</helmet>
+<div role="dialog" aria-modal="true" aria-label="Photo 3 of 8, full screen" style="position: relative; min-height: 100vh; box-sizing: border-box; background: #000000; color: #FFFFFF; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr auto; padding: 20px 24px 32px">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+    <p aria-live="polite" style="margin: 0; padding-left: 8px; font-size: 14px; color: #D1D1D6">3 of 8</p>
+    <button type="button" class="lb-btn" aria-label="Close full-screen view"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+  </div>
+  <div style="display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 32px; min-height: 0">
+    <button type="button" class="lb-btn" aria-label="Previous photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></button>
+    <figure style="margin: 0; display: flex; flex-direction: column; align-items: center; gap: 18px">
+      <div data-picture-slot style="height: min(68vh, 640px); aspect-ratio: 1 / 1; max-width: 100%; background: #2C2C2E; display: flex; align-items: center; justify-content: center; color: #AEAEB2; font-size: 14px">Photo 3 · full size</div>
+      <figcaption style="font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 18px; font-style: italic; line-height: 1.4; color: #F2F2F7; text-align: center">Wednesday, fog</figcaption>
+    </figure>
+    <button type="button" class="lb-btn" aria-label="Next photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></button>
+  </div>
+  <div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C2410C","options":["#C2410C","#1D4ED8","#1F6B37","#1D1D1F"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#C2410C' }; }
+}
+</script>
+</body>
+</html>

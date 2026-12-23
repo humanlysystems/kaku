@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes from the workshop · Sam Lee (Interview theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t,.toc a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+a:focus-visible{outline:2px solid #1D2B4F;outline-offset:3px}
+.qa{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px}
+.qa .who{font-family:'Schibsted Grotesk',system-ui,sans-serif;font-size:12px;font-weight:700;line-height:1;padding-top:9px;color:#4A5677}
+.qa h2{margin:40px 0 18px;font-family:'Schibsted Grotesk',system-ui,sans-serif;font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-0.005em;color:#1D2B4F}
+.qa h2 + *{}
+.qa p{margin:0 0 20px;font-family:'Literata',Georgia,serif;font-size:19px;line-height:1.72;color:#1D2B4F}
+.qa .q{padding-top:49px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F5F7F6; color: #1D2B4F; font-family: 'Schibsted Grotesk', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+  <div style="background-color: #F5F7F6; background-image: linear-gradient(#E2E8EB 1px, transparent 1px), linear-gradient(90deg, #E2E8EB 1px, transparent 1px); background-size: 24px 24px; background-position: -1px -1px">
+    <header style="max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 28px 40px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 16px">
+      <a href="InterviewHome.dc.html" style="font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: -0.01em">Sam Lee</a>
+      <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 8px 30px; font-size: 15px; font-weight: 500; color: #4A5677"><li><a href="#" aria-current="page" style="color: #1D2B4F; box-shadow: inset 0 -2px 0 {{accent}}; padding-bottom: 4px">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </header>
+    <div style="max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 48px 40px 56px; display: grid; grid-template-columns: 240px minmax(0, 780px); gap: 64px">
+      <div></div>
+      <div style="display: flex; flex-direction: column; gap: 18px">
+        <p style="margin: 0; font-size: 15px; font-weight: 500; color: #4A5677"><a href="#" style="color: {{accent}}; font-weight: 600">Journal</a><span aria-hidden="true" style="margin: 0 10px">/</span>A conversation with Ruth Okafor</p>
+        <h1 style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 58px; line-height: 1.06; font-weight: 500; letter-spacing: -0.025em">Notes from the workshop</h1>
+        <p style="margin: 0; max-width: 640px; font-family: 'Literata', Georgia, serif; font-size: 22px; line-height: 1.5; font-style: italic; color: #4A5677">Two hours at the bench with the joiner who taught me to sharpen a chisel, on edges, patience and the first bad year.</p>
+        <p style="margin: 6px 0 0; display: flex; gap: 24px; font-size: 14px; color: #4A5677"><time>18 December 2026</time><span>14 min read</span></p>
+      </div>
+    </div>
+  </div>
+
+  <main style="flex: 1; width: 100%; max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 0 40px 96px">
+    <article>
+      <figure style="margin: 0 0 64px">
+        <div data-picture-slot role="img" aria-label="Ruth Okafor at her bench, printed in one ink" style="width: 100%; aspect-ratio: 21 / 9; background-color: #3E4D78; background-image: radial-gradient(rgba(29,43,79,0.32) 1px, transparent 1.7px), linear-gradient(172deg, #D5DCEB 0%, #93A1C5 45%, #2A3A66 100%); background-size: 5px 5px, 100% 100%; padding: 18px 20px; box-sizing: border-box; font-size: 13px; font-weight: 500">Cover photo, wide, in one ink</div>
+        <figcaption style="margin-top: 12px; font-size: 14px; color: #4A5677">Ruth's bench at ten, when the sun reaches the vice.</figcaption>
+      </figure>
+
+      <div style="display: grid; grid-template-columns: 240px minmax(0, 780px); gap: 64px; align-items: start">
+        <nav aria-labelledby="toc-h" class="toc" style="position: sticky; top: 24px; display: flex; flex-direction: column; gap: 14px; padding-top: 4px">
+          <h2 id="toc-h" style="margin: 0; font-size: 14px; font-weight: 600">In this conversation</h2>
+          <ol style="display: flex; flex-direction: column; border-left: 1px solid #D3D9E2; font-size: 15px; line-height: 1.4">
+            <li><a href="#q1" style="display: block; padding: 8px 0 8px 16px; color: #4A5677">How did you end up at a bench?</a></li>
+            <li><a href="#q2" style="display: block; padding: 8px 0 8px 16px; color: #4A5677">What did the first year teach you?</a></li>
+            <li><a href="#q3" aria-current="location" style="display: block; padding: 8px 0 8px 14px; margin-left: -1px; border-left: 3px solid {{accent}}; color: #1D2B4F; font-weight: 600">Why do you still sharpen by hand?</a></li>
+            <li><a href="#q4" style="display: block; padding: 8px 0 8px 16px; color: #4A5677">What makes a joint good enough?</a></li>
+            <li><a href="#q5" style="display: block; padding: 8px 0 8px 16px; color: #4A5677">What would you tell someone starting now?</a></li>
+          </ol>
+          <dl style="margin: 18px 0 0; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px 10px; font-size: 14px; color: #4A5677">
+            <dt style="font-size: 12px; font-weight: 700; color: {{accent}}; padding-top: 2px">SL</dt><dd style="margin: 0">Sam Lee, asking</dd>
+            <dt style="font-size: 12px; font-weight: 700; padding-top: 2px">RO</dt><dd style="margin: 0">Ruth Okafor, joiner</dd>
+          </dl>
+        </nav>
+
+        <div style="max-width: 720px">
+          <p style="margin: 0 0 8px 60px; font-family: 'Literata', Georgia, serif; font-size: 20px; line-height: 1.65">Ruth Okafor has been a joiner for twenty-two years, most of them in a converted dairy at the end of a farm track. She made the frame for the first Field Chair and has told me, more than once, that I sharpen like someone in a hurry. We talked in her workshop on a cold morning in early December.</p>
+
+          <div class="qa">
+            <span class="who q" aria-hidden="true" style="color: {{accent}}">SL</span><h2 id="q1">How did you end up at a bench?</h2>
+            <span class="who" aria-hidden="true">RO</span><p>I was a typesetter until the shop closed. A cabinetmaker two doors down needed someone to sweep up, and I never really left.</p>
+            <span></span><p>The sweeping was the training, honestly. You learn where the shavings fall, and that tells you how a person works before you ever see them work.</p>
+
+            <span class="who q" aria-hidden="true" style="color: {{accent}}">SL</span><h2 id="q2">What did the first year teach you?</h2>
+            <span class="who" aria-hidden="true">RO</span><p>That I was slow, and that slow was fine as long as it was the same slow every day. I ruined a lot of ash that year. He let me, which I only understood much later.</p>
+            <span></span>
+            <figure style="margin: 12px 0 32px">
+              <div data-picture-slot role="img" aria-label="Ruth's chisels laid out on the bench, printed in one ink" style="width: 100%; aspect-ratio: 3 / 2; background-color: #3E4D78; background-image: radial-gradient(rgba(29,43,79,0.32) 1px, transparent 1.7px), linear-gradient(168deg, #D5DCEB 0%, #93A1C5 48%, #2A3A66 100%); background-size: 5px 5px, 100% 100%; padding: 14px 16px; box-sizing: border-box; font-size: 13px; font-weight: 500">Photo, in one ink</div>
+              <figcaption style="margin-top: 10px; font-size: 14px; color: #4A5677">Her chisels, in the order she reaches for them.</figcaption>
+            </figure>
+
+            <span class="who q" aria-hidden="true" style="color: {{accent}}">SL</span><h2 id="q3">Why do you still sharpen by hand?</h2>
+            <span class="who" aria-hidden="true">RO</span><p>Because the stone tells me how tired I am. If the edge goes wrong, it is usually me, not the steel. A machine would hide that from me, and I would rather know.</p>
+            <span></span>
+            <blockquote style="margin: 8px 0 32px; padding: 6px 0 6px 24px; border-left: 3px solid {{accent}}; font-family: 'Literata', Georgia, serif; font-size: 28px; line-height: 1.35; font-style: italic">If the edge goes wrong, it is usually me, not the steel.</blockquote>
+            <span></span><p>It takes ten minutes. People think that is a lot. It is the only ten minutes of the day where nobody asks me anything.</p>
+
+            <span class="who q" aria-hidden="true" style="color: {{accent}}">SL</span><h2 id="q4">What makes a joint good enough?</h2>
+            <span class="who" aria-hidden="true">RO</span><p>When you stop thinking about it a year later. If I look at a chair and my eye goes to the joint, it was not good enough, however tight it was on the day.</p>
+
+            <span class="who q" aria-hidden="true" style="color: {{accent}}">SL</span><h2 id="q5">What would you tell someone starting now?</h2>
+            <span class="who" aria-hidden="true">RO</span><p>Buy one good chisel and cheap everything else. Then sweep up for someone better than you for as long as they will have you.</p>
+          </div>
+
+          <p style="margin: 24px 0 0 60px; font-size: 14px; font-style: italic; color: #4A5677">Recorded at Ruth's workshop on 4 December 2026 and edited for length.</p>
+
+          <footer style="margin: 48px 0 0 60px; display: flex; flex-direction: column; gap: 24px">
+            <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px"><li><a href="#" style="display: inline-block; padding: 5px 12px; border: 1px solid #C3CBD8; background: #FFFFFF; color: #4A5677">conversations</a></li><li><a href="#" style="display: inline-block; padding: 5px 12px; border: 1px solid #C3CBD8; background: #FFFFFF; color: #4A5677">joinery</a></li><li><a href="#" style="display: inline-block; padding: 5px 12px; border: 1px solid #C3CBD8; background: #FFFFFF; color: #4A5677">tools</a></li></ul>
+            <nav aria-label="More from the journal" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-top: 24px; border-top: 1.5px solid #1D2B4F">
+              <a href="#" style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 14px; color: #4A5677">Older</span><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 20px; font-weight: 500">Choosing oak for the Field Chair</span></a>
+              <a href="#" style="display: flex; flex-direction: column; gap: 4px; text-align: right"><span style="font-size: 14px; color: #4A5677">Back to</span><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 20px; font-weight: 500">All journal entries</span></a>
+            </nav>
+          </footer>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer style="border-top: 1px solid #D3D9E2"><div style="max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 28px 40px 36px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: #4A5677"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li><li><a href="#">Contact</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#B3261E","options":["#B3261E","#1D2B4F","#0F6B5C","#8A5A12"]},"$preview":{"width":1440,"height":3396}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#B3261E' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Folder theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gluten:wght@600;800&family=Figtree:ital,wght@0,400;0,600;0,800;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p{margin:0}
+a:focus-visible{outline:3px solid #FFFFFF;outline-offset:3px;box-shadow:0 0 0 6px #16143A;border-radius:6px}
+.g{font-family:'Gluten',system-ui,sans-serif}
+.card{position:relative;margin-top:34px;border:2.5px solid #16143A;border-radius:0 16px 16px 16px;padding:16px;box-sizing:border-box}
+.card.mid{border-radius:16px}
+.tab{position:absolute;top:-34px;height:34px;padding:0 14px;box-sizing:border-box;display:flex;align-items:center;border:2.5px solid #16143A;border-bottom:0;border-radius:11px 11px 0 0;font-size:14px;font-weight:800;white-space:nowrap}
+.tab::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:4px;background:inherit}
+.t-j{left:-2.5px}.t-n{left:33%}.t-w{left:62%}
+.j{background:#FFF0A6}.n{background:#BCEFD3}.w{background:#FFCFE0}.p{background:#FFFFFF}
+.slot{display:flex;align-items:center;justify-content:center;border:2.5px solid #16143A;border-radius:12px;color:#4A4766;font-size:13px;box-sizing:border-box}
+.title{font-size:21px;line-height:1.2;font-weight:800}
+.meta{font-size:13px;color:#4A4766}
+.ex{font-size:15px;line-height:1.55;color:#2B2950}
+.btn{display:inline-flex;align-items:center;height:40px;padding:0 16px;border:2.5px solid #16143A;border-radius:999px;background:{{accent}};font-weight:800;font-size:15px;color:#16143A}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #3034C4; color: #16143A; font-family: 'Figtree', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+  <div style="padding: 16px 16px 48px">
+    <header style="display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; background: #FFFFFF; border: 2.5px solid #16143A; border-radius: 999px">
+      <a href="FolderHome.dc.html" class="g" style="font-size: 26px; font-weight: 800; line-height: 1; padding-top: 5px">Sam Lee</a>
+      <a href="#" class="btn" style="height: 38px; background: #16143A; color: #FFFFFF" aria-label="Open menu">Menu</a>
+    </header>
+
+    <section aria-labelledby="hello" style="padding: 40px 4px 8px; color: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+      <h1 id="hello" class="g" style="font-size: 44px; line-height: 1; font-weight: 800">Everything I make, filed where you can find it.</h1>
+      <p style="font-size: 16px; color: #E6E6FF">I'm Sam. I build furniture, walk long paths and write it all down.</p>
+    </section>
+
+    <nav aria-label="Sections" style="margin-top: 20px">
+      <ul style="display: flex; flex-direction: column; gap: 8px">
+        <li><a href="#" class="j" style="display: flex; flex-direction: column; padding: 10px 14px; border: 2.5px solid #16143A; border-radius: 12px"><span style="font-weight: 800">Journal</span><span class="meta" style="color: #2B2950">Travel, making and the odd essay.</span></a></li>
+        <li><a href="#" class="n" style="display: flex; flex-direction: column; padding: 10px 14px; border: 2.5px solid #16143A; border-radius: 12px; margin-left: 16px"><span style="font-weight: 800">Notes</span><span class="meta" style="color: #2B2950">Short things I want to remember.</span></a></li>
+        <li><a href="#" class="w" style="display: flex; flex-direction: column; padding: 10px 14px; border: 2.5px solid #16143A; border-radius: 12px; margin-left: 32px"><span style="font-weight: 800">Work</span><span class="meta" style="color: #2B2950">Furniture, rooms and photographs.</span></a></li>
+      </ul>
+    </nav>
+
+    <section aria-labelledby="latest" style="margin-top: 16px">
+      <h2 id="latest" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Latest posts</h2>
+      <ul style="display: flex; flex-direction: column; gap: 14px">
+        <li><article class="card j">
+          <span class="tab j t-j">Journal</span>
+          <a href="FolderPost.dc.html" style="display: flex; flex-direction: column; gap: 10px">
+            <div data-picture-slot role="img" aria-label="Cover photo: a snowy road under low winter light" class="slot" style="aspect-ratio: 4 / 3; background: #F5D96A">Cover photo</div>
+            <span class="meta" style="margin-top: 4px">18 Dec 2026, 6 min read</span>
+            <h3 class="g" style="font-size: 30px; line-height: 1.05; font-weight: 800">Ten days in the north with one camera</h3>
+            <p class="ex">One lens, short days and a lot of waiting for the light.</p>
+          </a>
+        </article></li>
+        <li><article class="card n mid">
+          <span class="tab n t-n">Notes</span>
+          <a href="FolderPost.dc.html" style="display: flex; flex-direction: column; gap: 8px">
+            <span class="meta">30 Nov 2026</span>
+            <h3 class="title">A year of paper notebooks</h3>
+            <p class="ex">Twelve notebooks, one pen, and the habits that stuck.</p>
+          </a>
+        </article></li>
+        <li><article class="card w mid">
+          <span class="tab w t-w">Work</span>
+          <a href="#" style="display: grid; grid-template-columns: 1fr 112px; gap: 14px; align-items: center">
+            <span style="display: flex; flex-direction: column; gap: 6px"><span class="meta">New project</span><span class="title">Field Chair</span><span class="ex">Oak and wool, made in a batch of twelve.</span></span>
+            <div data-picture-slot role="img" aria-label="Project photo: an oak chair with a wool seat" class="slot" style="aspect-ratio: 1 / 1; background: #F7A9C6; font-size: 12px">Photo</div>
+          </a>
+        </article></li>
+        <li><article class="card j">
+          <span class="tab j t-j">Journal</span>
+          <a href="FolderPost.dc.html" style="display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: center">
+            <div data-picture-slot role="img" aria-label="Photo: a workbench lit by one lamp" class="slot" style="aspect-ratio: 1 / 1; background: #F5D96A; font-size: 12px">Photo</div>
+            <span style="display: flex; flex-direction: column; gap: 6px"><span class="meta">12 Dec 2026</span><span class="title">The workshop at night</span></span>
+          </a>
+        </article></li>
+      </ul>
+      <div style="display: flex; justify-content: center; margin-top: 28px"><a href="#" class="btn">Older posts</a></div>
+    </section>
+  </div>
+  <footer style="background: #FFF0A6; border-top: 2.5px solid #16143A; padding: 28px 20px; display: flex; flex-direction: column; gap: 14px">
+    <a href="FolderHome.dc.html" class="g" style="font-size: 24px; font-weight: 800">Sam Lee</a>
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 20px; font-weight: 600"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav>
+    <span style="font-size: 13px">© 2026 Sam Lee. Built with Kaku.</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF6A5C","options":["#FF6A5C","#FFC531","#3DD6A3","#FF8BC4"]},"$preview":{"width":390,"height":2000}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#FF6A5C' }; }
+}
+</script>
+</body>
+</html>

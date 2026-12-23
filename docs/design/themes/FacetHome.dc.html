@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Facet theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Exa:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap">
+<style>
+body{margin:0;background:#E8E9EC}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2{text-wrap:balance}
+a:hover .t,a.u:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+a:focus-visible{outline:2px solid #3A3FBF;outline-offset:4px}
+.x{font-family:'Lexend Exa',system-ui,sans-serif}
+.r{font-family:'Newsreader',Georgia,serif}
+.star{position:absolute;width:22px;height:22px;display:flex;align-items:center;justify-content:center;background:#E8E9EC}
+.fr{position:relative;display:block}
+.fr::after{content:"";position:absolute;inset:14px -14px -14px 14px;border:1px solid #22242A}
+.fr>[data-picture-slot]{position:relative;z-index:1}
+.side{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:28px;font-size:11px;letter-spacing:0.04em;color:#5A5E68}
+</style>
+</helmet>
+<div class="x" style="max-width: 1296px; margin: 0 auto; min-height: 100vh; box-sizing: border-box; border-left: 1px solid #B9BCC4; border-right: 1px solid #B9BCC4; color: #22242A; font-size: 13px; line-height: 1.6; display: flex; flex-direction: column">
+
+  <header style="display: grid; grid-template-columns: 260px minmax(0, 1fr) 260px; border-bottom: 1px solid #B9BCC4">
+    <a href="FacetHome.dc.html" style="display: flex; align-items: center; padding: 0 32px; height: 80px; border-right: 1px solid #B9BCC4; font-size: 19px; font-weight: 400; letter-spacing: -0.01em">Sam Lee</a>
+    <nav aria-label="Main" style="display: flex; align-items: center; justify-content: center"><ul style="display: flex; gap: 36px; font-size: 12px; color: #5A5E68"><li><a href="FacetHome.dc.html" aria-current="page" style="color: #22242A; padding-bottom: 6px; border-bottom: 1px solid #22242A">Home</a></li><li><a class="u" href="#">Journal</a></li><li><a class="u" href="#">Notes</a></li><li><a class="u" href="#">Work</a></li><li><a class="u" href="#">About</a></li><li><a class="u" href="#">Contact</a></li></ul></nav>
+    <a class="u" href="#" style="display: flex; align-items: center; justify-content: center; border-left: 1px solid #B9BCC4; font-size: 12px; color: #5A5E68">Follow by feed</a>
+  </header>
+
+  <main style="flex: 1">
+    <section aria-labelledby="intro" style="position: relative; padding: 72px 120px 0; display: flex; flex-direction: column; align-items: center; gap: 56px">
+      <div style="text-align: center; display: flex; flex-direction: column; gap: 18px; max-width: 900px">
+        <h1 id="intro" style="margin: 0; font-size: 50px; line-height: 1.18; font-weight: 300; letter-spacing: -0.035em">Slow work, small tools and the places I walk to.</h1>
+        <p class="r" style="margin: 0; font-size: 19px; font-style: italic; color: #5A5E68">Sam Lee, writer and designer. Journal, notes and work, written down as it happens.</p>
+      </div>
+
+      <figure style="margin: 0; width: 100%; max-width: 920px; display: flex; flex-direction: column; gap: 32px">
+        <a href="FacetPost.dc.html" aria-label="Ten days in the north with one camera" class="fr">
+          <div data-picture-slot role="img" aria-label="Cover photo for Ten days in the north with one camera" style="aspect-ratio: 2 / 1; background: #D3D5DB; display: flex; align-items: center; justify-content: center; color: #5A5E68; font-size: 12px">Cover photo, wide</div>
+        </a>
+        <figcaption class="r" style="font-size: 15px; font-style: italic; color: #5A5E68; text-align: center">Low sun over the bay, ten past two in the afternoon.</figcaption>
+      </figure>
+
+      <nav aria-label="Elsewhere" class="side" style="position: absolute; right: 52px; top: 330px"><a class="u" href="#">Mastodon</a><a class="u" href="#">GitHub</a><a class="u" href="#">Newsletter</a></nav>
+      <p class="side" style="position: absolute; left: 52px; top: 330px; margin: 0">Latest, 18 December 2026</p>
+    </section>
+
+    <section aria-labelledby="lead" style="position: relative; margin-top: 64px; border-top: 1px solid #B9BCC4; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)">
+      <span class="star" style="left: calc(50% - 11px); top: -11px" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.6"/></svg></span>
+      <div style="padding: 40px 56px 56px 120px; border-right: 1px solid #B9BCC4; display: flex; flex-direction: column; gap: 16px">
+        <p style="margin: 0; font-size: 12px; color: #5A5E68; display: flex; gap: 14px; align-items: center"><a class="u" href="#" style="color: #3A3FBF">Journal</a><span aria-hidden="true" style="width: 28px; height: 1px; background: #B9BCC4"></span><time>18 Dec 2026</time><span aria-hidden="true" style="width: 28px; height: 1px; background: #B9BCC4"></span><span>6 min read</span></p>
+        <h2 id="lead" style="margin: 0; font-size: 30px; line-height: 1.25; font-weight: 300; letter-spacing: -0.03em"><a href="FacetPost.dc.html"><span class="t">Ten days in the north with one camera</span></a></h2>
+      </div>
+      <div style="padding: 40px 120px 56px 56px; display: flex; flex-direction: column; gap: 20px">
+        <p class="r" style="margin: 0; font-size: 19px; line-height: 1.6">One lens, short days and a lot of waiting for the light to come back. I went to photograph the coast and came home with forty pictures of the same harbour wall, which turned out to be the point.</p>
+        <a class="u" href="FacetPost.dc.html" style="align-self: flex-start; font-size: 12px; color: #3A3FBF">Read the post</a>
+      </div>
+    </section>
+
+    <div style="position: relative; border-top: 1px solid #B9BCC4; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)">
+      <span class="star" style="left: calc(50% - 11px); top: -11px" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.6"/></svg></span>
+      <section aria-labelledby="s-journal" style="padding: 48px 56px 56px 120px; border-right: 1px solid #B9BCC4; display: flex; flex-direction: column; gap: 24px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="s-journal" style="margin: 0; font-size: 24px; font-weight: 300; letter-spacing: -0.03em">Journal</h2>
+          <p class="r" style="margin: 0; font-size: 17px; font-style: italic; color: #5A5E68">Travel, making and the odd essay.</p>
+        </div>
+        <ol>
+          <li style="border-top: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">18 Dec</time><span class="r t" style="font-size: 19px; line-height: 1.4">Notes on slow mornings</span></a></li>
+          <li style="border-top: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">12 Oct</time><span class="r t" style="font-size: 19px; line-height: 1.4">Walking the coast path in five days</span></a></li>
+          <li style="border-top: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">12 Sep</time><span class="r t" style="font-size: 19px; line-height: 1.4">The workshop at night</span></a></li>
+          <li style="border-top: 1px solid #B9BCC4; border-bottom: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">2 Dec 2025</time><span class="r t" style="font-size: 19px; line-height: 1.4">What the garden taught me this year</span></a></li>
+        </ol>
+        <a class="u" href="#" style="align-self: flex-start; font-size: 12px; color: #3A3FBF">All journal posts</a>
+      </section>
+      <section aria-labelledby="s-notes" style="padding: 48px 120px 56px 56px; display: flex; flex-direction: column; gap: 24px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="s-notes" style="margin: 0; font-size: 24px; font-weight: 300; letter-spacing: -0.03em">Notes</h2>
+          <p class="r" style="margin: 0; font-size: 17px; font-style: italic; color: #5A5E68">Short things I want to remember.</p>
+        </div>
+        <ol>
+          <li style="border-top: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">30 Nov</time><span class="r t" style="font-size: 19px; line-height: 1.4">A year of paper notebooks</span></a></li>
+          <li style="border-top: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">3 Aug</time><span class="r t" style="font-size: 19px; line-height: 1.4">Why I stopped using a to-do app</span></a></li>
+          <li style="border-top: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">21 May</time><span class="r t" style="font-size: 19px; line-height: 1.4">Small tools that do one thing</span></a></li>
+          <li style="border-top: 1px solid #B9BCC4; border-bottom: 1px solid #B9BCC4"><a href="FacetPost.dc.html" style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; padding: 16px 0; align-items: baseline"><time style="font-size: 11px; color: #5A5E68">9 Jun 2025</time><span class="r t" style="font-size: 19px; line-height: 1.4">On keeping a reading list</span></a></li>
+        </ol>
+        <a class="u" href="#" style="align-self: flex-start; font-size: 12px; color: #3A3FBF">All notes</a>
+      </section>
+    </div>
+
+    <section aria-labelledby="s-work" style="position: relative; border-top: 1px solid #B9BCC4; padding: 48px 120px 72px; display: flex; flex-direction: column; gap: 32px">
+      <span class="star" style="left: 109px; top: -11px" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.6"/></svg></span>
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="s-work" style="margin: 0; font-size: 24px; font-weight: 300; letter-spacing: -0.03em">Work</h2>
+          <p class="r" style="margin: 0; font-size: 17px; font-style: italic; color: #5A5E68">Furniture, rooms and photographs.</p>
+        </div>
+        <a class="u" href="#" style="font-size: 12px; color: #3A3FBF">All work</a>
+      </div>
+      <ul style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px">
+        <li><a href="FacetPost.dc.html" style="display: flex; flex-direction: column; gap: 16px"><span class="fr" style="margin-bottom: 14px"><span data-picture-slot role="img" aria-label="Photo of the Field Chair" style="aspect-ratio: 4 / 3; background: #D3D5DB; display: flex; align-items: center; justify-content: center; color: #5A5E68; font-size: 12px">Photo</span></span><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-size: 16px; letter-spacing: -0.02em">Field Chair</span><span class="r" style="font-size: 16px; color: #5A5E68">Oak and wool, made in a batch of twelve.</span></span></a></li>
+        <li><a href="FacetPost.dc.html" style="display: flex; flex-direction: column; gap: 16px"><span class="fr" style="margin-bottom: 14px"><span data-picture-slot role="img" aria-label="Photo of Salt House" style="aspect-ratio: 4 / 3; background: #D3D5DB; display: flex; align-items: center; justify-content: center; color: #5A5E68; font-size: 12px">Photo</span></span><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-size: 16px; letter-spacing: -0.02em">Salt House</span><span class="r" style="font-size: 16px; color: #5A5E68">A fisherman's cottage, kept simple.</span></span></a></li>
+        <li><a href="FacetPost.dc.html" style="display: flex; flex-direction: column; gap: 16px"><span class="fr" style="margin-bottom: 14px"><span data-picture-slot role="img" aria-label="Photo from Low Light" style="aspect-ratio: 4 / 3; background: #D3D5DB; display: flex; align-items: center; justify-content: center; color: #5A5E68; font-size: 12px">Photo</span></span><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-size: 16px; letter-spacing: -0.02em">Low Light</span><span class="r" style="font-size: 16px; color: #5A5E68">Rooms at dusk, one frame each.</span></span></a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer style="display: grid; grid-template-columns: 260px minmax(0, 1fr) 260px; border-top: 1px solid #B9BCC4; font-size: 11px; color: #5A5E68">
+    <span style="padding: 28px 32px; border-right: 1px solid #B9BCC4">© 2026 Sam Lee</span>
+    <nav aria-label="Footer" style="display: flex; align-items: center; justify-content: center"><ul style="display: flex; gap: 32px"><li><a class="u" href="#">Feed</a></li><li><a class="u" href="#">Mastodon</a></li><li><a class="u" href="#">Privacy</a></li><li><a class="u" href="#">Contact</a></li></ul></nav>
+    <span style="display: flex; align-items: center; justify-content: center; border-left: 1px solid #B9BCC4">Built with Kaku</span>
+  </footer>
+</div>
+</x-dc>
+</body>
+</html>

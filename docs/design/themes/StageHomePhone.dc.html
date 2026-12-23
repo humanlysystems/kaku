@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Stage theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+figure{margin:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:5px}
+.m{font-family:'Martian Mono',ui-monospace,monospace;font-stretch:87.5%;text-transform:uppercase;letter-spacing:0.02em}
+.crop{--tick:#141414;padding:6px;background:linear-gradient(var(--tick) 0 0) left top/8px 1px no-repeat,linear-gradient(var(--tick) 0 0) left top/1px 8px no-repeat,linear-gradient(var(--tick) 0 0) right top/8px 1px no-repeat,linear-gradient(var(--tick) 0 0) right top/1px 8px no-repeat,linear-gradient(var(--tick) 0 0) left bottom/8px 1px no-repeat,linear-gradient(var(--tick) 0 0) left bottom/1px 8px no-repeat,linear-gradient(var(--tick) 0 0) right bottom/8px 1px no-repeat,linear-gradient(var(--tick) 0 0) right bottom/1px 8px no-repeat}
+.grid{display:grid;grid-template-columns:repeat(2,175px);grid-auto-rows:232px;width:350px;padding:3px;margin:0 auto;background-image:radial-gradient(circle,#141414 1.1px,transparent 1.6px);background-size:175px 232px;background-position:-87.5px -116px;background-origin:content-box}
+.grid li{display:flex;justify-content:center;padding-top:24px}
+.grid a{display:flex;flex-direction:column;gap:9px;width:142px}
+.slot{width:130px;aspect-ratio:1/1}
+.cap{font-size:10px;line-height:1.4}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #E2E2DF; color: #141414; font-family: 'Archivo', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <header style="height: 56px; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between">
+    <a href="StageHomePhone.dc.html" aria-current="page" style="font-size: 15px; font-weight: 600; font-stretch: 85%">Sam Lee</a>
+    <a href="#" class="m" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; font-size: 11px">Menu</a>
+  </header>
+  <p class="m" style="margin: 0; padding: 4px 20px 12px; font-size: 10px; color: #55554F">Photographs and objects</p>
+  <main style="padding: 0 0 40px">
+    <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Index of photographs and work</h1>
+    <ul class="grid">
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A lake under low cloud, seen from a train window" style="background: #BDBDB9"></div></figure><span class="m cap">Ten days in the north</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A whitewashed cottage with a blue door" style="background: #CDCDC9"></div></figure><span class="m cap">Salt House</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A dim room at dusk with one lamp on" style="background: #8F8F8A"></div></figure><span class="m cap">Low Light</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="Wood shavings on a bench under a work lamp" style="background: #A9A9A4"></div></figure><span class="m cap">The workshop at night</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A folded walking map with stages marked in pencil" style="background: #D3D3CF"></div></figure><span class="m cap">Coast Path Guide</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="An oak chair with a wool seat against a white wall" style="background: #B4B4AF"></div></figure><span class="m cap">Field Chair</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="Rain running down a window, harbour lights behind" style="background: #9C9C97"></div></figure><span class="m cap">Rain on the coast path</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A long oak table set for ten in a barn" style="background: #C6C6C2"></div></figure><span class="m cap">The Long Table</span></a></li>
+    </ul>
+    <a href="#" class="m" style="display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 24px 20px 0; border: 1px solid #141414; font-size: 10.5px">Older entries</a>
+  </main>
+  <footer class="m" style="padding: 0 20px 28px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 9.5px; color: #55554F"><a href="#">Instagram</a><a href="#">Feed</a><a href="#">Privacy</a><span>© 2026 Sam Lee, built with Kaku</span></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#D2412F","options":["#D2412F","#141414","#2B57C4","#2F7A4A"]},"$preview":{"width":390,"height":1194}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#D2412F' }; }
+}
+</script>
+</body>
+</html>

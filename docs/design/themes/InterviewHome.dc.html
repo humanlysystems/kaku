@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Interview theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+a:focus-visible{outline:2px solid #1D2B4F;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F5F7F6; color: #1D2B4F; font-family: 'Schibsted Grotesk', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+  <div style="background-color: #F5F7F6; background-image: linear-gradient(#E2E8EB 1px, transparent 1px), linear-gradient(90deg, #E2E8EB 1px, transparent 1px); background-size: 24px 24px; background-position: -1px -1px; border-bottom: 1px solid #D3D9E2">
+    <header style="max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 28px 40px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 16px">
+      <a href="InterviewHome.dc.html" style="font-family: 'Literata', Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: -0.01em">Sam Lee</a>
+      <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 8px 30px; font-size: 15px; font-weight: 500; color: #4A5677"><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </header>
+
+    <section aria-labelledby="intro-h" style="max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 40px 40px 88px; display: grid; grid-template-columns: minmax(0, 13fr) minmax(0, 11fr); gap: 64px; align-items: end">
+      <div style="display: flex; flex-direction: column; gap: 28px; padding-bottom: 8px">
+        <h1 id="intro-h" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 64px; line-height: 1.04; font-weight: 500; letter-spacing: -0.025em">Long conversations with people who make things slowly.</h1>
+        <p style="margin: 0; max-width: 520px; font-family: 'Literata', Georgia, serif; font-size: 19px; line-height: 1.6; color: #4A5677">I am Sam Lee. I sit down with joiners, sawyers, printers and gardeners, record a couple of hours, and write up what they said. In between, I write long reads about my own workshop.</p>
+
+        <article aria-labelledby="latest-h" style="margin-top: 20px; padding: 28px 32px 30px; background: #FFFFFF; border: 1px solid #D3D9E2; display: flex; flex-direction: column; gap: 16px; max-width: 600px">
+          <p style="margin: 0; font-size: 13px; font-weight: 500; color: #4A5677">Latest conversation, 18 December 2026</p>
+          <h2 id="latest-h" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 28px; line-height: 1.2; font-weight: 600"><a href="InterviewPost.dc.html" class="t">Notes from the workshop</a></h2>
+          <div style="display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px 12px; align-items: baseline">
+            <span aria-label="Sam Lee asks" style="font-size: 12px; font-weight: 700; color: {{accent}}">SL</span>
+            <p style="margin: 0; font-size: 17px; line-height: 1.4; font-weight: 600">Why do you still sharpen by hand?</p>
+            <span aria-label="Ruth Okafor answers" style="font-size: 12px; font-weight: 700; color: #4A5677">RO</span>
+            <p style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 17px; line-height: 1.6">Because the stone tells me how tired I am. If the edge goes wrong, it is usually me, not the steel.</p>
+          </div>
+          <a href="InterviewPost.dc.html" style="align-self: flex-start; font-size: 14px; font-weight: 600; color: {{accent}}; border-bottom: 1.5px solid currentColor; padding-bottom: 2px">Read the conversation with Ruth Okafor</a>
+        </article>
+      </div>
+
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <div data-picture-slot role="img" aria-label="Portrait of Sam Lee, printed in one ink" style="width: 100%; aspect-ratio: 4 / 5; background-color: #3E4D78; background-image: radial-gradient(rgba(29,43,79,0.32) 1px, transparent 1.7px), linear-gradient(168deg, #D5DCEB 0%, #93A1C5 46%, #2A3A66 100%); background-size: 5px 5px, 100% 100%; display: flex; align-items: flex-start; justify-content: flex-start; padding: 18px 20px; box-sizing: border-box; color: #1D2B4F; font-size: 13px; font-weight: 500">Portrait, in one ink</div>
+        <figcaption style="font-size: 13px; color: #4A5677">Sam at the bench, with the recorder still running.</figcaption>
+      </figure>
+    </section>
+  </div>
+
+  <main style="flex: 1; width: 100%; max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 80px 40px 96px; display: flex; flex-direction: column; gap: 88px">
+    <section aria-labelledby="journal-h" style="display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 48px">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <h2 id="journal-h" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -0.015em">Journal</h2>
+        <p style="margin: 0; color: #4A5677">Conversations and long reads.</p>
+        <a href="#" style="margin-top: 14px; align-self: flex-start; font-size: 14px; font-weight: 600; color: {{accent}}; border-bottom: 1.5px solid currentColor; padding-bottom: 2px">All journal entries</a>
+      </div>
+      <ol style="display: flex; flex-direction: column; border-top: 1.5px solid #1D2B4F">
+        <li><a href="InterviewPost.dc.html" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) 120px; gap: 24px; align-items: baseline; padding: 22px 0; border-bottom: 1px solid #D3D9E2"><time style="font-size: 14px; color: #4A5677; font-variant-numeric: tabular-nums">18 Dec 2026</time><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 24px; line-height: 1.25; font-weight: 500">Notes from the workshop</span><span style="color: #4A5677">With Ruth Okafor, joiner, on edges, patience and the first bad year.</span></span><span style="text-align: right; font-size: 14px; color: #4A5677">Conversation<br>14 min</span></a></li>
+        <li><a href="InterviewPost.dc.html" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) 120px; gap: 24px; align-items: baseline; padding: 22px 0; border-bottom: 1px solid #D3D9E2"><time style="font-size: 14px; color: #4A5677; font-variant-numeric: tabular-nums">2 Nov 2026</time><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 24px; line-height: 1.25; font-weight: 500">Choosing oak for the Field Chair</span><span style="color: #4A5677">With Tomas Berg, who runs the sawmill up the valley.</span></span><span style="text-align: right; font-size: 14px; color: #4A5677">Conversation<br>11 min</span></a></li>
+        <li><a href="InterviewPost.dc.html" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) 120px; gap: 24px; align-items: baseline; padding: 22px 0; border-bottom: 1px solid #D3D9E2"><time style="font-size: 14px; color: #4A5677; font-variant-numeric: tabular-nums">9 Sep 2026</time><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 24px; line-height: 1.25; font-weight: 500">A week at the harbour</span><span style="color: #4A5677">Seven mornings watching boats come in, and what the nets cost now.</span></span><span style="text-align: right; font-size: 14px; color: #4A5677">Long read<br>18 min</span></a></li>
+        <li><a href="InterviewPost.dc.html" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) 120px; gap: 24px; align-items: baseline; padding: 22px 0; border-bottom: 1px solid #D3D9E2"><time style="font-size: 14px; color: #4A5677; font-variant-numeric: tabular-nums">1 Jun 2026</time><span style="display: flex; flex-direction: column; gap: 4px"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 24px; line-height: 1.25; font-weight: 500">Why I make things in twelves</span><span style="color: #4A5677">One is a prototype, two is a coincidence, twelve is a habit.</span></span><span style="text-align: right; font-size: 14px; color: #4A5677">Long read<br>9 min</span></a></li>
+      </ol>
+    </section>
+
+    <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px">
+      <section aria-labelledby="notes-h" style="display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="notes-h" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -0.015em">Notes</h2>
+          <p style="margin: 0; color: #4A5677">Short things picked up between conversations.</p>
+        </div>
+        <ul style="display: flex; flex-direction: column; border-top: 1.5px solid #1D2B4F">
+          <li><a href="#" style="display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid #D3D9E2"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 19px">A year of paper notebooks</span><time style="font-size: 14px; color: #4A5677; white-space: nowrap">30 Nov</time></a></li>
+          <li><a href="#" style="display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid #D3D9E2"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 19px">Notes on slow mornings</span><time style="font-size: 14px; color: #4A5677; white-space: nowrap">18 Oct</time></a></li>
+          <li><a href="#" style="display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid #D3D9E2"><span class="t" style="font-family: 'Literata', Georgia, serif; font-size: 19px">Small tools that do one thing</span><time style="font-size: 14px; color: #4A5677; white-space: nowrap">21 May</time></a></li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="work-h" style="display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="work-h" style="margin: 0; font-family: 'Literata', Georgia, serif; font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -0.015em">Work</h2>
+          <p style="margin: 0; color: #4A5677">Furniture and rooms, made in small batches.</p>
+        </div>
+        <ul style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 20px">
+          <li><a href="#" style="display: flex; flex-direction: column; gap: 10px"><div data-picture-slot role="img" aria-label="Field Chair, in one ink" style="aspect-ratio: 3 / 2; background-color: #3E4D78; background-image: radial-gradient(rgba(29,43,79,0.32) 1px, transparent 1.7px), linear-gradient(168deg, #D5DCEB 0%, #93A1C5 50%, #2A3A66 100%); background-size: 5px 5px, 100% 100%; padding: 10px 12px; box-sizing: border-box; font-size: 12px; font-weight: 500">Photo</div><span style="display: flex; flex-direction: column"><span class="t" style="font-weight: 600">Field Chair</span><span style="font-size: 14px; color: #4A5677">Oak and wool, a batch of twelve.</span></span></a></li>
+          <li><a href="#" style="display: flex; flex-direction: column; gap: 10px"><div data-picture-slot role="img" aria-label="Salt House, in one ink" style="aspect-ratio: 3 / 2; background-color: #3E4D78; background-image: radial-gradient(rgba(29,43,79,0.32) 1px, transparent 1.7px), linear-gradient(168deg, #D5DCEB 0%, #93A1C5 50%, #2A3A66 100%); background-size: 5px 5px, 100% 100%; padding: 10px 12px; box-sizing: border-box; font-size: 12px; font-weight: 500">Photo</div><span style="display: flex; flex-direction: column"><span class="t" style="font-weight: 600">Salt House</span><span style="font-size: 14px; color: #4A5677">A fisherman's cottage, kept simple.</span></span></a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer style="border-top: 1px solid #D3D9E2"><div style="max-width: 1200px; box-sizing: border-box; margin: 0 auto; padding: 28px 40px 36px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: #4A5677"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li><li><a href="#">Contact</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#B3261E","options":["#B3261E","#1D2B4F","#0F6B5C","#8A5A12"]},"$preview":{"width":1440,"height":1968}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#B3261E' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Patch theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p{margin:0}
+a:hover .t{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:{{accent}}}
+a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #0E2A47;outline-offset:3px;border-radius:6px}
+.slot{display:flex;align-items:flex-end;justify-content:flex-start;padding:10px;box-sizing:border-box;font-size:12px;color:#52657A;border-radius:10px}
+.chip{display:block;padding:5px 12px;border-radius:6px;border:1px solid #DDE5EE;font-size:13px;font-weight:500;background:#FFFFFF}
+.rl{font-size:13px;font-weight:600;color:#52657A}
+.bar{display:flex;align-items:center;gap:8px;font-size:13px;color:#52657A}
+.bar i{display:block;height:6px;border-radius:3px;background:{{accent}}}
+.bar b{display:block;height:6px;border-radius:3px;background:#EEF2F6;font-weight:400}
+.sec{font-size:15px;font-weight:600}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; color: #0E2A47; font-family: 'Onest', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+  <header style="border-bottom: 1px solid #DDE5EE">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 18px 40px; display: flex; align-items: center; gap: 32px">
+      <a href="PatchHome.dc.html" style="display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700"><span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 7px; background: {{accent}}; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">SL</span>Sam Lee</a>
+      <form role="search" style="flex: 0 1 340px; position: relative"><label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search posts</label><input id="q" type="search" placeholder="Search 142 posts" style="width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 9px 40px 9px 14px; border: 1px solid #DDE5EE; border-radius: 8px; background: #F6F8FB; color: #0E2A47"><kbd aria-hidden="true" style="position: absolute; right: 9px; top: 8px; font-family: inherit; font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 4px; background: #FFFFFF; border: 1px solid #DDE5EE; color: #52657A">/</kbd></form>
+      <nav aria-label="Main" style="margin-left: auto"><ul style="display: flex; gap: 28px; font-size: 15px; font-weight: 500"><li><a href="PatchHome.dc.html" aria-current="page" style="box-shadow: inset 0 -3px 0 {{accent}}">Home</a></li><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li></ul></nav>
+      <a href="#" style="font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 8px; background: #0E2A47; color: #FFFFFF">Subscribe</a>
+    </div>
+  </header>
+
+  <main style="max-width: 1200px; margin: 0 auto; padding: 0 40px 96px">
+    <section aria-labelledby="hi-h" style="padding: 72px 0 56px; border-bottom: 1px solid #DDE5EE; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 64px; align-items: end">
+      <div style="display: flex; flex-direction: column; gap: 16px">
+        <h1 id="hi-h" style="font-size: 60px; line-height: 1.04; font-weight: 700; letter-spacing: -0.025em; max-width: 720px">Notes from a small workshop</h1>
+        <p style="font-size: 19px; color: #52657A; max-width: 560px">Sam Lee on tools, habits and making things by hand. Written down as I go, with the mistakes left in.</p>
+      </div>
+      <a href="#" style="display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; border-radius: 12px; background: #F6F8FB">
+        <span class="rl">On the bench now</span>
+        <span class="t" style="font-size: 19px; font-weight: 600; line-height: 1.3">Field Chair, second batch</span>
+        <span class="bar" aria-label="7 of 12 chairs finished"><span style="display: flex; flex: 1; gap: 2px"><i style="width: 58%"></i><b style="flex: 1; background: #DDE5EE"></b></span>7 of 12 chairs</span>
+      </a>
+    </section>
+
+    <div style="display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 72px; padding-top: 48px">
+      <nav aria-label="Sections and topics" style="display: flex; flex-direction: column; gap: 36px; align-self: start; position: sticky; top: 24px">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h2 class="rl">Sections</h2>
+          <ul style="display: flex; flex-direction: column; gap: 4px">
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 6px; background: #F6F8FB; font-weight: 600"><span>Journal</span><span style="color: #52657A; font-weight: 500">48</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 7px 10px"><span>Notes</span><span style="color: #52657A">81</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 7px 10px"><span>Work</span><span style="color: #52657A">13</span></a></li>
+          </ul>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h2 class="rl">Topics</h2>
+          <ul style="display: flex; flex-direction: column; gap: 4px; font-size: 15px">
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 5px 10px"><span>Tools</span><span style="color: #52657A">8</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 5px 10px"><span>Habits</span><span style="color: #52657A">24</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 5px 10px"><span>Joinery</span><span style="color: #52657A">19</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 5px 10px"><span>Walking</span><span style="color: #52657A">17</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 5px 10px"><span>Notebooks</span><span style="color: #52657A">12</span></a></li>
+            <li><a href="#" style="display: flex; justify-content: space-between; padding: 5px 10px"><span>Reading</span><span style="color: #52657A">7</span></a></li>
+          </ul>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <h2 class="rl">Elsewhere</h2>
+          <ul style="display: flex; flex-direction: column; gap: 4px; font-size: 15px"><li><a href="#" style="display: block; padding: 5px 10px">Feed</a></li><li><a href="#" style="display: block; padding: 5px 10px">Mastodon</a></li><li><a href="#" style="display: block; padding: 5px 10px">GitHub</a></li></ul>
+        </div>
+      </nav>
+
+      <div style="display: flex; flex-direction: column; gap: 72px; min-width: 0">
+        <section aria-labelledby="journal-h" style="display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 24px">
+            <div><h2 id="journal-h" style="font-size: 30px; font-weight: 700; letter-spacing: -0.015em">Journal</h2><p style="color: #52657A">Travel, making and the odd essay.</p></div>
+            <a href="#" class="sec t" style="color: #0E2A47">All 48 posts</a>
+          </div>
+          <ul aria-label="Popular topics" style="display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px"><li><a href="#" class="chip" style="background: #0E2A47; border-color: #0E2A47; color: #FFFFFF">Everything</a></li><li><a href="#" class="chip">Tools</a></li><li><a href="#" class="chip">Habits</a></li><li><a href="#" class="chip">Joinery</a></li><li><a href="#" class="chip">Walking</a></li></ul>
+          <ol style="display: flex; flex-direction: column">
+            <li style="border-top: 1px solid #DDE5EE"><a href="PatchPost.dc.html" style="display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; padding: 32px 0; align-items: center">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <time class="rl">18 December 2026</time>
+                <h3 class="t" style="font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Notes on slow mornings</h3>
+                <p style="color: #52657A; max-width: 540px">Why I keep the first hour of the day for the kettle, not the inbox. A month of leaving the phone in another room.</p>
+                <div style="display: flex; align-items: center; gap: 16px; margin-top: 6px"><span class="chip">Habits</span><span class="bar" aria-label="4 minute read"><span style="display: flex; width: 120px; gap: 2px"><i style="width: 27%"></i><b style="flex: 1"></b></span>4 min</span></div>
+              </div>
+              <div class="slot" data-picture-slot role="img" aria-label="Cover photo: a kitchen window in early light" style="aspect-ratio: 1; background: #E3EAF2">Cover</div>
+            </a></li>
+            <li style="border-top: 1px solid #DDE5EE"><a href="PatchPost.dc.html" style="display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; padding: 32px 0; align-items: center">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <time class="rl">2 November 2026</time>
+                <h3 class="t" style="font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Choosing oak for the Field Chair</h3>
+                <p style="color: #52657A; max-width: 540px">Quarter-sawn or not, how dry is dry enough, and the board I should have turned down.</p>
+                <div style="display: flex; align-items: center; gap: 16px; margin-top: 6px"><span class="chip">Joinery</span><span class="bar" aria-label="11 minute read"><span style="display: flex; width: 120px; gap: 2px"><i style="width: 73%"></i><b style="flex: 1"></b></span>11 min</span></div>
+              </div>
+              <div class="slot" data-picture-slot role="img" aria-label="Cover photo: oak boards stacked to dry" style="aspect-ratio: 1; background: #E8E4D9">Cover</div>
+            </a></li>
+            <li style="border-top: 1px solid #DDE5EE"><a href="PatchPost.dc.html" style="display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; padding: 32px 0; align-items: center">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <time class="rl">12 October 2026</time>
+                <h3 class="t" style="font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Walking the coast path in five days</h3>
+                <p style="color: #52657A; max-width: 540px">Five stages, what I packed, what I sent home after day one, and the map I drew on the train back.</p>
+                <div style="display: flex; align-items: center; gap: 16px; margin-top: 6px"><span class="chip">Walking</span><span class="bar" aria-label="9 minute read"><span style="display: flex; width: 120px; gap: 2px"><i style="width: 60%"></i><b style="flex: 1"></b></span>9 min</span></div>
+              </div>
+              <div class="slot" data-picture-slot role="img" aria-label="Cover photo: a cliff path above the sea" style="aspect-ratio: 1; background: #DCE8E6">Cover</div>
+            </a></li>
+            <li style="border-top: 1px solid #DDE5EE; border-bottom: 1px solid #DDE5EE"><a href="PatchPost.dc.html" style="display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; padding: 32px 0; align-items: center">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <time class="rl">3 August 2026</time>
+                <h3 class="t" style="font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em">Why I stopped using a to-do app</h3>
+                <p style="color: #52657A; max-width: 540px">A paper list, crossed out by hand, did more in a month than three apps did in a year. Here is the system, such as it is.</p>
+                <div style="display: flex; align-items: center; gap: 16px; margin-top: 6px"><span class="chip">Tools</span><span class="bar" aria-label="6 minute read"><span style="display: flex; width: 120px; gap: 2px"><i style="width: 40%"></i><b style="flex: 1"></b></span>6 min</span></div>
+              </div>
+              <div class="slot" data-picture-slot role="img" aria-label="Cover photo: a crossed-out paper list" style="aspect-ratio: 1; background: #ECE6EF">Cover</div>
+            </a></li>
+          </ol>
+        </section>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 48px">
+          <section aria-labelledby="notes-h" style="display: flex; flex-direction: column; gap: 16px">
+            <div style="display: flex; align-items: baseline; justify-content: space-between"><div><h2 id="notes-h" style="font-size: 24px; font-weight: 700">Notes</h2><p style="color: #52657A">Short things, written the same day.</p></div><a href="#" class="sec t">All notes</a></div>
+            <ol style="border-top: 1px solid #DDE5EE">
+              <li style="display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid #DDE5EE"><time class="rl" style="padding-top: 2px">20 Dec</time><a href="#" class="t">The heron is back on the canal.</a></li>
+              <li style="display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid #DDE5EE"><time class="rl" style="padding-top: 2px">16 Dec</time><a href="#">Oiled the oak for the last batch of chairs.</a></li>
+              <li style="display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid #DDE5EE"><time class="rl" style="padding-top: 2px">9 Dec</time><a href="#">Finished the reading list for the year at forty-one books.</a></li>
+            </ol>
+          </section>
+          <section aria-labelledby="work-h" style="display: flex; flex-direction: column; gap: 16px">
+            <div style="display: flex; align-items: baseline; justify-content: space-between"><div><h2 id="work-h" style="font-size: 24px; font-weight: 700">Work</h2><p style="color: #52657A">Furniture, rooms and photographs.</p></div><a href="#" class="sec t">All work</a></div>
+            <ul style="display: flex; flex-direction: column; gap: 10px">
+              <li><a href="#" style="display: grid; grid-template-columns: 72px 1fr auto; gap: 16px; align-items: center; padding: 8px; border: 1px solid #DDE5EE; border-radius: 12px"><div class="slot" data-picture-slot role="img" aria-label="Project photo: an oak chair" style="aspect-ratio: 1; background: #E8E4D9; border-radius: 8px"></div><span><span class="t" style="display: block; font-weight: 600">Field Chair</span><span style="font-size: 14px; color: #52657A">Oak and wool, made in a batch of twelve.</span></span><span class="chip" style="margin-right: 8px">In progress</span></a></li>
+              <li><a href="#" style="display: grid; grid-template-columns: 72px 1fr auto; gap: 16px; align-items: center; padding: 8px; border: 1px solid #DDE5EE; border-radius: 12px"><div class="slot" data-picture-slot role="img" aria-label="Project photo: a cottage room" style="aspect-ratio: 1; background: #DCE8E6; border-radius: 8px"></div><span><span class="t" style="display: block; font-weight: 600">Salt House</span><span style="font-size: 14px; color: #52657A">A fisherman's cottage, kept simple.</span></span><span class="chip" style="margin-right: 8px">Finished</span></a></li>
+              <li><a href="#" style="display: grid; grid-template-columns: 72px 1fr auto; gap: 16px; align-items: center; padding: 8px; border: 1px solid #DDE5EE; border-radius: 12px"><div class="slot" data-picture-slot role="img" aria-label="Project photo: a room at dusk" style="aspect-ratio: 1; background: #E3EAF2; border-radius: 8px"></div><span><span class="t" style="display: block; font-weight: 600">Low Light</span><span style="font-size: 14px; color: #52657A">Rooms at dusk, one frame each.</span></span><span class="chip" style="margin-right: 8px">Finished</span></a></li>
+            </ul>
+          </section>
+        </div>
+
+        <section aria-labelledby="sub-h" style="border-radius: 16px; background: #0E2A47; color: #FFFFFF; padding: 40px 44px; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 40px; align-items: center">
+          <div style="display: flex; flex-direction: column; gap: 8px"><h2 id="sub-h" style="font-size: 26px; font-weight: 700">Get new posts by email</h2><p style="color: #C9D6E4">One email when something new goes up. Usually once a week, never more.</p></div>
+          <form style="display: flex; gap: 8px"><label for="em" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Email address</label><input id="em" type="email" placeholder="you@example.com" style="flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 11px 14px; border-radius: 8px; border: 1px solid #3A5675; background: #163556; color: #FFFFFF"><button type="submit" style="font: inherit; font-size: 15px; font-weight: 600; padding: 11px 18px; border: 0; border-radius: 8px; background: {{accent}}; color: #0E2A47">Subscribe</button></form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer style="border-top: 1px solid #DDE5EE">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 28px 40px; display: flex; justify-content: space-between; gap: 24px; font-size: 14px; color: #52657A">
+      <nav aria-label="Footer"><ul style="display: flex; gap: 24px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">GitHub</a></li><li><a href="#">Privacy</a></li></ul></nav>
+      <span>© 2026 Sam Lee. Built with Kaku.</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#F5C400","options":["#F5C400","#3DD6B0","#FF9466","#9DB8FF"]},"$preview":{"width":1440,"height":2700}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#F5C400' }; }
+}
+</script>
+</body>
+</html>

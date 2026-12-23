@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Totem theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Figtree:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;1,8..60,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p{margin:0}
+a:hover .t{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:{{accent}}}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px}
+.bs{font-family:'Big Shoulders Display',Impact,sans-serif;font-weight:900;letter-spacing:0.01em}
+.sub{font-family:'Source Serif 4',Georgia,serif;font-style:italic;color:#B8ADBD}
+.slot{display:flex;align-items:center;justify-content:center;font-size:12px;color:#CFC5D3}
+.cat{font-size:13px;font-weight:600;color:{{accent}}}
+.side{border-top:1px solid #3A3140;padding-top:24px;display:flex;flex-direction:column;gap:16px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: grid; grid-template-columns: 216px minmax(0, 1fr); background: #1F1A23; color: #F2ECF4; font-family: 'Figtree', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+  <div aria-hidden="true" style="background: #2A2330; border-right: 1px solid #3A3140; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 40px 0">
+    <span class="bs" style="writing-mode: vertical-rl; transform: rotate(180deg); font-size: 236px; line-height: 0.8; color: {{accent}}">Sam Lee</span>
+    <span style="writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13px; color: #B8ADBD">Writing, making and walking since 2019</span>
+  </div>
+
+  <div style="min-width: 0">
+    <header style="max-width: 1080px; margin: 0 auto; padding: 36px 56px; display: flex; align-items: center; justify-content: space-between; gap: 32px">
+      <a href="TotemHome.dc.html" class="bs" style="font-size: 30px; line-height: 1">Sam Lee</a>
+      <nav aria-label="Main"><ul style="display: flex; gap: 32px; font-size: 15px; font-weight: 500">
+        <li><a href="TotemHome.dc.html" aria-current="page" style="padding-bottom: 6px; border-bottom: 2px solid {{accent}}">Home</a></li>
+        <li><a href="#" style="color: #B8ADBD">Journal</a></li>
+        <li><a href="#" style="color: #B8ADBD">Notes</a></li>
+        <li><a href="#" style="color: #B8ADBD">Work</a></li>
+        <li><a href="#" style="color: #B8ADBD">About</a></li>
+        <li><a href="#" style="color: #B8ADBD">Contact</a></li>
+      </ul></nav>
+    </header>
+
+    <main style="max-width: 1080px; margin: 0 auto; padding: 40px 56px 112px; display: flex; flex-direction: column; gap: 112px">
+      <section aria-labelledby="hi-h" style="display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 64px; align-items: center">
+        <div style="position: relative; width: 320px; height: 320px">
+          <div aria-hidden="true" style="position: absolute; inset: -14px; border-radius: 50%; border: 2px solid {{accent}}"></div>
+          <div class="slot" data-picture-slot role="img" aria-label="Portrait of Sam Lee in the workshop" style="width: 100%; height: 100%; border-radius: 50%; background: #4A3F52">Portrait</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 20px">
+          <p class="sub" style="font-size: 22px">Sam Lee, writer and furniture maker</p>
+          <h1 id="hi-h" class="bs" style="font-size: 96px; line-height: 0.9">Chairs, coastlines and slow mornings</h1>
+          <p style="max-width: 480px; font-size: 18px; color: #DCD3E0">I make chairs by the sea and write about slow work, small tools and the places I walk to. New posts most weeks.</p>
+          <div style="display: flex; gap: 12px; margin-top: 8px">
+            <a href="#" style="font-size: 15px; font-weight: 600; padding: 12px 22px; background: {{accent}}; color: #1F1A23">Read the journal</a>
+            <a href="#" style="font-size: 15px; font-weight: 600; padding: 10px 20px; border: 2px solid #F2ECF4">Get in touch</a>
+          </div>
+        </div>
+      </section>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 64px; align-items: start">
+        <section aria-labelledby="journal-h" style="display: flex; flex-direction: column; gap: 32px">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 24px; border-bottom: 1px solid #3A3140; padding-bottom: 20px">
+            <div style="display: flex; align-items: baseline; gap: 20px"><h2 id="journal-h" class="bs" style="font-size: 56px; line-height: 0.9">Journal</h2><p class="sub" style="font-size: 18px">Travel, making and the odd essay.</p></div>
+            <a href="#" style="font-size: 14px; font-weight: 600; color: {{accent}}">All posts</a>
+          </div>
+          <ul style="display: flex; flex-direction: column; gap: 28px">
+            <li><a href="TotemPost.dc.html" style="display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a kitchen window in early light" style="aspect-ratio: 1; background: #54485C">Photo</div><div style="display: flex; flex-direction: column; gap: 10px"><span class="cat">Habits</span><h3 class="bs t" style="font-size: 44px; line-height: 0.95">Notes on slow mornings</h3><p style="color: #DCD3E0">Why I keep the first hour of the day for the kettle, not the inbox.</p><span style="font-size: 13px; color: #B8ADBD">18 December 2026, 4 min read</span></div></a></li>
+            <li><a href="TotemPost.dc.html" style="display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a camera on a rail platform" style="aspect-ratio: 1; background: #3F4656">Photo</div><div style="display: flex; flex-direction: column; gap: 10px"><span class="cat">Travel</span><h3 class="bs t" style="font-size: 44px; line-height: 0.95">Ten days in the north with one camera</h3><p style="color: #DCD3E0">One lens, short days and a lot of waiting for the light.</p><span style="font-size: 13px; color: #B8ADBD">18 December 2026, 6 min read</span></div></a></li>
+            <li><a href="TotemPost.dc.html" style="display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a workbench under one lamp" style="aspect-ratio: 1; background: #5A4747">Photo</div><div style="display: flex; flex-direction: column; gap: 10px"><span class="cat">Making</span><h3 class="bs t" style="font-size: 44px; line-height: 0.95">The workshop at night</h3><p style="color: #DCD3E0">Sawdust, a radio and the best two hours of the day.</p><span style="font-size: 13px; color: #B8ADBD">12 December 2026, 5 min read</span></div></a></li>
+            <li><a href="TotemPost.dc.html" style="display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a stack of paper notebooks" style="aspect-ratio: 1; background: #46504A">Photo</div><div style="display: flex; flex-direction: column; gap: 10px"><span class="cat">Notes</span><h3 class="bs t" style="font-size: 44px; line-height: 0.95">A year of paper notebooks</h3><p style="color: #DCD3E0">Twelve notebooks, one pen, and the habits that stuck.</p><span style="font-size: 13px; color: #B8ADBD">30 November 2026, 5 min read</span></div></a></li>
+          </ul>
+          <a href="#" style="align-self: flex-start; font-size: 15px; font-weight: 600; padding: 10px 20px; border: 2px solid #F2ECF4">Older posts</a>
+        </section>
+
+        <aside style="display: flex; flex-direction: column; gap: 44px">
+          <section aria-labelledby="me-h" style="background: #2A2330; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; align-items: center; gap: 14px"><div class="slot" data-picture-slot role="img" aria-label="Sam Lee" style="width: 64px; height: 64px; border-radius: 50%; background: #4A3F52; box-shadow: 0 0 0 2px #2A2330, 0 0 0 4px {{accent}}"></div><div><h2 id="me-h" class="bs" style="font-size: 26px; line-height: 1">About me</h2><span class="sub" style="font-size: 15px">Studio by the sea</span></div></div>
+            <p style="font-size: 15px; color: #DCD3E0">I build chairs in batches of twelve and walk the coast between batches. This is where I write it down.</p>
+            <ul style="display: flex; gap: 16px; font-size: 14px; font-weight: 600; color: {{accent}}"><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Feed</a></li></ul>
+          </section>
+
+          <section aria-labelledby="notes-h" class="side">
+            <div><h2 id="notes-h" class="bs" style="font-size: 32px; line-height: 1">Notes</h2><p class="sub" style="font-size: 15px">Short things, written the same day.</p></div>
+            <ol style="display: flex; flex-direction: column; gap: 14px; font-size: 15px">
+              <li style="display: grid; grid-template-columns: 52px 1fr; gap: 10px"><time style="font-size: 13px; color: #B8ADBD">20 Dec</time><a href="#">The heron is back on the canal.</a></li>
+              <li style="display: grid; grid-template-columns: 52px 1fr; gap: 10px"><time style="font-size: 13px; color: #B8ADBD">16 Dec</time><a href="#">Oiled the oak for the last batch of chairs.</a></li>
+              <li style="display: grid; grid-template-columns: 52px 1fr; gap: 10px"><time style="font-size: 13px; color: #B8ADBD">4 Dec</time><a href="#">First frost on the shed roof.</a></li>
+            </ol>
+          </section>
+
+          <section aria-labelledby="work-h" class="side">
+            <div><h2 id="work-h" class="bs" style="font-size: 32px; line-height: 1">Work</h2><p class="sub" style="font-size: 15px">Furniture, rooms and photographs.</p></div>
+            <ul style="display: flex; flex-direction: column; gap: 14px">
+              <li><a href="#" style="display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Project photo: an oak chair" style="aspect-ratio: 1; background: #5A4E44"></div><span><span class="t" style="display: block; font-weight: 600">Field Chair</span><span style="font-size: 13px; color: #B8ADBD">Oak and wool, a batch of twelve.</span></span></a></li>
+              <li><a href="#" style="display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Project photo: a cottage room" style="aspect-ratio: 1; background: #44505A"></div><span><span class="t" style="display: block; font-weight: 600">Salt House</span><span style="font-size: 13px; color: #B8ADBD">A fisherman's cottage, kept simple.</span></span></a></li>
+              <li><a href="#" style="display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Project photo: a room at dusk" style="aspect-ratio: 1; background: #4A3F52"></div><span><span class="t" style="display: block; font-weight: 600">Low Light</span><span style="font-size: 13px; color: #B8ADBD">Rooms at dusk, one frame each.</span></span></a></li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="tags-h" class="side">
+            <h2 id="tags-h" class="bs" style="font-size: 32px; line-height: 1">Topics</h2>
+            <ul style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px"><li><a href="#" style="display: block; padding: 5px 12px; border: 1px solid #4A4052">travel</a></li><li><a href="#" style="display: block; padding: 5px 12px; border: 1px solid #4A4052">making</a></li><li><a href="#" style="display: block; padding: 5px 12px; border: 1px solid #4A4052">habits</a></li><li><a href="#" style="display: block; padding: 5px 12px; border: 1px solid #4A4052">tools</a></li><li><a href="#" style="display: block; padding: 5px 12px; border: 1px solid #4A4052">garden</a></li><li><a href="#" style="display: block; padding: 5px 12px; border: 1px solid #4A4052">essays</a></li></ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer style="border-top: 1px solid #3A3140">
+      <div style="max-width: 1080px; margin: 0 auto; padding: 32px 56px; display: flex; justify-content: space-between; gap: 24px; font-size: 14px; color: #B8ADBD">
+        <nav aria-label="Footer"><ul style="display: flex; gap: 24px"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav>
+        <span>© 2026 Sam Lee. Built with Kaku.</span>
+      </div>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FFB088","options":["#FFB088","#A9B8FF","#8FD6B4","#F2ECF4"]},"$preview":{"width":1440,"height":2400}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#FFB088' }; }
+}
+</script>
+</body>
+</html>

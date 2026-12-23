@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes on slow mornings · Sam Lee (Quire theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Albert+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px;border-radius:4px}
+.serif{font-family:'Crimson Pro',Georgia,serif}
+.col{max-width:680px;margin-left:auto;margin-right:auto;box-sizing:content-box;padding:0 40px}
+.stitch{height:2px;background:repeating-linear-gradient(90deg,{{accent}} 0 7px,transparent 7px 13px)}
+.nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 2px}
+.nav a[aria-current]{color:#1D1B24;background:repeating-linear-gradient(90deg,{{accent}} 0 5px,transparent 5px 9px) left bottom / 100% 2px no-repeat}
+.prose p{margin:0 0 30px;font-family:'Crimson Pro',Georgia,serif;font-size:21px;line-height:1.65;color:#2D2B35}
+.prose h2{margin:52px 0 16px;font-family:'Crimson Pro',Georgia,serif;font-size:31px;line-height:1.2;font-weight:600;color:#1D1B24}
+.prose a{color:{{accent}};text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.slot{background:#EFEEF3;display:flex;align-items:center;justify-content:center;color:#5F5C69;font-size:14px}
+.cap{margin:12px 0 0;font-size:14px;line-height:1.5;color:#5F5C69;text-align:center}
+.tag{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;background:#F3F2F6;font-size:14px;color:#3B3845}
+.c{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;padding:20px 0;border-top:1px solid #E8E6EE}
+.ini{width:40px;height:40px;border-radius:50%;background:#EFEEF3;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#3B3845}
+.badge{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,{{accent}} 12%,#FFFFFF);color:{{accent}};font-size:12px;font-weight:600}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1B24; font-family: 'Albert Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+  <header>
+    <div style="max-width: 1040px; margin: 0 auto; padding: 22px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <a href="QuireHome.dc.html" class="serif" style="font-size: 26px; font-weight: 600; letter-spacing: -0.01em">Sam Lee</a>
+      <nav aria-label="Main" class="nav"><ul style="display: flex; flex-wrap: wrap; gap: 4px 30px; font-size: 15px; color: #5F5C69"><li><a href="#" aria-current="page">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </div>
+  </header>
+
+  <main style="flex: 1; padding: 64px 0 104px">
+    <article>
+      <header class="col" style="display: flex; flex-direction: column; gap: 20px">
+        <p style="margin: 0; font-size: 15px"><a href="#" style="color: {{accent}}; font-weight: 600">Journal</a></p>
+        <h1 class="serif" style="margin: 0; font-size: 58px; line-height: 1.06; font-weight: 600; letter-spacing: -0.015em">Notes on slow mornings</h1>
+        <p class="serif" style="margin: 0; font-size: 26px; line-height: 1.38; font-style: italic; color: #46434F">Why I keep the first hour of the day for the kettle, not the inbox.</p>
+        <div style="margin-top: 12px; display: flex; align-items: center; gap: 14px">
+          <span data-picture-slot role="img" aria-label="Photo of Sam Lee" style="width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, {{accent}} 16%, #FFFFFF); flex: none"></span>
+          <span style="display: flex; flex-direction: column; line-height: 1.4"><a href="#" style="font-weight: 600">Sam Lee</a><span style="font-size: 14px; color: #5F5C69"><time datetime="2026-12-18">18 December 2026</time>, 4 min read</span></span>
+        </div>
+        <div class="stitch" aria-hidden="true" style="margin-top: 12px"></div>
+      </header>
+
+      <figure style="max-width: 1040px; margin: 56px auto 0; padding: 0 40px">
+        <div class="slot" data-picture-slot role="img" aria-label="Cover photo: the kitchen window in early light" style="width: 100%; aspect-ratio: 16 / 9; border-radius: 3px">Cover photo</div>
+        <figcaption class="cap">The kitchen window at seven, before anyone else is up.</figcaption>
+      </figure>
+
+      <div class="prose" style="margin-top: 56px">
+        <div class="col">
+          <p>Most mornings I used to open my laptop before I had opened my eyes properly. This year I tried the opposite: the kettle first, the phone later, and nothing that asks for a reply before nine.</p>
+          <p>It sounds like a small change. It turned out to move the whole day an hour to the right, in a way I did not expect.</p>
+          <h2>The first week</h2>
+          <p>The first week was harder than I expected. My hand went to the phone the way it goes to a light switch in a dark room. By the second week the reaching stopped, and the hour started to feel long in a good way.</p>
+        </div>
+
+        <figure style="max-width: 840px; margin: 56px auto 60px; padding: 0 40px; text-align: center">
+          <div class="stitch" aria-hidden="true" style="width: 96px; margin: 0 auto 28px"></div>
+          <blockquote class="serif" style="margin: 0; font-size: 40px; line-height: 1.25; font-style: italic; font-weight: 500; color: #1D1B24">The hour is not empty. It is just not for anyone else.</blockquote>
+        </figure>
+
+        <div class="col">
+          <p>Tea, a page of the <a href="#">paper notebook</a>, and whatever the window shows. Some days that is rain on the shed roof. Some days it is the neighbour's cat, who has opinions about the bird feeder.</p>
+          <figure style="margin: 44px auto 48px; max-width: 400px">
+            <div class="slot" data-picture-slot role="img" aria-label="Photo: tea on the windowsill" style="aspect-ratio: 4 / 5; border-radius: 3px">Inset photo</div>
+            <figcaption class="cap">Tea on the windowsill, still too hot.</figcaption>
+          </figure>
+          <p>I am not strict about it. If a parcel needs signing for, I sign. But the default has changed, and defaults are most of what a day is made of.</p>
+        </div>
+
+        <figure style="margin: 56px 0 60px">
+          <div class="slot" data-picture-slot role="img" aria-label="Photo: the lane behind the house at first light" style="width: 100%; aspect-ratio: 21 / 8">Full-width photo</div>
+          <figcaption class="cap" style="max-width: 680px; margin: 12px auto 0; padding: 0 40px">The lane behind the house, the only traffic a bicycle.</figcaption>
+        </figure>
+
+        <div class="col">
+          <h2>Starting small</h2>
+          <p>If you try it, start with twenty minutes. That was enough for me to notice what I had been missing, and to want a little more of it the next day.</p>
+        </div>
+      </div>
+
+      <div class="col" style="margin-top: 12px">
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px"><li><a href="#" class="tag">habits</a></li><li><a href="#" class="tag">mornings</a></li><li><a href="#" class="tag">notebooks</a></li></ul>
+
+        <section aria-labelledby="author-h" style="margin-top: 64px">
+          <div class="stitch" aria-hidden="true"></div>
+          <div style="display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 24px; align-items: start; padding: 32px 0 36px">
+            <span data-picture-slot role="img" aria-label="Photo of Sam Lee" style="width: 80px; height: 80px; border-radius: 50%; background: color-mix(in srgb, {{accent}} 16%, #FFFFFF)"></span>
+            <div>
+              <h2 id="author-h" class="serif" style="margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600">Written by Sam Lee</h2>
+              <p class="serif" style="margin: 6px 0 0; font-size: 19px; line-height: 1.55; color: #46434F">Writer and furniture maker. I write about slow work, small tools and the places I walk to.</p>
+              <p style="margin: 14px 0 0; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px 22px"><a href="#" style="color: {{accent}}; font-weight: 600">More by Sam Lee</a><a href="#" style="color: {{accent}}; font-weight: 600">About</a></p>
+            </div>
+          </div>
+          <div style="height: 1px; background: #E8E6EE"></div>
+        </section>
+
+        <section aria-labelledby="comments-h" style="margin-top: 56px">
+          <h2 id="comments-h" class="serif" style="margin: 0 0 16px; font-size: 26px; font-weight: 600">2 comments</h2>
+          <ol>
+            <li class="c"><span class="ini" aria-hidden="true">LK</span><div><p style="margin: 0; font-size: 14px; color: #5F5C69"><strong style="color: #1D1B24; font-weight: 600">Lena K.</strong> <time>18 Dec 2026</time></p><p class="serif" style="margin: 4px 0 6px; font-size: 19px; line-height: 1.55; color: #2D2B35">I started doing the kettle-first thing after your last post. It helps more than I expected.</p><a href="#" style="font-size: 14px; font-weight: 600; color: {{accent}}">Reply</a></div></li>
+            <li class="c" style="margin-left: 54px"><span class="ini" aria-hidden="true" style="background: color-mix(in srgb, {{accent}} 16%, #FFFFFF); color: {{accent}}">SL</span><div><p style="margin: 0; font-size: 14px; color: #5F5C69"><strong style="color: #1D1B24; font-weight: 600">Sam Lee</strong><span class="badge">Author</span> <time>18 Dec 2026</time></p><p class="serif" style="margin: 4px 0 6px; font-size: 19px; line-height: 1.55; color: #2D2B35">Thank you. Leaving the phone in another room was the hardest part.</p><a href="#" style="font-size: 14px; font-weight: 600; color: {{accent}}">Reply</a></div></li>
+          </ol>
+          <a href="#" style="margin-top: 16px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border: 1px solid #1D1B24; border-radius: 999px; font-size: 15px; font-weight: 500">Leave a comment</a>
+        </section>
+      </div>
+    </article>
+  </main>
+
+  <footer style="border-top: 1px solid #E8E6EE"><div style="max-width: 1040px; margin: 0 auto; padding: 28px 40px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: #5F5C69"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">GitHub</a></li><li><a href="#">Privacy</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5B3F8C","options":["#5B3F8C","#2F6B4F","#9B2F4E","#1D1B24"]},"$preview":{"width":1440,"height":4300}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#5B3F8C' }; }
+}
+</script>
+</body>
+</html>

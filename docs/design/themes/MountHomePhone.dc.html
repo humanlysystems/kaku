@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Mount theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p{margin:0}
+a:focus-visible{outline:3px solid {{accent}};outline-offset:4px;border-radius:12px}
+.u{font-family:'Unbounded',system-ui,sans-serif;letter-spacing:-0.02em}
+.plate{position:relative;display:block;border-radius:18px;overflow:hidden;color:#FFFFFF}
+.plate .slot{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:14px 16px;font-size:12px;color:rgba(255,255,255,.72)}
+.plate .cap{position:absolute;left:0;right:0;bottom:0;padding:16px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:linear-gradient(180deg,rgba(21,24,26,0) 0%,rgba(21,24,26,.55) 100%)}
+.pill{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:999px;background:#FFFFFF;color:#15181A;font-size:12px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:999px;display:inline-block;flex:none}
+.fu{background:#E3A12F}.in{background:#2E9C77}.ph{background:#8A63E8}
+.meta{font-size:13px;color:#5E655F}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #D3DACB; padding: 12px; box-sizing: border-box; color: #15181A; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+  <div style="background: #FFFFFF; border-radius: 24px; padding: 0 18px 28px">
+    <header style="display: flex; justify-content: space-between; align-items: center; padding: 18px 0">
+      <a href="MountHomePhone.dc.html" class="u" style="font-size: 22px; font-weight: 600">Sam Lee<span style="color: {{accent}}">.</span></a>
+      <a href="#" style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: {{accent}}; color: #FFFFFF; font-weight: 600">Menu</a>
+    </header>
+    <main>
+      <section aria-labelledby="hello" style="padding: 24px 0 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 16px">
+        <h1 id="hello" class="u" style="font-size: 27px; line-height: 1.15; font-weight: 500">I make furniture and photograph the rooms it ends up in.</h1>
+        <ul aria-label="Kinds of work" style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: center">
+          <li><a href="#" class="pill" style="background: #F1F3EE; height: 32px"><span class="dot fu"></span>Furniture, 3</a></li>
+          <li><a href="#" class="pill" style="background: #F1F3EE; height: 32px"><span class="dot in"></span>Interiors, 2</a></li>
+          <li><a href="#" class="pill" style="background: #F1F3EE; height: 32px"><span class="dot ph"></span>Photography, 1</a></li>
+        </ul>
+      </section>
+
+      <section aria-label="Featured projects">
+        <a href="#" class="plate" style="aspect-ratio: 4 / 5">
+          <div data-picture-slot role="img" aria-label="Project photo: an oak chair with a wool seat by a window" class="slot" style="background: #3C463F">Project photo</div>
+          <div class="cap" style="padding-bottom: 24px"><span class="pill"><span class="dot fu"></span>Furniture, 2026</span><h2 class="u" style="font-size: 32px; line-height: 1.05; font-weight: 600">Field Chair</h2><p style="font-size: 15px; color: rgba(255,255,255,.88)">Oak and wool, made in a batch of twelve.</p></div>
+        </a>
+        <ul style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px">
+          <li><a href="#" class="plate" style="aspect-ratio: 3 / 4"><div data-picture-slot role="img" aria-label="Project photo: a whitewashed cottage room" class="slot" style="background: #4E5A53">Photo</div><div class="cap"><span class="pill"><span class="dot in"></span>Interiors</span><h2 class="u" style="font-size: 17px; font-weight: 600">Salt House</h2></div></a></li>
+          <li><a href="#" class="plate" style="aspect-ratio: 3 / 4"><div data-picture-slot role="img" aria-label="Project photo: a room at dusk, one lamp on" class="slot" style="background: #2F3532">Photo</div><div class="cap"><span class="pill"><span class="dot ph"></span>Photography</span><h2 class="u" style="font-size: 17px; font-weight: 600">Low Light</h2></div></a></li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="work" style="padding-top: 44px">
+        <h2 id="work" class="u" style="font-size: 22px; font-weight: 600">Work</h2>
+        <p style="margin-top: 4px; color: #5E655F">Furniture, rooms and photographs.</p>
+        <ul style="margin-top: 14px">
+          <li><a href="#" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid #E4E9DF"><span style="font-weight: 600; font-size: 16px">Bench No. 4</span><span class="meta" style="display: inline-flex; align-items: center; gap: 7px"><span class="dot fu"></span>Furniture</span></a></li>
+          <li><a href="#" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid #E4E9DF"><span style="font-weight: 600; font-size: 16px">The Long Table</span><span class="meta" style="display: inline-flex; align-items: center; gap: 7px"><span class="dot fu"></span>Furniture</span></a></li>
+          <li><a href="#" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px solid #E4E9DF; border-bottom: 1px solid #E4E9DF"><span style="font-weight: 600; font-size: 16px">Harbour Flat</span><span class="meta" style="display: inline-flex; align-items: center; gap: 7px"><span class="dot in"></span>Interiors</span></a></li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="journal" style="padding-top: 44px">
+        <h2 id="journal" class="u" style="font-size: 22px; font-weight: 600">Journal</h2>
+        <p style="margin-top: 4px; color: #5E655F">Travel, making and the odd essay.</p>
+        <ul style="display: flex; flex-direction: column; gap: 16px; margin-top: 18px">
+          <li><a href="MountPost.dc.html" style="display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center"><div data-picture-slot role="img" aria-label="Photo: a kitchen window in early light" style="aspect-ratio: 1 / 1; border-radius: 14px; background: #E4E9DF; display: flex; align-items: center; justify-content: center; color: #5E655F; font-size: 12px">Photo</div><span style="display: flex; flex-direction: column; gap: 4px"><span class="meta">18 Dec 2026</span><span style="font-weight: 600; font-size: 17px; line-height: 1.3">Notes on slow mornings</span></span></a></li>
+          <li><a href="MountPost.dc.html" style="display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center"><div data-picture-slot role="img" aria-label="Photo: a workbench lit by one lamp" style="aspect-ratio: 1 / 1; border-radius: 14px; background: #E4E9DF; display: flex; align-items: center; justify-content: center; color: #5E655F; font-size: 12px">Photo</div><span style="display: flex; flex-direction: column; gap: 4px"><span class="meta">12 Dec 2026</span><span style="font-weight: 600; font-size: 17px; line-height: 1.3">The workshop at night</span></span></a></li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="ask" style="margin-top: 40px; padding: 24px; border-radius: 18px; background: #F1F3EE; display: flex; flex-direction: column; gap: 12px">
+        <h2 id="ask" class="u" style="font-size: 20px; line-height: 1.2; font-weight: 500">Have a room or a chair in mind?</h2>
+        <p style="color: #5E655F">I take on four commissions a year.</p>
+        <a href="#" style="align-self: flex-start; display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 999px; background: {{accent}}; color: #FFFFFF; font-weight: 600">Write to me</a>
+      </section>
+    </main>
+  </div>
+  <footer style="padding: 20px 8px 8px; font-size: 13px; color: #3F4741; display: flex; flex-direction: column; gap: 8px">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 4px 20px"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav>
+    <span>© 2026 Sam Lee. Built with Kaku.</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2443D6","options":["#2443D6","#15181A","#C4264F","#1F7A5C"]},"$preview":{"width":390,"height":2200}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#2443D6' }; }
+}
+</script>
+</body>
+</html>

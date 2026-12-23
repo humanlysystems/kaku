@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku appearance, Style</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;1,9..144,400&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.seg-group{display:flex;padding:2px;border-radius:9px;background:#E9E9EE}.seg{position:relative;cursor:pointer}.seg-input{position:absolute;opacity:0;pointer-events:none}.seg span{display:block;padding:5px 12px;border-radius:7px;font-size:13px;color:#3A3A3C}.seg:has(.seg-input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}.seg:has(.seg-input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}.sw{position:relative;cursor:pointer}.sw-input{position:absolute;opacity:0;pointer-events:none}.sw span{display:block;width:24px;height:24px;border-radius:12px}.sw:has(.sw-input:checked) span{box-shadow:0 0 0 2px #FFFFFF,0 0 0 4px #1D1D1F}.sw:has(.sw-input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:4px}.mv{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#3A3A3C;font:inherit;font-size:13px;cursor:pointer}.mv:hover{background:#F0F0F3}.mv:focus-visible,.add:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}.add{border:0;background:transparent;padding:0;color:#C2410C;font:inherit;font-size:14px;cursor:pointer}
+[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"]>span{width:22px !important;transition:left 340ms cubic-bezier(.34,1.45,.5,1),width 180ms cubic-bezier(.3,.7,.4,1),margin-left 180ms cubic-bezier(.3,.7,.4,1)}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:active>span{width:28px !important}[role="switch"][aria-checked="true"]:active>span{margin-left:-6px}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}@media (prefers-reduced-motion: reduce){[role="switch"],[role="switch"]>span{transition:none}[role="switch"]:active>span{width:22px !important;margin-left:0}}
+.fl-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;padding:0 12px;border-radius:8px;font-size:15px;color:#1D1D1F;cursor:pointer}.fl-opt:hover{background:#F0F0F3}
+.fl-grp{padding:8px 12px 4px;font-size:12px;font-weight:600;color:#636366}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#1D1D1F}.fld .hint{font-size:12px;font-weight:400;line-height:1.45;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;color:#1D1D1F}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="appearance" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Appearance</h1>
+      <button class="hp-btn" type="button" style="min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Save changes</button>
+    </header>
+    <nav aria-label="Appearance sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E3E8"><a href="Appearance.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Themes</a><a href="AppearanceStyle.dc.html" aria-current="page" style="padding: 10px 14px; font-size: 13px; font-weight: 600; color: #1D1D1F; text-decoration: none; box-shadow: inset 0 -2px 0 #1D1D1F">Style</a><a href="AppearanceMenus.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Menus</a><a href="AppearanceLayouts.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Layouts</a></nav>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+      <div style="flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Colour</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span id="mode-label"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Mode<span style="font-size: 12px; color: #636366">Automatic follows each visitor’s setting</span></span></span><div role="radiogroup" aria-labelledby="mode-label" class="seg-group"><label class="seg"><input type="radio" name="mode" value="Light" class="seg-input"><span>Light</span></label><label class="seg"><input type="radio" name="mode" value="Dark" class="seg-input"><span>Dark</span></label><label class="seg"><input type="radio" name="mode" value="Automatic" checked class="seg-input"><span>Automatic</span></label></div></div>
+            <div class="row"><span id="accent-label"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Accent colour<span style="font-size: 12px; color: #636366">Links, buttons and highlights</span></span></span><div role="radiogroup" aria-labelledby="accent-label" style="display: flex; gap: 10px"><label class="sw" title="Orange"><input type="radio" name="accent" value="Orange" checked class="sw-input" aria-label="Orange"><span style="background: #C2410C"></span></label><label class="sw" title="Blue"><input type="radio" name="accent" value="Blue" class="sw-input" aria-label="Blue"><span style="background: #1D4ED8"></span></label><label class="sw" title="Green"><input type="radio" name="accent" value="Green" class="sw-input" aria-label="Green"><span style="background: #1F6B37"></span></label><label class="sw" title="Ink"><input type="radio" name="accent" value="Ink" class="sw-input" aria-label="Ink"><span style="background: #1D1D1F"></span></label></div></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Minimal supports light, dark and automatic. Night and Satori are dark only and Iki and Ma are light only; with one of them, this row shows “Dark only” or “Light only” instead of a choice.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Fonts</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <label class="row"><span style="font-size: 14px">Headings</span><select style="height: 32px; padding: 0 8px; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F"><optgroup label="Theme fonts"><option selected>Charter</option><option>IBM Plex Serif</option><option>IBM Plex Sans</option></optgroup></select></label>
+            <label class="row"><span style="font-size: 14px">Body text</span><select style="height: 32px; padding: 0 8px; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F"><optgroup label="Theme fonts"><option selected>Charter</option><option>IBM Plex Serif</option><option>IBM Plex Sans</option></optgroup></select></label>
+            <div class="row"><span id="size-label"><span style="font-size: 14px">Text size</span></span><div role="radiogroup" aria-labelledby="size-label" class="seg-group"><label class="seg"><input type="radio" name="size" value="Small" class="seg-input"><span>Small</span></label><label class="seg"><input type="radio" name="size" value="Medium" checked class="seg-input"><span>Medium</span></label><label class="seg"><input type="radio" name="size" value="Large" class="seg-input"><span>Large</span></label></div></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">The theme’s own fonts come first in each menu, two weights each, then the fonts you upload.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Your fonts</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="font-size: 14px; color: #636366">No fonts uploaded</span></div>
+            <div class="row"><button type="button" class="add">+ Upload a font</button></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">WOFF2 files, kept in your site’s own storage and served from your address, never a font service. Removing a font that is in use switches that menu back to the theme’s font. Check that the font’s licence allows use on a website.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Text</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span id="align-label"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Text alignment</span><span style="font-size: 12px; line-height: 1.4; color: #636366">For post and page text. Justified text is hyphenated so the gaps between words stay even</span></span></span><div role="radiogroup" aria-labelledby="align-label" class="seg-group" style="flex-shrink: 0"><label class="seg"><input type="radio" name="align" value="Left" class="seg-input"><span>Left</span></label><label class="seg"><input type="radio" name="align" value="Justified" checked class="seg-input"><span>Justified</span></label></div></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Left is the default. Justified applies on screens wider than a phone; on phones text stays left aligned. Headings, captions, lists and quotes stay left either way.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Details</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="font-size: 14px">Rounded corners on images</span><button type="button" role="switch" aria-checked="true" aria-label="Rounded corners on images" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #34A853" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Reading time on posts is set in <a href="SettingsReading.dc.html" style="color: #C2410C">Settings › Reading</a>. Dates and excerpts in lists are set per section in <a href="AppearanceLayouts.dc.html" style="color: #C2410C">Layouts</a>. Both stay when you change theme.</p>
+        </section>
+      </div>
+      <aside style="flex: 1 1 300px; min-width: 0; max-width: 380px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px">
+        <section style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #636366">Preview</h2>
+          <div aria-hidden="true" style="padding: 16px; border-radius: 10px; background: #FBFAF7; display: flex; flex-direction: column; gap: 8px"><span style="font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 22px; font-weight: 700; line-height: 1.2; color: #1D1D1F">Notes on slow mornings</span><span style="font-size: 11px; color: #636366">21 December 2026 · 4 min read</span><span lang="en" style="display: block; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 15px; line-height: 1.6; color: #242424; text-align: justify; hyphens: auto">The first hour sets the pace for the rest of the day, so I <span style="color: #C2410C; text-decoration: underline">keep it quiet</span>: a notebook, a window, and nothing that asks for a reply. Most mornings I used to open my laptop before I had opened my eyes properly; this year I tried the opposite.</span></div><span style="font-size: 12px; line-height: 1.45; color: #636366">Theme fonts and your fonts are both served from your own site, never a font service.</span>
+        </section>
+      </aside>
+    </div>
+  </main>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 120px; z-index: 30">
+    <div role="dialog" aria-modal="true" aria-labelledby="font-h" style="width: 480px; box-sizing: border-box; padding: 26px 26px 22px; border-radius: 18px; background: #FFFFFF; box-shadow: 0 24px 60px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 18px">
+      <h2 id="font-h" style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Upload a font</h2>
+      <div class="fld"><label for="font-name">Family name</label><input id="font-name" class="inp" type="text" value="Hollis Serif" aria-describedby="font-name-hint"><span class="hint" id="font-name-hint">The name shown in the Headings and Body text menus.</span></div>
+      <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px"><legend style="padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500">Files</legend>
+        <div style="border: 1px solid #E3E3E8; border-radius: 12px"><div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid #F0F0F3"><span style="font-size: 13px; font-weight: 600">Regular</span><span style="display: flex; flex-direction: column; gap: 1px; min-width: 0"><span style="font-size: 13px; overflow-wrap: anywhere">HollisSerif-Regular.woff2</span><span style="font-size: 12px; color: #636366">49 KB</span></span><button class="hp-btn" type="button" style="min-height: 30px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 15px; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F; white-space: nowrap" aria-label="Replace the regular file">Replace</button></div><div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid #F0F0F3"><span style="font-size: 13px; font-weight: 600">Italic</span><span style="display: flex; flex-direction: column; gap: 1px; min-width: 0"><span style="font-size: 13px; overflow-wrap: anywhere">HollisSerif-Italic.woff2</span><span style="font-size: 12px; color: #636366">51 KB</span></span><button class="hp-btn" type="button" style="min-height: 30px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 15px; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F; white-space: nowrap" aria-label="Replace the italic file">Replace</button></div><div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: 0"><span style="font-size: 13px; font-weight: 600">Bold</span><span style="font-size: 13px; color: #636366">No file</span><button class="hp-btn" type="button" style="min-height: 30px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 15px; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F; white-space: nowrap" aria-label="Choose the bold file">Choose file</button></div></div>
+        <span style="font-size: 12px; line-height: 1.45; color: #636366">WOFF2 only. Regular is required. Without an italic or bold file, browsers slant or thicken the regular one.</span></fieldset>
+      <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 500">Preview</span><div aria-hidden="true" style="padding: 14px 16px; border-radius: 10px; background: #FBFAF7; font-family: Fraunces, Georgia, serif; font-size: 20px; line-height: 1.35; color: #1D1D1F">Notes on slow mornings, <em>the kettle first</em></div></div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px"><button type="button" style="min-height: 38px; padding: 0 16px; border: 1px solid #8E8E93; border-radius: 19px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 13px; font-weight: 500">Cancel</button><button type="button" style="min-height: 38px; padding: 0 18px; border: 0; border-radius: 19px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Upload font</button></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

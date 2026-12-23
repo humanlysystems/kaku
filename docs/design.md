@@ -18,7 +18,7 @@ The screen designs are in [design/](design/README.md).
 
 - **Hosted comment services.** Comments are Kaku’s own: moderated, then built into the page (see Comments). No third-party comment embed loads on the site.
 - **Plugins.** Third-party code inside the CMS is where WordPress sites get broken into. Leaving it out is part of the pitch.
-- **Third-party themes and plugins, ever.** Themes and integrations come only from Kaku itself and are reviewed with the rest of the code; Appearance picks between the bundled themes. Taking payments on the site itself (Stripe Checkout, Razorpay, PayPal Checkout, with orders and refunds) is not included either.
+- **Plugins, a theme directory or a theme marketplace.** Integrations come only from Kaku itself and are reviewed with the rest of the code. Owners can upload a theme of their own (see Themes), and it stays private to their site. Taking payments on the site itself (Stripe Checkout, Razorpay, PayPal Checkout, with orders and refunds) is not included either.
 - **Several sites in one install.** One install serves one site; a second site is a second install.
 - **Photo galleries and sales.** Kaku is for writing and showing work, not for selling prints or running a photo store.
 - **A block page builder.** Pages are written in the same editor as posts. A project’s card fields (name, one line, icon, group, status, links) sit in the project form; a project with its own page gets that page’s text from Write the page, which opens the same editor.
@@ -267,9 +267,9 @@ Everything search engines and AI answer engines read is generated on publish, so
 
 ## Themes
 
-A theme is a folder in the code (`themes/<name>/`): TypeScript functions that turn entries into HTML, one stylesheet, optional small scripts, and its fonts. Appearance picks between the bundled themes and sets their few options; a theme change triggers a full rebuild.
+A theme is a folder of templates, stylesheets, fonts, pictures and optional small scripts, described below. It is never code that Kaku runs. The themes that ship with Kaku and the themes an owner uploads use the same format and are read by the same code. Appearance picks a theme and sets its few options; a theme change triggers a full rebuild.
 
-Kaku ships five themes. Their screens are in [design/themes/](design/themes/README.md).
+Kaku ships 36 themes, each with one or more categories (Minimal, Editorial, Magazine, Fashion, Portfolio, Photography, Travel, Tech, Art and comic) that Appearance filters by. Their screens are in [design/themes/](design/themes/README.md). The five below set the pattern for the rest.
 
 - **Minimal**: light, dark, or follow the visitor’s setting, which is its default. Text-first: posts grouped by year as a date and a title, a serif reading column, posts-first home page.
 - **Night**: dark only. A magazine: tall photo cards with the headline over the photo, serif headlines, a list of recent stories with thumbnails.
@@ -277,7 +277,7 @@ Kaku ships five themes. Their screens are in [design/themes/](design/themes/READ
 - **Ma**: light only. A portfolio: the header menu on the left, wide-spaced capital headings, offset photo grids and a projects-first home page. Photos fade in as they scroll into view, except when the visitor has reduced motion on.
 - **Satori**: dark only. Typewriter type with a serif for large titles, a gold accent, lowercase labels ending in an underscore, and the home page's sections as numbered columns.
 
-Templates are compiled into the Worker, so no template code is evaluated at run time. Themes are trusted code from the repository and receive only the entry data passed to them, never the bindings. A theme’s public CSS, scripts and fonts are copied into R2 as content-named objects when a site version is built and listed in it, so an earlier site version keeps the exact files it was built with after the Worker is updated.
+Templates are read by Kaku's own template reader, which has no expressions and no way to call code, so a template, bundled or uploaded, can only place the data Kaku hands it. Templates never see the bindings. A theme’s public CSS, scripts and fonts are copied into R2 as content-named objects when a site version is built and listed in it, so an earlier site version keeps the exact files it was built with after the Worker is updated.
 
 Each theme declares the colour modes it supports. Appearance shows a mode choice only when the active theme supports more than one; a dark-only theme just says so.
 
@@ -285,7 +285,24 @@ Sections are created by the owner in Settings › Reading (for example a blog at
 
 ### What a theme is made of
 
-Each theme is a folder in the repository, `themes/<name>/`, with four parts: `theme.json`, TypeScript template functions, one CSS file and its bundled fonts. Wrangler bundles all of it into the Worker, so nothing is parsed or loaded at request time.
+Every theme is one folder with the same layout. The bundled themes live in the repository under `themes/<name>/` and are bundled into the Worker, so they cannot be changed from the admin. An uploaded theme lives in the site's R2 bucket under `themes/<theme>/<version>/`.
+
+```
+theme.json            name, version, author, categories, modes, accents, fonts, layouts, options
+screenshot.png        1440 x 900, shown on the theme's card in Appearance
+templates/
+  base.html           the frame around every page: header, menu, footer
+  home.html  post.html  page.html  project.html  list.html  tag.html
+  author.html  search.html  not-found.html
+  partials/           pieces the templates share, such as card.html
+assets/
+  *.css               stylesheets
+  fonts/              WOFF2 files named in theme.json
+  images/             PNG, JPEG, WebP or AVIF
+  scripts/            optional small scripts
+```
+
+`base`, `home`, `post`, `list` and `not-found` are required. A missing template falls back the way WordPress's do: `project` and `page` to `post`; `tag`, `author` and `search` to `list`.
 
 - **`theme.json`** is data the admin reads without running theme code. Appearance builds its choices from it, and shows nothing the active theme does not declare. It declares:
   - `modes` and `defaultMode`: the colour modes the theme draws and the one a new site starts with.
@@ -300,13 +317,20 @@ Each theme is a folder in the repository, `themes/<name>/`, with four parts: `th
   - `motion`: `none` or `fade-in`. Motion always stops when the visitor has reduced motion on.
   - `homeDefault`: the default home page blocks.
   - `socialLinks`: where the owner's social links go.
-- **Templates** are TypeScript functions that take typed data and return HTML through the one escaping helper. There is no template language: themes are first-party only, so a sandboxed language buys nothing, and the type checker catches a missing field before it ships. Every theme provides the same set of page templates, its own 404 page among them: the site’s name and header menu, a short message, a link to the home page and the footer menu, drawn in the theme’s own look. Each site version builds its 404 page with the theme it was built with.
-- **CSS** reads Style settings as CSS variables (accent, fonts, text size, corner rounding), so changing one rewrites a small generated stylesheet rather than every page.
+  - `version`, `author` and `categories`: shown on the theme's card and used by the category filter.
+  - `options`: a short list of switches and choices the theme offers, such as the side a photo sits on, shown in Appearance › Style and read by templates as `{{options.<name>}}`.
+- **Templates** are HTML with placeholders, read by Kaku's template reader: `{{entry.title}}` places a value escaped for HTML, `{{#if}}`, `{{#unless}}` and `{{#each}}` (with `@index`, `@first` and `@last`) choose and repeat, `{{> name}}` places a partial, and a fixed set of helpers formats values: `date`, `asset`, `first-letter` and `plural`. There are no expressions and no other helpers. Escaping cannot be switched off: only values Kaku itself marks as HTML, such as an entry's body, are placed as they are. A value with no match prints nothing. Templates are checked when a theme is uploaded or built, and a mistake is reported with its file and line. Every theme draws its own 404 page: the site’s name and header menu, a short message, a link to the home page and the footer menu. Each site version builds its 404 page with the theme it was built with. The data each template receives (site, menus, entry, list, section, author, comments and so on) is listed field by field in the theme reference that ships with the starter theme.
+- **Parts Kaku draws** carry security or privacy rules, so a theme places and styles them but does not write their markup: `{{> kaku/comments}}`, `{{> kaku/contact-form}}`, `{{> kaku/newsletter}}`, `{{> kaku/share}}`, `{{> kaku/search-box}}`, `{{> kaku/cookie-notice}}`, `{{> kaku/pagination}}` and `{{> kaku/contents}}`. Each has stable class names for the stylesheet. Kaku also writes the document head: titles, SEO tags, feeds, structured data, analytics and the CSP.
+- **CSS** reads Style settings as CSS variables (accent, fonts, text size, corner rounding, text alignment, photo frame), so changing one rewrites a small generated stylesheet rather than every page. A stylesheet loads only the theme's own files: `url()` and `@import` pointing outside the theme are refused.
+- **Scripts** are optional files in `assets/scripts`, loaded with `defer`. Bundled themes use them for things such as the full-screen photo view. The public site and the admin share one origin, so a script in an uploaded theme could act for a signed-in owner: an uploaded theme's scripts are off when it is installed, its check lists every script, and the owner turns them on with a switch that says so plainly. Every theme works with its scripts off.
 - **Shared core helpers** build what every theme needs the same way: head tags, structured data, feeds, pagination, menus and social links. A theme owns only its look and its layouts.
 
 ```json
 {
   "name": "Minimal",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["minimal"],
   "modes": ["light", "dark", "auto"],
   "defaultMode": "auto",
   "accents": ["#C2410C", "#1D4ED8", "#1F6B37", "#1D1D1F"],
@@ -336,11 +360,22 @@ Each theme is a folder in the repository, `themes/<name>/`, with four parts: `th
 
 Menus work the same in every theme, so the owner always has the same choices: a header menu and a footer menu, each a list of links, and the header menu placed at the top, on the left, on the right, or off. Every theme must draw all four; on phones a side menu folds into a menu button. With the header menu off, the footer menu is the site’s navigation, still marked up as a navigation landmark, and Kaku warns if both menus are empty. Switching theme changes nothing about the menus. The header menu can hold one level of sub-items: in Appearance › Menus the owner drags an item right to put it under the item above, and left to take it back out (with the keyboard, the right and left arrows on its handle). A top menu shows sub-items in a drop-down, a side menu shows them indented, and the footer menu stays flat. Nesting changes only the menu, never a page’s address.
 
+### Uploading a theme
+
+Appearance › Themes lists uploaded themes under My themes. Its filter row reads All, My themes, a divider, then the categories of the bundled themes, whose counts cover bundled themes only.
+
+- Only owners upload, and Kaku asks for a sign-in within the last 10 minutes first. Rolling back to an earlier version and deleting a theme ask for the same.
+- The zip is at most 10 MB, holds at most 500 files, unpacks to at most 40 MB, and no file unpacks to more than 100 times its packed size.
+- Allowed files are `.html`, `.css`, `.js`, `.json`, `.woff2`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif` and `.txt`. Anything else is refused, SVG included, since an SVG file can carry script. Absolute paths, paths that leave the folder, links and hidden files are refused.
+- The check lists errors with file and line, and warnings such as scripts or a missing dark mode. Install is offered only when there are no errors; installing adds the theme, and Use this theme switches to it.
+- A zip whose `theme.json` names an uploaded theme is offered as a new version of it. Every version is kept until the owner deletes it, and each site version records the theme version it was built with, so making an older site version live brings back its theme too.
+- A theme in use cannot be deleted. Appearance offers Download starter theme: Minimal in this format, with the theme reference.
+
 ### Appearance settings
 
 Appearance has four tabs. **Themes** picks the theme. **Style** holds the colour mode (only the modes the theme declares; a one-mode theme shows “Dark only” or “Light only”), one accent colour from the theme’s set, heading and body fonts from those bundled with the theme, text size (small, medium, large) and rounded image corners. **Menus** holds the header menu, the footer menu, the footer text, the Built with Kaku credit and whether the owner’s social links show; items are reordered by dragging a handle or with Move up and Move down. **Layouts** sets, per section, the list layout from those the active theme declares, that layout's options (such as which side the photo sits on), items per page and which details show (covers, excerpts, dates; for projects, icons, one-line descriptions, status).
 
-Each theme declares the layouts it supports. Switching theme maps each section to the nearest layout the new theme offers, by kind: photo layouts (cards, photo cards, photo grid, offset grid, masonry, alternating) map to the new theme's first photo layout, and text layouts (list by year, plain list, numbered list, journal list, list with thumbnails) to its first text layout. A theme with only one kind takes its default layout. Switching theme also sets the home page blocks out in the new theme's order (its `homeDefault`), on the site's own sections: the latest posts come from the post section the theme names or else the first one, projects likewise, a block with no section is left out, and pages the owner placed on the home page stay after them. Kaku lists those changes before the rebuild. Each theme card also has Preview (ThemePreview mockup): the site's own published pages drawn by that theme, with the settings a switch would save, full window under a bar with the five themes to flip through (a dot marks the active one), a page picker (home, each section, the newest post and the published pages), a desktop or phone size, and Use <theme>, which puts the theme in the Appearance draft for Save changes. Links in the previewed pages stay in the preview, and nothing is saved until Save changes. Owners and editors can open it; it counts against the same hourly limit as the draft preview. The colour mode changes to the new theme's default when the old mode is not one it draws, and the menu placement the owner chose is kept. Settings › Reading holds the site-wide defaults: posts per page, reading time on posts, feed content and the home page blocks; a section’s Layouts value overrides the per-page default. A single item changes its look only in its Publish step: a post’s cover (full width, inline, none) and a page’s width (standard, wide, full). All of these are site settings, published like any other change.
+Each theme declares the layouts it supports. Switching theme maps each section to the nearest layout the new theme offers, by kind: photo layouts (cards, photo cards, photo grid, offset grid, masonry, alternating) map to the new theme's first photo layout, and text layouts (list by year, plain list, numbered list, journal list, list with thumbnails) to its first text layout. A theme with only one kind takes its default layout. Switching theme also sets the home page blocks out in the new theme's order (its `homeDefault`), on the site's own sections: the latest posts come from the post section the theme names or else the first one, projects likewise, a block with no section is left out, and pages the owner placed on the home page stay after them. Kaku lists those changes before the rebuild. Each theme card also has Preview (ThemePreview mockup): the site's own published pages drawn by that theme, with the settings a switch would save, full window under a bar with the themes to flip through (a dot marks the active one), a page picker (home, each section, the newest post and the published pages), a desktop or phone size, and Use <theme>, which puts the theme in the Appearance draft for Save changes. Links in the previewed pages stay in the preview, and nothing is saved until Save changes. Owners and editors can open it; it counts against the same hourly limit as the draft preview. The colour mode changes to the new theme's default when the old mode is not one it draws, and the menu placement the owner chose is kept. Settings › Reading holds the site-wide defaults: posts per page, reading time on posts, feed content and the home page blocks; a section’s Layouts value overrides the per-page default. A single item changes its look only in its Publish step: a post’s cover (full width, inline, none) and a page’s width (standard, wide, full). All of these are site settings, published like any other change.
 
 ### Owner profile and admin details
 
@@ -381,7 +416,7 @@ try.getkaku.org lets anyone use Kaku for 30 minutes with no sign-up. It is its o
 - **Starting.** Try Kaku opens a start page with a Turnstile check. Once it passes, the page sends its form and the visitor lands in the admin; the server checks the token before anything starts, and without the Turnstile secret no copy starts at all. The check is the one request the playground Worker sends out.
 - **A copy per visitor.** A start makes a copy of Kaku in one Durable Object: Kaku's tables in the object's SQLite, its files in a table beside them, and the Publisher, the limits and the queues inside the same object. Kaku's own code runs unchanged against that copy, with the database and bucket interfaces it already uses. The visitor holds only the copy's random name, signed with the Worker's secret, so a made-up cookie never reaches a copy; the owner's session never leaves the copy.
 - **The sample site.** Each copy starts as a sample site in Iki: a journal with covers, notes, a scheduled post, a draft to edit, three projects, pages, comments and messages, and a second person. Dates count back from the moment the copy starts. The ten sample pictures are files of the playground Worker, shared by every copy.
-- **What works.** Writing, publishing and scheduling, site versions and Make live, all five themes and their settings, menus, layouts, the media library with the sample pictures, comments and messages, settings and export.
+- **What works.** Writing, publishing and scheduling, site versions and Make live, all the bundled themes and their settings, menus, layouts, the media library with the sample pictures, comments and messages, settings and export.
 - **What is off.** Uploads, invites, passkeys, signing in and out, changing the sign-in email, the public forms, AI models and other services. The server refuses each one with a sentence that says why. No copy sends email, and the Worker fails any request to another service, so a route missed in the refusals still reaches nothing.
 - **The bar.** Every page of a copy has a bar with the time left and Get Kaku, and on the published site a link back to the admin.
 - **The end.** After 30 minutes the copy's alarm deletes its storage, and the next request shows that the time is up, with Get Kaku. A copy that grows past 50 MB takes no more changes.

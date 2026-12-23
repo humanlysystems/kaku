@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes on slow mornings · Sam Lee (Reference theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+.l{color:{{accent}}}
+.l:hover,a:hover .t{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:2px}
+.body p{margin:0 0 18px;font-size:19px;line-height:1.65}
+.body h2{margin:36px 0 14px;padding-bottom:6px;border-bottom:1px solid #D3DAD4;font-size:26px;line-height:1.25;font-weight:700}
+.body h2 .n{font-family:'Alegreya Sans',system-ui,sans-serif;font-size:17px;font-weight:500;color:#56615B;margin-right:12px;font-variant-numeric:lining-nums;vertical-align:2px}
+.facts dt{font-weight:700;color:#1C2320}
+.facts dd{margin:0}
+.facts > div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid #D3DAD4}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FAFBF9; color: #1C2320; font-family: 'Alegreya', Georgia, serif; font-size: 18px; line-height: 1.6">
+  <header style="border-bottom: 1px solid #D3DAD4">
+    <div style="max-width: 1320px; box-sizing: border-box; margin: 0 auto; padding: 26px 40px 22px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <a href="ReferenceHome.dc.html" style="display: flex; flex-direction: column; line-height: 1.15"><span style="font-size: 30px; font-weight: 700; letter-spacing: -0.01em">Sam Lee</span><span style="font-style: italic; font-size: 17px; color: #56615B">Entries on making, walking and keeping notes</span></a>
+      <nav aria-label="Main" style="font-family: 'Alegreya Sans', system-ui, sans-serif"><ul style="display: flex; flex-wrap: wrap; gap: 6px 26px; font-size: 16px; font-weight: 500"><li><a href="#" aria-current="page" style="color: #1C2320; box-shadow: inset 0 -2px 0 {{accent}}; padding-bottom: 3px">Journal</a></li><li><a href="#" class="l">Notes</a></li><li><a href="#" class="l">Work</a></li><li><a href="#" class="l">About</a></li><li><a href="#" class="l">Contact</a></li></ul></nav>
+    </div>
+  </header>
+
+  <main style="flex: 1; width: 100%; max-width: 1320px; box-sizing: border-box; margin: 0 auto; padding: 28px 40px 80px">
+    <nav aria-label="Breadcrumb" style="margin-bottom: 28px; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 15px; color: #56615B"><ol style="display: flex; gap: 8px"><li><a href="ReferenceHome.dc.html" class="l">Home</a></li><li aria-hidden="true">/</li><li><a href="#" class="l">Journal</a></li><li aria-hidden="true">/</li><li aria-current="page">Notes on slow mornings</li></ol></nav>
+
+    <div style="display: grid; grid-template-columns: 220px minmax(0, 1fr) 330px; gap: 48px; align-items: start">
+      <nav aria-labelledby="toc-h" style="position: sticky; top: 24px; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.4">
+        <h2 id="toc-h" style="margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid #D3DAD4; font-family: 'Alegreya', Georgia, serif; font-size: 19px; font-weight: 700">Contents</h2>
+        <ol style="display: flex; flex-direction: column; gap: 2px">
+          <li><a href="#top" style="display: block; padding: 5px 0" class="l">Beginning</a></li>
+          <li><a href="#s1" style="display: grid; grid-template-columns: 22px 1fr; padding: 5px 0" class="l"><span style="color: #56615B">1</span><span>The experiment</span></a></li>
+          <li><a href="#s2" style="display: grid; grid-template-columns: 22px 1fr; padding: 5px 0" class="l"><span style="color: #56615B">2</span><span>The first week</span></a></li>
+          <li><a href="#s3" aria-current="location" style="display: grid; grid-template-columns: 22px 1fr; padding: 5px 0 5px 10px; margin-left: -12px; border-left: 2px solid {{accent}}; color: #1C2320; font-weight: 700"><span style="color: #56615B; font-weight: 500">3</span><span>What the hour holds now</span></a></li>
+          <li><a href="#s4" style="display: grid; grid-template-columns: 22px 1fr; padding: 5px 0" class="l"><span style="color: #56615B">4</span><span>Starting with twenty minutes</span></a></li>
+          <li><a href="#see" style="display: grid; grid-template-columns: 22px 1fr; padding: 5px 0" class="l"><span style="color: #56615B">5</span><span>See also</span></a></li>
+        </ol>
+      </nav>
+
+      <article id="top" style="min-width: 0; max-width: 700px">
+        <h1 style="margin: 0; font-size: 44px; line-height: 1.12; font-weight: 700; letter-spacing: -0.015em">Notes on slow mornings</h1>
+        <p style="margin: 8px 0 24px; font-style: italic; font-size: 20px; color: #56615B">Why I keep the first hour of the day for the kettle, not the inbox.</p>
+        <div class="body">
+          <p><strong>Notes on slow mornings</strong> is an essay by Sam Lee about keeping the first hour of the day free of anything that asks for a reply. It records a month of leaving the phone in another room, the habits that replaced it, and the case for starting smaller than you think you should.</p>
+          <figure style="margin: 8px 0 28px">
+            <div data-picture-slot role="img" aria-label="Kitchen window in the early morning" style="width: 100%; aspect-ratio: 16 / 9; background: #E3E9E3; border: 1px solid #D3DAD4; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 14px; color: #56615B">Cover photo, wide</div>
+            <figcaption style="margin-top: 8px; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #56615B">The kitchen window at seven, before anyone else is up.</figcaption>
+          </figure>
+
+          <h2 id="s1"><span class="n">1</span>The experiment</h2>
+          <p>Most mornings I used to open my laptop before I had opened my eyes properly. This year I tried the opposite: the kettle first, the phone later, and nothing that asks for a reply before nine. The rules were written on a card and propped against the toaster, which is where rules in this house tend to end up.</p>
+
+          <h2 id="s2"><span class="n">2</span>The first week</h2>
+          <p>The first week was harder than I expected. My hand went to the phone the way it goes to a light switch in a dark room. By the second week the reaching stopped, and the hour started to feel long in a good way. A similar pattern turned up when I gave up the to-do app; see <a href="#" class="l">Why I stopped using a to-do app</a>.</p>
+
+          <h2 id="s3"><span class="n">3</span>What the hour holds now</h2>
+          <p>Tea, a page of the <a href="#" class="l">notebook</a>, and whatever the window shows. Some days that is rain on the shed roof. Some days it is the neighbour's cat, who has opinions about the bird feeder.</p>
+          <p>I am not strict about it. If a parcel needs signing for, I sign. But the default has changed, and defaults are most of what a day is made of.</p>
+
+          <h2 id="s4"><span class="n">4</span>Starting with twenty minutes</h2>
+          <p>If you try it, start with twenty minutes. That was enough for me to notice what I had been missing, and short enough that missing a day did not feel like failing.</p>
+
+          <h2 id="see"><span class="n">5</span>See also</h2>
+          <ul style="display: flex; flex-direction: column; gap: 8px; font-size: 18px">
+            <li><a href="#" class="l">A year of paper notebooks</a>, on the notebook that fills most of the hour</li>
+            <li><a href="#" class="l">Small tools that do one thing</a>, on the kettle, the pen and the timer</li>
+            <li><a href="#" class="l">Notes from the workshop</a>, on the other good hour of the day, at the bench</li>
+          </ul>
+        </div>
+
+        <nav aria-label="Next and previous in Journal" style="margin-top: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-top: 16px; border-top: 2px solid #1C2320; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 15px">
+          <a href="#" style="display: flex; flex-direction: column"><span style="color: #56615B">Older in Journal</span><span class="t l" style="font-family: 'Alegreya', Georgia, serif; font-size: 19px">Notes from the workshop</span></a>
+          <a href="#" style="display: flex; flex-direction: column; text-align: right"><span style="color: #56615B">Newest entry, back to</span><span class="t l" style="font-family: 'Alegreya', Georgia, serif; font-size: 19px">All Journal entries</span></a>
+        </nav>
+      </article>
+
+      <aside aria-labelledby="facts-h" style="position: sticky; top: 24px; background: #EDF1EC; border: 1px solid #D3DAD4; padding: 18px 20px 20px; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+        <h2 id="facts-h" style="margin: 0 0 4px; font-family: 'Alegreya', Georgia, serif; font-size: 20px; line-height: 1.25; font-weight: 700">About this entry</h2>
+        <p style="margin: 0 0 14px; color: #56615B">Essay in the Journal</p>
+        <dl class="facts" style="margin: 0">
+          <div><dt>Published</dt><dd><time>18 December 2026</time></dd></div>
+          <div><dt>Updated</dt><dd><time>20 December 2026</time></dd></div>
+          <div><dt>Section</dt><dd><a href="#" class="l">Journal</a><br><span style="font-style: italic; color: #56615B">Essays and longer notes from the workshop.</span></dd></div>
+          <div><dt>Tags</dt><dd><a href="#" class="l">habits</a>, <a href="#" class="l">mornings</a>, <a href="#" class="l">home</a></dd></div>
+          <div><dt>Reading time</dt><dd>4 minutes, about 860 words</dd></div>
+          <div><dt>Related</dt><dd><ul style="display: flex; flex-direction: column; gap: 4px"><li><a href="#" class="l">A year of paper notebooks</a></li><li><a href="#" class="l">Why I stopped using a to-do app</a></li><li><a href="#" class="l">On keeping a reading list</a></li></ul></dd></div>
+        </dl>
+        <p style="margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #D3DAD4; color: #56615B">Spotted a mistake? <a href="#" class="l">Send a correction</a></p>
+      </aside>
+    </div>
+  </main>
+
+  <footer style="border-top: 1px solid #D3DAD4; background: #EDF1EC"><div style="max-width: 1320px; box-sizing: border-box; margin: 0 auto; padding: 24px 40px 32px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-family: 'Alegreya Sans', system-ui, sans-serif; font-size: 15px; color: #56615B"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px"><li><a href="#" class="l">Feed</a></li><li><a href="#" class="l">GitHub</a></li><li><a href="#" class="l">Mastodon</a></li><li><a href="#" class="l">Privacy</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1F5C85","options":["#1F5C85","#2E6B4F","#8A3B55","#1C2320"]},"$preview":{"width":1440,"height":2209}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#1F5C85' }; }
+}
+</script>
+</body>
+</html>

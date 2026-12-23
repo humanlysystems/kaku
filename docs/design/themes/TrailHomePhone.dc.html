@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Trail theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Karla:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:3px solid {{accent}};outline-offset:3px}
+.s{font-family:'Zilla Slab',Rockwell,serif}
+.slot{display:block;width:100%;background:#B9C6CF}
+.muted{color:#56636B}
+.route{border-left:3px dashed {{accent}};margin-left:28px;padding-left:24px;display:flex;flex-direction:column;gap:56px}
+.stop{position:relative;display:flex;flex-direction:column;gap:12px}
+.blaze{position:absolute;left:-35px;top:2px;width:19px;height:28px;border:2px solid #2C3A44;box-sizing:border-box;background:linear-gradient(180deg,#FFFFFF 0 50%,{{accent}} 50% 100%)}
+.guides li{border-top:1px solid #D8DED9}
+.guides li:last-child{border-bottom:1px solid #D8DED9}
+.guides a{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0;font-weight:500}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; color: #2C3A44; font-family: 'Karla', system-ui, sans-serif; font-size: 17px; line-height: 1.6">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 10px 16px">
+    <a href="TrailHome.dc.html" class="s" style="display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700"><span aria-hidden="true" style="width: 12px; height: 19px; border: 2px solid #2C3A44; background: linear-gradient(180deg, #FFFFFF 0 50%, {{accent}} 50% 100%)"></span>Sam Lee</a>
+    <a href="#" aria-label="Open menu" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: #2C3A44; color: #FFFFFF; font-weight: 700">Menu</a>
+  </header>
+  <section aria-labelledby="intro-h">
+    <span class="slot" role="img" aria-label="A walker on a ridge above the sea, a long path winding away behind" style="height: 360px; background: linear-gradient(180deg, #A9B6BF 0%, #B9C6CF 60%, #C5CEC0 100%)"></span>
+    <div style="margin: -96px 16px 0 0; padding: 28px 20px 0 16px; background: #FFFFFF; position: relative; display: flex; flex-direction: column; gap: 14px">
+      <h1 id="intro-h" class="s" style="margin: 0; font-size: 36px; line-height: 1.08; font-weight: 700">Walks, workshops and the places in between</h1>
+      <p style="margin: 0" class="muted">I walk long paths, make furniture slowly and write both down.</p>
+      <a href="TrailPost.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; background: #2C3A44; color: #FFFFFF; font-weight: 700">Start with the coast path</a>
+    </div>
+  </section>
+  <main style="padding: 56px 16px 64px">
+    <div class="route">
+      <section aria-labelledby="journal-h" class="stop">
+        <span class="blaze" aria-hidden="true"></span>
+        <h2 id="journal-h" class="s" style="margin: 0; font-size: 32px; line-height: 1.1; font-weight: 700">Journal</h2>
+        <p style="margin: 0" class="muted">Travel, making and the odd essay.</p>
+        <span class="slot" role="img" aria-label="The coast path above a grey sea" style="aspect-ratio: 3 / 2; background: #B9C6CF"></span>
+        <ul class="guides">
+          <li><a href="TrailPost.dc.html"><span>Walking the coast path in five days</span><time class="muted" style="font-size: 13px; font-weight: 400; white-space: nowrap">28 Oct</time></a></li>
+          <li><a href="#"><span>Ten days in the north with one camera</span><time class="muted" style="font-size: 13px; font-weight: 400; white-space: nowrap">12 Nov</time></a></li>
+        </ul>
+        <a href="#" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: {{accent}}">All of Journal</a>
+      </section>
+      <section aria-labelledby="notes-h" class="stop">
+        <span class="blaze" aria-hidden="true"></span>
+        <h2 id="notes-h" class="s" style="margin: 0; font-size: 32px; line-height: 1.1; font-weight: 700">Notes</h2>
+        <p style="margin: 0" class="muted">Short things, written quickly.</p>
+        <ul class="guides">
+          <li><a href="#"><span>Notes on slow mornings</span><time class="muted" style="font-size: 13px; font-weight: 400; white-space: nowrap">18 Dec</time></a></li>
+          <li><a href="#"><span>A year of paper notebooks</span><time class="muted" style="font-size: 13px; font-weight: 400; white-space: nowrap">2 Dec</time></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="work-h" class="stop">
+        <span class="blaze" aria-hidden="true"></span>
+        <h2 id="work-h" class="s" style="margin: 0; font-size: 32px; line-height: 1.1; font-weight: 700">Work</h2>
+        <p style="margin: 0" class="muted">Furniture, rooms and photographs.</p>
+        <span class="slot" role="img" aria-label="Field Chair in oak and wool by a window" style="aspect-ratio: 3 / 2; background: #C5CEC0"></span>
+        <ul class="guides">
+          <li><a href="#"><span>Field Chair</span><span class="muted" style="font-size: 13px; font-weight: 400">Furniture</span></a></li>
+          <li><a href="#"><span>Salt House</span><span class="muted" style="font-size: 13px; font-weight: 400">Interiors</span></a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+  <footer style="background: #2C3A44; color: #C9D2D8; padding: 24px 16px 36px; font-size: 14px; display: flex; flex-direction: column; gap: 10px">
+    <nav aria-label="Footer"><ul style="display: flex; gap: 20px"><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li><li><a href="#">Privacy</a></li></ul></nav>
+    <span>© 2026 Sam Lee. Built with Kaku.</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C4442E","options":["#C4442E","#2F6FA8","#2E7D4F","#2C3A44"]},"$preview":{"width":390,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#C4442E' }; }
+}
+</script>
+</body>
+</html>

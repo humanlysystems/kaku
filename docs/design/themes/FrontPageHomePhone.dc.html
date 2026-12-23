@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Front Page theme)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px}
+.ds{font-family:'Gloock',Georgia,serif;font-weight:400;letter-spacing:-0.01em}
+.lb{font-size:12px;font-weight:500;letter-spacing:0.02em;color:{{accent}}}
+.slot{background:#E8E1DA;display:flex;align-items:center;justify-content:center;color:#6B6460;font-size:12px}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 100vh; background: #FFFFFF; color: #231F20; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.6">
+  <header style="padding: 18px 20px 0">
+    <div style="display: grid; grid-template-columns: 44px 1fr 44px; align-items: center">
+      <span></span>
+      <a href="FrontPageHomePhone.dc.html" class="ds" style="justify-self: center; font-size: 40px; line-height: 1">Sam Lee</a>
+      <a href="#" aria-label="Open menu" aria-expanded="false" style="width: 44px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px"><span style="width: 22px; height: 1px; background: #231F20"></span><span style="width: 22px; height: 1px; background: #231F20"></span></a>
+    </div>
+    <nav aria-label="Sections" style="margin-top: 14px; border-top: 1px solid #231F20; border-bottom: 1px solid #E3DDD7"><ul style="display: flex; justify-content: center; gap: 28px; padding: 11px 0; font-size: 14px"><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li></ul></nav>
+  </header>
+
+  <main>
+    <article style="padding: 24px 0 0">
+      <a href="FrontPagePost.dc.html" style="display: block">
+        <div class="slot" data-picture-slot role="img" aria-label="Lead story photo: a kitchen window in early light" style="aspect-ratio: 4 / 5; margin: 0 20px 0 0">Lead photo, tall</div>
+        <div style="position: relative; margin: -96px 0 0 44px; background: #FFFFFF; padding: 22px 20px 0 24px; display: flex; flex-direction: column; gap: 10px">
+          <span class="lb">Journal, habits</span>
+          <h1 class="ds" style="margin: 0; font-size: 42px; line-height: 1.04">Notes on slow mornings</h1>
+          <p style="margin: 0; color: #4A4441">Why I keep the first hour of the day for the kettle, not the inbox.</p>
+          <p style="margin: 0; font-size: 12px; color: #6B6460">18 December 2026, 4 min read</p>
+        </div>
+      </a>
+    </article>
+
+    <div style="padding: 32px 20px 0; display: flex; flex-direction: column">
+      <article style="padding: 18px 0; border-top: 1px solid #E3DDD7"><a href="FrontPagePost.dc.html" style="display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 18px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a stack of filled notebooks" style="aspect-ratio: 3 / 4">Photo</div><span style="display: flex; flex-direction: column; gap: 6px"><span class="lb">Habits</span><span class="ds" style="font-size: 23px; line-height: 1.12">A year of paper notebooks</span><span style="font-size: 12px; color: #6B6460">30 November 2026</span></span></a></article>
+      <article style="padding: 18px 0; border-top: 1px solid #E3DDD7; border-bottom: 1px solid #E3DDD7"><a href="FrontPagePost.dc.html" style="display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 18px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a cliff path in light rain" style="aspect-ratio: 3 / 4">Photo</div><span style="display: flex; flex-direction: column; gap: 6px"><span class="lb">Travel</span><span class="ds" style="font-size: 23px; line-height: 1.12">Walking the coast path in five days</span><span style="font-size: 12px; color: #6B6460">12 October 2026</span></span></a></article>
+    </div>
+
+    <section aria-labelledby="journal-h" style="padding: 56px 20px 0">
+      <div style="text-align: center; margin-bottom: 18px">
+        <h2 id="journal-h" class="ds" style="margin: 0; font-size: 36px; line-height: 1.1">Journal</h2>
+        <p style="margin: 4px 0 0; font-size: 15px; color: #6B6460">Travel, making and the odd essay.</p>
+      </div>
+      <ul>
+        <li style="border-top: 1px solid #E3DDD7"><a href="FrontPagePost.dc.html" style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: center; padding: 14px 0"><div class="slot" data-picture-slot role="img" aria-label="Photo: a workbench under one lamp" style="aspect-ratio: 4 / 5; font-size: 11px">Photo</div><span style="display: flex; flex-direction: column; gap: 3px"><span class="lb">Making</span><span class="ds" style="font-size: 20px; line-height: 1.15">The workshop at night</span></span></a></li>
+        <li style="border-top: 1px solid #E3DDD7"><a href="FrontPagePost.dc.html" style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: center; padding: 14px 0"><div class="slot" data-picture-slot role="img" aria-label="Photo: an empty street before dawn" style="aspect-ratio: 4 / 5; font-size: 11px">Photo</div><span style="display: flex; flex-direction: column; gap: 3px"><span class="lb">Essays</span><span class="ds" style="font-size: 20px; line-height: 1.15">What the city sounds like at 4 a.m.</span></span></a></li>
+        <li style="border-top: 1px solid #E3DDD7; border-bottom: 1px solid #E3DDD7"><a href="FrontPagePost.dc.html" style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: center; padding: 14px 0"><div class="slot" data-picture-slot role="img" aria-label="Photo: a lamp made from a bottle" style="aspect-ratio: 4 / 5; font-size: 11px">Photo</div><span style="display: flex; flex-direction: column; gap: 3px"><span class="lb">Making</span><span class="ds" style="font-size: 20px; line-height: 1.15">Building a lamp from scrap</span></span></a></li>
+      </ul>
+      <div style="text-align: center; margin-top: 22px"><a href="#" style="display: inline-flex; align-items: center; min-height: 46px; padding: 0 26px; border: 1px solid #231F20; font-size: 14px; font-weight: 500">All journal posts</a></div>
+    </section>
+
+    <section aria-labelledby="notes-h" style="margin-top: 56px; background: #F3EFEC; padding: 40px 20px 36px">
+      <h2 id="notes-h" class="ds" style="margin: 0; font-size: 36px; line-height: 1.1">Notes</h2>
+      <p style="margin: 4px 0 12px; font-size: 15px; color: #6B6460">Short things, written the same day.</p>
+      <ul>
+        <li style="padding: 14px 0; border-top: 1px solid #DCD4CD"><a href="#" style="display: flex; flex-direction: column; gap: 4px"><time style="font-size: 12px; color: #6B6460">20 December</time><span class="ds" style="font-size: 19px; line-height: 1.35">The heron is back on the canal. Same post, same time every morning.</span></a></li>
+        <li style="padding: 14px 0; border-top: 1px solid #DCD4CD"><a href="#" style="display: flex; flex-direction: column; gap: 4px"><time style="font-size: 12px; color: #6B6460">16 December</time><span class="ds" style="font-size: 19px; line-height: 1.35">Oiled the oak for the last batch of chairs. Linseed in every room.</span></a></li>
+      </ul>
+      <a href="#" style="display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 500; border-bottom: 1px solid #231F20">All notes</a>
+    </section>
+
+    <section aria-labelledby="work-h" style="padding: 48px 20px 56px">
+      <h2 id="work-h" class="ds" style="margin: 0; font-size: 36px; line-height: 1.1">Work</h2>
+      <p style="margin: 4px 0 20px; font-size: 15px; color: #6B6460">Furniture, rooms and photographs.</p>
+      <ul style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px 16px">
+        <li style="grid-column: 1 / -1"><a href="#" style="display: flex; flex-direction: column; gap: 6px"><div class="slot" data-picture-slot role="img" aria-label="Photo: the Field Chair in oak and wool" style="aspect-ratio: 4 / 5; margin-bottom: 4px">Project photo</div><span class="ds" style="font-size: 22px">Field Chair</span><span style="font-size: 14px; color: #4A4441">Oak and wool, made in a batch of twelve.</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px"><div class="slot" data-picture-slot role="img" aria-label="Photo: a whitewashed cottage room" style="aspect-ratio: 4 / 5; margin-bottom: 4px">Photo</div><span class="ds" style="font-size: 20px">Salt House</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px"><div class="slot" data-picture-slot role="img" aria-label="Photo: a room at dusk" style="aspect-ratio: 4 / 5; margin-bottom: 4px">Photo</div><span class="ds" style="font-size: 20px">Low Light</span></a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid #E3DDD7; padding: 28px 20px 36px; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 13px; color: #6B6460">
+    <a href="FrontPageHomePhone.dc.html" class="ds" style="font-size: 26px; color: #231F20">Sam Lee</a>
+    <nav aria-label="Footer"><ul style="display: flex; gap: 22px"><li><a href="#">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Privacy</a></li></ul></nav>
+    <span>© 2026 Sam Lee. Built with Kaku.</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#7A2233","options":["#7A2233","#2F4A3A","#34406B","#231F20"]},"$preview":{"width":390,"height":3300}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#7A2233' }; }
+}
+</script>
+</body>
+</html>

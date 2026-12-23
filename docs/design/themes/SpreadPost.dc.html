@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Post (Spread theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Spectral:ital,wght@0,400;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p,figure,blockquote{margin:0}
+a:hover .t{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+a:focus-visible{outline:3px solid {{accent}};outline-offset:4px;border-radius:20px}
+.ov{position:relative;display:block;border-radius:20px;overflow:hidden;color:#FFFFFF}
+.ov .slot{position:absolute;inset:0}
+.ov .txt{position:absolute;left:0;right:0;bottom:0;padding:28px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(to top,rgba(36,27,58,.92),rgba(36,27,58,.55) 55%,rgba(36,27,58,0))}
+.slot{display:flex;align-items:flex-start;justify-content:flex-end;padding:16px;box-sizing:border-box;font-size:12px;color:rgba(255,255,255,.75)}
+.pill{align-self:flex-start;padding:5px 12px;border-radius:999px;background:{{accent}};color:#FFFFFF;font-size:12px;font-weight:600}
+.meta{display:flex;gap:14px;font-size:13px;color:rgba(255,255,255,.86)}
+.hd{font-weight:800;letter-spacing:-0.02em}
+.prose{font-family:'Spectral',Georgia,serif;font-size:20px;line-height:1.75}
+.prose p a{color:{{accent}};text-decoration:underline;text-underline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; color: #241B3A; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+  <header style="max-width: 1240px; margin: 0 auto; padding: 28px 40px; display: flex; align-items: center; gap: 48px">
+    <a href="SpreadHome.dc.html" class="hd" style="font-size: 30px; line-height: 1; display: flex; align-items: baseline">Sam Lee<span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: {{accent}}; margin-left: 3px"></span></a>
+    <nav aria-label="Main" style="flex: 1"><ul style="display: flex; gap: 6px; font-size: 15px; font-weight: 500">
+      <li><a href="SpreadHome.dc.html" style="display: block; padding: 8px 16px">Home</a></li>
+      <li><a href="#" aria-current="page" style="display: block; padding: 8px 16px; border-radius: 999px; background: #F3EFF7">Journal</a></li>
+      <li><a href="#" style="display: block; padding: 8px 16px">Notes</a></li>
+      <li><a href="#" style="display: block; padding: 8px 16px">Work</a></li>
+      <li><a href="#" style="display: block; padding: 8px 16px">About</a></li>
+      <li><a href="#" style="display: block; padding: 8px 16px">Contact</a></li>
+    </ul></nav>
+    <a href="#" aria-label="Search" style="width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #E4DEEB; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#241B3A" stroke-width="1.8" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg></a>
+    <a href="#" style="font-size: 14px; font-weight: 600; padding: 10px 20px; border-radius: 999px; background: #241B3A; color: #FFFFFF">Get new posts by email</a>
+  </header>
+
+  <main style="padding: 24px 0 96px">
+    <article>
+      <figure style="max-width: 1240px; margin: 0 auto; padding: 0 40px; display: flex; flex-direction: column; gap: 16px">
+        <div style="position: relative; height: 640px; border-radius: 28px; overflow: hidden; color: #FFFFFF">
+          <div class="slot" data-picture-slot role="img" aria-label="Cover photo: a kitchen window in early light" style="position: absolute; inset: 0; background: #6E5E74">Cover photo, wide</div>
+          <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 56px 64px; display: flex; flex-direction: column; gap: 18px; background: linear-gradient(to top, rgba(36,27,58,.94), rgba(36,27,58,.6) 55%, rgba(36,27,58,0))">
+            <a href="#" class="pill">Habits</a>
+            <h1 class="hd" style="font-size: 76px; line-height: 1; max-width: 900px">Notes on slow mornings</h1>
+            <p style="max-width: 620px; font-size: 21px; color: rgba(255,255,255,.92)">Why I keep the first hour of the day for the kettle, not the inbox.</p>
+            <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; color: rgba(255,255,255,.9)">
+              <span data-picture-slot role="img" aria-label="Sam Lee" style="width: 36px; height: 36px; border-radius: 50%; background: #A796A8; border: 2px solid #FFFFFF"></span>
+              <span style="font-weight: 600; color: #FFFFFF">Sam Lee</span><time>18 December 2026</time><span>4 min read</span>
+            </div>
+          </div>
+        </div>
+        <figcaption style="display: flex; align-items: center; gap: 10px; padding: 0 8px; font-family: 'Spectral', Georgia, serif; font-style: italic; font-size: 16px; color: #5F5872"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}; flex: none"></span>The kitchen window at seven, before anyone else is up.</figcaption>
+      </figure>
+
+      <div style="max-width: 1240px; margin: 72px auto 0; padding: 0 40px; display: grid; grid-template-columns: 1fr 680px 1fr; gap: 48px">
+        <aside aria-label="Share" style="justify-self: end; position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 10px; font-size: 13px; font-weight: 600">
+          <a href="#" style="padding: 8px 16px; border-radius: 999px; border: 1.5px solid #E4DEEB">Copy link</a>
+          <a href="#" style="padding: 8px 16px; border-radius: 999px; border: 1.5px solid #E4DEEB">Mastodon</a>
+          <a href="#" style="padding: 8px 16px; border-radius: 999px; border: 1.5px solid #E4DEEB">Email</a>
+        </aside>
+        <div class="prose" style="display: flex; flex-direction: column; gap: 28px">
+          <p>Most mornings I used to open my laptop before I had opened my eyes properly. This year I tried the opposite: the kettle first, the phone later, and nothing that asks for a reply before nine.</p>
+          <p>The first week was harder than I expected. My hand went to the phone the way it goes to a light switch in a dark room. By the second week the reaching stopped, and the hour started to feel long in a good way.</p>
+          <h2 class="hd" style="font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 30px; line-height: 1.2; margin-top: 12px">What the hour holds now</h2>
+          <p>Tea, a page of the <a href="#">notebook</a>, and whatever the window shows. Some days that is rain on the shed roof. Some days it is the neighbour's cat, who has opinions about the bird feeder.</p>
+          <blockquote style="margin: 16px 0; padding: 36px 40px; border-radius: 24px; background: {{accent}}; color: #FFFFFF; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 32px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em">The hour is not empty. It is just not for anyone else.</blockquote>
+          <p>I am not strict about it. If a parcel needs signing for, I sign. But the default has changed, and defaults are most of what a day is made of.</p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0">
+            <div class="slot" data-picture-slot role="img" aria-label="Photo: a teapot on the sill" style="aspect-ratio: 4 / 5; border-radius: 20px; background: #7A6A60">Photo</div>
+            <div class="slot" data-picture-slot role="img" aria-label="Photo: an open notebook and a pen" style="aspect-ratio: 4 / 5; border-radius: 20px; background: #5C6B70">Photo</div>
+          </div>
+          <p>If you try it, start with twenty minutes. That was enough for me to notice what I had been missing.</p>
+          <ul aria-label="Tags" style="display: flex; gap: 8px; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 14px; font-weight: 500; margin-top: 8px"><li><a href="#" style="display: block; padding: 7px 14px; border-radius: 999px; border: 1.5px solid #E4DEEB">habits</a></li><li><a href="#" style="display: block; padding: 7px 14px; border-radius: 999px; border: 1.5px solid #E4DEEB">mornings</a></li></ul>
+        </div>
+      </div>
+    </article>
+
+    <nav aria-label="Older and newer posts" style="max-width: 1240px; margin: 96px auto 0; padding: 0 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px">
+      <a href="SpreadPost.dc.html" class="ov" style="height: 260px"><div class="slot" data-picture-slot role="img" aria-label="Photo: a stack of paper notebooks" style="background: #4F6A63">Photo</div><div class="txt"><span style="font-size: 13px; font-weight: 600">Older post</span><span class="hd t" style="font-size: 28px; line-height: 1.1">A year of paper notebooks</span></div></a>
+      <a href="SpreadPost.dc.html" class="ov" style="height: 260px"><div class="slot" data-picture-slot role="img" aria-label="Photo: a workbench under one lamp" style="background: #7A5E52">Photo</div><div class="txt" style="align-items: flex-end; text-align: right"><span style="font-size: 13px; font-weight: 600">Newer post</span><span class="hd t" style="font-size: 28px; line-height: 1.1">The workshop at night</span></div></a>
+    </nav>
+
+    <section aria-labelledby="c-h" style="max-width: 680px; margin: 96px auto 0; padding: 0 40px; display: flex; flex-direction: column; gap: 20px">
+      <h2 id="c-h" class="hd" style="font-size: 28px">2 comments</h2>
+      <ol style="display: flex; flex-direction: column; gap: 12px">
+        <li style="padding: 22px 24px; border-radius: 20px; background: #F6F3F9; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px"><strong>Lena K.</strong> <time style="color: #5F5872; margin-left: 8px">18 Dec 2026</time></span><p>I started doing the kettle-first thing after your last post. It helps more than I expected.</p></li>
+        <li style="padding: 22px 24px; border-radius: 20px; background: #F6F3F9; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px"><strong>Sam Lee</strong> <span style="margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: {{accent}}; color: #FFFFFF; font-size: 12px; font-weight: 600">Author</span> <time style="color: #5F5872; margin-left: 8px">18 Dec 2026</time></span><p>Thank you. Leaving the phone in another room was the hardest part.</p></li>
+      </ol>
+      <a href="#" style="align-self: flex-start; font-size: 14px; font-weight: 600; padding: 10px 20px; border-radius: 999px; background: #241B3A; color: #FFFFFF">Leave a comment</a>
+    </section>
+
+    <section aria-labelledby="more-h" style="max-width: 1240px; margin: 96px auto 0; padding: 0 40px; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-direction: column; gap: 6px"><h2 id="more-h" class="hd" style="font-size: 36px">More from the journal</h2><p style="font-family: 'Spectral', Georgia, serif; font-style: italic; font-size: 17px; color: #5F5872">Travel, making and the odd essay.</p></div>
+      <ul style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px">
+        <li><a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 4 / 3"><div class="slot" data-picture-slot role="img" aria-label="Photo: a camera on a rail platform" style="background: #5A6B78">Photo</div><div class="txt"><span class="pill">Travel</span><span class="hd t" style="font-size: 22px; line-height: 1.18">Ten days in the north with one camera</span><span class="meta"><span>18 Dec 2026</span></span></div></a></li>
+        <li><a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 4 / 3"><div class="slot" data-picture-slot role="img" aria-label="Photo: a crossed-out paper list" style="background: #66704F">Photo</div><div class="txt"><span class="pill">Tools</span><span class="hd t" style="font-size: 22px; line-height: 1.18">Why I stopped using a to-do app</span><span class="meta"><span>3 Aug 2026</span></span></div></a></li>
+        <li><a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 4 / 3"><div class="slot" data-picture-slot role="img" aria-label="Photo: an empty street before dawn" style="background: #4D5872">Photo</div><div class="txt"><span class="pill">Essays</span><span class="hd t" style="font-size: 22px; line-height: 1.18">What the city sounds like at 4 a.m.</span><span class="meta"><span>2 Dec 2026</span></span></div></a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer style="background: #F6F3F9">
+    <div style="max-width: 1240px; margin: 0 auto; padding: 48px 40px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+      <a href="SpreadHome.dc.html" class="hd" style="font-size: 24px; display: flex; align-items: baseline">Sam Lee<span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{accent}}; margin-left: 3px"></span></a>
+      <nav aria-label="Footer"><ul style="display: flex; gap: 24px; font-size: 14px; font-weight: 500"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav>
+      <span style="font-size: 14px; color: #5F5872">© 2026 Sam Lee. Built with Kaku.</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#007A5C","options":["#007A5C","#B8255F","#3A47B0","#241B3A"]},"$preview":{"width":1440,"height":3400}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#007A5C' }; }
+}
+</script>
+</body>
+</html>

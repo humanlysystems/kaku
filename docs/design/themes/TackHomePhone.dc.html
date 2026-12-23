@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam Lee · Home, phone (Tack theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:2px solid #1E2229;outline-offset:4px;border-radius:16px}
+.card{position:relative;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;padding:20px 20px 16px;background:#FFFFFF;border:1px solid #D9DDE3;border-radius:16px}
+.pill{align-self:flex-start;padding:2px 10px;border:1px solid #CBD0D8;border-radius:999px;font-size:13px;color:#4A515C}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:#5D6470}
+.ex{margin:0;color:#4A515C;line-height:1.55}
+.tack{position:absolute;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 32%,rgba(255,255,255,.75) 0 3px,transparent 4px),{{accent}};box-shadow:3px 5px 0 -1px rgba(30,34,41,.18)}
+.pinned{box-shadow:0 16px 26px -16px rgba(30,34,41,.35)}
+h2.s{margin:0;font-size:24px;line-height:1.2;font-weight:500;letter-spacing:-0.015em}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #ECEEF1; color: #1E2229; font-family: 'Onest', system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="padding: 20px 20px 0; display: flex; align-items: center; justify-content: space-between">
+    <a href="TackHome.dc.html" style="font-size: 17px; font-weight: 600">Sam Lee</a>
+    <a href="#" aria-label="Open menu" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #FFFFFF; border: 1px solid #D9DDE3; font-size: 14px; font-weight: 500">Menu</a>
+  </header>
+
+  <main style="flex: 1; padding: 44px 20px 64px; display: flex; flex-direction: column; gap: 56px">
+    <h1 style="margin: 0; font-size: 28px; line-height: 1.22; font-weight: 500; letter-spacing: -0.02em">I write about slow work, small tools and the places I walk to.</h1>
+
+    <section aria-labelledby="pinned-h" style="display: flex; flex-direction: column; gap: 22px">
+      <h2 id="pinned-h" style="margin: 0; font-size: 14px; font-weight: 600; color: #4A515C">Pinned</h2>
+      <ul style="display: flex; flex-direction: column; gap: 28px; padding: 0 6px">
+        <li style="transform: rotate(-1.2deg)"><a href="TackPost.dc.html" class="card pinned"><span class="tack" aria-hidden="true" style="top: -9px; right: 28px"></span><span class="pill">Journal</span><span style="font-size: 22px; line-height: 1.2; font-weight: 500">Notes on slow mornings</span><p class="ex">Why I keep the first hour of the day for the kettle, not the inbox.</p><span class="meta"><time>18 Dec 2026</time><span>4 min read</span></span></a></li>
+        <li style="transform: rotate(0.9deg)"><a href="TackPost.dc.html" class="card pinned"><span class="tack" aria-hidden="true" style="top: -9px; left: 30px"></span><span class="pill">Journal</span><span style="font-size: 22px; line-height: 1.2; font-weight: 500">Walking the coast path in five days</span><p class="ex">Five stages, mostly wet, all worth it.</p><span class="meta"><time>12 Oct 2026</time><span>9 min read</span></span></a></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="journal-h" style="display: flex; flex-direction: column; gap: 18px">
+      <div><h2 id="journal-h" class="s">Journal</h2><p style="margin: 4px 0 0; color: #5D6470">Travel, making and the odd essay.</p></div>
+      <ul style="display: flex; flex-direction: column; gap: 12px">
+        <li><a href="TackPost.dc.html" class="card"><span class="pill">travel</span><span style="font-size: 18px; line-height: 1.3; font-weight: 500">Ten days in the north with one camera</span><span class="meta"><time>12 Dec 2026</time><span>6 min read</span></span></a></li>
+        <li><a href="TackPost.dc.html" class="card"><span class="pill">making</span><span style="font-size: 18px; line-height: 1.3; font-weight: 500">The workshop at night</span><span class="meta"><time>2 Dec 2026</time><span>5 min read</span></span></a></li>
+        <li><a href="TackPost.dc.html" class="card"><span class="pill">making</span><span style="font-size: 18px; line-height: 1.3; font-weight: 500">Building a lamp from scrap</span><span class="meta"><time>14 Nov 2026</time><span>7 min read</span></span></a></li>
+      </ul>
+      <nav aria-label="Journal pages" style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 500"><span style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #D9DDE3; color: #8A909A" aria-disabled="true">Newer</span><a href="#" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #FFFFFF; border: 1px solid #D9DDE3">Older posts</a></nav>
+    </section>
+
+    <section aria-labelledby="notes-h" style="display: flex; flex-direction: column; gap: 18px">
+      <div><h2 id="notes-h" class="s">Notes</h2><p style="margin: 4px 0 0; color: #5D6470">Short things I want to remember.</p></div>
+      <ul style="display: flex; flex-direction: column; gap: 12px">
+        <li><a href="TackPost.dc.html" class="card" style="gap: 6px"><p style="margin: 0; font-size: 16px; line-height: 1.55">The heron is back on the canal. Same post, same sulk, same time every morning.</p><span class="meta"><time>20 Dec 2026</time></span></a></li>
+        <li><a href="TackPost.dc.html" class="card" style="gap: 6px"><p style="margin: 0; font-size: 16px; line-height: 1.55">Oiled the oak for the last batch of chairs. The shop smells of linseed for a week.</p><span class="meta"><time>16 Dec 2026</time></span></a></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="work-h" style="display: flex; flex-direction: column; gap: 18px">
+      <div><h2 id="work-h" class="s">Work</h2><p style="margin: 4px 0 0; color: #5D6470">Furniture, rooms and photographs.</p></div>
+      <a href="#" class="card" style="padding: 10px 10px 16px"><div data-picture-slot role="img" aria-label="Field Chair, photo" style="aspect-ratio: 4 / 3; border-radius: 10px; background: #DFE3E8; display: flex; align-items: center; justify-content: center; color: #5D6470; font-size: 13px">Project photo</div><span style="padding: 0 8px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Field Chair</span><span style="color: #5D6470; font-size: 14px">Oak and wool, made in a batch of twelve.</span></span></a>
+    </section>
+  </main>
+
+  <footer style="margin: 0 20px; padding: 24px 0 36px; border-top: 1px solid #D9DDE3; display: flex; flex-direction: column; gap: 12px; font-size: 13px; color: #5D6470">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 20px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">GitHub</a></li><li><a href="#">Privacy</a></li></ul></nav>
+    <span>© 2026 Sam Lee. Built with Kaku.</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8372D","options":["#C8372D","#2F55C8","#1F7A4D","#1E2229"]},"$preview":{"width":390,"height":2400}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#C8372D' }; }
+}
+</script>
+</body>
+</html>

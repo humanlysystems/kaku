@@ -1,6 +1,6 @@
 # Kaku screen designs
 
-These are the screen designs for the Kaku admin at `/ctrl`. The five bundled public themes, Minimal, Night, Iki, Ma and Satori, have their own screens in [themes/](themes/README.md). The behaviour behind them is described in [the design document](../design.md). Where a public page appears in both folders, such as the 404 page or a post with comments, the one in `themes/` is the design.
+These are the screen designs for the Kaku admin at `/ctrl`. The bundled public themes have their own screens in [themes/](themes/README.md). The behaviour behind them is described in [the design document](../design.md). Where a public page appears in both folders, such as the 404 page or a post with comments, the one in `themes/` is the design.
 
 Each screen is one `.dc.html` file. `canvas.json` places the screens on a single design canvas, with their titles and notes. The files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
 
@@ -26,13 +26,18 @@ Writing and publishing
 | --- | --- |
 | Posts | `Posts.dc.html` |
 | Posts on a larger site, with pages of results | `PostsPaged.dc.html` |
+| Posts, with pinned posts and the Pinned filter | `PostsPinned.dc.html` |
 | Post and page editor | `Editor.dc.html` |
+| Editor, insert menu with Gallery | `EditorPlusMenu.dc.html` |
+| Editor, a gallery selected | `EditorGallery.dc.html` |
 | Editor with Write with AI open | `EditorAI.dc.html` |
 | Editor revisions | `EditorRevisions.dc.html` |
 | Editor when someone saved a newer version | `EditorConflict.dc.html` |
 | Publish step for a post | `Publish.dc.html` |
 | Publish step with a schedule | `PublishSchedule.dc.html` |
 | Publish step for a page | `PublishPage.dc.html` |
+| Publish step, pin to the top of its section | `PublishPinned.dc.html` |
+| Publish step, contents list | `PublishContents.dc.html` |
 | Unpublish a post | `PostUnpublish.dc.html` |
 | Pages | `Pages.dc.html` |
 | Projects | `Projects.dc.html` |
@@ -44,8 +49,16 @@ Appearance
 | Screen | File |
 | --- | --- |
 | Themes | `Appearance.dc.html` |
-| Themes, one kind picked | `AppearanceThemesFilter.dc.html` |
+| Themes, My themes picked | `AppearanceThemesMine.dc.html` |
+| Themes, one kind picked (Travel) | `AppearanceThemesFilter.dc.html` |
+| Upload a theme, Confirm it's you | `ThemeUploadPasskey.dc.html` |
+| Upload a theme, check failed | `ThemeUploadCheckFailed.dc.html` |
+| Upload a theme, check passed | `ThemeUploadCheckPassed.dc.html` |
+| An uploaded theme and its versions | `ThemeUploadedDetail.dc.html` |
 | Style | `AppearanceStyle.dc.html` |
+| Style, text alignment and your own fonts | `AppearanceStyleText.dc.html` |
+| Style, upload a font | `AppearanceStyleFontUpload.dc.html` |
+| Style, photo frames and full-screen view | `AppearanceStylePhotos.dc.html` |
 | Menus | `AppearanceMenus.dc.html` |
 | Layouts | `AppearanceLayouts.dc.html` |
 | Layouts with a theme that has layout options (Iki) | `AppearanceLayoutsIki.dc.html` |
@@ -64,6 +77,11 @@ Integrations
 | Screen | File |
 | --- | --- |
 | Integrations | `Integrations.dc.html` |
+| Import | `IntegrationsImport.dc.html` |
+| Import, choose the file | `ImportUpload.dc.html` |
+| Import, what was found | `ImportPreview.dc.html` |
+| Import, importing | `ImportProgress.dc.html` |
+| Import, done | `ImportDone.dc.html` |
 | Spam protection when no AI model is set up | `IntegrationsNoModel.dc.html` |
 | Buy Me a Coffee | `IntegrationManage.dc.html` |
 | Custom model server | `IntegrationAI.dc.html` |
@@ -85,6 +103,9 @@ Settings, users and account
 | Reading | `SettingsReading.dc.html` |
 | Reading, edit a section | `SettingsReadingSectionEdit.dc.html` |
 | Reading, sharing off | `SettingsReadingSharingOff.dc.html` |
+| Reading, search | `SettingsReadingSearch.dc.html` |
+| Reading, feeds | `SettingsReadingFeeds.dc.html` |
+| Reading, redirects | `SettingsReadingRedirects.dc.html` |
 | SEO | `Settings.dc.html` |
 | Email and forms | `SettingsEmail.dc.html` |
 | Privacy policy, how long things are kept, Minimal theme | `MinimalPrivacyKept.dc.html` |
@@ -97,7 +118,10 @@ Settings, users and account
 | Users, turning that rule on | `UsersPasskeyConfirm.dc.html` |
 | Manage a user, with Confirm it's you | `UserManage.dc.html` |
 | Manage a user whose emailed codes are blocked | `UserCodesBlocked.dc.html` |
-| Your account | `Account.dc.html` |
+| A person's profile and sign-ins, as an owner sees them | `UserProfileEdit.dc.html` |
+| Your account, Profile | `Account.dc.html` |
+| Your account, Security | `AccountSecurity.dc.html` |
+| Your account, Security, signed in as an editor | `AccountSecurityEditor.dc.html` |
 
 Loading and missing pages
 

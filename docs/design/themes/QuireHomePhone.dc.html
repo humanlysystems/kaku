@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam Lee · Home, phone (Quire theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Albert+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:3px;border-radius:4px}
+.serif{font-family:'Crimson Pro',Georgia,serif}
+.stitch{height:2px;background:repeating-linear-gradient(90deg,{{accent}} 0 7px,transparent 7px 13px)}
+.av{width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,{{accent}} 16%,#FFFFFF);flex:none}
+.story{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:18px;align-items:start;padding:24px 0;border-top:1px solid #E8E6EE}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;color:#5F5C69}
+.who b{font-weight:600;color:#1D1B24}
+.title{font-family:'Crimson Pro',Georgia,serif;font-size:23px;line-height:1.18;font-weight:600;color:#1D1B24}
+.ex{font-family:'Crimson Pro',Georgia,serif;font-size:17px;line-height:1.45;color:#46434F;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{font-size:13px;color:#5F5C69}
+.thumb{width:76px;height:76px;margin-top:28px;border-radius:3px;background:#EFEEF3;display:flex;align-items:center;justify-content:center;color:#5F5C69;font-size:11px}
+.sec{display:flex;flex-direction:column;gap:2px;padding:14px 0;border-top:1px solid #E8E6EE}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1B24; font-family: 'Albert Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+  <header style="padding: 10px 20px; display: flex; align-items: center; justify-content: space-between">
+    <a href="QuireHomePhone.dc.html" class="serif" style="font-size: 23px; font-weight: 600">Sam Lee</a>
+    <a href="#" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 15px; font-weight: 500">Menu</a>
+  </header>
+
+  <main style="flex: 1; padding: 28px 20px 64px">
+    <h1 style="position: absolute; left: -9999px">Sam Lee, stories</h1>
+    <section aria-label="Introduction" style="display: flex; flex-direction: column; align-items: center; gap: 18px; padding-bottom: 32px; text-align: center">
+      <p class="serif" style="margin: 0; font-size: 21px; line-height: 1.4; font-style: italic; color: #2D2B35; text-wrap: balance">Writing about slow work, small tools and the places I walk to.</p>
+      <div class="stitch" style="width: 72px" aria-hidden="true"></div>
+    </section>
+
+    <section aria-labelledby="latest-h">
+      <h2 id="latest-h" style="margin: 0 0 4px; font-size: 14px; font-weight: 600">Latest stories</h2>
+      <ul>
+        <li><a href="QuirePostPhone.dc.html" class="story">
+          <span style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+            <span class="who"><span class="av" role="img" aria-label="Photo of Sam Lee"></span><span><b>Sam Lee</b> in Journal</span></span>
+            <span class="title">Notes on slow mornings</span>
+            <span class="ex">Most mornings I used to open my laptop before I had opened my eyes properly. This year I tried the opposite.</span>
+            <span class="meta"><time>18 Dec 2026</time>, 4 min read</span>
+          </span>
+          <span class="thumb" data-picture-slot role="img" aria-label="Photo for Notes on slow mornings">Photo</span>
+        </a></li>
+        <li><a href="QuirePostPhone.dc.html" class="story">
+          <span style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+            <span class="who"><span class="av" role="img" aria-label="Photo of Sam Lee"></span><span><b>Sam Lee</b> in Journal</span></span>
+            <span class="title">Ten days in the north with one camera</span>
+            <span class="ex">One lens, short days and a lot of waiting for the light to come back.</span>
+            <span class="meta"><time>12 Dec 2026</time>, 6 min read</span>
+          </span>
+          <span class="thumb" data-picture-slot role="img" aria-label="Photo for Ten days in the north with one camera">Photo</span>
+        </a></li>
+        <li><a href="QuirePostPhone.dc.html" class="story">
+          <span style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+            <span class="who"><span class="av" role="img" aria-label="Photo of Sam Lee"></span><span><b>Sam Lee</b> in Journal</span></span>
+            <span class="title">The workshop at night</span>
+            <span class="ex">Sawdust, a radio and the best two hours of the day.</span>
+            <span class="meta"><time>2 Dec 2026</time>, 5 min read</span>
+          </span>
+          <span class="thumb" data-picture-slot role="img" aria-label="Photo for The workshop at night">Photo</span>
+        </a></li>
+        <li><a href="QuirePostPhone.dc.html" class="story" style="grid-template-columns: minmax(0, 1fr)">
+          <span style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+            <span class="who"><span class="av" role="img" aria-label="Photo of Sam Lee"></span><span><b>Sam Lee</b> in Notes</span></span>
+            <span class="title">A year of paper notebooks</span>
+            <span class="ex">Twelve notebooks, one a month, and a rule that nothing gets torn out.</span>
+            <span class="meta"><time>30 Nov 2026</time>, 3 min read</span>
+          </span>
+        </a></li>
+        <li><a href="QuirePostPhone.dc.html" class="story">
+          <span style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+            <span class="who"><span class="av" role="img" aria-label="Photo of Sam Lee"></span><span><b>Sam Lee</b> in Journal</span></span>
+            <span class="title">Walking the coast path in five days</span>
+            <span class="ex">Five stages, mostly wet, all worth it.</span>
+            <span class="meta"><time>12 Oct 2026</time>, 9 min read</span>
+          </span>
+          <span class="thumb" data-picture-slot role="img" aria-label="Photo for Walking the coast path in five days">Photo</span>
+        </a></li>
+      </ul>
+      <nav aria-label="Pagination" style="display: flex; justify-content: center; padding-top: 24px; border-top: 1px solid #E8E6EE">
+        <a href="#" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border: 1px solid #1D1B24; border-radius: 999px; font-size: 15px; font-weight: 500">Older stories</a>
+      </nav>
+    </section>
+
+    <section aria-labelledby="sections-h" style="margin-top: 56px">
+      <div class="stitch" style="width: 72px; margin: 0 auto 32px" aria-hidden="true"></div>
+      <h2 id="sections-h" style="margin: 0 0 4px; font-size: 14px; font-weight: 600">Sections</h2>
+      <ul>
+        <li><a href="#" class="sec"><span class="serif" style="font-size: 21px; font-weight: 600">Journal</span><span class="serif" style="font-size: 17px; font-style: italic; color: #46434F">Travel, making and the odd essay.</span></a></li>
+        <li><a href="#" class="sec"><span class="serif" style="font-size: 21px; font-weight: 600">Notes</span><span class="serif" style="font-size: 17px; font-style: italic; color: #46434F">Short things I want to remember.</span></a></li>
+        <li><a href="#" class="sec"><span class="serif" style="font-size: 21px; font-weight: 600">Work</span><span class="serif" style="font-size: 17px; font-style: italic; color: #46434F">Furniture, rooms and photographs.</span></a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid #E8E6EE; padding: 24px 20px 36px; font-size: 14px; color: #5F5C69; display: flex; flex-direction: column; gap: 12px"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 20px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">GitHub</a></li><li><a href="#">Privacy</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5B3F8C","options":["#5B3F8C","#2F6B4F","#9B2F4E","#1D1B24"]},"$preview":{"width":390,"height":2000}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#5B3F8C' }; }
+}
+</script>
+</body>
+</html>

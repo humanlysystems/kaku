@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Margin theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p,pre{margin:0}
+a:hover .t{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:{{accent}}}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px}
+.f{font-family:'Familjen Grotesk',system-ui,sans-serif}
+.page{background-color:#F8F7FC;background-image:repeating-linear-gradient(to bottom,transparent 0 31px,#E4E3F1 31px 32px)}
+.wrap{position:relative;max-width:1100px;margin:0 auto}
+.line{position:absolute;top:0;bottom:0;left:308px;width:2px;background:{{accent}}}
+.row{display:grid;grid-template-columns:280px minmax(0,760px);column-gap:58px}
+.mg{text-align:right;font-family:'Familjen Grotesk',system-ui,sans-serif;font-size:15px;line-height:32px;color:#5D5A74}
+.mg .r{color:{{accent}};font-weight:600}
+.ttl{font-family:'Familjen Grotesk',system-ui,sans-serif;font-size:28px;line-height:32px;font-weight:700;letter-spacing:-0.01em}
+.sec{font-family:'Familjen Grotesk',system-ui,sans-serif;font-size:32px;line-height:64px;font-weight:700;letter-spacing:-0.015em;color:#1B1934}
+.ex{color:#4A4763}
+.more{font-family:'Familjen Grotesk',system-ui,sans-serif;font-size:15px;font-weight:600;color:{{accent}};text-decoration:underline;text-underline-offset:5px}
+code,pre{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:15px}
+</style>
+</helmet>
+<div class="page" style="min-height: 100vh; color: #1B1934; font-family: 'Literata', Georgia, serif; font-size: 18px; line-height: 32px; background-position: 0 2px">
+  <div class="wrap">
+    <div class="line" aria-hidden="true"></div>
+
+    <header class="row" style="padding-top: 32px">
+      <a href="MarginHome.dc.html" class="mg" style="font-size: 26px; line-height: 64px; font-weight: 700; color: #1B1934">Sam Lee</a>
+      <nav aria-label="Main" class="f" style="font-size: 16px; line-height: 64px"><ul style="display: flex; gap: 32px"><li><a href="MarginHome.dc.html" aria-current="page" style="font-weight: 700; color: {{accent}}">Home</a></li><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li><li style="margin-left: auto"><a href="#">Feed</a></li></ul></nav>
+    </header>
+
+    <main>
+      <section aria-labelledby="hello" class="row" style="padding-top: 96px">
+        <p class="mg">Writer and maker,<br>living by the sea.</p>
+        <div>
+          <h1 id="hello" class="f" style="font-size: 52px; line-height: 64px; font-weight: 700; letter-spacing: -0.025em">I write about early mornings, the workshop and long walks. Mostly in words, sometimes with a photo.</h1>
+          <p class="ex" style="font-size: 20px; margin-top: 32px; max-width: 620px">This is where I keep the journal, short notes and the things I make. Dates and asides live in the margin.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="journal" style="padding-top: 128px">
+        <div class="row">
+          <h2 id="journal" class="sec" style="text-align: right">Journal</h2>
+          <div style="display: flex; justify-content: space-between; align-items: center; line-height: 64px"><p style="font-style: italic" class="ex">Travel, making and the odd essay.</p><a href="#" class="more">All 24 posts</a></div>
+        </div>
+        <ol>
+          <li class="row" style="padding-top: 32px"><p class="mg">18 Dec 2026<br><span class="r">6 min read</span></p><a href="#" style="display: block"><h3 class="t ttl">Ten days in the north with one camera</h3><p class="ex">One lens, short days and a lot of waiting for the light. What I packed, what I left behind and the twelve frames I kept.</p></a></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">12 Dec 2026<br><span class="r">5 min read</span></p><a href="#" style="display: block"><h3 class="t ttl">The workshop at night</h3><p class="ex">Why the best hours at the bench are the ones after dinner, with one lamp and the radio low.</p></a></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">14 Nov 2026<br><span class="r">7 min read</span></p><a href="#" style="display: block"><h3 class="t ttl">Building a lamp from scrap</h3><p class="ex">Brass, an old bottle and a weekend.</p></a></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">12 Oct 2026<br><span class="r">8 min read</span></p><a href="#" style="display: block"><h3 class="t ttl">Walking the coast path in five days</h3><p class="ex">Five stages, mostly wet, all worth it.</p></a></li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="notes" style="padding-top: 96px">
+        <div class="row">
+          <h2 id="notes" class="sec" style="text-align: right">Notes</h2>
+          <div style="display: flex; justify-content: space-between; align-items: center; line-height: 64px"><p style="font-style: italic" class="ex">Short things I want to remember.</p><a href="#" class="more">All 61 notes</a></div>
+        </div>
+        <ol>
+          <li class="row" style="padding-top: 32px"><p class="mg">30 Nov 2026</p><div><h3 class="ttl" style="font-size: 20px"><a href="#" class="t">A year of paper notebooks</a></h3><p>Twelve notebooks, one pen. The rule that made it stick: never tear a page out, even the bad ones.</p></div></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">21 May 2026</p><div><h3 class="ttl" style="font-size: 20px"><a href="#" class="t">Small tools that do one thing</a></h3><p>The calendar I check most is not an app. It is three lines in a terminal:</p>
+            <pre style="margin-top: 0; padding: 16px 20px; background: #FFFFFF; box-shadow: inset 3px 0 0 {{accent}}; line-height: 32px; overflow-x: auto"><code><span style="color: #5D5A74"># this month, with the one before and after</span>
+<span style="color: #2F49D1">cal</span> -3
+<span style="color: #2F49D1">ncal</span> -w <span style="color: #0E7A5E">2027</span></code></pre></div></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">2 Sep 2026</p><div><h3 class="ttl" style="font-size: 20px"><a href="#" class="t">On keeping a reading list</a></h3><p>Only books someone handed me. It is a shorter list, and every title comes with a face.</p></div></li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="work" style="padding-top: 96px; padding-bottom: 128px">
+        <div class="row">
+          <h2 id="work" class="sec" style="text-align: right">Work</h2>
+          <div style="display: flex; justify-content: space-between; align-items: center; line-height: 64px"><p style="font-style: italic" class="ex">Furniture, rooms and photographs.</p><a href="#" class="more">All 6 projects</a></div>
+        </div>
+        <ul>
+          <li class="row" style="padding-top: 32px"><p class="mg">Furniture<br><span class="r">2026</span></p><a href="#" style="display: block"><h3 class="t ttl">Field Chair</h3><p class="ex">Oak and wool, made in a batch of twelve.</p></a></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">Interiors<br><span class="r">2025</span></p><a href="#" style="display: block"><h3 class="t ttl">Salt House</h3><p class="ex">A fisherman's cottage, kept simple.</p></a></li>
+          <li class="row" style="padding-top: 32px"><p class="mg">Photography<br><span class="r">2024 to now</span></p><a href="#" style="display: block"><h3 class="t ttl">Low Light</h3><p class="ex">Rooms at dusk, one frame each.</p></a></li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="row" style="padding: 32px 0 64px">
+      <p class="mg" style="color: #1B1934; font-weight: 700">Sam Lee</p>
+      <div class="f" style="display: flex; justify-content: space-between; font-size: 15px; color: #5D5A74"><nav aria-label="Footer"><ul style="display: flex; gap: 24px"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></div>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#D21F33","options":["#D21F33","#2F49D1","#0E7A5E","#1B1934"]},"$preview":{"width":1440,"height":2400}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#D21F33' }; }
+}
+</script>
+</body>
+</html>

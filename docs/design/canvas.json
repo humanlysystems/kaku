@@ -127,8 +127,8 @@
    "x": 3040,
    "y": 1300,
    "w": 1440,
-   "h": 2140,
-   "title": "06 · Appearance › Themes",
+   "h": 4796,
+   "title": "06 · Appearance › Themes, with My themes",
    "expand": "fill",
    "is_interactive": true
   },
@@ -253,8 +253,8 @@
    "x": 4560,
    "y": 7620,
    "w": 1440,
-   "h": 1180,
-   "title": "11b · Your account",
+   "h": 1586,
+   "title": "11b · Your account › Profile",
    "expand": "fill",
    "is_interactive": true
   },
@@ -613,8 +613,8 @@
    "x": 3040,
    "y": 22000,
    "w": 1440,
-   "h": 1000,
-   "title": "06 · Appearance › Themes, Photography picked",
+   "h": 900,
+   "title": "06 · Appearance › Themes, Travel picked",
    "expand": "fill",
    "is_interactive": true
   },
@@ -624,6 +624,222 @@
    "w": 1440,
    "h": 2200,
    "title": "08c · Settings › Reading, sharing off",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceThemesMine.dc.html": {
+   "x": 0,
+   "y": 24800,
+   "w": 1440,
+   "h": 900,
+   "title": "06 · Appearance › Themes, My themes picked",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ThemeUploadPasskey.dc.html": {
+   "x": 1520,
+   "y": 24800,
+   "w": 1440,
+   "h": 4796,
+   "title": "06d · Upload theme, Confirm it’s you",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ThemeUploadCheckFailed.dc.html": {
+   "x": 3040,
+   "y": 24800,
+   "w": 1440,
+   "h": 900,
+   "title": "06d · Upload theme, check failed",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ThemeUploadCheckPassed.dc.html": {
+   "x": 4560,
+   "y": 24800,
+   "w": 1440,
+   "h": 990,
+   "title": "06d · Upload theme, check passed",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ThemeUploadedDetail.dc.html": {
+   "x": 6080,
+   "y": 24800,
+   "w": 1440,
+   "h": 934,
+   "title": "06d · An uploaded theme, versions",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AccountSecurity.dc.html": {
+   "x": 0,
+   "y": 29796,
+   "w": 1440,
+   "h": 1920,
+   "title": "11b · Your account › Security",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AccountSecurityEditor.dc.html": {
+   "x": 1520,
+   "y": 29796,
+   "w": 1440,
+   "h": 1195,
+   "title": "11b · Your account › Security, an editor",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "UserProfileEdit.dc.html": {
+   "x": 3040,
+   "y": 29796,
+   "w": 1440,
+   "h": 2270,
+   "title": "11 · Users › a person’s profile and sign-ins",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReadingSearch.dc.html": {
+   "x": 4560,
+   "y": 29796,
+   "w": 1440,
+   "h": 2235,
+   "title": "08d · Settings › Reading, search",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PublishPinned.dc.html": {
+   "x": 6080,
+   "y": 29796,
+   "w": 1440,
+   "h": 1108,
+   "title": "04b · Publish step, pinned",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PostsPinned.dc.html": {
+   "x": 0,
+   "y": 32266,
+   "w": 1440,
+   "h": 900,
+   "title": "03 · Posts, pinned",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditorGallery.dc.html": {
+   "x": 1520,
+   "y": 32266,
+   "w": 1440,
+   "h": 1918,
+   "title": "04 · Editor, gallery",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditorPlusMenu.dc.html": {
+   "x": 3040,
+   "y": 32266,
+   "w": 1440,
+   "h": 1351,
+   "title": "04 · Editor, insert menu with Gallery",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceStylePhotos.dc.html": {
+   "x": 4560,
+   "y": 32266,
+   "w": 1440,
+   "h": 1229,
+   "title": "06b · Appearance › Style, photos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PublishContents.dc.html": {
+   "x": 6080,
+   "y": 32266,
+   "w": 1440,
+   "h": 1180,
+   "title": "04b · Publish step, contents list",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceStyleText.dc.html": {
+   "x": 0,
+   "y": 34384,
+   "w": 1440,
+   "h": 1151,
+   "title": "06b · Appearance › Style, text and fonts",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AppearanceStyleFontUpload.dc.html": {
+   "x": 1520,
+   "y": 34384,
+   "w": 1440,
+   "h": 1084,
+   "title": "06b · Appearance › Style, upload a font",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReadingFeeds.dc.html": {
+   "x": 3040,
+   "y": 34384,
+   "w": 1440,
+   "h": 2598,
+   "title": "08e · Settings › Reading, feeds",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReadingRedirects.dc.html": {
+   "x": 4560,
+   "y": 34384,
+   "w": 1440,
+   "h": 3410,
+   "title": "08f · Settings › Reading, redirects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "IntegrationsImport.dc.html": {
+   "x": 6080,
+   "y": 34384,
+   "w": 1440,
+   "h": 2076,
+   "title": "12 · Integrations › Import",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ImportUpload.dc.html": {
+   "x": 0,
+   "y": 37994,
+   "w": 1440,
+   "h": 900,
+   "title": "12b · Import, choose the file",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ImportPreview.dc.html": {
+   "x": 1520,
+   "y": 37994,
+   "w": 1440,
+   "h": 1856,
+   "title": "12b · Import, what was found",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ImportProgress.dc.html": {
+   "x": 3040,
+   "y": 37994,
+   "w": 1440,
+   "h": 900,
+   "title": "12b · Import, importing",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ImportDone.dc.html": {
+   "x": 4560,
+   "y": 37994,
+   "w": 1440,
+   "h": 1751,
+   "title": "12b · Import, done",
    "expand": "fill",
    "is_interactive": true
   }

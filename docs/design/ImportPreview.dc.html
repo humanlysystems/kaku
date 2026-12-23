@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku integrations, Import from WordPress, preview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#C2410C}a:hover{color:#9A3412}
+.hp-btn:active{transform:scale(0.97)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
+.grp .row:last-child{border-bottom:0}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
+.tbl th{font-size:12px;font-weight:600;color:#636366}
+.tbl tbody tr:last-child td{border-bottom:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+input:focus-visible,button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.opt{display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-bottom:1px solid #F0F0F3;cursor:pointer}.grp .opt:last-child{border-bottom:0}
+details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}details>summary .chev{transition:transform 160ms ease}details[open]>summary .chev{transform:rotate(90deg)}
+@media (prefers-reduced-motion: reduce){details>summary .chev{transition:none}}
+[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"]>span{width:22px !important;transition:left 340ms cubic-bezier(.34,1.45,.5,1),width 180ms cubic-bezier(.3,.7,.4,1),margin-left 180ms cubic-bezier(.3,.7,.4,1)}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:active>span{width:28px !important}[role="switch"][aria-checked="true"]:active>span{margin-left:-6px}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}@media (prefers-reduced-motion: reduce){[role="switch"],[role="switch"]>span{transition:none}[role="switch"]:active>span{width:22px !important;margin-left:0}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="integrations" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <a href="IntegrationsImport.dc.html" style="align-self: flex-start; font-size: 14px; color: #3A3A3C; text-decoration: none">← Integrations</a>
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Import from WordPress</h1>
+      <div style="display: flex; gap: 10px"><a href="IntegrationsImport.dc.html" class="hp-btn" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid #8E8E93; border-radius: 18px; background: #FFFFFF; color: #1D1D1F; font-size: 13px; font-weight: 600; text-decoration: none">Cancel</a><button class="hp-btn" type="button" style="min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Start import</button></div>
+    </header>
+    <ol aria-label="Import steps" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px"><li style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><span style="width: 24px; height: 24px; border-radius: 12px; background: #E7F5EC; color: #1F6B37; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span>Source<span class="vh">, done</span></li><li aria-hidden="true" style="width: 24px; height: 1px; background: #D1D1D6"></li><li style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><span style="width: 24px; height: 24px; border-radius: 12px; background: #E7F5EC; color: #1F6B37; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span>Upload<span class="vh">, done</span></li><li aria-hidden="true" style="width: 24px; height: 1px; background: #D1D1D6"></li><li aria-current="step" style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #1D1D1F; font-weight: 600"><span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">3</span>Preview</li><li aria-hidden="true" style="width: 24px; height: 1px; background: #D1D1D6"></li><li style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #636366"><span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 12px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">4</span>Import</li><li aria-hidden="true" style="width: 24px; height: 1px; background: #D1D1D6"></li><li style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #636366"><span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 12px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">5</span>Done</li></ol>
+    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+      <div style="flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Found in samlee.WordPress.2026-12-20.xml</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Posts</span><span style="font-size: 12px; line-height: 1.4; color: #636366">136 published, 6 drafts</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">142</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Pages</span><span style="font-size: 12px; line-height: 1.4; color: #636366">8 published, 1 draft</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">9</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Tags</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Kept as tags, up to 5 per post</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">61</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Categories</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Mapped to sections below</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">4</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Authors</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Mapped to Kaku users below</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">2</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Images</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Uploaded to the old site and used in posts and pages</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">486, 412 MB</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Comments</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Approved comments and replies; spam and unapproved ones are left out</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">312</span></div>
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Not imported</span><span style="font-size: 12px; line-height: 1.4; color: #636366">2 published items of the type “recipe”, from a plugin; Kaku imports posts and pages</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0; text-align: right">2</span></div>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Sections</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)"><table class="tbl"><thead><tr><th scope="col">WordPress category</th><th scope="col" style="text-align: right">Kaku section</th></tr></thead><tbody><tr><td><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">Travel</span><span style="font-size: 12px; color: #636366">58 posts</span></span></td><td style="text-align: right"><select aria-label="Section for Travel" style="height: 34px; padding: 0 8px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; flex-shrink: 0"><option selected>Blog</option><option>Notes</option><option>New section: Making</option><option>New section: Travel</option></select></td></tr><tr><td><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">Making</span><span style="font-size: 12px; color: #636366">41 posts</span></span></td><td style="text-align: right"><select aria-label="Section for Making" style="height: 34px; padding: 0 8px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; flex-shrink: 0"><option>Blog</option><option>Notes</option><option selected>New section: Making</option><option>New section: Travel</option></select></td></tr><tr><td><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">Notes</span><span style="font-size: 12px; color: #636366">28 posts</span></span></td><td style="text-align: right"><select aria-label="Section for Notes" style="height: 34px; padding: 0 8px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; flex-shrink: 0"><option>Blog</option><option selected>Notes</option><option>New section: Making</option><option>New section: Travel</option></select></td></tr><tr><td><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">Uncategorized</span><span style="font-size: 12px; color: #636366">15 posts</span></span></td><td style="text-align: right"><select aria-label="Section for Uncategorized" style="height: 34px; padding: 0 8px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; flex-shrink: 0"><option selected>Blog</option><option>Notes</option><option>New section: Making</option><option>New section: Travel</option></select></td></tr></tbody></table></div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Each Kaku post belongs to one section. A post in more than one category goes to the section of its first category, and its other categories become tags.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Authors</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)"><table class="tbl"><thead><tr><th scope="col">WordPress author</th><th scope="col" style="text-align: right">Kaku user</th></tr></thead><tbody><tr><td><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">Sam Lee</span><span style="font-size: 12px; color: #636366">samlee · 128 posts, 9 pages</span></span></td><td style="text-align: right"><select aria-label="Kaku user for Sam Lee" style="height: 34px; padding: 0 8px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; flex-shrink: 0"><option selected>Sam Lee (you)</option><option>Ben Ito</option><option>Chen Wei</option></select></td></tr><tr><td><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">Ben Ito</span><span style="font-size: 12px; color: #636366">bito · 14 posts</span></span></td><td style="text-align: right"><select aria-label="Kaku user for Ben Ito" style="height: 34px; padding: 0 8px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; flex-shrink: 0"><option>Sam Lee (you)</option><option selected>Ben Ito</option><option>Chen Wei</option></select></td></tr></tbody></table></div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Posts keep their author. Kaku users are invite only, so to keep someone else as an author, invite them in Users first.</p>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Images</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Copy images into Media</span><span style="font-size: 12px; line-height: 1.4; color: #636366">486 images, 412 MB, from oldsite.example/wp-content/uploads. Posts and pages point to the copies</span></span><button type="button" role="switch" aria-checked="true" aria-label="Copy images into Media" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Comments</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Import comments</span><span style="font-size: 12px; line-height: 1.4; color: #636366">312 approved comments with their replies, names and dates. They appear under the posts as they did on the old site</span></span><button type="button" role="switch" aria-checked="true" aria-label="Import comments" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 id="status-h" style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Status</h2>
+          <div class="grp" role="radiogroup" aria-labelledby="status-h" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <label class="opt"><input type="radio" name="status" value="keep" checked style="margin: 3px 0 0; width: 16px; height: 16px; accent-color: #1D1D1F; flex-shrink: 0"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Keep each item’s state<span style="font-size: 12px; line-height: 1.4; color: #636366">134 posts and 8 pages go live on your site when the import finishes, with their original dates. Drafts stay drafts</span></span></label>
+            <label class="opt"><input type="radio" name="status" value="drafts" style="margin: 3px 0 0; width: 16px; height: 16px; accent-color: #1D1D1F; flex-shrink: 0"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">Import everything as drafts<span style="font-size: 12px; line-height: 1.4; color: #636366">Nothing appears on your site until you publish it. Original dates are kept</span></span></label>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Old addresses</h2>
+          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
+            <div class="row"><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px"><span style="color: #636366">Old address</span><span style="overflow-wrap: anywhere">/2024/03/18/notes-on-slow-mornings/</span></span><span aria-hidden="true" style="color: #636366">→</span><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; text-align: right"><span style="color: #636366">New address</span><span style="overflow-wrap: anywhere">/blog/notes-on-slow-mornings</span></span></div>
+          </div>
+          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Every imported post and page, and each category page, gets a permanent redirect from its old address, so links and search results keep working once this domain points at Kaku.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

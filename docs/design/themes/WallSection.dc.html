@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Journal · Sam Lee (Wall theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Instrument+Sans:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+figure{margin:0}
+a:hover .t{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px}
+.cap{display:flex;flex-direction:column;gap:1px;margin-top:10px;font-size:12.5px;line-height:1.4}
+.cap .g{color:#62645F}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; align-items: flex-start; background: #EDEEEB; color: #1B1C1A; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <header style="position: sticky; top: 0; flex: 0 0 236px; height: 100vh; box-sizing: border-box; padding: 40px 0 36px 40px; display: flex; flex-direction: column; gap: 40px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <a href="WallHome.dc.html" style="font-family: 'Newsreader', Georgia, serif; font-size: 27px; line-height: 1.1; font-weight: 500; letter-spacing: -0.01em">Sam Lee</a>
+      <p style="margin: 0; max-width: 170px; font-size: 13px; color: #62645F">Photographs from the north, the coast and the workshop.</p>
+    </div>
+    <nav aria-label="Main"><ul style="display: flex; flex-direction: column; gap: 4px; font-size: 14px"><li><a href="WallSection.dc.html" aria-current="page" style="color: {{accent}}"><span class="t">Journal</span></a></li><li><a href="#"><span class="t">Notes</span></a></li><li><a href="#"><span class="t">Work</span></a></li><li style="margin-top: 14px"><a href="#"><span class="t">About</span></a></li><li><a href="#"><span class="t">Contact</span></a></li></ul></nav>
+    <nav aria-labelledby="tags-h" style="display: flex; flex-direction: column; gap: 8px">
+      <h2 id="tags-h" style="margin: 0; font-size: 12px; font-weight: 400; color: #62645F">Tags</h2>
+      <ul style="display: flex; flex-direction: column; gap: 2px; font-size: 13px"><li><a href="#"><span class="t">travel</span> <span style="color: #62645F">18</span></a></li><li><a href="#"><span class="t">film</span> <span style="color: #62645F">14</span></a></li><li><a href="#"><span class="t">coast</span> <span style="color: #62645F">11</span></a></li><li><a href="#"><span class="t">workshop</span> <span style="color: #62645F">9</span></a></li><li><a href="#"><span class="t">night</span> <span style="color: #62645F">7</span></a></li><li><a href="#"><span class="t">garden</span> <span style="color: #62645F">6</span></a></li></ul>
+    </nav>
+    <ul style="margin-top: auto; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #62645F"><li><a href="#"><span class="t">Instagram</span></a></li><li><a href="#"><span class="t">Feed</span></a></li><li style="margin-top: 8px">© 2026 Sam Lee</li><li>Built with Kaku</li></ul>
+  </header>
+
+  <main style="flex: 1; min-width: 0; box-sizing: border-box; padding: 40px 48px 120px 16px">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 0 0 56px; padding-top: 4px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-family: 'Newsreader', Georgia, serif; font-size: 44px; line-height: 1.05; font-weight: 400; letter-spacing: -0.015em">Journal</h1>
+        <p style="margin: 0; font-family: 'Newsreader', Georgia, serif; font-size: 19px; font-style: italic; color: #3F413D">Travel, making and the odd essay.</p>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #62645F">48 posts, newest first</p>
+    </div>
+    <div style="display: flex; align-items: flex-start; gap: 32px">
+      <ul style="flex: 1.25; display: flex; flex-direction: column; gap: 72px">
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A lake under low cloud, seen from a train window" style="width: 100%; aspect-ratio: 4 / 5; background: #CBCDC7"></div><figcaption class="cap"><span class="t">Ten days in the north with one camera</span><span class="g">travel, film</span></figcaption></figure></a></li>
+        <li style="width: 74%; align-self: flex-end"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Wood shavings on a bench under a work lamp" style="width: 100%; aspect-ratio: 1 / 1; background: #D5D7D2"></div><figcaption class="cap"><span class="t">The workshop at night</span><span class="g">workshop, night</span></figcaption></figure></a></li>
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Wet stone steps down to a cove" style="width: 100%; aspect-ratio: 3 / 2; background: #B8BCB4"></div><figcaption class="cap"><span class="t">Walking the coast path in five days</span><span class="g">coast, travel</span></figcaption></figure></a></li>
+        <li style="width: 62%"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Seed heads against a fence in winter" style="width: 100%; aspect-ratio: 3 / 4; background: #DDDED9"></div><figcaption class="cap"><span class="t">What the garden taught me this year</span><span class="g">garden</span></figcaption></figure></a></li>
+      </ul>
+      <ul style="flex: 1; margin-top: 128px; display: flex; flex-direction: column; gap: 96px">
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Brass parts and an old glass bottle on a bench" style="width: 100%; aspect-ratio: 2 / 3; background: #D5D7D2"></div><figcaption class="cap"><span class="t">Building a lamp from scrap</span><span class="g">workshop</span></figcaption></figure></a></li>
+        <li style="width: 82%; align-self: flex-end"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="Rain running down a window, harbour lights behind" style="width: 100%; aspect-ratio: 4 / 5; background: #C3C6C0"></div><figcaption class="cap"><span class="t">Rain on the coast path</span><span class="g">coast</span></figcaption></figure></a></li>
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A desert road with long shadows at evening" style="width: 100%; aspect-ratio: 1 / 1; background: #DDDED9"></div><figcaption class="cap"><span class="t">Dressing for the desert light</span><span class="g">travel</span></figcaption></figure></a></li>
+      </ul>
+      <ul style="flex: 1.1; margin-top: 48px; display: flex; flex-direction: column; gap: 64px">
+        <li style="width: 70%"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A street at four in the morning, one shop lit" style="width: 100%; aspect-ratio: 3 / 4; background: #B3B7AF"></div><figcaption class="cap"><span class="t">What the city sounds like at 4 a.m.</span><span class="g">night, travel</span></figcaption></figure></a></li>
+        <li><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A harbour wall in winter, boats pulled up" style="width: 100%; aspect-ratio: 3 / 2; background: #CBCDC7"></div><figcaption class="cap"><span class="t">Winter colours worth keeping</span><span class="g">coast, film</span></figcaption></figure></a></li>
+        <li style="width: 80%; align-self: flex-end"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A bicycle upside down on newspaper, wheel off" style="width: 100%; aspect-ratio: 4 / 5; background: #D5D7D2"></div><figcaption class="cap"><span class="t">Fixing an old bicycle</span><span class="g">workshop</span></figcaption></figure></a></li>
+        <li style="width: 88%"><a href="WallPost.dc.html"><figure><div data-picture-slot role="img" aria-label="A path through bracken to the sea" style="width: 100%; aspect-ratio: 1 / 1; background: #DDDED9"></div><figcaption class="cap"><span class="t">Walking the second half of the coast path</span><span class="g">coast, travel</span></figcaption></figure></a></li>
+      </ul>
+    </div>
+    <nav aria-label="Pages" style="margin-top: 96px; display: flex; justify-content: flex-end; gap: 24px; font-size: 13px; color: #62645F"><span>Page 1 of 4</span><a href="#" style="color: #1B1C1A"><span class="t">Older posts</span></a></nav>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#A2422E","options":["#A2422E","#1B1C1A","#2D5A73","#5E6B2F"]},"$preview":{"width":1440,"height":2215}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#A2422E' }; }
+}
+</script>
+</body>
+</html>

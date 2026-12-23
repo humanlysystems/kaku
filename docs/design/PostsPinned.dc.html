@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku posts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1D1D1F;text-decoration:none}a:hover{color:#9A3412}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-btn:active{transform:scale(0.97)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#1D1D1F;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{color:#FFFFFF;background:#000000}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border:1px solid #8E8E93;border-radius:18px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:#B3261E;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A3C}
+.fld .hint{font-size:12px;font-weight:400;color:#636366}
+.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#1D1D1F}
+textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill-published{background:#E7F5EC;color:#1F6B37}.pill-draft{background:#F0F0F3;color:#3A3A3C}.pill-scheduled{background:#FFF4E5;color:#8A4B00}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:500;background:#FFFFFF;color:#3A3A3C;box-shadow:0 0 0 1px #C7C7CC}
+.chip[aria-current]{background:#1D1D1F;color:#FFFFFF;box-shadow:none}
+.chip b{font-weight:400}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #EFEFF2;font-size:13px;vertical-align:middle}
+.tbl thead th{font-size:12px;font-weight:500;color:#636366}
+.tbl tbody tr:last-child td,.tbl tbody tr:last-child th{border-bottom:0}
+.tbl tbody tr:hover td,.tbl tbody tr:hover th{background:#FAFAFB}
+.seg{display:flex;padding:2px;border-radius:9px;background:#E9E9EE;width:max-content}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 14px;border-radius:7px;font-size:13px;color:#3A3A3C}
+.seg label:has(input:checked) span{background:#FFFFFF;color:#1D1D1F;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12)}
+.seg label:has(input:focus-visible) span{outline:2px solid #1D1D1F;outline-offset:1px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
+  <dc-import name="Sidebar" active="posts" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Posts</h1>
+      <a class="btn hp-btn" href="Editor.dc.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New post</a>
+    </header>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <nav aria-label="Filter posts by status" class="chips"><a href="#" class="chip" aria-current="page">All <b>10</b></a><a href="#" class="chip">Published <b>8</b></a><a href="#" class="chip">Drafts <b>1</b></a><a href="#" class="chip">Scheduled <b>1</b></a><a href="#" class="chip">Pinned <b>2</b></a></nav>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center"><span style="display: flex; flex-direction: column; gap: 4px"><label for="post-search" class="vh">Search posts</label><span style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; min-width: 240px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #8E8E93; border-radius: 10px; color: #636366"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg><input id="post-search" type="search" placeholder="Search posts" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13px; color: #1D1D1F"></span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><label for="post-section">Section</label><select id="post-section" class="inp" style="height: 36px; font-size: 13px"><option selected>All</option><option>Blog</option><option>Notes</option></select></span><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3A3A3C"><label for="post-category">Category</label><select id="post-category" class="inp" style="height: 36px; font-size: 13px"><option selected>All</option><option>Life</option><option>Outdoors</option><option>Writing</option><option>Work</option><option>Photos</option><option>Reading</option></select></span></div>
+    </div>
+    <section aria-label="Posts" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); overflow-x: auto">
+      <table class="tbl"><thead><tr><th scope="col" style="width: 48%">Title</th><th scope="col" style="width: 11%">Section</th><th scope="col" style="width: 12%">Category</th><th scope="col" style="width: 13%">Status</th><th scope="col" style="width: 16%; text-align: right">Date</th></tr></thead><tbody><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Field Kit for Winter</span><span style="font-size: 12px; color: #636366">/field-kit-for-winter</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-draft">Draft</span></td><td style="text-align: right; color: #636366; white-space: nowrap">Edited 20 Dec</td></tr><tr><th scope="row" style="font-weight: 400"><a href="PublishSchedule.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Short Days</span><span style="font-size: 12px; color: #636366">/short-days</span></a></th><td>Notes</td><td>Life</td><td><span class="pill pill-scheduled">Scheduled</span></td><td style="text-align: right; color: #636366; white-space: nowrap">24 Dec, 09:00</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Notes on Slow Mornings</span><span style="font-size: 12px; color: #636366">/notes-on-slow-mornings</span></a></th><td>Blog</td><td>Life</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">21 Dec 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Walking the Ridge</span><span style="font-size: 12px; color: #636366">/walking-the-ridge</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">19 Dec 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">The Lakes Above the Tree Line</span><span style="font-size: 12px; color: #636366">/the-lakes-above-the-tree-line</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">12 Dec 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Writing Every Day</span><span style="font-size: 12px; color: #636366">/writing-every-day</span></a></th><td>Notes</td><td>Writing</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">28 Nov 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">What I Keep in My Notebook</span><span style="font-size: 12px; color: #636366">/what-i-keep-in-my-notebook</span></a></th><td>Blog</td><td>Writing</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">12 Nov 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="font-weight: 600">Walking the Coast Path in Five Days</span><span class="pill" style="gap: 4px; background: #F0F0F3; color: #3A3A3C"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></svg>Pinned</span></span><span style="font-size: 12px; color: #636366">/walking-the-coast-path-in-five-days</span></a></th><td>Blog</td><td>Outdoors</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">12 Oct 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">A Year of Film Photos</span><span style="font-size: 12px; color: #636366">/a-year-of-film-photos</span></a></th><td>Blog</td><td>Photos</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">14 Sep 2026</td></tr><tr><th scope="row" style="font-weight: 400"><a href="Editor.dc.html" style="display: flex; flex-direction: column; gap: 2px"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px"><span style="font-weight: 600">What the Garden Taught Me This Year</span><span class="pill" style="gap: 4px; background: #F0F0F3; color: #3A3A3C"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></svg>Pinned</span></span><span style="font-size: 12px; color: #636366">/what-the-garden-taught-me-this-year</span></a></th><td>Blog</td><td>Life</td><td><span class="pill pill-published">Published</span></td><td style="text-align: right; color: #636366; white-space: nowrap">2 Dec 2025</td></tr></tbody></table>
+    </section>
+    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #636366">Drafts and scheduled posts come first, then published posts, newest first. A scheduled post opens on its schedule, where it can be moved, cancelled or published now. A pinned post shows first in its section and on the home page; here it keeps its place by date.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

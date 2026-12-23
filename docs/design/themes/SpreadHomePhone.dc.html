@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Spread theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Spectral:ital,wght@0,400;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2,h3,p{margin:0}
+a:focus-visible,button:focus-visible{outline:3px solid {{accent}};outline-offset:3px;border-radius:16px}
+.ov{position:relative;display:block;border-radius:18px;overflow:hidden;color:#FFFFFF}
+.ov .slot{position:absolute;inset:0}
+.ov .txt{position:absolute;left:0;right:0;bottom:0;padding:20px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(to top,rgba(36,27,58,.92),rgba(36,27,58,.55) 55%,rgba(36,27,58,0))}
+.slot{display:flex;align-items:flex-start;justify-content:flex-end;padding:12px;box-sizing:border-box;font-size:11px;color:rgba(255,255,255,.75)}
+.pill{align-self:flex-start;padding:4px 10px;border-radius:999px;background:{{accent}};color:#FFFFFF;font-size:12px;font-weight:600}
+.meta{display:flex;gap:12px;font-size:12px;color:rgba(255,255,255,.86)}
+.hd{font-weight:800;letter-spacing:-0.02em}
+.sub{font-family:'Spectral',Georgia,serif;font-style:italic;font-size:16px;color:#5F5872}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; color: #241B3A; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+  <header style="padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <a href="SpreadHomePhone.dc.html" class="hd" style="font-size: 26px; line-height: 1; display: flex; align-items: baseline">Sam Lee<span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}; margin-left: 3px"></span></a>
+      <div style="display: flex; gap: 8px">
+        <a href="#" aria-label="Search" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #E4DEEB; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#241B3A" stroke-width="1.8" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg></a>
+        <button type="button" aria-label="Open menu" aria-expanded="false" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #241B3A; display: flex; align-items: center; justify-content: center"><svg width="18" height="12" viewBox="0 0 18 12" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M0 1h18M0 6h18M0 11h18"/></svg></button>
+      </div>
+    </div>
+    <nav aria-label="Sections"><ul style="display: flex; gap: 6px; overflow-x: auto; font-size: 14px; font-weight: 500; white-space: nowrap">
+      <li><a href="#" aria-current="page" style="display: block; padding: 8px 14px; border-radius: 999px; background: #241B3A; color: #FFFFFF">Home</a></li>
+      <li><a href="#" style="display: block; padding: 8px 14px; border-radius: 999px; background: #F3EFF7">Journal</a></li>
+      <li><a href="#" style="display: block; padding: 8px 14px; border-radius: 999px; background: #F3EFF7">Notes</a></li>
+      <li><a href="#" style="display: block; padding: 8px 14px; border-radius: 999px; background: #F3EFF7">Work</a></li>
+      <li><a href="#" style="display: block; padding: 8px 14px; border-radius: 999px; background: #F3EFF7">About</a></li>
+    </ul></nav>
+  </header>
+
+  <main style="padding: 8px 20px 56px; display: flex; flex-direction: column; gap: 56px">
+    <section aria-label="Latest stories" style="display: flex; flex-direction: column; gap: 12px">
+      <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Sam Lee, latest stories</h1>
+      <a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 4 / 5">
+        <div class="slot" data-picture-slot role="img" aria-label="Lead photo: a kitchen window in early light" style="background: #6E5E74">Lead photo</div>
+        <div class="txt" style="padding: 24px; gap: 10px"><span class="pill">Habits</span><h2 class="hd" style="font-size: 34px; line-height: 1.04">Notes on slow mornings</h2><p style="font-size: 15px; color: rgba(255,255,255,.9)">Why I keep the first hour of the day for the kettle, not the inbox.</p><span class="meta"><span>18 Dec 2026</span><span>4 min read</span></span></div>
+      </a>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+        <a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 3 / 4"><div class="slot" data-picture-slot role="img" aria-label="Photo: a stack of paper notebooks" style="background: #4F6A63">Photo</div><div class="txt" style="padding: 14px"><span class="pill">Notes</span><h2 class="hd" style="font-size: 17px; line-height: 1.18">A year of paper notebooks</h2></div></a>
+        <a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 3 / 4"><div class="slot" data-picture-slot role="img" aria-label="Photo: a cliff path above the sea" style="background: #5C6683">Photo</div><div class="txt" style="padding: 14px"><span class="pill">Travel</span><h2 class="hd" style="font-size: 17px; line-height: 1.18">Walking the coast path in five days</h2></div></a>
+      </div>
+    </section>
+
+    <section aria-labelledby="picks-h" style="display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><h2 id="picks-h" class="hd" style="font-size: 28px; line-height: 1.1">Worth a second read</h2><p class="sub">Four older posts I still get emails about.</p></div>
+      <ul style="display: flex; gap: 12px; overflow-x: auto; margin-right: -20px; padding-right: 20px">
+        <li style="flex: 0 0 220px"><a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 3 / 4"><div class="slot" data-picture-slot role="img" aria-label="Photo: a workbench under one lamp" style="background: #7A5E52">Photo</div><div class="txt"><span class="pill">Making</span><h3 class="hd" style="font-size: 19px; line-height: 1.18">The workshop at night</h3></div></a></li>
+        <li style="flex: 0 0 220px"><a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 3 / 4"><div class="slot" data-picture-slot role="img" aria-label="Photo: an empty street before dawn" style="background: #4D5872">Photo</div><div class="txt"><span class="pill">Essays</span><h3 class="hd" style="font-size: 19px; line-height: 1.18">What the city sounds like at 4 a.m.</h3></div></a></li>
+        <li style="flex: 0 0 220px"><a href="SpreadPost.dc.html" class="ov" style="aspect-ratio: 3 / 4"><div class="slot" data-picture-slot role="img" aria-label="Photo: a crossed-out paper list" style="background: #66704F">Photo</div><div class="txt"><span class="pill">Tools</span><h3 class="hd" style="font-size: 19px; line-height: 1.18">Why I stopped using a to-do app</h3></div></a></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="journal-h" style="display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><h2 id="journal-h" class="hd" style="font-size: 28px; line-height: 1.1">Journal</h2><p class="sub">Travel, making and the odd essay.</p></div>
+      <ul style="display: flex; flex-direction: column; gap: 16px">
+        <li><a href="SpreadPost.dc.html" style="display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a camera on a rail platform" style="aspect-ratio: 1; border-radius: 16px; background: #5A6B78"></div><div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600; color: {{accent}}">Travel</span><h3 class="hd" style="font-size: 17px; line-height: 1.22">Ten days in the north with one camera</h3><span style="font-size: 12px; color: #5F5872">18 Dec 2026</span></div></a></li>
+        <li><a href="SpreadPost.dc.html" style="display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: rain on a path by the sea" style="aspect-ratio: 1; border-radius: 16px; background: #56706A"></div><div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600; color: {{accent}}">Travel</span><h3 class="hd" style="font-size: 17px; line-height: 1.22">Rain on the coast path</h3><span style="font-size: 12px; color: #5F5872">2 Nov 2026</span></div></a></li>
+        <li><a href="SpreadPost.dc.html" style="display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center"><div class="slot" data-picture-slot role="img" aria-label="Photo: a pocket knife, pencil and timer" style="aspect-ratio: 1; border-radius: 16px; background: #6B5873"></div><div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600; color: {{accent}}">Tools</span><h3 class="hd" style="font-size: 17px; line-height: 1.22">Small tools that do one thing</h3><span style="font-size: 12px; color: #5F5872">21 May 2026</span></div></a></li>
+      </ul>
+      <a href="#" style="align-self: stretch; text-align: center; font-size: 14px; font-weight: 600; padding: 12px; border-radius: 999px; border: 1.5px solid #241B3A">All journal posts</a>
+    </section>
+
+    <section aria-labelledby="notes-h" style="background: #F6F3F9; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 2px"><h2 id="notes-h" class="hd" style="font-size: 24px">Notes</h2><p class="sub" style="font-size: 15px">Short things, written the same day.</p></div>
+      <ol>
+        <li style="padding: 12px 0; border-top: 1px solid #E4DEEB; display: flex; flex-direction: column; gap: 2px"><time style="font-size: 12px; color: #5F5872">20 Dec</time><a href="#" style="font-weight: 600">The heron is back on the canal.</a></li>
+        <li style="padding: 12px 0; border-top: 1px solid #E4DEEB; display: flex; flex-direction: column; gap: 2px"><time style="font-size: 12px; color: #5F5872">16 Dec</time><a href="#" style="font-weight: 600">Oiled the oak for the last batch of chairs.</a></li>
+      </ol>
+      <a href="#" style="font-size: 14px; font-weight: 600; color: {{accent}}">All notes</a>
+    </section>
+
+    <section aria-labelledby="work-h" style="display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><h2 id="work-h" class="hd" style="font-size: 28px; line-height: 1.1">Work</h2><p class="sub">Furniture, rooms and photographs.</p></div>
+      <a href="#" class="ov" style="aspect-ratio: 4 / 3"><div class="slot" data-picture-slot role="img" aria-label="Project photo: an oak chair with a wool seat" style="background: #75604B">Project photo</div><div class="txt"><span class="pill">Furniture</span><h3 class="hd" style="font-size: 24px">Field Chair</h3><p style="font-size: 14px; color: rgba(255,255,255,.9)">Oak and wool, made in a batch of twelve.</p></div></a>
+      <a href="#" style="align-self: stretch; text-align: center; font-size: 14px; font-weight: 600; padding: 12px; border-radius: 999px; border: 1.5px solid #241B3A">All work</a>
+    </section>
+  </main>
+
+  <footer style="background: #F6F3F9; padding: 32px 20px; display: flex; flex-direction: column; gap: 14px">
+    <a href="SpreadHomePhone.dc.html" class="hd" style="font-size: 22px; display: flex; align-items: baseline">Sam Lee<span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{accent}}; margin-left: 3px"></span></a>
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 14px; font-weight: 500"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav>
+    <span style="font-size: 13px; color: #5F5872">© 2026 Sam Lee. Built with Kaku.</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#007A5C","options":["#007A5C","#B8255F","#3A47B0","#241B3A"]},"$preview":{"width":390,"height":2900}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#007A5C' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Graphite theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:3px}
+.row{display:block}
+.gut{box-sizing:border-box;color:#6B6E73;font-size:14px;line-height:1.5}
+.gut:empty{display:none}
+ol>li.row{padding-top:36px;border-top:1px solid #ECEDEE}
+.col{position:relative;box-sizing:border-box}
+.mark{background-image:linear-gradient(#D4D5D8,#D4D5D8);background-repeat:no-repeat;background-size:100% 0.5em;background-position:0 88%;padding:0 2px;margin:0 -2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+a:hover .mark{background-size:100% 100%}
+.tag{display:inline-block;padding:1px 7px;border-radius:3px;background:#F0F0F1;font-size:12px;color:#55585D}
+.more{font-size:14px;font-weight:500;color:{{accent}};border-bottom:1px solid #C9CACD;padding-bottom:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FFFFFF; color: #2E3033; font-family: 'Public Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.6; display: flex; justify-content: center">
+  <div style="width: 640px; display: flex; flex-direction: column">
+    <header class="row" style="padding-top: 48px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px">
+      <div class="gut" style="padding-top: 2px"><a href="GraphiteHome.dc.html" style="font-size: 15px; font-weight: 600; color: #2E3033">Sam Lee</a></div>
+      <nav aria-label="Main" class="col" style="padding-top: 2px; padding-bottom: 8px"><ul style="display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: 15px; color: #6B6E73"><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </header>
+
+    <main style="flex: 1; display: flex; flex-direction: column">
+      <section aria-label="Introduction" class="row">
+        <div class="gut"></div>
+        <div class="col" style="padding-top: 96px; padding-bottom: 72px">
+          <h1 style="margin: 0; font-size: 34px; line-height: 1.25; font-weight: 300; letter-spacing: -0.01em">Notes from a small workshop by the sea, written down so I remember them.</h1>
+          <p style="margin: 20px 0 0; color: #55585D">I make furniture, walk a lot and keep paper notebooks. Everything I publish is on this page, newest first.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="sections-h" class="row">
+        <h2 id="sections-h" class="gut" style="margin: 0 0 14px; font-size: 18px; font-weight: 500; color: #2E3033">Sections</h2>
+        <ul class="col" style="padding-bottom: 72px; display: flex; flex-direction: column; gap: 14px">
+          <li><a href="#" style="font-weight: 500"><span class="mark">Journal</span></a><span style="color: #6B6E73">, travel, making and the odd essay. 48 posts.</span></li>
+          <li><a href="#" style="font-weight: 500"><span class="mark">Notes</span></a><span style="color: #6B6E73">, short things I want to remember. 81 posts.</span></li>
+          <li><a href="#" style="font-weight: 500"><span class="mark">Work</span></a><span style="color: #6B6E73">, furniture, rooms and photographs. 13 projects.</span></li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="posts-h">
+        <div class="row"><h2 id="posts-h" class="gut" style="margin: 0; padding-bottom: 16px; font-size: 18px; font-weight: 500; color: #2E3033">Latest</h2><div class="col"></div></div>
+        <ol>
+          <li class="row"><p class="gut" style="margin: 0 0 8px"><time>18 December 2026</time>, Journal</p><article class="col" style="padding-bottom: 36px; display: flex; flex-direction: column; gap: 10px">
+            <h3 style="margin: 0; font-size: 21px; line-height: 1.35; font-weight: 500"><a href="GraphitePost.dc.html"><span class="mark">Notes on slow mornings</span></a></h3>
+            <p style="margin: 0; color: #55585D">Why I keep the first hour of the day for the kettle, not the inbox. A month of leaving the phone in another room, what changed in the first week, and why twenty minutes turned out to be enough.</p>
+            <p style="margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px"><a href="GraphitePost.dc.html" class="more">Read the post</a><span style="display: flex; gap: 6px"><a href="#" class="tag">habits</a><a href="#" class="tag">mornings</a></span></p>
+          </article></li>
+          <li class="row"><p class="gut" style="margin: 0 0 8px"><time>16 December 2026</time>, Notes</p><article class="col" style="padding-bottom: 36px; display: flex; flex-direction: column; gap: 10px">
+            <p style="margin: 0; font-size: 18px; line-height: 1.55">Oiled the oak for the last batch of chairs. The shop smells of linseed for a week, and I have stopped minding.</p>
+            <p style="margin: 0; display: flex; gap: 6px"><a href="#" class="tag">workshop</a></p>
+          </article></li>
+          <li class="row"><p class="gut" style="margin: 0 0 8px"><time>12 December 2026</time>, Journal</p><article class="col" style="padding-bottom: 36px; display: flex; flex-direction: column; gap: 10px">
+            <h3 style="margin: 0; font-size: 21px; line-height: 1.35; font-weight: 500"><a href="GraphitePost.dc.html"><span class="mark">Ten days in the north with one camera</span></a></h3>
+            <p style="margin: 0; color: #55585D">One lens, short days and a lot of waiting for the light to come back. What I packed, what I used, and the roll I nearly lost on the ferry.</p>
+            <p style="margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px"><a href="GraphitePost.dc.html" class="more">Read the post</a><span style="display: flex; gap: 6px"><a href="#" class="tag">travel</a><a href="#" class="tag">film</a></span></p>
+          </article></li>
+          <li class="row"><p class="gut" style="margin: 0 0 8px"><time>30 November 2026</time>, Notes</p><article class="col" style="padding-bottom: 36px; display: flex; flex-direction: column; gap: 10px">
+            <h3 style="margin: 0; font-size: 21px; line-height: 1.35; font-weight: 500"><a href="GraphitePost.dc.html"><span class="mark">A year of paper notebooks</span></a></h3>
+            <p style="margin: 0; color: #55585D">Twelve notebooks, one pen, and the habits that stuck.</p>
+            <p style="margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px"><a href="GraphitePost.dc.html" class="more">Read the post</a><span style="display: flex; gap: 6px"><a href="#" class="tag">notebooks</a><a href="#" class="tag">habits</a></span></p>
+          </article></li>
+          <li class="row"><p class="gut" style="margin: 0 0 8px"><time>14 November 2026</time>, Work</p><article class="col" style="padding-bottom: 36px; display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; align-items: start">
+            <div data-picture-slot role="img" aria-label="Field Chair, photo" style="aspect-ratio: 1 / 1; background: #ECEDEE; display: flex; align-items: center; justify-content: center; color: #6B6E73; font-size: 13px">Photo</div>
+            <div style="display: flex; flex-direction: column; gap: 8px"><h3 style="margin: 0; font-size: 21px; line-height: 1.35; font-weight: 500"><a href="#"><span class="mark">Field Chair, the second batch</span></a></h3><p style="margin: 0; color: #55585D">Oak and wool again, with a lower back this time. Twelve chairs, eleven sold.</p><p style="margin: 0; display: flex; gap: 6px"><a href="#" class="tag">furniture</a><a href="#" class="tag">oak</a></p></div>
+          </article></li>
+          <li class="row"><p class="gut" style="margin: 0 0 8px"><time>12 October 2026</time>, Journal</p><article class="col" style="padding-bottom: 36px; display: flex; flex-direction: column; gap: 10px">
+            <h3 style="margin: 0; font-size: 21px; line-height: 1.35; font-weight: 500"><a href="GraphitePost.dc.html"><span class="mark">Walking the coast path in five days</span></a></h3>
+            <p style="margin: 0; color: #55585D">Five stages, mostly wet, all worth it.</p>
+            <p style="margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px"><a href="GraphitePost.dc.html" class="more">Read the post</a><span style="display: flex; gap: 6px"><a href="#" class="tag">walking</a><a href="#" class="tag">the coast</a></span></p>
+          </article></li>
+        </ol>
+        <nav aria-label="Pages" class="row" style="display: flex; justify-content: space-between; align-items: baseline; padding: 28px 0 96px; border-top: 1px solid #ECEDEE"><p class="gut" style="margin: 0">Page 1 of 24</p><a href="#" class="more">Older posts</a></nav>
+      </section>
+    </main>
+
+    <footer class="row" style="padding: 28px 0 48px; border-top: 1px solid #ECEDEE; display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 12px">
+      <p class="gut" style="margin: 0; font-size: 13px">© 2026 Sam Lee. Built with Kaku.</p>
+      <div class="col" style="display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: #6B6E73"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 4px 20px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">GitHub</a></li><li><a href="#">Privacy</a></li></ul></nav></div>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2E3033","options":["#2E3033","#2D4F7C","#5B4A3A","#3F5E4A"]},"$preview":{"width":1440,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#2E3033' }; }
+}
+</script>
+</body>
+</html>

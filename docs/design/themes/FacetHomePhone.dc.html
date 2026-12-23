@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home, phone (Facet theme)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Exa:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap">
+<style>
+body{margin:0;background:#E8E9EC}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+h1,h2{text-wrap:balance}
+a:focus-visible{outline:2px solid #3A3FBF;outline-offset:3px}
+.x{font-family:'Lexend Exa',system-ui,sans-serif}
+.r{font-family:'Newsreader',Georgia,serif}
+.star{position:absolute;width:22px;height:22px;display:flex;align-items:center;justify-content:center;background:#E8E9EC}
+.fr{position:relative;display:block}
+.fr::after{content:"";position:absolute;inset:10px -10px -10px 10px;border:1px solid #22242A}
+.fr>[data-picture-slot]{position:relative;z-index:1}
+</style>
+</helmet>
+<div class="x" style="min-height: 100vh; color: #22242A; font-size: 13px; line-height: 1.6; display: flex; flex-direction: column">
+  <header style="display: grid; grid-template-columns: minmax(0, 1fr) 96px; border-bottom: 1px solid #B9BCC4">
+    <a href="FacetHomePhone.dc.html" style="display: flex; align-items: center; padding: 0 20px; height: 60px; font-size: 16px">Sam Lee</a>
+    <a href="#" aria-label="Open menu" style="display: flex; align-items: center; justify-content: center; border-left: 1px solid #B9BCC4; font-size: 12px">Menu</a>
+  </header>
+
+  <main style="flex: 1">
+    <section aria-labelledby="intro" style="padding: 40px 20px 0; display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; flex-direction: column; gap: 12px; text-align: center">
+        <h1 id="intro" style="margin: 0; font-size: 27px; line-height: 1.22; font-weight: 300; letter-spacing: -0.035em">Slow work, small tools and the places I walk to.</h1>
+        <p class="r" style="margin: 0; font-size: 16px; font-style: italic; color: #5A5E68">Sam Lee, writer and designer.</p>
+      </div>
+      <figure style="margin: 0 10px 0 0; display: flex; flex-direction: column; gap: 22px">
+        <a href="#" class="fr" aria-label="Ten days in the north with one camera"><span data-picture-slot role="img" aria-label="Cover photo for Ten days in the north with one camera" style="display: flex; aspect-ratio: 4 / 3; background: #D3D5DB; align-items: center; justify-content: center; color: #5A5E68; font-size: 11px">Cover photo</span></a>
+        <figcaption class="r" style="font-size: 14px; font-style: italic; color: #5A5E68; text-align: center">Low sun over the bay, ten past two in the afternoon.</figcaption>
+      </figure>
+    </section>
+
+    <section aria-labelledby="lead" style="position: relative; margin-top: 40px; border-top: 1px solid #B9BCC4; padding: 28px 20px 36px; display: flex; flex-direction: column; gap: 12px">
+      <span class="star" style="left: calc(50% - 11px); top: -11px" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.7"/></svg></span>
+      <p style="margin: 0; font-size: 11px; color: #5A5E68; display: flex; gap: 10px; align-items: center"><a href="#" style="color: #3A3FBF">Journal</a><span aria-hidden="true" style="width: 20px; height: 1px; background: #B9BCC4"></span><time>18 Dec 2026</time></p>
+      <h2 id="lead" style="margin: 0; font-size: 21px; line-height: 1.3; font-weight: 300; letter-spacing: -0.03em"><a href="#">Ten days in the north with one camera</a></h2>
+      <p class="r" style="margin: 0; font-size: 17px; line-height: 1.55">One lens, short days and a lot of waiting for the light to come back.</p>
+    </section>
+
+    <section aria-labelledby="s-journal" style="position: relative; border-top: 1px solid #B9BCC4; padding: 28px 20px 32px; display: flex; flex-direction: column; gap: 16px">
+      <span class="star" style="left: calc(50% - 11px); top: -11px" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.7"/></svg></span>
+      <div><h2 id="s-journal" style="margin: 0; font-size: 19px; font-weight: 300; letter-spacing: -0.03em">Journal</h2><p class="r" style="margin: 2px 0 0; font-size: 15px; font-style: italic; color: #5A5E68">Travel, making and the odd essay.</p></div>
+      <ol>
+        <li style="border-top: 1px solid #B9BCC4"><a href="#" style="display: flex; flex-direction: column; padding: 12px 0"><time style="font-size: 11px; color: #5A5E68">18 Dec</time><span class="r" style="font-size: 18px; line-height: 1.35">Notes on slow mornings</span></a></li>
+        <li style="border-top: 1px solid #B9BCC4"><a href="#" style="display: flex; flex-direction: column; padding: 12px 0"><time style="font-size: 11px; color: #5A5E68">12 Oct</time><span class="r" style="font-size: 18px; line-height: 1.35">Walking the coast path in five days</span></a></li>
+        <li style="border-top: 1px solid #B9BCC4; border-bottom: 1px solid #B9BCC4"><a href="#" style="display: flex; flex-direction: column; padding: 12px 0"><time style="font-size: 11px; color: #5A5E68">12 Sep</time><span class="r" style="font-size: 18px; line-height: 1.35">The workshop at night</span></a></li>
+      </ol>
+      <a href="#" style="font-size: 12px; color: #3A3FBF; min-height: 32px; display: flex; align-items: center">All journal posts</a>
+    </section>
+
+    <section aria-labelledby="s-notes" style="position: relative; border-top: 1px solid #B9BCC4; padding: 28px 20px 32px; display: flex; flex-direction: column; gap: 16px">
+      <span class="star" style="left: calc(50% - 11px); top: -11px" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.7"/></svg></span>
+      <div><h2 id="s-notes" style="margin: 0; font-size: 19px; font-weight: 300; letter-spacing: -0.03em">Notes</h2><p class="r" style="margin: 2px 0 0; font-size: 15px; font-style: italic; color: #5A5E68">Short things I want to remember.</p></div>
+      <ol>
+        <li style="border-top: 1px solid #B9BCC4"><a href="#" style="display: flex; flex-direction: column; padding: 12px 0"><time style="font-size: 11px; color: #5A5E68">30 Nov</time><span class="r" style="font-size: 18px; line-height: 1.35">A year of paper notebooks</span></a></li>
+        <li style="border-top: 1px solid #B9BCC4; border-bottom: 1px solid #B9BCC4"><a href="#" style="display: flex; flex-direction: column; padding: 12px 0"><time style="font-size: 11px; color: #5A5E68">3 Aug</time><span class="r" style="font-size: 18px; line-height: 1.35">Why I stopped using a to-do app</span></a></li>
+      </ol>
+      <a href="#" style="font-size: 12px; color: #3A3FBF; min-height: 32px; display: flex; align-items: center">All notes</a>
+    </section>
+
+    <section aria-labelledby="s-work" style="position: relative; border-top: 1px solid #B9BCC4; padding: 28px 20px 44px; display: flex; flex-direction: column; gap: 20px">
+      <span class="star" style="left: calc(50% - 11px); top: -11px" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 18 18"><path d="M9 1v16M2.1 5l13.8 8M2.1 13l13.8-8" stroke="#3A3FBF" stroke-width="1.7"/></svg></span>
+      <div><h2 id="s-work" style="margin: 0; font-size: 19px; font-weight: 300; letter-spacing: -0.03em">Work</h2><p class="r" style="margin: 2px 0 0; font-size: 15px; font-style: italic; color: #5A5E68">Furniture, rooms and photographs.</p></div>
+      <ul style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 22px; padding-right: 10px">
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 18px"><span class="fr"><span data-picture-slot role="img" aria-label="Photo of the Field Chair" style="display: flex; aspect-ratio: 1 / 1; background: #D3D5DB; align-items: center; justify-content: center; color: #5A5E68; font-size: 11px">Photo</span></span><span style="font-size: 13px">Field Chair</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 18px"><span class="fr"><span data-picture-slot role="img" aria-label="Photo of Salt House" style="display: flex; aspect-ratio: 1 / 1; background: #D3D5DB; align-items: center; justify-content: center; color: #5A5E68; font-size: 11px">Photo</span></span><span style="font-size: 13px">Salt House</span></a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid #B9BCC4; font-size: 11px; color: #5A5E68">
+    <nav aria-label="Footer" style="padding: 20px; border-bottom: 1px solid #B9BCC4"><ul style="display: flex; flex-wrap: wrap; gap: 8px 24px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li><li><a href="#">Contact</a></li></ul></nav>
+    <p style="margin: 0; padding: 16px 20px 28px">© 2026 Sam Lee. Built with Kaku.</p>
+  </footer>
+</div>
+</x-dc>
+</body>
+</html>

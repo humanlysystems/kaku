@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Byline theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Red+Hat+Text:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-underline-offset:4px}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:3px;border-radius:6px}
+.chip{display:inline-block;padding:2px 10px;border:1px solid #C9CED6;border-radius:6px;font-size:13px;color:#3D4656}
+.disp{font-family:'Red Hat Display',sans-serif}
+.av{width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,{{accent}} 13%,#FFFFFF);color:{{accent}};display:inline-flex;align-items:center;justify-content:center;font-family:'Red Hat Display',sans-serif;font-size:11px;font-weight:700;flex:none}
+.by{display:flex;align-items:center;gap:10px;font-size:14px;color:#566070}
+.sh{margin:0;font-family:'Red Hat Display',sans-serif;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-0.015em}
+.sub{margin:4px 0 0;color:#566070}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:32px;align-items:center;padding:28px 0;border-top:1px solid #E3E6EB}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1B2330; font-family: 'Red Hat Text', system-ui, sans-serif; font-size: 16px; line-height: 1.55">
+  <header style="border-bottom: 1px solid #E3E6EB">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <a href="BylineHome.dc.html" class="disp" style="font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Sam Lee</a>
+      <nav aria-label="Main"><ul style="display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 15px; color: #566070"><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </div>
+  </header>
+
+  <main style="flex: 1; width: 100%; max-width: 800px; box-sizing: border-box; margin: 0 auto; padding: 72px 32px 96px; display: flex; flex-direction: column; gap: 80px">
+    <h1 style="position: absolute; left: -9999px">Sam Lee, writing and making</h1>
+    <article aria-labelledby="lead-h" style="display: flex; flex-direction: column; gap: 22px">
+      <p style="margin: 0; font-size: 15px; color: #566070"><span style="color: {{accent}}; font-weight: 600">Latest in Journal</span></p>
+      <h2 id="lead-h" class="disp" style="margin: 0; font-size: 56px; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em"><a href="BylinePost.dc.html"><span class="t">Notes on slow mornings</span></a></h2>
+      <p style="margin: 0; font-size: 22px; line-height: 1.45; color: #3D4656">Why I keep the first hour of the day for the kettle, not the inbox.</p>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-top: 1px solid #E3E6EB; border-bottom: 1px solid #E3E6EB">
+        <span class="by" style="font-size: 15px"><span class="av" style="width: 36px; height: 36px; font-size: 13px" aria-hidden="true">SL</span><span><strong style="color: #1B2330; font-weight: 600">Sam Lee</strong>, <time>18 December 2026</time>, 4 min read</span></span>
+        <ul aria-label="Tags" style="display: flex; gap: 8px"><li><a href="#" class="chip">habits</a></li><li><a href="#" class="chip">mornings</a></li></ul>
+      </div>
+      <p style="margin: 0; font-size: 19px; line-height: 1.72; color: #253041">Most mornings I used to open my laptop before I had opened my eyes properly. This year I tried the opposite: the kettle first, the phone later, and nothing that asks for a reply before nine. It sounds like a small change. It turned out to move the whole day an hour to the right.</p>
+      <a href="BylinePost.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: {{accent}}; color: #FFFFFF; font-weight: 600">Keep reading</a>
+    </article>
+
+    <section aria-labelledby="journal-h" style="display: flex; flex-direction: column; gap: 20px">
+      <div><h2 id="journal-h" class="sh">Journal</h2><p class="sub">Travel, making and the odd essay.</p></div>
+      <ul>
+        <li><a href="BylinePost.dc.html" class="item"><span style="display: flex; flex-direction: column; gap: 10px"><span class="by"><span class="av" aria-hidden="true">SL</span><span><time>12 Dec 2026</time>, 6 min read</span></span><span class="t disp" style="font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em">Ten days in the north with one camera</span><span style="color: #3D4656">One lens, short days and a lot of waiting for the light to come back.</span><span><span class="chip">travel</span> <span class="chip">film</span></span></span><div data-picture-slot role="img" aria-label="Photo for Ten days in the north" style="aspect-ratio: 4 / 3; border-radius: 8px; background: #E8ECF1; display: flex; align-items: center; justify-content: center; color: #566070; font-size: 13px">Photo</div></a></li>
+        <li><a href="BylinePost.dc.html" class="item"><span style="display: flex; flex-direction: column; gap: 10px"><span class="by"><span class="av" aria-hidden="true">SL</span><span><time>2 Dec 2026</time>, 5 min read</span></span><span class="t disp" style="font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em">The workshop at night</span><span style="color: #3D4656">Sawdust, a radio and the best two hours of the day.</span><span><span class="chip">making</span></span></span><div data-picture-slot role="img" aria-label="Photo for The workshop at night" style="aspect-ratio: 4 / 3; border-radius: 8px; background: #E8ECF1; display: flex; align-items: center; justify-content: center; color: #566070; font-size: 13px">Photo</div></a></li>
+        <li><a href="BylinePost.dc.html" class="item"><span style="display: flex; flex-direction: column; gap: 10px"><span class="by"><span class="av" aria-hidden="true">SL</span><span><time>12 Oct 2026</time>, 9 min read</span></span><span class="t disp" style="font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em">Walking the coast path in five days</span><span style="color: #3D4656">Five stages, mostly wet, all worth it.</span><span><span class="chip">walking</span> <span class="chip">the coast</span></span></span><div data-picture-slot role="img" aria-label="Photo for Walking the coast path" style="aspect-ratio: 4 / 3; border-radius: 8px; background: #E8ECF1; display: flex; align-items: center; justify-content: center; color: #566070; font-size: 13px">Photo</div></a></li>
+      </ul>
+      <a href="#" style="align-self: flex-start; font-weight: 600; color: {{accent}}">All 48 journal posts</a>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px">
+      <section aria-labelledby="notes-h" style="display: flex; flex-direction: column; gap: 16px">
+        <div><h2 id="notes-h" class="sh" style="font-size: 24px">Notes</h2><p class="sub">Short things I want to remember.</p></div>
+        <ul>
+          <li><a href="BylinePost.dc.html" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid #E3E6EB"><span class="t" style="font-weight: 600">A year of paper notebooks</span><span style="font-size: 14px; color: #566070">30 Nov 2026, 3 min read</span></a></li>
+          <li><a href="BylinePost.dc.html" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid #E3E6EB"><span class="t" style="font-weight: 600">Why I stopped using a to-do app</span><span style="font-size: 14px; color: #566070">3 Aug 2026, 5 min read</span></a></li>
+          <li><a href="BylinePost.dc.html" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid #E3E6EB"><span class="t" style="font-weight: 600">Small tools that do one thing</span><span style="font-size: 14px; color: #566070">21 May 2026, 4 min read</span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="work-h" style="display: flex; flex-direction: column; gap: 16px">
+        <div><h2 id="work-h" class="sh" style="font-size: 24px">Work</h2><p class="sub">Furniture, rooms and photographs.</p></div>
+        <ul>
+          <li><a href="#" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid #E3E6EB"><span class="t" style="font-weight: 600">Field Chair</span><span style="font-size: 14px; color: #566070">Oak and wool, made in a batch of twelve.</span></a></li>
+          <li><a href="#" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid #E3E6EB"><span class="t" style="font-weight: 600">Salt House</span><span style="font-size: 14px; color: #566070">A fisherman's cottage, kept simple.</span></a></li>
+          <li><a href="#" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid #E3E6EB"><span class="t" style="font-weight: 600">Low Light</span><span style="font-size: 14px; color: #566070">Rooms at dusk, one frame each.</span></a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer style="border-top: 1px solid #E3E6EB"><div style="max-width: 1200px; margin: 0 auto; padding: 28px 32px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; color: #566070"><nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 22px"><li><a href="#">Feed</a></li><li><a href="#">Mastodon</a></li><li><a href="#">GitHub</a></li><li><a href="#">Privacy</a></li></ul></nav><span>© 2026 Sam Lee. Built with Kaku.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0E6E6A","options":["#0E6E6A","#3E55C4","#A23B5C","#1B2330"]},"$preview":{"width":1440,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#0E6E6A' }; }
+}
+</script>
+</body>
+</html>

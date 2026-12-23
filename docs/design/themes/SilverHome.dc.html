@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Silver theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:4px}
+a:hover .t{text-decoration:underline;text-decoration-color:{{accent}};text-decoration-thickness:2px;text-underline-offset:6px}
+.d{font-family:'Big Shoulders Display',Impact,sans-serif}
+.slot{display:block;width:100%;background:#2E2D2B}
+.muted{color:#A29E96}
+.sprockets{height:10px;background-image:linear-gradient(90deg,#3E3C39 0 12px,transparent 12px 24px);background-size:24px 10px;background-repeat:repeat-x;background-position:6px 0}
+.film{background:#000000}
+.frames{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.frames li{border-left:1px solid #2A2927}
+.frames li:first-child{border-left:0}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #1A1918; color: #E4E1DA; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 16px; line-height: 1.6">
+  <section aria-labelledby="lead-h" style="position: relative; min-height: 820px; display: flex; flex-direction: column">
+    <span class="slot" role="img" aria-label="Cover: a grey sea under low cloud, seen from the end of a harbour wall" style="position: absolute; inset: 0; background: linear-gradient(180deg, #3A3936 0%, #2E2D2B 55%, #1A1918 100%)"></span>
+    <header style="position: relative; box-sizing: border-box; width: 100%; padding: 32px 56px; display: flex; align-items: baseline; justify-content: space-between; gap: 24px">
+      <a href="SilverHome.dc.html" class="d" style="font-size: 26px; font-weight: 800; letter-spacing: 0.01em">Sam Lee</a>
+      <nav aria-label="Main"><ul style="display: flex; gap: 36px; font-size: 15px; font-weight: 500"><li><a href="#" aria-current="page" style="border-bottom: 2px solid {{accent}}; padding-bottom: 4px">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    </header>
+    <div style="position: relative; margin-top: auto; box-sizing: border-box; padding: 0 56px 72px; max-width: 1180px; display: flex; flex-direction: column; gap: 20px">
+      <p style="margin: 0; font-size: 15px; font-weight: 500; color: {{accent}}">Newest in Journal, <time>12 November 2026</time></p>
+      <h1 id="lead-h" class="d" style="margin: 0; font-size: 136px; line-height: 0.94; font-weight: 800; padding-bottom: 10px">Ten days in the north with one camera</h1>
+      <p style="margin: 0; max-width: 520px; font-size: 20px; line-height: 1.5; color: #CFCBC3">One lens, two rolls a day, and a lot of waiting for the light.</p>
+      <a href="SilverPost.dc.html" style="align-self: flex-start; margin-top: 8px; display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border: 1.5px solid {{accent}}; color: #E4E1DA; font-weight: 600">Read the post</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="notes-h" class="film">
+    <div class="sprockets" style="margin-top: 0; padding-top: 0; border-top: 8px solid #000000"></div>
+    <div style="display: flex; align-items: stretch">
+      <div style="flex: 0 0 300px; box-sizing: border-box; padding: 20px 28px 20px 56px; display: flex; flex-direction: column; justify-content: center">
+        <h2 id="notes-h" class="d" style="margin: 0; font-size: 30px; font-weight: 800">Notes</h2>
+        <p style="margin: 0; font-size: 13px" class="muted">Short things, written quickly.</p>
+      </div>
+      <ul class="frames" style="flex: 1; min-width: 0">
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; height: 100%; box-sizing: border-box"><time style="font-size: 12px; font-weight: 600; color: {{accent}}">18 Dec</time><span class="t" style="font-size: 17px; line-height: 1.35; font-weight: 500">Notes on slow mornings</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; height: 100%; box-sizing: border-box"><time style="font-size: 12px; font-weight: 600; color: {{accent}}">2 Dec</time><span class="t" style="font-size: 17px; line-height: 1.35; font-weight: 500">A year of paper notebooks</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; height: 100%; box-sizing: border-box"><time style="font-size: 12px; font-weight: 600; color: {{accent}}">20 Nov</time><span class="t" style="font-size: 17px; line-height: 1.35; font-weight: 500">Why I stopped using a to-do app</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; height: 100%; box-sizing: border-box"><time style="font-size: 12px; font-weight: 600; color: {{accent}}">3 Nov</time><span class="t" style="font-size: 17px; line-height: 1.35; font-weight: 500">On keeping a reading list</span></a></li>
+        <li><a href="#" style="display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; height: 100%; box-sizing: border-box"><time style="font-size: 12px; font-weight: 600; color: {{accent}}">19 Oct</time><span class="t" style="font-size: 17px; line-height: 1.35; font-weight: 500">Small tools that do one thing</span></a></li>
+      </ul>
+    </div>
+    <div class="sprockets" style="border-bottom: 8px solid #000000"></div>
+  </section>
+
+  <main style="box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 112px 56px 128px; display: flex; flex-direction: column; gap: 128px">
+    <section aria-labelledby="journal-h">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 40px">
+        <div>
+          <h2 id="journal-h" class="d" style="margin: 0; font-size: 72px; line-height: 1; font-weight: 800">Journal</h2>
+          <p style="margin: 8px 0 0; font-size: 18px" class="muted">Travel, making and the odd essay.</p>
+        </div>
+        <a href="#" style="font-weight: 600; border-bottom: 1.5px solid {{accent}}; padding-bottom: 3px">All of Journal</a>
+      </div>
+      <ul style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px">
+        <li><a href="SilverPost.dc.html" style="display: flex; flex-direction: column; gap: 14px"><span class="slot" role="img" aria-label="The coast path above a grey sea" style="aspect-ratio: 3 / 4; background: #3A3936"></span><span style="font-size: 13px" class="muted"><time>28 Oct</time>, 7 min</span><span class="d t" style="font-size: 30px; line-height: 1.05; font-weight: 600">Walking the coast path in five days</span></a></li>
+        <li><a href="SilverPost.dc.html" style="display: flex; flex-direction: column; gap: 14px"><span class="slot" role="img" aria-label="The workbench under one lamp" style="aspect-ratio: 3 / 4; background: #2E2D2B"></span><span style="font-size: 13px" class="muted"><time>9 Oct</time>, 2 min</span><span class="d t" style="font-size: 30px; line-height: 1.05; font-weight: 600">The workshop at night</span></a></li>
+        <li><a href="SilverPost.dc.html" style="display: flex; flex-direction: column; gap: 14px"><span class="slot" role="img" aria-label="Rain on a stone stile" style="aspect-ratio: 3 / 4; background: #4A4845"></span><span style="font-size: 13px" class="muted"><time>21 Sep</time>, 3 min</span><span class="d t" style="font-size: 30px; line-height: 1.05; font-weight: 600">Rain on the coast path</span></a></li>
+        <li><a href="SilverPost.dc.html" style="display: flex; flex-direction: column; gap: 14px"><span class="slot" role="img" aria-label="A bicycle upside down on a kitchen floor" style="aspect-ratio: 3 / 4; background: #353431"></span><span style="font-size: 13px" class="muted"><time>14 Aug</time>, 4 min</span><span class="d t" style="font-size: 30px; line-height: 1.05; font-weight: 600">Fixing an old bicycle</span></a></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="work-h" style="display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start">
+      <div style="position: sticky; top: 40px">
+        <h2 id="work-h" class="d" style="margin: 0; font-size: 72px; line-height: 1; font-weight: 800">Work</h2>
+        <p style="margin: 8px 0 40px; font-size: 18px" class="muted">Furniture, rooms and photographs.</p>
+        <ul style="border-top: 1px solid #3A3835">
+          <li style="border-bottom: 1px solid #3A3835"><a href="#" style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 20px 0"><span class="d t" style="font-size: 34px; font-weight: 600">Field Chair</span><span style="font-size: 14px" class="muted">Furniture, 2026</span></a></li>
+          <li style="border-bottom: 1px solid #3A3835"><a href="#" style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 20px 0"><span class="d t" style="font-size: 34px; font-weight: 600">Salt House</span><span style="font-size: 14px" class="muted">Interiors, 2025</span></a></li>
+          <li style="border-bottom: 1px solid #3A3835"><a href="#" style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 20px 0"><span class="d t" style="font-size: 34px; font-weight: 600">Low Light</span><span style="font-size: 14px" class="muted">Photographs, 2025</span></a></li>
+          <li style="border-bottom: 1px solid #3A3835"><a href="#" style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 20px 0"><span class="d t" style="font-size: 34px; font-weight: 600">Coast Path Guide</span><span style="font-size: 14px" class="muted">Print, 2024</span></a></li>
+        </ul>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <span class="slot" role="img" aria-label="Field Chair in a bare room, side light" style="grid-column: span 2; aspect-ratio: 16 / 9; background: #353431"></span>
+        <span class="slot" role="img" aria-label="Salt House kitchen at dusk" style="aspect-ratio: 4 / 5; background: #2E2D2B"></span>
+        <span class="slot" role="img" aria-label="A room from Low Light, one lamp on" style="aspect-ratio: 4 / 5; background: #403E3B"></span>
+      </div>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid #3A3835">
+    <div style="max-width: 1440px; margin: 0 auto; box-sizing: border-box; padding: 32px 56px 44px; display: flex; justify-content: space-between; gap: 24px; font-size: 14px" class="muted">
+      <nav aria-label="Footer"><ul style="display: flex; gap: 28px"><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li><li><a href="#">Privacy</a></li></ul></nav>
+      <span>© 2026 Sam Lee. Built with Kaku.</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#E3A548","options":["#E3A548","#8FB3C9","#D9D4C7","#D69A86"]},"$preview":{"width":1440,"height":2900}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#E3A548' }; }
+}
+</script>
+</body>
+</html>

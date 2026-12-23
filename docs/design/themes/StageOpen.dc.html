@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field Chair, sheet open over the index (Stage theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+figure{margin:0}
+a:focus-visible{outline:2px solid {{accent}};outline-offset:6px}
+.m{font-family:'Martian Mono',ui-monospace,monospace;font-stretch:87.5%;text-transform:uppercase;letter-spacing:0.02em}
+.crop{--tick:#141414;padding:8px;background:linear-gradient(var(--tick) 0 0) left top/10px 1px no-repeat,linear-gradient(var(--tick) 0 0) left top/1px 10px no-repeat,linear-gradient(var(--tick) 0 0) right top/10px 1px no-repeat,linear-gradient(var(--tick) 0 0) right top/1px 10px no-repeat,linear-gradient(var(--tick) 0 0) left bottom/10px 1px no-repeat,linear-gradient(var(--tick) 0 0) left bottom/1px 10px no-repeat,linear-gradient(var(--tick) 0 0) right bottom/10px 1px no-repeat,linear-gradient(var(--tick) 0 0) right bottom/1px 10px no-repeat}
+.grid{display:grid;grid-template-columns:repeat(4,300px);grid-auto-rows:360px;width:1200px;padding:3px;margin:0 auto;background-image:radial-gradient(circle,#141414 1.3px,transparent 1.8px);background-size:300px 360px;background-position:-150px -180px;background-origin:content-box}
+.grid li{display:flex;justify-content:center;padding-top:52px}
+.grid a{display:flex;flex-direction:column;gap:12px;width:224px}
+.grid a:hover .crop{--tick:{{accent}}}
+.slot{width:208px;aspect-ratio:1/1}
+.cap{font-size:10.5px;line-height:1.45}
+.sheet .crop{--tick:#EDEDEA}
+.sheet p{margin:0}
+</style>
+</helmet>
+<div style="position: relative; height: 900px; overflow: hidden; background: #E2E2DF; color: #141414; font-family: 'Archivo', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <header style="height: 64px; box-sizing: border-box; padding: 0 40px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center">
+    <a href="StageHome.dc.html" aria-current="page" style="justify-self: start; font-size: 15px; font-weight: 600; font-stretch: 85%; letter-spacing: 0.01em">Sam Lee</a>
+    <nav aria-label="Main"><ul class="m" style="display: flex; gap: 28px; font-size: 11px"><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav>
+    <p class="m" style="justify-self: end; margin: 0; font-size: 11px; color: #55554F">Photographs and objects</p>
+  </header>
+
+  <main inert style="padding: 32px 0 72px">
+    <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Index of photographs and work</h1>
+    <ul class="grid">
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A lake under low cloud, seen from a train window" style="background: #BDBDB9"></div></figure><span class="m cap">Ten days in the north</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A whitewashed cottage with a blue door" style="background: #CDCDC9"></div></figure><span class="m cap">Salt House</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A dim room at dusk with one lamp on" style="background: #8F8F8A"></div></figure><span class="m cap">Low Light</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="Wood shavings on a bench under a work lamp" style="background: #A9A9A4"></div></figure><span class="m cap">The workshop at night</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A folded walking map with stages marked in pencil" style="background: #D3D3CF"></div></figure><span class="m cap">Coast Path Guide</span></a></li>
+      <li><a href="StageOpen.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="An oak chair with a wool seat against a white wall" style="background: #B4B4AF"></div></figure><span class="m cap">Field Chair</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="Rain running down a window, harbour lights behind" style="background: #9C9C97"></div></figure><span class="m cap">Rain on the coast path</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A long oak table set for ten in a barn" style="background: #C6C6C2"></div></figure><span class="m cap">The Long Table</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="Brass lamps made from old bottles, lit" style="background: #7E7E79"></div></figure><span class="m cap">Night Lamps</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A kettle on a stove, steam in morning light" style="background: #D0D0CC"></div></figure><span class="m cap">Notes on slow mornings</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="Prints hanging to dry under a red safelight" style="background: #A3A39E"></div></figure><span class="m cap">The Darkroom</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A printed magazine cover on a cutting mat" style="background: #BABAB5"></div></figure><span class="m cap">Field Notes</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A small wooden timer with a single dial" style="background: #C9C9C5"></div></figure><span class="m cap">Quiet Timer</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A bicycle upside down on newspaper, wheel off" style="background: #ADADA8"></div></figure><span class="m cap">Fixing an old bicycle</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A recorder and microphone on a café table" style="background: #95958F"></div></figure><span class="m cap">Field Recordings</span></a></li>
+      <li><a href="StagePost.dc.html"><figure class="crop"><div data-picture-slot class="slot" role="img" aria-label="A stack of paper notebooks on a windowsill" style="background: #D6D6D2"></div></figure><span class="m cap">A year of paper notebooks</span></a></li>
+    </ul>
+    <nav aria-label="Pages" class="m" style="width: 1200px; margin: 40px auto 0; display: flex; justify-content: space-between; font-size: 11px"><span style="color: #55554F">1 to 16 of 42</span><a href="#" style="border-bottom: 1px solid currentColor">Older entries</a></nav>
+  </main>
+  <footer class="m" style="padding: 0 40px 32px; display: flex; justify-content: space-between; font-size: 10.5px; color: #55554F"><ul style="display: flex; gap: 22px"><li><a href="#">Instagram</a></li><li><a href="#">Feed</a></li><li><a href="#">Privacy</a></li></ul><span>© 2026 Sam Lee, built with Kaku</span></footer>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" style="position: absolute; left: -60px; right: -60px; top: 318px; height: 760px; box-sizing: border-box; padding: 56px 180px 0 180px; background: #171717; color: #EDEDEA; transform: rotate(-1.4deg); transform-origin: 0 0; box-shadow: 0 -1px 0 rgba(0,0,0,0.4)">
+    <div style="display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 72px; align-items: start">
+      <figure class="crop" style="margin: 0"><div data-picture-slot role="img" aria-label="An oak chair with a wool seat against a white wall" style="width: 384px; aspect-ratio: 1 / 1; background: #3A3A38"></div></figure>
+      <div style="display: flex; flex-direction: column; gap: 22px; padding-top: 4px">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <p class="m" style="font-size: 10.5px; color: #A3A39E">Work, 2026</p>
+          <a href="StageHome.dc.html" class="m" style="display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 1px solid #EDEDEA; font-size: 10.5px"><span aria-hidden="true">&#8617;</span>Back</a>
+        </div>
+        <h2 id="sheet-title" style="margin: 8px 0 0; font-size: 44px; line-height: 1; font-weight: 600; font-stretch: 80%; letter-spacing: -0.01em">Field Chair</h2>
+        <p class="m" style="max-width: 560px; font-size: 12px; line-height: 1.85; text-transform: none; letter-spacing: 0; color: #D6D6D2">Oak and wool, made in a batch of twelve. The frame is pegged, not screwed, so it can be taken apart and mended. The seat is woven from undyed wool off one flock, which is why no two chairs are quite the same grey.</p>
+        <dl class="m" style="margin: 6px 0 0; display: grid; grid-template-columns: 120px auto; gap: 6px 16px; font-size: 10.5px"><dt style="color: #A3A39E">Material</dt><dd style="margin: 0">Oak, wool</dd><dt style="color: #A3A39E">Batch</dt><dd style="margin: 0">12 of 12 sold</dd><dt style="color: #A3A39E">Finish</dt><dd style="margin: 0">Linseed oil</dd></dl>
+        <a href="StagePost.dc.html" class="m" style="align-self: flex-start; margin-top: 10px; font-size: 10.5px; border-bottom: 1px solid currentColor; padding-bottom: 2px">Read the full post</a>
+      </div>
+    </div>
+    <p class="m" style="margin-top: 14px; width: 400px; font-size: 10px; line-height: 1.5; text-transform: none; letter-spacing: 0; color: #A3A39E">The first chair off the bench, before the oil went on.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#D2412F","options":["#D2412F","#141414","#2B57C4","#2F7A4A"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#D2412F' }; }
+}
+</script>
+</body>
+</html>

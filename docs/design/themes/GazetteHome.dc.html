@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Gazette theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none;margin:0;padding:0}
+a:hover .t{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+a:focus-visible{outline:3px solid {{accent}};outline-offset:3px}
+.cut{clip-path:polygon(0 0,calc(100% - 44px) 0,100% 44px,100% 100%,0 100%)}
+.cut-s{clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,0 100%)}
+.hd{font-family:'Archivo',system-ui,sans-serif;font-stretch:62%;font-weight:900;line-height:.92;letter-spacing:-0.005em}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #FCFCF9; color: #000000; font-family: 'Newsreader', Georgia, serif; font-size: 17px; line-height: 1.5">
+  <div style="max-width: 1360px; margin: 0 auto; padding: 0 40px; box-sizing: border-box">
+
+    <header>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 14px 0; border-bottom: 1px solid #000; font-family: 'Archivo', system-ui, sans-serif; font-size: 13px; font-weight: 500">
+        <span>Week 52, 2026</span>
+        <nav aria-label="Main"><ul style="display: flex; gap: 0">
+          <li><a href="GazetteHome.dc.html" aria-current="page" style="display: block; padding: 0 18px; border-left: 1px solid #000; font-weight: 800">Front page</a></li>
+          <li><a href="#" style="display: block; padding: 0 18px; border-left: 1px solid #000">Journal</a></li>
+          <li><a href="#" style="display: block; padding: 0 18px; border-left: 1px solid #000">Notes</a></li>
+          <li><a href="#" style="display: block; padding: 0 18px; border-left: 1px solid #000">Work</a></li>
+          <li><a href="#" style="display: block; padding: 0 18px; border-left: 1px solid #000">About</a></li>
+          <li><a href="#" style="display: block; padding: 0 18px; border-left: 1px solid #000; border-right: 1px solid #000">Contact</a></li>
+        </ul></nav>
+        <a href="#">Feed</a>
+      </div>
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; padding: 18px 0 14px; border-bottom: 8px solid #000">
+        <a href="GazetteHome.dc.html" class="hd" style="font-size: 232px; line-height: .8; letter-spacing: -0.02em">Sam Lee</a>
+        <p style="margin: 0 0 6px; max-width: 300px; font-size: 19px; line-height: 1.35; font-style: italic">Writing, making and walking. A new page most weeks, from a small house by the sea.</p>
+      </div>
+    </header>
+
+    <main>
+      <section aria-labelledby="lead-h" style="display: grid; grid-template-columns: 8fr 4fr; border-bottom: 1px solid #000">
+        <article style="padding: 32px 32px 36px 0; display: grid; grid-template-columns: 5fr 3fr; gap: 28px; align-items: end">
+          <div class="cut" data-picture-slot role="img" aria-label="Lead story photo: a kitchen window in early light" style="grid-column: 1 / -1; aspect-ratio: 16 / 9; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Lead photo</div>
+          <div>
+            <a href="#" style="font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 800; color: {{accent}}">Journal</a>
+            <h1 id="lead-h" style="margin: 8px 0 0"><a href="GazettePost.dc.html" class="hd t" style="display: block; font-size: 112px">Notes on slow mornings</a></h1>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px">
+            <p style="margin: 0; font-size: 21px; line-height: 1.4">Why I keep the first hour of the day for the kettle, not the inbox. A year of trying it, and what stuck.</p>
+            <p style="margin: 0; font-family: 'Archivo', sans-serif; font-size: 13px; color: #4D4D4A">18 December 2026, 4 min read</p>
+          </div>
+        </article>
+        <aside aria-labelledby="also-h" style="border-left: 1px solid #000; padding: 32px 0 36px 32px; display: flex; flex-direction: column">
+          <h2 id="also-h" style="margin: 0 0 18px; padding-bottom: 10px; border-bottom: 3px solid #000; font-family: 'Archivo', sans-serif; font-size: 15px; font-weight: 800">Also this week</h2>
+          <a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 10px; padding-bottom: 22px; border-bottom: 1px solid #000">
+            <div class="cut-s" data-picture-slot role="img" aria-label="Photo: a stack of filled paper notebooks" style="aspect-ratio: 3 / 2; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Habits</span>
+            <span class="hd t" style="font-size: 40px">A year of paper notebooks</span>
+            <span>Twelve notebooks, one pen, and the habits that stuck.</span>
+          </a>
+          <a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding-top: 20px">
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Travel</span>
+            <span class="hd t" style="font-size: 40px">Walking the coast path in five days</span>
+            <span>Five stages, mostly wet, all worth it.</span>
+          </a>
+          <a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 8px; margin-top: 22px; padding-top: 20px; border-top: 1px solid #000">
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Tools</span>
+            <span class="hd t" style="font-size: 40px">Small tools that do one thing</span>
+            <span>A pocket knife, a pencil and a kitchen timer.</span>
+          </a>
+        </aside>
+      </section>
+
+      <section aria-labelledby="journal-h" style="padding-top: 28px">
+        <div style="display: flex; align-items: baseline; gap: 20px; padding-bottom: 12px; border-bottom: 3px solid #000">
+          <h2 id="journal-h" class="hd" style="margin: 0; font-size: 56px">Journal</h2>
+          <p style="margin: 0; font-size: 19px; font-style: italic">Travel, making and the odd essay.</p>
+          <a href="#" style="margin-left: auto; font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 700; border-bottom: 2px solid #000">All journal posts</a>
+        </div>
+        <ul style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+          <li style="padding: 22px 24px 30px 0"><a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 10px">
+            <div class="cut-s" data-picture-slot role="img" aria-label="Photo: a workbench under a single lamp" style="aspect-ratio: 4 / 3; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Making</span>
+            <span class="hd t" style="font-size: 34px">The workshop at night</span>
+            <span style="font-size: 16px">Why the best hours at the bench start after dinner.</span>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #4D4D4A">12 December 2026</span>
+          </a></li>
+          <li style="padding: 22px 24px 30px; border-left: 1px solid #000"><a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 10px">
+            <div class="cut-s" data-picture-slot role="img" aria-label="Photo: an empty street before dawn" style="aspect-ratio: 4 / 3; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Essays</span>
+            <span class="hd t" style="font-size: 34px">What the city sounds like at 4 a.m.</span>
+            <span style="font-size: 16px">Bin lorries, one blackbird and a lot of hum.</span>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #4D4D4A">2 December 2026</span>
+          </a></li>
+          <li style="padding: 22px 24px 30px; border-left: 1px solid #000"><a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 10px">
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Tools</span>
+            <span class="hd t" style="font-size: 46px">Why I stopped using a to-do app</span>
+            <span style="font-size: 16px">A paper list, crossed out by hand, did more in a month than three apps did in a year. Here is the system, such as it is.</span>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #4D4D4A">3 August 2026</span>
+          </a></li>
+          <li style="padding: 22px 0 30px 24px; border-left: 1px solid #000"><a href="GazettePost.dc.html" style="display: flex; flex-direction: column; gap: 10px">
+            <div class="cut-s" data-picture-slot role="img" aria-label="Photo: a brass lamp made from a bottle" style="aspect-ratio: 4 / 3; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 800; color: {{accent}}">Making</span>
+            <span class="hd t" style="font-size: 34px">Building a lamp from scrap</span>
+            <span style="font-size: 16px">Brass, an old bottle and a weekend.</span>
+            <span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #4D4D4A">14 November 2026</span>
+          </a></li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <section aria-labelledby="notes-h" style="background: #000000; color: #FCFCF9">
+    <div style="max-width: 1360px; margin: 0 auto; padding: 26px 40px 30px; box-sizing: border-box; display: grid; grid-template-columns: 2fr repeat(4, minmax(0, 2fr))">
+      <div style="padding-right: 24px; display: flex; flex-direction: column; gap: 6px">
+        <h2 id="notes-h" class="hd" style="margin: 0; font-size: 56px">Notes</h2>
+        <p style="margin: 0; font-size: 16px; font-style: italic; color: #D6D6D0">Short things, written the same day.</p>
+        <a href="#" style="margin-top: auto; align-self: flex-start; font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 700; border-bottom: 2px solid #FCFCF9">All notes</a>
+      </div>
+      <a href="#" style="padding: 4px 22px; border-left: 1px solid #5C5C58; display: flex; flex-direction: column; gap: 8px"><span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #D6D6D0">20 Dec</span><span class="t" style="font-size: 18px; line-height: 1.4">The heron is back on the canal. Same post, same sulk, same time every morning.</span></a>
+      <a href="#" style="padding: 4px 22px; border-left: 1px solid #5C5C58; display: flex; flex-direction: column; gap: 8px"><span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #D6D6D0">16 Dec</span><span class="t" style="font-size: 18px; line-height: 1.4">Oiled the oak for the last batch of chairs. The shop smells of linseed for a week.</span></a>
+      <a href="#" style="padding: 4px 22px; border-left: 1px solid #5C5C58; display: flex; flex-direction: column; gap: 8px"><span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #D6D6D0">9 Dec</span><span class="t" style="font-size: 18px; line-height: 1.4">Finished the reading list for the year at forty-one books. Two of them twice.</span></a>
+      <a href="#" style="padding: 4px 0 4px 22px; border-left: 1px solid #5C5C58; display: flex; flex-direction: column; gap: 8px"><span style="font-family: 'Archivo', sans-serif; font-size: 12px; color: #D6D6D0">4 Dec</span><span class="t" style="font-size: 18px; line-height: 1.4">First frost on the shed roof. The bird feeder has a queue.</span></a>
+    </div>
+  </section>
+
+  <div style="max-width: 1360px; margin: 0 auto; padding: 0 40px; box-sizing: border-box">
+    <section aria-labelledby="work-h" style="padding: 32px 0 48px">
+      <div style="display: flex; align-items: baseline; gap: 20px; padding-bottom: 12px; border-bottom: 3px solid #000">
+        <h2 id="work-h" class="hd" style="margin: 0; font-size: 56px">Work</h2>
+        <p style="margin: 0; font-size: 19px; font-style: italic">Furniture, rooms and photographs.</p>
+        <a href="#" style="margin-left: auto; font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 700; border-bottom: 2px solid #000">All work</a>
+      </div>
+      <ul style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">
+        <li style="padding: 22px 28px 0 0"><a href="#" style="display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px; align-items: start"><div class="cut-s" data-picture-slot role="img" aria-label="Photo: the Field Chair in oak and wool" style="aspect-ratio: 1 / 1; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div><span style="display: flex; flex-direction: column; gap: 6px"><span class="hd t" style="font-size: 34px">Field Chair</span><span style="font-size: 16px">Oak and wool, made in a batch of twelve.</span></span></a></li>
+        <li style="padding: 22px 28px 0; border-left: 1px solid #000"><a href="#" style="display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px; align-items: start"><div class="cut-s" data-picture-slot role="img" aria-label="Photo: a whitewashed cottage room" style="aspect-ratio: 1 / 1; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div><span style="display: flex; flex-direction: column; gap: 6px"><span class="hd t" style="font-size: 34px">Salt House</span><span style="font-size: 16px">A fisherman's cottage, kept simple.</span></span></a></li>
+        <li style="padding: 22px 0 0 28px; border-left: 1px solid #000"><a href="#" style="display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px; align-items: start"><div class="cut-s" data-picture-slot role="img" aria-label="Photo: a room at dusk" style="aspect-ratio: 1 / 1; background: #E4E4DE; display: flex; align-items: center; justify-content: center; color: #4D4D4A; font-family: 'Archivo', sans-serif; font-size: 13px">Photo</div><span style="display: flex; flex-direction: column; gap: 6px"><span class="hd t" style="font-size: 34px">Low Light</span><span style="font-size: 16px">Rooms at dusk, one frame each.</span></span></a></li>
+      </ul>
+    </section>
+
+    <footer style="border-top: 8px solid #000; padding: 18px 0 36px; display: flex; justify-content: space-between; align-items: baseline; gap: 24px; font-family: 'Archivo', sans-serif; font-size: 13px">
+      <span class="hd" style="font-size: 40px">Sam Lee</span>
+      <nav aria-label="Footer"><ul style="display: flex; gap: 22px"><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul></nav>
+      <span style="color: #4D4D4A">© 2026 Sam Lee. Built with Kaku.</span>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1E40C8","options":["#1E40C8","#C8201E","#0B7A4B","#000000"]},"$preview":{"width":1440,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#1E40C8' }; }
+}
+</script>
+</body>
+</html>

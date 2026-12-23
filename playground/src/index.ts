@@ -76,7 +76,8 @@ async function route(request: Request, env: PlaygroundEnv): Promise<Response> {
 
   const opensPlayground = url.pathname === TRY_PATH || (url.pathname === "/" && !token);
   if (token && url.pathname === TRY_PATH) {
-    if (await copyFor(env, token).isOpen()) return new Response(null, { status: 303, headers: { ...NO_STORE, Location: "/ctrl" } });
+    const adminPath = await copyFor(env, token).openAdminPath();
+    if (adminPath) return new Response(null, { status: 303, headers: { ...NO_STORE, Location: adminPath } });
   } else if (token) {
     const answer = await copyFor(env, token).fetch(request);
     if (!answer.headers.has(ENDED_HEADER)) return withHeaders(answer, { "X-Robots-Tag": "noindex" });

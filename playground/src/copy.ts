@@ -14,6 +14,7 @@ import { randomToken, sha256Hex } from "../../src/lib/crypto";
 import { isUnderPath, normalizePath, PathError } from "../../src/lib/paths";
 import { nowIso } from "../../src/lib/time";
 import { forgetPointer, livePointer } from "../../src/publisher/pointer";
+import { forgetSite } from "../../src/publisher/serve";
 import { SCHEMA } from "../.build/schema";
 import { withBar } from "./bar";
 import { PLAYGROUND, type PlaygroundEnv } from "./env";
@@ -30,6 +31,8 @@ export const ENDED_HEADER = "X-Playground-Ended";
 const VISITOR_IP = "192.0.2.1";
 const CRON_EVERY_MS = 5 * MINUTE_MS;
 const BUILD_RETRY_MS = MINUTE_MS;
+/** Well inside Kaku's recent sign-in window, so the session never falls out of it. */
+const SIGN_IN_REFRESH_MS = MINUTE_MS;
 
 const ENDS_AT = "endsAt";
 const BUILD_AT = "buildAt";
@@ -47,9 +50,22 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
   private readonly kv = this.ctx.storage.kv;
   private site: Env | null = null;
   private publisher: CopyPublisher | null = null;
+  /** When the owner's session was last marked as freshly signed in. */
+  private signedInAt = 0;
 
-  /** Makes the copy: the tables, the sample site and its first build. Leaves nothing behind when it fails. */
+  /**
+   * Makes the copy: the tables, the sample site and its first build. Leaves nothing behind when it
+   * fails. Nothing else runs in the object meanwhile, so an alarm never builds a half-made copy.
+   */
   async begin(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(() => this.make());
+  }
+
+  private async make(): Promise<void> {
+    // The end is set and its alarm armed first: if the runtime stops this object mid-way, which no
+    // catch sees, the alarm still deletes whatever was written.
+    this.kv.put(ENDS_AT, Date.now() + PLAYGROUND.lifeMs);
+    await this.setNextAlarm();
     try {
       this.ctx.storage.sql.exec(SCHEMA);
       this.ctx.storage.sql.exec(OBJECTS_TABLE);
@@ -65,6 +81,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
       await this.publisherOf(site).alarm();
       const { versionId } = await livePointer(site);
       if (!versionId) throw new Error("The sample site was not built.");
+      // The visitor's 30 minutes start once the site is ready.
       const now = Date.now();
       this.kv.put(CRON_AT, now + CRON_EVERY_MS);
       this.kv.put(ENDS_AT, now + PLAYGROUND.lifeMs);
@@ -75,14 +92,21 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     }
   }
 
-  /** Whether the copy is still open, for the Try Kaku address, which needs no page from it. */
-  async isOpen(): Promise<boolean> {
+  /** The admin's address while the copy is open, for the Try Kaku address; null once it has ended. */
+  async openAdminPath(): Promise<string | null> {
+    if (!this.isOpen()) return null;
+    return (await livePointer(this.siteEnv())).adminPath;
+  }
+
+  private isOpen(): boolean {
     return (this.kv.get<number>(ENDS_AT) ?? 0) > Date.now();
   }
 
   /** Deletes the copy and everything in it. */
   async end(): Promise<void> {
-    await forgetPointer({ SITE_COPY: this.ctx.id.toString() });
+    const copy = { SITE_COPY: this.ctx.id.toString() };
+    await forgetPointer(copy);
+    forgetSite(copy);
     // With this Worker's compatibility date, deleteAll removes the tables and the alarm too.
     await this.ctx.storage.deleteAll();
     this.site = null;
@@ -121,7 +145,9 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
         await this.publisherOf(site).alarm();
       } catch (error) {
         console.error(JSON.stringify({ event: "playground_build_failed", message: error instanceof Error ? error.message : String(error) }));
-        this.kv.put(BUILD_AT, Date.now() + BUILD_RETRY_MS);
+        // A build that failed because the copy ended meanwhile asks for nothing: a write now would
+        // bring storage back with no end left to delete it.
+        if (this.isOpen()) this.kv.put(BUILD_AT, Date.now() + BUILD_RETRY_MS);
       }
     }
     if ((this.kv.get<number>(CRON_AT) ?? Infinity) <= now) {
@@ -143,6 +169,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     this.publisher ??= new CopyPublisher(this.ctx as unknown as DurableObjectState, site, {
       get: () => this.kv.get<number>(BUILD_AT) ?? null,
       set: async (at) => {
+        if (!this.isOpen()) return;
         this.kv.put(BUILD_AT, at);
         await this.setNextAlarm();
       },
@@ -189,8 +216,11 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     headers.set("CF-Connecting-IP", VISITOR_IP);
     // Every page carries the time left, so a page is never answered with "not changed".
     if (headers.get("Accept")?.includes("text/html")) headers.delete("If-None-Match");
-    // There is no sign-in to repeat, so changes that ask for a recent one always have it.
-    if (isChangeMethod(incoming.method)) await this.siteEnv().DB.prepare("UPDATE sessions SET authenticated_at = ?1, last_seen_at = ?1 WHERE token_hash = ?2").bind(nowIso(), await sha256Hex(session)).run();
+    // There is no sign-in to repeat, so whatever asks for a recent one (changes, export) always has it.
+    if (Date.now() - this.signedInAt > SIGN_IN_REFRESH_MS) {
+      await this.siteEnv().DB.prepare("UPDATE sessions SET authenticated_at = ?1, last_seen_at = ?1 WHERE token_hash = ?2").bind(nowIso(), await sha256Hex(session)).run();
+      this.signedInAt = Date.now();
+    }
     return new Request(incoming, { headers });
   }
 

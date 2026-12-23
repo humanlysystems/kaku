@@ -74,6 +74,28 @@ describe("playground", () => {
     expect(await page.text()).toContain("Written in the playground");
   });
 
+  it("exports the site however long ago the last change was", async () => {
+    const cookie = await start("203.0.113.15");
+    const stub = env.COPIES.getByName((cookie.split("=")[1])!);
+    // As if the copy had been open for 20 minutes with no change: Kaku's recent sign-in has lapsed.
+    await runInDurableObject(stub, (copy, state) => {
+      state.storage.sql.exec("UPDATE sessions SET authenticated_at = ?", new Date(Date.now() - 20 * 60_000).toISOString());
+      (copy as unknown as { signedInAt: number }).signedInAt = 0;
+    });
+    const zip = await api(cookie, "GET", "/export");
+    expect(zip.status).toBe(200);
+    expect(zip.headers.get("Content-Type")).toContain("zip");
+    await zip.arrayBuffer();
+  });
+
+  it("sends Try Kaku back to the open copy's admin", async () => {
+    const cookie = await start("203.0.113.16");
+    const again = await call("/start", { headers: { ...visit, Cookie: cookie } });
+    expect(again.status).toBe(303);
+    expect(again.headers.get("Location")).toBe("/ctrl");
+    expect(again.headers.get("Set-Cookie")).toBeNull();
+  });
+
   it("refuses what is off, with a reason", async () => {
     const cookie = await start("203.0.113.11");
     for (const [method, path] of [["POST", "/media?filename=a.png&place=library"], ["POST", "/users/invite"], ["POST", "/me/passkeys/options"], ["POST", "/auth/logout"], ["PUT", "/integrations/akismet"], ["POST", "/ai/write"]] as const) {
@@ -86,12 +108,26 @@ describe("playground", () => {
     expect(users.invitesOff.title).toBe("Invites are off in the playground.");
   });
 
-  it("deletes the copy when its time is up and says so", async () => {
+  it("ends 30 minutes after it starts, and deletes everything then", async () => {
     const cookie = await start("203.0.113.12");
     const stub = env.COPIES.getByName((cookie.split("=")[1])!);
+    const { endsAt, alarmAt } = await runInDurableObject(stub, async (_copy, state) => ({ endsAt: state.storage.kv.get<number>("endsAt")!, alarmAt: (await state.storage.getAlarm())! }));
+    expect(Math.abs(endsAt - Date.now() - 30 * 60_000)).toBeLessThan(10_000);
+    expect(alarmAt).toBeLessThanOrEqual(endsAt);
+
+    // Each alarm before the end points the next one no later than the end.
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await runInDurableObject(stub, async (_copy, state) => (await state.storage.getAlarm())! <= endsAt)).toBe(true);
+
+    // The end alarm itself: its time has come.
     await runInDurableObject(stub, (_copy, state) => state.storage.kv.put("endsAt", Date.now() - 1));
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect(await runInDurableObject(stub, (_copy, state) => state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'").one().n)).toBe(0);
+    const left = await runInDurableObject(stub, async (_copy, state) => ({
+      tables: state.storage.sql.exec("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'").one().n,
+      keys: [...state.storage.kv.list()].length,
+      alarm: await state.storage.getAlarm(),
+    }));
+    expect(left).toEqual({ tables: 0, keys: 0, alarm: null });
     const ended = await asVisitor(cookie, "/ctrl");
     expect(ended.status).toBe(410);
     expect(await ended.text()).toContain("Your 30 minutes are up");

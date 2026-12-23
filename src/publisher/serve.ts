@@ -80,6 +80,17 @@ async function cached<T extends StoredVersionList | RouteFile>(cacheKey: string,
   }
 }
 
+/** Drops everything held for one playground copy, when it ends. A normal install has no copy key and holds on. */
+export function forgetSite(env: Pick<Env, "SITE_COPY">): void {
+  const prefix = siteKey(env);
+  if (!prefix) return;
+  for (const [key, entry] of held) {
+    if (!key.startsWith(prefix)) continue;
+    held.delete(key);
+    heldBytes -= entry.bytes;
+  }
+}
+
 /** The bytes the held values count against the budget. Used by tests. */
 export const heldListBytes = (): number => heldBytes;
 

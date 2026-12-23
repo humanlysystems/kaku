@@ -60,6 +60,8 @@ export function base64UrlDecode(text: string): Uint8Array {
 }
 
 const hmacKeys = new Map<string, Promise<CryptoKey>>();
+/** Keys held per isolate. Map order is insertion order, so the oldest goes first. */
+export const KEY_CACHE_LIMIT = 64;
 
 /**
  * HMAC-SHA-256 in hex, keyed with the install's HASH_SECRET. Used for sign-in codes, email addresses
@@ -71,6 +73,8 @@ export async function keyedHash(secret: string | undefined, value: string): Prom
   if (!key) {
     key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     hmacKeys.set(secret, key);
+    // One install uses one secret. The playground runs many copies, each with its own, in one isolate.
+    if (hmacKeys.size > KEY_CACHE_LIMIT) hmacKeys.delete(hmacKeys.keys().next().value!);
   }
   return bytesToHex(new Uint8Array(await crypto.subtle.sign("HMAC", await key, encoder.encode(value))));
 }

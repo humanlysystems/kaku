@@ -18,6 +18,8 @@ export const PLAYGROUND = {
   lifeMs: 30 * MINUTE_MS,
   /** New copies per network, so one visitor cannot fill the account; a shared office still gets in. */
   newCopies: { limit: 20, windowMs: HOUR_MS },
+  /** New copies from everyone together, which caps what someone with many addresses can start. */
+  allCopies: { limit: 600, windowMs: HOUR_MS },
   /** A copy this large takes no more changes. The sample site is about 2 MB. */
   maxBytes: 50 * 1024 * 1024,
   getKakuUrl: "https://getkaku.org/#install",

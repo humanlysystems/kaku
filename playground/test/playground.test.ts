@@ -16,9 +16,12 @@ async function start(ip = "203.0.113.7"): Promise<string> {
   expect(answer.status).toBe(303);
   expect(answer.headers.get("Location")).toBe("/ctrl");
   const cookie = answer.headers.get("Set-Cookie") ?? "";
-  expect(cookie).toMatch(/^__Host-kaku_playground=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax/);
+  expect(cookie).toMatch(/^__Host-kaku_playground=[A-Za-z0-9_-]{43}\.[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax/);
   return cookie.split(";")[0]!;
 }
+
+/** The copy a cookie names: the part before its signature. */
+const copyOf = (cookie: string) => env.COPIES.getByName(cookie.split("=")[1]!.split(".")[0]!);
 
 const asVisitor = (cookie: string, path: string, init: RequestInit = {}) => call(path, { ...init, headers: { ...visit, Cookie: cookie, ...(init.headers as Record<string, string>) } });
 const api = (cookie: string, method: string, path: string, body?: unknown) =>
@@ -67,7 +70,7 @@ describe("playground", () => {
     const saved = (await (await api(cookie, "PUT", `/entries/${draft.id}`, { version: draft.version, title: "Written in the playground", slug: "written-here" })).json()) as { version: number };
     expect((await api(cookie, "POST", `/entries/${draft.id}/publish`, { version: saved.version })).status).toBe(200);
     // The build runs on the copy's alarm.
-    const stub = env.COPIES.getByName((cookie.split("=")[1])!);
+    const stub = copyOf(cookie);
     await runDurableObjectAlarm(stub);
     const page = await asVisitor(cookie, "/written-here");
     expect(page.status).toBe(200);
@@ -76,7 +79,7 @@ describe("playground", () => {
 
   it("exports the site however long ago the last change was", async () => {
     const cookie = await start("203.0.113.15");
-    const stub = env.COPIES.getByName((cookie.split("=")[1])!);
+    const stub = copyOf(cookie);
     // As if the copy had been open for 20 minutes with no change: Kaku's recent sign-in has lapsed.
     await runInDurableObject(stub, (copy, state) => {
       state.storage.sql.exec("UPDATE sessions SET authenticated_at = ?", new Date(Date.now() - 20 * 60_000).toISOString());
@@ -96,11 +99,31 @@ describe("playground", () => {
     expect(again.headers.get("Set-Cookie")).toBeNull();
   });
 
+  it("answers a cookie whose signature is wrong as if there were none", async () => {
+    const cookie = await start("203.0.113.17");
+    const forged = cookie.replace(/\.[0-9a-f]{64}$/, `.${"0".repeat(64)}`);
+    const answer = await asVisitor(forged, "/ctrl");
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toContain("Try Kaku");
+  });
+
+  it("reaches no other service, even through a route off.ts does not list", async () => {
+    const cookie = await start("203.0.113.18");
+    await expect(runInDurableObject(copyOf(cookie), () => fetch("https://example.com/"))).rejects.toThrow("no requests to other services");
+  });
+
+  it("points to the project's security contact", async () => {
+    const answer = await call("/.well-known/security.txt");
+    expect(answer.status).toBe(301);
+    expect(answer.headers.get("Location")).toBe("https://getkaku.org/.well-known/security.txt");
+  });
+
   it("refuses what is off, with a reason", async () => {
     const cookie = await start("203.0.113.11");
-    for (const [method, path] of [["POST", "/media?filename=a.png&place=library"], ["POST", "/users/invite"], ["POST", "/me/passkeys/options"], ["POST", "/auth/logout"], ["PUT", "/integrations/akismet"], ["POST", "/ai/write"]] as const) {
+    for (const [method, path] of [["POST", "/media?filename=a.png&place=library"], ["POST", "/users/invite"], ["POST", "/me/passkeys/options"], ["POST", "/auth/logout"], ["PUT", "/integrations/akismet"], ["POST", "/ai/write"], ["POST", "/integrations/akismet/verify"]] as const) {
       const answer = await api(cookie, method, path, {});
       expect(answer.status, `${method} ${path}`).toBe(403);
+      expect(answer.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(((await answer.json()) as { error: string }).error).toBe("playground");
     }
     const users = (await (await api(cookie, "GET", "/users")).json()) as { users: unknown[]; invitesOff: { title: string } };
@@ -110,7 +133,7 @@ describe("playground", () => {
 
   it("ends 30 minutes after it starts, and deletes everything then", async () => {
     const cookie = await start("203.0.113.12");
-    const stub = env.COPIES.getByName((cookie.split("=")[1])!);
+    const stub = copyOf(cookie);
     const { endsAt, alarmAt } = await runInDurableObject(stub, async (_copy, state) => ({ endsAt: state.storage.kv.get<number>("endsAt")!, alarmAt: (await state.storage.getAlarm())! }));
     expect(Math.abs(endsAt - Date.now() - 30 * 60_000)).toBeLessThan(10_000);
     expect(alarmAt).toBeLessThanOrEqual(endsAt);
@@ -140,6 +163,7 @@ describe("playground", () => {
     for (let made = 0; made < 20; made++) await start("203.0.113.14");
     const refused = await call("/start", { headers: { ...visit, "CF-Connecting-IP": "203.0.113.14" } });
     expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
     // Twenty-one copies, each with the whole sample site built.
   }, 60_000);
 });

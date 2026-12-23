@@ -7,7 +7,7 @@ import { handleRequest } from "../../src/app";
 import { createSession, SESSION_COOKIE_PAIR } from "./session";
 import { MINUTE_MS } from "../../src/config";
 import { runCron } from "../../src/cron";
-import { PUBLIC_HEADERS, withHeaders } from "../../src/http/headers";
+import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "../../src/http/headers";
 import { isChangeMethod } from "../../src/http/request";
 import { errorResponse } from "../../src/http/respond";
 import { randomToken, sha256Hex } from "../../src/lib/crypto";
@@ -120,12 +120,15 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     try {
       const { adminPath } = await livePointer(site);
       const path = normalizePath(new URL(incoming.url).pathname);
-      const apiPath = isUnderPath(path, `${adminPath}/api`) ? path.slice(`${adminPath}/api`.length) : null;
+      // Refusals look at any /<segment>/api/ path, not only the current admin address: a build that
+      // moves the admin can finish between this check and Kaku's own reading of the address.
+      const segments = path.split("/");
+      const apiPath = segments[2] === "api" ? `/${segments.slice(3).join("/")}` : null;
       const refused = this.tooFull(incoming) ?? (apiPath === null ? null : await refusal(incoming.method, apiPath));
       if (refused) return refused;
       const request = await this.asOwner(incoming);
       const response = await handleRequest(request, site, this.executionContext());
-      if (apiPath === "/users" && request.method === "GET" && response.ok) return Response.json({ ...((await response.json()) as object), invitesOff: INVITES_OFF }, { headers: response.headers });
+      if (apiPath === "/users" && isUnderPath(path, adminPath) && request.method === "GET" && response.ok) return Response.json({ ...((await response.json()) as object), invitesOff: INVITES_OFF }, { headers: response.headers });
       const isAdminApp = isUnderPath(path, adminPath) && !path.startsWith(`${adminPath}/preview`);
       return this.dressed(response, { leftMs, adminPath: isAdminApp ? null : adminPath });
     } catch (error) {
@@ -205,7 +208,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
 
   private tooFull(request: Request): Response | null {
     if (!isChangeMethod(request.method) || this.ctx.storage.sql.databaseSize < PLAYGROUND.maxBytes) return null;
-    return Response.json({ error: "playground", message: "This playground is full, so it takes no more changes." }, { status: 413 });
+    return withHeaders(Response.json({ error: "playground", message: "This playground is full, so it takes no more changes." }, { status: 413 }), ADMIN_HEADERS);
   }
 
   /** The request as the copy's owner sends it, without the visitor's address and cookies. */

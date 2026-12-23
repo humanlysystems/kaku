@@ -11,4 +11,8 @@
     setTimeout(tick, Math.min(ms, 15000));
   };
   tick();
+  // A page restored by Back after the time is up shows the ended page, not the old copy.
+  addEventListener("pageshow", (event) => {
+    if (event.persisted && Date.now() >= endsAt) location.reload();
+  });
 })();

@@ -8,6 +8,7 @@
 // stored value; it reports only that one exists.
 
 import type { SqlCondition } from "../db/audit";
+import { KEY_CACHE_LIMIT } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 
 const HKDF_INFO = new TextEncoder().encode("kaku integration keys v1");
@@ -30,6 +31,8 @@ function sealingKey(hashSecret: string | undefined): Promise<CryptoKey> {
       .importKey("raw", encoder.encode(hashSecret), "HKDF", false, ["deriveKey"])
       .then((material) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: HKDF_SALT, info: HKDF_INFO }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
     derivedKeys.set(hashSecret, key);
+    // One install uses one secret. The playground runs many copies, each with its own, in one isolate.
+    if (derivedKeys.size > KEY_CACHE_LIMIT) derivedKeys.delete(derivedKeys.keys().next().value!);
     // A derivation that fails is forgotten, so the isolate tries again on the next call instead of
     // failing every following call with the same cached rejection.
     const cached = key;

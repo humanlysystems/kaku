@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes · Your Site (Minimal theme, Phone)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid #1D1D1F;outline-offset:3px;border-radius:4px}
+ul,ol{list-style:none;margin:0;padding:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.nt p{margin:0;font-family:Charter,'Iowan Old Style',Georgia,serif;line-height:1.6}
+.snip{display:flex;flex-direction:column;border-radius:8px;background:#F5F5F7}
+.snip pre{margin:0;padding:14px 16px;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:14px;line-height:1.6;color:#1D1D1F;white-space:pre;overflow-x:auto;user-select:text}
+.copy{align-self:flex-end;order:-1;margin:8px 8px -10px 0;min-height:32px;padding:0 12px;border:1px solid #C7C7CC;border-radius:16px;background:#FFFFFF;color:#1D1D1F;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.copy:hover{border-color:#1D1D1F}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #1D1D1F; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
+  <header style="box-sizing: border-box; padding: 20px 20px 0; display: flex; align-items: center; justify-content: space-between">
+    <a href="Main.dc.html" aria-label="Your Site, home" style="width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #1D1D1F; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">YS</a>
+    <a href="MinimalMenuPhone.dc.html" aria-label="Open menu" style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #1D1D1F"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h12M3 12h12"/></svg>Menu</a>
+  </header><main style="flex: 1; width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 48px 20px 80px; display: flex; flex-direction: column; gap: 32px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em">Notes</h1>
+      <p style="margin: 0; font-size: 16px; color: #6E6E73">Short thoughts, quotes and snippets. 24 notes.</p>
+    </div>
+    <ol aria-label="Notes, newest first" style="display: flex; flex-direction: column; gap: 16px"><li><article aria-label="Note from 2 December 2026" style="border: 1px solid #E5E5EA; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><a href="MinimalNote.dc.html" style="font-size: 14px; color: #6E6E73"><time>2 Dec 2026</time></a><span style="display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid #C7C7CC; font-size: 12px; font-weight: 500; color: #48484A"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></svg>Pinned</span></div>
+        <div class="nt" style="display: flex; flex-direction: column; gap: 14px"><p style="font-size: 17px">Write the smallest version first. It is <strong>easy to add</strong> to something small and hard to cut down something big.</p></div>
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px"><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">writing</a></li><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">work</a></li></ul>
+      </article></li><li><article aria-label="Note from 21 December 2026" style="border: 1px solid #E5E5EA; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><a href="MinimalNote.dc.html" style="font-size: 14px; color: #6E6E73"><time>21 Dec 2026</time></a></div>
+        <div class="nt" style="display: flex; flex-direction: column; gap: 14px"><p style="font-size: 17px">Our trail crew lead said this on the first morning, and I think it holds for code too:</p><figure style="margin: 2px 0; display: flex; flex-direction: column; gap: 6px"><blockquote style="margin: 0; padding: 0 0 0 18px; border-left: 3px solid {{accent}}; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 19px; line-height: 1.45; font-style: italic">Leave the trail a little better than you found it.</blockquote><figcaption style="padding-left: 21px; font-size: 14px; color: #6E6E73">Our trail crew lead</figcaption></figure><p style="font-size: 17px">So before I close a file I tidy one small thing. Today it was the spaces at the ends of lines:</p><!-- The Copy button is sent with the hidden attribute and the theme script removes it: without scripts there is no Copy button and the code stays selectable. --><div class="snip"><pre><code>sed -i &#x27;&#x27; &#x27;s/[[:space:]]*$//&#x27; notes.txt</code></pre><button type="button" class="copy" data-copy aria-label="Copy code">Copy</button></div><p style="font-size: 17px">On Linux, leave out the two quotes after <span style="white-space: nowrap">-i</span>.</p></div>
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px"><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">habits</a></li><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">code</a></li></ul>
+      </article></li><li><article aria-label="Note from 19 December 2026" style="border: 1px solid #E5E5EA; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><a href="MinimalNote.dc.html" style="font-size: 14px; color: #6E6E73"><time>19 Dec 2026</time></a></div>
+        <div class="nt" style="display: flex; flex-direction: column; gap: 14px"><p style="font-size: 17px">The library lends seed packets now. I took home three kinds of beans and a promise to bring some back in autumn.</p></div>
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px"><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">garden</a></li></ul>
+      </article></li><li><article aria-label="Note from 16 December 2026" style="border: 1px solid #E5E5EA; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><a href="MinimalNote.dc.html" style="font-size: 14px; color: #6E6E73"><time>16 Dec 2026</time></a></div>
+        <div class="nt" style="display: flex; flex-direction: column; gap: 14px"><p style="font-size: 17px">One line that fixes ragged headings:</p><!-- The Copy button is sent with the hidden attribute and the theme script removes it: without scripts there is no Copy button and the code stays selectable. --><div class="snip"><pre><code>h1, h2 { text-wrap: balance; }</code></pre><button type="button" class="copy" data-copy aria-label="Copy code">Copy</button></div></div>
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px"><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">css</a></li></ul>
+      </article></li><li><article aria-label="Note from 12 December 2026" style="border: 1px solid #E5E5EA; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><a href="MinimalNote.dc.html" style="font-size: 14px; color: #6E6E73"><time>12 Dec 2026</time></a></div>
+        <div class="nt" style="display: flex; flex-direction: column; gap: 14px"><p style="font-size: 17px">Finished the notebook I started in March. 212 pages, mostly lists, and <em>two</em> pressed leaves.</p></div>
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px"><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">notebooks</a></li></ul>
+      </article></li><li><article aria-label="Note from 8 December 2026" style="border: 1px solid #E5E5EA; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><a href="MinimalNote.dc.html" style="font-size: 14px; color: #6E6E73"><time>8 Dec 2026</time></a></div>
+        <div class="nt" style="display: flex; flex-direction: column; gap: 14px"><figure style="margin: 2px 0; display: flex; flex-direction: column; gap: 6px"><blockquote style="margin: 0; padding: 0 0 0 18px; border-left: 3px solid {{accent}}; font-family: Charter, 'Iowan Old Style', Georgia, serif; font-size: 19px; line-height: 1.45; font-style: italic">The map is not the walk.</blockquote><figcaption style="padding-left: 21px; font-size: 14px; color: #6E6E73">A note in a borrowed guidebook</figcaption></figure></div>
+        <ul aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px"><li><a href="MinimalTag.dc.html" style="display: inline-block; padding: 4px 10px; border: 1px solid #D2D2D7; border-radius: 14px; color: #48484A">walking</a></li></ul>
+      </article></li></ol>
+    <nav aria-label="Pages" style="display: flex; justify-content: flex-end; padding-top: 20px; border-top: 1px solid #E5E5EA; font-size: 14px"><a href="#" style="display: inline-flex; align-items: center; min-height: 44px; font-weight: 500">Older notes</a></nav>
+  </main><footer style="width: 100%; max-width: 680px; box-sizing: border-box; margin: 0 auto; padding: 24px 20px 40px; border-top: 1px solid #E5E5EA; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: #6E6E73">
+    <nav aria-label="Footer"><ul style="display: flex; flex-wrap: wrap; gap: 6px 18px"><li><a href="MinimalPage.dc.html">Now</a></li><li><a href="MinimalContact.dc.html">Contact</a></li><li><a href="#">Feed</a></li><li><a href="#">GitHub</a></li><li><a href="#">Mastodon</a></li></ul></nav>
+    <span>© 2026 Sam Lee · Built with Kaku</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C2410C","options":["#C2410C","#1D4ED8","#1F6B37","#1D1D1F"]},"$preview":{"width":390,"height":2600}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#C2410C' }; }
+}
+</script>
+</body>
+</html>

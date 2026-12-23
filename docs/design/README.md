@@ -38,10 +38,18 @@ Writing and publishing
 | Publish step for a page | `PublishPage.dc.html` |
 | Publish step, pin to the top of its section | `PublishPinned.dc.html` |
 | Publish step, contents list | `PublishContents.dc.html` |
+| Publish step, photo format picked for a post with only photos | `PublishFormatPhoto.dc.html` |
+| Publish step, a past date | `PublishDatePast.dc.html` |
+| Publish step, changing a published post's date | `PublishedChangeDate.dc.html` |
+| Notes, with the quick box | `Notes.dc.html` |
+| Notes, writing one with a past date | `NotesWriting.dc.html` |
+| Notes, over 500 characters | `NotesOverLimit.dc.html` |
 | Unpublish a post | `PostUnpublish.dc.html` |
 | Pages | `Pages.dc.html` |
 | Projects | `Projects.dc.html` |
 | Project editor | `ProjectEditor.dc.html` |
+| Project editor, details, tags and photos | `ProjectEditorPortfolio.dc.html` |
+| Projects, with kind and year | `ProjectsPortfolio.dc.html` |
 | Media library | `Media.dc.html` |
 
 Appearance

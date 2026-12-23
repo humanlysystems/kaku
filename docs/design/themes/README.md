@@ -459,3 +459,12 @@ Screens for features every theme gets, drawn in Minimal.
 | Post with a contents list | `MinimalPostContents.dc.html` |
 | Post with a contents list, phone | `MinimalPostContentsPhone.dc.html` |
 | Post with justified text | `MinimalPostJustified.dc.html` |
+| Notes | `MinimalNotes.dc.html` |
+| A note | `MinimalNote.dc.html` |
+| Notes, phone | `MinimalNotesPhone.dc.html` |
+| Home with the Notes block | `MinimalHomeNotes.dc.html` |
+| Project with details, tags and photos | `MinimalProjectPortfolio.dc.html` |
+| Project with details, tags and photos, phone | `MinimalProjectPortfolioPhone.dc.html` |
+| Photo post | `MinimalPhotoPost.dc.html` |
+| Photo post, phone | `MinimalPhotoPostPhone.dc.html` |
+| Home with a photo post | `MinimalHomePhotoPost.dc.html` |

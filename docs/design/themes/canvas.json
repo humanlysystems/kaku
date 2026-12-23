@@ -1718,6 +1718,87 @@
    "title": "Quire · Post, phone",
    "expand": "fill",
    "is_interactive": true
+  },
+  "MinimalNotes.dc.html": {
+   "x": 0,
+   "y": 148118,
+   "w": 1440,
+   "h": 2023,
+   "title": "Minimal · Notes",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalNote.dc.html": {
+   "x": 1520,
+   "y": 148118,
+   "w": 1440,
+   "h": 1104,
+   "title": "Minimal · A note",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalNotesPhone.dc.html": {
+   "x": 3040,
+   "y": 148118,
+   "w": 390,
+   "h": 2125,
+   "title": "Minimal · Notes, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalHomeNotes.dc.html": {
+   "x": 3510,
+   "y": 148118,
+   "w": 1440,
+   "h": 2073,
+   "title": "Minimal · Home with the Notes block",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalProjectPortfolio.dc.html": {
+   "x": 5030,
+   "y": 148118,
+   "w": 1440,
+   "h": 1636,
+   "title": "Minimal · Project with details and photos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalProjectPortfolioPhone.dc.html": {
+   "x": 6550,
+   "y": 148118,
+   "w": 390,
+   "h": 1776,
+   "title": "Minimal · Project with details and photos, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPhotoPost.dc.html": {
+   "x": 0,
+   "y": 150443,
+   "w": 1440,
+   "h": 4837,
+   "title": "Minimal · Photo post",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalPhotoPostPhone.dc.html": {
+   "x": 1520,
+   "y": 150443,
+   "w": 390,
+   "h": 2601,
+   "title": "Minimal · Photo post, phone",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MinimalHomePhotoPost.dc.html": {
+   "x": 1990,
+   "y": 150443,
+   "w": 1440,
+   "h": 1652,
+   "title": "Minimal · Home with a photo post",
+   "expand": "fill",
+   "is_interactive": true
   }
  },
  "order": [

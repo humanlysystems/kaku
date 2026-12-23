@@ -14,6 +14,7 @@ import { EditorView, type NodeView } from "prosemirror-view";
 import { bodyFromText, PASTED_STYLE, readBody, storedBody } from "../../../src/content/body";
 import { videoLink } from "../../../src/lib/video-links";
 import { bubbleFor, bubblePlugin } from "./editor-bubble";
+import { galleryView } from "./editor-gallery";
 import { type InsertSources, insertFor, insertPlugin } from "./editor-insert";
 import { bodySchema, MARKS, NODES } from "./editor-document";
 import { h } from "../dom";
@@ -164,6 +165,8 @@ export interface ProseEditor {
   body(): string;
   /** Replaces the whole body, for restoring a revision or taking someone else's version. */
   load(body: string): void;
+  /** The non-empty h2 headings, which the site's contents list is built from (src/render/body.ts). */
+  topHeadingCount(): number;
   /** Puts plain text in at the cursor, as a paste would, for Write with AI's Use this. */
   insertText(text: string): void;
   /** Closes the bubble or the + menu; true when one was open. */
@@ -190,7 +193,7 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
   const view: EditorView = new EditorView(options.mount, {
     state: newState(options.body, plugins),
     attributes: { class: "ed-prose", role: "textbox", "aria-multiline": "true", "aria-label": options.label, spellcheck: "true" },
-    nodeViews: { image: imageView },
+    nodeViews: { image: imageView, gallery: galleryView(options.sources) },
     transformPastedHTML: (html) => html.replace(/<[^>]*>/g, (tag) => tag.replace(/\sstyle=/gi, ` ${PASTED_STYLE}=`)),
     clipboardTextParser: textSlice,
     dispatchTransaction(transaction) {
@@ -202,6 +205,13 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
     view,
     body: () => storedBody(view.state.doc),
     load: (body) => view.updateState(newState(body, plugins)),
+    topHeadingCount: () => {
+      let count = 0;
+      view.state.doc.descendants((node) => {
+        if (node.type.name === "heading" && node.attrs.level === 2 && node.content.size > 0) count++;
+      });
+      return count;
+    },
     insertText: (text) => view.dispatch(view.state.tr.replaceSelection(textSlice(text)).scrollIntoView()),
     closePanels: () => Boolean(bubbleFor(view)?.close()) || Boolean(insertFor(view)?.close()),
     destroy: () => view.destroy(),

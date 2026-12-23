@@ -2,7 +2,7 @@
 // and the body as blocks of text for comparing two versions. No DOM code here.
 
 import type { MarkType, Node as ProseNode, NodeType } from "prosemirror-model";
-import { bodySchema, lineText, readBody, tableText } from "../../../src/content/body";
+import { bodySchema, type GalleryImage, lineText, readBody, tableText } from "../../../src/content/body";
 
 export { bodySchema };
 
@@ -26,6 +26,7 @@ export const NODES = {
   code_block: nodeType("code_block"),
   horizontal_rule: nodeType("horizontal_rule"),
   image: nodeType("image"),
+  gallery: nodeType("gallery"),
   hard_break: nodeType("hard_break"),
   bullet_list: nodeType("bullet_list"),
   ordered_list: nodeType("ordered_list"),
@@ -42,6 +43,10 @@ export const MARKS = { strong: markType("strong"), em: markType("em"), link: mar
 
 const imageText = (image: ProseNode): string => [`[Image: ${(image.attrs.alt as string) || "no description"}]`, image.attrs.caption as string].filter(Boolean).join(" ");
 
+/** A gallery as one line per photo, each named like an image, so a diff shows a photo added, moved or recaptioned. */
+const galleryText = (gallery: ProseNode): string =>
+  (gallery.attrs.images as GalleryImage[]).map((image) => [`[Image: ${image.alt || "no description"}]`, image.caption].filter(Boolean).join(" ")).join("\n");
+
 /** The plain text of a block, with images (and their captions) and embeds named so a diff can show them. */
 export function blockText(node: ProseNode): string {
   switch (node.type) {
@@ -55,6 +60,8 @@ export function blockText(node: ProseNode): string {
       return "···";
     case NODES.image:
       return imageText(node);
+    case NODES.gallery:
+      return galleryText(node);
     default:
       return node.isTextblock ? lineText(node) : node.children.map(blockText).filter(Boolean).join("\n");
   }
@@ -84,6 +91,7 @@ function blockKind(node: ProseNode): TextBlock["kind"] {
     case "table":
       return "table";
     case "image":
+    case "gallery":
       return "image";
     default:
       return "paragraph";

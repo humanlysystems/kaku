@@ -11,6 +11,10 @@ import { isUnderPath, normalizePath, PathError } from "./lib/paths";
 import { serveMedia } from "./media/serve";
 import { livePointer } from "./publisher/pointer";
 import { servePublic } from "./publisher/serve";
+import { serveSearch } from "./publisher/search";
+import { serveUploadedFont } from "./fonts/serve";
+import { UPLOADED_FONT_PREFIX } from "./fonts/fonts";
+import { SEARCH_PATH } from "./render/search";
 import { handleCommentForm } from "./forms/comment";
 import { handleContactForm } from "./forms/contact";
 import { handleNewsletterForm } from "./forms/newsletter";
@@ -59,6 +63,8 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   const { adminPath } = await livePointer(env);
   if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);
   if (isUnderPath(path, "/media") && path !== "/media") return (await serveMedia(request, env, path)) ?? notFoundPage();
+  if (path.startsWith(UPLOADED_FONT_PREFIX)) return (await serveUploadedFont(request, env, path)) ?? notFoundPage();
+  if (path === SEARCH_PATH) return (await serveSearch(request, env, url)) ?? servePublic(request, env, path, url.pathname);
   return servePublic(request, env, path, url.pathname);
 }
 

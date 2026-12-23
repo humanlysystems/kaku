@@ -32,14 +32,14 @@ const NOTE_OFF = "Off: posts show no share buttons. Readers can still copy the a
 /** The value of "Show on" for Pages, kept apart from section addresses, which always start with /. */
 const PAGES_CHOICE = "pages";
 
-interface CheckGroup {
+export interface CheckGroup {
   element: HTMLElement;
   checked: () => string[];
   first: HTMLInputElement | null;
 }
 
 /** A fieldset of checkboxes in four columns, as in the mockup's Buttons and Show on. */
-function checkGroup(legend: string, choices: { value: string; label: string; checked: boolean }[]): CheckGroup {
+export function checkGroup(legend: string, choices: { value: string; label: string; checked: boolean }[]): CheckGroup {
   const inputs = choices.map((choice) => h("input", { type: "checkbox", class: "set-check-input", value: choice.value, checked: choice.checked }));
   const element = h(
     "fieldset",

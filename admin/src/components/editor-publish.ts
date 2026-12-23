@@ -42,6 +42,8 @@ export interface PublishOptions {
   changed: () => void;
   canPin: boolean;
   canChangeSection: boolean;
+  /** The post's top-level (h2) headings, which make its contents list. */
+  headingCount: number;
   sections: PostSection[];
   fromMedia: () => Promise<MediaItem | null>;
   upload: () => Promise<MediaItem | null>;
@@ -279,6 +281,13 @@ function commentSettingsHint(reading: ReadingDefaults | null): string {
 /** Share buttons are off unless Settings › Reading turns them on, so the hint says when they are. */
 const shareSettingsHint = (reading: ReadingDefaults | null): string => (reading && !reading.sharing.enabled ? `${STARTS_FROM_READING} Share buttons are off for the whole site there.` : STARTS_FROM_READING);
 
+/** The server's rule (src/config.ts, CONTENTS_MIN_HEADINGS): fewer headings than this never show a list. */
+const CONTENTS_MIN_HEADINGS = 3;
+
+/** PublishContents mockup. Its hint counts the headings the list is built from. */
+const contentsHint = (headings: number): string =>
+  `Built from the post’s ${headings} ${headings === 1 ? "heading" : "headings"}. ${STARTS_FROM_READING} Posts with fewer than ${CONTENTS_MIN_HEADINGS} headings never show one`;
+
 /** A switch that follows a Reading setting unless the post turns it off, with the setting's state as its hint. */
 function readingSwitchRow(label: string, ariaLabel: string, on: boolean, hint: Promise<string>, onChange: (on: boolean) => void): HTMLElement {
   const row = switchRow(label, on, STARTS_FROM_READING);
@@ -412,6 +421,7 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
         )
       : null,
     isPost ? readingSwitchRow("Comments", "Allow comments on this post", draft.fields.comments !== false, reading.then(commentSettingsHint), (allowed) => fields({ comments: allowed })) : null,
+    isPost ? readingSwitchRow("Show a contents list", "Show a contents list on this post", draft.fields.contents !== false, Promise.resolve(contentsHint(options.headingCount)), (shown) => fields({ contents: shown })) : null,
     // No mockup draws this switch: the Sharing note in Settings › Reading says each post can turn the buttons off here, so it matches the Comments row.
     isPost ? readingSwitchRow("Share buttons", "Show share buttons on this post", draft.fields.share !== false, reading.then(shareSettingsHint), (shown) => fields({ share: shown })) : null,
     menuPlace?.element,

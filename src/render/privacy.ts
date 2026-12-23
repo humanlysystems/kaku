@@ -200,5 +200,6 @@ export function policyEntry(facts: PolicyFacts, contact: PolicyContact, videos: 
     pinned: false,
     menuOrder: 0,
     readingMinutes: 1,
+    contents: [],
   };
 }

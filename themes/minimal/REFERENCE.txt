@@ -96,7 +96,7 @@ them. Their class names stay the same from one version of Kaku to the next.
     share sheet. Classes: share, share-label, share-list, share-item, share-item-network,
     share-item-copy, share-item-native, share-button, share-<button>, share-status.
 {{> kaku/search-box}}
-    Site search. Search is not built, so it places nothing.
+    The site search button and box. It places nothing while search is off in Settings › Reading.
 {{> kaku/cookie-notice}}
     The cookie notice. Kaku already writes it first in the page body, where keyboard and screen
     reader users meet it first, so the part places nothing. Style it with the classes cookie-notice,

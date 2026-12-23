@@ -9,7 +9,7 @@ import { actionRow, addButton, group, rowButton, selectRow, switchRow, twoColumn
 import { saveSettings } from "./settings-save";
 import { feedsGroup } from "./settings-feeds";
 import { redirectsGroup } from "./settings-redirects";
-import { sharingPanel } from "./settings-sharing";
+import { checkGroup, sharingPanel } from "./settings-sharing";
 import type { HomeBlock, Section, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, selectField, showFieldError, textField, toast } from "./ui";
 
@@ -30,6 +30,13 @@ const STARTING_LAYOUT: Record<Section["type"], string> = { post: "year-list", pr
 /** The server's limits for a section (src/api/settings.ts, section). */
 const SECTION_NAME_MAX = 60;
 const SECTION_DESCRIPTION_MAX = 300;
+
+/** What site search can cover, in the order the server stores them. */
+const SEARCH_COVERS: { value: SettingsGroups["reading"]["search"]["covers"][number]; label: string }[] = [
+  { value: "post", label: "Posts" },
+  { value: "page", label: "Pages" },
+  { value: "project", label: "Projects" },
+];
 
 const CLOSE_AFTER = [
   { value: "0", label: "Never" },
@@ -328,6 +335,13 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   const nestDepth = selectRow("Threaded replies", "Readers and you can reply to a comment, nested up to this many levels", String(initial.comments.nestDepth), NEST_DEPTH);
   const notify = switchRow("Email me when a comment is waiting", "Sent to each owner, at most one email an hour with everything that came in", initial.comments.notifyOwners);
   const sharing = sharingPanel(initial.sharing, state.sections);
+  // Settings saved before search existed have no search group; the server reads them as on for everything.
+  const searchSettings = initial.search ?? { enabled: true, covers: ["post", "page", "project"] };
+  const siteSearch = switchRow("Site search", "Adds a search button to the theme’s header and a results page at /search", searchSettings.enabled);
+  const searchCovers = checkGroup(
+    "What search covers",
+    SEARCH_COVERS.map((choice) => ({ ...choice, checked: searchSettings.covers.includes(choice.value) })),
+  );
 
   const form = h(
     "form",
@@ -338,6 +352,11 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       group("Lists", [postsPerPage.element, readingTime.element, valueRow("Last updated date", "Shown on every post and page, with the author; search engines and AI answers read it too", "Always")]),
       feeds.element,
       redirectsGroup(),
+      group(
+        "Search",
+        [siteSearch.element, searchCovers.element],
+        "Search runs in the reader’s browser from a small index of published titles and text, rebuilt each time you publish. Drafts and scheduled posts are never in it. Without scripts, the search button opens the results page instead.",
+      ),
       group(
         "Comments",
         [comments.element, closeAfter.element, holdFirst.element, nestDepth.element, notify.element],
@@ -376,8 +395,9 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
         notifyOwners: notify.input.checked,
       },
       sharing: sharing.read(),
+      search: { enabled: siteSearch.input.checked, covers: searchCovers.checked() as Reading["search"]["covers"] },
     };
-    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feeds.content, feedItems: feeds.items, sections: addSection, home: addBlock, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget() };
+    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feeds.content, feedItems: feeds.items, sections: addSection, home: addBlock, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget(), "search.covers": searchCovers.first ?? siteSearch.input };
     const saved = await busy(saveButton, async () => {
       try {
         await saveSettings("reading", initial, wanted);

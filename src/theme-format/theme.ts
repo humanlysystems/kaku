@@ -18,7 +18,7 @@ const BODY_CLASS = { home: "view-home", entry: "view-entry", list: "view-list" }
 
 function draw(bundle: ThemeBundle, name: TemplateName, data: CommonData, parts: PartInput, bodyClass: string): RenderedBody {
   const { context } = parts;
-  const state: PartState = { sharesDrawn: 0, needsShareScript: false };
+  const state: PartState = { sharesDrawn: 0, needsShareScript: false, needsSearchScript: false };
   const environment: RenderEnvironment = {
     partials: bundle.partials,
     helpers: { site: context.site, formatDate: context.formatDate, asset: context.asset },
@@ -27,7 +27,7 @@ function draw(bundle: ThemeBundle, name: TemplateName, data: CommonData, parts: 
   const content = renderTemplate(templateFileFor(bundle.templates, name), data, environment);
   const { site, menus, options, page } = data;
   const body = renderTemplate(bundle.templates.base, { site, menus, options, page, content }, environment);
-  return { body, bodyClass, ...(state.needsShareScript ? { shareScript: true } : {}) };
+  return { body, bodyClass, ...(state.needsShareScript ? { shareScript: true } : {}), ...(state.needsSearchScript ? { searchScript: true } : {}) };
 }
 
 export function templateTheme(bundle: ThemeBundle): Theme {

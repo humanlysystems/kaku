@@ -1,0 +1,138 @@
+// Appearance › Style › Your fonts, for owners and editors (AppearanceStyleText and
+// AppearanceStyleFontUpload mockups): list, upload and remove fonts. A family is a name and up to three
+// WOFF2 files; regular is required. Each file is checked here before it is stored, whatever the browser
+// said about it.
+
+import type { ApiContext } from "./context";
+import { auditFor, requireCapability, requireStillSignedIn } from "./context";
+import { FONT_LIMITS } from "../config";
+import { holdSettings, replaceSettingsStatement, type SettingsGroups } from "../db/settings";
+import { checkFamilyName, checkWoff2, FONT_STYLES, FontError, type FontStyle, fontKey, type UploadedFont } from "../fonts/fonts";
+import { randomId } from "../lib/crypto";
+import { nowIso } from "../lib/time";
+import { rateLimit } from "../limiter";
+import { MediaError } from "../media/sniff";
+import { readCapped } from "../media/store";
+import { sendJob } from "../publisher/ops";
+import { settingsChange } from "../publisher/site-changes";
+import { badRequest, conflict, json, notFound, tooMany } from "../http/respond";
+import type { Router } from "../http/router";
+import { MANIFESTS, manifestFor } from "../../themes/manifests";
+
+/** Three files and the form's own fields and boundaries. */
+const UPLOAD_BODY_BYTES = FONT_LIMITS.fileBytes * FONT_STYLES.length + 16 * 1024;
+
+const STYLE_LABEL: Record<FontStyle, string> = { regular: "regular", italic: "italic", bold: "bold" };
+
+interface FontRow {
+  id: string;
+  family: string;
+  styles_json: string;
+  bytes: number;
+}
+
+const present = (row: FontRow): UploadedFont => ({ id: row.id, family: row.family, styles: JSON.parse(row.styles_json) as FontStyle[], bytes: row.bytes });
+
+async function listFonts(context: ApiContext): Promise<Response> {
+  requireCapability(context, "menus_theme");
+  const { results } = await context.env.DB.prepare("SELECT id, family, styles_json, bytes FROM fonts ORDER BY family COLLATE NOCASE").all<FontRow>();
+  return json({ fonts: results.map(present), limits: { fileBytes: FONT_LIMITS.fileBytes, families: FONT_LIMITS.families } });
+}
+
+/** Every bundled theme's font names: an uploaded family may not take one, so a menu never lists a name twice. */
+const themeFontNames = (): Set<string> => new Set(Object.values(MANIFESTS).flatMap((manifest) => [...manifest.fonts.heading, ...manifest.fonts.body].map((name) => name.toLowerCase())));
+
+/** The form's files, each checked. Regular is required; a missing or empty italic or bold is simply not there. */
+async function readFiles(form: FormData): Promise<Map<FontStyle, Uint8Array>> {
+  const files = new Map<FontStyle, Uint8Array>();
+  for (const style of FONT_STYLES) {
+    const sent = form.get(style);
+    if (sent === null || typeof sent === "string" || sent.size === 0) continue;
+    const bytes = new Uint8Array(await sent.arrayBuffer());
+    checkWoff2(bytes, STYLE_LABEL[style]);
+    files.set(style, bytes);
+  }
+  if (!files.has("regular")) throw new FontError("Choose the regular file. It is the one every font needs.", "files");
+  return files;
+}
+
+async function uploadFont(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "menus_theme");
+  if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
+  const declared = Number(context.request.headers.get("Content-Length") ?? "0");
+  if (declared > UPLOAD_BODY_BYTES) throw badRequest(`Each font file may be at most ${FONT_LIMITS.fileBytes / 1024 / 1024} MB.`);
+  const contentType = context.request.headers.get("Content-Type") ?? "";
+  if (!contentType.startsWith("multipart/form-data")) throw badRequest("Send the font as a form with its files.");
+  const bytes = await readCapped(context.request.body, UPLOAD_BODY_BYTES).catch((error: unknown) => {
+    throw error instanceof MediaError ? badRequest(`Each font file may be at most ${FONT_LIMITS.fileBytes / 1024 / 1024} MB.`) : error;
+  });
+  await requireStillSignedIn(context);
+  requireCapability(context, "menus_theme");
+  let family: string;
+  let files: Map<FontStyle, Uint8Array>;
+  try {
+    const form = await new Response(bytes, { headers: { "Content-Type": contentType } }).formData();
+    family = checkFamilyName(form.get("family"));
+    files = await readFiles(form);
+  } catch (error) {
+    if (error instanceof FontError) throw badRequest(error.message, { field: error.field });
+    if (error instanceof TypeError) throw badRequest("The upload could not be read as a form.");
+    throw error;
+  }
+  if (themeFontNames().has(family.toLowerCase())) throw badRequest(`${family} is the name of a theme’s own font. Give yours another name.`, { field: "family" });
+  const id = randomId();
+  const styles = FONT_STYLES.filter((style) => files.has(style));
+  const total = [...files.values()].reduce((sum, file) => sum + file.byteLength, 0);
+  // The files go to R2 first, then the row, as media uploads do; if the row is refused they are deleted.
+  for (const [style, file] of files) await context.env.MEDIA.put(fontKey(id, style), file, { httpMetadata: { contentType: "font/woff2" } });
+  const inserted = await context.env.DB.prepare(
+    `INSERT INTO fonts (id, family, styles_json, bytes, uploaded_by, uploaded_at)
+     SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM fonts) < ? AND NOT EXISTS (SELECT 1 FROM fonts WHERE family = ? COLLATE NOCASE)
+     RETURNING id`,
+  )
+    .bind(id, family, JSON.stringify(styles), total, session.user.id, nowIso(), FONT_LIMITS.families, family)
+    .first();
+  if (!inserted) {
+    await context.env.MEDIA.delete(styles.map((style) => fontKey(id, style)));
+    const count = await context.env.DB.prepare("SELECT COUNT(*) AS count FROM fonts").first<{ count: number }>();
+    if ((count?.count ?? 0) >= FONT_LIMITS.families) throw conflict(`A site keeps at most ${FONT_LIMITS.families} uploaded fonts. Remove one first.`);
+    throw badRequest(`You already have a font called ${family}.`, { field: "family" });
+  }
+  await auditFor(context, { action: "font_uploaded", target: id, outcome: "done" }).run();
+  return json({ font: { id, family, styles, bytes: total } satisfies UploadedFont }, 201);
+}
+
+/**
+ * Removes a font. A menu that uses it goes back to the theme's font in the same save, published like
+ * any Style change (AppearanceStyleText mockup: "Removing a font that is in use switches that menu
+ * back to the theme's font"). Site versions already built keep their own copy of the files.
+ */
+async function removeFont(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const session = requireCapability(context, "menus_theme");
+  const font = await context.env.DB.prepare("SELECT id, family, styles_json, bytes FROM fonts WHERE id = ?").bind(params.id ?? "").first<FontRow>();
+  if (!font) throw notFound();
+  const held = await holdSettings(context.env.DB, "appearance");
+  const manifest = manifestFor(held.value.theme);
+  const next: SettingsGroups["appearance"] = {
+    ...held.value,
+    headingFont: held.value.headingFont === font.family ? manifest.fonts.heading[0]! : held.value.headingFont,
+    bodyFont: held.value.bodyFont === font.family ? manifest.fonts.body[0]! : held.value.bodyFont,
+  };
+  const inUse = next.headingFont !== held.value.headingFont || next.bodyFont !== held.value.bodyFont;
+  const change = inUse ? await settingsChange(context.env.DB, "appearance", next, session.user.id) : { statements: [], jobId: null };
+  await context.env.DB.batch([
+    ...(inUse ? [replaceSettingsStatement(context.env.DB, "appearance", held.stored, next, session.user.id)] : []),
+    ...change.statements,
+    context.env.DB.prepare("DELETE FROM fonts WHERE id = ?").bind(font.id),
+    auditFor(context, { action: "font_removed", target: font.id, outcome: "done" }),
+  ]);
+  await context.env.MEDIA.delete(present(font).styles.map((style) => fontKey(font.id, style)));
+  await sendJob(context.env, change.jobId);
+  return json({ removed: font.id, appearance: next });
+}
+
+export function fontRoutes(router: Router<ApiContext>): void {
+  router.get("/appearance/fonts", listFonts);
+  router.post("/appearance/fonts", uploadFont);
+  router.delete("/appearance/fonts/:id", removeFont);
+}

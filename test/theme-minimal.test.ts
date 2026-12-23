@@ -117,7 +117,8 @@ describe("Minimal theme", () => {
   it("draws cards in the chosen columns and masonry on the wide frame", async () => {
     const cards = await renderSite(buildInput({}, "cards", { columns: 2 }), async () => null);
     expect(pageText(cards, "/blog")).toContain('class="cards cards-2"');
-    expect(pageText(cards, "/blog")).toContain('class="view-list layout-wide"');
+    // Kaku adds the Appearance › Style classes after the theme's own.
+    expect(pageText(cards, "/blog")).toMatch(/<body class="view-list layout-wide[ "]/);
     const masonry = await renderSite(buildInput({}, "masonry"), async () => null);
     expect(pageText(masonry, "/blog")).toContain('class="masonry"');
     const unknown = await renderSite(buildInput({}, "photo-grid"), async () => null);

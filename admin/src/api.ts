@@ -23,10 +23,11 @@ export class ApiError extends Error {
 /** Set by main.ts: where the API lives and what happens when the session is gone. */
 export const apiConfig = { base: "/ctrl/api", onSignedOut: () => {}, onNeedsPasskey: () => {}, onMaintenance: () => {} };
 
-async function request<T>(method: string, path: string, body?: unknown, raw?: Blob | ArrayBuffer): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, raw?: Blob | ArrayBuffer | FormData): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (raw !== undefined) headers["Content-Type"] = "application/octet-stream";
+  // A form sets its own multipart Content-Type, with the boundary the browser picks.
+  if (raw !== undefined && !(raw instanceof FormData)) headers["Content-Type"] = "application/octet-stream";
   const response = await fetch(`${apiConfig.base}${path}`, {
     method,
     headers,
@@ -50,6 +51,8 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   delete: <T>(path: string) => request<T>("DELETE", path),
   upload: <T>(path: string, file: Blob | ArrayBuffer) => request<T>("POST", path, undefined, file),
+  /** Sends several files and fields at once, as a multipart form. */
+  form: <T>(path: string, form: FormData) => request<T>("POST", path, undefined, form),
 };
 
 /** Builds a query string from defined values only. */

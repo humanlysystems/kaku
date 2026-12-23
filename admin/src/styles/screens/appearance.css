@@ -216,3 +216,58 @@
   .ap-aside { position: static; }
   .ap-footer-text { width: 55%; }
 }
+
+/* Your fonts (AppearanceStyleText mockup): each family's name, a line set in it, and what it holds. */
+.ap-font-row { padding-top: 14px; padding-bottom: 14px; }
+.ap-font-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ap-font-name { font-size: 14px; font-weight: 600; }
+.ap-font-sample { font-size: 20px; line-height: 1.3; color: var(--text); }
+
+/* The upload dialog (AppearanceStyleFontUpload mockup). */
+.ap-font-dialog { width: min(480px, calc(100vw - 32px)); }
+.ap-file-set { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-file-set legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+.ap-file-list { border: 1px solid var(--line); border-radius: 12px; }
+.ap-file-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); }
+.ap-file-row:last-child { border-bottom: 0; }
+.ap-file-style { font-size: 13px; font-weight: 600; }
+.ap-file-detail { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ap-file-name { font-size: 13px; overflow-wrap: anywhere; }
+.ap-font-preview-field { display: flex; flex-direction: column; gap: 6px; }
+.ap-font-preview-label { font-size: 13px; font-weight: 500; }
+.ap-font-preview { display: block; padding: 14px 16px; border-radius: 10px; background: var(--panel-hover); font-size: 20px; line-height: 1.35; color: var(--text); }
+
+/* Photos (AppearanceStylePhotos mockup): frame cards, frame colours and the framed preview photo. */
+.ap-row-stacked { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px 16px; }
+.ap-frames { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ap-frame { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ap-frame-input { position: absolute; opacity: 0; pointer-events: none; }
+.ap-frame-card { width: 100%; box-sizing: border-box; aspect-ratio: 4 / 3; border-radius: 10px; background: var(--ground); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px var(--line); }
+.ap-frame-input:checked ~ .ap-frame-card { box-shadow: inset 0 0 0 2px var(--focus); }
+.ap-frame-input:checked ~ .ap-frame-name { color: var(--text); font-weight: 600; }
+.ap-frame-input:focus-visible ~ .ap-frame-card { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ap-frame-name { font-size: 13px; color: var(--text-2); text-align: center; }
+.ap-frame-photo { display: block; width: 64px; height: 48px; background: #aeb4bb; }
+.ap-frame-sample { display: block; }
+.ap-frame-sample-thin { padding: 2px; background: var(--panel); box-shadow: 0 0 0 1px var(--chip-line); }
+.ap-frame-sample-wide { padding: 7px; background: var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+.ap-frame-sample-wide .ap-frame-photo { width: 54px; height: 40px; }
+.ap-frame-sample-polaroid { display: flex; flex-direction: column; gap: 4px; padding: 5px 5px 4px; background: var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+.ap-frame-sample-polaroid .ap-frame-photo { width: 52px; height: 46px; }
+.ap-frame-band { display: block; width: 30px; height: 3px; margin: 2px auto 1px; border-radius: 2px; background: var(--line-strong); }
+@media (max-width: 560px) { .ap-frames { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The frame colours are the ones the site draws (src/render/document.ts, FRAME_COLOUR). */
+.ap-frame-colour-white { --swatch: #ffffff; }
+.ap-frame-colour-cream { --swatch: #f3ebd8; }
+.ap-frame-colour-black { --swatch: #1d1d1f; }
+.ap-swatch-dot.ap-frame-colour-white { box-sizing: border-box; border: 1px solid var(--line-strong); }
+.ap-swatch-dot.ap-frame-colour-cream { box-sizing: border-box; border: 1px solid #a39878; }
+.ap-style-preview-photo { align-self: center; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; width: 170px; box-sizing: border-box; background: var(--swatch); }
+.ap-style-preview-photo-thin { padding: 1px; }
+.ap-style-preview-photo-wide { padding: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
+.ap-style-preview-photo-polaroid { padding: 8px 8px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
+.ap-style-preview-photo-polaroid:not(:has(.ap-style-preview-caption)) { padding-bottom: 28px; }
+.ap-style-preview-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; background: #eef0f2; color: var(--text-3); font-size: 11px; }
+.ap-style-preview-caption { padding: 4px 0 10px; text-align: center; font-family: var(--font-writing); font-size: 13px; font-style: italic; color: var(--text-2); }
+.ap-frame-colour-black .ap-style-preview-caption { color: #f2f2f7; }
+.ap-style-preview-justify .ap-style-preview-body { text-align: justify; hyphens: auto; }

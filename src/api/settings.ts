@@ -12,7 +12,7 @@ import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
+import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
 import { fitSectionLayouts, manifestFor, themeHome } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -171,6 +171,18 @@ function sharing(value: unknown, sections: readonly Section[]): SharingSettings 
   };
 }
 
+/** Site search: on or off, and which kinds of entry it covers, in a fixed order. */
+function search(value: unknown): SearchSettings {
+  const body = asBody(value ?? DEFAULT_SETTINGS.reading.search);
+  const covers = stringList(body, "covers", { maxItems: SEARCH_TYPES.length, maxLength: 10 });
+  const unknown = covers.find((type) => !(SEARCH_TYPES as readonly string[]).includes(type));
+  if (unknown !== undefined) throw badRequest(`Search cannot cover ${unknown}.`, { field: "search.covers" });
+  const enabled = bool(body, "enabled", true);
+  // A search that covers nothing would be a search page that never finds anything.
+  if (enabled && covers.length === 0) throw badRequest("Choose at least one kind of entry for search to cover, or turn site search off.", { field: "search.covers" });
+  return { enabled, covers: SEARCH_TYPES.filter((type) => covers.includes(type)) };
+}
+
 function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
   if (!Array.isArray(body.sections) || body.sections.length > MAX_SECTIONS) throw badRequest(`sections must be a list of at most ${MAX_SECTIONS}.`, { field: "sections" });
   const sections = body.sections.map(section);
@@ -197,6 +209,7 @@ function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
       notifyOwners: bool(comments, "notifyOwners", true),
     },
     sharing: sharing(body.sharing, sections),
+    search: search(body.search),
   };
 }
 
@@ -226,11 +239,29 @@ function seo(body: Body): SettingsGroups["seo"] {
   };
 }
 
+/** Photos in posts (AppearanceStylePhotos mockup). Settings saved before these existed send none and get the defaults. */
+function photos(value: unknown): PhotoSettings {
+  const body = asBody(value ?? DEFAULT_SETTINGS.appearance.photos);
+  return {
+    fullScreen: bool(body, "fullScreen", true),
+    frame: oneOf(body, "frame", PHOTO_FRAMES),
+    frameColour: oneOf(body, "frameColour", FRAME_COLOURS),
+    polaroidCaption: bool(body, "polaroidCaption", true),
+  };
+}
+
+/** The family names of the uploaded fonts, which the heading and body menus offer after the theme's own. */
+async function uploadedFamilies(db: D1Database): Promise<string[]> {
+  const { results } = await db.prepare("SELECT family FROM fonts").all<{ family: string }>();
+  return results.map((row) => row.family);
+}
+
 /**
- * Theme and style. The mode, accent and fonts must be ones the chosen theme declares in theme.json;
- * Appearance shows nothing else, so anything outside them is a stale or hand-made request.
+ * Theme and style. The mode, accent and fonts must be ones the chosen theme declares in theme.json,
+ * or for fonts one the owner uploaded; Appearance shows nothing else, so anything outside them is a
+ * stale or hand-made request.
  */
-function appearance(body: Body): SettingsGroups["appearance"] {
+function appearance(body: Body, uploaded: readonly string[]): SettingsGroups["appearance"] {
   const theme = oneOf(body, "theme", THEME_NAMES);
   const manifest = manifestFor(theme);
   const accent = text(body, "accent", { max: 7 });
@@ -239,14 +270,16 @@ function appearance(body: Body): SettingsGroups["appearance"] {
     theme,
     mode: oneOf(body, "mode", manifest.modes),
     accent,
-    headingFont: oneOf(body, "headingFont", manifest.fonts.heading),
-    bodyFont: oneOf(body, "bodyFont", manifest.fonts.body),
+    headingFont: oneOf(body, "headingFont", [...manifest.fonts.heading, ...uploaded]),
+    bodyFont: oneOf(body, "bodyFont", [...manifest.fonts.body, ...uploaded]),
     textSize: oneOf(body, "textSize", ["small", "medium", "large"] as const),
     roundedImages: bool(body, "roundedImages"),
     menuPlacement: oneOf(body, "menuPlacement", ["top", "left", "right", "off"] as const),
     footerText: text(body, "footerText", { max: 300, optional: true }),
     showCredit: bool(body, "showCredit"),
     showSocial: bool(body, "showSocial"),
+    textAlign: oneOf(body, "textAlign", ["left", "justify"] as const, "left"),
+    photos: photos(body.photos),
   };
 }
 
@@ -347,7 +380,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     if (taken) throw badRequest(taken, { field: "policy" });
     value = next;
   }
-  else if (group === "appearance") value = appearance(body);
+  else if (group === "appearance") value = appearance(body, await uploadedFamilies(context.env.DB));
   else if (group === "security") {
     const { user } = requireRecentSignIn(context);
     const current = before as SettingsGroups["security"];
@@ -412,7 +445,7 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   const held = await holdSettings(context.env.DB, "appearance");
-  const value = appearance(overStored(sent, held.value));
+  const value = appearance(overStored(sent, held.value), await uploadedFamilies(context.env.DB));
   // A theme switch moves each section to the nearest layout the new theme offers, and sets the home
   // page out the way the new theme does, in the same save. Kaku lists both before the save.
   const heldReading = await holdSettings(context.env.DB, "reading");

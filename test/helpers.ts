@@ -132,11 +132,11 @@ export async function makeAssertion(key: SoftKey, credentialId: string, challeng
 const randomHex = (): string => crypto.getRandomValues(new Uint16Array(1))[0]!.toString(16);
 
 /** Calls the Worker on the site's own origin, with JSON (or raw bytes) and an Origin header like a browser. */
-export async function call(path: string, options: { method?: string; body?: unknown; raw?: Uint8Array; cookie?: string; origin?: string | null; ip?: string } = {}): Promise<Response> {
+export async function call(path: string, options: { method?: string; body?: unknown; raw?: Uint8Array; contentType?: string; cookie?: string; origin?: string | null; ip?: string } = {}): Promise<Response> {
   // A fresh documentation-range /64 per call keeps per-IP limits from leaking between tests.
   const headers: Record<string, string> = { "CF-Connecting-IP": options.ip ?? `2001:db8:${randomHex()}:${randomHex()}::1` };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.raw !== undefined) headers["Content-Type"] = "application/octet-stream";
+  if (options.raw !== undefined) headers["Content-Type"] = options.contentType ?? "application/octet-stream";
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
   const body = options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));

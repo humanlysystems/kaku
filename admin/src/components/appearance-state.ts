@@ -20,6 +20,24 @@ export interface AppearanceSettings {
   footerText: string;
   showCredit: boolean;
   showSocial: boolean;
+  textAlign: "left" | "justify";
+  photos: PhotoSettings;
+}
+
+/** Photos in posts, as Appearance › Style › Photos sets them (src/db/settings.ts holds the server's copy). */
+export interface PhotoSettings {
+  fullScreen: boolean;
+  frame: "none" | "thin" | "wide" | "polaroid";
+  frameColour: "white" | "cream" | "black" | "accent";
+  polaroidCaption: boolean;
+}
+
+/** A font uploaded in Your fonts, as GET /appearance/fonts lists it. */
+export interface UploadedFont {
+  id: string;
+  family: string;
+  styles: ("regular" | "italic" | "bold")[];
+  bytes: number;
 }
 
 export interface Section {
@@ -60,6 +78,8 @@ export class AppearanceStore {
   menus: Record<MenuLocation, MenuRow[]>;
   /** The section the Layouts preview shows: the one changed last. */
   previewPath: string | null = null;
+  /** Uploaded fonts. They are saved on upload and removal, outside the draft. */
+  fonts: UploadedFont[] = [];
   private listeners = new Set<() => void>();
 
   constructor(data: AppearanceResponse) {
@@ -70,8 +90,14 @@ export class AppearanceStore {
   }
 
   static async load(): Promise<AppearanceStore> {
-    return new AppearanceStore(await api.get<AppearanceResponse>("/appearance"));
+    const [data, uploaded] = await Promise.all([api.get<AppearanceResponse>("/appearance"), api.get<{ fonts: UploadedFont[] }>("/appearance/fonts")]);
+    const store = new AppearanceStore(data);
+    store.fonts = uploaded.fonts;
+    return store;
   }
+
+  /** The family names of the uploaded fonts, which both font menus list after the theme's own. */
+  uploadedFamilies = (): string[] => this.fonts.map((font) => font.family);
 
   get theme() {
     return themeByName(this.appearance.theme);
@@ -108,8 +134,10 @@ export class AppearanceStore {
     settings.theme = name;
     if (!theme.modes.includes(settings.mode)) settings.mode = theme.defaultMode;
     if (!theme.accents.some((accent) => accent.value.toLowerCase() === settings.accent.toLowerCase())) settings.accent = theme.accents[0]!.value;
-    if (!theme.fonts.heading.includes(settings.headingFont)) settings.headingFont = theme.fonts.heading[0]!;
-    if (!theme.fonts.body.includes(settings.bodyFont)) settings.bodyFont = theme.fonts.body[0]!;
+    // An uploaded font works under every theme, so it stays chosen.
+    const uploaded = this.uploadedFamilies();
+    if (!theme.fonts.heading.includes(settings.headingFont) && !uploaded.includes(settings.headingFont)) settings.headingFont = theme.fonts.heading[0]!;
+    if (!theme.fonts.body.includes(settings.bodyFont) && !uploaded.includes(settings.bodyFont)) settings.bodyFont = theme.fonts.body[0]!;
     for (const section of this.sections) {
       const next = layoutUnder(theme, section.layout);
       if (next.id === section.layout) continue;

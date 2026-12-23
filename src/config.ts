@@ -21,6 +21,9 @@ export const GENERATED_PATHS = [
   "/favicon-light-32.png",
   "/favicon-dark-32.png",
   "/apple-touch-icon.png",
+  // Site search: the results page the Worker answers, and the index it and the page's script read.
+  "/search",
+  "/search-index.json",
 ] as const;
 
 export const SESSION = {
@@ -91,6 +94,35 @@ export const MEDIA_LIMITS = {
   maxTotalPixels: 100_000_000,
   variantWidths: [2000, 1200, 600],
 } as const;
+
+/** A gallery block in a post or page (EditorGallery mockup). */
+export const GALLERY_LIMITS = {
+  images: 40,
+  altChars: 300,
+  captionChars: 300,
+} as const;
+
+/** Fonts the owner uploads in Appearance › Style › Your fonts (AppearanceStyleFontUpload mockup). */
+export const FONT_LIMITS = {
+  /** One WOFF2 file. A Latin family is 20 to 200 KB per style; this leaves room for wider character sets. */
+  fileBytes: 2 * 1024 * 1024,
+  families: 10,
+  familyNameChars: 60,
+} as const;
+
+/** Site search: the /search page and the index built into each site version. */
+export const SEARCH_LIMITS = {
+  queryChars: 100,
+  /** Words read from one query; a longer query matches on its first ones. */
+  queryWords: 8,
+  results: 20,
+  /** Words of each entry's text kept in the index, so a long post does not grow the file without bound. */
+  wordsPerEntry: 2000,
+  excerptChars: 240,
+} as const;
+
+/** A post shows a contents list only when it has at least this many top-level headings (PublishContents mockup). */
+export const CONTENTS_MIN_HEADINGS = 3;
 
 export const KEEP = {
   revisionsPerEntry: 50,

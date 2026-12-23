@@ -94,14 +94,14 @@ export function forgetSite(env: Pick<Env, "SITE_COPY">): void {
 /** The bytes the held values count against the budget. Used by tests. */
 export const heldListBytes = (): number => heldBytes;
 
-interface Match {
+export interface Match {
   object?: ListedObject;
   redirect?: ListedRedirect;
   notFound: ListedObject;
 }
 
 /** Finds a path in a site version's list, reading only the route file it falls in. Null when the list is gone. */
-async function matchPath(env: Env, versionId: string, path: string): Promise<Match | null> {
+export async function matchPath(env: Env, versionId: string, path: string): Promise<Match | null> {
   const stored = await cached(`${siteKey(env)}version:${versionId}`, () => readStoredList(env, versionId));
   if (!stored) return null;
   // A list written before route files holds every path itself.
@@ -111,10 +111,10 @@ async function matchPath(env: Env, versionId: string, path: string): Promise<Mat
   return { object: file?.paths[path], redirect: file?.redirects[path], notFound: stored.notFound };
 }
 
-const NO_CACHE = { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" };
+export const NO_CACHE = { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" };
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
-async function serveObject(request: Request, env: Env, object: ListedObject, status: number): Promise<Response> {
+export async function serveObject(request: Request, env: Env, object: ListedObject, status: number): Promise<Response> {
   const etag = `"${object.key.slice(object.key.lastIndexOf("/") + 1)}"`;
   const headers: Record<string, string> = { ...NO_CACHE, ...publicPageHeaders(object), "Content-Type": object.type, ETag: etag, ...(object.immutable ? { "Cache-Control": IMMUTABLE } : {}) };
   if (status === 200 && request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });

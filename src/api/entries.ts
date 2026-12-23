@@ -152,10 +152,11 @@ function checkProjectLinks(fields: Body): void {
   }
 }
 
-/** The Publish step's cover caption and share switch reach the public page, so each is checked here. */
+/** The Publish step's cover caption, share and contents list switches reach the public page, so each is checked here. */
 function checkPublishFields(fields: Body): void {
   if (fields.coverCaption !== undefined) text(fields, "coverCaption", { max: ENTRY_LIMITS.coverCaptionChars, optional: true });
   if (fields.share !== undefined && typeof fields.share !== "boolean") throw badRequest("share must be true or false.", { field: "share" });
+  if (fields.contents !== undefined && typeof fields.contents !== "boolean") throw badRequest("contents must be true or false.", { field: "contents" });
 }
 
 /** The body from the request, refused unless it is a document the editor could have written. */

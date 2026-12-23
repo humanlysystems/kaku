@@ -4,6 +4,7 @@
 // It runs in the Worker and in the admin, so nothing here touches the DOM.
 
 import { type DOMOutputSpec, Fragment, Node, Schema } from "prosemirror-model";
+import { GALLERY_LIMITS } from "../config";
 import { videoLink } from "../lib/video-links";
 
 /** Lists, quotes and tables nest; a document deeper than this was not written in the editor. */
@@ -13,6 +14,7 @@ const MAX_DEPTH = 40;
 interface PastedElement {
   getAttribute(name: string): string | null;
   querySelector(selector: string): PastedElement | null;
+  querySelectorAll(selector: string): ArrayLike<PastedElement>;
   readonly textContent: string | null;
 }
 
@@ -34,6 +36,46 @@ const oneOf = (allowed: readonly unknown[]) => (value: unknown) => {
 
 function isVideoAddress(value: unknown): void {
   if (typeof value !== "string" || !videoLink(value)) throw new RangeError("Expected a YouTube or Vimeo video address.");
+}
+
+/** How a gallery sets out its photos (EditorGallery mockup): a grid, two columns, or one tall photo beside two small ones. */
+export const GALLERY_LAYOUTS = ["grid", "columns", "feature"] as const;
+export type GalleryLayout = (typeof GALLERY_LAYOUTS)[number];
+
+/** One photo of a gallery. `src` is its /media/ address, so it counts as a use of that file as an image block does. */
+export interface GalleryImage {
+  src: string;
+  alt: string;
+  caption: string;
+}
+
+/** A library address: /media/ and a key of the characters the server's own keys use. */
+const MEDIA_ADDRESS = /^\/media\/[A-Za-z0-9._\-/]{1,300}$/;
+
+const isShortText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
+
+function isGalleryImage(value: unknown): value is GalleryImage {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const image = value as Record<string, unknown>;
+  const keys = Object.keys(image);
+  return keys.length === 3 && typeof image.src === "string" && MEDIA_ADDRESS.test(image.src) && !image.src.includes("..") && isShortText(image.alt, GALLERY_LIMITS.altChars) && isShortText(image.caption, GALLERY_LIMITS.captionChars);
+}
+
+/** A gallery holds 1 to GALLERY_LIMITS.images photos from the library, each with exactly src, alt and caption. */
+function isGalleryImages(value: unknown): void {
+  if (!Array.isArray(value) || value.length === 0 || value.length > GALLERY_LIMITS.images || !value.every(isGalleryImage)) {
+    throw new RangeError(`A gallery holds 1 to ${GALLERY_LIMITS.images} photos from Media, each with a description and a caption.`);
+  }
+}
+
+function galleryAttributes(gallery: PastedElement): Record<string, unknown> | false {
+  const layout = gallery.getAttribute("data-gallery");
+  const images = Array.from(gallery.querySelectorAll("figure")).flatMap((figure) => {
+    const image = figure.querySelector("img[src]");
+    const src = image?.getAttribute("src") ?? "";
+    return MEDIA_ADDRESS.test(src) ? [{ src, alt: image?.getAttribute("alt") ?? "", caption: figure.querySelector("figcaption")?.textContent?.trim() ?? "" }] : [];
+  });
+  return images.length > 0 && (GALLERY_LAYOUTS as readonly (string | null)[]).includes(layout) ? { layout, images: images.slice(0, GALLERY_LIMITS.images) } : false;
 }
 
 function photoAttributes(figure: PastedElement): Record<string, unknown> | false {
@@ -76,6 +118,18 @@ export const bodySchema = new Schema({
         { tag: "img[src]", getAttrs: reads((image) => ({ src: image.getAttribute("src"), alt: image.getAttribute("alt") ?? "" })) },
       ],
       toDOM: (node): DOMOutputSpec => ["figure", ["img", { src: node.attrs.src as string, alt: node.attrs.alt as string }], ["figcaption", node.attrs.caption as string]],
+    },
+    gallery: {
+      attrs: { layout: { default: "grid", validate: oneOf(GALLERY_LAYOUTS) }, images: { validate: isGalleryImages } },
+      group: "block",
+      draggable: true,
+      // Above the image rule, which would read the gallery's first figure as one photo.
+      parseDOM: [{ tag: "div[data-gallery]", priority: 60, getAttrs: reads(galleryAttributes) }],
+      toDOM: (node): DOMOutputSpec => [
+        "div",
+        { "data-gallery": node.attrs.layout as string, class: "ed-gallery-copy" },
+        ...(node.attrs.images as GalleryImage[]).map((image): DOMOutputSpec => ["figure", ["img", { src: image.src, alt: image.alt }], ["figcaption", image.caption]]),
+      ],
     },
     embed: {
       attrs: { url: { validate: isVideoAddress } },
@@ -198,6 +252,7 @@ export function bodyText(body: Node): string {
   const blocks: string[] = [];
   body.descendants((node) => {
     if (node.type === nodes.image) blocks.push([node.attrs.alt, node.attrs.caption].filter(Boolean).join("\n"));
+    else if (node.type === nodes.gallery) blocks.push((node.attrs.images as GalleryImage[]).flatMap((image) => [image.alt, image.caption]).filter(Boolean).join("\n"));
     else if (node.type === nodes.table) blocks.push(tableText(node));
     else if (node.isTextblock) blocks.push(lineText(node));
     return !node.isTextblock && node.type !== nodes.table;

@@ -45,6 +45,12 @@ export interface AuthorProfile {
   showBox: boolean;
 }
 
+/** One top-level heading of a post: its anchor id and its text, for the contents list. */
+export interface ContentsItem {
+  id: string;
+  text: string;
+}
+
 export interface PublishedEntry {
   id: string;
   type: "post" | "page" | "project";
@@ -84,6 +90,12 @@ export interface PublishedEntry {
   pinned: boolean;
   menuOrder: number;
   readingMinutes: number;
+  /**
+   * The post's contents list: its top-level headings, each linking to `#id`. Empty unless the post
+   * has at least CONTENTS_MIN_HEADINGS of them and its Publish step leaves the list on. Pages and
+   * projects never have one.
+   */
+  contents: ContentsItem[];
 }
 
 export interface MenuLink {
@@ -134,6 +146,42 @@ export interface SiteData {
   privacyPath?: string;
   /** The newsletter signup form, only when Integrations has it on; themes place it at the end of posts and on the home page. */
   newsletter?: NewsletterFormData;
+  /** Site search, only while Settings › Reading has it on; themes place `{{> kaku/search-box}}` in the header. */
+  search?: SiteSearchData;
+}
+
+/**
+ * The header search box and the results page (SettingsReadingSearch mockup). The box is a plain GET
+ * form to `action` with the query in `q`, so it works without scripts; the page's live search script
+ * reads `indexUrl` to show results as the reader types.
+ */
+export interface SiteSearchData {
+  action: "/search";
+  indexUrl: "/search-index.json";
+  /** The longest query the results page reads; the box's maxlength. */
+  maxQueryChars: number;
+}
+
+/** One result on the search page. Marked HTML has the matched words in <mark>, everything else escaped. */
+export interface SearchResultView {
+  title: SafeHtml;
+  path: string;
+  /** The section's name, "Page" or the projects section's name, as the results list shows under the title. */
+  section: string;
+  /** Publish date for posts; empty for pages and projects, which show no date on the site. */
+  date: string;
+  excerpt: SafeHtml;
+}
+
+/** What the search page shows for one query (MinimalSearchResults and MinimalSearchEmpty mockups). */
+export interface SearchPageData {
+  /** The query as the reader typed it, trimmed and cut to the length the page reads. */
+  query: string;
+  results: SearchResultView[];
+  /** Matches across the whole index; results hold at most SEARCH_LIMITS.results of them. */
+  total: number;
+  /** What search covers, in words, for the no-results line: "posts, pages and projects". */
+  covers: string;
 }
 
 export interface SectionInfo {
@@ -317,6 +365,8 @@ export interface RenderedBody {
   bodyClass?: string;
   /** The page holds share buttons whose Copy link and Share… need Kaku's share script. */
   shareScript?: boolean;
+  /** The page holds the search box, whose live results need Kaku's search script. */
+  searchScript?: boolean;
 }
 
 export interface ThemeLayout {

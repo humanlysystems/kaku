@@ -30,7 +30,7 @@ const PART_NOTES: Record<(typeof KAKU_PARTS)[number], string> = {
   "contact-form": "The contact form on the page at /contact. Classes: contact-form, form-row, form-field, form-actions, form-button, form-note, form-notice.",
   newsletter: "The newsletter signup, when Integrations has it on. Classes: newsletter, newsletter-title, newsletter-row, form-field, form-button, form-note.",
   share: "The share buttons, as plain links. Copy link and Share… show only where Kaku's share script finds the browser can do them; the block then carries data-share-sheet when the phone has a share sheet. Classes: share, share-label, share-list, share-item, share-item-network, share-item-copy, share-item-native, share-button, share-<button>, share-status.",
-  "search-box": "Site search. Search is not built, so it places nothing.",
+  "search-box": "The site search button and box. It places nothing while search is off in Settings › Reading.",
   "cookie-notice": "The cookie notice. Kaku already writes it first in the page body, where keyboard and screen reader users meet it first, so the part places nothing. Style it with the classes cookie-notice, cookie-actions and cookie-change.",
   pagination: "Newer, page numbers and Older on list and tag pages. Classes: pager, pager-newer, pager-older, pager-number, pager-gap, pager-off.",
   contents: "A post's contents list. It is not built, so it places nothing.",

@@ -83,6 +83,8 @@ export interface EntryFields {
   coverCaption?: string;
   /** Whether this post shows the site's share buttons; missing means it follows Settings › Reading. */
   share?: boolean;
+  /** Whether this post shows a contents list (PublishContents mockup); missing means yes, with 3 or more headings. */
+  contents?: boolean;
   [other: string]: unknown;
 }
 

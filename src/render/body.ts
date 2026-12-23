@@ -4,12 +4,12 @@
 // Images from the media library get their size and WebP copies.
 
 import type { Node } from "prosemirror-model";
-import { bodyText, readBody } from "../content/body";
+import { bodyText, type GalleryImage, type GalleryLayout, readBody } from "../content/body";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
 import { slugify } from "../lib/paths";
 import { videoLink } from "../lib/video-links";
 import type { PublicSupportLink } from "./input";
-import type { MediaRef } from "./types";
+import type { ContentsItem, MediaRef } from "./types";
 
 /** Looks up a /media/ address in the build input; null for anything that is not a known file. */
 export type MediaLookup = (url: string) => MediaRef | null;
@@ -21,6 +21,8 @@ interface RenderContext {
   lookup: MediaLookup;
   support: PublicSupportLink | null;
   headingIds: Set<string>;
+  /** Top-level headings in the order they are written, for the contents list. */
+  contents: ContentsItem[];
 }
 
 const children = (node: Node): Node[] => Array.from({ length: node.childCount }, (_, index) => node.child(index));
@@ -80,11 +82,23 @@ function photo(node: Node, { lookup }: RenderContext): string {
   return caption.trim() ? `<figure class="${classes}">${image}<figcaption>${escapeHtml(caption.trim())}</figcaption></figure>\n` : `<p class="${classes}">${image}</p>\n`;
 }
 
-function heading(node: Node, { headingIds }: RenderContext): string {
-  const base = slugify(node.textContent, HEADING_ID_CHARS);
+/**
+ * A heading's id: its text as a slug, so a link to it stays the same while the heading does, with -2,
+ * -3 and so on after a heading whose text an earlier one already used. A slug is lowercase letters,
+ * digits and hyphens only, so it is safe in an attribute and in an address.
+ */
+export function headingId(text: string, taken: Set<string>): string {
+  const base = slugify(text, HEADING_ID_CHARS);
   let id = base;
-  for (let suffix = 2; headingIds.has(id); suffix++) id = `${base}-${suffix}`;
-  headingIds.add(id);
+  for (let suffix = 2; taken.has(id); suffix++) id = `${base}-${suffix}`;
+  taken.add(id);
+  return id;
+}
+
+function heading(node: Node, { headingIds, contents }: RenderContext): string {
+  const id = headingId(node.textContent, headingIds);
+  // Only top-level (h2) headings make the contents list (MinimalPostContents mockup).
+  if (node.attrs.level === 2) contents.push({ id, text: node.textContent.trim() });
   return `<h${node.attrs.level} id="${id}">${inlineHtml(node)}</h${node.attrs.level}>\n`;
 }
 
@@ -115,6 +129,34 @@ function tableHtml(table: Node): string {
   return `<table>\n${hasHead ? `<thead>\n${row(rows[0]!)}</thead>\n` : ""}${bodyRows.length > 0 ? `<tbody>\n${bodyRows.map(row).join("")}</tbody>\n` : ""}</table>\n`;
 }
 
+/** How wide each layout draws a photo, so the browser picks the smallest copy that is sharp enough. */
+const GALLERY_SIZES: Record<GalleryLayout, { first: string; rest: string }> = {
+  grid: { first: "(min-width: 760px) 240px, 33vw", rest: "(min-width: 760px) 240px, 33vw" },
+  columns: { first: "(min-width: 760px) 360px, 50vw", rest: "(min-width: 760px) 360px, 50vw" },
+  feature: { first: "(min-width: 760px) 480px, 66vw", rest: "(min-width: 760px) 240px, 33vw" },
+};
+
+/**
+ * A gallery: each photo in a loading frame (`shot`), which a theme's stylesheet fills with a sheen
+ * and a spinner until the file arrives, so no broken-image icon or alt text ever shows. Every photo
+ * after the first screen loads lazily, which a gallery never is at the very top of a post.
+ * A photo whose address is not a known library file is left out.
+ */
+function gallery(node: Node, { lookup }: RenderContext): string {
+  const layout = node.attrs.layout as GalleryLayout;
+  const sizes = GALLERY_SIZES[layout];
+  const items = (node.attrs.images as GalleryImage[]).flatMap((image, index) => {
+    if (!safeUrl(image.src)) return [];
+    const media = lookup(image.src);
+    const size = media?.width && media.height ? ` width="${media.width}" height="${media.height}"` : "";
+    const srcset = media?.srcset ? ` srcset="${escapeHtml(media.srcset)}" sizes="${index === 0 ? sizes.first : sizes.rest}"` : "";
+    const picture = `<span class="shot"><img src="${escapeHtml(image.src)}" alt="${escapeHtml(image.alt || media?.alt || "")}"${size}${srcset} loading="lazy" decoding="async"></span>`;
+    const caption = image.caption.trim() ? `<figcaption>${escapeHtml(image.caption.trim())}</figcaption>` : "";
+    return [`<figure class="gallery-item">${picture}${caption}</figure>`];
+  });
+  return items.length > 0 ? `<div class="gallery gallery-${layout}" data-count="${items.length}">\n${items.join("\n")}\n</div>\n` : "";
+}
+
 function embed(node: Node): string {
   const player = videoLink(node.attrs.url as string)?.player;
   return player ? `<figure class="embed"><iframe src="${escapeHtml(player)}" title="Video" loading="lazy" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></figure>\n` : "";
@@ -143,6 +185,8 @@ function blockHtml(node: Node, context: RenderContext): string {
       return "<hr>\n";
     case "image":
       return photo(node, context);
+    case "gallery":
+      return gallery(node, context);
     case "embed":
       return embed(node);
     case "support":
@@ -161,18 +205,22 @@ export interface RenderedBody {
   /** True when the body holds photos and nothing else. */
   onlyPhotos: boolean;
   readingMinutes: number;
+  /** Every top-level heading, with the id its page anchor uses. */
+  contents: ContentsItem[];
 }
 
 export function renderBody(body: Node, lookup: MediaLookup, support: PublicSupportLink | null = null): RenderedBody {
-  const context: RenderContext = { lookup, support, headingIds: new Set() };
+  const context: RenderContext = { lookup, support, headingIds: new Set(), contents: [] };
   const text = bodyText(body);
   const words = text.split(/\s+/).filter(Boolean).length;
   const shown = children(body).filter((block) => block.type.name !== "paragraph" || block.content.size > 0);
+  const blocks = children(body).map((block) => blockHtml(block, context)).join("");
   return {
-    html: raw(children(body).map((block) => blockHtml(block, context)).join("")),
+    html: raw(blocks),
     text,
-    onlyPhotos: shown.length > 0 && shown.every((block) => block.type.name === "image"),
+    onlyPhotos: shown.length > 0 && shown.every((block) => block.type.name === "image" || block.type.name === "gallery"),
     readingMinutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)),
+    contents: context.contents,
   };
 }
 

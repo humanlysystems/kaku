@@ -1,12 +1,13 @@
-// The + beside an empty line (Editor and EditorAI mockups): image from Media, upload, video link,
-// code block, divider, and the Support block while a support link is on in Integrations. Each
-// replaces the empty line it was opened on.
+// The + beside an empty line (Editor, EditorAI and EditorPlusMenu mockups): image from Media, gallery,
+// upload, video link, code block, divider, and the Support block while a support link is on in
+// Integrations. Each replaces the empty line it was opened on.
 
 import { Fragment, type Node as ProseNode, Slice } from "prosemirror-model";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { videoLink } from "../../../src/lib/video-links";
 import { bodySchema, MARKS, NODES } from "./editor-document";
+import { GALLERY_MAX_IMAGES, galleryImage } from "./editor-gallery";
 import { editorIcon, type EditorIconName } from "./editor-icons";
 import type { MediaItem } from "./upload";
 import { h } from "../dom";
@@ -16,6 +17,8 @@ export interface InsertSources {
   fromMedia: () => Promise<MediaItem | null>;
   /** Picks a file and uploads it into this entry's folder; resolves with it or null. */
   upload: () => Promise<MediaItem | null>;
+  /** Picks several images from Media or uploads new ones, at most `limit`; resolves with them, or []. */
+  pickImages: (limit: number) => Promise<MediaItem[]>;
   /** The support provider's name while a support link is on, such as "Ko-fi"; null hides the Support block. */
   supportLabel?: () => string | null;
 }
@@ -56,6 +59,7 @@ class InsertView {
       "div",
       { class: "ed-ins-actions", hidden: true },
       action("Image from Media", "image", () => void this.insertMedia(this.sources.fromMedia)),
+      action("Gallery", "gallery", () => void this.insertGallery()),
       action("Upload a file", "upload", () => void this.insertMedia(this.sources.upload)),
       action("Embed a video link", "video", () => this.showEmbedField()),
       action("Code block", "code", () => this.replaceLine([nodes.code_block.create()], true)),
@@ -120,6 +124,11 @@ class InsertView {
     }
     this.embedInput.removeAttribute("aria-invalid");
     this.replaceLine([nodes.embed.create({ url }), nodes.paragraph.create()]);
+  }
+
+  private async insertGallery(): Promise<void> {
+    const images = (await this.sources.pickImages(GALLERY_MAX_IMAGES)).filter((item) => item.mime.startsWith("image/")).map(galleryImage);
+    if (images.length) this.replaceLine([nodes.gallery.create({ layout: "grid", images }), nodes.paragraph.create()]);
   }
 
   private async insertMedia(source: () => Promise<MediaItem | null>): Promise<void> {

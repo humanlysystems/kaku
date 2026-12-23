@@ -37,6 +37,29 @@ export interface SharingSettings {
   pages: boolean;
 }
 
+/** What site search can cover (Settings › Reading › Search). */
+export const SEARCH_TYPES = ["post", "page", "project"] as const;
+export type SearchType = (typeof SEARCH_TYPES)[number];
+
+/** Site search (SettingsReadingSearch mockup): on by default, covering every kind of entry. */
+export interface SearchSettings {
+  enabled: boolean;
+  covers: SearchType[];
+}
+
+/** The frames Appearance › Style draws around photos in posts (AppearanceStylePhotos mockup). */
+export const PHOTO_FRAMES = ["none", "thin", "wide", "polaroid"] as const;
+export const FRAME_COLOURS = ["white", "cream", "black", "accent"] as const;
+
+/** Photos in posts: the full-screen view and the frame drawn around each photo. Covers are never framed. */
+export interface PhotoSettings {
+  fullScreen: boolean;
+  frame: (typeof PHOTO_FRAMES)[number];
+  frameColour: (typeof FRAME_COLOURS)[number];
+  /** With the Polaroid frame, the caption sits in the frame's wide bottom band; off puts it under the frame. */
+  polaroidCaption: boolean;
+}
+
 export type HomeBlock =
   | { kind: "intro" }
   | { kind: "latest"; section: string; count: number }
@@ -73,6 +96,7 @@ export interface SettingsGroups {
       notifyOwners: boolean;
     };
     sharing: SharingSettings;
+    search: SearchSettings;
   };
   seo: {
     /** The home page's title in search results; empty falls back to the site title. */
@@ -109,6 +133,9 @@ export interface SettingsGroups {
     footerText: string;
     showCredit: boolean;
     showSocial: boolean;
+    /** Post and page text: left, or justified with hyphenation on screens wider than a phone. */
+    textAlign: "left" | "justify";
+    photos: PhotoSettings;
   };
   privacy: {
     /** Publish the generated policy at /privacy and link it from the footer. */
@@ -186,6 +213,8 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     comments: { enabled: true, closeAfterDays: 0, holdFirst: "always", nestDepth: 5, notifyOwners: true },
     // Off, as in WordPress and Ghost: a site shows share buttons only once its owner turns them on.
     sharing: { enabled: false, placement: "end", buttons: ["copy", "facebook", "x", "linkedin", "bluesky", "pinterest", "email", "native"], hiddenSections: [], pages: false },
+    // On, as in WordPress: every site has a search page from the start.
+    search: { enabled: true, covers: ["post", "page", "project"] },
   },
   seo: {
     searchTitle: "",
@@ -212,6 +241,8 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     footerText: "",
     showCredit: true,
     showSocial: true,
+    textAlign: "left",
+    photos: { fullScreen: true, frame: "none", frameColour: "white", polaroidCaption: true },
   },
   // Both off: whether a site shows a policy or a notice is its owner's decision.
   privacy: { policy: false, ownText: "", cookieNotice: false, cookieText: "This site uses cookies to count visits. You can accept or decline them." },

@@ -9,7 +9,7 @@ import { Autosave, type SaveState } from "./editor-autosave";
 import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
 import { type AiStatus, WriteWithAi } from "./editor-ai";
 import { conflictPanel } from "./editor-conflict";
-import { pickFromMedia } from "./editor-media-picker";
+import { pickFromMedia, pickManyFromMedia } from "./editor-media-picker";
 import { createProseEditor, type ProseEditor } from "./editor-prosemirror";
 import { publishPanel, type PublishDraft } from "./editor-publish";
 import { KEPT_REVISIONS, revisionsPanel } from "./editor-revisions";
@@ -130,7 +130,12 @@ export class EditorSession {
       mount: body,
       body: data.entry.body_json,
       label: this.type === "page" ? "Page text" : "Post text",
-      sources: { fromMedia: () => pickFromMedia(), upload: () => this.upload(), supportLabel: () => features.supportLabel },
+      sources: {
+        fromMedia: () => pickFromMedia(),
+        upload: () => this.upload(),
+        pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the gallery", limit, upload: () => this.uploadImages() }),
+        supportLabel: () => features.supportLabel,
+      },
       onChange: () => this.changed(),
     });
     this.autosave = new Autosave({
@@ -260,6 +265,21 @@ export class EditorSession {
       toast(errorMessage(error), "error");
       return null;
     }
+  }
+
+  /** Picks several images and uploads them one after another into this entry's folder; a failed one is skipped. */
+  private async uploadImages(): Promise<MediaItem[]> {
+    const files = await pickFiles(true, IMAGE_TYPES);
+    const uploaded: MediaItem[] = [];
+    for (const file of files) {
+      toast(`Uploading ${file.name}…`);
+      try {
+        uploaded.push(await uploadFile(file, { place: "entry", entry: this.entry.id }));
+      } catch (error) {
+        toast(errorMessage(error), "error");
+      }
+    }
+    return uploaded;
   }
 
   private menuEntries(): MenuEntry[] {
@@ -424,6 +444,7 @@ export class EditorSession {
         },
         canPin: can("editOthers"),
         canChangeSection: can("menusTheme"),
+        headingCount: this.prose.topHeadingCount(),
         sections: this.sections,
         fromMedia: () => pickFromMedia("Choose a cover"),
         upload: () => this.upload(IMAGE_TYPES),

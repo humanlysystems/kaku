@@ -2,7 +2,8 @@
 // holds every page the TypeScript Minimal rendered for the sample sites in theme-golden-sites.ts,
 // captured before it was removed; each page here must match after normalising the whitespace
 // between tags, the footer year and the stylesheet's content hash (Minimal's stylesheet has grown
-// the share and caption rules since).
+// the share and caption rules since). Since the capture, pages also name their section and tag
+// feeds and carry the photo frame classes on <body>; those were added to the capture by hand.
 
 import { describe, expect, it } from "vitest";
 import { renderSite } from "../src/render/site";
@@ -14,6 +15,7 @@ import { GOLDEN_SITES } from "./theme-golden-sites";
 type SampleName = "full" | "plain" | "us";
 const GOLDEN: Record<SampleName, Record<string, string>> = { full, plain, us };
 const SAMPLE_NAMES: SampleName[] = ["full", "plain", "us"];
+const PAGES_ADDED_SINCE = ["/search"];
 
 const normalise = (page: string): string =>
   page
@@ -35,7 +37,8 @@ describe("Minimal templates against the TypeScript Minimal", () => {
   for (const name of SAMPLE_NAMES) {
     it(`draws every page of the ${name} sample site the same`, async () => {
       const pages = await pagesOf(name);
-      expect(Object.keys(pages).sort()).toEqual(Object.keys(GOLDEN[name]).sort());
+      // The search page came after the TypeScript Minimal, so it is the one page not in the capture.
+      expect(Object.keys(pages).sort()).toEqual([...Object.keys(GOLDEN[name]), ...PAGES_ADDED_SINCE].sort());
       for (const [path, golden] of Object.entries(GOLDEN[name])) expect(normalise(pages[path] ?? ""), `${name} ${path}`).toBe(normalise(golden));
     });
   }

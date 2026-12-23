@@ -3,11 +3,11 @@
 // public path to its bytes; the Publisher stores each under its hash. The draft preview draws one
 // entry page with the same code (renderEntryPreview).
 
-import { GENERATED_PATHS } from "../config";
-import { html } from "../lib/html";
+import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS } from "../config";
+import { html, raw } from "../lib/html";
 import { isReservedPath, slugify } from "../lib/paths";
 import { sha256Hex } from "../lib/crypto";
-import { renderDocument, styleVariables, markCurrent, type HeadInfo } from "./document";
+import { renderDocument, styleVariables, markCurrent, type FontFaceSource, type HeadInfo } from "./document";
 import { atomFeed, type FeedInfo, llmsFull, llmsIndex, robotsTxt, rssFeed, securityTxt, siteFeed, sitemapXml } from "./generated";
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
 import { renderStoredBody } from "./body";
@@ -29,6 +29,10 @@ import type { SocialNetwork } from "../db/settings";
 import { themeFor } from "../../themes/index";
 import { DEFAULT_FEED_ITEMS } from "../config";
 import { authorPath, type SocialHandles, type StoredProfile, websiteUrl } from "../content/profiles";
+import { fontSource } from "../fonts/fonts";
+import { buildSearchIndex } from "../search/index";
+import { LIVE_SEARCH_SCRIPT } from "../search/script";
+import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, siteSearchData } from "./search";
 import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
 
 export interface RenderedFile {
@@ -109,7 +113,7 @@ const authorProfile = (profile: StoredProfile, input: BuildInput): AuthorProfile
 
 function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>): PublishedEntry {
   const fields = parseFields(publication.fields_json);
-  const { html: body, text, onlyPhotos, readingMinutes } = renderStoredBody(publication.body_json, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
+  const { html: body, text, onlyPhotos, readingMinutes, contents } = renderStoredBody(publication.body_json, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
   const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
@@ -147,6 +151,8 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     pinned: publication.pinned === 1,
     menuOrder: publication.menu_order,
     readingMinutes,
+    // The Publish step's switch is fields.contents; left unset, a post with enough headings shows the list.
+    contents: publication.type === "post" && fields.contents !== false && contents.length >= CONTENTS_MIN_HEADINGS ? contents : [],
   };
 }
 
@@ -176,6 +182,8 @@ function siteData(input: BuildInput): SiteData {
     ...(privacy?.policy ? { privacyPath: PRIVACY_PATH } : {}),
     // The form needs Turnstile like the other forms, so without a site key it is left out rather than drawn broken.
     ...(input.settings.integrations?.newsletter && input.turnstileSiteKey ? { newsletter: newsletterFormData(input.turnstileSiteKey) } : {}),
+    // Settings published before search existed have no reading.search; those sites get the default, on.
+    ...(siteSearchData(reading.search ?? DEFAULT_SETTINGS.reading.search) ? { search: siteSearchData(reading.search ?? DEFAULT_SETTINGS.reading.search)! } : {}),
   };
 }
 
@@ -352,16 +360,28 @@ async function hashedAsset(files: Map<string, RenderedFile>, name: string, body:
 const themeCss = (theme: Theme, assetUrls: ReadonlyMap<string, string>): string =>
   theme.css.replace(/asset\(([a-z0-9._/-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
 
-/** Copies the theme's files and stylesheet into the site version and returns the stylesheet links. */
-async function themeFiles(theme: Theme, site: SiteData, files: Map<string, RenderedFile>, loadAsset: AssetLoader): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
+/** The uploaded font files the heading and body fonts use, each with the address it is copied from. */
+function uploadedFaces(input: BuildInput): FontFaceSource[] {
+  const { headingFont, bodyFont } = input.settings.appearance;
+  return (input.fonts ?? []).filter((font) => font.family === headingFont || font.family === bodyFont).flatMap((font) => font.styles.map((style) => ({ family: font.family, style, url: fontSource(font.id, style) })));
+}
+
+/** Copies the theme's files, the uploaded fonts in use and the stylesheets into the site version and returns the stylesheet links. */
+async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files: Map<string, RenderedFile>, loadAsset: AssetLoader): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
   const assetUrls = new Map<string, string>();
   for (const [name, asset] of Object.entries(theme.assets)) {
     const bytes = await loadAsset(asset.source);
     // A missing font leaves the CSS fallback stack in charge rather than failing the whole build.
     if (bytes) assetUrls.set(name, await hashedAsset(files, name, bytes, asset.contentType));
   }
+  // Uploaded fonts are copied too, so a site version keeps its fonts after one is removed.
+  const faces: FontFaceSource[] = [];
+  for (const face of uploadedFaces(input)) {
+    const bytes = await loadAsset(face.url);
+    if (bytes) faces.push({ ...face, url: await hashedAsset(files, `${face.style}.woff2`, bytes, "font/woff2") });
+  }
   const css = themeCss(theme, assetUrls);
-  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest.accentsOnDark), "text/css; charset=utf-8")], assetUrls };
+  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest.accentsOnDark, faces), "text/css; charset=utf-8")], assetUrls };
 }
 
 /**
@@ -375,7 +395,8 @@ export async function previewStylesheets(input: BuildInput, prefix: string): Pro
   const theme = themeFor(input.settings.appearance.theme);
   const assetUrls = new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source]));
   const sheets = new Map<string, string>();
-  for (const css of [themeCss(theme, assetUrls), styleVariables(siteData(input).appearance, theme.manifest.accentsOnDark)]) {
+  // The preview links uploaded fonts where Kaku serves them, as it links the theme's fonts.
+  for (const css of [themeCss(theme, assetUrls), styleVariables(siteData(input).appearance, theme.manifest.accentsOnDark, uploadedFaces(input))]) {
     sheets.set(`${prefix}${(await sha256Hex(new TextEncoder().encode(css))).slice(0, HASHED_NAME_CHARS)}.css`, css);
   }
   return sheets;
@@ -416,7 +437,7 @@ async function renderBase(input: BuildInput, source: ThemeSource): Promise<Rende
   const theme = themeFor(input.settings.appearance.theme);
   const { stylesheets, assetUrls } =
     source.kind === "build"
-      ? await themeFiles(theme, site, files, source.loadAsset)
+      ? await themeFiles(theme, input, site, files, source.loadAsset)
       : { stylesheets: [...(await previewStylesheets(input, source.prefix)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
   const formatDate = dateFormatter(site);
   return {
@@ -459,6 +480,23 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   };
 }
 
+/**
+ * The search page as the site version stores it: the theme's page drawing with SEARCH_MARKER as its
+ * text, which the Worker fills in for each query (src/publisher/search.ts).
+ * Deferred: no bundled theme has a search template yet, so the page template draws it; a theme's
+ * search.html takes its place once themes have templates (agent A's theme format).
+ */
+function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; render: PageRender } {
+  const now = builtAt;
+  const entry: PublishedEntry = {
+    id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, excerpt: "", cover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
+    seoTitle: "", seoDescription: "", previewTitle: "", previewDescription: "", fields: {}, tags: [], category: null, author: "", publishedAt: now, updatedAt: now, pinned: false, menuOrder: 0, readingMinutes: 1, contents: [],
+  };
+  // Results pages are not indexed, as in WordPress and Ghost: they repeat what the entries say.
+  const head: HeadInfo = { title: `Search · ${base.site.title}`, description: `Search ${base.site.title}`, path: SEARCH_PATH, noindex: true };
+  return { head, render: (context) => base.theme.entry(context, entry, { newer: null, older: null, latest: [] }) };
+}
+
 /** The generated privacy policy, drawn by the theme's page template. */
 function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean): { head: HeadInfo; render: PageRender } {
   const contact = { pagePath: hasContactPage ? CONTACT_PAGE_PATH : null, email: input.settings.general.contactEmail };
@@ -482,14 +520,21 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
   // Copy link and Share… need a script; a page whose theme drew them says so in its result.
   const shareScript = input.settings.reading.sharing?.enabled ? await hashedAsset(files, "share.js", SHARE_SCRIPT, SCRIPT_TYPE) : undefined;
+  // The live search script loads only on pages whose theme drew the search box; without it the box's
+  // button is a plain link to the results page.
+  const searchScript = site.search ? await hashedAsset(files, "search.js", LIVE_SEARCH_SCRIPT, SCRIPT_TYPE) : undefined;
   const page: PageWriter = (path, head, render, options = {}) => {
     const { forms = false, scripts = [], sectionPath = null } = options;
     const context = contextFor(path, sectionPath);
     const rendered = render(context);
-    const pageScripts = rendered.shareScript && shareScript ? [...scripts, shareScript] : scripts;
+    const pageScripts = [...scripts, ...(rendered.shareScript && shareScript ? [shareScript] : []), ...(rendered.searchScript && searchScript ? [searchScript] : [])];
     files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, scripts: pageScripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
   const standalone = await sitePages(input, base, page, false);
+  if (site.search) {
+    const index = buildSearchIndex(standalone, base.sections, input.settings.reading.search ?? DEFAULT_SETTINGS.reading.search, contextFor(SEARCH_PATH).formatDate);
+    files.set(SEARCH_INDEX_PATH, { body: JSON.stringify(index), contentType: "application/json; charset=utf-8" });
+  }
 
   feedFiles(base, input.builtAt);
   files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), base.entries), contentType: "application/xml; charset=utf-8" });
@@ -503,7 +548,9 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
 
   const notFoundContext = contextFor("/404");
-  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets, visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
+  const notFoundBody = theme.notFound(notFoundContext);
+  const notFoundScripts = notFoundBody.searchScript && searchScript ? [searchScript] : [];
+  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, notFoundBody, { stylesheets, scripts: notFoundScripts, visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
 
   return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
 }
@@ -619,6 +666,11 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   if (site.privacyPath && !files.has(site.privacyPath)) {
     const policy = policyPage(input, base, files.has(CONTACT_PAGE_PATH));
     page(site.privacyPath, policy.head, policy.render);
+  }
+  // An entry published at /search before the address was reserved keeps it, and the site has no search page.
+  if (site.search && !files.has(SEARCH_PATH)) {
+    const shell = searchShell(base, input.builtAt);
+    page(SEARCH_PATH, shell.head, shell.render);
   }
   return standalone;
 }

@@ -68,3 +68,89 @@ export function pickFromMedia(title = "Choose an image"): Promise<MediaItem | nu
     void loadPage();
   });
 }
+
+export interface ManyPickOptions {
+  title: string;
+  /** At most this many may be chosen, the room left in the gallery. */
+  limit: number;
+  /** Picks files from the computer and uploads them; resolves with the uploaded images. */
+  upload: () => Promise<MediaItem[]>;
+}
+
+/**
+ * Opens the picker for several images at once, for a gallery (EditorPlusMenu mockup: "Gallery picks
+ * several images from Media or uploads new ones"). Each thumbnail is a toggle; Upload images adds new
+ * files to what is ticked. Resolves with the images in the order they were chosen, or [] when closed.
+ */
+export function pickManyFromMedia(options: ManyPickOptions): Promise<MediaItem[]> {
+  return new Promise((resolve) => {
+    const titleId = uid("picker");
+    const dialog = h("dialog", { class: ["dialog", "ed-pick"], "aria-labelledby": titleId });
+    const grid = h("div", { class: "ed-pick-grid" });
+    const status = h("div", { class: "ed-pick-status" });
+    const chosen: MediaItem[] = [];
+    let page = 0;
+    let shown = 0;
+    const close = (items: MediaItem[]) => {
+      dialog.close();
+      dialog.remove();
+      resolve(items);
+    };
+    const add = button("Add photos", () => close(chosen), { disabled: true });
+    const toggle = (item: MediaItem, control: HTMLElement) => {
+      const at = chosen.findIndex((picked) => picked.id === item.id);
+      if (at >= 0) chosen.splice(at, 1);
+      else if (chosen.length < options.limit) chosen.push(item);
+      control.setAttribute("aria-pressed", String(chosen.some((picked) => picked.id === item.id)));
+      add.disabled = chosen.length === 0;
+      add.textContent = chosen.length ? `Add ${chosen.length} ${chosen.length === 1 ? "photo" : "photos"}` : "Add photos";
+    };
+    const more = button("Show more", () => void loadPage(), { kind: "btn2" });
+    async function loadPage(): Promise<void> {
+      more.disabled = true;
+      try {
+        const data = await api.get<MediaPage>(`/media?page=${page + 1}`);
+        page = data.page;
+        const images = data.media.filter(isImage);
+        shown += images.length;
+        grid.append(
+          ...images.map((item) => {
+            const control = thumb(item, () => toggle(item, control));
+            control.setAttribute("aria-pressed", "false");
+            return control;
+          }),
+        );
+        const hasMore = page * data.pageSize < data.total;
+        replace(status, shown === 0 && !hasMore ? emptyState("No images yet", "Upload some with Upload images.") : null, hasMore ? more : null);
+      } catch (error) {
+        replace(status, notice(errorMessage(error), "danger"));
+      } finally {
+        more.disabled = false;
+      }
+    }
+    const upload = button(
+      "Upload images",
+      () =>
+        void options.upload().then((items) => {
+          if (items.length) close([...chosen, ...items].slice(0, options.limit));
+        }),
+      { kind: "btn2", icon: "upload" },
+    );
+    dialog.append(
+      h(
+        "div",
+        { class: "dialog-body" },
+        h("h2", { class: "dialog-title", id: titleId }, options.title),
+        grid,
+        status,
+        h("div", { class: "dialog-actions" }, button("Cancel", () => close([]), { kind: "btn2" }), upload, add),
+      ),
+    );
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close([]);
+    });
+    showDialog(dialog);
+    void loadPage();
+  });
+}

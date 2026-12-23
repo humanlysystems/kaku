@@ -4,6 +4,7 @@
 
 import type { AiProvider, SettingsGroups, SupportLink } from "../db/settings";
 import { safeUrl } from "../lib/html";
+import type { UploadedFont } from "../fonts/fonts";
 import type { MenuLink } from "./types";
 import type { StoredProfile } from "../content/profiles";
 
@@ -164,4 +165,6 @@ export interface BuildInput {
   videosChangedAt?: string;
   /** Turnstile's public site key, for the forms; missing from older site versions. */
   turnstileSiteKey?: string;
+  /** The fonts uploaded in Appearance › Style; missing from site versions built before uploads existed. */
+  fonts?: UploadedFont[];
 }

@@ -58,6 +58,8 @@ export interface SettingsGroups {
     home: HomeBlock[];
     comments: { enabled: boolean; closeAfterDays: 0 | 30 | 90 | 365; holdFirst: "always" | "none"; nestDepth: 0 | 2 | 3 | 4 | 5; notifyOwners: boolean };
     sharing: SharingSettings;
+    /** Site search (SettingsReadingSearch mockup). */
+    search: { enabled: boolean; covers: ("post" | "page" | "project")[] };
   };
   seo: {
     searchTitle: string;

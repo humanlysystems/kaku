@@ -1,25 +1,11 @@
 // The playground from a visitor's side: a copy starts with the sample site, answers only its own
 // visitor, refuses what is off, and is gone once its time is up.
 
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PLAYGROUND } from "../src/env";
-
-const ORIGIN = "http://localhost:8810";
-const visit = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "same-site", Accept: "text/html" };
-
-const call = (path: string, init: RequestInit = {}) => exports.default.fetch(new Request(`${ORIGIN}${path}`, { redirect: "manual", ...init }));
-
-/** Starts a copy as a browser would and returns its cookie. */
-async function start(ip = "203.0.113.7"): Promise<string> {
-  const answer = await call("/start", { headers: { ...visit, "CF-Connecting-IP": ip } });
-  expect(answer.status).toBe(303);
-  expect(answer.headers.get("Location")).toBe("/ctrl");
-  const cookie = answer.headers.get("Set-Cookie") ?? "";
-  expect(cookie).toMatch(/^__Host-kaku_playground=[A-Za-z0-9_-]{43}\.[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax/);
-  return cookie.split(";")[0]!;
-}
+import { call, ORIGIN, start, submitStart, visit } from "./start";
 
 /** The copy a cookie names: the part before its signature. */
 const copyOf = (cookie: string) => env.COPIES.getByName(cookie.split("=")[1]!.split(".")[0]!);
@@ -27,6 +13,8 @@ const copyOf = (cookie: string) => env.COPIES.getByName(cookie.split("=")[1]!.sp
 const asVisitor = (cookie: string, path: string, init: RequestInit = {}) => call(path, { ...init, headers: { ...visit, Cookie: cookie, ...(init.headers as Record<string, string>) } });
 const api = (cookie: string, method: string, path: string, body?: unknown, admin = "/ctrl") =>
   asVisitor(cookie, `${admin}/api${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", Origin: ORIGIN }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("playground", () => {
   it("starts a copy with the sample site, signed in as its owner, and shows the bar", async () => {
@@ -111,19 +99,39 @@ describe("playground", () => {
     expect(await (await asVisitor(cookie, "/")).text()).toContain("pg-bar");
   });
 
-  it("starts nothing when another website sends its visitors to /start", async () => {
+  it("starts nothing by itself when another website sends its visitors to /start", async () => {
     const answer = await call("/start", { headers: { ...visit, "Sec-Fetch-Site": "cross-site", "CF-Connecting-IP": "203.0.113.21" } });
     expect(answer.status).toBe(200);
     expect(answer.headers.get("Set-Cookie")).toBeNull();
-    expect(await answer.text()).toContain("Try Kaku");
+    const page = await answer.text();
+    expect(page).toContain("Try Kaku");
+    expect(page).not.toContain("data-auto-start");
+  });
+
+  it("starts no copy unless the bot check passes, and logs the failure without the address", async () => {
+    const logged = vi.spyOn(console, "log");
+    const failed = await submitStart("203.0.113.23", "fail-token");
+    expect(failed.status).toBe(400);
+    expect(failed.headers.get("Set-Cookie")).toBeNull();
+    expect(await failed.text()).toContain("The bot check did not pass");
+    expect((await submitStart("203.0.113.23", "")).status).toBe(400);
+    const lines = logged.mock.calls.map((args) => String(args[0]));
+    expect(lines.some((line) => line.includes('"event":"playground_bot_check_failed"'))).toBe(true);
+    expect(lines.join("\n")).not.toContain("203.0.113.23");
+    // The failed checks charged nothing: this network still has its playground for the day.
+    expect((await submitStart("203.0.113.23")).status).toBe(303);
   });
 
   it("answers a cookie whose signature is wrong as if there were none", async () => {
     const cookie = await start("203.0.113.17");
     const forged = cookie.replace(/\.[0-9a-f]{64}$/, `.${"0".repeat(64)}`);
+    const logged = vi.spyOn(console, "log");
     const answer = await asVisitor(forged, "/ctrl");
     expect(answer.status).toBe(200);
     expect(await answer.text()).toContain("Try Kaku");
+    const lines = logged.mock.calls.map((args) => String(args[0])).join("\n");
+    expect(lines).toContain('"event":"playground_bad_cookie"');
+    expect(lines).not.toContain(forged.split("=")[1]!.slice(0, 20));
   });
 
   it("reaches no other service, even through a route off.ts does not list", async () => {
@@ -198,24 +206,33 @@ describe("playground", () => {
     expect(await ended.text()).toContain("Your 30 minutes are up");
   });
 
-  it("starts nothing for a link preview, and caps new copies per network", async () => {
+  it("starts nothing for a link preview, and gives each network one playground a day", async () => {
     const preview = await call("/start", { headers: { Accept: "text/html", "CF-Connecting-IP": "203.0.113.13" } });
     expect(preview.status).toBe(200);
     expect(preview.headers.get("Set-Cookie")).toBeNull();
-    for (let made = 0; made < 20; made++) await start("203.0.113.14");
-    const refused = await call("/start", { headers: { ...visit, "CF-Connecting-IP": "203.0.113.14" } });
-    expect(refused.status).toBe(429);
-    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
-    // Twenty-one copies, each with the whole sample site built.
-  }, 60_000);
+    expect(await preview.text()).not.toContain("data-auto-start");
+    const logged = vi.spyOn(console, "log");
+    const first = await start("203.0.113.14");
+    const again = await submitStart("203.0.113.14", "pass-token", first);
+    expect(again.status).toBe(429);
+    expect(again.headers.get("Set-Cookie")).toBeNull();
+    expect(Number(again.headers.get("Retry-After"))).toBeGreaterThan(23 * 60 * 60);
+    const page = await again.text();
+    expect(page).toContain("today’s playground");
+    expect(page).not.toContain("<form");
+    expect(logged.mock.calls.map((args) => String(args[0])).join("\n")).toContain('"reason":"network_daily"');
+    // The refused start left the open copy alone.
+    expect((await asVisitor(first, "/ctrl")).status).toBe(200);
+  });
 
   // Last, since it uses up the hour's copies for everyone.
   it("caps new copies across all networks", async () => {
     const { limit, windowMs } = PLAYGROUND.allCopies;
     const everyone = env.LIMITER.getByName("copy:all");
     while ((await everyone.hit(limit, windowMs)).allowed);
-    const refused = await call("/start", { headers: { ...visit, "CF-Connecting-IP": "198.51.100.1" } });
+    const refused = await submitStart("198.51.100.1");
     expect(refused.status).toBe(429);
     expect(refused.headers.get("Set-Cookie")).toBeNull();
+    expect(await refused.text()).toContain("The playground is busy");
   });
 });

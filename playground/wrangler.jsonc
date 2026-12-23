@@ -20,13 +20,21 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlaygroundCopy", "Limiter"] }],
 
-  // HASH_SECRET is a Worker secret. It keys the hash that counts new copies per network.
+  // HASH_SECRET and TURNSTILE_SECRET are Worker secrets. HASH_SECRET keys the hash that counts new copies
+  // per network; TURNSTILE_SECRET checks the start page's bot check, and without it no playground starts.
   "vars": { "SITE_HOST": "try.getkaku.org", "SITE_ORIGIN": "https://try.getkaku.org" },
 
   "env": {
     "local": {
       "routes": [],
-      "vars": { "SITE_HOST": "localhost", "SITE_ORIGIN": "http://localhost:8810", "HASH_SECRET": "local-only-secret-that-guards-nothing-0123456789" },
+      // Cloudflare's published Turnstile test keys, which pass every visitor; Kaku accepts them only on localhost.
+      "vars": {
+        "SITE_HOST": "localhost",
+        "SITE_ORIGIN": "http://localhost:8810",
+        "HASH_SECRET": "local-only-secret-that-guards-nothing-0123456789",
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
+      },
       "assets": { "directory": "./.build/assets", "binding": "ASSETS", "run_worker_first": true },
       "durable_objects": {
         "bindings": [

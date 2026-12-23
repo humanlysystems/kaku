@@ -18,3 +18,4 @@ a:focus-visible, button:focus-visible { outline: 2px solid #1d1d1f; outline-offs
   button { background: #1c1c1e; color: #f5f5f7; border-color: #636366; }
   a:focus-visible, button:focus-visible { outline-color: #f5f5f7; }
 }
+button[disabled] { opacity: 0.5; cursor: default; }

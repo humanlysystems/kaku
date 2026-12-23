@@ -1,15 +1,13 @@
 // Every theme, in one copy, switched the way Appearance switches it: each page of the sample site opens,
 // and the home page comes in the order the theme declares.
 
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { manifestFor } from "../../themes/manifests";
 import type { ThemeName } from "../../src/db/settings";
 
-const ORIGIN = "http://localhost:8810";
-const visit = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "none", Accept: "text/html" };
-const call = (path: string, init: RequestInit = {}) => exports.default.fetch(new Request(`${ORIGIN}${path}`, { redirect: "manual", ...init }));
+import { call, ORIGIN, start, visit } from "./start";
 
 /** What marks each home block on the page: the intro's text, the newest journal post, the first project. */
 const MARKS: Record<string, string> = { intro: "I write about slow mornings", latest: "Notes on slow mornings", projects: "Field Chair" };
@@ -17,8 +15,7 @@ const PAGES = ["/", "/journal", "/notes", "/work", "/notes-on-slow-mornings", "/
 
 describe("every theme in the playground", () => {
   it("opens every page and sets the home page out in the theme's order", async () => {
-    const started = await call("/start", { headers: { ...visit, "CF-Connecting-IP": "203.0.113.40" } });
-    const cookie = started.headers.get("Set-Cookie")!.split(";")[0]!;
+    const cookie = await start("203.0.113.40");
     const copy = env.COPIES.getByName(cookie.split("=")[1]!.split(".")[0]!);
     const get = (path: string) => call(path, { headers: { ...visit, Cookie: cookie } });
     const report: string[] = [];

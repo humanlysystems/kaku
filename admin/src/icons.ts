@@ -43,6 +43,8 @@ const ICONS = {
   drag: [["circle", 9, 7, 1.2, true], ["circle", 15, 7, 1.2, true], ["circle", 9, 12, 1.2, true], ["circle", 15, 12, 1.2, true], ["circle", 9, 17, 1.2, true], ["circle", 15, 17, 1.2, true]],
   chevronDown: [["path", "m6 9 6 6 6-6"]],
   chevronRight: [["path", "m9 6 6 6-6 6"]],
+  desktop: [["rect", 3, 4, 18, 12, 2], ["path", "M8 20h8M12 16v4"]],
+  phone: [["rect", 7, 3, 10, 18, 2], ["path", "M11 18h2"]],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;

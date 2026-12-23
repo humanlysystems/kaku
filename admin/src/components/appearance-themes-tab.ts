@@ -1,11 +1,12 @@
 // Appearance › Themes (Appearance mockup): one card per bundled theme with a small preview, what it
-// offers, and Use this theme. Picking a theme changes the draft; Save changes lists what moves.
+// offers, Preview (the site in that theme, ThemePreview mockup) and Use this theme. Picking a theme
+// changes the draft; Save changes lists what moves.
 
 import { type Child, h } from "../dom";
 import type { AppearanceStore } from "./appearance-state";
 import { settingsLink, themeColours } from "./appearance-parts";
-import { MODE_LABEL, singleModeLabel, type ThemeDefinition, THEMES } from "./appearance-themes";
-import { button } from "./ui";
+import { MODE_LABEL, singleModeLabel, type ThemeDefinition, themePreviewPath, THEMES } from "./appearance-themes";
+import { button, linkButton } from "./ui";
 
 function preview(theme: ThemeDefinition): HTMLElement {
   const lines = h("span", { class: "ap-tile-lines" }, h("span", { class: "ap-tile-line" }), h("span", { class: ["ap-tile-line", "ap-tile-line-short"] }), h("span", { class: "ap-tile-button" }));
@@ -44,11 +45,19 @@ function card(store: AppearanceStore, theme: ThemeDefinition, redraw: () => void
         },
         { kind: "btn2", extraClass: "ap-small-button" },
       );
+  const previewLink = linkButton("Preview", themePreviewPath(theme.name), { kind: "btn2", extraClass: "ap-small-button" });
+  previewLink.setAttribute("aria-label", `Preview ${theme.label}`);
   return h(
     "article",
     { class: ["ap-theme", isChosen && "ap-theme-chosen"], "aria-label": `${theme.label} theme${isSaved ? ", active" : ""}` },
     preview(theme),
-    h("div", { class: "ap-theme-body" }, h("div", { class: "ap-theme-head" }, h("span", { class: "ap-theme-text" }, h("h3", { class: "ap-theme-name" }, theme.label), h("span", { class: "ap-row-hint" }, theme.description)), status), facts(theme)),
+    h(
+      "div",
+      { class: "ap-theme-body" },
+      h("span", { class: "ap-theme-text" }, h("h3", { class: "ap-theme-name" }, theme.label), h("span", { class: "ap-row-hint" }, theme.description)),
+      h("div", { class: "ap-theme-actions" }, previewLink, status),
+      facts(theme),
+    ),
   );
 }
 

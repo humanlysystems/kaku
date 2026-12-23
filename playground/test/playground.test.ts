@@ -100,6 +100,17 @@ describe("playground", () => {
     expect(again.headers.get("Set-Cookie")).toBeNull();
   });
 
+  it("shows a theme preview without a second bar inside the admin's frame", async () => {
+    const cookie = await start("203.0.113.22");
+    const framed = await asVisitor(cookie, "/ctrl/theme-preview/night", { headers: { "Sec-Fetch-Dest": "iframe" } });
+    expect(framed.status).toBe(200);
+    expect(framed.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'self'");
+    const page = await framed.text();
+    expect(page).toContain("Notes on slow mornings");
+    expect(page).not.toContain("pg-bar");
+    expect(await (await asVisitor(cookie, "/")).text()).toContain("pg-bar");
+  });
+
   it("starts nothing when another website sends its visitors to /start", async () => {
     const answer = await call("/start", { headers: { ...visit, "Sec-Fetch-Site": "cross-site", "CF-Connecting-IP": "203.0.113.21" } });
     expect(answer.status).toBe(200);

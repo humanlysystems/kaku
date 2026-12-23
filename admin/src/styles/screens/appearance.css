@@ -37,10 +37,10 @@
 .ap-theme { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel), 0 0 0 1px var(--line); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
 .ap-theme-chosen { box-shadow: 0 0 0 2px var(--strong); }
 .ap-theme-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.ap-theme-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ap-theme-actions { display: flex; align-items: center; gap: 8px; }
 .ap-theme-text { display: flex; flex-direction: column; gap: 2px; }
 .ap-theme-name { font-size: 14px; font-weight: 600; }
-.ap-small-button { min-height: 32px; padding: 0 14px; font-size: 12px; }
+.ap-small-button { min-height: 32px; padding: 0 14px; font-size: 12px; white-space: nowrap; }
 .ap-facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px; }
 .ap-facts dt { color: var(--text-3); }
 .ap-facts dd { margin: 0; color: var(--text); }

@@ -402,16 +402,46 @@ function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean
 
 export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
   const base = await renderBase(input, { kind: "build", loadAsset });
-  const { files, site, theme, stylesheets, entries, sections, defaults, contextFor } = base;
+  const { files, site, theme, stylesheets, defaults, contextFor } = base;
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   // Google Analytics likewise: any page may load it, after Accept or at once.
   const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
   const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
-  const page = (path: string, head: HeadInfo, render: PageRender, options: { forms?: boolean; scripts?: string[]; sectionPath?: string | null } = {}) => {
+  const page: PageWriter = (path, head, render, options = {}) => {
     const { forms = false, scripts = [], sectionPath = null } = options;
     const context = contextFor(path, sectionPath);
     files.set(path, { body: renderDocument(context, head, render(context), { stylesheets, scripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
+  const standalone = await sitePages(input, base, page, false);
+
+  const posts = base.entries.filter((entry) => entry.type === "post").sort(newestFirst);
+  files.set("/feed.xml", { body: atomFeed(site, posts.slice(0, FEED_ENTRIES), input.builtAt), contentType: "application/atom+xml; charset=utf-8" });
+  files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), base.entries), contentType: "application/xml; charset=utf-8" });
+  files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
+  // Settings saved before the switch existed have no llmsTxt, and the files were published then.
+  if (input.settings.seo.llmsTxt !== false) {
+    files.set("/llms.txt", { body: llmsIndex(site, input.settings.seo.llmsSummary, standalone), contentType: "text/plain; charset=utf-8" });
+    files.set("/llms-full.txt", { body: llmsFull(site, standalone), contentType: "text/plain; charset=utf-8" });
+  }
+  const security = securityTxt(site, input.settings.general.contactEmail, input.builtAt);
+  if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
+
+  const notFoundContext = contextFor("/404");
+  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets, visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
+
+  return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
+}
+
+/** Writes one page of a render: its address, head, the theme's drawing and what it carries. */
+type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
+
+/**
+ * Every HTML page of the site, handed to `page`: home, each entry with a page of its own, section
+ * and tag lists with their later pages, and the generated privacy policy. A preview draws entries
+ * with their comment forms closed and adds no scripts. Returns the entries with a page of their own.
+ */
+async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, preview: boolean): Promise<PublishedEntry[]> {
+  const { files, site, theme, entries, sections, defaults } = base;
 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
@@ -419,9 +449,9 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)), { forms: Boolean(site.newsletter) });
   const commentsByEntry = groupComments(input.comments ?? []);
   for (const entry of standalone) {
-    const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], false);
+    const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], preview);
     // Themes put the newsletter form at the end of every post.
-    const scripts = [
+    const scripts = preview ? [] : [
       ...(view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE)] : []),
       ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
     ];
@@ -454,23 +484,29 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
     const policy = policyPage(input, base, files.has(CONTACT_PAGE_PATH));
     page(site.privacyPath, policy.head, policy.render);
   }
+  return standalone;
+}
 
-  const posts = entries.filter((entry) => entry.type === "post").sort(newestFirst);
-  files.set("/feed.xml", { body: atomFeed(site, posts.slice(0, FEED_ENTRIES), input.builtAt), contentType: "application/atom+xml; charset=utf-8" });
-  files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), entries), contentType: "application/xml; charset=utf-8" });
-  files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
-  // Settings saved before the switch existed have no llmsTxt, and the files were published then.
-  if (input.settings.seo.llmsTxt !== false) {
-    files.set("/llms.txt", { body: llmsIndex(site, input.settings.seo.llmsSummary, standalone), contentType: "text/plain; charset=utf-8" });
-    files.set("/llms-full.txt", { body: llmsFull(site, standalone), contentType: "text/plain; charset=utf-8" });
-  }
-  const security = securityTxt(site, input.settings.general.contactEmail, input.builtAt);
-  if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
-
-  const notFoundContext = contextFor("/404");
-  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound(notFoundContext), { stylesheets, visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
-
-  return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
+/**
+ * The theme preview: the page at `path` (or the theme's not-found page) drawn from a build input,
+ * through the same page code as renderSite, with the preview's stylesheets under `stylesheetPrefix`.
+ * Only the page asked for is drawn; the others are only marked, so the privacy policy still knows
+ * whether the site has a contact page. Like the draft preview it posts nothing and counts no visit.
+ */
+export async function renderPagePreview(input: BuildInput, path: string, stylesheetPrefix: string): Promise<{ body: string; found: boolean }> {
+  const base = await renderBase(input, { kind: "preview", prefix: stylesheetPrefix });
+  const draw = (pagePath: string, head: HeadInfo, render: PageRender, sectionPath: string | null = null) => {
+    const context = withoutVisitorServices(base.contextFor(pagePath, sectionPath));
+    // No structured data: the page is never indexed, and the sandboxed frame logs each data block as a blocked script.
+    return renderDocument(context, { ...head, noindex: true, jsonLd: [] }, render(context), { stylesheets: base.stylesheets });
+  };
+  let body: string | null = null;
+  await sitePages(input, base, (pagePath, head, render, options = {}) => {
+    base.files.set(pagePath, { body: "", contentType: HTML_TYPE });
+    if (pagePath === path) body = draw(pagePath, head, render, options.sectionPath ?? null);
+  }, true);
+  if (body !== null) return { body, found: true };
+  return { body: draw("/404", { title: `Not found · ${base.site.title}`, description: base.site.tagline, path: "/404", noindex: true }, (context) => base.theme.notFound(context)), found: false };
 }
 
 /**

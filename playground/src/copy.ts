@@ -17,6 +17,7 @@ import { forgetPointer, livePointer } from "../../src/publisher/pointer";
 import { forgetSite } from "../../src/publisher/serve";
 import { SCHEMA } from "../.build/schema";
 import { withBar } from "./bar";
+import { THEME_PREVIEW_SEGMENT } from "../../src/admin/preview";
 import { PLAYGROUND, type PlaygroundEnv } from "./env";
 import { localD1 } from "./local-d1";
 import { localR2, OBJECTS_TABLE } from "./local-r2";
@@ -140,6 +141,8 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
       const request = await this.asOwner(incoming);
       const response = await handleRequest(request, site, this.executionContext());
       if (apiPath === "/users" && isUnderPath(path, adminPath) && request.method === "GET" && response.ok) return Response.json({ ...((await response.json()) as object), invitesOff: INVITES_OFF }, { headers: response.headers });
+      // The theme preview is drawn in a frame on an admin screen, which already carries the bar.
+      if (path.startsWith(`${adminPath}${THEME_PREVIEW_SEGMENT}`)) return this.dressed(response, null);
       const isAdminApp = isUnderPath(path, adminPath) && !path.startsWith(`${adminPath}/preview`);
       return this.dressed(response, { leftMs, adminPath: isAdminApp ? null : adminPath });
     } catch (error) {
@@ -238,11 +241,12 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     return new Request(incoming, { headers });
   }
 
-  private dressed(response: Response, facts: Parameters<typeof withBar>[1]): Response {
+  /** The copy's answer with Kaku's cookies dropped, and the bar on a page unless `facts` is null. */
+  private dressed(response: Response, facts: Parameters<typeof withBar>[1] | null): Response {
     const isPage = response.headers.get("Content-Type")?.startsWith("text/html") && response.body !== null;
     const own = new Response(response.body, response);
     own.headers.delete("Set-Cookie");
-    if (!isPage) return own;
+    if (!isPage || !facts) return own;
     own.headers.delete("ETag");
     own.headers.set("Cache-Control", "no-store");
     return withBar(own, facts);

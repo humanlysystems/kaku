@@ -28,6 +28,7 @@ route("/media", () => import("./screens/media"));
 route("/messages", () => import("./screens/messages"));
 route("/appearance", () => import("./screens/appearance"));
 route("/appearance/:tab", () => import("./screens/appearance"));
+route("/appearance/preview/:theme", () => import("./screens/theme-preview"));
 route("/integrations", () => import("./screens/integrations"));
 route("/integrations/ai/:provider", () => import("./screens/integration"));
 route("/integrations/support/:provider", () => import("./screens/integration"));

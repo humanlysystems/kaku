@@ -12,7 +12,7 @@ import { RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
-import { manifestFor, nearestLayout, themeHome, validLayoutOptions } from "../../themes/manifests";
+import { fitSectionLayouts, manifestFor, themeHome } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, text } from "../http/validate";
@@ -126,7 +126,7 @@ function section(value: unknown): Section {
     path: pathField(body, "path"),
     name: text(body, "name", { max: 60, min: 1 }),
     type: oneOf(body, "type", ["post", "project"] as const),
-    // Checked against the active theme's theme.json by fitLayouts before saving.
+    // Checked against the active theme's theme.json by fitSectionLayouts before saving.
     layout,
     layoutOptions,
     perPage: int(body, "perPage", { min: 1, max: 100, optional: true }),
@@ -137,14 +137,6 @@ function section(value: unknown): Section {
 }
 
 /** Moves each section onto a layout the theme declares and drops options it does not. */
-function fitLayouts(sections: Section[], theme: ThemeName): Section[] {
-  const manifest = manifestFor(theme);
-  return sections.map((item) => {
-    const layout = nearestLayout(manifest, item.layout);
-    return { ...item, layout, layoutOptions: validLayoutOptions(manifest, layout, item.layoutOptions) };
-  });
-}
-
 function homeBlock(value: unknown): SettingsGroups["reading"]["home"][number] {
   const body = asBody(value);
   const kind = oneOf(body, "kind", ["intro", "latest", "projects", "page"] as const);
@@ -318,7 +310,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
     for (const item of parsed.sections) if (await policyHolds(context.env.DB, item.path)) throw badRequest(`${item.path} is the privacy policy’s address.`, { field: "sections" });
-    value = { ...parsed, sections: fitLayouts(parsed.sections, (await readSettings(context.env.DB, "appearance")).theme) };
+    value = { ...parsed, sections: fitSectionLayouts(parsed.sections, (await readSettings(context.env.DB, "appearance")).theme) };
   }
   else if (group === "seo") value = seo(body);
   else if (group === "email") value = await emailGroup(body, context.env.DB);
@@ -367,6 +359,27 @@ async function readAppearance(context: ApiContext): Promise<Response> {
   return json({ appearance: appearanceSettings, sections: readingSettings.sections, postsPerPage: readingSettings.postsPerPage, socialNetworks, menus: menuMap });
 }
 
+/** The most published pages the theme preview's page picker lists, after home, the sections and the newest post. */
+const PREVIEW_PAGE_LIMIT = 10;
+
+/**
+ * The pages the theme preview offers to show: home, each section, the newest post and the published
+ * pages in menu order. Each is published, so the preview draws it.
+ */
+async function previewPages(context: ApiContext): Promise<Response> {
+  requireCapability(context, "menus_theme");
+  const published = "status = 'published' AND deleted_at IS NULL";
+  const [reading, newest, pages] = await Promise.all([
+    readSettings(context.env.DB, "reading"),
+    context.env.DB.prepare(`SELECT title, public_path FROM entries WHERE type = 'post' AND ${published} ORDER BY published_at DESC LIMIT 1`).first<{ title: string; public_path: string }>(),
+    context.env.DB.prepare(`SELECT title, public_path FROM entries WHERE type = 'page' AND ${published} ORDER BY menu_order, title LIMIT ?`).bind(PREVIEW_PAGE_LIMIT).all<{ title: string; public_path: string }>(),
+  ]);
+  const entryPage = (row: { title: string; public_path: string }) => ({ label: row.title || row.public_path, path: row.public_path });
+  return json({
+    pages: [{ label: "Home", path: "/" }, ...reading.sections.map((item) => ({ label: item.name, path: item.path })), ...(newest ? [entryPage(newest)] : []), ...pages.results.map(entryPage)],
+  });
+}
+
 /** Theme and style, for owners and editors (Appearance). */
 async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
@@ -378,7 +391,7 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const heldReading = await holdSettings(context.env.DB, "reading");
   const reading = heldReading.value;
   const switched = held.value.theme !== value.theme;
-  const nextReading = { ...reading, sections: fitLayouts(reading.sections, value.theme), home: switched ? themeHome(manifestFor(value.theme), reading.sections, reading.home) : reading.home };
+  const nextReading = { ...reading, sections: fitSectionLayouts(reading.sections, value.theme), home: switched ? themeHome(manifestFor(value.theme), reading.sections, reading.home) : reading.home };
   const readingChanged = JSON.stringify(nextReading) !== JSON.stringify(reading);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
   await context.env.DB.batch([
@@ -411,7 +424,7 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
     const update = updates.get(item.path);
     return update ? { ...item, layout: update.layout, layoutOptions: update.layoutOptions, showCovers: update.showCovers, showExcerpts: update.showExcerpts, showDates: update.showDates, perPage: update.perPage } : item;
   });
-  const fitted = fitLayouts(sections, (await readSettings(context.env.DB, "appearance")).theme);
+  const fitted = fitSectionLayouts(sections, (await readSettings(context.env.DB, "appearance")).theme);
   const change = await settingsChange(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id);
   await context.env.DB.batch([
     replaceSettingsStatement(context.env.DB, "reading", held.stored, { ...current, sections: fitted }, session.user.id),
@@ -464,6 +477,7 @@ export function settingsRoutes(router: Router<ApiContext>): void {
   router.get("/appearance", readAppearance);
   router.put("/appearance", saveAppearance);
   router.put("/appearance/layouts", saveLayouts);
+router.get("/appearance/preview-pages", previewPages);
   router.put("/menus/:location", saveMenu);
   installDetailsRoutes(router);
 }

@@ -200,5 +200,17 @@ export const MODE_LABEL: Record<ColourMode, string> = { light: "Light", dark: "D
 /** "Dark only" or "Light only" for a one-mode theme, null when the theme offers a choice. */
 export const singleModeLabel = (theme: ThemeDefinition): string | null => (theme.modes.length === 1 ? `${MODE_LABEL[theme.modes[0]!]} only` : null);
 
+/** The site page and screen size a theme preview opens with; home on a desktop unless given. */
+export interface PreviewView {
+  page: string;
+  phone: boolean;
+}
+
+/** The admin address of the theme preview (ThemePreview mockup) for a theme, page and screen size. */
+export function themePreviewPath(name: ThemeName, view: PreviewView = { page: "/", phone: false }): string {
+  const query = new URLSearchParams({ ...(view.page !== "/" ? { page: view.page } : {}), ...(view.phone ? { screen: "phone" } : {}) }).toString();
+  return `/appearance/preview/${name}${query ? `?${query}` : ""}`;
+}
+
 /** The default values of a layout's options, for a section that switches to it. */
 export const defaultLayoutOptions = (item: ThemeLayout): Record<string, string | number> => Object.fromEntries(item.options.map((option) => [option.key, option.values[0]!.value]));

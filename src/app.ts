@@ -1,7 +1,7 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
 import { adminShell } from "./admin/shell";
-import { isPreviewStylesheet, previewEntryId, servePreview, servePreviewStylesheet } from "./admin/preview";
+import { isPreviewStylesheet, previewEntryId, servePreview, servePreviewStylesheet, serveThemePreview, themePreviewTarget } from "./admin/preview";
 import { handleApi } from "./api/index";
 import { FORMS_PAUSED, maintenanceOn } from "./publisher/maintenance";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
@@ -70,6 +70,8 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
     const previewId = previewEntryId(path, adminPath);
     if (previewId) return await servePreview(request, env, adminPath, previewId);
     if (isPreviewStylesheet(path, adminPath)) return await servePreviewStylesheet(request, env, adminPath, path);
+    const themePreview = themePreviewTarget(path, adminPath);
+    if (themePreview) return await serveThemePreview(request, env, adminPath, themePreview);
     return adminShell(adminPath);
   } catch (error) {
     return withHeaders(errorResponse(error), ADMIN_HEADERS);

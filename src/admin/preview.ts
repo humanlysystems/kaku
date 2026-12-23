@@ -1,20 +1,27 @@
 // The draft preview at <admin>/preview/:entryId: the entry's working copy drawn by the live theme
 // with the live settings, through the same render code as the Publisher. It is opened in a new tab
 // from the editor, so every answer is a small HTML page rather than the API's JSON.
+//
+// The theme preview at <admin>/theme-preview/:theme/<site path>: one published page of the site drawn
+// by any bundled theme, with the settings a switch to that theme would save. Appearance shows it in a
+// frame, and its links stay inside the preview.
 
 import { OWNER_PASSKEY_GRACE_MS } from "../config";
 import { assertMayEdit } from "../api/entries";
-import { can } from "../auth/permissions";
+import { type Capability, can } from "../auth/permissions";
 import { mustAddPasskey, readSession, type Session } from "../auth/sessions";
 import { type EntryRow, getEntry } from "../content/entries";
 import { publicationData } from "../content/publish";
-import { PREVIEW_HEADERS } from "../http/headers";
+import { PREVIEW_HEADERS, THEME_PREVIEW_HEADERS } from "../http/headers";
 import { HttpError, htmlResponse } from "../http/respond";
 import { html } from "../lib/html";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
 import { readBuildInput } from "../publisher/build";
-import { previewStylesheets, renderEntryPreview } from "../render/site";
+import { previewStylesheets, renderEntryPreview, renderPagePreview } from "../render/site";
+import { THEME_NAMES, type ThemeName } from "../db/settings";
+import { settingsInTheme } from "../../themes/manifests";
+import type { BuildInput } from "../render/input";
 
 export const PREVIEW_SEGMENT = "/preview/";
 
@@ -40,12 +47,56 @@ export const previewStylesheetPrefix = (adminPath: string): string => `${adminPa
 export const isPreviewStylesheet = (path: string, adminPath: string): boolean =>
   path.startsWith(previewStylesheetPrefix(adminPath)) && /^[0-9a-f]{20}\.css$/.test(path.slice(previewStylesheetPrefix(adminPath).length));
 
-/** The person previewing, or the page that says why they cannot. */
-async function previewer(request: Request, env: Env, adminPath: string): Promise<Session | Response> {
+/** The person previewing, or the page that says why they cannot. Theme previews need menus_theme. */
+async function previewer(request: Request, env: Env, adminPath: string, capability: Capability = "write_own"): Promise<Session | Response> {
   const session = await readSession(env.DB, request);
   if (!session) return messagePage(401, "Sign in to preview", "Previews show unpublished text, so they need a sign-in.", { href: adminPath, label: "Sign in" });
-  if (mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) || !can(session.user.role, "write_own")) return messagePage(403, "No preview", "You do not have permission to preview this.");
+  if (mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS) || !can(session.user.role, capability)) return messagePage(403, "No preview", "You do not have permission to preview this.");
   return session;
+}
+
+export const THEME_PREVIEW_SEGMENT = "/theme-preview/";
+
+/** The longest site address the theme preview draws; site addresses are far shorter. */
+const MAX_PREVIEW_PATH = 512;
+
+/** The theme and site address when `path` is a theme preview address under the admin, otherwise null. */
+export function themePreviewTarget(path: string, adminPath: string): { theme: ThemeName; sitePath: string } | null {
+  const prefix = `${adminPath}${THEME_PREVIEW_SEGMENT}`;
+  if (!path.startsWith(prefix)) return null;
+  const rest = path.slice(prefix.length);
+  const slash = rest.indexOf("/");
+  const name = slash === -1 ? rest : rest.slice(0, slash);
+  const sitePath = slash === -1 ? "/" : rest.slice(slash).replace(/(.)\/+$/, "$1");
+  if (!(THEME_NAMES as readonly string[]).includes(name) || sitePath.length > MAX_PREVIEW_PATH) return null;
+  return { theme: name as ThemeName, sitePath };
+}
+
+/** The build input as the site would be after a switch to `theme`. */
+const inputInTheme = (input: BuildInput, theme: ThemeName): BuildInput => ({ ...input, settings: settingsInTheme(input.settings, theme) });
+
+/**
+ * Points each link to another page of the site at the same page in the preview, so clicking around
+ * stays in the theme being previewed. Links to files (an address with an extension), media, Kaku's
+ * own assets and the admin are left alone, and so are links to other sites.
+ */
+export function keepLinksInPreview(page: string, adminPath: string, theme: ThemeName): string {
+  const prefix = `${adminPath}${THEME_PREVIEW_SEGMENT}${theme}`;
+  return page.replace(/(<a\b[^>]*?\shref=")(\/(?!\/)[^"]*)"/g, (match, start: string, target: string) => {
+    const address = target.split(/[?#]/, 1)[0] ?? "";
+    const isFile = /\.[a-z0-9]{1,8}$/i.test(address.slice(address.lastIndexOf("/")));
+    if (isFile || address === adminPath || address.startsWith(`${adminPath}/`) || address.startsWith("/media/") || address.startsWith("/_kaku/")) return match;
+    return `${start}${prefix}${target === "/" ? "" : target}"`;
+  });
+}
+
+export async function serveThemePreview(request: Request, env: Env, adminPath: string, target: { theme: ThemeName; sitePath: string }): Promise<Response> {
+  const session = await previewer(request, env, adminPath, "menus_theme");
+  if (session instanceof Response) return session;
+  // Each page reads the whole build input and renders the site's pages, like the draft preview.
+  if (!(await rateLimit(env, "preview", [{ user: session.user.id }]))) return messagePage(429, "Too many previews", "Too many previews in the last hour. Wait a while and try again.");
+  const page = await renderPagePreview(inputInTheme(await readBuildInput(env), target.theme), target.sitePath, previewStylesheetPrefix(adminPath));
+  return new Response(request.method === "HEAD" ? null : keepLinksInPreview(page.body, adminPath, target.theme), { status: page.found ? 200 : 404, headers: { ...THEME_PREVIEW_HEADERS, "Content-Type": "text/html; charset=utf-8" } });
 }
 
 /** The byline a publication of this entry carries: the name of the person who created it. */
@@ -82,7 +133,13 @@ export async function servePreview(request: Request, env: Env, adminPath: string
 export async function servePreviewStylesheet(request: Request, env: Env, adminPath: string, path: string): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
-  const css = (await previewStylesheets(await readBuildInput(env), previewStylesheetPrefix(adminPath))).get(path);
+  // The draft preview links the live theme's sheets, the theme preview any theme's.
+  const input = await readBuildInput(env);
+  let css: string | undefined;
+  for (const candidate of [input, ...THEME_NAMES.map((theme) => inputInTheme(input, theme))]) {
+    css = (await previewStylesheets(candidate, previewStylesheetPrefix(adminPath))).get(path);
+    if (css !== undefined) break;
+  }
   if (css === undefined) return messagePage(404, "Not found", "This stylesheet is no longer current. Reload the preview.");
   return new Response(request.method === "HEAD" ? null : css, { status: 200, headers: { ...PREVIEW_HEADERS, "Content-Type": "text/css; charset=utf-8" } });
 }

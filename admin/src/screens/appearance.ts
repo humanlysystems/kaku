@@ -6,6 +6,7 @@ import { layoutsTab } from "../components/appearance-layouts-tab";
 import { menusTab } from "../components/appearance-menus-tab";
 import { styleTab } from "../components/appearance-style-tab";
 import { themesTab } from "../components/appearance-themes-tab";
+import { THEMES } from "../components/appearance-themes";
 import { busy, button, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { adminPath, href, render, type Screen } from "../router";
@@ -71,6 +72,17 @@ function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[
   replace(holder, pageHead("Appearance", { actions: [saveButton] }), tabNav(tab.key), tab.draw(current));
 }
 
+/**
+ * Use <theme> on the theme preview opens Appearance with ?use=<theme>: the theme goes into the draft
+ * like Use this theme on its card, and the address drops the question so a reload does not repeat it.
+ */
+function takeThemeFromPreview(current: AppearanceStore, query: URLSearchParams, tab: (typeof TABS)[number]): void {
+  const chosen = THEMES.find((theme) => theme.name === query.get("use"));
+  if (!chosen) return;
+  if (current.appearance.theme !== chosen.name) current.switchTheme(chosen.name);
+  history.replaceState(null, "", href(tab.path));
+}
+
 function loading(tab: TabKey): HTMLElement[] {
   return [pageHead("Appearance"), tabNav(tab), h("div", { class: "ap-themes", "aria-hidden": "true" }, Array.from({ length: SKELETON_CARDS }, () => h("div", { class: ["panel", "panel-pad"] }, skeleton("100%", 120), skeleton("50%"), skeleton("80%")))), h("p", { class: "vh", role: "status" }, "Loading appearance")];
 }
@@ -88,6 +100,7 @@ const screen: Screen = {
     });
     const holder = h("div", { class: "panels", onclick: keepDraftOnAppearanceLinks });
     if (store) {
+      takeThemeFromPreview(store, context.query, tab);
       draw(holder, store, tab);
       return holder;
     }
@@ -95,6 +108,7 @@ const screen: Screen = {
     AppearanceStore.load()
       .then((loaded) => {
         store = loaded;
+        takeThemeFromPreview(loaded, context.query, tab);
         draw(holder, loaded, tab);
       })
       .catch((error: unknown) => replace(holder, pageHead("Appearance"), tabNav(tab.key), notice(errorMessage(error), "danger", "warning")));

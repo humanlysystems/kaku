@@ -44,7 +44,8 @@ const publicCsp = ({ turnstile, analytics, googleAnalytics }: PublicPolicyOption
 const ADMIN_CSP = [
   "default-src 'self'",
   `script-src 'self' ${TURNSTILE}`,
-  `frame-src ${TURNSTILE}`,
+  // 'self' is the theme preview, drawn in a frame on the admin's Preview screen.
+  `frame-src 'self' ${TURNSTILE}`,
   "img-src 'self' data: blob:",
   "style-src 'self'",
   "connect-src 'self'",
@@ -84,6 +85,12 @@ export const ADMIN_HEADERS: Readonly<Record<string, string>> = {
  * theme, with the admin's no-store and noindex, since it shows unpublished text to one signed-in person.
  */
 export const PREVIEW_HEADERS: Readonly<Record<string, string>> = { ...PUBLIC_HEADERS, "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+
+/**
+ * The theme preview: the draft preview's headers, except that the admin on the same origin may show
+ * it in a frame. No other site may, so it cannot be framed to trick a signed-in owner.
+ */
+export const THEME_PREVIEW_HEADERS: Readonly<Record<string, string>> = { ...PREVIEW_HEADERS, "Content-Security-Policy": PREVIEW_HEADERS["Content-Security-Policy"]!.replace("frame-ancestors 'none'", "frame-ancestors 'self'") };
 
 /** Files a visitor downloads but the site never runs, such as PDFs. */
 export const SANDBOX_CSP = "sandbox";

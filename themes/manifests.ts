@@ -1,7 +1,7 @@
 // The themes' theme.json files on their own, for code that checks settings without loading any
 // template: the admin API validates modes, accents, fonts and layouts against these.
 
-import type { HomeBlock, Section, ThemeName } from "../src/db/settings";
+import type { HomeBlock, Section, SettingsGroups, ThemeName } from "../src/db/settings";
 import type { ThemeLayout, ThemeManifest } from "../src/render/types";
 import iki from "./iki/theme.json";
 import ma from "./ma/theme.json";
@@ -54,6 +54,40 @@ export function themeHome(manifest: ThemeManifest, sections: Section[], current:
     return [{ kind: "latest", section: found.path, count: count?.kind === "latest" ? count.count : DEFAULT_LATEST_COUNT }];
   });
   return [...blocks, ...current.filter((block) => block.kind === "page")];
+}
+
+/**
+ * The style choices a theme switch leaves: each one the new theme also offers stays, and each one it
+ * does not takes the theme's first (its default colour mode). The admin's AppearanceStore.switchTheme
+ * makes the same choices for the draft it saves.
+ */
+export function switchedAppearance(appearance: SettingsGroups["appearance"], theme: ThemeName): SettingsGroups["appearance"] {
+  const manifest = manifestFor(theme);
+  const offers = (list: readonly string[], value: string) => list.some((item) => item.toLowerCase() === value.toLowerCase());
+  return {
+    ...appearance,
+    theme,
+    mode: (manifest.modes as readonly string[]).includes(appearance.mode) ? appearance.mode : manifest.defaultMode,
+    accent: offers(manifest.accents, appearance.accent) ? appearance.accent : (manifest.accents[0] ?? appearance.accent),
+    headingFont: manifest.fonts.heading.includes(appearance.headingFont) ? appearance.headingFont : (manifest.fonts.heading[0] ?? appearance.headingFont),
+    bodyFont: manifest.fonts.body.includes(appearance.bodyFont) ? appearance.bodyFont : (manifest.fonts.body[0] ?? appearance.bodyFont),
+  };
+}
+
+/** Each section on the nearest layout the theme offers, keeping only options that layout declares. */
+export function fitSectionLayouts(sections: Section[], theme: ThemeName): Section[] {
+  const manifest = manifestFor(theme);
+  return sections.map((item) => {
+    const layout = nearestLayout(manifest, item.layout);
+    return { ...item, layout, layoutOptions: validLayoutOptions(manifest, layout, item.layoutOptions) };
+  });
+}
+
+/** The settings a switch to `theme` saves: style, section layouts and the theme's home page. */
+export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "reading">>(settings: T, theme: ThemeName): T {
+  if (settings.appearance.theme === theme) return settings;
+  const { reading } = settings;
+  return { ...settings, appearance: switchedAppearance(settings.appearance, theme), reading: { ...reading, sections: fitSectionLayouts(reading.sections, theme), home: themeHome(manifestFor(theme), reading.sections, reading.home) } };
 }
 
 /** Keeps only the options the layout declares, with values from its fixed set. */

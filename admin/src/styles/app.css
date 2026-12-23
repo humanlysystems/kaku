@@ -10,6 +10,7 @@
 @import "./screens/media.css";
 @import "./screens/settings.css";
 @import "./screens/appearance.css";
+@import "./screens/theme-preview.css";
 @import "./screens/people.css";
 @import "./screens/integrations.css";
 @import "./screens/messages-inbox.css";

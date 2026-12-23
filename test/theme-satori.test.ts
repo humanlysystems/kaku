@@ -6,12 +6,13 @@ import { DEFAULT_SETTINGS } from "../src/db/settings";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 import { themeFormChecks } from "./theme-forms";
+import { heading, paragraph, photo, quote, stored } from "./body";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
   section: null,
   subtitle: "",
-  body_md: "A paragraph of text.\n\n## A heading\n\n> A quoted line.\n\nMore text.",
+  body_json: stored(paragraph("A paragraph of text."), heading("A heading"), quote("A quoted line."), paragraph("More text.")),
   excerpt: "",
   cover_media_id: null,
   seo_title: "",
@@ -163,7 +164,7 @@ describe("Satori theme", () => {
   it("calls a section of photo-only posts a gallery", async () => {
     const input = buildInput();
     expect(pageText(await renderSite(input, async () => null), "/")).toContain(">Read all →</a>");
-    for (const entry of input.entries) if (entry.type === "post") entry.body_md = "![A harbour](/media/m1.jpg)";
+    for (const entry of input.entries) if (entry.type === "post") entry.body_json = stored(photo("/media/m1.jpg", "A harbour"));
     expect(pageText(await renderSite(input, async () => null), "/")).toContain('<a class="column-more" href="/blog">View gallery →</a>');
   });
 

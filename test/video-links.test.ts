@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { videoLink } from "../src/lib/video-links";
-import { renderMarkdown } from "../src/render/markdown";
+import { bodyFromText } from "../src/content/body";
+import { renderBody } from "../src/render/body";
 
 const ID = "aB3_-aaaaaa";
 const YOUTUBE = `https://www.youtube-nocookie.com/embed/${ID}`;
@@ -20,7 +21,7 @@ describe("video links", () => {
     [`${VIMEO}?badge=0&h=8272103f6e&app_id=1`, `${VIMEO}?h=8272103f6e&dnt=1`],
   ])("embeds %s on the site", (address, player) => {
     expect(videoLink(address)?.player).toBe(player);
-    expect(String(renderMarkdown(`Before.\n\n${address}\n\nAfter.`, () => null).html)).toContain(`<iframe src="${player.replaceAll("&", "&amp;")}"`);
+    expect(String(renderBody(bodyFromText(`Before.\n\n${address}\n\nAfter.`), () => null).html)).toContain(`<iframe src="${player.replaceAll("&", "&amp;")}"`);
   });
 
   it.each([
@@ -33,6 +34,6 @@ describe("video links", () => {
     "https://player.vimeo.com/video/12\"onload=1",
   ])("leaves %s as text", (address) => {
     expect(videoLink(address)).toBeNull();
-    expect(String(renderMarkdown(address, () => null).html)).not.toContain("<iframe");
+    expect(String(renderBody(bodyFromText(address), () => null).html)).not.toContain("<iframe");
   });
 });

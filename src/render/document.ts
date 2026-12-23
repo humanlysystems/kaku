@@ -13,8 +13,6 @@ export interface HeadInfo {
   image?: { url: string; width: number | null; height: number | null; alt: string } | null;
   type?: "website" | "article";
   jsonLd?: object[];
-  /** The page's Markdown copy, linked as an alternate for answer engines. */
-  markdownPath?: string | null;
   noindex?: boolean;
 }
 
@@ -50,7 +48,6 @@ ${image ? html`<meta property="og:image" content="${image}">${head.image?.width 
 ${site.seo.googleVerification ? html`<meta name="google-site-verification" content="${site.seo.googleVerification}">` : ""}
 ${site.seo.bingVerification ? html`<meta name="msvalidate.01" content="${site.seo.bingVerification}">` : ""}
 <link rel="alternate" type="application/atom+xml" title="${site.title}" href="/feed.xml">
-${head.markdownPath ? html`<link rel="alternate" type="text/markdown" href="${head.markdownPath}">` : ""}
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ${(head.jsonLd ?? []).map((data) => html`<script type="application/ld+json">${jsonForScript(data)}</script>`)}`;

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { writeArchive } from "../src/api/export";
 import { call, signedInAs } from "./helpers";
+import { paragraph, photo, stored } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
@@ -28,24 +29,26 @@ function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
 }
 
 describe("export", () => {
-  it("downloads every entry as Markdown with front matter, the settings and the media", async () => {
+  it("downloads every entry as an HTML page, the settings and the media", async () => {
     const cookie = await signedInAs("exporter@site.example", "owner");
     const created = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
     const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${created.id}`, { cookie }));
-    await call(`/ctrl/api/entries/${created.id}`, { method: "PUT", body: { version: entry.version, title: "Kettle first", slug: "kettle-first", body_md: "The phone waits.", tags: ["mornings"] }, cookie });
     const png = new Uint8Array(33);
     png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 10, 0, 0, 0, 10]);
     const media = (await json<{ media: { url: string } }>(await call("/ctrl/api/media?filename=dot.png&place=library", { raw: png, cookie }))).media;
+    await call(`/ctrl/api/entries/${created.id}`, { method: "PUT", body: { version: entry.version, title: "Kettle <first>", slug: "kettle-first", body_json: stored(paragraph("The phone waits."), photo(media.url, "A dot")), tags: ["mornings"] }, cookie });
 
     const response = await call("/ctrl/api/export", { cookie });
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/zip");
     const files = unzip(new Uint8Array(await response.arrayBuffer()));
 
-    const markdown = new TextDecoder().decode(files.get("entries/posts/kettle-first.md"));
-    expect(markdown).toMatch(/^---\ntitle: "Kettle first"\n/);
-    expect(markdown).toContain('tags: ["mornings"]');
-    expect(markdown).toContain("The phone waits.");
+    const page = new TextDecoder().decode(files.get("entries/posts/kettle-first.html"));
+    expect(page).toContain("<title>Kettle &lt;first&gt;</title>");
+    expect(page).toContain('<meta name="tag" content="mornings">');
+    expect(page).toContain("<p>The phone waits.</p>");
+    // The picture opens from the archive itself, two folders up.
+    expect(page).toContain(`<img src="../..${media.url}" alt="A dot"`);
     expect(files.has("settings.json")).toBe(true);
     expect(files.get(media.url.slice(1))).toEqual(png);
   });

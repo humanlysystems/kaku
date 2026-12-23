@@ -129,7 +129,7 @@ function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
   return html`${pageIntro(entry.title, lead)}
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body">${context.policyPage || entry.markdown.trim() ? html`<div class="prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>` : ""}${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body">${context.policyPage || entry.html.value ? html`<div class="prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>` : ""}${context.contactForm ? contactForm(context.contactForm, "dark") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {

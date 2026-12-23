@@ -1,7 +1,7 @@
 // Puts a tall photo beside the block of text before it. The writer chooses this by order alone: a quote
 // or a paragraph, then a photo on its own line that is taller than it is wide. It needs a wrapper that
-// Markdown cannot write, so it is added to the rendered entry, whose markup comes only from
-// src/render/markdown.ts: text and attributes there have `<` and `>` escaped, so a tag is always a tag.
+// the body has no node for, so it is added to the rendered entry, whose markup comes only from
+// src/render/body.ts: text and attributes there have `<` and `>` escaped, so a tag is always a tag.
 
 import { raw, type SafeHtml } from "../../src/lib/html";
 

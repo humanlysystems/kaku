@@ -50,7 +50,7 @@ export const isValidSlug = (slug: string): boolean => /^[a-z0-9]+(?:-[a-z0-9]+)*
 export function isReservedPath(path: string, adminPath: string): boolean {
   const prefixes = [...RESERVED_PATH_PREFIXES, normalizePath(adminPath)];
   if (prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true;
-  return (GENERATED_PATHS as readonly string[]).includes(path) || path.endsWith(".md");
+  return (GENERATED_PATHS as readonly string[]).includes(path);
 }
 
 export const isUnderPath = (path: string, prefix: string): boolean => path === prefix || path.startsWith(`${prefix}/`);

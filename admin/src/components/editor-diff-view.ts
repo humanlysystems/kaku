@@ -3,7 +3,7 @@
 
 import { type Child, h } from "../dom";
 import type { BlockChange, WordChange } from "./editor-diff";
-import type { TextBlock } from "./editor-markdown";
+import type { TextBlock } from "./editor-document";
 
 /**
  * Which changes a view shows. "both" marks additions and removals (Revisions). "before" and "after"

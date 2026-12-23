@@ -9,6 +9,7 @@ import { routeFor, splitRoutes, versionListKey, type ListedObject, type RouteFil
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { forgetLists as forgetHeldLists } from "../src/publisher/serve";
 import { call, publishEntry, signedInAs } from "./helpers";
+import { plain } from "./body";
 
 /**
  * Runs the Publisher until no job is open. A build of this size outlasts one alarm round, and the
@@ -27,7 +28,7 @@ async function settleSite(): Promise<void> {
   forgetHeldLists();
 }
 
-const PAGES = 1100;
+const PAGES = 2100;
 
 /** Pages published straight into D1: a publication each and its entry in the published state. */
 async function seedPublishedPages(): Promise<void> {
@@ -37,7 +38,7 @@ async function seedPublishedPages(): Promise<void> {
     const entryId = randomId();
     const publicationId = randomId();
     const data = {
-      entryId, type: "page", path: `/bulk-${String(index).padStart(4, "0")}`, section: null, title: `Bulk page ${index}`, subtitle: "", body_md: `Bulk body ${index}.`, excerpt: "",
+      entryId, type: "page", path: `/bulk-${String(index).padStart(4, "0")}`, section: null, title: `Bulk page ${index}`, subtitle: "", body_json: plain(`Bulk body ${index}.`), excerpt: "",
       cover_media_id: null, seo_title: "", seo_description: "", preview_title: "", preview_description: "", fields_json: "{}", pinned: 0, menu_order: 0, tags: [], category: null,
       author: "Test", published_at: now, updated_at: now,
     };
@@ -76,7 +77,7 @@ describe("route files", () => {
     expect(Object.keys(list.paths).length).toBe(counted);
     expect(counted).toBeGreaterThan(2000);
     expect(list.paths["/bulk-0000"]).toBeDefined();
-    expect(list.paths["/bulk-1099.md"]).toBeDefined();
+    expect(list.paths["/bulk-2099"]).toBeDefined();
     expect(list.routeFiles).toEqual(index.routes.map((route) => route.key));
 
     // A request needs only the route file its path falls in: with every other one gone it is still served.
@@ -95,7 +96,7 @@ describe("route files", () => {
       forgetLists();
     }
     expect((await call("/bulk-0000")).status).toBe(200);
-    expect((await call("/bulk-1099.md")).status).toBe(200);
+    expect((await call("/bulk-2099")).status).toBe(200);
     expect((await call("/route-trigger")).status).toBe(200);
     expect((await call("/no-such-page")).status).toBe(404);
 

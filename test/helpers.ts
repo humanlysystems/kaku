@@ -8,6 +8,7 @@ import { base64UrlDecode, base64UrlEncode, randomId, sha256, sha256Hex } from ".
 import { COSE_ALG } from "../src/auth/cose";
 import { handleApi } from "../src/api/index";
 import type { Publisher } from "../src/publisher/publisher";
+import { plain } from "./body";
 
 type Cbor = number | string | Uint8Array | boolean | Cbor[] | Map<Cbor, Cbor>;
 
@@ -204,7 +205,7 @@ export async function holdPublisher(): Promise<() => Promise<void>> {
 export async function publishEntry(cookie: string, type: "post" | "page", slug: string, extra: Record<string, unknown> = {}): Promise<string> {
   const { id } = (await (await call("/ctrl/api/entries", { body: { type }, cookie })).json()) as { id: string };
   const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie })).json()) as { entry: { version: number } };
-  const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie, body: { version: entry.version, title: `Title ${slug}`, slug, body_md: "Some words here.", ...extra } });
+  const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie, body: { version: entry.version, title: `Title ${slug}`, slug, body_json: plain("Some words here."), ...extra } });
   expect(saved.status).toBe(200);
   const { version } = (await saved.json()) as { version: number };
   expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie, body: { version } })).status).toBe(200);

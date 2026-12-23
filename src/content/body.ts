@@ -1,0 +1,206 @@
+// The body of an entry (docs/design.md, "Editor and content format"): a ProseMirror document, stored
+// as JSON in entries.body_json. The editor, the server's checks and the site's renderer share this one
+// schema, so what can be written, what is accepted and what is drawn are always the same set.
+// It runs in the Worker and in the admin, so nothing here touches the DOM.
+
+import { type DOMOutputSpec, Fragment, Node, Schema } from "prosemirror-model";
+import { videoLink } from "../lib/video-links";
+
+/** Lists, quotes and tables nest; a document deeper than this was not written in the editor. */
+const MAX_DEPTH = 40;
+
+/** What the paste rules read from an element. The Worker's types have no HTMLElement. */
+interface PastedElement {
+  getAttribute(name: string): string | null;
+  querySelector(selector: string): PastedElement | null;
+  readonly textContent: string | null;
+}
+
+/** Reads attributes in a paste rule; false means the rule does not apply to this element. */
+const reads = (read: (element: PastedElement) => Record<string, unknown> | false) => (element: unknown) => read(element as PastedElement);
+
+/**
+ * The admin's content security policy blocks style attributes, on pasted HTML too, so the editor moves
+ * them to this attribute before reading the HTML (editor-prosemirror.ts) and the rules below read it.
+ */
+export const PASTED_STYLE = "data-pasted-style";
+const styled = (pattern: RegExp) => reads((element) => (pattern.test(element.getAttribute(PASTED_STYLE) ?? "") ? {} : false));
+/** Above the rules for elements, and passed on to them, since one element can be bold, italic and a heading. */
+const styleRule = (pattern: RegExp) => ({ tag: `[${PASTED_STYLE}]`, priority: 60, consuming: false, getAttrs: styled(pattern) });
+
+const oneOf = (allowed: readonly unknown[]) => (value: unknown) => {
+  if (!allowed.includes(value)) throw new RangeError(`Expected one of ${allowed.join(", ")}.`);
+};
+
+function isVideoAddress(value: unknown): void {
+  if (typeof value !== "string" || !videoLink(value)) throw new RangeError("Expected a YouTube or Vimeo video address.");
+}
+
+function photoAttributes(figure: PastedElement): Record<string, unknown> | false {
+  const image = figure.querySelector("img[src]");
+  return image ? { src: image.getAttribute("src"), alt: image.getAttribute("alt") ?? "", caption: figure.querySelector("figcaption")?.textContent?.trim() ?? "" } : false;
+}
+
+export const bodySchema = new Schema({
+  nodes: {
+    doc: { content: "block+" },
+    paragraph: { content: "inline*", group: "block", parseDOM: [{ tag: "p" }], toDOM: (): DOMOutputSpec => ["p", 0] },
+    blockquote: { content: "block+", group: "block", parseDOM: [{ tag: "blockquote" }], toDOM: (): DOMOutputSpec => ["blockquote", 0] },
+    horizontal_rule: { group: "block", parseDOM: [{ tag: "hr" }], toDOM: (): DOMOutputSpec => ["div", ["hr"]] },
+    // The title is the page's only first-level heading, so text has two sizes, as the editor offers.
+    heading: {
+      attrs: { level: { default: 2, validate: oneOf([2, 3]) } },
+      content: "inline*",
+      group: "block",
+      defining: true,
+      parseDOM: [...["h1", "h2"].map((tag) => ({ tag, attrs: { level: 2 } })), ...["h3", "h4", "h5", "h6"].map((tag) => ({ tag, attrs: { level: 3 } }))],
+      toDOM: (node): DOMOutputSpec => [`h${String(node.attrs.level)}`, 0],
+    },
+    code_block: { content: "text*", group: "block", code: true, defining: true, marks: "", parseDOM: [{ tag: "pre", preserveWhitespace: "full" }], toDOM: (): DOMOutputSpec => ["pre", ["code", 0]] },
+    ordered_list: {
+      attrs: { order: { default: 1, validate: "number" } },
+      content: "list_item+",
+      group: "block",
+      parseDOM: [{ tag: "ol", getAttrs: reads((list) => ({ order: Number(list.getAttribute("start")) || 1 })) }],
+      toDOM: (node): DOMOutputSpec => ["ol", { start: node.attrs.order === 1 ? null : (node.attrs.order as number) }, 0],
+    },
+    bullet_list: { content: "list_item+", group: "block", parseDOM: [{ tag: "ul" }], toDOM: (): DOMOutputSpec => ["ul", 0] },
+    list_item: { content: "paragraph block*", defining: true, parseDOM: [{ tag: "li" }], toDOM: (): DOMOutputSpec => ["li", 0] },
+    image: {
+      attrs: { src: { validate: "string" }, alt: { default: "", validate: "string" }, caption: { default: "", validate: "string" } },
+      group: "block",
+      draggable: true,
+      parseDOM: [
+        // Below the embed and support rules, which are figures too.
+        { tag: "figure", priority: 40, getAttrs: reads(photoAttributes) },
+        { tag: "img[src]", getAttrs: reads((image) => ({ src: image.getAttribute("src"), alt: image.getAttribute("alt") ?? "" })) },
+      ],
+      toDOM: (node): DOMOutputSpec => ["figure", ["img", { src: node.attrs.src as string, alt: node.attrs.alt as string }], ["figcaption", node.attrs.caption as string]],
+    },
+    embed: {
+      attrs: { url: { validate: isVideoAddress } },
+      group: "block",
+      draggable: true,
+      parseDOM: [{ tag: "figure[data-embed]", getAttrs: reads((figure) => (videoLink(figure.getAttribute("data-embed") ?? "") ? { url: figure.getAttribute("data-embed") } : false)) }],
+      toDOM: (node): DOMOutputSpec => {
+        const url = node.attrs.url as string;
+        return ["figure", { "data-embed": url, class: "ed-embed" }, ["span", { class: "ed-embed-kind" }, videoLink(url)?.provider === "vimeo" ? "Vimeo video" : "YouTube video"], ["span", { class: "ed-embed-url" }, url]];
+      },
+    },
+    // Where the owner's support button goes. It holds no address, so the button always follows the
+    // current support link, and turning the link off takes every block off the site.
+    support: {
+      group: "block",
+      draggable: true,
+      parseDOM: [{ tag: "figure[data-support]" }],
+      toDOM: (): DOMOutputSpec => ["figure", { "data-support": "", class: "ed-support" }, ["span", { class: "ed-support-kind" }, "Support button"], ["span", { class: "ed-support-note" }, "Shows your support link from Integrations"]],
+    },
+    table: { content: "table_row+", group: "block", isolating: true, parseDOM: [{ tag: "table" }], toDOM: (): DOMOutputSpec => ["div", { class: "ed-table" }, ["table", ["tbody", 0]]] },
+    table_row: { content: "(table_header | table_cell)+", parseDOM: [{ tag: "tr" }], toDOM: (): DOMOutputSpec => ["tr", 0] },
+    table_header: { content: "paragraph+", isolating: true, parseDOM: [{ tag: "th" }], toDOM: (): DOMOutputSpec => ["th", 0] },
+    table_cell: { content: "paragraph+", isolating: true, parseDOM: [{ tag: "td" }], toDOM: (): DOMOutputSpec => ["td", 0] },
+    text: { group: "inline" },
+    hard_break: { inline: true, group: "inline", selectable: false, parseDOM: [{ tag: "br" }], toDOM: (): DOMOutputSpec => ["br"] },
+  },
+  // Marks nest in this order, so a link stays one link around text that is partly bold.
+  marks: {
+    link: { attrs: { href: { validate: "string" } }, inclusive: false, parseDOM: [{ tag: "a[href]", getAttrs: reads((link) => ({ href: link.getAttribute("href") })) }], toDOM: (mark): DOMOutputSpec => ["a", { href: mark.attrs.href as string }] },
+    em: { parseDOM: [{ tag: "i" }, { tag: "em" }, styleRule(/font-style:\s*italic/i)], toDOM: (): DOMOutputSpec => ["em"] },
+    strong: {
+      parseDOM: [
+        { tag: "strong" },
+        // Google Docs wraps everything it copies in <b style="font-weight: normal">.
+        { tag: "b", getAttrs: reads((bold) => (/font-weight:\s*(?:normal|400)/i.test(bold.getAttribute(PASTED_STYLE) ?? "") ? false : {})) },
+        styleRule(/font-weight:\s*(?:bold|[6-9]00)/i),
+      ],
+      toDOM: (): DOMOutputSpec => ["strong"],
+    },
+    code: { code: true, parseDOM: [{ tag: "code" }], toDOM: (): DOMOutputSpec => ["code"] },
+  },
+});
+
+const { nodes, marks } = bodySchema;
+
+const documentOf = (blocks: readonly Node[]): Node => nodes.doc.create(null, blocks.length > 0 ? Fragment.from(blocks) : nodes.paragraph.create());
+
+function depthOf(node: Node): number {
+  let deepest = 0;
+  node.forEach((child) => (deepest = Math.max(deepest, depthOf(child))));
+  return deepest + 1;
+}
+
+/**
+ * Checks a body sent by the editor and returns it as it is stored: attributes the schema does not know
+ * are gone, and an empty body stays the empty string. Throws when it is not a valid document.
+ */
+export function checkedBody(sent: string): string {
+  if (sent === "") return "";
+  const body = Node.fromJSON(bodySchema, JSON.parse(sent));
+  if (body.type !== nodes.doc) throw new RangeError("A body starts at its document node.");
+  if (depthOf(body) > MAX_DEPTH) throw new RangeError("The body is nested too deeply.");
+  body.check();
+  return storedBody(body);
+}
+
+/** Reads a stored body. Text that is not a document is read as plain text, so it is never lost. */
+export const readBody = (stored: string): Node => (stored.startsWith("{") ? Node.fromJSON(bodySchema, JSON.parse(stored)) : bodyFromText(stored));
+
+export const storedBody = (body: Node): string => JSON.stringify(body.toJSON());
+
+const WEB_ADDRESS = /https?:\/\/[^\s<>"]+/g;
+/** Punctuation right after an address belongs to the sentence around it. */
+const SENTENCE_END = /[.,;:!?'’”)\]]+$/;
+
+/** A line of plain text with its web addresses as links. */
+function linkedLine(line: string): Node[] {
+  const pieces: Node[] = [];
+  let from = 0;
+  for (const match of line.matchAll(WEB_ADDRESS)) {
+    const address = match[0].replace(SENTENCE_END, "");
+    if (match.index > from) pieces.push(bodySchema.text(line.slice(from, match.index)));
+    pieces.push(bodySchema.text(address, [marks.link.create({ href: address })]));
+    from = match.index + address.length;
+  }
+  if (from < line.length) pieces.push(bodySchema.text(line.slice(from)));
+  return pieces;
+}
+
+/**
+ * Plain text as a body: a blank line starts a new paragraph, a single line break stays one, web
+ * addresses become links, and a video address on its own becomes the video. No characters have a
+ * formatting meaning.
+ */
+export function bodyFromText(text: string): Node {
+  const paragraphs = text.replace(/\r\n?/g, "\n").split(/\n[^\S\n]*\n\s*/).map((paragraph) => paragraph.trim()).filter(Boolean);
+  return documentOf(
+    paragraphs.map((paragraph) =>
+      videoLink(paragraph) ? nodes.embed.create({ url: paragraph }) : nodes.paragraph.create(null, paragraph.split("\n").flatMap((line, index) => [...(index > 0 ? [nodes.hard_break.create()] : []), ...linkedLine(line)])),
+    ),
+  );
+}
+
+/** The text of one block of text, with line breaks kept. */
+export const lineText = (block: Node): string => block.textBetween(0, block.content.size, "\n", (leaf) => (leaf.type === nodes.hard_break ? "\n" : ""));
+
+/** A table as text: a line for each row, with a tab between cells. */
+export function tableText(table: Node): string {
+  const rows: string[] = [];
+  table.forEach((row) => {
+    const cells: string[] = [];
+    row.forEach((cell) => void cells.push(lineText(cell).replace(/\n/g, " ")));
+    rows.push(cells.join("\t"));
+  });
+  return rows.join("\n");
+}
+
+/** The body as plain text with a blank line between blocks, for AI models, llms-full.txt and word counts. */
+export function bodyText(body: Node): string {
+  const blocks: string[] = [];
+  body.descendants((node) => {
+    if (node.type === nodes.image) blocks.push([node.attrs.alt, node.attrs.caption].filter(Boolean).join("\n"));
+    else if (node.type === nodes.table) blocks.push(tableText(node));
+    else if (node.isTextblock) blocks.push(lineText(node));
+    return !node.isTextblock && node.type !== nodes.table;
+  });
+  return blocks.filter((block) => block.trim()).join("\n\n");
+}

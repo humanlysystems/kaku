@@ -206,7 +206,7 @@ p.label{margin:0}
 .project-nav a:hover{color:var(--ma-accent)}
 .project-nav-after{margin-left:auto;text-align:right}
 
-/* Reading text, from the entry's Markdown */
+/* Reading text, the entry's body */
 .prose{max-width:640px;font-family:var(--ma-body);font-size:calc(18px * var(--ma-scale));line-height:1.75;font-weight:300;overflow-wrap:break-word}
 .prose>*{margin:0 0 26px}
 .prose>:last-child{margin-bottom:0}

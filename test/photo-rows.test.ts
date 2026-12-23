@@ -1,5 +1,5 @@
 // Checks which photos besideTallPhotos places beside the text before them, on markup shaped like the
-// output of src/render/markdown.ts.
+// output of src/render/body.ts.
 
 import { describe, expect, it } from "vitest";
 import { raw } from "../src/lib/html";

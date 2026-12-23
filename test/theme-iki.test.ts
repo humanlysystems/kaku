@@ -6,12 +6,13 @@ import { DEFAULT_SETTINGS } from "../src/db/settings";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 import { themeFormChecks } from "./theme-forms";
+import { heading, paragraph, photo, quote, stored } from "./body";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
   section: null,
   subtitle: "",
-  body_md: "A paragraph of text.\n\n## A heading\n\nMore text.",
+  body_json: stored(paragraph("A paragraph of text."), heading("A heading"), paragraph("More text.")),
   excerpt: "",
   cover_media_id: null,
   seo_title: "",
@@ -75,7 +76,7 @@ const pageText = (site: RenderedSite, path: string): string => {
 const TALL_MEDIA: BuildInput["media"] = { m1: { id: "m1", url: "/media/tall.jpg", alt: "A chair", width: 800, height: 1200, variants: [], mime: "image/jpeg" } };
 
 /** The input with one entry's text replaced and a tall photo in the library. */
-const withBody = (input: BuildInput, entryId: string, body: string): BuildInput => ({ ...input, media: TALL_MEDIA, entries: input.entries.map((entry) => (entry.entryId === entryId ? { ...entry, body_md: body } : entry)) });
+const withBody = (input: BuildInput, entryId: string, body: string): BuildInput => ({ ...input, media: TALL_MEDIA, entries: input.entries.map((entry) => (entry.entryId === entryId ? { ...entry, body_json: body } : entry)) });
 
 const htmlPages = (site: RenderedSite): [string, string][] => [
   ...[...site.files].filter(([, file]) => file.contentType.startsWith("text/html")).map(([path, file]): [string, string] => [path, String(file.body)]),
@@ -201,7 +202,7 @@ describe("Iki theme", () => {
   });
 
   it("sets a tall photo beside the quote before it in a post", async () => {
-    const site = await renderSite(withBody(buildInput(), "p1", "Text.\n\n> One good piece.\n\n![A chair](/media/tall.jpg)"), async () => null);
+    const site = await renderSite(withBody(buildInput(), "p1", stored(paragraph("Text."), quote("One good piece."), photo("/media/tall.jpg", "A chair"))), async () => null);
     expect(pageText(site, "/first-post")).toMatch(/<div class="beside"><blockquote>[\s\S]*?<\/blockquote><(p|figure) class="photo-block photo-tall">/);
   });
 });

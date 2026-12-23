@@ -190,7 +190,7 @@ a.project-name:hover{text-decoration:underline;text-underline-offset:4px}
 .post-nav-label{color:var(--muted)}
 .post-nav-newer{margin-left:auto;text-align:right}
 
-/* Body text from Markdown */
+/* Body text */
 .prose{display:flex;flex-direction:column;gap:24px;min-width:0}
 .prose>*{margin:0}
 .prose p,.prose ul,.prose ol{font-size:1.125rem;line-height:1.75;color:var(--body)}

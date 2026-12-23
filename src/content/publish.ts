@@ -30,7 +30,7 @@ export async function publicationData(db: D1Database, entry: EntryRow, author: s
     section: entry.section,
     title: entry.title,
     subtitle: entry.subtitle,
-    body_md: entry.body_md,
+    body_json: entry.body_json,
     excerpt: entry.excerpt,
     cover_media_id: entry.cover_media_id,
     seo_title: entry.seo_title,

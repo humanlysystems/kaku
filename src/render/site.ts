@@ -1,4 +1,4 @@
-// Renders a whole site version from its build input: every page, list, tag archive, Markdown copy and
+// Renders a whole site version from its build input: every page, list, tag archive and
 // generated file, plus the theme's stylesheet and fonts as content-named files. The result maps each
 // public path to its bytes; the Publisher stores each under its hash. The draft preview draws one
 // entry page with the same code (renderEntryPreview).
@@ -10,7 +10,7 @@ import { sha256Hex } from "../lib/crypto";
 import { renderDocument, styleVariables, markCurrent, type HeadInfo } from "./document";
 import { atomFeed, llmsFull, llmsIndex, robotsTxt, securityTxt, sitemapXml } from "./generated";
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
-import { renderMarkdown } from "./markdown";
+import { renderStoredBody } from "./body";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { hasOwnPage, parseFields } from "./entry-fields";
 import { newsletterFormData } from "./newsletter";
@@ -61,7 +61,7 @@ const tagRef = (name: string): TermRef => ({ kind: "tag", name, slug: slugify(na
 
 function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>): PublishedEntry {
   const fields = parseFields(publication.fields_json);
-  const { html: body, readingMinutes } = renderMarkdown(publication.body_md, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
+  const { html: body, text, onlyPhotos, readingMinutes } = renderStoredBody(publication.body_json, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
   const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
@@ -73,7 +73,8 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     title: publication.title || "Untitled",
     subtitle: publication.subtitle,
     html: body,
-    markdown: publication.body_md,
+    text,
+    onlyPhotos,
     excerpt: publication.excerpt,
     // A project without a cover shows its icon, so themes have one image field to draw.
     cover: mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]),
@@ -112,7 +113,7 @@ function siteData(input: BuildInput): SiteData {
     menus: input.menus,
     appearance,
     reading: { postsPerPage: reading.postsPerPage, readingTime: reading.readingTime, feedContent: reading.feedContent, sections: reading.sections },
-    seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification, markdownCopies: seo.markdownCopies },
+    seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification },
     dateFormat: general.dateFormat,
     timeZone: general.timeZone,
     ...(input.settings.integrations?.support ? { support: input.settings.integrations.support } : {}),
@@ -254,7 +255,6 @@ function entryHead(site: SiteData, entry: PublishedEntry, defaults: HeadDefaults
     image: entry.cover ?? defaults.shareImage,
     type: entry.type === "post" ? "article" : "website",
     jsonLd,
-    markdownPath: site.seo.markdownCopies && entry.type !== "project" ? `${entry.path}.md` : null,
   };
 }
 
@@ -280,14 +280,6 @@ function listHead(site: SiteData, title: string, path: string, crumbs: { name: s
     image: defaults.shareImage,
     jsonLd: [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: `${site.origin}${crumb.path}` })) }],
   };
-}
-
-/** The entry's Markdown copy: title, excerpt as the short answer, author and update, then the body. */
-function markdownCopy(site: SiteData, entry: PublishedEntry): string {
-  const lines = [`# ${entry.title}`, ""];
-  if (entry.excerpt) lines.push(`> ${entry.excerpt.replace(/\n+/g, " ")}`, "");
-  lines.push(`By ${entry.author || site.ownerName || site.title}. Updated ${entry.updatedAt.slice(0, 10)}. ${site.origin}${entry.path}`, "", entry.markdown.trim(), "");
-  return lines.join("\n");
 }
 
 async function hashedAsset(files: Map<string, RenderedFile>, name: string, body: string | Uint8Array, contentType: string): Promise<string> {
@@ -403,8 +395,7 @@ function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean
   const updatedAt = input.videosChangedAt && input.videosChangedAt > settingsChangedAt ? input.videosChangedAt : settingsChangedAt;
   const entry = policyEntry(policyFacts(input.settings), contact, publishedVideos(input.entries), updatedAt, formatDate);
   return {
-    // The policy has no Markdown copy: it is rebuilt from the settings, not written by anyone.
-    head: { ...entryHead(base.site, entry, base.defaults), markdownPath: null },
+    head: entryHead(base.site, entry, base.defaults),
     render: (context) => base.theme.entry({ ...context, policyPage: true }, entry, relatedTo(entry, base.entries)),
   };
 }
@@ -435,7 +426,6 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
       ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
     ];
     page(entry.path, view.head, view.render, { forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts, sectionPath: listPathOf(entry, sections) });
-    if (site.seo.markdownCopies && entry.type !== "project") files.set(`${entry.path}.md`, { body: markdownCopy(site, entry), contentType: "text/markdown; charset=utf-8" });
   }
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;

@@ -5,6 +5,7 @@ import { LAST_ERASE_KEY } from "../src/db/site-state";
 import { randomId } from "../src/lib/crypto";
 import type { Publisher } from "../src/publisher/publisher";
 import { call, settleSite, signedInAs } from "./helpers";
+import { plain } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 const publisher = () => env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
@@ -64,12 +65,12 @@ describe("publication pruning", () => {
   it("records each site version's publications when it is built, and fills them for older versions", async () => {
     const cookie = await signedInAs("prune-record@site.example", "owner");
     const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
-    const first = await publishSaved(cookie, id, { title: "Recorded", slug: "recorded", body_md: "One." });
+    const first = await publishSaved(cookie, id, { title: "Recorded", slug: "recorded", body_json: plain("One.") });
     const firstVersion = (await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>())!.id;
     expect(await env.DB.prepare("SELECT publications_recorded AS r FROM site_versions WHERE id = ?").bind(firstVersion).first<{ r: number }>()).toEqual({ r: 1 });
     expect(await env.DB.prepare("SELECT 1 FROM site_version_publications WHERE version_id = ? AND publication_id = ?").bind(firstVersion, first).first()).not.toBeNull();
 
-    const second = await publishSaved(cookie, id, { title: "Recorded again", body_md: "Two." });
+    const second = await publishSaved(cookie, id, { title: "Recorded again", body_json: plain("Two.") });
     expect(second).not.toBe(first);
 
     // The first site version is kept (Make live can bring it back), so its publication stays even
@@ -110,9 +111,9 @@ describe("publication pruning", () => {
     png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 10, 0, 0, 0, 10]);
     const media = (await json<{ media: { id: string } }>(await call("/ctrl/api/media?filename=cover.png&place=library", { raw: png, cookie }))).media;
     const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
-    const withCover = await publishSaved(cookie, id, { title: "Covered", slug: "covered", body_md: "One.", cover_media_id: media.id });
+    const withCover = await publishSaved(cookie, id, { title: "Covered", slug: "covered", body_json: plain("One."), cover_media_id: media.id });
     expect(await env.DB.prepare("SELECT 1 FROM media_refs WHERE ref_kind = 'publication' AND ref_id = ?").bind(withCover).first()).not.toBeNull();
-    const withoutCover = await publishSaved(cookie, id, { cover_media_id: null, body_md: "Two." });
+    const withoutCover = await publishSaved(cookie, id, { cover_media_id: null, body_json: plain("Two.") });
 
     // The first publication's site version still holds it, so the file stays in use.
     await age(withCover);

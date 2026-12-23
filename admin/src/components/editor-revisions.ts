@@ -43,7 +43,7 @@ function revisionView(snapshot: RevisionSnapshot, current: CurrentText): HTMLEle
     { class: ["ed-writing", "ed-rev-article"] },
     h("h1", { class: "ed-d-title" }, wordNodes(diffWords(snapshot.title ?? "", current.title), "both")),
     snapshot.subtitle || current.subtitle ? h("p", { class: "ed-d-subtitle" }, wordNodes(diffWords(snapshot.subtitle ?? "", current.subtitle), "both")) : null,
-    changeNodes(diffBodies(snapshot.body_md ?? "", current.body).filter((change) => !isUnchangedImage(change)), "both"),
+    changeNodes(diffBodies(snapshot.body_json ?? "", current.body).filter((change) => !isUnchangedImage(change)), "both"),
     h("p", { class: "ed-rev-legend" }, h("span", { class: "ed-legend-ins" }, "Underlined green"), " was added after this revision; ", h("span", { class: "ed-legend-del" }, "struck red"), " was removed."),
   );
 }

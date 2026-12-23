@@ -81,9 +81,6 @@ interface ColumnLink {
 const columnItems = (links: readonly ColumnLink[]): SafeHtml | "" =>
   links.length ? html`<ul class="column-items">${links.map((link) => html`<li><a href="${link.url}"><span class="t">${link.label}</span><span class="arrow" aria-hidden="true">→</span></a></li>`)}</ul>` : "";
 
-/** A post that is only photos: nothing is left of its text once the images are taken out. */
-const isPhotoPost = (entry: PublishedEntry): boolean => entry.markdown.includes("![") && entry.markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim() === "";
-
 /** The column of a page leads to the page and to the pages of the footer menu, and ends at the contact page when the site has one there. */
 function pageColumn(entry: PublishedEntry, pages: readonly MenuLink[]): Column {
   const contact = pages.find((page) => page.url === CONTACT_PAGE_PATH);
@@ -100,7 +97,7 @@ function columnOf(block: ColumnBlock, pages: readonly MenuLink[]): Column {
   const href = safeUrl(block.section.path) ?? "/";
   const entries = block.entries.slice(0, COLUMN_ITEMS);
   const linkFor = (entry: PublishedEntry) => (block.kind === "projects" && !entry.fields.ownPage ? href : entryHref(entry));
-  const moreLabel = block.kind === "projects" ? "View all projects →" : entries.length && entries.every(isPhotoPost) ? "View gallery →" : "Read all →";
+  const moreLabel = block.kind === "projects" ? "View all projects →" : entries.length && entries.every((entry) => entry.onlyPhotos) ? "View gallery →" : "Read all →";
   return { href, heading: block.section.name, items: columnItems(entries.map((entry) => ({ label: entry.title, url: linkFor(entry) }))), more: { label: moreLabel, url: href } };
 }
 
@@ -182,7 +179,7 @@ function page(context: PageContext, entry: PublishedEntry): SafeHtml {
   const lead = entry.subtitle || entry.excerpt;
   const portrait = entry.cover ? html`<div class="page-portrait">${picture(entry.cover, "280px", { eager: true })}</div>` : "";
   return html`<header class="list-intro">${numberLabel(menuNumber(context, entry.path))}<h1 class="list-title">${context.policyPage ? "Privacy" : entry.title}</h1>${lead ? html`<p class="list-lead">${lead}</p>` : ""}</header>
-<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body">${context.policyPage || entry.markdown.trim() ? html`<div class="prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>` : ""}${context.contactForm ? contactForm(context.contactForm, "dark", "Send") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
+<div class="page-layout width-${entry.pageWidth}">${portrait}<div class="page-body">${context.policyPage || entry.html.value ? html`<div class="prose${context.policyPage ? " prose-policy" : ""}">${entry.html}</div>` : ""}${context.contactForm ? contactForm(context.contactForm, "dark", "Send") : ""}${context.policyPage ? "" : updatedLine(context, entry)}</div></div>`;
 }
 
 function project(context: PageContext, entry: PublishedEntry): SafeHtml {

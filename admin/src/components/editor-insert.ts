@@ -6,7 +6,7 @@ import { Fragment, type Node as ProseNode, Slice } from "prosemirror-model";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { videoLink } from "../../../src/lib/video-links";
-import { editorSchema, MARKS, NODES } from "./editor-markdown";
+import { bodySchema, MARKS, NODES } from "./editor-document";
 import { editorIcon, type EditorIconName } from "./editor-icons";
 import type { MediaItem } from "./upload";
 import { h } from "../dom";
@@ -126,8 +126,8 @@ class InsertView {
     const item = await source();
     if (!item) return;
     const content = item.mime.startsWith("image/")
-      ? nodes.paragraph.create(null, nodes.image.create({ src: item.url, alt: item.alt || "" }))
-      : nodes.paragraph.create(null, editorSchema.text(item.filename, [MARKS.link.create({ href: item.url })]));
+      ? nodes.image.create({ src: item.url, alt: item.alt || "" })
+      : nodes.paragraph.create(null, bodySchema.text(item.filename, [MARKS.link.create({ href: item.url })]));
     this.replaceLine([content, nodes.paragraph.create()]);
   }
 

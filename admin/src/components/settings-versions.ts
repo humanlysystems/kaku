@@ -292,7 +292,7 @@ function exportLink(): HTMLElement {
 
 function exportGroup(): HTMLElement {
   return group("Export and backups", [
-    valueRow("Export everything", "Every post, page and project as Markdown with front matter, plus all media. Asks you to confirm it’s you if your sign-in is older than 10 minutes.", exportLink()),
+    valueRow("Export everything", "Every post, page and project as an HTML file, plus all media. Asks you to confirm it’s you if your sign-in is older than 10 minutes.", exportLink()),
     valueRow("Database backups", "Cloudflare D1 Time Travel", "Any minute in the last 30 days"),
   ]);
 }

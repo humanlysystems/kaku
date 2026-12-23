@@ -81,11 +81,8 @@
 .ed-prose img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .ed-figure { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; line-height: 1.6; }
 .ed-caption { width: 100%; padding: 0; border: 0; background: transparent; resize: none; field-sizing: content; text-align: center; font-family: var(--font-ui); font-size: 14px; line-height: normal; color: var(--text-3); }
+.ed-caption::placeholder { color: var(--chip-line); }
 .ed-caption:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
-/* ProseMirror ends a paragraph that holds only an image with a line for the caret. The line keeps its
-   caret and takes no height, so the next paragraph sits as close as it does on the site. */
-.ed-prose p:has(> .ed-figure ~ .ProseMirror-trailingBreak) { line-height: 0; }
-.ed-prose .ProseMirror-separator { display: inline; width: 0; height: 0; margin: 0; vertical-align: top; }
 .ed-prose hr { border: 0; height: 32px; text-align: center; }
 .ed-prose hr::before { content: "···"; font-size: 24px; letter-spacing: 12px; color: var(--text-3); }
 
@@ -96,9 +93,6 @@
 .ed-table table { width: 100%; border-collapse: collapse; }
 .ed-table th, .ed-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .ed-table th { font-weight: 600; }
-.ed-table .ed-align-center { text-align: center; }
-.ed-table .ed-align-right { text-align: right; }
-.ed-table-source { font-family: var(--font-mono); font-size: 13px; }
 
 /* ----- Selection bubble ----- */
 .ed-bubble { position: absolute; z-index: 5; transform: translateX(-50%); display: flex; align-items: center; padding: 3px 4px; border-radius: 8px; background: var(--strong); color: var(--on-strong); box-shadow: var(--shadow-float); font-family: var(--font-ui); }

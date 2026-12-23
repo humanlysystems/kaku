@@ -1,5 +1,4 @@
-// Settings › Export: one zip with every entry as Markdown with front matter, the site's settings and
-// menus as JSON, and every media file that is not in the trash (docs/design.md, "Install, open
+// Settings › Export: one zip with every entry as an HTML file, the site's settings and menus as JSON, and every media file that is not in the trash (docs/design.md, "Install, open
 // source and cost"). Working copies are exported, so drafts come too.
 //
 // The archive is streamed: entries are read in pages and media straight from R2 into the response,
@@ -10,6 +9,8 @@ import { auditFor, requireCapability, requireRecentSignIn, type ApiContext } fro
 import { readAllSettings } from "../db/settings";
 import type { Router } from "../http/router";
 import { ZipWriter } from "../export/zip";
+import { html, raw } from "../lib/html";
+import { renderStoredBody } from "../render/body";
 
 const ENTRY_PAGE = 100;
 
@@ -23,7 +24,7 @@ interface ExportEntry {
   title: string;
   subtitle: string;
   excerpt: string;
-  body_md: string;
+  body_json: string;
   fields_json: string;
   seo_title: string;
   seo_description: string;
@@ -35,43 +36,51 @@ interface ExportEntry {
   labels_json: string;
 }
 
-/** A YAML scalar that every YAML parser reads back as the same string. */
-const yamlString = (value: string): string => JSON.stringify(value);
+/** The export's files sit two folders down, so an address in Media becomes a path to the copy in the archive. */
+const toArchivePath = (body: string): string => body.replace(/ (src|href)="\/media\//g, ' $1="../../media/');
 
-function frontMatter(entry: ExportEntry): string {
+/** One entry as a page that opens in any browser. What the page does not show is in its meta tags. */
+function entryPage(entry: ExportEntry): string {
   const labels = JSON.parse(entry.labels_json) as { kind: string; name: string }[];
-  const tags = labels.filter((label) => label.kind === "tag" && label.name).map((label) => label.name);
-  const category = labels.find((label) => label.kind === "category")?.name;
-  const lines: [string, string | null][] = [
-    ["title", yamlString(entry.title)],
-    ["subtitle", entry.subtitle ? yamlString(entry.subtitle) : null],
+  const details: [string, string | null | undefined][] = [
+    ["subtitle", entry.subtitle],
     ["type", entry.type],
     ["status", entry.status],
-    ["path", yamlString(entry.public_path)],
-    ["section", entry.section ? yamlString(entry.section) : null],
+    ["path", entry.public_path],
+    ["section", entry.section],
     ["date", entry.published_at ?? entry.scheduled_for],
     ["created", entry.created_at],
     ["updated", entry.updated_at],
-    ["excerpt", entry.excerpt ? yamlString(entry.excerpt) : null],
-    ["category", category ? yamlString(category) : null],
-    ["tags", tags.length > 0 ? `[${tags.map(yamlString).join(", ")}]` : null],
-    ["cover", entry.cover_key ? yamlString(`/${entry.cover_key}`) : null],
-    ["seo_title", entry.seo_title ? yamlString(entry.seo_title) : null],
-    ["seo_description", entry.seo_description ? yamlString(entry.seo_description) : null],
-    ["fields", entry.fields_json !== "{}" ? entry.fields_json : null],
+    ["excerpt", entry.excerpt],
+    ["category", labels.find((label) => label.kind === "category")?.name],
+    ...labels.filter((label) => label.kind === "tag").map((label): [string, string] => ["tag", label.name]),
+    ["cover", entry.cover_key ? `../../${entry.cover_key}` : null],
+    ["seo_title", entry.seo_title],
+    ["seo_description", entry.seo_description],
+    ["fields", entry.fields_json === "{}" ? null : entry.fields_json],
   ];
-  return `---\n${lines.filter(([, value]) => value !== null).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n\n`;
+  const body = raw(toArchivePath(renderStoredBody(entry.body_json, () => null).html.value));
+  return `${html`<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>${entry.title}</title>
+${details.filter(([, value]) => value).map(([name, value]) => html`<meta name="${name}" content="${value}">\n`)}</head>
+<body>
+<h1>${entry.title}</h1>
+${entry.subtitle ? html`<p>${entry.subtitle}</p>\n` : ""}${body}</body>
+</html>`}\n`;
 }
 
-/** posts/<slug>.md, pages/<slug>.md or projects/<slug>.md. */
-const entryFileName = (entry: ExportEntry): string => `entries/${entry.type}s/${entry.slug}.md`;
+/** posts/<slug>.html, pages/<slug>.html or projects/<slug>.html. */
+const entryFileName = (entry: ExportEntry): string => `entries/${entry.type}s/${entry.slug}.html`;
 
 async function writeEntries(env: Env, zip: ZipWriter): Promise<void> {
   const encoder = new TextEncoder();
   let after = "";
   for (;;) {
     const { results } = await env.DB.prepare(
-      `SELECT e.id, e.type, e.status, e.slug, e.public_path, e.section, e.title, e.subtitle, e.excerpt, e.body_md, e.fields_json, e.seo_title, e.seo_description,
+      `SELECT e.id, e.type, e.status, e.slug, e.public_path, e.section, e.title, e.subtitle, e.excerpt, e.body_json, e.fields_json, e.seo_title, e.seo_description,
               m.r2_key AS cover_key, e.published_at, e.scheduled_for, e.created_at, e.updated_at,
               COALESCE((SELECT json_group_array(json_object('kind', t.kind, 'name', t.name)) FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id), '[]') AS labels_json
        FROM entries e LEFT JOIN media m ON m.id = e.cover_media_id
@@ -79,7 +88,7 @@ async function writeEntries(env: Env, zip: ZipWriter): Promise<void> {
     )
       .bind(after, ENTRY_PAGE)
       .all<ExportEntry>();
-    for (const entry of results) await zip.add(entryFileName(entry), encoder.encode(`${frontMatter(entry)}${entry.body_md}\n`), new Date(entry.updated_at));
+    for (const entry of results) await zip.add(entryFileName(entry), encoder.encode(entryPage(entry)), new Date(entry.updated_at));
     if (results.length < ENTRY_PAGE) return;
     after = results[results.length - 1]!.id;
   }

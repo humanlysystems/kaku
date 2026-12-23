@@ -20,8 +20,8 @@ describe("normalizePath", () => {
 });
 
 describe("reserved paths", () => {
-  it("covers the admin, media, generated files and Markdown copies", () => {
-    for (const path of ["/ctrl", "/ctrl/api/x", "/media/a.jpg", "/sitemap.xml", "/post.md", "/secret-admin"]) expect(isReservedPath(path, "/secret-admin")).toBe(true);
+  it("covers the admin, media and generated files", () => {
+    for (const path of ["/ctrl", "/ctrl/api/x", "/media/a.jpg", "/sitemap.xml", "/secret-admin"]) expect(isReservedPath(path, "/secret-admin")).toBe(true);
     expect(isReservedPath("/control", "/ctrl")).toBe(false);
   });
 });
@@ -140,17 +140,5 @@ describe("worker", () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("Content-Security-Policy")).toContain("youtube-nocookie");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-  });
-});
-
-describe("support blocks in Markdown", () => {
-  it("turns [[support]] into the support link, or drops it when none is on", async () => {
-    const { renderMarkdown, markdownToText } = await import("../src/render/markdown");
-    const support = { provider: "kofi" as const, url: "https://ko-fi.com/someone", buttonText: "Support my writing", placement: "block-only" as const };
-    const on = String(renderMarkdown("Before.\n\n[[support]]\n\nAfter.", () => null, support).html);
-    expect(on).toContain('<a class="support-button" href="https://ko-fi.com/someone" rel="noopener">Support my writing</a>');
-    const off = String(renderMarkdown("Before.\n\n[[support]]\n\nAfter.", () => null).html);
-    expect(off).not.toContain("[[support]]");
-    expect(markdownToText("Before.\n\n[[support]]")).toBe("Before.");
   });
 });

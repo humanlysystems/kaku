@@ -3,47 +3,42 @@
 
 import { describe, expect, it } from "vitest";
 import { markCurrent, menuList, paginationNav } from "../src/render/document";
-import { renderMarkdown } from "../src/render/markdown";
+import { renderStoredBody } from "../src/render/body";
 import type { MediaRef, SiteData } from "../src/render/types";
 import { monthDay, shortDate } from "../themes/shared/dates";
 import { nameInSentence } from "../themes/shared/labels";
+import { type BodyNode, link, paragraph, photo, stored } from "./body";
 
 const media = (url: string): MediaRef | null => {
   const tall = url.includes("tall");
   return url.startsWith("/media/") ? { url, alt: "Library text", width: tall ? 800 : 1200, height: tall ? 1200 : 800, srcset: "", mime: "image/png" } : null;
 };
-const bodyOf = (markdown: string): string => String(renderMarkdown(markdown, media).html);
+const bodyOf = (...blocks: BodyNode[]): string => String(renderStoredBody(stored(...blocks), media).html);
 
 describe("photos in the text", () => {
-  it("shows an image's Markdown title as an escaped caption, not a tooltip", () => {
-    const body = bodyOf('![A desk](/media/desk.png "Morning <b>light</b> & quiet")');
+  it("shows a caption under its photo, escaped", () => {
+    const body = bodyOf(photo("/media/desk.png", "A desk", "Morning <b>light</b> & quiet"));
     expect(body).toMatch(/^<figure class="photo-block"><img [^>]*alt="A desk"[^>]*><figcaption>Morning &lt;b&gt;light&lt;\/b&gt; &amp; quiet<\/figcaption><\/figure>\s*$/);
-    expect(body).not.toContain("title=");
   });
 
-  it("marks a lone photo by its shape and leaves other images as they are", () => {
-    expect(bodyOf("![](/media/tall.png)")).toContain('<p class="photo-block photo-tall"><img');
-    expect(bodyOf("![](/media/desk.png)")).toContain('<p class="photo-block"><img');
-    const inText = bodyOf('Some text ![](/media/desk.png "A tooltip") goes on.');
-    expect(inText).toContain('title="A tooltip"');
-    expect(inText).not.toContain("figure");
-    expect(bodyOf("![](/media/desk.png) ![](/media/desk.png)")).not.toContain("photo-block");
-  });
-
-  it("keeps the paragraph around a photo inside a tight list", () => {
-    expect(bodyOf('- ![](/media/desk.png "Note")')).not.toContain("figure");
+  it("marks a photo by its shape and takes its missing description from Media", () => {
+    expect(bodyOf(photo("/media/tall.png"))).toContain('<p class="photo-block photo-tall"><img');
+    expect(bodyOf(photo("/media/desk.png"))).toMatch(/<p class="photo-block"><img [^>]*alt="Library text"/);
   });
 });
 
 describe("standalone links", () => {
   it("marks a paragraph that is only a link ending in an arrow", () => {
-    expect(bodyOf("[Get in touch →](/contact)")).toBe('<p class="standalone-link"><a href="/contact">Get in touch →</a></p>\n');
-    expect(bodyOf("[say hello ->](/contact)")).toContain('class="standalone-link"');
+    expect(bodyOf(paragraph(link("Get in touch →", "/contact")))).toBe('<p class="standalone-link"><a href="/contact">Get in touch →</a></p>\n');
+    expect(bodyOf(paragraph(link("say hello ->", "/contact")))).toContain('class="standalone-link"');
   });
 
-  it.each(["[Get in touch](/contact)", "Then [get in touch →](/contact)", "[One →](/a) [Two →](/b)", "Read on →"])("leaves %s as text", (markdown) => {
-    expect(bodyOf(markdown)).not.toContain("standalone-link");
-  });
+  it.each([
+    ["a link without an arrow", paragraph(link("Get in touch", "/contact"))],
+    ["a link after words", paragraph("Then ", link("get in touch →", "/contact"))],
+    ["two links", paragraph(link("One →", "/a"), " ", link("Two →", "/b"))],
+    ["plain words", paragraph("Read on →")],
+  ])("leaves %s as text", (_name, block) => expect(bodyOf(block)).not.toContain("standalone-link"));
 });
 
 describe("current menu item", () => {

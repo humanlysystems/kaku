@@ -5,7 +5,7 @@ import { lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
 import type { MarkType } from "prosemirror-model";
 import { type EditorState, Plugin, PluginKey, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { MARKS, NODES } from "./editor-markdown";
+import { MARKS, NODES } from "./editor-document";
 import { editorIcon } from "./editor-icons";
 import { h } from "../dom";
 

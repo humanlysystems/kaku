@@ -14,6 +14,7 @@ import { type PolicyContact, policyEntry, policyFacts, withPolicyDate } from "..
 import { applyOp } from "../src/publisher/state";
 import type { BuildInput } from "../src/render/input";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
+import { plain } from "./body";
 
 const NO_CHECKS = { comments: { akismet: false, ai: false }, messages: { akismet: false, ai: false } };
 const NO_CONTACT: PolicyContact = { pagePath: null, email: "" };
@@ -88,10 +89,10 @@ describe("what the privacy policy says", () => {
   });
 
   it("names the video services that published pages embed", () => {
-    const page = (body_md: string, overrides = {}) => ({ type: "page" as const, fields_json: "{}", body_md, ...overrides });
+    const page = (text: string, overrides = {}) => ({ type: "page" as const, fields_json: "{}", body_json: plain(text), ...overrides });
     const youtube = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
     const vimeo = "https://vimeo.com/123456";
-    expect(publishedVideos([page(`See ${youtube} for more`), page('`<iframe src="https://player.vimeo.com/video/1">`')])).toEqual(NO_VIDEOS);
+    expect(publishedVideos([page(`See ${youtube} for more`), page('<iframe src="https://player.vimeo.com/video/1">')])).toEqual(NO_VIDEOS);
     // A project without a page of its own never shows its body.
     expect(publishedVideos([page(vimeo, { type: "project" })])).toEqual(NO_VIDEOS);
     const videos = publishedVideos([page(youtube), page(`Words.\n\n${vimeo}`)]);
@@ -310,9 +311,9 @@ describe("the privacy policy on the site", () => {
 
   it("adds the videos part with the first video, and moves the date only then", async () => {
     const owner = await signedInAs("privacy-video@site.example", "owner");
-    const edit = async (id: string, body_md: string) => {
+    const edit = async (id: string, text: string) => {
       const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie: owner })).json()) as { entry: { version: number } };
-      const { version } = (await (await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: entry.version, title: "Film", slug: "film-page", body_md } })).json()) as { version: number };
+      const { version } = (await (await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: entry.version, title: "Film", slug: "film-page", body_json: plain(text) } })).json()) as { version: number };
       expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie: owner, body: { version } })).status).toBe(200);
       await settleSite();
       const body = await (await call("/privacy")).text();

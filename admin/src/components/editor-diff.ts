@@ -2,7 +2,7 @@
 // first; a block that changed is then compared word by word, which is what the mockups mark with
 // inserted and struck-out text. No DOM code here.
 
-import { type TextBlock, textBlocks } from "./editor-markdown";
+import { type TextBlock, textBlocks } from "./editor-document";
 
 export interface WordChange {
   kind: "same" | "added" | "removed";
@@ -96,5 +96,5 @@ export function diffBlocks(before: TextBlock[], after: TextBlock[]): BlockChange
   return changes;
 }
 
-/** The changes between two Markdown bodies. */
+/** The changes between two stored bodies. */
 export const diffBodies = (before: string, after: string): BlockChange[] => diffBlocks(textBlocks(before), textBlocks(after));

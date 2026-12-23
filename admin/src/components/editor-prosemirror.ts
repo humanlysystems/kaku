@@ -1,40 +1,80 @@
-// The writing surface: a ProseMirror view over the Markdown schema, with the bubble, the + menu,
-// Markdown shortcuts while typing, and Markdown paste.
+// The writing surface: a ProseMirror view over the body's schema (src/content/body.ts), with the bubble
+// and the + menu. What is typed is what is kept: no character turns into formatting.
 
 import { baseKeymap, chainCommands, exitCode, toggleMark } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { history, redo, undo } from "prosemirror-history";
-import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from "prosemirror-inputrules";
+import { ellipsis, InputRule, inputRules, smartQuotes } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
-import { type Node as ProseNode, Slice } from "prosemirror-model";
-import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import { EditorState, type Plugin, Selection } from "prosemirror-state";
+import { type Node as ProseNode, type NodeType, Slice } from "prosemirror-model";
+import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
+import { type Command, EditorState, type Plugin, Selection, TextSelection } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
+import { bodyFromText, PASTED_STYLE, readBody, storedBody } from "../../../src/content/body";
+import { videoLink } from "../../../src/lib/video-links";
 import { bubbleFor, bubblePlugin } from "./editor-bubble";
 import { type InsertSources, insertFor, insertPlugin } from "./editor-insert";
-import { editorSchema, MARKS, NODES, parseMarkdown, serializeMarkdown, tableCells } from "./editor-markdown";
+import { bodySchema, MARKS, NODES } from "./editor-document";
 import { h } from "../dom";
 
-const MAX_TYPED_HEADING = 3;
-
-function markdownInputRules(): Plugin {
+/** Curly quotes, an ellipsis for three dots, and a link for a web address once the space after it is typed. */
+function typingRules(): Plugin {
   return inputRules({
     rules: [
-      wrappingInputRule(/^\s*>\s$/, NODES.blockquote),
-      wrappingInputRule(/^(\d+)\.\s$/, NODES.ordered_list, (match) => ({ order: Number(match[1]) }), (match, node) => node.childCount + (node.attrs.order as number) === Number(match[1])),
-      wrappingInputRule(/^\s*([-+*])\s$/, NODES.bullet_list),
-      textblockTypeInputRule(/^```$/, NODES.code_block),
-      // The title is the page's only first-level heading, so ## and ### are the two sizes offered.
-      textblockTypeInputRule(new RegExp(`^(#{2,${MAX_TYPED_HEADING}})\\s$`), NODES.heading, (match) => ({ level: match[1]!.length })),
-      new InputRule(/^(?:---|\*\*\*)$/, (state, _match, start, end) => {
-        const $start = state.doc.resolve(start);
-        if ($start.depth !== 1) return null;
-        return state.tr.replaceWith($start.before(), end + 1, [NODES.horizontal_rule.create(), NODES.paragraph.create()]);
+      ...smartQuotes,
+      ellipsis,
+      new InputRule(/(?:^|\s)(https?:\/\/\S*[^\s.,;:!?'’”)\]])\s$/, (state, match, _start, end) => {
+        const address = match[1]!;
+        const from = end - address.length;
+        // An address that is linked already keeps the link its writer gave it.
+        if (state.doc.rangeHasMark(from, end, MARKS.link)) return null;
+        return state.tr.addMark(from, end, MARKS.link.create({ href: address })).insertText(" ", end);
       }),
     ],
   });
 }
+
+/** Enter after a video address on a line of its own puts the video there. */
+const embedOnEnter: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection;
+  const line = $from.parent;
+  if (!empty || line.type !== NODES.paragraph || $from.parentOffset !== line.content.size || !videoLink(line.textContent)) return false;
+  const start = $from.before();
+  if (dispatch) {
+    const tr = state.tr.replaceWith(start, $from.after(), [NODES.embed.create({ url: line.textContent.trim() }), NODES.paragraph.create()]);
+    dispatch(tr.setSelection(Selection.near(tr.doc.resolve(start + 1))).scrollIntoView());
+  }
+  return true;
+};
+
+const isCell = (type: NodeType): boolean => type === NODES.table_cell || type === NODES.table_header;
+
+/** Moves to the next or previous cell of a table. Tab in the last cell adds a row, as in a word processor. */
+const toCell = (step: 1 | -1): Command => (state, dispatch) => {
+  const { $from } = state.selection;
+  let depth = $from.depth;
+  while (depth > 0 && $from.node(depth).type !== NODES.table) depth--;
+  if (depth === 0) return false;
+  const table = $from.node(depth);
+  const tableStart = $from.start(depth);
+  const cells: number[] = [];
+  table.descendants((node, position) => {
+    if (isCell(node.type)) cells.push(tableStart + position);
+    return node.type === NODES.table_row;
+  });
+  const next = cells.indexOf($from.before(depth + 2)) + step;
+  if (next < 0) return true;
+  const tr = state.tr;
+  if (next === cells.length) {
+    const columns = table.lastChild!.childCount;
+    tr.insert(tableStart + table.content.size, NODES.table_row.create(null, Array.from({ length: columns }, () => NODES.table_cell.createAndFill()!)));
+  }
+  // A new row starts where the table's content ended.
+  const target = cells[next] ?? tableStart + table.content.size + 1;
+  dispatch?.(tr.setSelection(TextSelection.near(tr.doc.resolve(target + 1))).scrollIntoView());
+  return true;
+};
 
 function editorKeymap(): Plugin {
   const hardBreak = chainCommands(exitCode, (state, dispatch) => {
@@ -55,60 +95,51 @@ function editorKeymap(): Plugin {
     },
     "Shift-Enter": hardBreak,
     "Mod-Enter": hardBreak,
-    Enter: splitListItem(NODES.list_item),
+    Enter: chainCommands(embedOnEnter, splitListItem(NODES.list_item)),
+    // The list shortcuts of Google Docs.
+    "Mod-Shift-7": wrapInList(NODES.ordered_list),
+    "Mod-Shift-8": wrapInList(NODES.bullet_list),
+    Tab: toCell(1),
+    "Shift-Tab": toCell(-1),
     "Mod-[": liftListItem(NODES.list_item),
     "Mod-]": sinkListItem(NODES.list_item),
   });
 }
 
-/** Draws a stored table read-only; its Markdown is kept as written. */
-function tableView(node: ProseNode): NodeView {
-  const cells = tableCells(node.attrs.markdown as string);
-  const alignClass = (index: number) => (cells.align[index] ? `ed-align-${cells.align[index]}` : undefined);
-  const dom = h(
-    "div",
-    { class: "ed-table", contenteditable: "false", title: "Tables are kept as written. Edit them in Markdown." },
-    h(
-      "table",
-      {},
-      h("thead", {}, h("tr", {}, cells.header.map((text, index) => h("th", { class: alignClass(index) }, text)))),
-      h("tbody", {}, cells.rows.map((row) => h("tr", {}, row.map((text, index) => h("td", { class: alignClass(index) }, text))))),
-    ),
-  );
-  return { dom };
-}
-
 /**
- * Draws an image with its caption under it. The caption is the image's Markdown title and is typed in
- * place; an image without one shows no field.
+ * Draws an image with its caption under it, typed in place. Every image shows the field, so a first
+ * caption can be added.
  */
 function imageView(node: ProseNode, view: EditorView, getPos: () => number | undefined): NodeView {
   let shown = node;
   const image = h("img", {});
-  const caption = h("textarea", { class: "ed-caption", rows: 1, "aria-label": "Caption" });
-  const dom = h("span", { class: "ed-figure" }, image, caption);
+  const caption = h("textarea", { class: "ed-caption", rows: 1, placeholder: "Add a caption", "aria-label": "Caption" });
+  const dom = h("div", { class: "ed-figure" }, image, caption);
   const draw = () => {
     image.src = shown.attrs.src as string;
-    image.alt = (shown.attrs.alt as string | null) ?? "";
-    const text = (shown.attrs.title as string | null) ?? "";
+    image.alt = shown.attrs.alt as string;
+    const text = shown.attrs.caption as string;
     if (caption.value !== text) caption.value = text;
-    // While someone retypes a caption the emptied field stays; it goes once they leave it.
-    caption.hidden = !text && document.activeElement !== caption;
   };
   caption.addEventListener("input", () => {
     const position = getPos();
-    // A Markdown title is one line, so pasted line breaks become spaces.
-    const title = caption.value.replace(/\s*\n\s*/g, " ");
-    if (position !== undefined) view.dispatch(view.state.tr.setNodeMarkup(position, null, { ...shown.attrs, title: title || null }));
+    // A caption is one line, so pasted line breaks become spaces.
+    const text = caption.value.replace(/\s*\n\s*/g, " ");
+    if (position !== undefined) view.dispatch(view.state.tr.setNodeMarkup(position, null, { ...shown.attrs, caption: text }));
   });
   caption.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.isComposing) return;
     event.preventDefault();
     const position = getPos();
-    if (position !== undefined) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(view.state.doc.resolve(position).after()))));
+    if (position !== undefined) {
+      const after = position + shown.nodeSize;
+      const tr = view.state.tr;
+      // Writing goes on under the image, on a new line when the image ends the text.
+      if (!view.state.doc.nodeAt(after)?.isTextblock) tr.insert(after, NODES.paragraph.create());
+      view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(after + 1))));
+    }
     view.focus();
   });
-  caption.addEventListener("blur", () => (caption.hidden = !caption.value));
   draw();
   return {
     dom,
@@ -124,19 +155,17 @@ function imageView(node: ProseNode, view: EditorView, getPos: () => number | und
   };
 }
 
-/** Pasted plain text is read as Markdown, so a pasted draft keeps its headings, lists and links. */
-function pasteMarkdown(text: string): Slice {
-  const doc = parseMarkdown(text);
-  return Slice.maxOpen(doc.content);
-}
+/** Plain text as pasted content: paragraphs, line breaks and links, and nothing else. */
+const textSlice = (text: string): Slice => Slice.maxOpen(bodyFromText(text).content);
 
 export interface ProseEditor {
   view: EditorView;
-  markdown(): string;
+  /** The body as it is stored. */
+  body(): string;
   /** Replaces the whole body, for restoring a revision or taking someone else's version. */
-  load(markdown: string): void;
-  /** Puts Markdown in at the cursor, as a paste would, for Write with AI's Use this. */
-  insertMarkdown(markdown: string): void;
+  load(body: string): void;
+  /** Puts plain text in at the cursor, as a paste would, for Write with AI's Use this. */
+  insertText(text: string): void;
   /** Closes the bubble or the + menu; true when one was open. */
   closePanels(): boolean;
   destroy(): void;
@@ -144,23 +173,26 @@ export interface ProseEditor {
 
 export interface ProseEditorOptions {
   mount: HTMLElement;
-  markdown: string;
+  body: string;
   label: string;
   sources: InsertSources;
   onChange: () => void;
 }
 
-function newState(markdown: string, plugins: Plugin[]): EditorState {
-  return EditorState.create({ schema: editorSchema, doc: parseMarkdown(markdown), plugins });
+/** The cursor starts in the first line of text: by default a post that opens with a photo has that photo selected, and typing replaces it. */
+function newState(body: string, plugins: Plugin[]): EditorState {
+  const doc = readBody(body);
+  return EditorState.create({ schema: bodySchema, doc, selection: Selection.findFrom(doc.resolve(0), 1, true) ?? undefined, plugins });
 }
 
 export function createProseEditor(options: ProseEditorOptions): ProseEditor {
-  const plugins = [markdownInputRules(), editorKeymap(), keymap(baseKeymap), history(), dropCursor({ class: "ed-drop", color: false }), gapCursor(), bubblePlugin(), insertPlugin(options.sources)];
+  const plugins = [typingRules(), editorKeymap(), keymap(baseKeymap), history(), dropCursor({ class: "ed-drop", color: false }), gapCursor(), bubblePlugin(), insertPlugin(options.sources)];
   const view: EditorView = new EditorView(options.mount, {
-    state: newState(options.markdown, plugins),
+    state: newState(options.body, plugins),
     attributes: { class: "ed-prose", role: "textbox", "aria-multiline": "true", "aria-label": options.label, spellcheck: "true" },
-    nodeViews: { table: tableView, image: imageView },
-    clipboardTextParser: pasteMarkdown,
+    nodeViews: { image: imageView },
+    transformPastedHTML: (html) => html.replace(/<[^>]*>/g, (tag) => tag.replace(/\sstyle=/gi, ` ${PASTED_STYLE}=`)),
+    clipboardTextParser: textSlice,
     dispatchTransaction(transaction) {
       view.updateState(view.state.apply(transaction));
       if (transaction.docChanged) options.onChange();
@@ -168,9 +200,9 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
   });
   return {
     view,
-    markdown: () => serializeMarkdown(view.state.doc),
-    load: (markdown) => view.updateState(newState(markdown, plugins)),
-    insertMarkdown: (markdown) => view.dispatch(view.state.tr.replaceSelection(pasteMarkdown(markdown)).scrollIntoView()),
+    body: () => storedBody(view.state.doc),
+    load: (body) => view.updateState(newState(body, plugins)),
+    insertText: (text) => view.dispatch(view.state.tr.replaceSelection(textSlice(text)).scrollIntoView()),
     closePanels: () => Boolean(bubbleFor(view)?.close()) || Boolean(insertFor(view)?.close()),
     destroy: () => view.destroy(),
   };

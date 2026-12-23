@@ -198,7 +198,7 @@ p.kicker{margin:0}
 .prose-column{width:100%;max-width:680px;margin:0 auto;padding:0 40px}
 .more-stories{width:100%;max-width:1240px;margin:24px auto 0;padding:40px 40px 0;border-top:1px solid var(--iki-ink);display:flex;flex-direction:column;gap:28px}
 
-/* Reading text, from the entry's Markdown */
+/* Reading text, the entry's body */
 .prose{font-family:var(--iki-body);font-size:calc(19px * var(--iki-scale));line-height:1.75;overflow-wrap:break-word}
 .prose>*{margin:0 0 26px}
 .prose>:last-child{margin-bottom:0}

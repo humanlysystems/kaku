@@ -3,7 +3,6 @@
 
 import type { SettingsGroups } from "../db/settings";
 import { escapeHtml } from "../lib/html";
-import { markdownToText } from "./markdown";
 import type { PublishedEntry, SiteData } from "./types";
 
 const xml = escapeHtml;
@@ -45,20 +44,24 @@ export function robotsTxt(site: SiteData, seo: SettingsGroups["seo"]): string {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** llms.txt: the site's name and summary, then every entry's title, address and excerpt as plain text. */
 export function llmsIndex(site: SiteData, summary: string, entries: PublishedEntry[]): string {
-  const link = (entry: PublishedEntry) => `- [${oneLine(entry.title)}](${site.origin}${entry.path}${site.seo.markdownCopies && entry.type !== "project" ? ".md" : ""})${entry.excerpt ? `: ${oneLine(entry.excerpt)}` : ""}`;
+  const listing = (entry: PublishedEntry) => [oneLine(entry.title), `${site.origin}${entry.path}`, ...(entry.excerpt ? [oneLine(entry.excerpt)] : []), ""];
   const group = (heading: string, type: PublishedEntry["type"]) => {
     const listed = entries.filter((entry) => entry.type === type);
-    return listed.length ? [`## ${heading}`, "", ...listed.map(link), ""] : [];
+    return listed.length ? [`${heading}:`, "", ...listed.flatMap(listing)] : [];
   };
-  return [`# ${site.title}`, "", ...(summary ? [`> ${oneLine(summary)}`, ""] : site.tagline ? [`> ${oneLine(site.tagline)}`, ""] : []), ...group("Posts", "post"), ...group("Pages", "page"), ...group("Projects", "project")].join("\n");
+  const opening = oneLine(summary || site.tagline);
+  return [site.title, "", ...(opening ? [opening, ""] : []), ...group("Posts", "post"), ...group("Pages", "page"), ...group("Projects", "project")].join("\n");
 }
+
+const ENTRY_SEPARATOR = `\n\n${"=".repeat(60)}\n\n`;
 
 export function llmsFull(site: SiteData, entries: PublishedEntry[]): string {
   const parts = entries
     .filter((entry) => entry.type !== "project")
-    .map((entry) => [`# ${entry.title}`, "", `${site.origin}${entry.path}`, `By ${entry.author || site.ownerName || site.title}, updated ${entry.updatedAt.slice(0, 10)}`, "", ...(entry.excerpt ? [entry.excerpt, ""] : []), markdownToText(entry.markdown)].join("\n"));
-  return [`# ${site.title}`, "", ...parts].join("\n\n---\n\n") + "\n";
+    .map((entry) => [entry.title, `${site.origin}${entry.path}`, `By ${entry.author || site.ownerName || site.title}, updated ${entry.updatedAt.slice(0, 10)}`, "", ...(entry.excerpt ? [entry.excerpt, ""] : []), entry.text].join("\n"));
+  return `${[site.title, ...parts].join(ENTRY_SEPARATOR)}\n`;
 }
 
 /** security.txt needs a contact; without a contact email the file is left out. */

@@ -14,7 +14,8 @@ export interface PublicationData {
   section: string | null;
   title: string;
   subtitle: string;
-  body_md: string;
+  /** The body as the editor stores it (src/content/body.ts). */
+  body_json: string;
   excerpt: string;
   cover_media_id: string | null;
   seo_title: string;

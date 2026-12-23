@@ -6,12 +6,13 @@ import { DEFAULT_SETTINGS } from "../src/db/settings";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 import { themeFormChecks } from "./theme-forms";
+import { heading, paragraph, stored } from "./body";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
   section: null,
   subtitle: "",
-  body_md: "A paragraph of text.\n\n## A heading\n\nMore text.",
+  body_json: stored(paragraph("A paragraph of text."), heading("A heading"), paragraph("More text.")),
   excerpt: "",
   cover_media_id: null,
   seo_title: "",

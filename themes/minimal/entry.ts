@@ -64,7 +64,7 @@ function contactBody(context: PageContext, entry: PublishedEntry, form: ContactF
   const intro = entry.subtitle || entry.excerpt;
   return html`<article class="page-entry">
 <header class="col list-head"><h1 class="list-title">${entry.title}</h1>${intro ? html`<p class="list-subtitle">${intro}</p>` : ""}</header>
-${entry.markdown.trim() ? html`<div class="col prose">${entry.html}</div>` : ""}
+${entry.html.value ? html`<div class="col prose">${entry.html}</div>` : ""}
 <div class="col">${contactForm(form, context.site.appearance.mode)}</div>
 </article>`;
 }

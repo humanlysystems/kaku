@@ -65,7 +65,6 @@ export interface SettingsGroups {
     /** Publish llms.txt and llms-full.txt. */
     llmsTxt: boolean;
     llmsSummary: string;
-    markdownCopies: boolean;
     noindex: boolean;
     googleVerification: string;
     bingVerification: string;
@@ -93,7 +92,7 @@ export interface SettingsGroups {
   privacy: {
     /** Publish the generated policy at /privacy and link it from the footer. */
     policy: boolean;
-    /** The owner's own Markdown, added to the end of the policy. */
+    /** The owner's own plain text, added to the end of the policy. */
     ownText: string;
     /** Ask each visitor once whether they accept cookies. */
     cookieNotice: boolean;
@@ -172,7 +171,6 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     trainingCrawlers: false,
     llmsTxt: true,
     llmsSummary: "",
-    markdownCopies: true,
     noindex: false,
     googleVerification: "",
     bingVerification: "",

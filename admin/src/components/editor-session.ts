@@ -128,7 +128,7 @@ export class EditorSession {
     );
     this.prose = createProseEditor({
       mount: body,
-      markdown: data.entry.body_md,
+      body: data.entry.body_json,
       label: this.type === "page" ? "Page text" : "Post text",
       sources: { fromMedia: () => pickFromMedia(), upload: () => this.upload(), supportLabel: () => features.supportLabel },
       onChange: () => this.changed(),
@@ -170,7 +170,7 @@ export class EditorSession {
     return {
       title: this.titleField.value,
       subtitle: this.subtitleField.value,
-      body_md: this.prose.markdown(),
+      body_json: this.prose.body(),
       excerpt: draft.excerpt,
       preview_title: draft.preview_title,
       preview_description: draft.preview_description,
@@ -309,7 +309,7 @@ export class EditorSession {
       providerLabel: status.providerLabel || providerLabel((status.provider ?? "workers-ai") as AiProviderId),
       saveFirst: () => this.autosave.flush(),
       useText: (text) => {
-        this.prose.insertMarkdown(text);
+        this.prose.insertText(text);
         this.prose.view.focus();
       },
       useAsTitle: (text) => {
@@ -334,7 +334,7 @@ export class EditorSession {
       revisionsPanel({
         entryId: this.entry.id,
         kind: this.type,
-        current: () => ({ title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.markdown(), version: this.autosave.version }),
+        current: () => ({ title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.body(), version: this.autosave.version }),
         publishedAt: this.entry.published_at,
         onBack: this.backToEditing,
         onRestore: (revision) => this.restore(revision),
@@ -365,7 +365,7 @@ export class EditorSession {
       this.draft = draftFrom(data);
       this.titleField.value = data.entry.title;
       this.subtitleField.value = data.entry.subtitle;
-      this.prose.load(data.entry.body_md);
+      this.prose.load(data.entry.body_json);
       fitHeight(this.titleField);
       fitHeight(this.subtitleField);
     }
@@ -383,8 +383,8 @@ export class EditorSession {
         "conflict",
         conflictPanel({
           kind: this.type,
-          mine: { title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.markdown() },
-          theirs: { title: theirs.entry.title, subtitle: theirs.entry.subtitle, body: theirs.entry.body_md },
+          mine: { title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.body() },
+          theirs: { title: theirs.entry.title, subtitle: theirs.entry.subtitle, body: theirs.entry.body_json },
           theirName: revisions.revisions[0]?.saved_by_name ?? null,
           savedAt: theirs.entry.updated_at,
           onKeepMine: async () => {

@@ -1,5 +1,5 @@
 // Settings › SEO (Settings mockup): the site's search title, description and share image, the
-// crawler switches, llms.txt and Markdown copies, verification codes, and previews of how the
+// crawler switches, llms.txt, verification codes, and previews of how the
 // home page looks in search results and link previews.
 
 import { api } from "../api";
@@ -15,7 +15,7 @@ type Seo = SettingsGroups["seo"];
 
 const SUMMARY_MAX = 300;
 const SHARE_IMAGE_TYPES = "image/png,image/jpeg,image/webp";
-const GENERATED_FILES = ["/sitemap.xml", "/robots.txt", "/feed.xml", "/llms.txt", "/llms-full.txt", "/<address>.md for each entry", "/.well-known/security.txt"];
+const GENERATED_FILES = ["/sitemap.xml", "/robots.txt", "/feed.xml", "/llms.txt", "/llms-full.txt", "/.well-known/security.txt"];
 
 const siteHost = (): string => {
   try {
@@ -37,7 +37,6 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
   const llmsTxt = switchRow("Publish llms.txt and llms-full.txt", "A plain-text guide to the site for AI tools, rebuilt on every publish", initial.llmsTxt);
   const summary = inputRow("Site summary for AI", `The opening of llms.txt, and what AI tools quote when they describe the site. Up to ${SUMMARY_MAX} characters`, initial.llmsSummary, { rows: 3, max: SUMMARY_MAX });
   summary.element.classList.add("set-row-long-hint");
-  const markdown = switchRow("Markdown copy of every post and page", "Each entry also at its address plus .md, such as /notes-on-slow-mornings.md. When off, llms.txt links the pages instead", initial.markdownCopies);
   const google = inputRow("Google Search Console", undefined, initial.googleVerification, { placeholder: "Verification code", max: 100 });
   const bing = inputRow("Bing Webmaster Tools", undefined, initial.bingVerification, { placeholder: "Verification code", max: 100 });
 
@@ -83,7 +82,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
         ]),
         group(
           "AI answers (GEO and AEO)",
-          [llmsTxt.element, summary.element, markdown.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", h("span", { class: ["set-value", "set-value-short"] }, "Always on"))],
+          [llmsTxt.element, summary.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", h("span", { class: ["set-value", "set-value-short"] }, "Always on"))],
           "All of this is rebuilt on every publish, so AI tools never read an old copy.",
         ),
         group("Verification", [google.element, bing.element]),
@@ -97,7 +96,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
         asideCard(
           "Generated on every publish",
           h("ul", { class: "set-files" }, GENERATED_FILES.map((file) => h("li", {}, file))),
-          h("span", { class: "set-hint" }, "The feed is Atom. llms.txt opens with the site summary and links each entry’s Markdown copy; llms-full.txt holds the text of every post and page. These paths can’t be redirected."),
+          h("span", { class: "set-hint" }, "The feed is Atom. llms.txt opens with the site summary and links every entry; llms-full.txt holds the text of every post and page. These paths can’t be redirected."),
         ),
       ],
     ),
@@ -113,7 +112,6 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
       noindex: noindex.input.checked,
       llmsTxt: llmsTxt.input.checked,
       llmsSummary: summary.input.value.trim(),
-      markdownCopies: markdown.input.checked,
       googleVerification: google.input.value.trim(),
       bingVerification: bing.input.value.trim(),
     };

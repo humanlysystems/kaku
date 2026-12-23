@@ -6,6 +6,7 @@ import { MANIFESTS } from "../themes/manifests";
 import { forgetPointer } from "../src/publisher/pointer";
 import { forgetLists } from "../src/publisher/serve";
 import { call, signedInAs } from "./helpers";
+import { heading, link, paragraph, plain, stored } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 const publisher = () => env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
@@ -30,7 +31,7 @@ interface Draft {
 async function draft(cookie: string, title: string, slug: string, body = "Some words here.", extra: Record<string, unknown> = {}): Promise<Draft> {
   const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
   const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
-  const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie, body: { version: entry.version, title, slug, body_md: body, excerpt: `About ${title}`, tags: ["walking"], ...extra } });
+  const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie, body: { version: entry.version, title, slug, body_json: body.startsWith("{") ? body : plain(body), excerpt: `About ${title}`, tags: ["walking"], ...extra } });
   expect(saved.status).toBe(200);
   return { id, version: (await json<{ version: number }>(saved)).version };
 }
@@ -44,7 +45,7 @@ async function publish(cookie: string, post: Draft, scheduledFor?: string): Prom
 describe("publishing", () => {
   it("builds a site version and serves the post, its lists and generated files", async () => {
     const cookie = await signedInAs("pub-owner@example.com", "owner");
-    const post = await draft(cookie, "Field notes", "field-notes", "# Field notes\n\nA walk with [a link](https://example.com).");
+    const post = await draft(cookie, "Field notes", "field-notes", stored(heading("Field notes"), paragraph("A walk with ", link("a link", "https://example.com"), ".")));
     await publish(cookie, post);
     await settle();
 
@@ -62,8 +63,8 @@ describe("publishing", () => {
     expect(await (await call("/tag/walking")).text()).toContain("Field notes");
     expect(await (await call("/feed.xml")).text()).toContain("<title>Field notes</title>");
     expect(await (await call("/sitemap.xml")).text()).toContain("/field-notes</loc>");
-    expect(await (await call("/llms.txt")).text()).toContain("/field-notes.md");
-    expect(await (await call("/field-notes.md")).text()).toContain("> About Field notes");
+    expect(await (await call("/llms.txt")).text()).toContain("/field-notes\nAbout Field notes");
+    expect((await call("/field-notes.md")).status).toBe(404);
     expect(await (await call("/robots.txt")).text()).toContain("User-agent: GPTBot\nDisallow: /");
     const slash = await call("/field-notes/");
     expect(slash.status).toBe(301);
@@ -74,7 +75,7 @@ describe("publishing", () => {
     const cookie = await signedInAs("pub-edit@example.com", "owner");
     let post = await publish(cookie, await draft(cookie, "Ridge walk", "ridge-walk"));
     await settle();
-    const saved = await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", cookie, body: { version: post.version, title: "Ridge walk, revised", slug: "the-ridge", body_md: "New text" } });
+    const saved = await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", cookie, body: { version: post.version, title: "Ridge walk, revised", slug: "the-ridge", body_json: plain("New text") } });
     post = { id: post.id, version: (await json<{ version: number }>(saved)).version };
     await settle();
     expect(await (await call("/ridge-walk")).text()).not.toContain("revised");

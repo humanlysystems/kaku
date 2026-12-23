@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { KEEP, MEDIA_LIMITS } from "../src/config";
 import { sniffMedia } from "../src/media/sniff";
 import { call, signedInAs } from "./helpers";
+import { plain } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
@@ -55,7 +56,7 @@ describe("entries", () => {
   it("creates, autosaves and refuses a stale save", async () => {
     const cookie = await signedInAs("writer@site.example", "editor");
     const { id, version } = await newPost(cookie);
-    const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, title: "Slow mornings", slug: "slow-mornings", body_md: "Hello", tags: ["Life", "Notes"] }, cookie });
+    const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, title: "Slow mornings", slug: "slow-mornings", body_json: plain("Hello"), tags: ["Life", "Notes"] }, cookie });
     expect(saved.status).toBe(200);
     const { version: next } = await json<{ version: number }>(saved);
     expect(next).toBe(version + 1);

@@ -24,11 +24,6 @@ declare module "#admin/components/appearance-state" {
   }
 }
 
-declare module "#admin/components/editor-markdown" {
-  export function parseMarkdown(markdown: string): unknown;
-  export function serializeMarkdown(doc: unknown): string;
-}
-
 declare module "#admin/components/messages-format" {
   export function subjectAndText(text: string): { subject: string; text: string };
 }

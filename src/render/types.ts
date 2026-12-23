@@ -32,9 +32,12 @@ export interface PublishedEntry {
   section: string | null;
   title: string;
   subtitle: string;
-  /** The body rendered from Markdown and already made safe. */
+  /** The body as HTML, already made safe; empty when nothing is written. */
   html: SafeHtml;
-  markdown: string;
+  /** The body as plain text. */
+  text: string;
+  /** True when the body holds photos and nothing else. */
+  onlyPhotos: boolean;
   excerpt: string;
   cover: MediaRef | null;
   /** How the post shows its cover: across the page, inside the text column, or not at all. */
@@ -88,7 +91,7 @@ export interface SiteData {
   menus: { header: MenuLink[]; footer: MenuLink[] };
   appearance: SettingsGroups["appearance"];
   reading: Pick<SettingsGroups["reading"], "postsPerPage" | "readingTime" | "feedContent" | "sections">;
-  seo: Pick<SettingsGroups["seo"], "noindex" | "googleVerification" | "bingVerification" | "markdownCopies">;
+  seo: Pick<SettingsGroups["seo"], "noindex" | "googleVerification" | "bingVerification">;
   dateFormat: SettingsGroups["general"]["dateFormat"];
   timeZone: string;
   /** The support button from Integrations, only when it is on; `placement` says whether it ends every post or only shows where the editor's Support block is. */

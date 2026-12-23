@@ -10,6 +10,7 @@ import { completeChat, type ModelConnection } from "../ai/client";
 import { ProviderError } from "../ai/http";
 import { EM_DASH, shapeWriteReply, type WriteMode, withoutEmDashes, writeRequest } from "../ai/prompts";
 import { PROVIDERS } from "../ai/providers";
+import { bodyText, readBody } from "../content/body";
 import { getEntry } from "../content/entries";
 import { rateLimit } from "../limiter";
 import { HttpError, json, notFound, readJson, tooMany } from "../http/respond";
@@ -55,7 +56,7 @@ async function writeWithAi(context: ApiContext): Promise<Response> {
   if (!connection) throw new HttpError(404, "ai_not_configured", "No AI model is set up. An owner can set one up under Integrations › AI models.");
   if (!(await rateLimit(context.env, "aiWrite", [{ user: session.user.id }]))) throw tooMany();
   try {
-    return json({ text: await plainReply(context.env, connection, mode, prompt, entry.title, entry.body_md) });
+    return json({ text: await plainReply(context.env, connection, mode, prompt, entry.title, bodyText(readBody(entry.body_json))) });
   } catch (error) {
     if (error instanceof ProviderError) throw new HttpError(502, "provider_unreachable", `The AI model did not answer. ${error.message}`);
     throw error;

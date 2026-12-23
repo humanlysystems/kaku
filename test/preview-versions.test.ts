@@ -5,6 +5,7 @@ import { RATE_LIMITS } from "../src/config";
 import { rateLimit } from "../src/limiter";
 import { diffVersionLists } from "../src/publisher/summary";
 import type { VersionList } from "../src/publisher/version";
+import { plain as plainBody } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 /** Lets the clock move on, so a save lands strictly after the moment before it. */
@@ -18,7 +19,7 @@ interface Draft {
 async function draft(cookie: string, title: string, slug: string, body = "Some words here."): Promise<Draft> {
   const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
   const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
-  return save(cookie, { id, version: entry.version }, { title, slug, body_md: body });
+  return save(cookie, { id, version: entry.version }, { title, slug, body_json: plainBody(body) });
 }
 
 async function save(cookie: string, post: Draft, fields: Record<string, unknown>): Promise<Draft> {
@@ -38,7 +39,7 @@ describe("draft preview", () => {
     const cookie = await signedInAs("preview-owner@example.com", "owner");
     let post = await publish(cookie, await draft(cookie, "Preview walk", "preview-walk", "The published words."));
     await settleSite();
-    post = await save(cookie, post, { title: "Preview walk, revised", body_md: "The unpublished words." });
+    post = await save(cookie, post, { title: "Preview walk, revised", body_json: plainBody("The unpublished words.") });
 
     const preview = await call(`/ctrl/preview/${post.id}`, { cookie });
     expect(preview.status).toBe(200);
@@ -158,7 +159,7 @@ describe("edited since you scheduled", () => {
     expect(before.scheduledCopy?.editedSince).toBe(false);
     expect(before.scheduledCopy?.savedAt).toBeTruthy();
     await tick();
-    await save(cookie, post, { body_md: "An edit after scheduling." });
+    await save(cookie, post, { body_json: plainBody("An edit after scheduling.") });
     const after = await json<{ scheduledCopy: { savedAt: string; editedSince: boolean } | null }>(await call(`/ctrl/api/entries/${post.id}`, { cookie }));
     expect(after.scheduledCopy).toEqual({ savedAt: before.scheduledCopy?.savedAt, editedSince: true });
 
@@ -218,7 +219,7 @@ describe("site version summaries and the Make live diff", () => {
     // Two people's changes that publish together share one version, in the order they were made.
     await publish(editor, await draft(editor, "Fourth hill", "fourth-hill"));
     await tick();
-    post = await publish(owner, await save(owner, post, { body_md: "Other words." }));
+    post = await publish(owner, await save(owner, post, { body_json: plainBody("Other words.") }));
     expect((await call("/ctrl/api/menus/header", { method: "PUT", cookie: owner, body: { items: [{ label: "Hill", url: "/third-hill", children: [] }] } })).status).toBe(200);
     await settleSite();
     expect((await newest()).by).toEqual(["Eda", "versions-by-owner@example.com"]);

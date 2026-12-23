@@ -1,10 +1,7 @@
 name: Feature request
-description: Suggest a change to what Kaku does.
+description: Suggest a change to what Kaku does. Check docs/design.md first; its "Not in the first version" section lists what Kaku leaves out on purpose.
 labels: ["enhancement"]
 body:
-  - type: markdown
-    attributes:
-      value: Check docs/design.md first. Its "Not in the first version" section lists what Kaku leaves out on purpose.
   - type: textarea
     id: problem
     attributes:

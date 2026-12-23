@@ -2,6 +2,7 @@
 // Retry, and the quick draft.
 
 import { can } from "../auth/permissions";
+import { bodyFromText, storedBody } from "../content/body";
 import { createDraft, getEntry, saveWorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { conflict, json, notFound, readJson, tooMany } from "../http/respond";
@@ -145,7 +146,7 @@ async function quickDraft(context: ApiContext): Promise<Response> {
   const id = await createDraft(context.env.DB, "post", session.user.id, section);
   const entry = await getEntry(context.env.DB, id);
   if (!entry) throw notFound();
-  await saveWorkingCopy(context.env.DB, entry, { ...entry, title, body_md: bodyText }, { tags: [], category: null }, entry.version, { userId: session.user.id, ...requestMeta(context), action: "entry_saved" });
+  await saveWorkingCopy(context.env.DB, entry, { ...entry, title, body_json: bodyText ? storedBody(bodyFromText(bodyText)) : "" }, { tags: [], category: null }, entry.version, { userId: session.user.id, ...requestMeta(context), action: "entry_saved" });
   return json({ id }, 201);
 }
 

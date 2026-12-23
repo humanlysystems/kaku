@@ -7,9 +7,10 @@ import type { AiProvider } from "../db/settings";
 import { html, type SafeHtml } from "../lib/html";
 import type { FormCheckServices, PublicSettings } from "./input";
 import { KEEP } from "../config";
-import { renderMarkdown } from "./markdown";
+import { bodyFromText } from "../content/body";
+import { renderBody } from "./body";
 import type { PublishedEntry } from "./types";
-import { mergeVideos, type VideoServices, videosInMarkdown } from "./videos";
+import { mergeVideos, type VideoServices, videosInBody } from "./videos";
 
 export const PRIVACY_PATH = "/privacy";
 
@@ -139,9 +140,9 @@ function yourData(contact: PolicyContact): SafeHtml {
 }
 
 function policyBody(facts: PolicyFacts, contact: PolicyContact, published: VideoServices, updated: SafeHtml): SafeHtml {
-  const ownText = facts.ownText ? renderMarkdown(facts.ownText, () => null).html : "";
+  const ownText = bodyFromText(facts.ownText);
   // The owner's own text can hold a video too, on this very page.
-  const videos = mergeVideos(published, videosInMarkdown(facts.ownText));
+  const videos = mergeVideos(published, videosInBody(ownText));
   return html`<p>This page says what this site collects about you, why, and who else sees it.</p>
 <h2>Visiting the site</h2>
 <p>Pages reach you through Cloudflare, which handles your IP address and browser details to deliver the site and keep it safe.</p>
@@ -162,7 +163,7 @@ ${cookieSection(facts, videos.youtube || videos.vimeo)}
 ${keptSection(facts)}
 <h2>Your data</h2>
 ${yourData(contact)}
-${ownText}
+${renderBody(ownText, () => null).html}
 <p class="policy-updated">Last updated ${updated}</p>`;
 }
 
@@ -179,7 +180,8 @@ export function policyEntry(facts: PolicyFacts, contact: PolicyContact, videos: 
     title: "Privacy policy",
     subtitle: "",
     html: policyBody(facts, contact, videos, html`<time datetime="${updatedAt}">${formatDate(updatedAt)}</time>`),
-    markdown: "",
+    text: "",
+    onlyPhotos: false,
     excerpt: "",
     cover: null,
     coverStyle: "none",

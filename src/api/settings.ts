@@ -4,6 +4,7 @@
 
 import type { ApiContext } from "./context";
 import { endCodeSessionsStatements } from "../auth/sessions";
+import { bodyFromText } from "../content/body";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
@@ -20,7 +21,7 @@ import { isReservedPath, isValidSlug, normalizePath, PathError } from "../lib/pa
 import { publicEmailSettings, publicIntegrationSettings } from "../render/input";
 import { policyFacts } from "../render/privacy";
 import type { PublicationData } from "../render/input";
-import { mergeVideos, publishedVideos, videosInMarkdown } from "../render/videos";
+import { mergeVideos, publishedVideos, videosInBody } from "../render/videos";
 import { senderAddress } from "../mail/outbox";
 
 /** A save carries each changed value twice: the new one, and the one the screen was opened with. */
@@ -200,7 +201,6 @@ function seo(body: Body): SettingsGroups["seo"] {
     trainingCrawlers: bool(body, "trainingCrawlers"),
     llmsTxt: bool(body, "llmsTxt", true),
     llmsSummary: text(body, "llmsSummary", { max: LLMS_SUMMARY_MAX, optional: true }),
-    markdownCopies: bool(body, "markdownCopies"),
     noindex: bool(body, "noindex"),
     googleVerification: verification("googleVerification"),
     bingVerification: verification("bingVerification"),
@@ -275,7 +275,7 @@ async function readAll(context: ApiContext): Promise<Response> {
   // The sending address follows from the site's domain, so Email and forms shows it read-only.
   const settings = await readAllSettings(context.env.DB);
   // What the policy covers comes from the code that writes it, so the Privacy tab never guesses.
-  const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInMarkdown(settings.privacy.ownText));
+  const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInBody(bodyFromText(settings.privacy.ownText)));
   const facts = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
   const policyCovers = { ...facts, videos: videos.youtube || videos.vimeo };
   return json({ settings, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST) });

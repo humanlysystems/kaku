@@ -17,6 +17,7 @@ import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite } from "../src/render/site";
 import { MANIFESTS } from "../themes/manifests";
 import { addUser, call, signedInAs } from "./helpers";
+import { photo, plain, stored } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 const publisher = () => env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
@@ -78,12 +79,12 @@ describe("media clean-up and references", () => {
     expect(removed).toBe(1);
   });
 
-  it("counts a sized copy embedded in Markdown as a use of its original", async () => {
+  it("counts a sized copy in the text as a use of its original", async () => {
     const cookie = await signedInAs("variant-ref@site.example", "editor");
     const { media } = await json<{ media: { id: string; url: string } }>(await call("/ctrl/api/media?filename=photo.png&place=library", { raw: png(1600, 900), cookie }));
     const post = await newEntry(cookie);
     const sized = media.url.replace(/\.png$/, "-600.webp");
-    await save(cookie, post.id, post.version, { body_md: `![A photo](${sized})` });
+    await save(cookie, post.id, post.version, { body_json: stored(photo(sized, "A photo")) });
     const reference = await env.DB.prepare("SELECT 1 FROM media_refs WHERE media_id = ? AND ref_kind = 'working' AND ref_id = ?").bind(media.id, post.id).first();
     expect(reference).not.toBeNull();
     expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(409);
@@ -119,7 +120,7 @@ describe("publishing", () => {
   it("unpublishes an entry that Make live brought back", async () => {
     const cookie = await signedInAs("unpub-restored@example.com", "owner");
     const post = await newEntry(cookie);
-    const saved = await save(cookie, post.id, post.version, { title: "Comes back", slug: "comes-back", body_md: "Words." });
+    const saved = await save(cookie, post.id, post.version, { title: "Comes back", slug: "comes-back", body_json: plain("Words.") });
     const published = await json<{ version: number }>(await call(`/ctrl/api/entries/${post.id}/publish`, { cookie, body: { version: saved } }));
     await settle();
     const withPost = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
@@ -167,7 +168,7 @@ describe("publishing", () => {
   it("serves the previous version's theme files after an appearance change", async () => {
     const cookie = await signedInAs("retained-theme@example.com", "owner");
     const post = await newEntry(cookie);
-    const saved = await save(cookie, post.id, post.version, { title: "Styled", slug: "styled", body_md: "Words." });
+    const saved = await save(cookie, post.id, post.version, { title: "Styled", slug: "styled", body_json: plain("Words.") });
     await call(`/ctrl/api/entries/${post.id}/publish`, { cookie, body: { version: saved } });
     await settle();
     const before = await (await call("/styled")).text();
@@ -198,7 +199,7 @@ const publication = (overrides: Partial<PublicationData> & Pick<PublicationData,
   publicationId: `pub-${overrides.entryId}`,
   section: null,
   subtitle: "",
-  body_md: "Text.",
+  body_json: plain("Text."),
   excerpt: "",
   cover_media_id: null,
   seo_title: "",

@@ -49,7 +49,6 @@ export interface SettingsGroups {
     trainingCrawlers: boolean;
     llmsTxt: boolean;
     llmsSummary: string;
-    markdownCopies: boolean;
     noindex: boolean;
     googleVerification: string;
     bingVerification: string;

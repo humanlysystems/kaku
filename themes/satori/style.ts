@@ -193,7 +193,7 @@ a.project-name:hover{color:var(--accent-color)}
 .tag-links a{color:var(--accent-color)}
 .tag-links a::before{content:"#" / ""}
 
-/* Body text from Markdown */
+/* Body text */
 .prose{display:flex;flex-direction:column;gap:26px;min-width:0}
 .prose>*{margin:0;max-width:640px}
 .page-body .prose{gap:24px}

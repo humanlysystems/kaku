@@ -1,10 +1,7 @@
 name: Bug report
-description: Something in Kaku doesn't work as described.
+description: Something in Kaku doesn't work as described. Security problems go to the Security tab or hello@humanly.is, not here.
 labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: Security problems go to the Security tab or hello@humanly.is, not here. See SECURITY.md.
   - type: textarea
     id: what-happened
     attributes:

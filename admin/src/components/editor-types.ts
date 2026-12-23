@@ -16,7 +16,7 @@ export interface Entry {
   status: EntryStatus;
   title: string;
   subtitle: string;
-  body_md: string;
+  body_json: string;
   excerpt: string;
   cover_media_id: string | null;
   seo_title: string;
@@ -60,7 +60,7 @@ export interface RevisionSummary {
 export interface RevisionSnapshot {
   title?: string;
   subtitle?: string;
-  body_md?: string;
+  body_json?: string;
   tags?: string[];
   category?: string | null;
 }

@@ -8,6 +8,7 @@ import { ENTRY_LIMITS } from "../config";
 import { can } from "../auth/permissions";
 import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
+import { checkedBody } from "../content/body";
 import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
@@ -142,6 +143,17 @@ function checkProjectLinks(fields: Body): void {
   }
 }
 
+/** The body from the request, refused unless it is a document the editor could have written. */
+function entryBody(body: Body): string {
+  const sent = text(body, "body_json", { max: ENTRY_LIMITS.bodyChars, optional: true, trim: false });
+  try {
+    return checkedBody(sent);
+  } catch {
+    // Every failure here is a malformed document, which only a client other than the editor sends.
+    throw badRequest("The text is not in the editor's format.", { field: "body_json" });
+  }
+}
+
 /** Builds the next working copy from the request: fields the role may not set keep their stored value. */
 function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSections: string[]): WorkingCopy {
   if (entry.type === "project" && body.fields !== undefined) checkProjectLinks(asBody(body.fields));
@@ -149,13 +161,13 @@ function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSect
   if (fields.length > 20_000) throw badRequest("fields is too large.", { field: "fields" });
   const slug = body.slug === undefined ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();
   if (!isValidSlug(slug)) throw badRequest("Use lowercase letters, digits and single hyphens in the address.", { field: "slug" });
-  const optionalText = (field: keyof WorkingCopy, max: number, trim = true): string =>
-    body[field] === undefined ? (entry[field] as string) : text(body, field, { max, optional: true, trim });
+  const optionalText = (field: keyof WorkingCopy, max: number): string =>
+    body[field] === undefined ? (entry[field] as string) : text(body, field, { max, optional: true });
   const editorOnly = can(session.user.role, "edit_others");
   return {
     title: optionalText("title", ENTRY_LIMITS.titleChars),
     subtitle: optionalText("subtitle", ENTRY_LIMITS.titleChars),
-    body_md: optionalText("body_md", ENTRY_LIMITS.bodyChars, false),
+    body_json: body.body_json === undefined ? entry.body_json : entryBody(body),
     excerpt: optionalText("excerpt", ENTRY_LIMITS.excerptChars),
     cover_media_id: body.cover_media_id === undefined ? entry.cover_media_id : body.cover_media_id === null ? null : text(body, "cover_media_id", { max: 64 }),
     seo_title: optionalText("seo_title", ENTRY_LIMITS.seoTitleChars),

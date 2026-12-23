@@ -29,7 +29,7 @@ export function html(strings: TemplateStringsArray, ...values: HtmlValue[]): Saf
   return new SafeHtml(out);
 }
 
-/** Marks trusted markup (sanitized Markdown output, fixed snippets) as already safe. */
+/** Marks trusted markup (an entry body drawn by the renderer, fixed snippets) as already safe. */
 export const raw = (value: string): SafeHtml => new SafeHtml(value);
 
 const ALLOWED_SCHEMES = new Set(["https:", "http:", "mailto:"]);

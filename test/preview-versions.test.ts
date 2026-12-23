@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { call, settleSite, signedInAs } from "./helpers";
+import { call, holdPublisher, settleSite, signedInAs } from "./helpers";
 import { RATE_LIMITS } from "../src/config";
 import { rateLimit } from "../src/limiter";
 import { diffVersionLists } from "../src/publisher/summary";
@@ -217,10 +217,13 @@ describe("site version summaries and the Make live diff", () => {
     const { updated_at: firstText } = (await env.DB.prepare("SELECT json_extract(data_json, '$.updated_at') AS updated_at FROM entry_publications WHERE entry_id = ?").bind(post.id).first<{ updated_at: string }>())!;
 
     // Two people's changes that publish together share one version, in the order they were made.
+    // The Publisher is held until both are in, or a slow run could build the first on its own.
+    const releasePublisher = await holdPublisher();
     await publish(editor, await draft(editor, "Fourth hill", "fourth-hill"));
     await tick();
     post = await publish(owner, await save(owner, post, { body_json: plainBody("Other words.") }));
     expect((await call("/ctrl/api/menus/header", { method: "PUT", cookie: owner, body: { items: [{ label: "Hill", url: "/third-hill", children: [] }] } })).status).toBe(200);
+    await releasePublisher();
     await settleSite();
     expect((await newest()).by).toEqual(["Eda", "versions-by-owner@example.com"]);
 

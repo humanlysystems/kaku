@@ -186,7 +186,7 @@ p.kicker{margin:0}
 .prose>*{margin:0 0 26px}
 .prose>:last-child{margin-bottom:0}
 /* The bundled Bodoni is about 3px wider at this size than the cut in the mock, whose gap is 10px. */
-.prose-drop>p:first-child::first-letter{float:left;font-family:var(--iki-heading);font-size:76px;line-height:0.86;padding:6px 7px 0 0}
+.prose-drop>p:first-child::first-letter{float:left;font-family:var(--iki-heading);font-size:76px;line-height:0.86;padding:6px 7px 0 0;text-transform:uppercase}
 .prose h2{margin-top:44px;font-family:var(--iki-heading);font-size:30px;line-height:1.2;font-weight:400}
 .prose h3{margin-top:36px;font-family:var(--iki-heading);font-size:24px;line-height:1.25;font-weight:400}
 .prose h4{font-family:var(--iki-ui);font-size:13px;font-weight:500;letter-spacing:0.18em;text-transform:uppercase}

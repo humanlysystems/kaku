@@ -77,7 +77,11 @@ export async function publishNow(db: D1Database, entry: EntryRow, expectedVersio
   const saveId = randomId();
   const publicationId = randomId();
   const guard = savedGuard(entry.id, saveId);
-  const data = await publicationData(db, entry, actor.userName, datedAt ?? entry.published_at ?? now, now);
+  // A post going live for the first time with a past date has not been edited since that date, so its
+  // updated time is the same date: themes show no "Updated" line, and dateModified, feeds and the sitemap
+  // agree. A later edit or republish takes the real time, as WordPress does for a modified post.
+  const firstDated = datedAt !== null && entry.published_at === null;
+  const data = await publicationData(db, entry, actor.userName, datedAt ?? entry.published_at ?? now, firstDated ? datedAt : now);
   const op: SiteOp = { kind: "publish", entryId: entry.id, publicationId };
   const recorded = recordOp(db, op, `publish:${publicationId}`, actor.userId, guard);
   return runGuarded(db, entry.id, saveId, [

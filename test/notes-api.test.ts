@@ -112,6 +112,9 @@ describe("backdating", () => {
     post = await saved(owner, post, { title: "Old trip", slug: "old-trip", body_json: stored(paragraph("Words.")) });
     const dated = await json<{ status: string; publishedAt: string }>(await publish(owner, post, { publishedAt: past }));
     expect(dated).toMatchObject({ status: "published", publishedAt: past });
+    // Not edited since that date: the publication's updated time is the same date, so no "Updated" line shows.
+    const publication = await env.DB.prepare("SELECT p.data_json FROM entry_publications p JOIN entries e ON e.published_publication_id = p.id WHERE e.id = ?").bind(post.id).first<{ data_json: string }>();
+    expect(JSON.parse(publication!.data_json)).toMatchObject({ published_at: past, updated_at: past });
 
     const future = new Date(Date.now() + 3 * DAY_MS).toISOString();
     let later: Saved = await newEntry(owner, "post");

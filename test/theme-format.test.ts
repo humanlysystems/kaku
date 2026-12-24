@@ -469,6 +469,7 @@ describe("Theme folders", () => {
     expect(() => parseTemplate(`{{entry.${"a".repeat(65)}}}`, "templates/home.html")).toThrow();
     expect(() => parseTemplate(`{{> ${"a".repeat(65)}}}`, "templates/home.html")).toThrow();
     expect(() => parseTemplate(`{{entry.${"a".repeat(64)}}}`, "templates/home.html")).not.toThrow();
+    expect(compileTheme("test", folder(required, { [`assets/images/${"a".repeat(260)}.png`]: "x" })).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is 255")]);
     // Each value a helper is given counts against the budget.
     const manyValues = `{{date ${"entry.title ".repeat(3000)}}}`;
     const valueFanOut = Object.fromEntries(Array.from({ length: 3 }, (_, level) => [`partials/v${level}`, level === 2 ? manyValues : `{{> v${level + 1}}}`.repeat(30)]));

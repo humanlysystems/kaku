@@ -151,7 +151,7 @@ class Checker {
     if (name.startsWith(KAKU_PART_PREFIX)) {
       const part = name.slice(KAKU_PART_PREFIX.length);
       if (!(KAKU_PARTS as readonly string[]).includes(part)) {
-        const nearest = nearestName(part, KAKU_PARTS);
+        const nearest = this.hasRoom() ? nearestName(part, KAKU_PARTS) : null;
         this.fail(file, at, `Kaku has no part "${name}".${nearest ? ` Did you mean "kaku/${nearest}"?` : ""} The parts are ${KAKU_PARTS.map((known) => `kaku/${known}`).join(", ")}.`);
       }
       return;

@@ -24,6 +24,9 @@ export const MAX_CHECK_STEPS = 200_000;
 /** Errors all of one theme's template checks report together before the rest are counted, not built. */
 export const MAX_CHECK_ERRORS = 100;
 
+/** Characters in a path under assets/. The longest in a bundled theme is under 80. */
+export const MAX_ASSET_PATH_CHARS = 255;
+
 /** Errors one stylesheet reports before the rest are counted, not built. */
 export const MAX_STYLESHEET_ERRORS = 100;
 

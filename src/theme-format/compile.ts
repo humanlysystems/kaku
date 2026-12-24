@@ -7,7 +7,7 @@ import type { ThemeAsset, ThemeManifest } from "../render/types";
 import { CheckBudget, checkTemplate, mergedSchema } from "./check";
 import { readStylesheet } from "./css";
 import { TemplateError } from "./errors";
-import { MAX_STYLESHEET_ERRORS, MAX_THEME_CSS_CHARS, MAX_THEME_TEMPLATE_CHARS } from "./limits";
+import { MAX_ASSET_PATH_CHARS, MAX_STYLESHEET_ERRORS, MAX_THEME_CSS_CHARS, MAX_THEME_TEMPLATE_CHARS } from "./limits";
 import { readManifest } from "./manifest";
 import { parseTemplate } from "./parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "./schema";
@@ -99,7 +99,10 @@ function readAssets(name: string, files: ThemeFiles, errors: TemplateError[]): {
   for (const path of [...files.keys()].filter((file) => file.startsWith("assets/")).sort()) {
     const inside = path.slice("assets/".length);
     const extension = extensionOf(path);
-    if (!ASSET_PATH.test(inside)) errors.push(new TemplateError(path, null, "File names under assets/ may hold only letters, digits, dots, hyphens and underscores."));
+    // An asset name is compared whole each time a template names it, so a long one would make every
+    // check step that names it slow.
+    if (inside.length > MAX_ASSET_PATH_CHARS) errors.push(new TemplateError(path, null, `is a path of ${inside.length} characters under assets/; the limit is ${MAX_ASSET_PATH_CHARS}.`));
+    else if (!ASSET_PATH.test(inside)) errors.push(new TemplateError(path, null, "File names under assets/ may hold only letters, digits, dots, hyphens and underscores."));
     else if (extension === "css" && !inside.includes("/")) stylesheets.push(path);
     else if (extension === "js" && !inside.startsWith("scripts/")) errors.push(new TemplateError(path, null, "is a script outside assets/scripts. A theme's scripts go in assets/scripts."));
     else if (CONTENT_TYPES[extension]) {

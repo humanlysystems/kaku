@@ -18,6 +18,10 @@
 <section class="home-block home-projects" aria-labelledby="home-block-{{number}}"><div class="block-head"><div><h2 class="block-title" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-text">{{projects.section.description}}</p>{{/if}}</div><a class="more-link" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></div>
 <ul class="cards cards-projects">{{#each projects.entries}}<li><a class="card" href="{{project.url}}">{{#if projects.section.showCovers}}{{#if cover}}<span class="shot card-shot"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 1080px) 240px, 50vw"{{/if}} loading="lazy" decoding="async"></span>{{/if}}{{/if}}<span class="card-title">{{title}}</span>{{#if project.line}}<span class="card-excerpt">{{project.line}}</span>{{/if}}<span class="card-meta"><span>{{project.status}}</span></span></a></li>{{/each}}</ul></section>
 {{/if}}
+{{#if notes}}
+<section class="home-block home-notes" aria-labelledby="home-block-{{number}}"><div class="block-head"><div><h2 class="block-title" id="home-block-{{number}}">Notes</h2></div><a class="more-link" href="{{notes.url}}">All notes</a></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="card note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt prose">{{html}}</div></li>{{/each}}</ol></section>
+{{/if}}
 {{#if page}}
 <section class="home-block" aria-labelledby="home-block-{{number}}"><h2 class="block-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="sheet prose">{{page.entry.html}}</div></section>
 {{/if}}

@@ -18,6 +18,11 @@
 <div class="year-group"><div class="rail-cell"></div><ol class="rows">{{#each projects.entries}}<li><a class="row" href="{{project.url}}"><span class="row-date">{{project.status}}</span><span class="row-main"><span class="row-title">{{title}}</span>{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="row-sub">{{project.line}}</span>{{/if}}{{/if}}</span><span class="row-side">{{projects.section.name}}</span></a></li>{{/each}}</ol></div>
 <p class="more-row col"><a href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></p></section>
 {{/if}}
+{{#if notes}}
+<section class="home-block notes-block span" aria-labelledby="home-block-{{number}}"><h2 class="block-label col" id="home-block-{{number}}">Notes</h2>
+<div class="year-group notes-group"><div class="rail-cell"></div><ol class="rows">{{#each notes.entries}}<li class="note-row"><p class="row-date"><a href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a></p><div class="row-main"><div class="nt prose">{{html}}</div></div></li>{{/each}}</ol></div>
+<p class="more-row col"><a href="{{notes.url}}">All notes</a></p></section>
+{{/if}}
 {{#if page}}
 <section class="home-block page-block col" aria-labelledby="home-block-{{number}}"><h2 class="block-label" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

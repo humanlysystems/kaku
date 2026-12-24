@@ -136,6 +136,59 @@ main { flex: 1; padding-top: 96px; padding-bottom: 112px; }
 .share-button { border-radius: 999px; }
 .contents-box { border-radius: 16px; border-color: var(--line); }
 
+/* Notes: each note a square of soft colour, as an entry without a photo is, the four colours in
+   turn, with its words set in the display face inside; the quote and the code sit on white within
+   it, with a dark Copy pill. On the home page the Notes block is a row of the same squares. */
+.note-cards { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; }
+.note-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.8125rem; color: var(--muted); }
+.note-date:hover { color: var(--text); }
+.nt.prose > * + * { margin-top: 14px; }
+.nt.prose figure.quote + * { margin-top: 18px; }
+.nt.prose blockquote { margin: 4px 0 0; }
+.nt figure.quote figcaption { margin-top: 8px; font-size: 0.8125rem; color: var(--muted); }
+.snip { display: flex; flex-direction: column; }
+.nt.prose .snip pre { margin: 0; padding: 14px 18px; border-radius: 0; background: none; color: var(--text); font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 10px 10px -8px 0; padding: 0 14px; background: none; color: var(--text); font: inherit; font-family: var(--ui); font-style: normal; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.copy[hidden] { display: none; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.note-row:last-child { border-bottom: 1px solid var(--line); }
+.note-row-date { font-size: 0.8125rem; line-height: 1.9; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note-row .nt.prose p { font-size: 1rem; line-height: 1.55; }
+.note-row .nt.prose .snip pre { padding: 10px 14px; font-size: 0.8125rem; }
+.note-cards, .note-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; max-width: none; }
+.note-card, .note-row { aspect-ratio: 1; padding: 28px; border: 0; border-radius: var(--radius); background: var(--soft-1); }
+.note-row { display: flex; flex-direction: column; gap: 14px; }
+.note-row:last-child { border: 0; }
+:is(.note-cards, .note-rows) > li:nth-child(4n + 2) :is(.note-card), .note-rows > .note-row:nth-child(4n + 2) { background: var(--soft-2); }
+:is(.note-cards, .note-rows) > li:nth-child(4n + 3) :is(.note-card), .note-rows > .note-row:nth-child(4n + 3) { background: var(--soft-3); }
+:is(.note-cards, .note-rows) > li:nth-child(4n + 4) :is(.note-card), .note-rows > .note-row:nth-child(4n + 4) { background: var(--soft-4); }
+.note-card-top, .note-row-date { font-size: 0.875rem; color: var(--secondary); }
+.note-pin { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent-text); }
+.note-card .nt { flex: 1; }
+.nt.prose p, .note-row .nt.prose p { font-family: var(--title); font-size: 1.375rem; line-height: 1.25; font-weight: 500; letter-spacing: -0.015em; }
+.nt.prose blockquote { padding: 18px 20px; border-radius: 16px; background: rgba(255, 255, 255, 0.6); }
+.nt.prose blockquote p { font-size: 1.375rem; }
+.nt figure.quote figcaption { color: var(--secondary); text-align: left; }
+.snip { border-radius: 16px; background: rgba(255, 255, 255, 0.7); }
+.copy { border: 0; border-radius: 999px; background: var(--invert-bg); color: var(--invert-text); font-weight: 500; }
+.note-card .tags a { border-color: rgba(26, 28, 32, 0.2); }
+.note-entry .nt.prose p { font-size: 2rem; line-height: 1.2; }
+.note-entry .nt.prose blockquote { padding: 32px; background: var(--soft-2); }
+.note-entry .nt.prose blockquote p { font-size: 2rem; }
+.note-entry .snip { background: var(--slot); }
+@media (max-width: 1000px) {
+  .note-cards, .note-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .note-cards, .note-rows { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .note-card, .note-row { aspect-ratio: auto; min-height: 220px; padding: 20px; border-radius: 18px; }
+  .nt.prose p, .note-row .nt.prose p, .nt.prose blockquote p { font-size: 1.1875rem; }
+  .note-entry .nt.prose p, .note-entry .nt.prose blockquote p { font-size: 1.5rem; }
+}
+
 @media (max-width: 1000px) {
   .entry-head-cover { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }

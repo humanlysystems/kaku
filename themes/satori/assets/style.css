@@ -222,6 +222,42 @@ a.project-name:hover{color:var(--accent-color)}
 .prose table{border-collapse:collapse;font-size:.9375rem}
 .prose th,.prose td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left}
 
+/* Notes: ruled rows like the entry rows, the date in the first column and the note beside it in its
+   own case, the quote behind the thin gold rule, the code in the bordered slab with a bracketed copy
+   button. On the home page the Notes block is one of the columns. */
+.note-cards{border-bottom:1px solid var(--line)}
+.note-card{display:grid;grid-template-columns:140px minmax(0,1fr);column-gap:24px;align-items:baseline;padding:22px 0;border-top:1px solid var(--line)}
+.note-card-top{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;color:var(--muted)}
+.note-date:hover{color:var(--accent-color)}
+.note-card-body{display:flex;flex-direction:column;gap:14px;min-width:0}
+.note-card .tag-links{padding-top:0;border-top:0}
+.nt.prose{gap:14px}
+.nt figure.quote{margin:0;display:flex;flex-direction:column;gap:8px}
+.nt figure.quote figcaption{margin:0;padding-left:21px;text-align:left}
+.nt figure.quote figcaption::before{content:"- " / ""}
+.snip{display:flex;flex-direction:column;max-width:640px;border:1px solid var(--line);background:var(--slot)}
+.nt .snip pre{margin:0;padding:14px 16px;border:0;background:none;white-space:pre;user-select:text}
+.copy{align-self:flex-end;order:-1;min-height:32px;margin:6px 8px -10px 0;padding:0 6px;border:0;background:none;color:var(--accent-color);font:inherit;font-size:.875rem;text-transform:lowercase;cursor:pointer}
+.copy::before{content:"[" / ""}
+.copy::after{content:"]" / ""}
+.copy:hover{text-decoration:underline;text-underline-offset:4px}
+.copy[hidden]{display:none}
+.note-entry .nt.prose p{font-size:1.1875rem;line-height:1.65}
+.note-entry .nt.prose blockquote{font-size:1.375rem}
+.column .nt{text-transform:none}
+.note-rows{display:flex;flex-direction:column}
+.note-row{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.note-row:first-child{border-top:0;padding-top:0}
+.note-row-date{color:var(--muted);font-size:.875rem}
+.note-row .nt.prose{gap:10px}
+.note-row .nt.prose p{font-size:.9375rem;line-height:1.6}
+.note-row .nt.prose blockquote{padding-left:14px;font-size:1rem}
+.note-row .snip pre{padding:10px 12px;font-size:.8125rem}
+@media (max-width:759px){
+.note-card{grid-template-columns:minmax(0,1fr);row-gap:8px}
+.note-card-top{flex-direction:row;align-items:center}
+}
+
 /* 404 */
 .not-found{padding:80px 0;display:flex;flex-direction:column;gap:20px}
 .not-found-text{margin:0;max-width:520px;font-size:1.0625rem;line-height:1.68}

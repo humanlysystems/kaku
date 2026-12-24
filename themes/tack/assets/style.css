@@ -165,6 +165,52 @@ main { flex: 1; padding-top: 88px; padding-bottom: 96px; }
 .search-page, .author-page, .not-found { padding: 40px 48px; background: var(--card); border: 1px solid var(--edge); border-radius: 20px; }
 .contents-box { border-color: var(--edge); border-radius: 14px; }
 
+/* Notes: white cards pinned to the board, two to a row; the pinned note hangs at a slight angle
+   with its tack, as a pinned post does. The quote and the code sit on the pale grey inside the card,
+   with a dark Copy pill. On the home page the Notes block takes the column beside the projects, as
+   a list of posts does there. */
+.note-cards { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; }
+.note-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.8125rem; color: var(--muted); }
+.note-date:hover { color: var(--text); }
+.nt.prose > * + * { margin-top: 14px; }
+.nt.prose figure.quote + * { margin-top: 18px; }
+.nt.prose blockquote { margin: 4px 0 0; }
+.nt figure.quote figcaption { margin-top: 8px; font-size: 0.8125rem; color: var(--muted); }
+.snip { display: flex; flex-direction: column; }
+.nt.prose .snip pre { margin: 0; padding: 14px 18px; border-radius: 0; background: none; color: var(--text); font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 10px 10px -8px 0; padding: 0 14px; background: none; color: var(--text); font: inherit; font-family: var(--ui); font-style: normal; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.copy[hidden] { display: none; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.note-row:last-child { border-bottom: 1px solid var(--line); }
+.note-row-date { font-size: 0.8125rem; line-height: 1.9; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note-row .nt.prose p { font-size: 1rem; line-height: 1.55; }
+.note-row .nt.prose .snip pre { padding: 10px 14px; font-size: 0.8125rem; }
+.note-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; max-width: none; }
+.note-card { gap: 14px; padding: 24px 24px 20px; }
+.note-cards .card-pinned { padding: 28px 28px 22px; transform: rotate(-1deg); }
+.note-card-top { color: var(--muted); }
+.note-card-top .pill { color: var(--text); }
+.note-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.nt.prose blockquote { padding: 18px 22px; background: #F4F5F7; }
+.nt.prose blockquote p { font-size: 1.1875rem; }
+.nt figure.quote figcaption { text-align: left; }
+.snip { border-radius: 12px; background: #F4F5F7; }
+.copy { border: 0; border-radius: 999px; background: var(--invert-bg); color: var(--invert-text); font-weight: 500; }
+.note-entry .nt.prose p { font-size: 1.25rem; line-height: 1.6; }
+.note-entry .nt.prose blockquote p { font-size: 1.5rem; }
+.note-rows { gap: 14px; }
+.note-row, .note-row:last-child { display: flex; flex-direction: column; gap: 8px; height: auto; padding: 18px 20px; border: 1px solid var(--edge); }
+.note-row .nt.prose p { line-height: 1.55; }
+.view-home .home-notes:has(+ .home-projects) { grid-column: 1; }
+.view-home .home-notes + .home-projects { grid-column: 2; }
+.home-notes + .home-projects .cards-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+  .note-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 900px) {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); }

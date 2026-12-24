@@ -1,0 +1,16 @@
+<nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/notes">Notes</a></li><li aria-current="page">Note from {{date entry.publishedAt}}</li></ol></nav>
+<div class="entry-layout">
+<article class="note-entry">
+<header class="entry-head"><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="nt prose">{{entry.html}}</div>
+<footer class="entry-foot">{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if related.older}}{{> note-nav}}{{else}}{{#if related.newer}}{{> note-nav}}{{/if}}{{/if}}</footer>
+{{#if comments}}
+<div class="entry-comments">{{> kaku/comments}}</div>
+{{/if}}
+</article>
+<aside class="facts" aria-labelledby="facts-title">
+<h2 class="facts-title" id="facts-title">About this note</h2>
+<p class="facts-kind">{{#if entry.pinned}}Pinned note{{else}}Note{{/if}}</p>
+<dl class="facts-list"><div><dt>Published</dt><dd><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></dd></div>{{> fact-tags}}</dl>
+</aside>
+</div>

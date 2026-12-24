@@ -8,6 +8,13 @@
 <ul class="grid" aria-label="Index">{{#each home.blocks}}{{#if latest}}{{#each latest.entries}}{{> cell}}{{/each}}{{/if}}{{#if projects}}{{#each projects.entries}}{{> cell}}{{/each}}{{/if}}{{/each}}</ul>
 <nav class="index-foot" aria-label="Sections"><ul>{{#each home.blocks}}{{#if latest}}<li><a href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></li>{{/if}}{{#if projects}}<li><a href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></li>{{/if}}{{/each}}</ul></nav>
 {{#each home.blocks}}
+{{#if notes}}
+<section class="home-notes" aria-labelledby="home-notes-{{number}}"><h2 class="label" id="home-notes-{{number}}">Notes</h2>
+<ol class="note-lines">{{#each notes.entries}}<li class="note-line"><p class="note-line-date"><a href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time></a></p><div class="note-line-body"><div class="nt prose">{{html}}</div></div></li>{{/each}}</ol>
+<p><a class="more-link" href="{{notes.url}}">All notes</a></p></section>
+{{/if}}
+{{/each}}
+{{#each home.blocks}}
 {{#if page}}
 <section class="home-page" aria-labelledby="home-page-{{number}}"><h2 class="label" id="home-page-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

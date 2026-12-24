@@ -11,6 +11,7 @@ import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import railPhotoViewer from "../themes/rail/assets/scripts/photo-viewer.js?raw";
 import { paragraph, quote, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkPinnedPostOnSectionList, checkThemeNotes } from "./theme-notes-sample";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -78,6 +79,11 @@ const pageOf = async (input: BuildInput, path: string) => textOf((await renderSi
 const mainOf = (page: string) => page.slice(page.indexOf("<main"), page.indexOf("</main>"));
 
 describe("Rail theme", () => {
+  describe("notes", () => {
+    checkThemeNotes("rail", { list: 'class="year-group notes-group"', noteNav: '>More notes</h2>', home: 'class="home-block notes-block span"' });
+    checkPinnedPostOnSectionList("rail");
+  });
+
   checkThemeOnGoldenSites("rail");
 
   it("carries exact copies of the shared photo stylesheet and viewer", () => {

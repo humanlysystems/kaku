@@ -44,7 +44,6 @@
   "homeDefault": [
     "intro",
     "latest:journal",
-    "latest:notes",
     "projects:work"
   ],
   "socialLinks": "footer"

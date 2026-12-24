@@ -1,0 +1,5 @@
+<div class="list-page notes-page">
+<header class="list-head"><h1 class="list-title">Notes</h1><p class="list-description">Short thoughts, quotes and snippets.</p><p class="list-count">{{plural list.total "note" "notes"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{#if list.entries}}<ol class="note-list" aria-label="Notes, newest first">{{#each list.entries}}<li><article class="note-item" aria-label="Note from {{date publishedAt}}"><p class="index-meta">{{#if pinned}}<span class="note-pin">Pinned</span> {{/if}}<a href="{{url}}"><time datetime="{{publishedAt}}">{{date publishedAt}}</time></a></p><div class="nt prose">{{html}}</div>{{#if tags}}<p class="note-tags">Tags: {{#each tags}}{{#unless @first}}, {{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}</p>{{/if}}</article></li>{{/each}}</ol>{{/if}}
+{{> kaku/pagination}}
+</div>

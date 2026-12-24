@@ -3,7 +3,7 @@
 {{#if section.isProjects}}
 {{#each list.groups}}{{#if name}}<section class="project-group" aria-labelledby="project-group-{{number}}"><h2 class="rule-heading" id="project-group-{{number}}">{{name}}</h2>{{> project-items}}</section>{{else}}<div class="project-group">{{> project-items}}</div>{{/if}}{{/each}}
 {{else}}
-<ol class="index-list{{#if section.uses.thumbnails}} index-pictures{{/if}}">{{#each list.entries}}{{> index-row}}{{/each}}</ol>
+<ol class="index-list{{#if section.uses.dense}} index-dense{{/if}}">{{#each list.entries}}{{> index-row}}{{/each}}</ol>
 {{/if}}
 {{> kaku/pagination}}
 </div>

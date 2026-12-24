@@ -215,6 +215,43 @@ a.row:hover .row-title, a.row-title:hover { color: var(--accent-text); }
 .byline a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .page-share { margin-top: 32px; }
 
+/* Notes: rows on the rail grid, the date in the row's date column and the note beside it, so a
+   quote reaches back into the date column with its short accent rule as in a post. The code sits
+   on the slot grey with Copy as an underlined word above it. A note's page turns its date in the
+   rail where a post has its title date. */
+.note-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 20px; padding: 18px 0; align-items: baseline; border-bottom: 1px solid var(--line-soft); }
+.note-row .row-date { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.note-row .row-date a:hover { color: var(--accent-text); }
+.note-pin { color: var(--accent-text); font-weight: 500; }
+.note-row .row-main { display: flex; flex-direction: column; gap: 12px; }
+.nt.prose > * + * { margin-top: 16px; }
+.nt.prose p { font-size: 1.0625rem; line-height: 1.65; }
+.nt figure.quote { margin: 0; }
+.nt figure.quote blockquote { margin: 4px 0 0 calc(-1 * var(--indent)); }
+.nt figure.quote blockquote p { font-size: 1.375rem; }
+.nt figure.quote figcaption { margin-top: 10px; }
+.snip { display: flex; flex-direction: column; border-radius: max(var(--radius), 4px); background: var(--slot); }
+.nt .snip pre { margin: 0; padding: 0 18px 16px; background: none; white-space: pre; user-select: text; }
+.copy { order: -1; align-self: flex-end; min-height: 36px; padding: 0 14px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.copy:hover { color: var(--accent-text); }
+.copy[hidden] { display: none; }
+.snip:has(.copy[hidden]) pre { padding-top: 16px; }
+.note-entry .nt.prose p { font-size: 1.375rem; line-height: 1.55; font-weight: 300; }
+.note-entry .nt figure.quote blockquote p { font-size: 1.75rem; }
+.note-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.note-text { padding-left: var(--indent); }
+.note-entry .post-foot { margin-top: 24px; }
+@media (max-width: 700px) {
+  .note-row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px 0; }
+  .note-row .row-date, .note-row .row-main { grid-area: auto; margin-top: 0; }
+  .note-text { padding-left: 0; }
+  .note-main { gap: 16px; }
+  .note-row .row-date { flex-direction: row; gap: 8px; }
+  .nt figure.quote blockquote { margin-left: 0; }
+  .note-entry .nt.prose p { font-size: 1.1875rem; }
+  .note-entry .nt figure.quote blockquote p { font-size: 1.375rem; }
+}
+
 /* Reading text. */
 .prose > * + * { margin-top: 24px; }
 .prose > :first-child { margin-top: 0; }

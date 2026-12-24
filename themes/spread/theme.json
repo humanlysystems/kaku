@@ -13,6 +13,6 @@
   "menuDefault": "top",
   "textCase": "as-written",
   "motion": "none",
-  "homeDefault": ["latest:blog", "latest:notes", "projects:work"],
+  "homeDefault": ["latest:blog", "projects:work"],
   "socialLinks": "footer"
 }

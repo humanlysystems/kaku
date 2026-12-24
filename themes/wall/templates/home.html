@@ -7,6 +7,13 @@
 <ul class="wall" aria-label="Latest">{{#each home.blocks}}{{#if latest}}{{#each latest.entries}}{{> tile}}{{/each}}{{/if}}{{#if projects}}{{#each projects.entries}}{{> tile}}{{/each}}{{/if}}{{/each}}</ul>
 <nav class="wall-more" aria-label="All entries">{{#each home.blocks}}{{#if latest}}<a href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a>{{/if}}{{#if projects}}<a href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a>{{/if}}{{/each}}</nav>
 {{#each home.blocks}}
+{{#if notes}}
+<section class="home-notes" aria-labelledby="home-block-{{number}}"><h2 class="home-page-title" id="home-block-{{number}}">Notes</h2>
+<ol class="note-wall">{{#each notes.entries}}<li class="note-tile"><div class="note-card"><div class="nt prose">{{html}}</div></div><p class="tile-caption"><a class="tile-title" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt}}</time></a></p></li>{{/each}}</ol>
+<nav class="wall-more" aria-label="All notes"><a href="{{notes.url}}">All notes</a></nav></section>
+{{/if}}
+{{/each}}
+{{#each home.blocks}}
 {{#if page}}
 <section class="home-page" aria-labelledby="home-block-{{number}}"><h2 class="home-page-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

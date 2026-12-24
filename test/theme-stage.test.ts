@@ -15,6 +15,7 @@ import stagePhotoViewer from "../themes/stage/assets/scripts/photo-viewer.js?raw
 import stageSheetScript from "../themes/stage/assets/scripts/stage-sheet.js?raw";
 import { GOLDEN_SITES } from "./theme-golden-sites";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkPinnedPostOnSectionList, checkThemeNotes } from "./theme-notes-sample";
 
 const textOf = (body: string | Uint8Array): string => (typeof body === "string" ? body : new TextDecoder().decode(body));
 const mainOf = (page: string) => page.slice(page.indexOf("<main"), page.indexOf("</main>"));
@@ -31,6 +32,11 @@ async function pages(input: BuildInput): Promise<Map<string, string>> {
 }
 
 describe("Stage theme", () => {
+  describe("notes", () => {
+    checkThemeNotes("stage", { list: 'class="note-lines"', noteNav: 'aria-label="More notes"', home: 'class="home-notes"' });
+    checkPinnedPostOnSectionList("stage");
+  });
+
   checkThemeOnGoldenSites("stage");
 
   it("carries exact copies of the shared photo stylesheet and full-screen viewer", () => {

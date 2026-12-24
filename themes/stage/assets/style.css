@@ -183,8 +183,43 @@ a.cell-link:hover .crop, a.cell-link:focus-visible .crop { --tick: var(--accent-
 .line time { font-size: 0.65625rem; color: var(--muted); }
 .line-title { font-size: 1.25rem; font-weight: 600; font-stretch: 85%; line-height: 1.25; }
 .line a:hover .line-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.line .cell-note { margin: 0; }
-.line-excerpt { margin: -8px 0 0 136px; padding-bottom: 14px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.7; color: var(--muted); }
+
+/* Notes: on the grey, ruled lines like the index list, the date in the small mono capitals and the
+   note beside it in the reading face, dark ink rather than the panel's light text. A quote keeps
+   its thin rule and Archivo line, the code sits on a grey tint inside crop marks with an outlined
+   Copy label. A note's page uses the dark panel with no cover, as a post without a photo does. */
+.note-lines { margin-top: 24px; border-bottom: 1px solid var(--rule); }
+.note-line { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; padding: 20px 0; border-top: 1px solid var(--rule); }
+.note-line-date { display: flex; flex-direction: column; gap: 6px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.65625rem; text-transform: uppercase; letter-spacing: 0.02em; color: var(--muted); }
+.note-line-date a:hover { color: var(--ink); }
+.note-line-date .cell-note { margin: 0; color: var(--accent-ink); }
+.note-line-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.nt.prose { margin-top: 0; }
+.nt.prose > * + * { margin-top: 14px; }
+.note-line .prose p, .note-line .prose li { color: var(--ink); }
+.note-line .prose figcaption, .note-line .entry-tags { color: var(--muted); }
+.note-line .entry-tags a:hover { color: var(--ink); }
+.nt figure.quote blockquote { margin: 0; }
+.nt figure.quote figcaption { margin-top: 8px; padding-left: 21px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.02em; }
+.snip { --tick: currentColor; display: flex; flex-direction: column; padding: 8px;
+  background:
+    linear-gradient(var(--tick) 0 0) left top / 10px 1px no-repeat, linear-gradient(var(--tick) 0 0) left top / 1px 10px no-repeat,
+    linear-gradient(var(--tick) 0 0) right top / 10px 1px no-repeat, linear-gradient(var(--tick) 0 0) right top / 1px 10px no-repeat,
+    linear-gradient(var(--tick) 0 0) left bottom / 10px 1px no-repeat, linear-gradient(var(--tick) 0 0) left bottom / 1px 10px no-repeat,
+    linear-gradient(var(--tick) 0 0) right bottom / 10px 1px no-repeat, linear-gradient(var(--tick) 0 0) right bottom / 1px 10px no-repeat; }
+.nt .snip pre { margin: 0; white-space: pre; user-select: text; }
+.copy { align-self: flex-end; order: -1; min-height: 28px; margin-bottom: 8px; padding: 0 10px; border: 1px solid currentColor; background: none; color: inherit; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.02em; cursor: pointer; }
+.copy:hover { background: var(--ink); color: var(--grey); }
+.entry-dark .copy:hover { background: var(--sheet-text); color: var(--sheet); }
+.copy[hidden] { display: none; }
+.note-entry .nt.prose p { font-size: 1rem; line-height: 1.75; }
+.home-notes { margin-top: 64px; display: flex; flex-direction: column; gap: 0; }
+.home-notes .note-lines { margin-top: 14px; }
+.home-notes .more-link { display: inline-block; margin-top: 16px; font-size: 0.6875rem; }
+@media (max-width: 640px) {
+  .note-line { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 0; }
+  .note-line-date { flex-direction: row; gap: 12px; }
+}
 
 /* Tag counts. */
 .tag-count-list { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 0.6875rem; }
@@ -569,7 +604,6 @@ mark { background: #F2D9A6; color: inherit; padding: 0 1px; }
   .site-footer { flex-direction: column; gap: 6px; font-size: 0.59375rem; padding-bottom: 28px; }
   .site-footer nav { gap: 0 18px; }
   .line a { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .line-excerpt { margin-left: 0; }
   .author-head { flex-direction: column; align-items: flex-start; }
   .entry-bar { align-items: flex-start; }
   .share { flex-direction: column; align-items: flex-start; }

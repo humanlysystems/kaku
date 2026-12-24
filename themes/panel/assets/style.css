@@ -323,6 +323,42 @@ a.post-author:hover { text-decoration: underline; text-decoration-thickness: 2px
 .author-links a { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--name-box); }
 .post-comments { margin-top: 64px; }
 
+/* Notes: each note is a panel with the ink outline, two to a row, the date in a yellow caption box
+   and Pinned in the ink one. A quote keeps the speech bubble, the code sits in a sky-tint panel with
+   a sun Copy tab, and on the home page the latest notes run three across. */
+.note-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
+.note-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.note-panel { display: flex; flex-direction: column; gap: 18px; height: 100%; padding: 20px 22px 22px; border: var(--outline); background: var(--paper); }
+.note-boxes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+a.caption-box:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.nt.prose > * + * { margin-top: 16px; }
+.nt.prose p, .nt.prose li { font-size: 1.125rem; line-height: 1.6; }
+.nt figure.quote { margin: 0; }
+.nt figure.quote blockquote { margin: 4px 0 40px; padding: 18px 22px; border-radius: 36px; }
+.nt figure.quote blockquote p { font-size: 1.375rem; }
+.nt figure.quote blockquote::before { left: 40px; }
+.nt figure.quote blockquote::after { left: 46px; }
+.nt figure.quote figcaption { padding-left: 22px; font-size: 0.9375rem; font-weight: 700; font-stretch: 87.5%; color: var(--muted); }
+.snip { position: relative; display: flex; flex-direction: column; border: var(--outline); background: var(--sky-tint); }
+.nt .snip pre { margin: 0; padding: 14px 18px; border: 0; background: none; white-space: pre; user-select: text; }
+.copy { order: -1; align-self: flex-end; margin: -4px -4px 0 0; min-height: 36px; padding: 0 14px; border: var(--outline); background: var(--sun); color: var(--ink); font: inherit; font-size: 0.875rem; font-weight: 800; font-stretch: 87.5%; cursor: pointer; }
+.copy:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.copy[hidden] { display: none; }
+.note-panel .tags a { min-height: 36px; padding: 0 12px; font-size: 0.875rem; }
+.note-row .nt.prose p { font-size: 1.0625rem; }
+.note-entry .entry-head { gap: 14px; }
+.note-entry .nt.prose p { font-size: 1.5rem; line-height: 1.55; }
+.note-entry .nt figure.quote blockquote p { font-size: 1.75rem; }
+.note-nav a { min-height: 44px; }
+.note-nav .post-nav-text { border-top: 0; }
+@media (max-width: 1023px) { .note-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .note-panels, .note-rows { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .note-panel { padding: 16px 16px 18px; }
+  .note-entry .nt.prose p { font-size: 1.25rem; }
+  .note-entry .nt figure.quote blockquote p { font-size: 1.375rem; }
+}
+
 /* Pages: a portrait panel beside the title when the page has a cover. */
 .entry-head-portrait { flex-direction: row; align-items: center; gap: 28px; }
 .entry-head-text { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; min-width: 0; }

@@ -6,7 +6,9 @@
     "editorial"
   ],
   "modes": [
-    "light"
+    "light",
+    "dark",
+    "auto"
   ],
   "defaultMode": "light",
   "accents": [
@@ -32,20 +34,19 @@
       "kind": "text"
     },
     {
-      "id": "thumbnails",
-      "label": "Index with pictures",
-      "kind": "photo"
+      "id": "dense",
+      "label": "Dense list",
+      "kind": "text"
     }
   ],
   "imageShape": "4:3",
   "noImage": "hide-image",
-  "menuDefault": "top",
+  "menuDefault": "left",
   "textCase": "as-written",
   "motion": "none",
   "homeDefault": [
     "intro",
     "latest:journal",
-    "latest:notes",
     "projects:work"
   ],
   "socialLinks": "footer"

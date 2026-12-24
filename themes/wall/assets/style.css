@@ -150,6 +150,50 @@ mark { background: #E4D9B4; color: inherit; }
 .home-page { display: flex; flex-direction: column; gap: 24px; max-width: 420px; margin-top: 96px; }
 .home-page-title { font-family: var(--title); font-size: 1.75rem; line-height: 1.15; font-weight: 400; }
 
+/* Notes: hung on the wall like the prints, three uneven columns of tinted cards with the note in
+   Newsreader and its date and tags in the caption underneath, each column dropped a little off the
+   shared rows. A quote reads in the italic standfirst grey; the code keeps its hairlines with Copy
+   as a small sans link. A note's page is the single text column of a post without photos. */
+.note-wall { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px 32px; align-items: start; }
+.note-tile:nth-child(3n + 2) { translate: 0 48px; }
+.note-tile:nth-child(3n + 3) { translate: 0 20px; }
+.note-card { padding: 22px 22px 24px; background: var(--tint-3); }
+.note-tile:nth-child(3n + 2) .note-card { background: var(--tint-2); }
+.note-tile:nth-child(3n + 3) .note-card { background: var(--tint-1); }
+.note-tile .tile-caption { margin: 10px 0 0; }
+.note-tile .tile-meta a { color: inherit; }
+.note-tile .tile-meta a:hover { color: var(--ink); }
+.nt.prose > * + * { margin-top: 14px; }
+.note-card .nt.prose p { font-size: 1.0625rem; line-height: 1.55; }
+.nt figure.quote { margin: 0; }
+.nt figure.quote blockquote { margin: 0; }
+.nt figure.quote blockquote p { font-size: 1.25rem; line-height: 1.4; }
+.nt figure.quote figcaption { margin-top: 8px; font-family: var(--ui); font-size: 0.78125rem; color: var(--graphite); }
+.snip { display: flex; flex-direction: column; border-block: 1px solid var(--rule); }
+.note-card .snip { border-color: var(--field-line); }
+.nt .snip pre { order: 1; margin: 0; padding: 4px 0 14px; border: 0; white-space: pre; user-select: text; }
+.copy { align-self: flex-end; min-height: 32px; padding: 0; border: 0; background: none; color: var(--graphite); font-family: var(--ui); font-size: 0.78125rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: pointer; }
+.copy:hover { color: var(--ink); }
+.copy[hidden] { display: none; }
+.snip:has(.copy[hidden]) pre { padding-top: 14px; }
+.note-entry .nt.prose p { font-size: 1.375rem; line-height: 1.5; }
+.note-entry .nt figure.quote blockquote p { font-size: 1.625rem; }
+.home-notes { display: flex; flex-direction: column; gap: 28px; margin-top: 96px; }
+.home-notes .wall-more { margin-top: 32px; }
+@media (max-width: 1100px) {
+  .note-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .note-tile:nth-child(n) { translate: none; }
+  .note-tile:nth-child(2n) { translate: 0 40px; }
+}
+@media (max-width: 760px) {
+  .note-wall { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .note-tile:nth-child(n) { translate: none; }
+  .note-card { padding: 18px; }
+  .note-entry .nt.prose p { font-size: 1.1875rem; }
+  .note-entry .nt figure.quote blockquote p { font-size: 1.375rem; }
+  .home-notes { margin-top: 56px; }
+}
+
 /* Section, tag and author heads. */
 .list-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 56px; padding-top: 4px; }
 .list-heading { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

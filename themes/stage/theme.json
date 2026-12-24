@@ -29,13 +29,8 @@
   "layouts": [
     {
       "id": "grid",
-      "label": "Index grid",
+      "label": "Square grid",
       "kind": "photo"
-    },
-    {
-      "id": "lines",
-      "label": "Index list",
-      "kind": "text"
     }
   ],
   "imageShape": "1:1",
@@ -45,7 +40,6 @@
   "motion": "none",
   "homeDefault": [
     "latest:journal",
-    "latest:notes",
     "projects:work"
   ],
   "socialLinks": "footer"

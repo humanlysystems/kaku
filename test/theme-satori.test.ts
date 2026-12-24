@@ -7,6 +7,7 @@ import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 import { themeFormChecks } from "./theme-forms";
 import { heading, paragraph, photo, quote, stored } from "./body";
+import { checkPinnedPostOnSectionList, checkThemeNotes } from "./theme-notes-sample";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -82,6 +83,11 @@ const stylesheets = (site: RenderedSite): string[] =>
   [...site.files.values()].filter((file) => file.contentType.startsWith("text/css")).map((file) => (typeof file.body === "string" ? file.body : new TextDecoder().decode(file.body)));
 
 describe("Satori theme", () => {
+  describe("notes", () => {
+    checkThemeNotes("satori", { list: 'class="note-cards"', noteNav: 'aria-label="Note navigation"', home: 'class="note-rows"' });
+    checkPinnedPostOnSectionList("satori");
+  });
+
   themeFormChecks(() => buildInput());
 
   it("renders every page type within the public CSP with one h1 each", async () => {

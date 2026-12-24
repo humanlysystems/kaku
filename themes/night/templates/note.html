@@ -1,0 +1,7 @@
+<article class="post note-entry"><div class="post-column">
+<header class="post-head"><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1><p class="post-meta">{{#if entry.pinned}}<span class="pinned-badge">Pinned</span>{{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="nt prose">{{entry.html}}</div>
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.tags}}<div class="post-tags">{{> entry-pills}}</div>{{/if}}
+{{#if related.older}}{{> note-nav}}{{else}}{{#if related.newer}}{{> note-nav}}{{/if}}{{/if}}
+{{> kaku/comments}}
+</div></article>

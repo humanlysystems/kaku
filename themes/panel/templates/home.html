@@ -19,6 +19,11 @@
 <section class="work-band" aria-labelledby="home-block-{{number}}"><div class="work-head"><div class="work-intro"><h2 class="work-title" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="work-description">{{projects.section.description}}</p>{{/if}}</div><a class="work-all" href="{{projects.section.url}}">All projects</a></div>
 <ul class="work-panels">{{#each projects.entries}}<li class="panel"><a class="panel-link" href="{{project.url}}">{{> panel-picture}}<span class="panel-strip"><span class="panel-title">{{title}}</span>{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="panel-line">{{project.line}}</span>{{/if}}{{/if}}</span></a></li>{{/each}}</ul></section>
 {{/if}}
+{{#if notes}}
+<section class="home-block home-notes" aria-labelledby="home-block-{{number}}"><h2 class="section-title" id="home-block-{{number}}">Notes</h2>
+<ol class="note-panels note-rows">{{#each notes.entries}}<li><article class="note-panel note-row" aria-label="Note from {{date publishedAt}}"><p class="note-boxes"><a class="caption-box" href="{{url}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a></p><div class="nt prose">{{html}}</div></article></li>{{/each}}</ol>
+<a class="turn-page" href="{{notes.url}}">All notes</a></section>
+{{/if}}
 {{#if page}}
 <section class="home-block home-page" aria-labelledby="home-block-{{number}}"><h2 class="section-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

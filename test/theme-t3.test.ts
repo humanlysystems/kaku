@@ -33,6 +33,7 @@ import mountViewer from "../themes/mount/assets/scripts/photo-viewer.js?raw";
 import quireViewer from "../themes/quire/assets/scripts/photo-viewer.js?raw";
 import { GOLDEN_SITES } from "./theme-golden-sites";
 import { checkPinnedGroupInYearList, checkThemeNotes } from "./theme-notes-checks";
+import { checkPinnedPostOnSectionList, checkThemeNotes as checkSharedSetNotes, type ThemeNotesMarkup } from "./theme-notes-sample";
 
 const PHOTO_VIEWERS = { index: indexViewer, tack: tackViewer, graphite: graphiteViewer, square: squareViewer, byline: bylineViewer, facet: facetViewer, dusk: duskViewer, desk: deskViewer, margin: marginViewer, spread: spreadViewer, totem: totemViewer, pane: paneViewer, patch: patchViewer, leaf: leafViewer, silver: silverViewer, postcard: postcardViewer, trail: trailViewer, folder: folderViewer, mount: mountViewer, quire: quireViewer } satisfies Partial<Record<ThemeName, string>>;
 const THEMES = Object.keys(PHOTO_VIEWERS) as Array<keyof typeof PHOTO_VIEWERS>;
@@ -98,4 +99,18 @@ describe("notes in the themes built on the shared set and their neighbours", () 
 
 describe("Index year lists", () => {
   checkPinnedGroupInYearList("index");
+});
+
+// Notes in the round-three themes that draw them with notes.html, note.html and a Notes home block.
+// The shared set's markup is the same in each; Square and Tack write their own around the same classes.
+const SHARED_NOTES_MARKUP: ThemeNotesMarkup = { list: 'class="note-cards"', noteNav: 'class="post-nav note-nav" aria-label="More notes"', home: 'class="home-block home-notes"' };
+const NOTES_THEMES = ["mount", "pane", "patch", "postcard", "quire", "silver", "spread", "square", "tack", "totem", "trail"] as const;
+
+describe("notes in the round-three themes", () => {
+  for (const theme of NOTES_THEMES) {
+    describe(theme, () => {
+      checkSharedSetNotes(theme, SHARED_NOTES_MARKUP);
+      checkPinnedPostOnSectionList(theme);
+    });
+  }
 });

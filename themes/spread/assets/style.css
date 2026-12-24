@@ -178,10 +178,50 @@ main { flex: 1; padding-bottom: 96px; }
 }
 .share-button { border-radius: 999px; }
 
+/* Notes: each note is a soft panel card, two columns of them on the list, its quote the theme's
+   green pull-quote with the source under it, and its code on a white slab with a Copy pill. On the
+   home page the Notes block sits in the side panel beside the first post block, as a second post
+   block does. */
+.note-cards { columns: 2; column-gap: 24px; }
+.note-cards > li { break-inside: avoid; margin-bottom: 24px; }
+.note-card { display: flex; flex-direction: column; gap: 16px; padding: 24px 28px; border-radius: var(--radius); background: var(--panel); }
+.note-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 0.8125rem; color: var(--muted); }
+.note-date:hover { color: var(--text); }
+.nt.prose > * + * { margin-top: 14px; }
+.nt.prose p { font-size: 1.125rem; line-height: 1.6; }
+.nt.prose blockquote { margin: 4px 0 0; padding: 18px 22px; }
+.nt.prose blockquote p { font-size: 1.25rem; }
+.nt figure.quote figcaption { margin-top: 10px; padding-left: 4px; font-family: var(--ui); font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.nt.prose figure.quote + * { margin-top: 18px; }
+.snip { display: flex; flex-direction: column; border-radius: 14px; background: var(--panel); }
+.note-card .snip { background: var(--bg); }
+.nt.prose .snip pre { margin: 0; padding: 14px 18px; border-radius: 0; background: none; color: var(--text); font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 10px 10px -8px 0; padding: 0 14px; border: 1.5px solid var(--text); border-radius: 999px; background: none; color: var(--text); font: inherit; font-family: var(--ui); font-style: normal; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.copy:hover { background: var(--pressed); }
+.copy[hidden] { display: none; }
+.post.note-entry { gap: 24px; }
+.note-entry .entry-head { gap: 0; }
+.note-entry .entry-meta { align-items: center; font-size: 0.875rem; }
+.note-entry .nt.prose p { font-size: 1.375rem; line-height: 1.55; }
+.note-entry .nt.prose blockquote p { font-size: 1.75rem; }
+.home-notes { gap: 14px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.note-row-date { font-size: 0.8125rem; font-weight: 600; color: var(--muted); line-height: 1.9; }
+.note-row .nt.prose p { font-size: 1rem; line-height: 1.55; }
+.note-row .nt.prose blockquote { padding: 12px 16px; border-radius: 14px; }
+.note-row .nt.prose blockquote p { font-size: 1.0625rem; }
+.note-row .nt.prose .snip pre { padding: 10px 14px; font-size: 0.8125rem; }
+.view-home .stack > :is(.intro, .visually-hidden) + .lead + .home-latest:has(+ .home-block.home-notes) { grid-column: 1; }
+.view-home .stack > .home-notes { padding: 22px 24px; border-radius: var(--radius); background: var(--panel); }
+.view-home .stack > .home-latest + .home-notes { grid-column: 2; }
+.home-notes .snip { background: var(--bg); }
+
 @media (max-width: 900px) {
   .view-home .stack { display: flex; flex-direction: column; align-items: stretch; }
   .tiles, .more-posts .rows, .rows-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .entry-body.has-contents { display: block; }
+  .note-cards { columns: 1; }
 }
 @media (max-width: 640px) {
   :root { --gutter: 16px; }
@@ -203,4 +243,7 @@ main { flex: 1; padding-bottom: 96px; }
   .entry-title { font-size: 2.125rem; }
   .block-title { font-size: 1.875rem; }
   .prose p, .prose li { font-size: 1.0625rem; }
+  .note-card { padding: 18px 20px; }
+  .note-entry .nt.prose p { font-size: 1.1875rem; }
+  .note-entry .nt.prose blockquote p { font-size: 1.375rem; }
 }

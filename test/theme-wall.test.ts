@@ -11,6 +11,7 @@ import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import wallPhotoViewer from "../themes/wall/assets/scripts/photo-viewer.js?raw";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
 import { heading, paragraph, photo, stored } from "./body";
+import { checkPinnedPostOnSectionList, checkThemeNotes } from "./theme-notes-sample";
 
 const entry = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -77,6 +78,11 @@ const pageOf = async (path: string) => textOf((await renderSite(wallSite(), asyn
 const mainOf = (page: string) => page.slice(page.indexOf("<main"), page.indexOf("</main>"));
 
 describe("Wall theme", () => {
+  describe("notes", () => {
+    checkThemeNotes("wall", { list: 'class="note-wall"', noteNav: 'aria-label="More notes"', home: 'class="home-notes"' });
+    checkPinnedPostOnSectionList("wall");
+  });
+
   checkThemeOnGoldenSites("wall");
 
   it("keeps photos.css and photo-viewer.js as exact copies of the shared files", () => {

@@ -1,0 +1,21 @@
+<article class="entry entry-dark note-entry">
+<div class="entry-inner">
+<div class="entry-text">
+<div class="entry-bar"><p class="entry-kicker">{{#if entry.pinned}}Pinned note, {{else}}Note, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt "short"}}</time></p><a class="back-link" href="/notes"><span aria-hidden="true">↩</span>All notes</a></div>
+<h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1>
+{{#if share.underTitle}}
+{{> kaku/share}}
+{{/if}}
+<div class="nt prose">{{entry.html}}</div>
+{{> entry-tags}}
+</div>
+</div>
+</article>
+{{#if related.older}}
+{{> note-nav}}
+{{else}}
+{{#if related.newer}}
+{{> note-nav}}
+{{/if}}
+{{/if}}
+{{> entry-after}}

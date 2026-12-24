@@ -1,0 +1,10 @@
+<article class="post sheet note-entry{{#if entry.pinned}} sheet-pinned{{/if}}">
+{{#if entry.pinned}}<span class="tack" aria-hidden="true"></span>{{/if}}
+<header class="entry-head"><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1><p class="post-date">{{#if entry.pinned}}Pinned note, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="nt prose">{{entry.html}}</div>
+<footer class="post-foot">{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a class="pill" href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}</footer>
+</article>
+{{#if related.older}}{{> note-nav}}{{else}}{{#if related.newer}}{{> note-nav}}{{/if}}{{/if}}
+{{#if comments}}
+<div class="post-comments sheet">{{> kaku/comments}}</div>
+{{/if}}

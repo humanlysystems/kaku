@@ -162,6 +162,47 @@ main { flex: 1; padding-bottom: 96px; }
 }
 .share-button { border-radius: 0; }
 
+/* Notes: each note a stop on the route, hung off a dashed line in the accent, dated in the slab
+   face; the quote and the code sit on the pale panel, with a square Copy button. */
+.note-cards { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; }
+.note-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.8125rem; color: var(--muted); }
+.note-date:hover { color: var(--text); }
+.nt.prose > * + * { margin-top: 14px; }
+.nt.prose figure.quote + * { margin-top: 18px; }
+.nt.prose blockquote { margin: 4px 0 0; }
+.nt figure.quote figcaption { margin-top: 8px; font-size: 0.8125rem; color: var(--muted); }
+.snip { display: flex; flex-direction: column; }
+.nt.prose .snip pre { margin: 0; padding: 14px 18px; border-radius: 0; background: none; color: var(--text); font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 10px 10px -8px 0; padding: 0 14px; background: none; color: var(--text); font: inherit; font-family: var(--ui); font-style: normal; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.copy[hidden] { display: none; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.note-row:last-child { border-bottom: 1px solid var(--line); }
+.note-row-date { font-size: 0.8125rem; line-height: 1.9; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note-row .nt.prose p { font-size: 1rem; line-height: 1.55; }
+.note-row .nt.prose .snip pre { padding: 10px 14px; font-size: 0.8125rem; }
+.note-cards { gap: 0; }
+.note-card { position: relative; padding: 4px 0 32px 32px; border-left: 2px dashed var(--accent-text); }
+.note-card::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent-text); }
+.note-cards > li:last-child .note-card { padding-bottom: 4px; }
+.note-card-top { font-family: var(--title); font-size: 1rem; font-weight: 600; color: var(--text); }
+.note-card-top .row-pin { font-family: var(--ui); font-size: 0.75rem; font-weight: 700; color: var(--accent-text); }
+.nt.prose blockquote p { font-size: 1.25rem; }
+.snip { background: var(--panel); }
+.copy { border: 1px solid var(--chip-line); border-radius: 0; background: var(--bg); }
+.copy:hover { border-color: var(--text); }
+.note-entry .nt.prose p { font-size: 1.125rem; }
+.note-entry .nt.prose blockquote p { font-size: 1.5rem; }
+.note-row-date { font-family: var(--title); font-size: 0.9375rem; font-weight: 600; color: var(--accent-text); }
+.note-row .nt.prose blockquote { padding: 12px 16px; }
+.note-row .nt.prose blockquote p { font-size: 1.0625rem; }
+/* A note has no title or cover to set in the sky band a post opens with. */
+.note-entry .entry-head { padding-top: 16px; }
+.note-entry .entry-head::before { content: none; }
+.note-entry .entry-words { margin: 0; padding: 0; }
+
 @media (max-width: 860px) {
   .view-home .stack { display: flex; flex-direction: column; align-items: stretch; gap: 24px; }
   .view-home .stack > .lead { order: 0; margin: 0 0 0 28px; border-left: var(--route); padding: 0 0 0 0; }

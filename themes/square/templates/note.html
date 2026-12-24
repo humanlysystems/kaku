@@ -1,0 +1,9 @@
+<article class="post note-entry">
+<header class="entry-head"><div class="entry-words"><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1><p class="post-meta">{{#if entry.pinned}}<span class="post-category">Pinned</span>, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div></header>
+<div class="nt prose col">{{entry.html}}</div>
+<footer class="post-foot col">{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}</footer>
+{{#if comments}}
+<div class="post-comments col">{{> kaku/comments}}</div>
+{{/if}}
+</article>
+{{#if related.older}}{{> note-nav}}{{else}}{{#if related.newer}}{{> note-nav}}{{/if}}{{/if}}

@@ -11,6 +11,7 @@ import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import referencePhotoViewer from "../themes/reference/assets/scripts/photo-viewer.js?raw";
 import { heading, paragraph, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkPinnedPostOnSectionList, checkThemeNotes } from "./theme-notes-sample";
 
 // Stylesheets come from the built bundles: the test setup turns a stylesheet imported with ?raw into an
 // empty string. A bundle's css is its stylesheets in name order, so photos.css comes before style.css.
@@ -81,6 +82,11 @@ const mainOf = async (path: string) => {
 };
 
 describe("Reference theme", () => {
+  describe("notes", () => {
+    checkThemeNotes("reference", { list: 'class="note-list" aria-label="Notes, newest first"', noteNav: 'aria-label="Older and newer notes"', home: 'class="home-notes"' });
+    checkPinnedPostOnSectionList("reference");
+  });
+
   checkThemeOnGoldenSites("reference");
 
   it("carries exact copies of the shared photo rules and full-screen view", () => {

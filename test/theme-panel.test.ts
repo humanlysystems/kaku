@@ -13,6 +13,7 @@ import panelPhotosCss from "../themes/panel/assets/photos.css?raw";
 import panelPhotoViewer from "../themes/panel/assets/scripts/photo-viewer.js?raw";
 import { paragraph, quote, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkPinnedPostOnSectionList, checkThemeNotes } from "./theme-notes-sample";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -81,6 +82,11 @@ const mainOf = async (path: string) => {
 };
 
 describe("Panel theme", () => {
+  describe("notes", () => {
+    checkThemeNotes("panel", { list: 'class="note-panels"', noteNav: 'aria-label="More notes"', home: 'class="home-block home-notes"' });
+    checkPinnedPostOnSectionList("panel");
+  });
+
   checkThemeOnGoldenSites("panel");
 
   it("keeps photos.css and photo-viewer.js as exact copies of the shared files", () => {

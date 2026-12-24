@@ -360,6 +360,12 @@ describe("Stylesheets", () => {
     expect(errors('a{b:<!--url(/*)}\nbody{background:url(https://evil.example/x.png)}\nc{d:"*/"}').join(" ")).toContain("<!--");
     expect(errors("a{b:<!--url(images/b.png").join(" ")).toContain("<!--");
     expect(errors("a{color:red} --> b{color:blue}").join(" ")).toContain("-->");
+    // image() and cross-fade() can take an address as a string, so like image-set() they list only url().
+    expect(errors('a{background:image("https://evil.example/x.png")}').join(" ")).toContain("image()");
+    expect(errors("a{background:cross-fade(url(https://evil.example/x.png) 50%, url(images/b.png))}").join(" ")).toContain("points outside");
+    expect(errors("a{background:cross-fade(url(images/b.png) 50%, url(images/b.png))}")).toEqual([]);
+    // A type() hint string runs no further than a browser's string does.
+    expect(errors('a{background-image:image-set(url(images/b.png) type("\n) \'https://e.example/x\' ")\n)}').length).toBeGreaterThan(0);
     expect(errors('p::before{content:"<!-- -->"} /* <!-- */')).toEqual([]);
     // A hex escape's newline belongs to it, so the string goes on and the /* after it opens no comment.
     expect(errors('a{content:"\\31\n/*";} b{background:url(https://evil.example/x.png)} c{d:*/}').join(" ")).toContain("points outside");

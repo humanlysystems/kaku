@@ -8,12 +8,14 @@ import { LineMap, TemplateError } from "./errors";
 // U+00A0 and others, which a browser reads as part of a bad url token, not as space.
 const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)\s"'(\\]*))[ \t\n\r\f]*\)/gi;
 const IMPORT = /@import\b/gi;
-const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(/gi;
-// image-set() and src() also load a quoted string, or a var() holding one, without url(); Kaku lets
-// them list only url() candidates, so every file a stylesheet loads goes through the url() check below.
-const LIST_LOADER = /\b(?:-webkit-)?(image-set|src)\(/gi;
+const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(|\bimage\(|\bcross-fade\(/gi;
+// image-set() and src() also load a quoted string, or a var() holding one, without url(); image() and
+// cross-fade() are specified to as well, though no browser loads that yet. Kaku lets them list only
+// url() candidates, so every file a stylesheet loads goes through the url() check below.
+const LIST_LOADER = /\b(?:-webkit-)?(image-set|src|image|cross-fade)\(/gi;
 // A type() hint in an image-set() candidate holds a MIME type, not an address, so its string may stay.
-const TYPE_HINT = /\btype\(\s*(?:"[^"]*"|'[^']*')\s*\)/gi;
+// The string may hold no backslash or newline, so it ends where a browser ends it.
+const TYPE_HINT = /\btype\(\s*(?:"[^"\\\n]*"|'[^'\\\n]*')\s*\)/gi;
 
 /** CSS with its backslash escapes read, to spot a url( or @import spelt with escapes. */
 const unescaped = (css: string): string => css.replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex: string) => String.fromCodePoint(codePointOf(hex))).replace(/\\(.)/g, "$1");

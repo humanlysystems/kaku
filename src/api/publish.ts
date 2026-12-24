@@ -6,6 +6,8 @@ import { MINUTE_MS } from "../config";
 import { cancelSchedule, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
 import { policyHolds } from "../content/paths";
 import { getEntry, type EntryRow } from "../content/entries";
+import { readBody } from "../content/body";
+import { noteLength } from "../content/note";
 import { asBody, int, text } from "../http/validate";
 import { badRequest, conflict, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
 import { LAST_ERASE_KEY, readSiteState } from "../db/site-state";
@@ -65,13 +67,41 @@ function dueTime(body: Record<string, unknown>): string | null {
   return new Date(time).toISOString();
 }
 
+/**
+ * The date the author set in the Publish step's Set a date (PublishDatePast and PublishedChangeDate
+ * mockups), or null when they left it at Publish now. A date in the past dates the entry and publishes
+ * it now; a date in the future schedules it, which a published entry's date cannot do.
+ */
+function setDate(entry: EntryRow, body: Record<string, unknown>): { dated: string } | { due: string } | null {
+  const value = text(body, "publishedAt", { max: 40, optional: true });
+  if (!value) return null;
+  if (entry.type === "page") throw badRequest("Pages have no date.", { field: "publishedAt" });
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) throw badRequest("Pick a valid date and time.", { field: "publishedAt" });
+  const now = Date.now();
+  // A time in the minute ahead is today's post, not a schedule.
+  if (time <= now + MIN_SCHEDULE_LEAD_MS) return { dated: new Date(Math.min(time, now)).toISOString() };
+  if (entry.status === "published") throw badRequest("A published date cannot be in the future. Use Schedule changes to publish the changes later.", { field: "publishedAt" });
+  return { due: new Date(time).toISOString() };
+}
+
+/** Why the entry cannot go out yet; a note has no title or slug to pick, only its text. */
+function unpublishable(entry: EntryRow): { message: string; field: string } | null {
+  if (entry.type === "note") return entry.body_json.trim() && noteLength(readBody(entry.body_json)) > 0 ? null : { message: "Write the note before publishing.", field: "body_json" };
+  if (!entry.title.trim()) return { message: "Add a title before publishing.", field: "title" };
+  if (entry.slug.startsWith("draft-")) return { message: "Pick an address (URL slug) before publishing.", field: "slug" };
+  return null;
+}
+
 async function publishRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry, version, body } = await loadForPublishing(context, params.id);
-  if (!entry.title.trim()) throw badRequest("Add a title before publishing.", { field: "title" });
-  if (entry.slug.startsWith("draft-")) throw badRequest("Pick an address (URL slug) before publishing.", { field: "slug" });
-  const due = dueTime(body);
+  const refusal = unpublishable(entry);
+  if (refusal) throw badRequest(refusal.message, { field: refusal.field });
+  const date = setDate(entry, body);
+  const due = date && "due" in date ? date.due : dueTime(body);
   const actor = actorOf(context);
-  return answer(context, entry.id, due ? await schedule(context.env.DB, entry, version, due, actor) : await publishNow(context.env.DB, entry, version, actor));
+  const db = context.env.DB;
+  return answer(context, entry.id, due ? await schedule(db, entry, version, due, actor) : await publishNow(db, entry, version, actor, date && "dated" in date ? date.dated : null));
 }
 
 async function unpublishRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {

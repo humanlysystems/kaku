@@ -21,6 +21,7 @@ interface RailItem {
 const ITEMS: RailItem[] = [
   { key: "dashboard", label: "Dashboard", description: "Overview and recent activity", to: "/", icon: "dashboard", visible: () => true },
   { key: "posts", label: "Posts", description: "Write and edit your posts", to: "/posts", icon: "posts", count: "posts", visible: () => true },
+  { key: "notes", label: "Notes", description: "Quick thoughts and snippets", to: "/notes", icon: "notes", count: "notes", visible: () => true },
   { key: "pages", label: "Pages", description: "About, contact and other pages", to: "/pages", icon: "pages", count: "pages", visible: () => can("pagesProjects") },
   { key: "media", label: "Media", description: "Images and files", to: "/media", icon: "media", count: "media", visible: () => true },
   { key: "projects", label: "Projects", description: "Your work and apps", to: "/projects", icon: "projects", count: "projects", visible: () => can("pagesProjects") },

@@ -3,7 +3,7 @@
 
 import { api } from "../api";
 import { listSkeleton, whileLoading } from "../components/lists-loading";
-import { arrowIcon, loadAllProjects, moveAmong, placeVisible, type ProjectRow, PROJECT_STATUSES, projectFields, projectPill, projectTile, saveOrder } from "../components/lists-projects";
+import { arrowIcon, kindYear, loadAllProjects, moveAmong, placeVisible, type ProjectRow, PROJECT_STATUSES, projectFields, projectPill, projectTile, saveOrder } from "../components/lists-projects";
 import { listPath, onChipClick, type QueryValues, writeListQuery } from "../components/lists-query";
 import { searchBox } from "../components/lists-search";
 import { chips, emptyState, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
@@ -79,7 +79,7 @@ function card(row: ProjectRow, position: number, count: number, visibleIndex: nu
     h(
       "div",
       { class: "lists-project-head" },
-      h("span", { class: "lists-project-name" }, projectTile(name, row.icon_url), h("span", { class: "lists-project-text" }, h("span", { class: "lists-project-title" }, name), h("span", { class: "lists-project-group" }, fields.group))),
+      h("span", { class: "lists-project-name" }, projectTile(name, row.icon_url), h("span", { class: "lists-project-text" }, h("span", { class: "lists-project-title" }, name), h("span", { class: "lists-project-group" }, fields.group), kindYear(fields) ? h("span", { class: "lists-project-group" }, kindYear(fields)) : null)),
       projectPill(fields.status),
     ),
     h("span", { class: "lists-project-line" }, fields.line),

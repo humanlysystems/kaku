@@ -1,8 +1,11 @@
 // Projects are entries of type project. Their card fields (one line, group, status, links, icon and
-// whether they have their own page) live in fields_json; their order is menu_order.
+// whether they have their own page), their details (year, kind, client, role) and their photo gallery
+// live in fields_json; their order is menu_order.
 
+import { GALLERY_LAYOUTS, type GalleryImage } from "../../../src/content/body";
 import { api } from "../api";
 import { h, s } from "../dom";
+import type { GalleryState } from "./editor-gallery";
 
 export type ProjectStatus = "active" | "paused" | "archived";
 
@@ -29,6 +32,12 @@ export interface ProjectFields {
   links: ProjectLink[];
   iconMediaId: string | null;
   ownPage: boolean;
+  year: string;
+  kind: string;
+  client: string;
+  role: string;
+  /** The photos at the top of the project's page, or null when it has none. */
+  gallery: GalleryState | null;
 }
 
 export interface ProjectRow {
@@ -55,8 +64,18 @@ export function projectFields(json: string): ProjectFields {
   }
   const status = PROJECT_STATUSES.find((choice) => choice.value === raw.status)?.value ?? "active";
   const links = Array.isArray(raw.links) ? raw.links.map((link: unknown) => ({ label: asText((link as ProjectLink)?.label), url: asText((link as ProjectLink)?.url) })) : [];
-  return { line: asText(raw.line), group: asText(raw.group), status, links, iconMediaId: asText(raw.iconMediaId) || null, ownPage: raw.ownPage === true };
+  return { line: asText(raw.line), group: asText(raw.group), status, links, iconMediaId: asText(raw.iconMediaId) || null, ownPage: raw.ownPage === true, year: asText(raw.year), kind: asText(raw.kind), client: asText(raw.client), role: asText(raw.role), gallery: galleryOf(raw.gallery) };
 }
+
+function galleryOf(value: unknown): GalleryState | null {
+  const gallery = value as { layout?: unknown; images?: unknown } | null;
+  if (!gallery || !Array.isArray(gallery.images) || !gallery.images.length) return null;
+  const layout = GALLERY_LAYOUTS.find((choice) => choice === gallery.layout) ?? "grid";
+  return { layout, images: gallery.images as GalleryImage[] };
+}
+
+/** "Furniture, 2026", the line a project card shows under its name (ProjectsPortfolio mockup). */
+export const kindYear = (fields: ProjectFields): string => [fields.kind.trim(), fields.year.trim()].filter(Boolean).join(", ");
 
 export const statusOf = (status: ProjectStatus) => PROJECT_STATUSES.find((choice) => choice.value === status) ?? PROJECT_STATUSES[0]!;
 

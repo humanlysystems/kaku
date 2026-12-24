@@ -35,6 +35,7 @@ declare module "#admin/components/format" {
   export function formatLongDay(date?: Date): string;
   export function fileSize(bytes: number): string;
   export function firstWords(text: string, max: number): string;
+  export function noteCounter(length: number): { text: string; state: "" | "warn" | "over" };
 }
 
 declare module "#admin/components/editor-diff" {

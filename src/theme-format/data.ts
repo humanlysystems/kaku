@@ -9,7 +9,7 @@ import { safeUrl, type SafeHtml } from "../lib/html";
 import { yearOf } from "../../themes/shared/dates";
 import { nameInSentence } from "../../themes/shared/labels";
 import { privacyLinks } from "../../themes/shared/privacy";
-import type { AuthorProfile, HomeBlockData, ListData, MediaRef, MenuLink, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, TermRef, ThemeManifest } from "../render/types";
+import type { AuthorProfile, HomeBlockData, ListData, MediaRef, MenuLink, NotesHomeBlockData, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, TermRef, ThemeManifest } from "../render/types";
 
 export interface TemplateImage {
   url: string;
@@ -48,6 +48,15 @@ export interface TemplateProject {
   ownPage: boolean;
   /** The project's own page when it has one, else its section's list. */
   url: string;
+  year: string;
+  kind: string;
+  /** "Furniture, 2026": kind and year as a card shows them. */
+  kindYear: string;
+  client: string;
+  role: string;
+  hasDetails: boolean;
+  photos: number;
+  gallery: SafeHtml;
 }
 
 export interface TemplateAuthor {
@@ -79,6 +88,9 @@ export interface TemplateEntry {
   isPost: boolean;
   isPage: boolean;
   isProject: boolean;
+  isNote: boolean;
+  isPhotoPost: boolean;
+  photoCount: number;
   pinned: boolean;
   authorProfile: (TemplateAuthor & { showBox: boolean }) | null;
   contents: { id: string; text: string }[];
@@ -141,6 +153,7 @@ export interface HomeData extends CommonData {
       latest: { section: TemplateSection; entries: TemplateEntry[]; pinned: TemplateEntry[]; years: TemplateList["years"] } | null;
       projects: { section: TemplateSection; entries: TemplateEntry[] } | null;
       page: { entry: TemplateEntry } | null;
+      notes: { entries: TemplateEntry[]; url: string } | null;
     }[];
   };
 }
@@ -198,7 +211,25 @@ function projectData(entry: PublishedEntry, sectionUrl: string): TemplateProject
       })
     : [];
   const ownPage = fields.ownPage === true;
-  return { line: asText(fields.line) || asText(fields.oneLine), group: asText(fields.group), status: STATUS_LABELS[asText(fields.status)] ?? "Active", links, ownPage, url: ownPage ? safePath(entry.path) : sectionUrl };
+  const [year, kind, client, role] = [fields.year, fields.kind, fields.client, fields.role].map(asText) as [string, string, string, string];
+  const gallery = fields.gallery as { images?: unknown } | undefined;
+  const photos = entry.gallery.toString() && Array.isArray(gallery?.images) ? gallery.images.length : 0;
+  return {
+    line: asText(fields.line) || asText(fields.oneLine),
+    group: asText(fields.group),
+    status: STATUS_LABELS[asText(fields.status)] ?? "Active",
+    links,
+    ownPage,
+    url: ownPage ? safePath(entry.path) : sectionUrl,
+    year,
+    kind,
+    kindYear: [kind, year].filter(Boolean).join(", "),
+    client,
+    role,
+    hasDetails: Boolean(year || kind || client || role),
+    photos,
+    gallery: entry.gallery,
+  };
 }
 
 /** The website's address as a link's text: no scheme, no www. and no trailing slash, as the author box mock writes it. */
@@ -244,6 +275,9 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     isPost: entry.type === "post",
     isPage: entry.type === "page",
     isProject: entry.type === "project",
+    isNote: entry.type === "note",
+    isPhotoPost: entry.format === "photo",
+    photoCount: entry.photoCount,
     pinned: entry.pinned,
     authorProfile: entry.authorProfile ? { ...authorData(entry.authorProfile), showBox: entry.authorProfile.showBox } : null,
     contents: entry.contents.map(({ id, text }) => ({ id, text })),
@@ -395,9 +429,9 @@ function listData(context: PageContext, list: ListData, options: { sectionUrl?: 
   return { entries, years: byYear(context, list.entries, entries), groups: byGroup(entries), total: list.total, pagination: { page, pages, paged: pages > 1, newer: previous, older: next } };
 }
 
-export function homeData(context: PageContext, manifest: ThemeManifest, blocks: readonly HomeBlockData[]): HomeData {
+export function homeData(context: PageContext, manifest: ThemeManifest, blocks: readonly NotesHomeBlockData[]): HomeData {
   const mapped = blocks.map((block, index): HomeData["home"]["blocks"][number] => {
-    const empty = { number: index + 1, intro: null, latest: null, projects: null, page: null };
+    const empty = { number: index + 1, intro: null, latest: null, projects: null, page: null, notes: null };
     switch (block.kind) {
       case "intro":
         return { ...empty, intro: { paragraphs: paragraphsOf(block.text) } };
@@ -414,6 +448,8 @@ export function homeData(context: PageContext, manifest: ThemeManifest, blocks: 
       }
       case "page":
         return { ...empty, page: { entry: entryData(context, block.entry) } };
+      case "notes":
+        return { ...empty, notes: { entries: block.entries.map((entry) => entryData(context, entry)), url: safePath(block.path) } };
     }
   });
   return { ...commonData(context, manifest), home: { hasIntro: blocks.some((block) => block.kind === "intro"), blocks: mapped } };

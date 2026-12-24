@@ -676,3 +676,74 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   .tag-count-list a, .author-links a { position: relative; }
   .tag-count-list a::after, .author-links a::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 }
+
+/* Notes, as in MinimalNotes, MinimalNote and MinimalHomeNotes: Charter text, a quote with its source
+   under it, and a code snippet whose Copy button the copy script shows. */
+.notes-page { display: flex; flex-direction: column; gap: 40px; }
+.note-cards { display: flex; flex-direction: column; gap: 16px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 10px; }
+.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-date { font-size: 0.875rem; color: var(--muted); }
+.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--chip-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); }
+.nt { display: flex; flex-direction: column; gap: 14px; }
+.nt p { font-family: var(--reading); font-size: 1.125rem; line-height: 1.6; }
+.nt a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.nt strong { font-weight: 700; }
+.nt code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; }
+.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }
+.nt blockquote { padding: 0 0 0 18px; border-left: 3px solid var(--accent-text); }
+.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; }
+.nt figure.quote figcaption { padding-left: 21px; font-size: 0.875rem; color: var(--muted); }
+.snip { display: flex; flex-direction: column; border-radius: 8px; background: var(--slot); }
+.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }
+.snip pre code { font-size: inherit; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 16px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.copy:hover { border-color: var(--text); }
+.copy[hidden] { display: none; }
+.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }
+.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
+.notes-pager-older { margin-left: auto; }
+.note-entry { display: flex; flex-direction: column; gap: 28px; }
+.note-entry .nt p { font-size: 1.25rem; }
+.note-entry .nt blockquote p { font-size: 1.5rem; }
+.home-notes { gap: 16px; }
+.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.note-row:last-child { border-bottom: 1px solid var(--line); }
+.note-row-date { color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.6; }
+.note-row .nt p { font-size: 1rem; }
+.note-row .nt blockquote p { font-size: 1.0625rem; }
+
+/* Photo posts, as in MinimalPhotoPost and MinimalHomePhotoPost: a small heading, then each photo
+   large in its own row inside the frame Appearance › Style picks, and in lists the first photo. */
+.photo-post { gap: 36px; }
+.photo-post-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.photo-post-title { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; }
+.photo-post-photos > * + * { margin-top: 56px; }
+.photo-post-photos .gallery { display: flex; flex-direction: column; gap: 56px; }
+.photo-post-photos img { display: block; width: 100%; height: auto; }
+.photo-post-photos figcaption { margin-top: 10px; font-family: var(--reading); font-style: italic; font-size: 0.9375rem; line-height: 1.35; color: var(--secondary); text-align: center; }
+.photo-row { display: flex; flex-direction: column; gap: 8px; width: min(100%, 360px); }
+.photo-row-shot { aspect-ratio: 3 / 2; border-radius: 6px; background: var(--slot); }
+.photo-row-shot img { width: 100%; height: 100%; object-fit: cover; }
+.photo-row-count { color: var(--muted); }
+.dated-row:has(.photo-row) { padding: 10px 0 14px; }
+
+/* A project's details and photos, as in MinimalProjectPortfolio. */
+.project-details { margin-top: 6px; padding: 14px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; }
+.project-details dt { font-size: 0.8125rem; color: var(--muted); }
+.project-details dd { margin: 0; font-size: 0.875rem; }
+.project-photos { width: 100%; }
+.project-photos .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px; }
+.post-nav-next { grid-column: 2; text-align: right; }
+
+@media (max-width: 640px) {
+  .notes-page { gap: 32px; }
+  .note-card { padding: 16px 18px; }
+  .note-card .nt p { font-size: 1.0625rem; }
+  .note-card .nt blockquote p { font-size: 1.1875rem; }
+  .photo-post { gap: 28px; }
+  .project-details { grid-template-columns: repeat(2, auto); }
+  .project-photos .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .note-row-date, .note-date { position: relative; }
+}

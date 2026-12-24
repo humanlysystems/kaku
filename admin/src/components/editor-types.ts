@@ -85,6 +85,8 @@ export interface EntryFields {
   share?: boolean;
   /** Whether this post shows a contents list (PublishContents mockup); missing means yes, with 3 or more headings. */
   contents?: boolean;
+  /** Standard or Photo (PublishFormatPhoto mockup); missing means Standard. */
+  format?: "standard" | "photo";
   [other: string]: unknown;
 }
 

@@ -53,7 +53,7 @@ export interface ContentsItem {
 
 export interface PublishedEntry {
   id: string;
-  type: "post" | "page" | "project";
+  type: "post" | "note" | "page" | "project";
   path: string;
   /** The list a post belongs to, such as /blog; null for pages. */
   section: string | null;
@@ -65,6 +65,18 @@ export interface PublishedEntry {
   text: string;
   /** True when the body holds photos and nothing else. */
   onlyPhotos: boolean;
+  /**
+   * A post's Format: "photo" shows its photos large, hides its cover and appears as a picture with no
+   * excerpt in lists. A post whose author never picked one is a photo post when it holds only photos.
+   * Notes, pages and projects are always "standard".
+   */
+  format: "standard" | "photo";
+  /** The body's first photo; a photo post with no cover shows it in lists. */
+  firstPhoto: MediaRef | null;
+  /** Photos in the body, images and gallery photos together. */
+  photoCount: number;
+  /** A project's photos as a gallery, already made safe; empty for other entries and projects without photos. */
+  gallery: SafeHtml;
   excerpt: string;
   cover: MediaRef | null;
   /** How the post shows its cover: across the page, inside the text column, or not at all. */
@@ -213,6 +225,16 @@ export type HomeBlockData =
   | { kind: "latest"; section: SectionInfo; entries: PublishedEntry[] }
   | { kind: "projects"; section: SectionInfo; entries: PublishedEntry[] }
   | { kind: "page"; entry: PublishedEntry };
+
+/** The home page's Notes block: the newest notes, a pinned one first; `path` is the notes list. */
+export interface NotesBlockData {
+  kind: "notes";
+  entries: PublishedEntry[];
+  path: string;
+}
+
+/** The home page's blocks as a theme that draws notes receives them. */
+export type NotesHomeBlockData = HomeBlockData | NotesBlockData;
 
 export interface ListData {
   entries: PublishedEntry[];
@@ -432,6 +454,15 @@ export interface Theme {
   entry(context: PageContext, entry: PublishedEntry, related: RelatedEntries): RenderedBody;
   section(context: PageContext, section: SectionInfo, list: ListData): RenderedBody;
   tag(context: PageContext, term: TermRef, list: ListData): RenderedBody;
+  /**
+   * Notes as a theme that has its own drawing for them: the notes list at /notes, pinned notes first,
+   * and the home page with Notes blocks among the others. A theme without it draws the list with its
+   * section list, and its home page gets each Notes block as a list of latest entries.
+   */
+  notes?: {
+    list(context: PageContext, list: ListData): RenderedBody;
+    home(context: PageContext, blocks: NotesHomeBlockData[]): RenderedBody;
+  };
   /**
    * An author page. A theme without one has each author page drawn by its section list, titled with
    * the author's name and bio (drawAuthorPage in site.ts).

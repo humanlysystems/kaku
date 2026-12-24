@@ -21,6 +21,7 @@ route("/passkey", () => import("./screens/passkey-step"));
 route("/", () => import("./screens/dashboard"));
 route("/posts", () => import("./screens/posts"));
 route("/posts/:id", () => import("./screens/editor"));
+route("/notes", () => import("./screens/notes"));
 route("/pages", () => import("./screens/pages"));
 route("/pages/:id", () => import("./screens/editor"));
 route("/projects", () => import("./screens/projects"));

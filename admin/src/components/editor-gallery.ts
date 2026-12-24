@@ -61,9 +61,27 @@ function showDragPreview(transfer: DataTransfer, image: GalleryImage): void {
   setTimeout(() => preview.remove(), 0);
 }
 
-class GalleryView implements NodeView {
+/** The gallery's two attributes, as the body stores them and a project's fields keep them. */
+export interface GalleryState {
+  layout: GalleryLayout;
+  images: GalleryImage[];
+}
+
+/** Where a gallery's changes go: the post editor's document, or a project's fields. */
+export interface GalleryHost extends GallerySources {
+  write(changes: Partial<GalleryState>): void;
+  /** Removes the whole gallery. */
+  remove(): void;
+  /** Selects the gallery as one block; only the post editor has a selection to put it in. */
+  select?(): void;
+}
+
+/**
+ * The gallery's toolbar and photos, drawn from a GalleryState. Every change goes to the host, which
+ * hands the new state back through update(), so the post editor's undo history sees each step.
+ */
+export class GalleryEditor {
   readonly dom: HTMLElement;
-  private node: ProseNode;
   private readonly toolbar: HTMLElement;
   private readonly grid: HTMLElement;
   private readonly status: HTMLElement;
@@ -72,15 +90,12 @@ class GalleryView implements NodeView {
   private dragFrom: number | null = null;
 
   constructor(
-    node: ProseNode,
-    private readonly view: EditorView,
-    private readonly getPos: () => number | undefined,
-    private readonly sources: GallerySources,
+    private state: GalleryState,
+    private readonly host: GalleryHost,
   ) {
-    this.node = node;
     const toolButton = (label: string, title: string | null, iconName: EditorIconName, run: () => void, text?: string) =>
       h("button", { type: "button", class: ["ed-bubble-button", text && "ed-gallery-add"], "aria-label": text ? undefined : label, title: title ?? undefined, onclick: run }, editorIcon(iconName, 18), text ?? null);
-    this.layoutButtons = LAYOUTS.map((layout) => toolButton(layout.label, layout.title, layout.icon, () => this.write({ layout: layout.value })));
+    this.layoutButtons = LAYOUTS.map((layout) => toolButton(layout.label, layout.title, layout.icon, () => this.host.write({ layout: layout.value })));
     const separator = () => h("span", { class: "ed-bubble-sep", "aria-hidden": "true" });
     this.toolbar = h(
       "div",
@@ -89,62 +104,44 @@ class GalleryView implements NodeView {
       separator(),
       toolButton("Add images", null, "plus", () => void this.addImages(), "Add images"),
       separator(),
-      toolButton("Remove gallery", "Remove gallery", "trash", () => this.removeGallery()),
+      toolButton("Remove gallery", "Remove gallery", "trash", () => this.host.remove()),
     );
     this.grid = h("div", { class: "ed-gallery-grid", role: "group" });
     // Moves by keyboard are read out here, since the photo itself does not move under the focus.
     this.status = h("span", { class: "vh", role: "status" });
     this.dom = h("div", { class: "ed-gallery", contenteditable: "false" }, this.toolbar, this.grid, h("p", { class: "ed-gallery-hint" }, GALLERY_HINT), this.status);
     this.dom.addEventListener("mousedown", (event) => {
-      if (event.target === this.grid || event.target === this.dom) this.select();
+      if (event.target === this.grid || event.target === this.dom) this.host.select?.();
     });
     this.draw();
   }
 
+  /** True for the controls inside the gallery, which handle their own events. */
+  ownsEvent(event: Event): boolean {
+    return event.target !== this.dom && event.target !== this.grid;
+  }
+
   private get images(): GalleryImage[] {
-    return this.node.attrs.images as GalleryImage[];
-  }
-
-  private get layout(): GalleryLayout {
-    return this.node.attrs.layout as GalleryLayout;
-  }
-
-  /** Replaces the gallery's attributes in one step. */
-  private write(changes: Partial<{ layout: GalleryLayout; images: GalleryImage[] }>): void {
-    const position = this.getPos();
-    if (position === undefined) return;
-    this.view.dispatch(this.view.state.tr.setNodeMarkup(position, null, { ...this.node.attrs, ...changes }));
-  }
-
-  private select(): void {
-    const position = this.getPos();
-    if (position !== undefined) this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, position)));
-  }
-
-  private removeGallery(): void {
-    const position = this.getPos();
-    if (position === undefined) return;
-    this.view.dispatch(this.view.state.tr.delete(position, position + this.node.nodeSize));
-    this.view.focus();
+    return this.state.images;
   }
 
   private async addImages(): Promise<void> {
     const room = GALLERY_MAX_IMAGES - this.images.length;
     if (room <= 0) return toast(`A gallery holds up to ${GALLERY_MAX_IMAGES} photos.`, "error");
-    const items = await this.sources.pickImages(room);
+    const items = await this.host.pickImages(room);
     const added = items.filter((item) => item.mime.startsWith("image/")).map(galleryImage);
-    if (added.length) this.write({ images: [...this.images, ...added].slice(0, GALLERY_MAX_IMAGES) });
+    if (added.length) this.host.write({ images: [...this.images, ...added].slice(0, GALLERY_MAX_IMAGES) });
   }
 
   /** Removing the last photo removes the gallery, as an empty gallery is not one the server keeps. */
   private removeImage(index: number): void {
-    if (this.images.length === 1) return this.removeGallery();
-    this.write({ images: this.images.filter((_, at) => at !== index) });
+    if (this.images.length === 1) return this.host.remove();
+    this.host.write({ images: this.images.filter((_, at) => at !== index) });
   }
 
   private moveImage(from: number, to: number, byKeyboard: boolean): void {
     if (to < 0 || to >= this.images.length || to === from) return;
-    this.write({ images: moved(this.images, from, to) });
+    this.host.write({ images: moved(this.images, from, to) });
     if (!byKeyboard) return;
     this.status.textContent = `Photo moved to position ${to + 1} of ${this.images.length}.`;
     this.grid.querySelectorAll<HTMLButtonElement>(".ed-gallery-grip")[to]?.focus();
@@ -209,35 +206,71 @@ class GalleryView implements NodeView {
   private writeCaption(index: number, text: string): void {
     const caption = galleryCaption(text);
     if (this.images[index]?.caption === caption) return;
-    this.write({ images: this.images.map((image, at) => (at === index ? { ...image, caption } : image)) });
+    this.host.write({ images: this.images.map((image, at) => (at === index ? { ...image, caption } : image)) });
   }
 
   private draw(): void {
-    this.grid.className = `ed-gallery-grid ed-gallery-layout-${this.layout}`;
-    this.grid.setAttribute("aria-label", `Gallery, ${this.images.length} ${this.images.length === 1 ? "photo" : "photos"}, ${LAYOUT_WORDS[this.layout]}.`);
+    const layout = this.state.layout;
+    this.grid.className = `ed-gallery-grid ed-gallery-layout-${layout}`;
+    this.grid.setAttribute("aria-label", `Gallery, ${this.images.length} ${this.images.length === 1 ? "photo" : "photos"}, ${LAYOUT_WORDS[layout]}.`);
     this.grid.replaceChildren(...this.images.map((image, index) => this.photo(image, index)));
-    LAYOUTS.forEach((layout, index) => this.layoutButtons[index]?.setAttribute("aria-pressed", String(layout.value === this.layout)));
+    LAYOUTS.forEach((choice, index) => this.layoutButtons[index]?.setAttribute("aria-pressed", String(choice.value === layout)));
   }
 
   /**
    * Draws the gallery again unless only captions changed. Then each caption field takes its new text
    * in place, so the one being typed in keeps its focus and cursor.
    */
-  update(node: ProseNode): boolean {
-    if (node.type !== this.node.type) return false;
-    const before = this.node;
-    this.node = node;
-    const next = node.attrs.images as GalleryImage[];
-    const previous = before.attrs.images as GalleryImage[];
-    const onlyCaptions = node.attrs.layout === before.attrs.layout && next.length === previous.length && next.every((image, index) => image.src === previous[index]?.src && image.alt === previous[index]?.alt);
-    if (!onlyCaptions) {
-      this.draw();
-      return true;
-    }
+  update(next: GalleryState): void {
+    const before = this.state;
+    this.state = next;
+    const onlyCaptions = next.layout === before.layout && next.images.length === before.images.length && next.images.every((image, index) => image.src === before.images[index]?.src && image.alt === before.images[index]?.alt);
+    if (!onlyCaptions) return this.draw();
     this.grid.querySelectorAll("textarea").forEach((field, index) => {
-      const caption = next[index]?.caption ?? "";
+      const caption = next.images[index]?.caption ?? "";
       if (galleryCaption(field.value) !== caption) field.value = caption;
     });
+  }
+}
+
+/** A gallery block in the post editor: a GalleryEditor whose changes are transactions on the node. */
+class GalleryView implements NodeView {
+  readonly dom: HTMLElement;
+  private readonly editor: GalleryEditor;
+
+  constructor(
+    private node: ProseNode,
+    private readonly view: EditorView,
+    private readonly getPos: () => number | undefined,
+    sources: GallerySources,
+  ) {
+    this.editor = new GalleryEditor(stateOf(node), { pickImages: sources.pickImages, write: (changes) => this.write(changes), remove: () => this.removeGallery(), select: () => this.select() });
+    this.dom = this.editor.dom;
+  }
+
+  /** Replaces the gallery's attributes in one step. */
+  private write(changes: Partial<GalleryState>): void {
+    const position = this.getPos();
+    if (position === undefined) return;
+    this.view.dispatch(this.view.state.tr.setNodeMarkup(position, null, { ...this.node.attrs, ...changes }));
+  }
+
+  private select(): void {
+    const position = this.getPos();
+    if (position !== undefined) this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, position)));
+  }
+
+  private removeGallery(): void {
+    const position = this.getPos();
+    if (position === undefined) return;
+    this.view.dispatch(this.view.state.tr.delete(position, position + this.node.nodeSize));
+    this.view.focus();
+  }
+
+  update(node: ProseNode): boolean {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    this.editor.update(stateOf(node));
     return true;
   }
 
@@ -251,13 +284,15 @@ class GalleryView implements NodeView {
 
   // The controls handle their own events; ProseMirror sees the gallery as one block.
   stopEvent(event: Event): boolean {
-    return event.target !== this.dom && event.target !== this.grid;
+    return this.editor.ownsEvent(event);
   }
 
   ignoreMutation(): boolean {
     return true;
   }
 }
+
+const stateOf = (node: ProseNode): GalleryState => ({ layout: node.attrs.layout as GalleryLayout, images: node.attrs.images as GalleryImage[] });
 
 export const galleryView =
   (sources: GallerySources) =>

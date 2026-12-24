@@ -1,6 +1,7 @@
 // Settings › Reading (SettingsReading, SettingsReadingFeeds and SettingsReadingRedirects mockups):
 // the home page's blocks, the site's sections, lists, feeds, redirects and comments.
 
+import { NOTE_LIMITS } from "../../../src/config";
 import { api, query } from "../api";
 import { type Child, h, uid } from "../dom";
 import { href } from "../router";
@@ -55,6 +56,7 @@ const BLOCK_KINDS = [
   { value: "intro", label: "Intro" },
   { value: "latest", label: "Latest posts" },
   { value: "projects", label: "Projects" },
+  { value: "notes", label: "Notes" },
   { value: "page", label: "Page" },
 ];
 
@@ -81,6 +83,7 @@ function blockText(state: ReadingState, block: HomeBlock): { name: string; detai
   if (block.kind === "intro") return { name: "Intro", detail: "A short paragraph under the site title" };
   if (block.kind === "latest") return { name: `Latest from ${sectionName(state, block.section)}`, detail: plural(block.count, "post", "posts") };
   if (block.kind === "projects") return { name: `Projects from ${sectionName(state, block.section)}`, detail: "Active projects" };
+  if (block.kind === "notes") return { name: "Notes", detail: `${plural(block.count, "note", "notes")}, a pinned note first` };
   return { name: `Page: ${state.pages.find((page) => page.id === block.entryId)?.title || "Untitled"}`, detail: "The whole page, as written" };
 }
 
@@ -97,6 +100,7 @@ function blockFields(state: ReadingState, kind: HomeBlock["kind"], block: HomeBl
     const page = selectField("Page", block?.kind === "page" ? block.entryId : "", pageChoices(state));
     return { elements: [page.element], read: () => (page.select.value ? { kind: "page", entryId: page.select.value } : "Choose a page. Pages are written under Pages.") };
   }
+  if (kind === "notes") return notesFields(block);
   const type = kind === "latest" ? "post" : "project";
   const current = block && block.kind === kind ? block.section : "";
   const section = selectField("Section", current, sectionChoices(state, type));
@@ -111,6 +115,20 @@ function blockFields(state: ReadingState, kind: HomeBlock["kind"], block: HomeBl
       if (!section.select.value) return "Add a section that lists posts first.";
       if (!(number >= 1 && number <= MAX_LATEST_COUNT)) return `Show between 1 and ${MAX_LATEST_COUNT} posts.`;
       return { kind: "latest", section: section.select.value, count: number };
+    },
+  };
+}
+
+/** The Notes block shows the newest notes; the server takes 1 to MAX_LATEST_COUNT (src/api/settings.ts, homeBlock). */
+function notesFields(block: HomeBlock | null): { elements: HTMLElement[]; read: () => HomeBlock | string } {
+  const count = textField("Notes", String(block?.kind === "notes" ? block.count : NOTE_LIMITS.homeCount), { type: "number" });
+  count.input.setAttribute("min", "1");
+  count.input.setAttribute("max", String(MAX_LATEST_COUNT));
+  return {
+    elements: [count.element],
+    read: () => {
+      const number = Number.parseInt(count.input.value, 10);
+      return number >= 1 && number <= MAX_LATEST_COUNT ? { kind: "notes", count: number } : `Show between 1 and ${MAX_LATEST_COUNT} notes.`;
     },
   };
 }

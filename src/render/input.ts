@@ -11,7 +11,7 @@ import type { StoredProfile } from "../content/profiles";
 /** An entry as published: the frozen copy stored in entry_publications.data_json. */
 export interface PublicationData {
   entryId: string;
-  type: "post" | "page" | "project";
+  type: "post" | "note" | "page" | "project";
   path: string;
   section: string | null;
   title: string;

@@ -1,14 +1,27 @@
-// Entries' working copies: posts, pages and projects. A save is one D1 batch whose first statement
+// Entries' working copies: posts, notes, pages and projects. A save is one D1 batch whose first statement
 // updates the entry only if its version still matches and stamps a new random save id; every later
 // statement runs only where the entry carries that save id, so a stale save changes no row at all.
 
-import { ENTRY_LIMITS, KEEP, MEDIA_LIMITS } from "../config";
+import { ENTRY_LIMITS, KEEP, MEDIA_LIMITS, NOTE_LIMITS, NOTES_PATH } from "../config";
 import { randomId } from "../lib/crypto";
 import { slugify } from "../lib/paths";
 import { nowIso } from "../lib/time";
 import { moveClaimStatements, releaseAllWorkingStatements, releaseWorkingStatements } from "./paths";
 
-export type EntryType = "post" | "page" | "project";
+export type EntryType = "post" | "note" | "page" | "project";
+
+/** Notes live under /notes; posts, pages and projects share the flat space at the top of the site. */
+export const entryPath = (type: EntryType, slug: string): string => (type === "note" ? `${NOTES_PATH}/${slug}` : `/${slug}`);
+
+const SHORT_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+/** A note's short id: random lowercase letters and digits, such as k3f9a2. */
+export function shortId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(NOTE_LIMITS.shortIdChars));
+  // 256 is not a multiple of 36, so the first few letters come up slightly more often; an address
+  // needs to be unlikely to repeat, not uniform.
+  return Array.from(bytes, (byte) => SHORT_ID_ALPHABET[byte % SHORT_ID_ALPHABET.length]).join("");
+}
 
 export interface WorkingCopy {
   title: string;
@@ -61,18 +74,30 @@ export async function entryLabels(db: D1Database, entryId: string): Promise<Entr
   return { tags: results.filter((row) => row.kind === "tag").map((row) => row.name), category: results.find((row) => row.kind === "category")?.name ?? null };
 }
 
-/** Creates an empty draft with a placeholder address of its own. */
+/** Tries before a new note gives up on finding a free short id; with 36^6 ids a clash is already rare. */
+const SHORT_ID_TRIES = 5;
+
+/**
+ * Creates an empty draft with a placeholder address of its own. A note gets its lasting address at
+ * once, /notes/<short id>, since a note has no title to make one from and its address never changes.
+ */
 export async function createDraft(db: D1Database, type: EntryType, userId: string, section: string | null): Promise<string> {
-  const id = randomId();
-  const slug = `draft-${id.slice(0, 8)}`;
-  const now = nowIso();
-  await db.batch([
-    db
-      .prepare("INSERT INTO entries (id, type, public_path, section, slug, save_id, created_by, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, type, `/${slug}`, type === "post" ? section : null, slug, randomId(), userId, now, now, userId),
-    ...moveClaimStatements(db, id, null, `/${slug}`),
-  ]);
-  return id;
+  for (let attempt = 0; attempt < (type === "note" ? SHORT_ID_TRIES : 1); attempt++) {
+    const id = randomId();
+    const slug = type === "note" ? shortId() : `draft-${id.slice(0, 8)}`;
+    const path = entryPath(type, slug);
+    const now = nowIso();
+    // The entry is written only if its claim on the path won, so two drafts never share an address.
+    await db.batch([
+      ...moveClaimStatements(db, id, null, path),
+      db
+        .prepare("INSERT INTO entries (id, type, public_path, section, slug, save_id, created_by, created_at, updated_at, updated_by) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)")
+        .bind(id, type, path, type === "post" ? section : null, slug, randomId(), userId, now, now, userId, path, id),
+    ]);
+    if (await db.prepare("SELECT 1 FROM entries WHERE id = ?").bind(id).first()) return id;
+    await db.batch(releaseWorkingStatements(db, id, path));
+  }
+  throw new Error("No free note address was found.");
 }
 
 /** Media ids that a working copy points at: its cover and every /media/ address in its body. */
@@ -119,7 +144,7 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
   const userId = meta.userId;
   const saveId = randomId();
   const now = nowIso();
-  const newPath = `/${next.slug}`;
+  const newPath = entryPath(entry.type, next.slug);
   const guard = "EXISTS (SELECT 1 FROM entries WHERE id = ? AND save_id = ?)";
   const pathChanged = newPath !== entry.public_path;
   const snapshot = JSON.stringify({ ...pick(next), ...labels });
@@ -186,7 +211,8 @@ function labelStatements(db: D1Database, entryId: string, labels: EntryLabels, g
 }
 
 function mediaRefStatements(db: D1Database, entryId: string, copy: WorkingCopy, guard: string, saveId: string): D1PreparedStatement[] {
-  const keys = mediaKeysIn(copy.body_json);
+  // A project's gallery lives in its fields, and each of its photos counts as a use like a photo in the body.
+  const keys = mediaKeysIn(`${copy.body_json}\n${copy.fields_json}`);
   const statements = [
     db.prepare(`DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ? AND ${guard}`).bind(entryId, entryId, saveId),
     db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE id IN (?, ?) AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, copy.cover_media_id ?? "", projectIconId(copy.fields_json) ?? "", entryId, saveId),

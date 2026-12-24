@@ -2,7 +2,8 @@
 // TypeScript, so the renderer draws both kinds the same way while the bundled themes move over.
 // Each page renders its own template, then base.html around it with the page in {{content}}.
 
-import type { HomeBlockData, PageContext, RelatedEntries, RenderedBody, Theme } from "../render/types";
+import type { ListData, NotesHomeBlockData, PageContext, RelatedEntries, RenderedBody, SectionInfo, Theme } from "../render/types";
+import { NOTES_PATH } from "../config";
 import { templateFileFor, type ThemeBundle } from "./compile";
 import { authorPageData, entryPageData, homeData, layoutOf, listPageData, notFoundData, searchPageData, tagPageData, type CommonData } from "./data";
 import { drawPart, type PartInput, type PartState } from "./parts";
@@ -40,15 +41,22 @@ function draw(bundle: ThemeBundle, name: TemplateName, data: CommonData, parts: 
   };
 }
 
+/** The notes list as its template reads it: a section named Notes, drawn in the theme's first layout. */
+const NOTES_SECTION: Omit<SectionInfo, "total"> = { path: NOTES_PATH, name: "Notes", sectionDescription: "", type: "post", layout: "", layoutOptions: {}, showCovers: false, showExcerpts: true, showDates: true, feedPath: `${NOTES_PATH}/feed.xml` };
+
 export function templateTheme(bundle: ThemeBundle): Theme {
   const { manifest } = bundle;
   const parts = (context: PageContext, extra: Omit<PartInput, "context" | "manifest"> = {}): PartInput => ({ context, manifest, ...extra });
+  const home = (context: PageContext, blocks: NotesHomeBlockData[]) => draw(bundle, "home", homeData(context, manifest, blocks), parts(context), BODY_CLASS.home);
+  const notesList = (context: PageContext, list: ListData) =>
+    draw(bundle, "notes", listPageData(context, manifest, { ...NOTES_SECTION, total: list.total }, list), parts(context, { pagination: { base: NOTES_PATH, pagination: list.pagination } }), BODY_CLASS.list);
   return {
     manifest,
     css: bundle.css,
     assets: bundle.assets,
     scripts: bundle.scripts,
-    home: (context, blocks: HomeBlockData[]) => draw(bundle, "home", homeData(context, manifest, blocks), parts(context), BODY_CLASS.home),
+    home,
+    notes: { list: notesList, home },
     entry: (context, entry, related: RelatedEntries) => {
       const bodyClass = entry.type === "page" ? `${BODY_CLASS.entry} width-${entry.pageWidth}` : BODY_CLASS.entry;
       const extra = { ...(related.comments ? { comments: related.comments } : {}), ...(related.share ? { share: related.share } : {}), contents: entry.contents };

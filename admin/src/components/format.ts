@@ -1,5 +1,6 @@
-// Dates and numbers as the admin shows them: "21 Dec 2026", "Edited 20 Dec", "24 Dec, 09:00".
+// Dates and numbers as the admin shows them: "21 Dec 2026", "Edited 20 Dec", "24 Dec, 09:00", "15 left".
 
+import { NOTE_LIMITS } from "../../../src/config";
 import { relativeTime } from "../../../src/lib/relative-time";
 
 const DAY_MS = 86_400_000;
@@ -78,4 +79,11 @@ export function firstWords(text: string, max: number): string {
   const cut = line.slice(0, max + 1);
   const end = cut.lastIndexOf(" ");
   return `${(end > 0 ? cut.slice(0, end) : line.slice(0, max)).replace(/[\s,;:.–-]+$/, "")}…`;
+}
+
+/** The note box's counter (Notes, NotesWriting and NotesOverLimit mockups): amber from NOTE_LIMITS.warnLeft characters left, red when over. */
+export function noteCounter(length: number): { text: string; state: "" | "warn" | "over" } {
+  const left = NOTE_LIMITS.chars - length;
+  if (left < 0) return { text: `${-left} over`, state: "over" };
+  return { text: `${left} left`, state: left <= NOTE_LIMITS.warnLeft ? "warn" : "" };
 }

@@ -9,7 +9,7 @@
 {{#if section.uses.masonry}}
 <ul class="masonry" aria-label="Posts">{{#each list.entries}}<li><a class="{{#if cover}}tile{{else}}tile card-text{{/if}}" href="{{url}}">{{#if cover}}<span class="shot tile-shot"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 1040px) 315px, (min-width: 560px) 50vw, 100vw"{{/if}} loading="lazy" decoding="async" class="tile-image"></span>{{/if}}{{> card-date}}<span class="tile-title">{{title}}</span>{{> card-excerpt}}</a></li>{{/each}}</ul>
 {{else}}
-<div class="year-list">{{#each list.years}}<div class="year-group"><h2 class="year">{{year}}</h2><ol class="dated-list">{{#each entries}}<li class="dated-row{{#unless section.showDates}} no-date{{/unless}}">{{#if section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}<a href="{{url}}">{{title}}</a></li>{{/each}}</ol></div>{{/each}}</div>
+<div class="year-list">{{#each list.years}}<div class="year-group"><h2 class="year">{{year}}</h2><ol class="dated-list">{{#each entries}}<li class="dated-row{{#unless section.showDates}} no-date{{/unless}}">{{#if section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}{{#if isPhotoPost}}{{#if cover}}{{> photo-row}}{{else}}<a href="{{url}}">{{title}}</a>{{/if}}{{else}}<a href="{{url}}">{{title}}</a>{{/if}}</li>{{/each}}</ol></div>{{/each}}</div>
 {{/if}}
 {{/if}}
 {{/if}}

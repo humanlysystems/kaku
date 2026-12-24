@@ -80,7 +80,7 @@ export function llmsIndex(site: SiteData, summary: string, entries: PublishedEnt
     return listed.length ? [`${heading}:`, "", ...listed.flatMap(listing)] : [];
   };
   const opening = oneLine(summary || site.tagline);
-  return [site.title, "", ...(opening ? [opening, ""] : []), ...group("Posts", "post"), ...group("Pages", "page"), ...group("Projects", "project")].join("\n");
+  return [site.title, "", ...(opening ? [opening, ""] : []), ...group("Posts", "post"), ...group("Notes", "note"), ...group("Pages", "page"), ...group("Projects", "project")].join("\n");
 }
 
 const ENTRY_SEPARATOR = `\n\n${"=".repeat(60)}\n\n`;

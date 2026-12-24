@@ -64,7 +64,9 @@ export type HomeBlock =
   | { kind: "intro" }
   | { kind: "latest"; section: string; count: number }
   | { kind: "projects"; section: string }
-  | { kind: "page"; entryId: string };
+  | { kind: "page"; entryId: string }
+  /** The newest notes, a pinned one first (MinimalHomeNotes mockup). */
+  | { kind: "notes"; count: number };
 
 export interface SettingsGroups {
   general: {

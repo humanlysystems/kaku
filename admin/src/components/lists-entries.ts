@@ -1,8 +1,8 @@
-// The Posts and Pages lists (Posts, PostsPaged and Pages mockups): status chips with counts, search,
+// The Posts, Notes and Pages lists (Posts, PostsPaged, Notes and Pages mockups): status chips with counts, search,
 // filters, a table and the pager. The view lives in the address; changing it reloads only the data.
 
 import { api, query } from "../api";
-import { type Child, h, replace } from "../dom";
+import { type Child, h, replace, s } from "../dom";
 import type { ScreenContext } from "../router";
 import { can } from "../session";
 import { chips, emptyState, errorMessage, linkButton, notice, pageHead } from "./ui";
@@ -26,12 +26,25 @@ export interface EntryRow {
   category: string | null;
   /** 1 when the post is pinned to the top of its section. */
   pinned?: number;
+  /** The entry's tags, in name order. */
+  tags?: string[];
+  /** A note's text as one line, which stands in for its title. */
+  label?: string;
 }
+
+/** The grey "Pinned" label beside a pinned post's or note's title, with the mockup's pin. */
+export const pinnedLabel = (): HTMLElement =>
+  h(
+    "span",
+    { class: ["pill", "pill-draft", "lists-pinned"] },
+    s("svg", { "aria-hidden": "true", width: 11, height: 11, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: "M12 17v5M8 3h8l-1 6 3 4H6l3-4z" })),
+    "Pinned",
+  );
 
 /** The Pinned chip of Posts (PostsPinned mockup) filters like a status but counts across them. */
 export const PINNED_FILTER = "pinned";
 
-interface EntryList {
+export interface EntryList {
   entries: EntryRow[];
   total: number;
   page: number;
@@ -53,20 +66,30 @@ export interface ListLookups {
 }
 
 export interface Column {
-  label: string;
+  /** The header; a column of row actions passes a visually hidden label. */
+  label: Child;
   /** Width and alignment class for the header cell. */
   className?: string;
   cell: (row: EntryRow, lookups: ListLookups) => HTMLElement;
 }
 
 export interface EntryListConfig {
-  type: "post" | "page";
+  type: "post" | "page" | "note";
   title: string;
   /** Plural and singular nouns: "posts", "post". */
   many: string;
   one: string;
-  newLabel: string;
-  newPath: string;
+  /** The New button; notes have none, since the quick box above the list writes them. */
+  newLabel?: string;
+  newPath?: string;
+  /** A line beside the title in place of the New button, from the status counts ("6 published, 2 drafts"). */
+  summary?: (counts: EntryList["counts"]) => string;
+  /** Placed between the title and the list, as the Notes screen's quick box. */
+  before?: Child;
+  /** How the empty list says where the first entry comes from, when there is no New button. */
+  firstHint?: string;
+  /** Hands the screen a way to load the list again after it changed an entry. */
+  connect?: (reload: () => void) => void;
   statuses: { value: "all" | EntryStatus | typeof PINNED_FILTER; label: string }[];
   /** Posts filter by section and category; pages do not. */
   filters: boolean;
@@ -136,7 +159,7 @@ function table(config: EntryListConfig, rows: EntryRow[], lookups: ListLookups):
 
 function emptyRows(config: EntryListConfig, state: ListState): HTMLElement {
   const filtered = state.status !== "all" || state.q || state.section || state.category;
-  return filtered ? emptyState(`No ${config.many} match`, "Try another search or filter.") : emptyState(`No ${config.many} yet`, `Your first ${config.one} starts with ${config.newLabel}.`);
+  return filtered ? emptyState(`No ${config.many} match`, "Try another search or filter.") : emptyState(`No ${config.many} yet`, config.firstHint ?? `Your first ${config.one} starts with ${config.newLabel}.`);
 }
 
 /** Draws the list screen for posts or pages. */
@@ -146,9 +169,11 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
   let lookups = EMPTY_LOOKUPS;
   let latestRequest = 0;
   const chipsHolder = h("div", { class: "lists-chips" });
+  const summary = h("span", { class: "lists-summary" });
   const results = h("section", { class: ["panel", "lists-table"], "aria-label": config.title });
 
   const show = (data: EntryList) => {
+    if (config.summary) summary.textContent = config.summary(data.counts);
     replace(chipsHolder, statusChips(config, state, data.counts, (status) => change({ status, page: 1 }, "push")));
     replace(
       results,
@@ -202,13 +227,14 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
       ),
     );
 
-  const head = (): Child => pageHead(config.title, { actions: [linkButton(config.newLabel, config.newPath, { icon: "plus" })] });
+  const head = (): Child => pageHead(config.title, { actions: [config.newLabel && config.newPath ? linkButton(config.newLabel, config.newPath, { icon: "plus" }) : summary] });
+  config.connect?.(() => void load());
 
   void Promise.all([loadLookups(config), fetchList(config.type, state)])
     .then(([loaded, data]) => {
       lookups = loaded;
       show(data);
-      loading.done(head(), toolbar(), results, h("p", { class: "lists-note" }, config.note));
+      loading.done(head(), config.before ?? null, toolbar(), results, h("p", { class: "lists-note" }, config.note));
     })
     .catch((error: unknown) => loading.done(head(), notice(errorMessage(error), "danger")));
   return loading.element;

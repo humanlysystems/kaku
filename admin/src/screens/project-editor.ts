@@ -1,11 +1,13 @@
-// The project form (ProjectEditor mockup). Changes save on their own a moment after typing stops,
+// The project form (ProjectEditor and ProjectEditorPortfolio mockups). Changes save on their own a moment after typing stops,
 // like the post editor; Publish puts the saved working copy on the site. /projects/new makes a
 // draft project first and then shows its form at its own address.
 
 import { api, ApiError } from "../api";
 import { ago } from "../components/format";
 import { whileLoading } from "../components/lists-loading";
-import { backLink, basicsPanel, type FormActions, linksPanel, placePanel, previewAside, previewCard, type ProjectDraft, projectSkeleton, savableLinks, slugFromName } from "../components/lists-project-form";
+import { pickManyFromMedia } from "../components/editor-media-picker";
+import { tagNames } from "../components/editor-publish-fields";
+import { backLink, basicsPanel, detailsPanel, type FormActions, linksPanel, photosPanel, placePanel, previewAside, previewCard, type ProjectDraft, projectSkeleton, savableLinks, slugFromName } from "../components/lists-project-form";
 import { loadAllProjects, moveAmong, projectFields, saveOrder } from "../components/lists-projects";
 import { busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
 import { pickFiles, uploadFile } from "../components/upload";
@@ -18,6 +20,8 @@ import { refreshRail } from "../shell";
 const AUTOSAVE_DELAY_MS = 800;
 const SAVED_LABEL_REFRESH_MS = 30_000;
 const ICON_TYPES = "image/png,image/jpeg,image/webp";
+/** What a project's photos may be, as the post editor's galleries take. */
+const PHOTO_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/avif";
 const STATUS_LABEL: Record<string, string> = { draft: "Draft", scheduled: "Scheduled", published: "Published" };
 
 interface ProjectEntry {
@@ -62,10 +66,31 @@ async function iconAddress(mediaId: string | null): Promise<string | null> {
 
 /** Everything the form needs: the entry, the full ordered list, the section and the icon. */
 async function loadDraft(id: string): Promise<{ entry: ProjectEntry; draft: ProjectDraft }> {
-  const [{ entry }, all, section] = await Promise.all([api.get<{ entry: ProjectEntry }>(`/entries/${id}`), loadAllProjects(), loadSections()]);
+  const [{ entry, tags }, all, section] = await Promise.all([api.get<{ entry: ProjectEntry; tags: string[] }>(`/entries/${id}`), loadAllProjects(), loadSections()]);
   const fields = projectFields(entry.fields_json);
-  const draft: ProjectDraft = { id, title: entry.title, slug: entry.slug, fields, iconUrl: await iconAddress(fields.iconMediaId), all, sectionName: section.name, sectionPath: section.path };
+  const draft: ProjectDraft = { id, title: entry.title, slug: entry.slug, fields, tags, iconUrl: await iconAddress(fields.iconMediaId), all, sectionName: section.name, sectionPath: section.path };
   return { entry, draft };
+}
+
+/** Kinds used on other projects, most used first, for the Kind field. */
+const projectKinds = (): Promise<string[]> =>
+  api
+    .get<{ kinds: string[] }>("/project-kinds")
+    .then((data) => data.kinds)
+    .catch(() => []);
+
+/** Uploads photos picked from the computer into media/projects/, saying which one failed. */
+async function uploadPhotos(): Promise<MediaItem[]> {
+  const uploaded: MediaItem[] = [];
+  for (const file of await pickFiles(true, PHOTO_TYPES)) {
+    toast(`Uploading ${file.name}…`);
+    try {
+      uploaded.push(await uploadFile(file, { place: "projects" }));
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+  return uploaded;
 }
 
 class ProjectForm {
@@ -108,7 +133,15 @@ class ProjectForm {
       h(
         "div",
         { class: "pe-body" },
-        h("div", { class: "pe-main" }, basicsPanel(this.draft, actions, () => this.nameChanged()), linksPanel(this.draft, actions), place.element),
+        h(
+          "div",
+          { class: "pe-main" },
+          basicsPanel(this.draft, actions, () => this.nameChanged()),
+          detailsPanel(this.draft, actions, projectKinds(), tagNames()),
+          photosPanel(this.draft, actions, { pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the project", limit, upload: () => uploadPhotos() }) }),
+          linksPanel(this.draft, actions),
+          place.element,
+        ),
         previewAside(this.draft, this.preview),
       ),
     ].filter((part): part is HTMLElement => Boolean(part));
@@ -173,7 +206,7 @@ class ProjectForm {
 
   private async put(retriedSlug = false): Promise<void> {
     const position = this.draft.all.findIndex((row) => row.id === this.draft.id);
-    const body = { version: this.entry.version, title: this.draft.title, slug: this.draft.slug, menu_order: position, fields: { ...this.draft.fields, links: savableLinks(this.draft.fields.links) } };
+    const body = { version: this.entry.version, title: this.draft.title, slug: this.draft.slug, menu_order: position, tags: this.draft.tags, fields: { ...this.draft.fields, links: savableLinks(this.draft.fields.links) } };
     try {
       const saved = await api.put<{ version: number; updatedAt: string }>(`/entries/${this.draft.id}`, body);
       this.entry = { ...this.entry, version: saved.version, menu_order: position, slug: this.draft.slug };

@@ -16,13 +16,13 @@ export type FieldSchema =
 export type ObjectSchema = Extract<FieldSchema, { type: "object" }>;
 
 /** The templates a theme may hold. docs/design.md, "What a theme is made of". */
-export const TEMPLATE_NAMES = ["base", "home", "post", "page", "project", "list", "tag", "author", "search", "not-found"] as const;
+export const TEMPLATE_NAMES = ["base", "home", "post", "page", "project", "note", "list", "notes", "tag", "author", "search", "not-found"] as const;
 export type TemplateName = (typeof TEMPLATE_NAMES)[number];
 
 export const REQUIRED_TEMPLATES: readonly TemplateName[] = ["base", "home", "post", "list", "not-found"];
 
-/** A missing template falls back the way WordPress's do: project and page to post; tag, author and search to list. */
-export const TEMPLATE_FALLBACK: Partial<Record<TemplateName, TemplateName>> = { project: "post", page: "post", tag: "list", author: "list", search: "list" };
+/** A missing template falls back the way WordPress's do: project, page and note to post; notes, tag, author and search to list. */
+export const TEMPLATE_FALLBACK: Partial<Record<TemplateName, TemplateName>> = { project: "post", page: "post", note: "post", notes: "list", tag: "list", author: "list", search: "list" };
 
 const scalar = (type: ScalarType) => (about: string, example: string, optional = false): FieldSchema => ({ type, about, example, ...(optional ? { optional } : {}) });
 const text = scalar("text");
@@ -103,6 +103,9 @@ function entryGroup(about: string, optional: boolean): ObjectSchema {
       isPost: yesNo("True for a post.", "true"),
       isPage: yesNo("True for a page.", "false"),
       isProject: yesNo("True for a project.", "false"),
+      isNote: yesNo("True for a note. A note has no title of its own: its title is its opening words, for a link's label or the page's <title>.", "false"),
+      isPhotoPost: yesNo("True for a post whose Format is Photo: show its photos large, and in lists its cover with no excerpt. Its cover is then its first photo when it has none of its own.", "false"),
+      photoCount: number("Photos in its body, images and gallery photos together.", "6"),
       pinned: yesNo("True when the owner pinned it.", "false"),
       authorProfile: group("The author's public profile; empty for an author no longer on the site and for the privacy policy.", { ...authorFields(), showBox: yesNo('True when the author has "Show my author box on posts" on; draw the box after the post only then.', "true") }, true),
       contents: list("A post's contents list: its top-level headings, each linking to #id. Empty unless the post has enough headings and its Publish step leaves the list on. Place {{> kaku/contents}} to draw it.", group("One heading.", { id: text("The heading's id, for a link to #id.", "choosing-the-notebook"), text: text("The heading's text.", "Choosing the notebook") })),
@@ -115,6 +118,14 @@ function entryGroup(about: string, optional: boolean): ObjectSchema {
           links: list("Its links.", link("One link.", "Source", "https://example.com/source")),
           ownPage: yesNo("True when the project has a page of its own.", "true"),
           url: url("Its own page, or its section's list when it has none.", "/notes-tool"),
+          year: text("The year the owner gave it; empty when none.", "2026"),
+          kind: text("What kind of work it is; empty when none.", "Furniture"),
+          kindYear: text("Kind and year together, as a card shows them; empty when both are.", "Furniture, 2026"),
+          client: text("Who it was for; empty when none. Show it only on the project's own page.", "A small bakery"),
+          role: text("What the owner did; empty when none. Show it only on the project's own page.", "Design and build"),
+          hasDetails: yesNo("True when any of year, kind, client and role is set.", "true"),
+          photos: number("How many photos its gallery holds; 0 when it has none.", "6"),
+          gallery: html("Its photos as a gallery, already made safe; empty when it has none. Each photo opens full screen.", '<div class="gallery gallery-grid">…</div>'),
         },
         true,
       ),
@@ -202,13 +213,13 @@ function commonFields(manifest: ThemeManifest): Record<string, FieldSchema> {
 }
 
 const entryPageFields = (): Record<string, FieldSchema> => ({
-  entry: entrySchema("The post, page or project being shown."),
+  entry: entrySchema("The post, page, project or note being shown."),
   related: group("Entries around it.", {
-    older: entrySchema("The next older post in its section, or the next project; empty when there is none.", true),
-    newer: entrySchema("The next newer post, or the previous project; empty when there is none.", true),
+    older: entrySchema("The next older post in its section, the next older note, or the next project; empty when there is none.", true),
+    newer: entrySchema("The next newer post or note, or the previous project; empty when there is none.", true),
     latest: entries("Up to three other recent posts from the same section, newest first; empty for pages and projects."),
   }),
-  comments: group("The post's comments, when it has them on; empty otherwise. Place {{> kaku/comments}} to draw them.", { count: number("Comments shown.", "2"), open: yesNo("False once the post no longer takes comments.", "true") }, true),
+  comments: group("The post's or note's comments, when it has them on; empty otherwise. Place {{> kaku/comments}} to draw them.", { count: number("Comments shown.", "2"), open: yesNo("False once the post no longer takes comments.", "true") }, true),
   share: group("The share buttons, when Settings › Reading shows them on this entry; empty otherwise. Place {{> kaku/share}} where they go.", { underTitle: yesNo("True when they go under the title.", "false"), belowPost: yesNo("True when they go below the post.", "true") }, true),
   support: group("The support button, when Integrations puts it at the end of every post; empty otherwise.", { url: url("Its address.", "https://example.com/support"), buttonText: text("Its text.", "Buy me a coffee"), provider: text("The service, for a class name.", "kofi") }, true),
   contactForm: yesNo("True on the contact page while the contact form is on. Place {{> kaku/contact-form}} to draw it.", "false"),
@@ -227,7 +238,7 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
         home: group("The home page's blocks, in the order Settings › Reading sets.", {
           hasIntro: yesNo("True when one of the blocks is the intro.", "true"),
           blocks: list(
-            "The blocks. Exactly one of intro, latest, projects and page is set on each.",
+            "The blocks. Exactly one of intro, latest, projects, page and notes is set on each.",
             group("One block.", {
               number: number("Its place on the page, counting from 1.", "1"),
               intro: group("The intro text block.", { paragraphs: list("Its paragraphs.", text("One paragraph.", "I write about mornings and make small tools.")) }, true),
@@ -243,6 +254,7 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
               ),
               projects: group("The projects from a section.", { section: sectionSchema(manifest), entries: entries("The projects, in their own order.") }, true),
               page: group("A page placed on the home page.", { entry: entrySchema("The page.") }, true),
+              notes: group("The newest notes, a pinned one first.", { entries: entries("The notes."), url: url("The notes list.", "/notes") }, true),
             }),
           ),
         }),
@@ -250,7 +262,10 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
     case "post":
     case "page":
     case "project":
-      return group(`The ${name} template. Also used for ${name === "post" ? "pages and projects when the theme has no page.html or project.html" : "nothing else"}.`, { ...common, ...entryPageFields() });
+    case "note":
+      return group(`The ${name} template. Also used for ${name === "post" ? "pages, projects and notes when the theme has no page.html, project.html or note.html" : "nothing else"}.`, { ...common, ...entryPageFields() });
+    case "notes":
+      return group("The notes list at /notes, one page of it, pinned notes first. Its section is named Notes. Without notes.html, list.html draws it.", { ...common, section: sectionSchema(manifest), list: listSchema });
     case "list":
       return group("A section's list, one page of it.", { ...common, section: sectionSchema(manifest), list: listSchema });
     case "author":

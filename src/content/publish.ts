@@ -67,21 +67,25 @@ async function runGuarded(db: D1Database, entryId: string, saveId: string, state
   return saved ? { ok: true, version: saved.version, jobId } : { ok: false, reason: "stale" };
 }
 
-/** Publishes the working copy now. A pending schedule is replaced by this publication. */
-export async function publishNow(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor): Promise<PublishOutcome> {
+/**
+ * Publishes the working copy now. A pending schedule is replaced by this publication. `datedAt` gives
+ * the entry the date the author set, in the past, as WordPress does: a new post goes live now with
+ * that date, and a published one moves to that date. Without it a published entry keeps its date.
+ */
+export async function publishNow(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor, datedAt: string | null = null): Promise<PublishOutcome> {
   const now = nowIso();
   const saveId = randomId();
   const publicationId = randomId();
   const guard = savedGuard(entry.id, saveId);
-  const data = await publicationData(db, entry, actor.userName, entry.published_at ?? now, now);
+  const data = await publicationData(db, entry, actor.userName, datedAt ?? entry.published_at ?? now, now);
   const op: SiteOp = { kind: "publish", entryId: entry.id, publicationId };
   const recorded = recordOp(db, op, `publish:${publicationId}`, actor.userId, guard);
   return runGuarded(db, entry.id, saveId, [
     db
       .prepare(
-        "UPDATE entries SET status = 'published', published_publication_id = ?, published_at = COALESCE(published_at, ?), scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = schedule_revision + (scheduled_publication_id IS NOT NULL), version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND deleted_at IS NULL",
+        "UPDATE entries SET status = 'published', published_publication_id = ?, published_at = COALESCE(?, published_at, ?), scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = schedule_revision + (scheduled_publication_id IS NOT NULL), version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND deleted_at IS NULL",
       )
-      .bind(publicationId, now, saveId, now, actor.userId, entry.id, expectedVersion),
+      .bind(publicationId, datedAt, now, saveId, now, actor.userId, entry.id, expectedVersion),
     ...publicationStatements(db, entry, publicationId, data, actor, guard, now),
     ...recorded.statements,
     auditStatement(db, "publish", entry.id, actor, guard, now),

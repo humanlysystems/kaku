@@ -58,12 +58,16 @@ export function underlineField(label: string, options: FollowingValue & { hint: 
   return { element: h("div", { class: "fld" }, h("label", { for: id }, label), input, h("span", { class: "hint", id: hintId }, options.hint)), refresh };
 }
 
+/** The site's tag names, for the tag field's suggestions; none when they cannot be read. */
+export const tagNames = (): Promise<string[]> => api.get<{ terms: { name: string }[] }>("/terms?kind=tag").then((data) => data.terms.map((term) => term.name), () => []);
+
 /** Tags as removable chips with a field to add more, up to five. */
-export function tagField(initial: string[], suggestions: Promise<string[]>, onChange: (tags: string[]) => void): HTMLElement {
+export function tagField(initial: string[], suggestions: Promise<string[]>, onChange: (tags: string[]) => void, hint?: string): HTMLElement {
   const id = uid("tags");
   const listId = `${id}-list`;
+  const hintId = `${id}-hint`;
   const tags = [...initial];
-  const input = h("input", { id, class: "ed-tag-input", type: "text", placeholder: "Add a tag", list: listId, maxlength: MAX_TAG_CHARS, autocomplete: "off" });
+  const input = h("input", { id, class: "ed-tag-input", type: "text", placeholder: "Add a tag", list: listId, maxlength: MAX_TAG_CHARS, autocomplete: "off", "aria-describedby": hint ? hintId : undefined });
   const datalist = h("datalist", { id: listId });
   const box = h("div", { class: "ed-tags" });
   void suggestions.then((names) => replace(datalist, names.map((name) => h("option", { value: name }))));
@@ -107,7 +111,7 @@ export function tagField(initial: string[], suggestions: Promise<string[]>, onCh
   });
   input.addEventListener("blur", add);
   draw();
-  return h("div", { class: "fld" }, h("label", { for: id }, "Tags ", h("span", { class: "ed-light" }, `(up to ${MAX_TAGS})`)), box, datalist);
+  return h("div", { class: "fld" }, h("label", { for: id }, "Tags ", h("span", { class: "ed-light" }, `(up to ${MAX_TAGS})`)), box, datalist, hint ? h("span", { class: "hint", id: hintId }, hint) : null);
 }
 
 /** An address made from a title, as WordPress and Ghost do: "Notes on Slow Mornings" → "notes-on-slow-mornings". */

@@ -10,8 +10,8 @@ THE FOLDER
 theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
                     fonts, layouts, imageShape, noImage, menuDefault, textCase, motion, homeDefault,
                     socialLinks and options
-templates/          base.html, home.html, post.html, page.html, project.html, list.html, tag.html,
-                    author.html, search.html, not-found.html
+templates/          base.html, home.html, post.html, page.html, project.html, note.html,
+                    list.html, notes.html, tag.html, author.html, search.html, not-found.html
 templates/partials/ pieces the templates share, placed with {{> name}}; a partial in
                     templates/partials/cards/row.html is {{> cards/row}}
 assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), images/ (PNG, JPEG,
@@ -19,8 +19,8 @@ assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), i
 
 Required: base.html, home.html, post.html, list.html, not-found.html. A missing template falls back
 the way WordPress's do: project.html falls back to post.html; page.html falls back to post.html;
-tag.html falls back to list.html; author.html falls back to list.html; search.html falls back to
-list.html.
+note.html falls back to post.html; notes.html falls back to list.html; tag.html falls back to
+list.html; author.html falls back to list.html; search.html falls back to list.html.
 
 theme.json options: up to 12 switches and choices shown in Appearance › Style, each written as
 {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false,
@@ -122,10 +122,10 @@ them. Their class names stay the same from one version of Kaku to the next.
 
 BODY CLASSES
 
-Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages and projects,
-with width-standard, width-wide or width-full on pages; view-list on section lists, tag pages,
-author pages, the search page and the 404 page, with layout-wide on a list of posts drawn in a photo
-layout.
+Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages, projects and
+notes, with width-standard, width-wide or width-full on pages; view-list on section lists, the notes
+list, tag pages, author pages, the search page and the 404 page, with layout-wide on a list of posts
+drawn in a photo layout.
 
 
 LIMITS
@@ -274,8 +274,8 @@ home (group)
 home.hasIntro (boolean)
     True when one of the blocks is the intro. Example: true
 home.blocks (list)
-    The blocks. Exactly one of intro, latest, projects and page is set on each. Repeat it with
-    {{#each}}; inside, each item's fields are named on their own.
+    The blocks. Exactly one of intro, latest, projects, page and notes is set on each. Repeat it
+    with {{#each}}; inside, each item's fields are named on their own.
 home.blocks[].number (number)
     Its place on the page, counting from 1. Example: 1
 home.blocks[].intro (group)
@@ -392,28 +392,36 @@ home.blocks[].page (group)
     A page placed on the home page. May be empty.
 home.blocks[].page.entry (entry)
     The page. Its fields are listed under "An entry".
+home.blocks[].notes (group)
+    The newest notes, a pinned one first. May be empty.
+home.blocks[].notes.entries (list)
+    The notes. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].notes.url (url)
+    The notes list. Example: /notes
 
-post.html, page.html and project.html
--------------------------------------
-The post template. Also used for pages and projects when the theme has no page.html or project.html.
+post.html, page.html, project.html and note.html
+------------------------------------------------
+The post template. Also used for pages, projects and notes when the theme has no page.html,
+project.html or note.html.
 
 entry (entry)
-    The post, page or project being shown. Its fields are listed under "An entry".
+    The post, page, project or note being shown. Its fields are listed under "An entry".
 related (group)
     Entries around it.
 related.older (entry)
-    The next older post in its section, or the next project; empty when there is none. May be empty.
-    Its fields are listed under "An entry".
+    The next older post in its section, the next older note, or the next project; empty when there
+    is none. May be empty. Its fields are listed under "An entry".
 related.newer (entry)
-    The next newer post, or the previous project; empty when there is none. May be empty. Its fields
-    are listed under "An entry".
+    The next newer post or note, or the previous project; empty when there is none. May be empty.
+    Its fields are listed under "An entry".
 related.latest (list)
     Up to three other recent posts from the same section, newest first; empty for pages and
     projects. Repeat it with {{#each}}; inside, each item's fields are named on their own.
     Each item is an entry; its fields are listed under "An entry".
 comments (group)
-    The post's comments, when it has them on; empty otherwise. Place {{> kaku/comments}} to draw
-    them. May be empty.
+    The post's or note's comments, when it has them on; empty otherwise. Place {{> kaku/comments}}
+    to draw them. May be empty.
 comments.count (number)
     Comments shown. Example: 2
 comments.open (boolean)
@@ -443,6 +451,90 @@ policyPage (boolean)
 list.html
 ---------
 A section's list, one page of it.
+
+section (group)
+    The section: a list of posts or of projects.
+section.name (text)
+    The section's name. Example: Writing
+section.nameInSentence (text)
+    The name as it reads inside a sentence, as in "All writing". Example: writing
+section.url (url)
+    The list's address. Example: /blog
+section.description (text)
+    The line under the list's title; empty when there is none. Example: Essays and notes, newest
+    first.
+section.isPosts (boolean)
+    True for a list of posts. Example: true
+section.isProjects (boolean)
+    True for a list of projects. Example: false
+section.layout (text)
+    The layout in use: the section's own when the theme offers it, else the theme's first. Example:
+    year-list
+section.total (number)
+    Entries the section lists, across every page. Example: 23
+section.feedUrl (url)
+    The section's own Atom feed. Example: /blog/feed.xml
+section.uses (group)
+    One yes/no per layout and per layout choice in theme.json; the ones in use are true.
+section.uses.year-list (boolean)
+    True when the section uses the List by year layout. Example: true
+section.uses.cards (boolean)
+    True when the section uses the Cards layout. Example: true
+section.uses.columns-2 (boolean)
+    True when the Cards layout's columns is 2. Example: false
+section.uses.columns-3 (boolean)
+    True when the Cards layout's columns is 3. Example: false
+section.uses.masonry (boolean)
+    True when the section uses the Masonry layout. Example: true
+section.showCovers (boolean)
+    The section's Layouts switch for covers (or project icons). Example: true
+section.showExcerpts (boolean)
+    The switch for excerpts (or projects' one-line descriptions). Example: true
+section.showDates (boolean)
+    The switch for dates. Example: true
+list (group)
+    The entries on this page of the list.
+list.entries (list)
+    The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
+    on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+list.years[].year (text)
+    The year, in the site's time zone. Example: 2026
+list.years[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.groups (list)
+    The same entries under their project groups; posts form one group with no name. Repeat it with
+    {{#each}}; inside, each item's fields are named on their own.
+list.groups[].name (text)
+    The group's name; empty for entries with no group. Example: Making now
+list.groups[].number (number)
+    Its place among the groups, counting from 0. Example: 0
+list.groups[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.total (number)
+    Entries in the whole list, across every page. Example: 14
+list.pagination (group)
+    Where this page sits in the list.
+list.pagination.page (number)
+    This page's number. Example: 2
+list.pagination.pages (number)
+    How many pages the list has. Example: 3
+list.pagination.paged (boolean)
+    True when the list has more than one page. Example: true
+list.pagination.newer (url)
+    The page of newer entries; empty on the first page. May be empty. Example: /blog
+list.pagination.older (url)
+    The page of older entries; empty on the last page. May be empty. Example: /blog/page/3
+
+notes.html
+----------
+The notes list at /notes, one page of it, pinned notes first. Its section is named Notes. Without
+notes.html, list.html draws it.
 
 section (group)
     The section: a list of posts or of projects.
@@ -735,7 +827,7 @@ notFound.sections[].nameInSentence (text)
 
 An entry
 --------
-A post, page or project, wherever a template receives one: entry, related.older, each item of
+A post, page, project or note, wherever a template receives one: entry, related.older, each item of
 list.entries, and so on. The fields are named from the entry itself, as entry.title on a post page
 or title inside {{#each list.entries}}.
 
@@ -804,6 +896,14 @@ entry.isPage (boolean)
     True for a page. Example: false
 entry.isProject (boolean)
     True for a project. Example: false
+entry.isNote (boolean)
+    True for a note. A note has no title of its own: its title is its opening words, for a link's
+    label or the page's <title>. Example: false
+entry.isPhotoPost (boolean)
+    True for a post whose Format is Photo: show its photos large, and in lists its cover with no
+    excerpt. Its cover is then its first photo when it has none of its own. Example: false
+entry.photoCount (number)
+    Photos in its body, images and gallery photos together. Example: 6
 entry.pinned (boolean)
     True when the owner pinned it. Example: false
 entry.authorProfile (group)
@@ -876,3 +976,21 @@ entry.project.ownPage (boolean)
     True when the project has a page of its own. Example: true
 entry.project.url (url)
     Its own page, or its section's list when it has none. Example: /notes-tool
+entry.project.year (text)
+    The year the owner gave it; empty when none. Example: 2026
+entry.project.kind (text)
+    What kind of work it is; empty when none. Example: Furniture
+entry.project.kindYear (text)
+    Kind and year together, as a card shows them; empty when both are. Example: Furniture, 2026
+entry.project.client (text)
+    Who it was for; empty when none. Show it only on the project's own page. Example: A small bakery
+entry.project.role (text)
+    What the owner did; empty when none. Show it only on the project's own page. Example: Design and
+    build
+entry.project.hasDetails (boolean)
+    True when any of year, kind, client and role is set. Example: true
+entry.project.photos (number)
+    How many photos its gallery holds; 0 when it has none. Example: 6
+entry.project.gallery (html)
+    Its photos as a gallery, already made safe; empty when it has none. Each photo opens full
+    screen. Example: <div class="gallery gallery-grid">…</div>

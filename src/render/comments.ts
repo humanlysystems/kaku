@@ -130,9 +130,12 @@ export function checkedByText(checks: FormCheckServices, item: "comment" | "mess
   return parts.length ? parts.join(" ") : null;
 }
 
-/** What a post's theme receives, or undefined when comments are off for the site or the post. */
+/** Posts and notes take comments; pages and projects never do (docs/design.md, "Comments"). */
+export const takesComments = (type: string): boolean => type === "post" || type === "note";
+
+/** What a post's or note's theme receives, or undefined when comments are off for the site or the entry. */
 export function commentsData(entry: PublishedEntry, stored: readonly StoredComment[], settings: SettingsGroups["reading"]["comments"], turnstileSiteKey: string, now: number = Date.now(), checks: FormCheckServices = NO_CHECKS, aiProvider?: AiProvider): CommentsData | undefined {
-  if (entry.type !== "post" || !settings.enabled || entry.fields.comments === false) return undefined;
+  if (!takesComments(entry.type) || !settings.enabled || entry.fields.comments === false) return undefined;
   const threads = commentThreads(stored, settings.nestDepth);
   return {
     open: commentsOpen(settings, entry.fields, entry.publishedAt, now),

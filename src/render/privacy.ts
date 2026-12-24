@@ -4,7 +4,7 @@
 
 import { aiModelPhrase } from "../ai/providers";
 import type { AiProvider } from "../db/settings";
-import { html, type SafeHtml } from "../lib/html";
+import { html, raw, type SafeHtml } from "../lib/html";
 import type { FormCheckServices, PublicSettings } from "./input";
 import { KEEP } from "../config";
 import { bodyFromText } from "../content/body";
@@ -181,7 +181,7 @@ export function policyEntry(facts: PolicyFacts, contact: PolicyContact, videos: 
     subtitle: "",
     html: policyBody(facts, contact, videos, html`<time datetime="${updatedAt}">${formatDate(updatedAt)}</time>`),
     text: "",
-    onlyPhotos: false,
+    onlyPhotos: false, format: "standard", firstPhoto: null, photoCount: 0, gallery: raw(""),
     excerpt: "",
     cover: null,
     coverStyle: "none",

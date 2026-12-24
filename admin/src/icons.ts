@@ -7,6 +7,7 @@ type Shape = ["path", string] | ["circle", number, number, number, boolean?] | [
 const ICONS = {
   dashboard: [["rect", 3.5, 3.5, 7, 7, 1.5], ["rect", 13.5, 3.5, 7, 7, 1.5], ["rect", 3.5, 13.5, 7, 7, 1.5], ["rect", 13.5, 13.5, 7, 7, 1.5]],
   posts: [["path", "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"]],
+  notes: [["path", "M5 4h14v10l-6 6H5zM13 20v-6h6M8.5 8.5h7M8.5 12h4"]],
   pages: [["path", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"]],
   media: [["rect", 3, 4.5, 18, 15, 2.5], ["circle", 8.5, 9.5, 1.6], ["path", "m3.5 17 5-5 4 4 3-3 5 5"]],
   projects: [["path", "M12 3 3.5 7.5 12 12l8.5-4.5zM3.5 12 12 16.5l8.5-4.5M3.5 16.5 12 21l8.5-4.5"]],

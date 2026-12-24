@@ -3,14 +3,17 @@
 // public path to its bytes; the Publisher stores each under its hash. The draft preview draws one
 // entry page with the same code (renderEntryPreview).
 
-import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, SEARCH_LIMITS } from "../config";
+import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, NOTES_PATH, SEARCH_LIMITS } from "../config";
 import { html, raw } from "../lib/html";
 import { isReservedPath, slugify } from "../lib/paths";
 import { sha256Hex } from "../lib/crypto";
 import { renderDocument, styleVariables, markCurrent, type FontFaceSource, type HeadInfo } from "./document";
 import { atomFeed, type FeedInfo, llmsFull, llmsIndex, robotsTxt, rssFeed, securityTxt, siteFeed, sitemapXml } from "./generated";
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
-import { renderStoredBody } from "./body";
+import { renderGallery, renderStoredBody } from "./body";
+import { GALLERY_LAYOUTS, isGalleryImages, readBody, type GalleryImage, type GalleryLayout } from "../content/body";
+import { noteLabel } from "../content/note";
+import { COPY_SCRIPT } from "../lib/copy-script";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { hasOwnPage, parseFields } from "./entry-fields";
 import { newsletterFormData } from "./newsletter";
@@ -35,7 +38,7 @@ import { fontSource } from "../fonts/fonts";
 import { buildSearchIndex } from "../search/index";
 import { LIVE_SEARCH_SCRIPT } from "../search/script";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, siteSearchData } from "./search";
-import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
+import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, NotesHomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
 
 export interface RenderedFile {
   body: string | Uint8Array;
@@ -77,11 +80,14 @@ const OLD_FEED_PATHS = ["/feed", "/rss"] as const;
 /** A list's own Atom feed: /blog/feed.xml for /blog. */
 const feedPathOf = (listPath: string): string => `${listPath}/${FEED_FILE}`;
 
-/** How many published posts carry each tag, by slug, with the name the first of them used. */
+/** The kinds of entry that carry tags and list on a tag's page; pages have none. */
+const isTagged = (type: PublicationData["type"]): boolean => type === "post" || type === "note" || type === "project";
+
+/** How many published posts, notes and projects carry each tag, by slug, with the name the first of them used. */
 function tagCounts(input: BuildInput): Map<string, { name: string; count: number }> {
   const counts = new Map<string, { name: string; count: number }>();
   for (const publication of input.entries) {
-    if (publication.type !== "post") continue;
+    if (!isTagged(publication.type)) continue;
     for (const name of new Set(publication.tags)) {
       const slug = slugify(name, TAG_SLUG_CHARS);
       counts.set(slug, { name: counts.get(slug)?.name ?? name, count: (counts.get(slug)?.count ?? 0) + 1 });
@@ -113,11 +119,36 @@ const authorProfile = (profile: StoredProfile, input: BuildInput): AuthorProfile
   showBox: profile.showBox,
 });
 
+/**
+ * A post's Format from its Publish step (fields.format). Only posts have one; a post saved before
+ * Format existed is Standard, so publishing this code changes no page that is already up.
+ */
+const formatOf = (publication: PublicationData, fields: Record<string, unknown>): PublishedEntry["format"] => (publication.type === "post" && fields.format === "photo" ? "photo" : "standard");
+
+/** A project's photos (fields.gallery), drawn as a gallery; empty when it has none or they fail the gallery rules. */
+function projectGallery(fields: Record<string, unknown>, lookup: (url: string) => MediaRef | null): PublishedEntry["gallery"] {
+  const gallery = fields.gallery as { layout?: unknown; images?: unknown } | undefined;
+  if (!gallery || typeof gallery !== "object") return raw("");
+  const layout: GalleryLayout = GALLERY_LAYOUTS.includes(gallery.layout as GalleryLayout) ? (gallery.layout as GalleryLayout) : "grid";
+  try {
+    isGalleryImages(gallery.images);
+  } catch {
+    // A gallery that does not pass is left off the page; the server refuses one on save, so only a hand-edited row gets here.
+    return raw("");
+  }
+  return renderGallery(layout, gallery.images as GalleryImage[], lookup);
+}
+
 function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>): PublishedEntry {
   const fields = parseFields(publication.fields_json);
-  const { html: body, text, onlyPhotos, readingMinutes, contents } = renderStoredBody(publication.body_json, (url) => mediaRef(byUrl.get(url)), input.settings.integrations?.support ?? null);
+  const lookup = (url: string) => mediaRef(byUrl.get(url));
+  const isNote = publication.type === "note";
+  const { html: body, text, onlyPhotos, readingMinutes, contents, firstPhoto, photoCount } = renderStoredBody(publication.body_json, lookup, input.settings.integrations?.support ?? null, { copyButtons: isNote });
+  const format = formatOf(publication, fields);
+  const ownCover = mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]);
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
-  const coverStyle = fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
+  // A photo post hides its cover on its own page; lists show the cover, else its first photo.
+  const coverStyle = format === "photo" ? "none" : fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
   const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
   const coverCaption = typeof fields.coverCaption === "string" ? fields.coverCaption.trim() : "";
   const stored = publication.author_id ? input.authors?.[publication.author_id] : undefined;
@@ -127,14 +158,19 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     type: publication.type,
     path: publication.path,
     section: publication.section,
-    title: publication.title || "Untitled",
+    // A note has no title; its opening words stand in for one in feeds, search, link previews and the page's <title>.
+    title: isNote ? noteLabel(readBody(publication.body_json)) || "Note" : publication.title || "Untitled",
     subtitle: publication.subtitle,
     html: body,
     text,
     onlyPhotos,
+    format,
+    firstPhoto,
+    photoCount,
+    gallery: publication.type === "project" ? projectGallery(fields, lookup) : raw(""),
     excerpt: publication.excerpt,
     // A project without a cover shows its icon, so themes have one image field to draw.
-    cover: mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]),
+    cover: ownCover ?? (format === "photo" ? firstPhoto : null),
     coverStyle,
     coverCaption,
     pageWidth,
@@ -221,14 +257,20 @@ const byMenuOrder = (a: PublishedEntry, b: PublishedEntry) => a.menuOrder - b.me
 /** Pinned posts first, then the rest; each part keeps its order, so both stay newest first. */
 const pinnedFirst = (entries: PublishedEntry[]): PublishedEntry[] => [...entries.filter((entry) => entry.pinned), ...entries.filter((entry) => !entry.pinned)];
 
+/** Published notes, pinned ones first, then newest first: the order of the notes list and the home page's Notes block. */
+const notesOf = (entries: readonly PublishedEntry[]): PublishedEntry[] => pinnedFirst(entries.filter((entry) => entry.type === "note").sort(newestFirst));
+
+/** The notes list as a section, for themes that draw it with their section list and for its feed. */
+const notesSection = (total: number): SectionInfo => ({ ...EMPTY_SECTION, path: NOTES_PATH, name: "Notes", showCovers: false, total, feedPath: feedPathOf(NOTES_PATH) });
+
 function sectionEntries(section: Pick<SectionInfo, "path" | "type">, entries: PublishedEntry[]): PublishedEntry[] {
   if (section.type === "project") return entries.filter((entry) => entry.type === "project").sort(byMenuOrder);
   return pinnedFirst(entries.filter((entry) => entry.type === "post" && entry.section === section.path).sort(newestFirst));
 }
 
-/** The path of the list an entry belongs to: a post's own section, the projects list, or none for a page. */
+/** The path of the list an entry belongs to: a post's own section, the projects list, the notes list, or none for a page. */
 const listPathOf = (entry: PublishedEntry, sections: readonly SectionInfo[]): string | null =>
-  entry.type === "project" ? (sections.find((section) => section.type === "project")?.path ?? null) : entry.section;
+  entry.type === "project" ? (sections.find((section) => section.type === "project")?.path ?? null) : entry.type === "note" ? NOTES_PATH : entry.section;
 
 /**
  * The section most of a tag's posts belong to. `tagged` runs newest first and the sort keeps that
@@ -254,11 +296,17 @@ const LATEST_STRIP = 3;
 
 function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): RelatedEntries {
   if (entry.type === "page") return { newer: null, older: null, latest: [] };
-  const siblings = entry.type === "project" ? entries.filter((candidate) => candidate.type === "project").sort(byMenuOrder) : entries.filter((candidate) => candidate.type === "post" && candidate.section === entry.section).sort(newestFirst);
+  const siblings =
+    entry.type === "project"
+      ? entries.filter((candidate) => candidate.type === "project").sort(byMenuOrder)
+      : entry.type === "note"
+        ? entries.filter((candidate) => candidate.type === "note").sort(newestFirst)
+        : entries.filter((candidate) => candidate.type === "post" && candidate.section === entry.section).sort(newestFirst);
   const index = siblings.findIndex((candidate) => candidate.id === entry.id);
+  // A project without a page of its own has no address to link to, so the links pass over it.
   return {
-    newer: siblings[index - 1] ?? null,
-    older: siblings[index + 1] ?? null,
+    newer: siblings.slice(0, Math.max(index, 0)).reverse().find(hasOwnPage) ?? null,
+    older: siblings.slice(index + 1).find(hasOwnPage) ?? null,
     ...(entry.type === "project" ? { position: index + 1 } : {}),
     latest: entry.type === "post" ? siblings.filter((candidate) => candidate.id !== entry.id).slice(0, LATEST_STRIP) : [],
   };
@@ -270,10 +318,15 @@ function groupComments(comments: readonly StoredComment[]): Map<string, StoredCo
   return grouped;
 }
 
-function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: PublishedEntry[]): HomeBlockData[] {
-  const blocks: HomeBlockData[] = [];
+/**
+ * The home page's blocks. A Notes block reaches a theme that draws notes as it is; a theme without a
+ * notes drawing gets it as a list of latest entries, which every theme draws.
+ */
+function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: PublishedEntry[]): NotesHomeBlockData[] {
+  const blocks: NotesHomeBlockData[] = [];
   for (const block of input.settings.reading.home) {
     if (block.kind === "intro") blocks.push({ kind: "intro", text: input.settings.general.intro });
+    else if (block.kind === "notes") blocks.push({ kind: "notes", entries: notesOf(entries).slice(0, block.count), path: NOTES_PATH });
     else if (block.kind === "page") {
       const entry = entries.find((candidate) => candidate.id === block.entryId);
       if (entry) blocks.push({ kind: "page", entry });
@@ -287,6 +340,12 @@ function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: Publish
     }
   }
   return blocks;
+}
+
+/** The home page, with each Notes block as a list of latest entries for a theme that has no drawing for notes. */
+function drawHome(theme: Theme, context: PageContext, blocks: NotesHomeBlockData[], notesTotal: number): ReturnType<Theme["home"]> {
+  if (theme.notes) return theme.notes.home(context, blocks);
+  return theme.home(context, blocks.map((block): HomeBlockData => (block.kind === "notes" ? { kind: "latest", section: notesSection(notesTotal), entries: block.entries } : block)));
 }
 
 /**
@@ -312,7 +371,7 @@ function entryHead(site: SiteData, entry: PublishedEntry, defaults: HeadDefaults
   const description = entry.seoDescription || entry.previewDescription || entry.excerpt || defaults.description || site.tagline;
   const url = `${site.origin}${entry.path}`;
   const jsonLd =
-    entry.type === "post"
+    entry.type === "post" || entry.type === "note"
       ? [{ "@context": "https://schema.org", "@type": "BlogPosting", headline: entry.title, description, url, datePublished: entry.publishedAt, dateModified: entry.updatedAt, author: { "@type": "Person", name: entry.author || site.ownerName, ...(entry.authorProfile ? { url: `${site.origin}${entry.authorProfile.path}` } : {}) }, ...(entry.cover ? { image: `${site.origin}${entry.cover.url}` } : {}) }]
       : [{ "@context": "https://schema.org", "@type": "WebPage", name: entry.title, description, url, dateModified: entry.updatedAt }];
   return {
@@ -320,7 +379,7 @@ function entryHead(site: SiteData, entry: PublishedEntry, defaults: HeadDefaults
     description,
     path: entry.path,
     image: entry.cover ?? defaults.shareImage,
-    type: entry.type === "post" ? "article" : "website",
+    type: entry.type === "post" || entry.type === "note" ? "article" : "website",
     jsonLd,
   };
 }
@@ -499,7 +558,7 @@ function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; rende
   if (search) return { head, render: (context) => search(context, { results: raw(SEARCH_MARKER), recent: recentForSearch(base) }) };
   const now = builtAt;
   const entry: PublishedEntry = {
-    id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, excerpt: "", cover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
+    id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, format: "standard", firstPhoto: null, photoCount: 0, gallery: raw(""), excerpt: "", cover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
     seoTitle: "", seoDescription: "", previewTitle: "", previewDescription: "", fields: {}, tags: [], category: null, author: "", publishedAt: now, updatedAt: now, pinned: false, menuOrder: 0, readingMinutes: 1, contents: [],
   };
   return { head, render: (context) => base.theme.entry(context, entry, { newer: null, older: null, latest: [] }) };
@@ -541,12 +600,16 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
     scripts: [...scripts, ...(rendered.shareScript && shareScript ? [shareScript] : []), ...(rendered.searchScript && searchScript ? [searchScript] : []), ...(rendered.contentsScript ? [pageAssets.contents] : []), ...themeScripts],
     headScripts: rendered.imageFrames ? [pageAssets.imageFrames] : [],
   });
+  // A note's code snippet has a Copy button; only pages that show one load the script that works it.
+  const copyScript = base.entries.some((entry) => entry.type === "note" && entry.html.toString().includes("data-copy")) ? await hashedAsset(files, "copy.js", COPY_SCRIPT, SCRIPT_TYPE) : undefined;
   const page: PageWriter = (path, head, render, options = {}) => {
     if (head.noindex) unindexed.add(path);
     const { forms = false, scripts = [], sectionPath = null } = options;
     const context = contextFor(path, sectionPath);
     const rendered = render(context);
-    files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, ...scriptsFor(rendered, scripts), visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
+    const showsCopy = copyScript && rendered.body.toString().includes("data-copy") ? [copyScript] : [];
+    const pageScripts = scriptsFor(rendered, [...scripts, ...showsCopy]);
+    files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, ...pageScripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
   const standalone = await sitePages(input, base, page, false);
   if (site.search) {
@@ -594,21 +657,24 @@ async function kakuPageAssets(files: Map<string, RenderedFile>): Promise<{ conte
 function feedFiles(base: RenderBase, builtAt: string): void {
   const { files, site, entries, sections } = base;
   const newest = (listed: PublishedEntry[]) => [...listed].sort(newestFirst).slice(0, site.reading.feedItems ?? DEFAULT_FEED_ITEMS);
-  const posts = newest(entries.filter((entry) => entry.type === "post"));
+  // The site's feeds carry posts and notes together, as the notes list's own feed carries notes.
+  const posts = newest(entries.filter((entry) => entry.type === "post" || entry.type === "note"));
   const atom = (path: string, listed: PublishedEntry[], feed: FeedInfo) => files.set(path, { body: atomFeed(site, newest(listed), builtAt, feed), contentType: ATOM_TYPE });
   files.set("/feed.xml", { body: atomFeed(site, posts, builtAt), contentType: ATOM_TYPE });
   files.set(RSS_PATH, { body: rssFeed(site, posts, builtAt), contentType: RSS_TYPE });
   for (const section of sections) atom(section.feedPath, sectionEntries(section, entries), { title: `${section.name} · ${site.title}`, selfPath: section.feedPath, pagePath: section.path });
+  const notes = entries.filter((entry) => entry.type === "note");
+  if (notes.length > 0 && files.has(NOTES_PATH) && !files.has(feedPathOf(NOTES_PATH))) atom(feedPathOf(NOTES_PATH), notes, { title: `Notes · ${site.title}`, selfPath: feedPathOf(NOTES_PATH), pagePath: NOTES_PATH });
   for (const { term, entries: tagged } of tagGroups(entries)) {
     const feedPath = term.feedPath ?? feedPathOf(term.path ?? `/tag/${term.slug}`);
     atom(feedPath, tagged, { title: `Tagged ${term.name} · ${site.title}`, selfPath: feedPath, pagePath: term.path ?? `/tag/${term.slug}` });
   }
 }
 
-/** The posts under each tag, keyed by the tag's slug. */
+/** The posts, notes and projects under each tag, keyed by the tag's slug. */
 function tagGroups(entries: readonly PublishedEntry[]): { term: TermRef; entries: PublishedEntry[] }[] {
   const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();
-  for (const entry of entries.filter((candidate) => candidate.type === "post")) {
+  for (const entry of entries.filter((candidate) => isTagged(candidate.type) && hasOwnPage(candidate))) {
     for (const term of entry.tags) {
       const group = tags.get(term.slug) ?? { term, entries: [] };
       group.entries.push(entry);
@@ -649,6 +715,22 @@ const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: ""
 type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
 
 /**
+ * The notes list at /notes and its later pages, pinned notes first. It is drawn only while notes are
+ * published and nothing else holds /notes: a section, page or post the owner put there first keeps it.
+ */
+function notesPages(input: BuildInput, base: RenderBase, page: PageWriter): void {
+  const { files, site, theme, entries, defaults } = base;
+  const notes = notesOf(entries);
+  if (notes.length === 0 || files.has(NOTES_PATH)) return;
+  const section = notesSection(notes.length);
+  const feeds = [{ title: `Notes · ${site.title}`, href: section.feedPath }];
+  for (const { path, list } of paginate(NOTES_PATH, notes, site.reading.postsPerPage)) {
+    const head = listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: NOTES_PATH }], defaults, "", feeds);
+    page(path, head, (context) => (theme.notes ? theme.notes.list(context, list) : theme.section(context, section, list)), { sectionPath: NOTES_PATH });
+  }
+}
+
+/**
  * Every HTML page of the site, handed to `page`: home, each entry with a page of its own, section
  * and tag lists with their later pages, and the generated privacy policy. A preview draws entries
  * with their comment forms closed and adds no scripts. Returns the entries with a page of their own.
@@ -659,7 +741,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
-  page("/", homeHead(site, defaults), (context) => theme.home(context, homeBlocks(input, sections, entries)), { forms: Boolean(site.newsletter) });
+  page("/", homeHead(site, defaults), (context) => drawHome(theme, context, homeBlocks(input, sections, entries), notesOf(entries).length), { forms: Boolean(site.newsletter) });
   const commentsByEntry = groupComments(input.comments ?? []);
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], preview);
@@ -677,6 +759,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
       page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), (context) => theme.section(context, section, list));
     }
   }
+  notesPages(input, base, page);
   for (const { term, entries } of tagGroups(base.entries)) {
     const tagged = entries.sort(newestFirst);
     const sectionPath = mainSectionOf(tagged);

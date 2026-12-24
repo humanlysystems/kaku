@@ -1,14 +1,15 @@
-// Posts, pages and projects: list, create, read, save (autosave), delete drafts, revisions and
+// Posts, notes, pages and projects: list, create, read, save (autosave), delete drafts, revisions and
 // restore. Publishing is in src/api/publishing.ts. Each action accepts only the fields the caller's
 // role may set (docs/design.md, "Data model").
 
 import type { ApiContext } from "./context";
 import { auditFor, requestMeta, requireCapability, requireSession } from "./context";
-import { ENTRY_LIMITS } from "../config";
+import { ENTRY_LIMITS, NOTE_LIMITS, POST_FORMATS, PROJECT_LIMITS } from "../config";
 import { can } from "../auth/permissions";
 import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
-import { checkedBody } from "../content/body";
+import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, readBody } from "../content/body";
+import { noteLabel, noteProblem } from "../content/note";
 import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
@@ -17,7 +18,11 @@ import { asBody, type Body, int, oneOf, stringList, text } from "../http/validat
 import { safeUrl } from "../lib/html";
 import { isValidSlug } from "../lib/paths";
 
-const ENTRY_TYPES = ["post", "page", "project"] as const satisfies readonly EntryType[];
+const ENTRY_TYPES = ["post", "note", "page", "project"] as const satisfies readonly EntryType[];
+/** The kinds of entry that take tags; pages have none (docs/design.md, "Data model"). */
+const TAGGED_TYPES: readonly EntryType[] = ["post", "note", "project"];
+/** The kinds an author writes; pages and projects need the pages_projects capability. */
+const AUTHOR_TYPES: readonly EntryType[] = ["post", "note"];
 const STATUSES = ["all", "draft", "scheduled", "published"] as const;
 /** The Pinned chip of Posts (PostsPinned mockup): a filter beside the statuses, not a status of its own. */
 const PINNED_FILTER = "pinned";
@@ -28,7 +33,7 @@ export const SAVE_BODY_BYTES = 1_200_000;
 
 /** Throws unless the session may work on entries of this type at all. */
 function assertTypeAllowed(session: Session, type: EntryType): void {
-  if (type !== "post" && !can(session.user.role, "pages_projects")) throw forbidden();
+  if (!AUTHOR_TYPES.includes(type) && !can(session.user.role, "pages_projects")) throw forbidden();
 }
 
 /** Throws unless the session may change this entry: its own post, or anyone's with edit_others. */
@@ -50,7 +55,7 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const params = context.url.searchParams;
   const type = (ENTRY_TYPES as readonly string[]).includes(params.get("type") ?? "") ? (params.get("type") as EntryType) : "post";
   assertTypeAllowed(session, type);
-  const pinnedOnly = type === "post" && params.get("status") === PINNED_FILTER;
+  const pinnedOnly = AUTHOR_TYPES.includes(type) && params.get("status") === PINNED_FILTER;
   const status = (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as (typeof STATUSES)[number]) : "all";
   const query = (params.get("q") ?? "").trim().slice(0, 100);
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
@@ -64,29 +69,40 @@ async function listEntries(context: ApiContext): Promise<Response> {
   if (category) conditions.push("EXISTS (SELECT 1 FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category' AND t.slug = ?)"), bindings.push(category);
   const section = (params.get("section") ?? "").slice(0, 120);
   if (section) conditions.push("e.section = ?"), bindings.push(section);
-  if (query) conditions.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
+  // A note has no title, so its search looks in its text; the stored document holds the words as written.
+  if (query && type === "note") conditions.push("(e.body_json LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
+  else if (query) conditions.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
   // Authors see only their own entries.
   if (!can(session.user.role, "edit_others")) conditions.push("e.created_by = ?"), bindings.push(session.user.id);
   const where = conditions.join(" AND ");
   const ownOnly = can(session.user.role, "edit_others") ? "" : "AND e.created_by = ?2";
-  const order = type === "post" ? "COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : "e.menu_order, e.title";
+  // Notes list drafts first, then the rest newest first (Notes mockup); a pinned note keeps its place by date here.
+  const order = type === "post" ? "COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : type === "note" ? "e.status = 'draft' DESC, COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : "e.menu_order, e.title";
   const [rows, total, counts] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(
       `SELECT e.id, e.type, e.title, e.slug, e.public_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, e.version, u.name AS author,
          (SELECT '/' || m.r2_key FROM media m WHERE m.id = json_extract(e.fields_json, '$.iconMediaId') AND m.trashed_at IS NULL) AS icon_url,
-         (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category') AS category
+         (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category') AS category,
+         (SELECT json_group_array(name) FROM (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'tag' ORDER BY t.name)) AS tags_json,
+         CASE WHEN e.type = 'note' THEN e.body_json ELSE '' END AS note_body
        FROM entries e LEFT JOIN users u ON u.id = e.created_by WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ).bind(...bindings, pageSize, (page - 1) * pageSize),
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e WHERE ${where}`).bind(...bindings),
     // Pinned counts beside the statuses; it overlaps them, so the All chip adds up the statuses only.
     context.env.DB.prepare(
       `SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NULL ${ownOnly} GROUP BY status
-       UNION ALL SELECT 'pinned', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.type = 'post' AND e.pinned = 1 AND e.deleted_at IS NULL ${ownOnly}`,
+       UNION ALL SELECT 'pinned', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.type IN ('post', 'note') AND e.pinned = 1 AND e.deleted_at IS NULL ${ownOnly}`,
     ).bind(
       ...(can(session.user.role, "edit_others") ? [type] : [type, session.user.id]),
     ),
   ]);
-  return json({ entries: rows?.results ?? [], total: Number(total?.results[0]?.n ?? 0), page, pageSize, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
+  return json({ entries: (rows?.results ?? []).map(listedEntry), total: Number(total?.results[0]?.n ?? 0), page, pageSize, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
+}
+
+/** A list row as the admin reads it: tags as a list, and a note's text as one line in place of a title. */
+function listedEntry({ tags_json, note_body, ...row }: Record<string, unknown>): Record<string, unknown> {
+  const tags = JSON.parse(String(tags_json ?? "[]")) as string[];
+  return { ...row, tags, ...(row.type === "note" ? { label: note_body ? noteLabel(readBody(String(note_body))) : "" } : {}) };
 }
 
 const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
@@ -152,8 +168,25 @@ function checkProjectLinks(fields: Body): void {
   }
 }
 
+/** A project's details and photos (ProjectEditorPortfolio mockup) reach its public page, so each is checked here. */
+function checkProjectDetails(fields: Body): void {
+  if (fields.year !== undefined && fields.year !== "" && !(typeof fields.year === "string" && /^\d{4}$/.test(fields.year))) throw badRequest("Write the year as four digits, such as 2026.", { field: "year" });
+  if (fields.kind !== undefined) text(fields, "kind", { max: PROJECT_LIMITS.kindChars, optional: true });
+  if (fields.client !== undefined) text(fields, "client", { max: PROJECT_LIMITS.clientChars, optional: true });
+  if (fields.role !== undefined) text(fields, "role", { max: PROJECT_LIMITS.roleChars, optional: true });
+  if (fields.gallery === undefined || fields.gallery === null) return;
+  const gallery = asBody(fields.gallery);
+  oneOf(gallery, "layout", GALLERY_LAYOUTS);
+  try {
+    isGalleryImages(gallery.images);
+  } catch (error) {
+    throw badRequest(error instanceof Error ? error.message : "The photos are not a gallery.", { field: "gallery" });
+  }
+}
+
 /** The Publish step's cover caption, share and contents list switches reach the public page, so each is checked here. */
 function checkPublishFields(fields: Body): void {
+  if (fields.format !== undefined) oneOf(fields, "format", POST_FORMATS);
   if (fields.coverCaption !== undefined) text(fields, "coverCaption", { max: ENTRY_LIMITS.coverCaptionChars, optional: true });
   if (fields.share !== undefined && typeof fields.share !== "boolean") throw badRequest("share must be true or false.", { field: "share" });
   if (fields.contents !== undefined && typeof fields.contents !== "boolean") throw badRequest("contents must be true or false.", { field: "contents" });
@@ -170,23 +203,35 @@ function entryBody(body: Body): string {
   }
 }
 
+/** A note's body: a body document that holds only what a note may, in at most NOTE_LIMITS.chars characters. */
+function noteBody(body: Body): string {
+  const stored = entryBody(body);
+  if (stored === "") return stored;
+  const problem = noteProblem(readBody(stored));
+  if (problem) throw badRequest(problem, { field: "body_json", limit: NOTE_LIMITS.chars });
+  return stored;
+}
+
 /** Builds the next working copy from the request: fields the role may not set keep their stored value. */
 function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSections: string[]): WorkingCopy {
   if (entry.type === "project" && body.fields !== undefined) checkProjectLinks(asBody(body.fields));
+  if (entry.type === "project" && body.fields !== undefined) checkProjectDetails(asBody(body.fields));
   if (body.fields !== undefined) checkPublishFields(asBody(body.fields));
   const fields = body.fields === undefined ? entry.fields_json : JSON.stringify(asBody(body.fields));
   if (fields.length > 20_000) throw badRequest("fields is too large.", { field: "fields" });
-  const slug = body.slug === undefined ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();
+  // A note keeps the short id it was made with, and has no title (docs/design.md, "Notes").
+  const slug = body.slug === undefined || entry.type === "note" ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();
   if (!isValidSlug(slug)) throw badRequest("Use lowercase letters, digits and single hyphens in the address.", { field: "slug" });
   const optionalText = (field: keyof WorkingCopy, max: number): string =>
     body[field] === undefined ? (entry[field] as string) : text(body, field, { max, optional: true });
   const editorOnly = can(session.user.role, "edit_others");
   return {
-    title: optionalText("title", ENTRY_LIMITS.titleChars),
-    subtitle: optionalText("subtitle", ENTRY_LIMITS.titleChars),
-    body_json: body.body_json === undefined ? entry.body_json : entryBody(body),
+    title: entry.type === "note" ? "" : optionalText("title", ENTRY_LIMITS.titleChars),
+    // A note is its text alone: no subtitle and no cover (docs/design.md, "Notes").
+    subtitle: entry.type === "note" ? "" : optionalText("subtitle", ENTRY_LIMITS.titleChars),
+    body_json: body.body_json === undefined ? entry.body_json : entry.type === "note" ? noteBody(body) : entryBody(body),
     excerpt: optionalText("excerpt", ENTRY_LIMITS.excerptChars),
-    cover_media_id: body.cover_media_id === undefined ? entry.cover_media_id : body.cover_media_id === null ? null : text(body, "cover_media_id", { max: 64 }),
+    cover_media_id: entry.type === "note" ? null : body.cover_media_id === undefined ? entry.cover_media_id : body.cover_media_id === null ? null : text(body, "cover_media_id", { max: 64 }),
     seo_title: optionalText("seo_title", ENTRY_LIMITS.seoTitleChars),
     seo_description: optionalText("seo_description", ENTRY_LIMITS.seoDescriptionChars),
     preview_title: optionalText("preview_title", ENTRY_LIMITS.seoTitleChars),
@@ -200,11 +245,12 @@ function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSect
   };
 }
 
-/** Tags and category from the request; either one left out keeps its stored value. Only posts have them. */
+/** Tags and category from the request; either one left out keeps its stored value. Posts, notes and projects take tags; only posts have a category. */
 async function nextLabels(db: D1Database, entry: EntryRow, body: Body): Promise<EntryLabels> {
   const current = await entryLabels(db, entry.id);
-  if (entry.type !== "post") return { tags: [], category: null };
+  if (!TAGGED_TYPES.includes(entry.type)) return { tags: [], category: null };
   const tags = body.tags === undefined ? current.tags : stringList(body, "tags", { maxItems: ENTRY_LIMITS.tagsPerPost, maxLength: 60 }).map((tag) => tag.trim()).filter(Boolean);
+  if (entry.type !== "post") return { tags, category: null };
   const category = body.category === undefined ? current.category : body.category === null ? null : text(body, "category", { max: 60, optional: true }) || null;
   return { tags, category };
 }
@@ -214,6 +260,18 @@ async function listTerms(context: ApiContext): Promise<Response> {
   const kind = context.url.searchParams.get("kind") === "tag" ? "tag" : "category";
   const { results } = await context.env.DB.prepare("SELECT t.id, t.name, t.slug, (SELECT COUNT(*) FROM entry_terms et WHERE et.term_id = t.id) AS uses FROM terms t WHERE t.kind = ? ORDER BY t.name LIMIT 500").bind(kind).all();
   return json({ terms: results });
+}
+
+/** Kinds used on projects before, most used first, for the Kind field's suggestions. */
+async function projectKinds(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "write_own");
+  assertTypeAllowed(session, "project");
+  const { results } = await context.env.DB.prepare(
+    "SELECT kind FROM (SELECT trim(json_extract(fields_json, '$.kind')) AS kind FROM entries WHERE type = 'project' AND deleted_at IS NULL) WHERE kind IS NOT NULL AND kind != '' GROUP BY kind ORDER BY COUNT(*) DESC, kind LIMIT ?",
+  )
+    .bind(PROJECT_LIMITS.kindSuggestions)
+    .all<{ kind: string }>();
+  return json({ kinds: results.map((row) => row.kind) });
 }
 
 async function saveEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
@@ -278,8 +336,8 @@ async function restoreRevision(context: ApiContext, params: Record<string, strin
   const next = nextWorkingCopy(session, entry, { ...snapshot, pinned, section: undefined, fields: snapshot.fields_json === undefined ? undefined : JSON.parse(String(snapshot.fields_json)) }, []);
   if (next.slug !== entry.slug && !(await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath)).ok) next.slug = entry.slug;
   const labels: EntryLabels = {
-    tags: Array.isArray(snapshot.tags) ? (snapshot.tags as unknown[]).filter((tag): tag is string => typeof tag === "string").slice(0, ENTRY_LIMITS.tagsPerPost) : [],
-    category: typeof snapshot.category === "string" ? snapshot.category.slice(0, 60) : null,
+    tags: TAGGED_TYPES.includes(entry.type) && Array.isArray(snapshot.tags) ? (snapshot.tags as unknown[]).filter((tag): tag is string => typeof tag === "string").slice(0, ENTRY_LIMITS.tagsPerPost) : [],
+    category: entry.type === "post" && typeof snapshot.category === "string" ? snapshot.category.slice(0, 60) : null,
   };
   const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_restored" });
   if (!result.ok) throw conflict("Someone saved a newer version.", { code: "stale_version" });
@@ -304,4 +362,5 @@ export function entryRoutes(router: Router<ApiContext>): void {
   router.post("/entries/:id/revisions/:revisionId/restore", restoreRevision);
   router.get("/slug-check", slugCheck);
   router.get("/terms", listTerms);
+  router.get("/project-kinds", projectKinds);
 }

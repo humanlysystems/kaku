@@ -20,6 +20,8 @@ const WORDS_PER_MINUTE = 230;
 interface RenderContext {
   lookup: MediaLookup;
   support: PublicSupportLink | null;
+  /** A note's code snippet carries a Copy button, which the page's script shows (docs/design.md, "Notes"). */
+  copyButtons: boolean;
   headingIds: Set<string>;
   /** Top-level headings in the order they are written, for the contents list. */
   contents: ContentsItem[];
@@ -144,9 +146,13 @@ const GALLERY_SIZES: Record<GalleryLayout, { first: string; rest: string }> = {
  * A photo whose address is not a known library file is left out.
  */
 function gallery(node: Node, { lookup }: RenderContext): string {
-  const layout = node.attrs.layout as GalleryLayout;
+  return galleryHtml(node.attrs.layout as GalleryLayout, node.attrs.images as GalleryImage[], lookup);
+}
+
+/** A gallery's HTML; a project's photos use it too, so they look and open like a gallery in a post. */
+function galleryHtml(layout: GalleryLayout, images: readonly GalleryImage[], lookup: MediaLookup): string {
   const sizes = GALLERY_SIZES[layout];
-  const items = (node.attrs.images as GalleryImage[]).flatMap((image, index) => {
+  const items = images.flatMap((image, index) => {
     if (!safeUrl(image.src)) return [];
     const media = lookup(image.src);
     const size = media?.width && media.height ? ` width="${media.width}" height="${media.height}"` : "";
@@ -156,6 +162,25 @@ function gallery(node: Node, { lookup }: RenderContext): string {
     return [`<figure class="gallery-item">${picture}${caption}</figure>`];
   });
   return items.length > 0 ? `<div class="gallery gallery-${layout}" data-count="${items.length}">\n${items.join("\n")}\n</div>\n` : "";
+}
+
+/** A project's photos (ProjectEditorPortfolio mockup), drawn as a gallery block is. */
+export const renderGallery = (layout: GalleryLayout, images: readonly GalleryImage[], lookup: MediaLookup): SafeHtml => raw(galleryHtml(layout, images, lookup));
+
+/** A quote whose source line is filled in is a figure, with the source as its caption. */
+function quote(node: Node, inside: string): string {
+  const source = String(node.attrs.source ?? "").trim();
+  const block = `<blockquote>\n${inside}</blockquote>\n`;
+  return source ? `<figure class="quote">${block}<figcaption>${escapeHtml(source)}</figcaption></figure>\n` : block;
+}
+
+/**
+ * A code block. In a note it sits in a snippet box with a Copy button sent hidden: the page's copy
+ * script shows the button, so without scripts there is none and the code stays selectable.
+ */
+function codeBlock(node: Node, { copyButtons }: RenderContext): string {
+  const code = `<pre><code>${escapeHtml(node.textContent)}\n</code></pre>`;
+  return copyButtons ? `<div class="snip">${code}<button type="button" class="copy" data-copy aria-label="Copy code" hidden>Copy</button></div>\n` : `${code}\n`;
 }
 
 function embed(node: Node): string {
@@ -175,9 +200,9 @@ function blockHtml(node: Node, context: RenderContext): string {
     case "heading":
       return node.content.size > 0 ? heading(node, context) : "";
     case "blockquote":
-      return `<blockquote>\n${inside()}</blockquote>\n`;
+      return quote(node, inside());
     case "code_block":
-      return `<pre><code>${escapeHtml(node.textContent)}\n</code></pre>\n`;
+      return codeBlock(node, context);
     case "bullet_list":
       return `<ul>\n${listItems(node, context)}</ul>\n`;
     case "ordered_list":
@@ -208,10 +233,35 @@ export interface RenderedBody {
   readingMinutes: number;
   /** Every top-level heading, with the id its page anchor uses. */
   contents: ContentsItem[];
+  /** The first photo of the body, from an image or a gallery; a photo post shows it in lists. */
+  firstPhoto: MediaRef | null;
+  /** Photos in the body, each image and each gallery photo, for a photo post's "6 photos". */
+  photoCount: number;
 }
 
-export function renderBody(body: Node, lookup: MediaLookup, support: PublicSupportLink | null = null): RenderedBody {
-  const context: RenderContext = { lookup, support, headingIds: new Set(), contents: [] };
+/** The body's photo addresses in reading order: each image, and each photo of each gallery. */
+function photoSources(body: Node): string[] {
+  const sources: string[] = [];
+  body.descendants((node) => {
+    if (node.type.name === "image") sources.push(node.attrs.src as string);
+    if (node.type.name === "gallery") for (const image of node.attrs.images as GalleryImage[]) sources.push(image.src);
+    return true;
+  });
+  return sources;
+}
+
+function photoFacts(body: Node, lookup: MediaLookup): Pick<RenderedBody, "firstPhoto" | "photoCount"> {
+  const sources = photoSources(body);
+  return { firstPhoto: sources.reduce<MediaRef | null>((found, src) => found ?? lookup(src), null), photoCount: sources.length };
+}
+
+export interface BodyOptions {
+  /** Draws code blocks as snippets with a Copy button, as notes show them. */
+  copyButtons?: boolean;
+}
+
+export function renderBody(body: Node, lookup: MediaLookup, support: PublicSupportLink | null = null, options: BodyOptions = {}): RenderedBody {
+  const context: RenderContext = { lookup, support, copyButtons: options.copyButtons ?? false, headingIds: new Set(), contents: [] };
   const text = bodyText(body);
   const words = text.split(/\s+/).filter(Boolean).length;
   const shown = children(body).filter((block) => block.type.name !== "paragraph" || block.content.size > 0);
@@ -222,7 +272,8 @@ export function renderBody(body: Node, lookup: MediaLookup, support: PublicSuppo
     onlyPhotos: shown.length > 0 && shown.every((block) => block.type.name === "image" || block.type.name === "gallery"),
     readingMinutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)),
     contents: context.contents,
+    ...photoFacts(body, lookup),
   };
 }
 
-export const renderStoredBody = (stored: string, lookup: MediaLookup, support: PublicSupportLink | null = null): RenderedBody => renderBody(readBody(stored), lookup, support);
+export const renderStoredBody = (stored: string, lookup: MediaLookup, support: PublicSupportLink | null = null, options: BodyOptions = {}): RenderedBody => renderBody(readBody(stored), lookup, support, options);

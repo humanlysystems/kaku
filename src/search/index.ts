@@ -11,6 +11,12 @@ const tools = searchTools();
 
 const TYPE_WORDS: Record<SearchType, string> = { post: "posts", page: "pages", project: "projects" };
 
+/** Notes are short posts, so search covers them whenever it covers posts (docs/design.md, "Notes"). */
+const searchTypeOf = (type: PublishedEntry["type"]): SearchType => (type === "note" ? "post" : type);
+
+/** Posts and notes carry a date and come first, newest first. */
+const isDated = (entry: PublishedEntry): boolean => entry.type === "post" || entry.type === "note";
+
 /** What search covers, in words: "posts, pages and projects". */
 export function coversText(covers: readonly SearchType[]): string {
   const words = covers.map((type) => TYPE_WORDS[type]);
@@ -29,6 +35,7 @@ function excerptOf(entry: PublishedEntry): string {
 function sectionLabel(entry: PublishedEntry, sections: readonly SectionInfo[]): string {
   if (entry.type === "page") return "Page";
   if (entry.type === "project") return sections.find((section) => section.type === "project")?.name ?? "Projects";
+  if (entry.type === "note") return "Notes";
   return sections.find((section) => section.path === entry.section)?.name ?? "";
 }
 
@@ -38,8 +45,8 @@ function sectionLabel(entry: PublishedEntry, sections: readonly SectionInfo[]): 
  * never in it. Entries without a page of their own are left out by the caller.
  */
 export function buildSearchIndex(entries: readonly PublishedEntry[], sections: readonly SectionInfo[], settings: SearchSettings, formatDate: (iso: string) => string): SearchIndex {
-  const covered = entries.filter((entry) => settings.covers.includes(entry.type));
-  const ordered = [...covered].sort((a, b) => Number(b.type === "post") - Number(a.type === "post") || b.publishedAt.localeCompare(a.publishedAt));
+  const covered = entries.filter((entry) => settings.covers.includes(searchTypeOf(entry.type)));
+  const ordered = [...covered].sort((a, b) => Number(isDated(b)) - Number(isDated(a)) || b.publishedAt.localeCompare(a.publishedAt));
   return {
     v: 1,
     c: [...settings.covers],
@@ -47,7 +54,7 @@ export function buildSearchIndex(entries: readonly PublishedEntry[], sections: r
       t: entry.title,
       p: entry.path,
       s: sectionLabel(entry, sections),
-      d: entry.type === "post" ? formatDate(entry.publishedAt) : "",
+      d: isDated(entry) ? formatDate(entry.publishedAt) : "",
       e: excerptOf(entry),
       w: tools.stemsOf(`${entry.title} ${entry.subtitle} ${entry.excerpt} ${entry.text} ${entry.tags.map((tag) => tag.name).join(" ")}`, SEARCH_LIMITS.wordsPerEntry),
     })),

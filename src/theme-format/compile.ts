@@ -30,7 +30,7 @@ export type ThemeFiles = ReadonlyMap<string, string | Uint8Array>;
 
 const CONTENT_TYPES: Record<string, string> = { woff2: "font/woff2", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", js: "text/javascript; charset=utf-8" };
 const ASSET_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
-const DRAWN: readonly TemplateName[] = ["base", "home", "post", "page", "project", "list", "tag", "not-found"];
+const DRAWN: readonly TemplateName[] = ["base", "home", "post", "page", "project", "note", "list", "notes", "tag", "not-found"];
 /** Templates Kaku draws only when the theme has the file; without it, site.ts draws the page another way. */
 const DRAWN_WHEN_PRESENT: readonly TemplateName[] = ["author", "search"];
 

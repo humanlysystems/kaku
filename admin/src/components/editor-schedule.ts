@@ -42,7 +42,7 @@ export function zonedToIso(date: string, time: string, zone: string): string | n
 const pad = (value: number): string => String(value).padStart(2, "0");
 
 /** The date and time of an instant on the clocks of `zone`, as input values. */
-function zonedInputs(iso: string, zone: string): { date: string; time: string } {
+export function zonedInputs(iso: string, zone: string): { date: string; time: string } {
   const parts = wallClockParts(Date.parse(iso), zone);
   return { date: `${parts.year}-${pad(parts.month!)}-${pad(parts.day!)}`, time: `${pad(parts.hour!)}:${pad(parts.minute!)}` };
 }

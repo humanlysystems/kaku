@@ -61,8 +61,8 @@ function isGalleryImage(value: unknown): value is GalleryImage {
   return keys.length === 3 && typeof image.src === "string" && MEDIA_ADDRESS.test(image.src) && !image.src.includes("..") && isShortText(image.alt, GALLERY_LIMITS.altChars) && isShortText(image.caption, GALLERY_LIMITS.captionChars);
 }
 
-/** A gallery holds 1 to GALLERY_LIMITS.images photos from the library, each with exactly src, alt and caption. */
-function isGalleryImages(value: unknown): void {
+/** A gallery holds 1 to GALLERY_LIMITS.images photos from the library, each with exactly src, alt and caption. A project's photos follow the same rule. */
+export function isGalleryImages(value: unknown): void {
   if (!Array.isArray(value) || value.length === 0 || value.length > GALLERY_LIMITS.images || !value.every(isGalleryImage)) {
     throw new RangeError(`A gallery holds 1 to ${GALLERY_LIMITS.images} photos from Media, each with a description and a caption.`);
   }
@@ -87,7 +87,8 @@ export const bodySchema = new Schema({
   nodes: {
     doc: { content: "block+" },
     paragraph: { content: "inline*", group: "block", parseDOM: [{ tag: "p" }], toDOM: (): DOMOutputSpec => ["p", 0] },
-    blockquote: { content: "block+", group: "block", parseDOM: [{ tag: "blockquote" }], toDOM: (): DOMOutputSpec => ["blockquote", 0] },
+    // A note's quote can name who said it (docs/design.md, "Notes"); a post's quotes leave it empty.
+    blockquote: { attrs: { source: { default: "", validate: "string" } }, content: "block+", group: "block", parseDOM: [{ tag: "blockquote" }], toDOM: (): DOMOutputSpec => ["blockquote", 0] },
     horizontal_rule: { group: "block", parseDOM: [{ tag: "hr" }], toDOM: (): DOMOutputSpec => ["div", ["hr"]] },
     // The title is the page's only first-level heading, so text has two sizes, as the editor offers.
     heading: {
@@ -234,7 +235,8 @@ export function bodyFromText(text: string): Node {
 }
 
 /** The text of one block of text, with line breaks kept. */
-export const lineText = (block: Node): string => block.textBetween(0, block.content.size, "\n", (leaf) => (leaf.type === nodes.hard_break ? "\n" : ""));
+// By name, so a note box document (src/content/note.ts, its own schema with the same nodes) reads the same.
+export const lineText = (block: Node): string => block.textBetween(0, block.content.size, "\n", (leaf) => (leaf.type.name === "hard_break" ? "\n" : ""));
 
 /** A table as text: a line for each row, with a tab between cells. */
 export function tableText(table: Node): string {
@@ -258,4 +260,19 @@ export function bodyText(body: Node): string {
     return !node.isTextblock && node.type !== nodes.table;
   });
   return blocks.filter((block) => block.trim()).join("\n\n");
+}
+
+/**
+ * True when the body holds at least one photo and nothing else but empty lines: the publish step then
+ * picks the Photo format for the post (PublishFormatPhoto mockup). Captions and descriptions belong to
+ * the photos, so they do not count as text.
+ */
+export function onlyPhotos(body: Node): boolean {
+  let photos = 0;
+  let other = false;
+  body.forEach((block) => {
+    if (block.type === nodes.image || block.type === nodes.gallery) photos++;
+    else if (!(block.type === nodes.paragraph && block.content.size === 0)) other = true;
+  });
+  return photos > 0 && !other;
 }

@@ -10,7 +10,7 @@ import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths"
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { redirectRoutes } from "./redirects";
-import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, RESERVED_PATH_PREFIXES } from "../config";
+import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, NOTE_LIMITS, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
@@ -146,8 +146,9 @@ function section(value: unknown): Section {
 /** Moves each section onto a layout the theme declares and drops options it does not. */
 function homeBlock(value: unknown): SettingsGroups["reading"]["home"][number] {
   const body = asBody(value);
-  const kind = oneOf(body, "kind", ["intro", "latest", "projects", "page"] as const);
+  const kind = oneOf(body, "kind", ["intro", "latest", "projects", "page", "notes"] as const);
   if (kind === "intro") return { kind };
+  if (kind === "notes") return { kind, count: int(body, "count", { min: 1, max: 20, optional: true }) ?? NOTE_LIMITS.homeCount };
   if (kind === "page") return { kind, entryId: text(body, "entryId", { max: 64 }) };
   if (kind === "projects") return { kind, section: pathField(body, "section") };
   return { kind, section: pathField(body, "section"), count: int(body, "count", { min: 1, max: 20 }) ?? 5 };

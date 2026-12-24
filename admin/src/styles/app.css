@@ -5,6 +5,7 @@
 @import "./screens/signin.css";
 @import "./screens/dashboard.css";
 @import "./screens/lists.css";
+@import "./screens/notes.css";
 @import "./screens/editor.css";
 @import "./screens/editor-ai.css";
 @import "./screens/media.css";

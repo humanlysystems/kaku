@@ -1,6 +1,7 @@
 // One open entry in the editor: the writing column, autosave, and the Revisions, compare and Publish
 // views that take its place. The screen module (screens/editor.ts) loads the entry and hands it here.
 
+import { onlyPhotos, readBody } from "../../../src/content/body";
 import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
 import { navigate, router } from "../router";
@@ -445,6 +446,7 @@ export class EditorSession {
         canPin: can("editOthers"),
         canChangeSection: can("menusTheme"),
         headingCount: this.prose.topHeadingCount(),
+        photosOnly: this.type === "post" && onlyPhotos(readBody(this.prose.body())),
         sections: this.sections,
         fromMedia: () => pickFromMedia("Choose a cover"),
         upload: () => this.upload(IMAGE_TYPES),
@@ -452,7 +454,7 @@ export class EditorSession {
           this.showPlace();
           this.backToEditing();
         },
-        publish: (scheduledFor) => this.publish(scheduledFor),
+        publish: (scheduledFor, publishedAt) => this.publish(scheduledFor, publishedAt ?? null),
         cancelSchedule: () => this.cancelSchedule(),
         unpublish: () => void this.unpublish(),
         reload: () => void this.reload().then(() => this.backToEditing()),
@@ -479,10 +481,12 @@ export class EditorSession {
     this.showSave(this.autosave.current);
   }
 
-  private async publish(scheduledFor: string | null): Promise<void> {
+  private async publish(scheduledFor: string | null, publishedAt: string | null): Promise<void> {
     await this.saveFirst(scheduledFor ? "scheduled" : "published");
-    const result = await api.post<{ version: number; status: Entry["status"] }>(`/entries/${this.entry.id}/publish`, { version: this.autosave.version, scheduledFor });
+    const result = await api.post<{ version: number; status: Entry["status"]; publishedAt: string | null }>(`/entries/${this.entry.id}/publish`, { version: this.autosave.version, scheduledFor, ...(publishedAt ? { publishedAt } : {}) });
     this.settle(result, scheduledFor);
+    // A post given another date keeps that date, not the moment it went out.
+    if (result.status === "published" && result.publishedAt) this.entry.published_at = result.publishedAt;
     toast(result.status === "scheduled" ? "Scheduled." : "Published. The site updates in a moment.");
   }
 

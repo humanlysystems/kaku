@@ -33,7 +33,7 @@ export interface SharingSettings {
   pages: boolean;
 }
 
-export type HomeBlock = { kind: "intro" } | { kind: "latest"; section: string; count: number } | { kind: "projects"; section: string } | { kind: "page"; entryId: string };
+export type HomeBlock = { kind: "intro" } | { kind: "latest"; section: string; count: number } | { kind: "projects"; section: string } | { kind: "page"; entryId: string } | { kind: "notes"; count: number };
 
 export interface SettingsGroups {
   general: {

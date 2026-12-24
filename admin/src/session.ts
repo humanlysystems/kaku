@@ -26,6 +26,7 @@ export interface Me {
 
 export interface RailCounts {
   posts: number;
+  notes: number;
   pages: number;
   projects: number;
   media: number;
@@ -42,7 +43,7 @@ export const session = {
   passkeysForAll: false,
   /** Whether maintenance mode is on, for the notice in the frame; null until first read. */
   maintenance: null as MaintenanceState | null,
-  counts: { posts: 0, pages: 0, projects: 0, media: 0, messages: 0 } as RailCounts,
+  counts: { posts: 0, notes: 0, pages: 0, projects: 0, media: 0, messages: 0 } as RailCounts,
 };
 
 const CAPABILITIES: Record<string, Role[]> = {
@@ -98,7 +99,7 @@ interface DashboardCounts {
 export async function loadCounts(): Promise<RailCounts> {
   const data = await api.get<DashboardCounts>("/dashboard");
   const byType = (type: string) => data.counts.filter((row) => row.type === type).reduce((sum, row) => sum + row.n, 0);
-  session.counts = { posts: byType("post"), pages: byType("page"), projects: byType("project"), media: data.media, messages: data.newMessages };
+  session.counts = { posts: byType("post"), notes: byType("note"), pages: byType("page"), projects: byType("project"), media: data.media, messages: data.newMessages };
   return session.counts;
 }
 

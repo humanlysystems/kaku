@@ -8,7 +8,7 @@ import { userAgent } from "../http/request";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { sendJob } from "../publisher/ops";
-import { commentsOpen, type FormErrorCode, noticeIds } from "../render/comments";
+import { commentsOpen, type FormErrorCode, noticeIds, takesComments } from "../render/comments";
 import { checksOnFor, commentsChange, isKnownCommenter, senderFor } from "./checks";
 import { queueChecks } from "./checks-queue";
 import { emailHash, formEmail, formFailureResponse, formText, gateChecks, honeypotFilled, nameHash, plainResponse, readFormBody, requestIp, seeOther } from "./common";
@@ -75,7 +75,7 @@ export async function handleCommentForm(request: Request, env: Env): Promise<Res
   }
   const entryId = (form.get("entry_id") ?? "").trim();
   const target = ID_PATTERN.test(entryId) ? await publishedTarget(env.DB, entryId) : null;
-  if (!target || target.type !== "post") return plainResponse(404, "There is no post here to comment on.");
+  if (!target || !takesComments(target.type)) return plainResponse(404, "There is no post here to comment on.");
   const refuse = (code: FormErrorCode) => seeOther(`${target.path}?comment-error=${code}#${noticeIds.commentError(code)}`);
 
   const ip = requestIp(request);

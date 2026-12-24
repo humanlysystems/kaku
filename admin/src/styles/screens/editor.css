@@ -226,6 +226,13 @@
 .ed-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .ed-fieldset .ed-check + .ed-check { margin-top: 4px; }
 .ed-legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+/* Format, Publish time and Published date (PublishFormatPhoto, PublishDatePast, PublishedChangeDate). */
+.ed-info { margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 9px; background: var(--ground); font-size: 12px; line-height: 1.5; color: var(--text-2); }
+.ed-info svg { flex-shrink: 0; margin-top: 1px; }
+.ed-fieldset .seg + .ed-info, .ed-fieldset .seg + .ed-when-date { margin-top: 10px; }
+.ed-when-date { display: flex; flex-direction: column; gap: 12px; }
+.ed-when-date[hidden] { display: none; }
+.ed-when-zone { margin-top: -6px; }
 .ed-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: var(--text-2); }
 .ed-check-input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--strong); flex-shrink: 0; }
 .ed-check-hint { display: block; font-size: 12px; color: var(--text-3); }

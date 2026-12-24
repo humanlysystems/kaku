@@ -145,6 +145,7 @@ export const KEEP = {
 } as const;
 
 export const ENTRY_LIMITS = {
+  /** Tags on one post, note or project; pages have none. */
   tagsPerPost: 5,
   titleChars: 300,
   bodyChars: 500_000,
@@ -155,6 +156,37 @@ export const ENTRY_LIMITS = {
   /** The line under a post's cover (fields.coverCaption). */
   coverCaptionChars: 300,
 } as const;
+
+/**
+ * Notes (Notes mockups). Every character counts, code included, and each break between blocks counts
+ * as one (src/content/note.ts). The admin's counter turns amber at `warnLeft` characters left.
+ */
+export const NOTE_LIMITS = {
+  chars: 500,
+  warnLeft: 20,
+  /** A note's address is /notes/<short id>: this many lowercase letters and digits. */
+  shortIdChars: 6,
+  /** The admin list's label for a note, and the title feeds, search and link previews use. */
+  labelChars: 80,
+  /** Notes the home page's Notes block shows when the owner has not picked a number. */
+  homeCount: 3,
+} as const;
+
+/** Where the notes list lives. Each note is under it, at /notes/<short id>. */
+export const NOTES_PATH = "/notes";
+
+/** A project's optional details (ProjectEditorPortfolio mockup). */
+export const PROJECT_LIMITS = {
+  kindChars: 60,
+  clientChars: 120,
+  roleChars: 120,
+  /** Kinds used before, offered as suggestions under the Kind field. */
+  kindSuggestions: 12,
+} as const;
+
+/** A post's Format in its Publish step (PublishFormatPhoto mockup). */
+export const POST_FORMATS = ["standard", "photo"] as const;
+export type PostFormat = (typeof POST_FORMATS)[number];
 
 /** The public comment and contact forms (docs/design.md, "Limits, AI and comments"). */
 export const FORMS = {

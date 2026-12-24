@@ -1,13 +1,17 @@
-// The parts of the project form (ProjectEditor mockup): the Project panel with icon, name, one line,
-// group and status; Links; Place and page; and the card preview beside them. Each part edits the
+// The parts of the project form (ProjectEditor and ProjectEditorPortfolio mockups): the Project panel
+// with icon, name, one line, group and status; Details; Photos; Links; Place and page; and the card
+// preview beside them. Each part edits the
 // shared draft and calls `changed`, which saves and redraws the preview.
 
+import { PROJECT_LIMITS } from "../../../src/config";
 import { type Child, h, replace, uid } from "../dom";
 import { icon } from "../icons";
 import { href } from "../router";
 import { session } from "../session";
 import { bone } from "./lists-loading";
-import { arrowIcon, type ProjectFields, type ProjectLink, PROJECT_LINE_MAX, PROJECT_STATUSES, type ProjectRow, projectTile } from "./lists-projects";
+import { GALLERY_MAX_IMAGES, GalleryEditor, galleryImage, type GallerySources } from "./editor-gallery";
+import { tagField } from "./editor-publish-fields";
+import { arrowIcon, kindYear, type ProjectFields, type ProjectLink, PROJECT_LINE_MAX, PROJECT_STATUSES, type ProjectRow, projectTile } from "./lists-projects";
 import { button, linkButton } from "./ui";
 
 const NEW_GROUP = "\u0000new";
@@ -18,6 +22,7 @@ export interface ProjectDraft {
   title: string;
   slug: string;
   fields: ProjectFields;
+  tags: string[];
   iconUrl: string | null;
   /** Every project in display order, this one included. */
   all: ProjectRow[];
@@ -64,6 +69,12 @@ const sectionPanel = (title: string, ...children: Child[]) => {
   return h("section", { class: ["panel", "pe-panel"], "aria-labelledby": id }, h("h2", { id, class: "pe-panel-title" }, title), children);
 };
 
+/** A panel whose title has a line of explanation beside it, as Details and Photos have. */
+const explainedPanel = (title: string, explanation: string, ...children: Child[]) => {
+  const id = uid("pe");
+  return h("section", { class: ["panel", "pe-panel"], "aria-labelledby": id }, h("div", { class: "pe-panel-head" }, h("h2", { id, class: "pe-panel-title" }, title), h("span", { class: "hint" }, explanation)), children);
+};
+
 function iconRow(draft: ProjectDraft, actions: FormActions): HTMLElement {
   const holder = h("div", { class: "pe-icon" });
   const draw = () =>
@@ -85,9 +96,9 @@ function iconRow(draft: ProjectDraft, actions: FormActions): HTMLElement {
   return holder;
 }
 
-function textInput(label: string, value: string, onInput: (value: string) => void, options: { type?: string; max?: number; describedBy?: string } = {}): HTMLElement {
+function textInput(label: string, value: string, onInput: (value: string) => void, options: { type?: string; max?: number; describedBy?: string; inputMode?: string } = {}): HTMLElement {
   const id = uid("pe");
-  const input = h("input", { id, class: "inp", type: options.type ?? "text", value, maxlength: options.max, "aria-describedby": options.describedBy, oninput: () => onInput(input.value) });
+  const input = h("input", { id, class: "inp", type: options.type ?? "text", value, maxlength: options.max, inputmode: options.inputMode, "aria-describedby": options.describedBy, oninput: () => onInput(input.value) });
   return h("div", { class: "fld" }, h("label", { for: id }, label), input);
 }
 
@@ -305,6 +316,95 @@ export function placePanel(draft: ProjectDraft, actions: FormActions): { element
   return { element: sectionPanel("Place and page", holder), refreshAddress };
 }
 
+/** Kind as free text, with the kinds used on other projects offered as a list and as buttons. */
+function kindField(draft: ProjectDraft, actions: FormActions, kinds: Promise<string[]>): HTMLElement {
+  const id = uid("pe");
+  const listId = `${id}-list`;
+  const hintId = `${id}-hint`;
+  const datalist = h("datalist", { id: listId });
+  const hint = h("span", { class: ["hint", "pe-suggestions"], id: hintId });
+  const input = h("input", { id, class: "inp", type: "text", value: draft.fields.kind, maxlength: PROJECT_LIMITS.kindChars, list: listId, autocomplete: "off", "aria-describedby": hintId, oninput: () => setKind(input.value) });
+  const setKind = (kind: string) => {
+    draft.fields.kind = kind;
+    actions.changed();
+  };
+  void kinds.then((names) => {
+    replace(datalist, names.map((name) => h("option", { value: name })));
+    if (names.length)
+      replace(
+        hint,
+        "Used before:",
+        names.map((name) => h("button", { type: "button", class: "pe-suggestion", onclick: () => ((input.value = name), setKind(name)) }, name)),
+      );
+  });
+  return h("div", { class: "fld" }, h("label", { for: id }, "Kind"), input, datalist, hint);
+}
+
+/** Year, kind, client, role and tags (ProjectEditorPortfolio mockup), all optional. */
+export function detailsPanel(draft: ProjectDraft, actions: FormActions, kinds: Promise<string[]>, tagSuggestions: Promise<string[]>): HTMLElement {
+  const set = (key: "year" | "client" | "role") => (value: string) => {
+    draft.fields[key] = value;
+    actions.changed();
+  };
+  return explainedPanel(
+    "Details",
+    "All optional. Portfolio themes show the ones you fill in on the project’s page.",
+    h("div", { class: "fld-row" }, textInput("Year", draft.fields.year, set("year"), { max: 4, inputMode: "numeric" }), kindField(draft, actions, kinds)),
+    h("div", { class: "fld-row" }, textInput("Client", draft.fields.client, set("client"), { max: PROJECT_LIMITS.clientChars }), textInput("Role", draft.fields.role, set("role"), { max: PROJECT_LIMITS.roleChars })),
+    tagField(
+      draft.tags,
+      tagSuggestions,
+      (tags) => {
+        draft.tags = tags;
+        actions.changed();
+      },
+      "The same tags as posts. A tag’s page lists its posts and projects together.",
+    ),
+  );
+}
+
+/** The project's photo gallery, edited with the post editor's gallery controls. */
+export function photosPanel(draft: ProjectDraft, actions: FormActions, sources: GallerySources): HTMLElement {
+  const holder = h("div", { class: "pe-photos" });
+  let editor: GalleryEditor | null = null;
+  const draw = () => {
+    const gallery = draft.fields.gallery;
+    if (!gallery) {
+      editor = null;
+      return replace(holder, button("Add images", () => void addFirst(), { kind: "btn2", icon: "plus" }));
+    }
+    if (editor) return editor.update(gallery);
+    editor = new GalleryEditor(gallery, {
+      pickImages: sources.pickImages,
+      write: (changes) => {
+        draft.fields.gallery = { ...draft.fields.gallery!, ...changes };
+        actions.changed();
+        draw();
+      },
+      remove: () => {
+        draft.fields.gallery = null;
+        actions.changed();
+        draw();
+      },
+    });
+    replace(holder, editor.dom);
+  };
+  const addFirst = async () => {
+    const images = (await sources.pickImages(GALLERY_MAX_IMAGES)).filter((item) => item.mime.startsWith("image/")).map(galleryImage);
+    if (!images.length) return;
+    draft.fields.gallery = { layout: "grid", images };
+    actions.changed();
+    draw();
+  };
+  draw();
+  return explainedPanel(
+    "Photos",
+    "A gallery at the top of the project’s page. Visitors click a photo to see it full screen.",
+    holder,
+    h("span", { class: "hint" }, "Drag a photo by its handle to move it. Add images picks more from Media or uploads new ones. The first photo is the project’s cover in photo layouts."),
+  );
+}
+
 /** "trailhead.example · Source code": the main link's host, then the other links' labels. */
 function linkSummary(links: ProjectLink[]): string {
   return savableLinks(links)
@@ -324,7 +424,7 @@ export function previewCard(draft: ProjectDraft): HTMLElement {
   return h(
     "div",
     { class: "pe-preview-card" },
-    h("div", {}, projectTile(draft.title, draft.iconUrl)),
+    h("div", { class: "pe-preview-top" }, projectTile(draft.title, draft.iconUrl), kindYear(draft.fields) ? h("span", { class: "lists-project-group" }, kindYear(draft.fields)) : null),
     h("span", { class: "lists-project-title" }, draft.title || "Untitled"),
     h("span", { class: "lists-project-line" }, draft.fields.line),
     h("span", { class: "hint" }, linkSummary(draft.fields.links)),
@@ -333,7 +433,7 @@ export function previewCard(draft: ProjectDraft): HTMLElement {
 
 export function previewAside(draft: ProjectDraft, card: HTMLElement): HTMLElement {
   const where = draft.sectionPath ?? "the projects list";
-  return h("aside", { class: "pe-aside", "aria-label": "Card preview" }, h("h2", { class: "pe-aside-title" }, "Card preview"), card, h("span", { class: "hint" }, `How it appears on ${where} and in the home page’s projects block, in the active theme’s layout.`));
+  return h("aside", { class: "pe-aside", "aria-label": "Card preview" }, h("h2", { class: "pe-aside-title" }, "Card preview"), card, h("span", { class: "hint" }, `How it appears on ${where} and in the home page’s projects block, in the active theme’s layout. Client and role show only on the project’s page.`));
 }
 
 export const backLink = () => h("a", { class: "pe-back", href: href("/projects") }, "← Projects");

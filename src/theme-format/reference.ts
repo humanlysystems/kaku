@@ -70,7 +70,7 @@ function templateSection(title: string, schema: ObjectSchema, skip: readonly str
 export function referenceText(manifest: ThemeManifest): string {
   const base = templateSchema("base", manifest);
   const fallbacks = Object.entries(TEMPLATE_FALLBACK).map(([name, to]) => `${name}.html falls back to ${to}.html`).join("; ");
-  const sections: [string, TemplateName][] = [["home.html", "home"], ["post.html, page.html and project.html", "post"], ["list.html", "list"], ["tag.html", "tag"], ["author.html", "author"], ["search.html", "search"], ["not-found.html", "not-found"]];
+  const sections: [string, TemplateName][] = [["home.html", "home"], ["post.html, page.html, project.html and note.html", "post"], ["list.html", "list"], ["notes.html", "notes"], ["tag.html", "tag"], ["author.html", "author"], ["search.html", "search"], ["not-found.html", "not-found"]];
   return `KAKU THEME REFERENCE
 
 This file describes the theme format: what a theme folder holds, how templates are written, and
@@ -83,8 +83,8 @@ THE FOLDER
 theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
                     fonts, layouts, imageShape, noImage, menuDefault, textCase, motion, homeDefault,
                     socialLinks and options
-templates/          base.html, home.html, post.html, page.html, project.html, list.html, tag.html,
-                    author.html, search.html, not-found.html
+templates/          base.html, home.html, post.html, page.html, project.html, note.html,
+                    list.html, notes.html, tag.html, author.html, search.html, not-found.html
 templates/partials/ pieces the templates share, placed with {{> name}}; a partial in
                     templates/partials/cards/row.html is {{> cards/row}}
 assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), images/ (PNG, JPEG,
@@ -145,7 +145,7 @@ ${KAKU_PARTS.map((part) => `{{> kaku/${part}}}\n    ${wrap(PART_NOTES[part], "  
 
 BODY CLASSES
 
-${wrap("Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages and projects, with width-standard, width-wide or width-full on pages; view-list on section lists, tag pages, author pages, the search page and the 404 page, with layout-wide on a list of posts drawn in a photo layout.", "")}
+${wrap("Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages, projects and notes, with width-standard, width-wide or width-full on pages; view-list on section lists, the notes list, tag pages, author pages, the search page and the 404 page, with layout-wide on a list of posts drawn in a photo layout.", "")}
 
 
 LIMITS
@@ -166,6 +166,6 @@ ${templateSection("base.html", base, COMMON)}
 
 ${sections.map(([title, name]) => templateSection(title, templateSchema(name, manifest), COMMON)).join("\n\n")}
 
-${templateSection("An entry", { type: "object", about: "A post, page or project, wherever a template receives one: entry, related.older, each item of list.entries, and so on. The fields are named from the entry itself, as entry.title on a post page or title inside {{#each list.entries}}.", fields: { entry: { ...entrySchema("The entry."), entry: false } } }, [])}
+${templateSection("An entry", { type: "object", about: "A post, page, project or note, wherever a template receives one: entry, related.older, each item of list.entries, and so on. The fields are named from the entry itself, as entry.title on a post page or title inside {{#each list.entries}}.", fields: { entry: { ...entrySchema("The entry."), entry: false } } }, [])}
 `;
 }

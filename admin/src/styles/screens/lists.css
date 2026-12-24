@@ -102,6 +102,16 @@
 .pe-panel { padding: 20px 22px; display: flex; flex-direction: column; gap: 18px; }
 .pe-panel ~ .pe-panel { gap: 14px; }
 .pe-panel-title { font-size: 15px; font-weight: 700; }
+/* Details and Photos (ProjectEditorPortfolio): a title with its explanation, kind suggestions, the gallery. */
+.pe-panel-head { display: flex; flex-direction: column; gap: 4px; }
+.pe-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pe-suggestion { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--muted-soft); font-size: 13px; color: var(--text); cursor: pointer; }
+.pe-suggestion:hover { background: var(--segment); }
+.pe-photos { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+/* The project's gallery is the panel's only content, so its toolbar always shows, above the photos. */
+.pe-photos .ed-gallery { align-self: stretch; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.pe-photos .ed-gallery-toolbar { display: flex; position: static; transform: none; align-self: flex-start; }
+.pe-preview-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pe-icon { display: flex; align-items: center; gap: 14px; }
 .pe-icon-text { display: flex; flex-direction: column; gap: 6px; }
 .pe-icon-actions { display: flex; gap: 8px; }

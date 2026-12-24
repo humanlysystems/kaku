@@ -1,5 +1,6 @@
-// The publish step (Publish, PublishSchedule and PublishPage mockups): how the entry looks in lists
-// and search on the left, its settings and Publish or Schedule on the right. Settings changes go
+// The publish step (Publish, PublishSchedule, PublishPage, PublishFormatPhoto, PublishDatePast and
+// PublishedChangeDate mockups): how the entry looks in lists and search on the left, its settings and
+// Publish or Schedule on the right. Settings changes go
 // into the working copy through the editor's autosave, like any edit.
 
 import { api } from "../api";
@@ -8,7 +9,8 @@ import { icon } from "../icons";
 import { can, session } from "../session";
 import { formatDateTime, formatDayMonth } from "./format";
 import { type Menus, menuPlaceField, type MenuPlace } from "./editor-page-menus";
-import { counterField, searchPreview, SEO_GUIDANCE, SEO_LIMITS, slugField, slugFromTitle, tagField, underlineField } from "./editor-publish-fields";
+import { counterField, searchPreview, SEO_GUIDANCE, SEO_LIMITS, slugField, slugFromTitle, tagField, tagNames, underlineField } from "./editor-publish-fields";
+import { formatField, publishedDateField, type PublishedDateField, publishTimeField, type WhenField, type Zone } from "./editor-publish-when";
 import { chooseTimeCard, scheduledCard, scheduleZone } from "./editor-schedule";
 import { type Entry, type EntryFields, type PostSection, type ScheduledCopy, sectionName, siteHost } from "./editor-types";
 import { busy, button, errorMessage, notice, segmented, switchRow } from "./ui";
@@ -44,12 +46,14 @@ export interface PublishOptions {
   canChangeSection: boolean;
   /** The post's top-level (h2) headings, which make its contents list. */
   headingCount: number;
+  /** True when the post holds photos and no text, which picks the Photo format until someone chooses. */
+  photosOnly: boolean;
   sections: PostSection[];
   fromMedia: () => Promise<MediaItem | null>;
   upload: () => Promise<MediaItem | null>;
   onClose: () => void;
-  /** Saves, then publishes now (null) or at a time. Throws the server's error. */
-  publish: (scheduledFor: string | null) => Promise<void>;
+  /** Saves, then publishes now (null) or at a time; `publishedAt` gives the post another date. Throws the server's error. */
+  publish: (scheduledFor: string | null, publishedAt?: string | null) => Promise<void>;
   cancelSchedule: () => Promise<void>;
   unpublish: () => void;
   reload: () => void;
@@ -275,7 +279,7 @@ function commentSettingsHint(reading: ReadingDefaults | null): string {
   const { enabled, closeAfterDays } = reading.comments;
   if (!enabled) return `${STARTS_FROM_READING} Comments are off for the whole site there.`;
   const closes = CLOSE_AFTER_TEXT[closeAfterDays];
-  return closes ? `${STARTS_FROM_READING} Comments close ${closes} after publishing` : STARTS_FROM_READING;
+  return closes ? `${STARTS_FROM_READING} Comments close ${closes} after the post’s date` : STARTS_FROM_READING;
 }
 
 /** Share buttons are off unless Settings › Reading turns them on, so the hint says when they are. */
@@ -319,18 +323,61 @@ function statusLine(entry: Entry, title: string): string {
   return `${title} · draft`;
 }
 
+/** A post's date fields, filled in once the time zone is known: Publish time before it is live, Published date after. */
+interface Timing {
+  when: WhenField | null;
+  dated: PublishedDateField | null;
+  /** Draws the buttons again, as their labels follow the Publish time choice. */
+  redraw: () => void;
+}
+
+function timingFields(options: PublishOptions, zone: Promise<Zone>, timing: Timing): HTMLElement | null {
+  const { entry, draft } = options;
+  if (entry.type !== "post" || entry.status === "scheduled") return null;
+  const holder = h("div");
+  void zone.then((found) => {
+    if (entry.status === "published" && entry.published_at) {
+      timing.dated = publishedDateField(entry.published_at, found, `${siteHost()}/${draft.slug}`);
+      replace(holder, timing.dated.element);
+    } else {
+      timing.when = publishTimeField(found, () => timing.redraw());
+      replace(holder, timing.when.element);
+    }
+    timing.redraw();
+  });
+  return holder;
+}
+
+/** The main button's label and what it sends, from the Publish time or Published date fields. */
+function mainAction(options: PublishOptions, timing: Timing): { label: string; send: () => { scheduledFor: string | null; publishedAt: string | null } | null } {
+  const { entry } = options;
+  if (entry.status === "published") {
+    return {
+      label: "Publish changes",
+      send: () => {
+        const changed = timing.dated?.changedTo() ?? null;
+        return changed === undefined ? null : { scheduledFor: null, publishedAt: changed };
+      },
+    };
+  }
+  if (entry.type === "page") return { label: "Publish page", send: () => ({ scheduledFor: null, publishedAt: null }) };
+  const choice = timing.when?.choice() ?? { kind: "now" as const };
+  if (choice.kind === "now") return { label: "Publish now", send: () => ({ scheduledFor: null, publishedAt: null }) };
+  if (choice.kind === "invalid") return { label: "Publish", send: () => null };
+  return { label: choice.future ? "Schedule" : "Publish", send: () => (choice.future ? { scheduledFor: choice.iso, publishedAt: null } : { scheduledFor: null, publishedAt: choice.iso }) };
+}
+
 /** The buttons under the settings, or a schedule card in their place. */
-function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null): HTMLElement {
+function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null, zone: Promise<Zone>, timing: Timing): HTMLElement {
   const { entry, draft } = options;
   const area = h("div", { class: "ed-pub-actions-area" });
   const error = h("div", { class: "ed-pub-error" });
   const isLive = entry.status === "published";
   const title = draft.title || "Untitled";
-  const zone = scheduleZone();
-  const run = async (scheduledFor: string | null) => {
+  const run = async (scheduledFor: string | null, publishedAt: string | null = null) => {
     replace(error);
     try {
-      await options.publish(scheduledFor);
+      await options.publish(scheduledFor, publishedAt);
       if (menuPlace && scheduledFor === null) await menuPlace.apply(`/${draft.slug}`, title);
       options.onClose();
     } catch (failure) {
@@ -363,8 +410,18 @@ function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null): HTML
       );
       return;
     }
-    const publishLabel = isLive ? "Publish changes" : entry.type === "page" ? "Publish page" : "Publish";
-    const publish = button(publishLabel, () => void busy(publish, () => run(null)), { extraClass: "ed-pub-main" });
+    const action = mainAction(options, timing);
+    const choosingDate = Boolean(timing.when && timing.when.choice().kind !== "now");
+    const publish = button(
+      action.label,
+      () => {
+        const sent = action.send();
+        if (!sent) return replace(error, notice("Pick a valid date and time.", "danger"));
+        void busy(publish, () => run(sent.scheduledFor, sent.publishedAt));
+      },
+      { extraClass: "ed-pub-main" },
+    );
+    if (choosingDate && timing.when) publish.setAttribute("aria-describedby", timing.when.hintId);
     replace(
       area,
       error,
@@ -372,12 +429,13 @@ function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null): HTML
         "div",
         { class: "ed-pub-actions" },
         publish,
-        // Pages are not scheduled (PublishPage mockup).
-        entry.type === "post" ? button(isLive ? "Schedule changes" : "Schedule", () => void showChooser(null), { kind: "btn2", extraClass: "ed-pub-second" }) : null,
+        // Pages are not scheduled (PublishPage mockup); a date in Publish time schedules on its own (PublishDatePast).
+        entry.type === "post" && !choosingDate ? button(isLive ? "Schedule changes" : "Schedule", () => void showChooser(null), { kind: "btn2", extraClass: "ed-pub-second" }) : null,
         h("button", { type: "button", class: "ed-link-button", onclick: options.onClose }, "Back to editing"),
       ),
     );
   }
+  timing.redraw = () => void drawDefault();
   void drawDefault();
   return area;
 }
@@ -391,10 +449,13 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
     options.changed();
   };
   const categories = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=category").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
-  const tagNames = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=tag").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
+  const tagSuggestions = isPost ? tagNames() : Promise.resolve([]);
   const menuPlace = !isPost && menus ? menuPlaceField(menus, entry.public_path) : null;
   const reading = isPost ? readingDefaults() : Promise.resolve(null);
   const search = searchSection(options, isPost);
+  const zone = scheduleZone();
+  const timing: Timing = { when: null, dated: null, redraw: () => undefined };
+  const dateFields = timingFields(options, zone, timing);
   const pin = isPost && options.canPin ? pinRow(options) : null;
   const onSectionChange = () => {
     pin?.refresh();
@@ -404,9 +465,11 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
     h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"))),
+    dateFields,
     isPost ? sectionAndCategory(options, categories, onSectionChange) : null,
+    isPost ? formatField(() => draft.fields, options.photosOnly, (format) => fields({ format })) : null,
     pin?.element,
-    isPost ? tagField(draft.tags, tagNames, (tags) => ((draft.tags = tags), options.changed())) : null,
+    isPost ? tagField(draft.tags, tagSuggestions, (tags) => ((draft.tags = tags), options.changed())) : null,
     isPost
       ? segmentedField(
           "Cover on the post page",
@@ -439,7 +502,7 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
           (value) => fields({ width: value as PageWidth }),
         ),
     search.element,
-    actionsArea(options, menuPlace),
+    actionsArea(options, menuPlace, zone, timing),
     isPost ? null : h("p", { class: "ed-pub-note" }, "Pages have no section, category, tags or date, and are not scheduled."),
   );
   return { element, refresh: search.refresh };

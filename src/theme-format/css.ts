@@ -13,6 +13,10 @@ const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(|\bimage\(|\bcross-fade\(/g
 // cross-fade() are specified to as well, though no browser loads that yet. Kaku lets them list only
 // url() candidates, so every file a stylesheet loads goes through the url() check below.
 const LIST_LOADER = /\b(?:-webkit-)?(image-set|src|image|cross-fade)\(/gi;
+// What may follow a candidate's url(): one resolution (2x, 1.5dppx) or percentage (cross-fade's 50%),
+// nothing else. An allow-list, because a custom function (--f()), attr() or a later CSS function there
+// can add a comma and a quoted address once the browser substitutes it.
+const CANDIDATE_TAIL = /^\s*(?:(?:\d+\.?\d*|\.\d+)(?:x|dppx|dpi|dpcm|%)\s*)?$/i;
 // A type() hint in an image-set() candidate holds a MIME type, not an address, so its string may stay.
 // The string may hold no backslash or newline, so it ends where a browser ends it.
 const TYPE_HINT = /\btype\(\s*(?:"[^"\\\n]*"|'[^'\\\n]*')\s*\)/gi;
@@ -162,7 +166,7 @@ function candidateProblem(name: string, candidate: string): string | null {
   const urlEnd = opensWithUrl ? closingParen(trimmed, 3) : -1;
   const rest = (urlEnd === -1 ? trimmed : trimmed.slice(urlEnd + 1)).replace(TYPE_HINT, "");
   if (/["']/.test(rest)) return `${name}() with a quoted address is not supported: write each file as url(), which Kaku checks is in the theme's assets folder.`;
-  if (/\bvar\(/i.test(rest) || !opensWithUrl) return `${name}() may list only url() files, not ${trimmed.slice(0, 40) || "nothing"}: write each file as url(), which Kaku checks is in the theme's assets folder.`;
+  if (!opensWithUrl || !CANDIDATE_TAIL.test(rest)) return `${name}() may list only url() files, each with at most a size such as 2x or a percentage, not ${trimmed.slice(0, 40) || "nothing"}: write each file as url(), which Kaku checks is in the theme's assets folder.`;
   return null;
 }
 

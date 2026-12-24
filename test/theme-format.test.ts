@@ -364,6 +364,10 @@ describe("Stylesheets", () => {
     expect(errors('a{background:image("https://evil.example/x.png")}').join(" ")).toContain("image()");
     expect(errors("a{background:cross-fade(url(https://evil.example/x.png) 50%, url(images/b.png))}").join(" ")).toContain("points outside");
     expect(errors("a{background:cross-fade(url(images/b.png) 50%, url(images/b.png))}")).toEqual([]);
+    // After a candidate's url() only a size or percentage may follow: a custom function there can add an address.
+    expect(errors('@function --f() { result: , "https://e.example/x" 1x; }\na{background-image:image-set(url(images/b.png) 0.1x --f())}').join(" ")).toContain("may list only url()");
+    expect(errors("a{background:cross-fade(url(images/b.png) --f())}").join(" ")).toContain("may list only url()");
+    expect(errors('a{background-image:image-set(url(images/b.png) 1x type("image/png"), url(images/b.png) 2.5dppx)}')).toEqual([]);
     // A type() hint string runs no further than a browser's string does.
     expect(errors('a{background-image:image-set(url(images/b.png) type("\n) \'https://e.example/x\' ")\n)}').length).toBeGreaterThan(0);
     expect(errors('p::before{content:"<!-- -->"} /* <!-- */')).toEqual([]);

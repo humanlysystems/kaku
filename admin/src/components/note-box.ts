@@ -176,7 +176,7 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
   };
 
   const edit = async (id: string): Promise<void> => {
-    const loaded = await api.get<LoadedNote>(`/entries/${id}`);
+    const loaded = await api.get<LoadedNote>(`/entries/${encodeURIComponent(id)}`);
     const { entry } = loaded;
     open = { id: entry.id, version: entry.version, status: entry.status, pinned: entry.pinned === 1, publishedAt: entry.published_at, scheduledFor: entry.scheduled_for };
     tags = loaded.tags;

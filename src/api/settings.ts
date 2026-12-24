@@ -27,6 +27,7 @@ import { policyFacts } from "../render/privacy";
 import type { PublicationData } from "../render/input";
 import { mergeVideos, publishedVideos, videosInBody } from "../render/videos";
 import { senderAddress } from "../mail/outbox";
+import { isInLibrary } from "../media/store";
 
 /** A save carries each changed value twice: the new one, and the one the screen was opened with. */
 const SETTINGS_BODY_BYTES = 128_000;
@@ -390,6 +391,19 @@ function changedFields(before: object, after: object): string[] {
 }
 
 /** Saves one settings group. Security and the admin address need a recent sign-in. */
+/**
+ * The site icon and the share image must be files in Media. Like profile photos, each is checked only
+ * when it changes, so a file trashed later does not block saving the rest of the group.
+ */
+async function checkPictureIds(db: D1Database, group: string, before: unknown, value: unknown): Promise<void> {
+  const pictures = { general: ["iconMediaId", "That site icon is not in Media."], seo: ["shareImageMediaId", "That share image is not in Media."] } as const;
+  if (group !== "general" && group !== "seo") return;
+  const [field, message] = pictures[group];
+  const next = (value as Record<string, unknown>)[field];
+  if (typeof next !== "string" || !next || next === (before as Record<string, unknown>)[field]) return;
+  if (!(await isInLibrary(db, next))) throw badRequest(message, { field });
+}
+
 async function saveGroup(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "settings");
   const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
@@ -428,6 +442,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     const taken = await adminPathTaken(context.env.DB, next.adminPath);
     if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
+  await checkPictureIds(context.env.DB, group, before, value);
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
   // The same hold as the Style save: the appearance group may name an uploaded font that a removal
   // deletes between the check above and this batch.

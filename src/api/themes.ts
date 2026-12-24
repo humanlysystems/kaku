@@ -20,7 +20,7 @@ import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http
 import type { Router } from "../http/router";
 import { asBody, bool, text } from "../http/validate";
 import { fitSectionLayouts, switchedAppearance } from "../../themes/manifests";
-import { checkThemeZip, passedCheck, type ThemeCheck } from "../theme-upload/check";
+import { checkThemeZip, passedCheck, type ThemeCheck, uncheckedTheme } from "../theme-upload/check";
 import { fileSource, parseUploadedThemeKey, uploadedThemeKey, type UploadedThemeRef, versionFolder, zipKey } from "../theme-upload/keys";
 import { deletePrefix, manifestOf, refOf, scriptsOf, storeCheckedVersion, themeById, type ThemeRow, VERSION_COLUMNS, versionById, type VersionRow, ZIP_NAME_METADATA } from "../theme-upload/store";
 
@@ -136,7 +136,12 @@ async function checkUpload(context: ApiContext): Promise<Response> {
   await requireStillSignedIn(context);
   const { user } = requireThemeOwner(context);
   const name = zipName(context);
-  const checked = await checkThemeZip(zip, name);
+  const checked = await checkThemeZip(zip, name).catch((error: unknown) => {
+    // A crash in the checker is Kaku's fault, not the theme's: log it and show a refused check
+    // rather than a bare error, so the owner sees which upload failed and that nothing was kept.
+    console.error(JSON.stringify({ event: "theme_check_crashed", error: error instanceof Error ? error.message : "unknown" }));
+    return uncheckedTheme(zip, name);
+  });
   if (!checked.bundle) {
     await auditFor(context, { action: "theme_checked", target: name.slice(0, 100), outcome: "refused" }).run();
     return json({ check: checked.check, zipName: name, version: null, newVersionOf: null } satisfies CheckResponse);

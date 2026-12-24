@@ -338,6 +338,30 @@ export async function checkThemeZip(zip: Uint8Array, zipName: string): Promise<C
  * only after a check with no problems, so every row passed and only the warnings depend on the theme.
  * The upload screen shows it when the owner comes back to a checked version.
  */
+/**
+ * The failed check shown when the checker itself throws: the owner sees a refused theme with one
+ * problem naming the zip, every check marked as not run, and nothing is stored.
+ */
+export function uncheckedTheme(zip: Uint8Array, zipName: string): CheckedTheme {
+  const notRun = checkRows({ zipBytes: zip.byteLength, fileCount: 0, stopped: null, manifestRead: false, missingTemplates: 0, zipProblems: [], fileProblems: [], readerProblems: [] });
+  return {
+    check: {
+      passed: false,
+      zipBytes: zip.byteLength,
+      fileCount: 0,
+      unpackedBytes: 0,
+      rows: notRun.map((row) => ({ ...row, detail: "Not run: the check stopped on an error", state: "skipped" })),
+      problems: [{ file: zipName, line: null, reason: "This theme could not be checked: Kaku stopped on an error while reading it. Nothing was stored." }],
+      warnings: [],
+      manifest: null,
+      scripts: [],
+      hasScreenshot: false,
+    },
+    bundle: null,
+    files: new Map(),
+  };
+}
+
 export function passedCheck(stored: { manifest: ThemeManifest; scripts: ThemeScript[]; zipBytes: number; fileCount: number; unpackedBytes: number; hasScreenshot: boolean }): ThemeCheck {
   const { manifest, scripts, zipBytes, fileCount } = stored;
   return {

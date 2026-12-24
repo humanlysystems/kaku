@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { THEME_UPLOAD_LIMITS } from "../src/config";
 import { unzip, type UnzipLimits } from "../src/lib/unzip";
-import { checkThemeZip } from "../src/theme-upload/check";
+import { checkThemeZip, uncheckedTheme } from "../src/theme-upload/check";
 import { fileForSource, parseUploadedThemeKey } from "../src/theme-upload/keys";
 import { loaderKeyForSource } from "../src/theme-upload/load";
 import { call, settleSite, signedInAs } from "./helpers";
@@ -30,6 +30,16 @@ function themeEntries(name: string, changes: Record<string, string | Uint8Array 
 }
 
 const LIMITS: UnzipLimits = { archiveBytes: 1024 * 1024, files: 10, unpackedBytes: 64 * 1024, ratio: 100, allowedExtensions: new Set(["txt", "png"]) };
+
+describe("a check that stops on an error in Kaku", () => {
+  it("is a refused theme naming the zip, with every check not run and nothing to store", () => {
+    const { check, bundle } = uncheckedTheme(new Uint8Array(12), "my-theme.zip");
+    expect([check.passed, bundle]).toEqual([false, null]);
+    expect(check.problems).toEqual([{ file: "my-theme.zip", line: null, reason: expect.stringContaining("This theme could not be checked") }]);
+    expect(check.rows.length).toBeGreaterThan(0);
+    expect(check.rows.every((row) => row.state === "skipped")).toBe(true);
+  });
+});
 
 describe("the zip reader", () => {
   it("unpacks stored and deflated files", async () => {

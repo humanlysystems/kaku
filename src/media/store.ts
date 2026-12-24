@@ -25,6 +25,11 @@ export interface MediaRow {
 }
 
 /** Reads a request body up to the size limit, counting bytes as they stream in. */
+/** Whether a media id names a file in the library that is not in the trash. */
+export async function isInLibrary(db: D1Database, mediaId: string): Promise<boolean> {
+  return (await db.prepare("SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL").bind(mediaId).first()) !== null;
+}
+
 export async function readCapped(body: ReadableStream<Uint8Array> | null, maxBytes: number = MEDIA_LIMITS.maxBytes): Promise<Uint8Array> {
   if (!body) throw new MediaError("The upload was empty.");
   const reader = body.getReader();

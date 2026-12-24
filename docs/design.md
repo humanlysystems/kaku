@@ -223,6 +223,7 @@ Each site has its own R2 bucket, and inside it each kind of file has its own pre
 - **Type and key.** The server decides the type from the file’s first bytes and stores its own Content-Type, never the browser’s; the server also picks the key. Every file is served with `nosniff`.
 - **PDFs.** Served as downloads (`Content-Disposition: attachment`) under `Content-Security-Policy: sandbox`, so a PDF never runs as part of the site. That protects the site, not the reader: a PDF still opens in the visitor’s own PDF app.
 - **Half-finished uploads.** The file goes to R2 first, then its D1 row; if the row fails the file is deleted. A daily job removes any R2 file older than a day that has no row.
+- **Picking a file.** A cover, a project icon, the site icon and the share image must each be a file in Media that is not in the trash. The server checks a cover on every save; it checks the other three only when they change, as it does for profile photos, so a file trashed later never blocks saving the rest.
 - **Serving.** `/media/<key>` streams from R2 with a one-year immutable cache header; a replaced image gets a new key.
 - **Deleting.** A file is in use while any working copy, published copy, kept revision, kept site version, menu or setting refers to it (`media_refs`). Deleting an unused file moves it to a trash kept for 30 days; it is removed for good only if still unused then.
 
@@ -371,7 +372,7 @@ Appearance › Themes lists uploaded themes under My themes. Its filter row read
 - Only owners upload, and Kaku asks for a sign-in within the last 10 minutes first. Rolling back to an earlier version and deleting a theme ask for the same.
 - The zip is at most 10 MB, holds at most 500 files, unpacks to at most 40 MB, and no file unpacks to more than 100 times its packed size.
 - Allowed files are `.html`, `.css`, `.js`, `.json`, `.woff2`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif` and `.txt`. Anything else is refused, SVG included, since an SVG file can carry script. Absolute paths, paths that leave the folder, links and hidden files are refused.
-- The check lists errors with file and line, and warnings such as scripts or a missing dark mode. Install is offered only when there are no errors; installing adds the theme, and Use this theme switches to it.
+- The check lists errors with file and line, and warnings such as scripts or a missing dark mode. If the check itself stops on an error in Kaku, the upload is refused with one problem saying the theme could not be checked, every check shows as not run, and nothing is stored. Install is offered only when there are no errors; installing adds the theme, and Use this theme switches to it.
 - A zip whose `theme.json` names an uploaded theme is offered as a new version of it. Every version is kept until the owner deletes it, and each site version records the theme version it was built with, so making an older site version live brings back its theme too.
 - A theme in use cannot be deleted. Appearance offers Download starter theme: Minimal in this format, with the theme reference.
 

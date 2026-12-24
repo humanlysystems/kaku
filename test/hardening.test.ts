@@ -48,6 +48,21 @@ describe("security review fixes", () => {
     expect((await call(media.url)).status).toBe(200);
   });
 
+  it("refuses a site icon, share image or project icon that is not in Media", async () => {
+    const cookie = await signedInAs("missing-media@site.example", "owner");
+    const settings = (await json<{ settings: { general: Record<string, unknown>; seo: Record<string, unknown> } }>(await call("/ctrl/api/settings", { cookie }))).settings;
+    const general = await call("/ctrl/api/settings/general", { method: "PUT", body: { ...settings.general, iconMediaId: "constructor" }, cookie });
+    expect([general.status, (await json<{ message: string }>(general)).message]).toEqual([400, "That site icon is not in Media."]);
+    const seo = await call("/ctrl/api/settings/seo", { method: "PUT", body: { ...settings.seo, shareImageMediaId: "nope" }, cookie });
+    expect([seo.status, (await json<{ message: string }>(seo)).message]).toEqual([400, "That share image is not in Media."]);
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "project" }, cookie }));
+    const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
+    const project = await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version: entry.version, fields: { iconMediaId: "nope" } }, cookie });
+    expect([project.status, (await json<{ message: string }>(project)).message]).toEqual([400, "That icon is not in Media."]);
+    const media = await upload(cookie);
+    expect((await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version: entry.version, fields: { iconMediaId: media.id } }, cookie })).status).toBe(200);
+  });
+
   it("keeps the site icon in use, so it cannot be trashed", async () => {
     const cookie = await signedInAs("icon-owner@site.example", "owner");
     const media = await upload(cookie);

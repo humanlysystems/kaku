@@ -10,13 +10,14 @@ import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
 import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, MEDIA_ADDRESS_MAX_CHARS, readBody } from "../content/body";
 import { normalisedText, noteLabel, noteProblem } from "../content/note";
-import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, getEntry, projectIconId, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, int, oneOf, stringList, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
 import { isValidSlug } from "../lib/paths";
+import { isInLibrary } from "../media/store";
 
 const ENTRY_TYPES = ["post", "note", "page", "project"] as const satisfies readonly EntryType[];
 /** The kinds of entry that take tags; pages have none (docs/design.md, "Data model"). */
@@ -301,10 +302,10 @@ async function saveEntry(context: ApiContext, params: Record<string, string>): P
     const check = await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath);
     if (!check.ok) throw conflict(check.reason, { field: "slug", suggestion: check.suggestion });
   }
-  if (next.cover_media_id) {
-    const cover = await context.env.DB.prepare("SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL").bind(next.cover_media_id).first();
-    if (!cover) throw badRequest("That cover image is not in Media.", { field: "cover_media_id" });
-  }
+  if (next.cover_media_id && !(await isInLibrary(context.env.DB, next.cover_media_id))) throw badRequest("That cover image is not in Media.", { field: "cover_media_id" });
+  // Checked only when it changes, as profile photos are, so an icon trashed later does not block other edits.
+  const icon = entry.type === "project" ? projectIconId(next.fields_json) : null;
+  if (icon && icon !== projectIconId(entry.fields_json) && !(await isInLibrary(context.env.DB, icon))) throw badRequest("That icon is not in Media.", { field: "iconMediaId" });
   const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_saved" });
   if (!result.ok) {
     const current = await getEntry(context.env.DB, entry.id);

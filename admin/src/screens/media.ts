@@ -127,7 +127,8 @@ class MediaLibrary {
       trash: ["The trash is empty", `Files moved to the trash stay here for ${TRASH_DAYS} days.`],
       missing: ["Every image has alt text", "Images without a description show up here."],
     };
-    const [title, text] = empty[this.view.show] ?? ["No files here yet", "Upload images or PDFs, or drop them on this page."];
+    // show comes from the address, so only the table's own keys count.
+    const [title, text] = (Object.hasOwn(empty, this.view.show) ? empty[this.view.show] : undefined) ?? ["No files here yet", "Upload images or PDFs, or drop them on this page."];
     replace(this.grid, h("div", { class: "media-empty" }, emptyState(title, text)));
   }
 

@@ -16,7 +16,26 @@ const LIST_LOADER = /\b(?:-webkit-)?(image-set|src)\(/gi;
 const TYPE_HINT = /\btype\(\s*(?:"[^"]*"|'[^']*')\s*\)/gi;
 
 /** CSS with its backslash escapes read, to spot a url( or @import spelt with escapes. */
-const unescaped = (css: string): string => css.replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16) || 0xfffd)).replace(/\\(.)/g, "$1");
+const unescaped = (css: string): string => css.replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex: string) => String.fromCodePoint(codePointOf(hex))).replace(/\\(.)/g, "$1");
+
+/** The character a CSS hex escape names; zero, a surrogate or a value past Unicode reads as U+FFFD, as in browsers. */
+function codePointOf(hex: string): number {
+  const value = Number.parseInt(hex, 16);
+  return value === 0 || value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff) ? 0xfffd : value;
+}
+
+/**
+ * An escape outside a string that spells a letter, @, - or (: such an escape can name a function or
+ * an at-rule (u\72l(, @\69mport) the scans would not see, and no stylesheet needs one there.
+ */
+function spellsName(css: string, index: number): boolean {
+  const hex = /^[0-9a-f]{1,6}/i.exec(css.slice(index + 1, index + 7))?.[0];
+  const char = hex ? String.fromCodePoint(codePointOf(hex)) : (css[index + 1] ?? "");
+  return /[A-Za-z@(-]/.test(char);
+}
+
+/** A stylesheet with an escape outside a string that spells part of a name. */
+class EscapedName extends Error {}
 
 /** The index just past the quoted string that opens at `start`, reading backslash escapes inside it. */
 function stringEnd(css: string, start: number): number {
@@ -40,6 +59,7 @@ function withoutComments(css: string): string {
   while (index < css.length) {
     const char = css[index]!;
     if (char === "\\") {
+      if (spellsName(css, index)) throw new EscapedName();
       out += css.slice(index, index + 2);
       index += 2;
     } else if (startsUnquotedUrl(css, index) && !/[\w-]/.test(css[index - 1] ?? "")) {
@@ -183,6 +203,7 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
   try {
     scanned = withoutComments(css);
   } catch (error) {
+    if (error instanceof EscapedName) return { css, errors: [new TemplateError(file, null, "The stylesheet writes a letter, @, - or ( as a backslash escape outside a quoted string; write it plainly.")] };
     if (!(error instanceof UnclosedComment)) throw error;
     return { css, errors: [new TemplateError(file, null, "A /* comment or a quoted string is never closed; close each one, since Kaku joins the theme's stylesheets.")] };
   }

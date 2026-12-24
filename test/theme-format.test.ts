@@ -328,7 +328,7 @@ describe("Stylesheets", () => {
     expect(errors("a{background:url(data:image/png;base64,AAAA)}")[0]).toContain("points outside the theme");
     expect(errors("a{background:url(images/missing.png)}")[0]).toContain("which is not in the theme");
     expect(errors('@import "other.css";')[0]).toContain("@import is not supported");
-    expect(errors("a{background:u\\72l(https://evil.example/x.png)}")[0]).toContain("backslash escapes");
+    expect(errors("a{background:u\\72l(https://evil.example/x.png)}")[0]).toContain("backslash escape");
     // image-set() and src() with a quoted address would load it without url().
     expect(errors('a{background:image-set("https://evil.example/x.png" 1x)}')[0]).toContain("image-set() with a quoted address");
     expect(errors('a{background:-webkit-image-set("https://evil.example/x.png" 1x)}')[0]).toContain("image-set() with a quoted address");
@@ -351,6 +351,11 @@ describe("Stylesheets", () => {
     expect(errors(".a{color:red}/*")[0]).toContain("never closed");
     expect(errors('p{content:"abc\\')[0]).toContain("never closed");
     expect(errors("a{background:image-set(url(images/b.png) 1x")[0]).toContain("never closed");
+    // A letter spelt as an escape outside a string can name a loader the scans miss, so it is refused.
+    for (const sheet of ["a{b:\\41 src(url(images/b.png))} c{background:u\\72l(https://evil.example/x)}", '@\\69mport "https://evil.example/x.css";', "c{background:u\\rl(/*)} d{background:url(https://evil.example/x)} e{f:*/)}"]) expect(errors(sheet).join(" ")).toContain("backslash escape");
+    // Escapes inside strings and of other characters stay allowed; an escape past Unicode is no crash.
+    expect(errors('p::before{content:"\\201C"} .a\\:b{color:red}')).toEqual([]);
+    expect(errors('p::before{content:"\\110000"}')).toEqual([]);
     // An escaped ) or quote, or a newline, ends no url() for the browser, so such a url( is refused.
     expect(errors('@x url(images/b.png?\\)")/*";@import url(https://evil.example/x.css);*/').length).toBeGreaterThan(0);
     expect(errors('a{b:url("images/b.png?\\")";/*x*/}').length).toBeGreaterThan(0);

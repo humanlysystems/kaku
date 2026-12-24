@@ -8,7 +8,7 @@ import { mayUseCodes } from "../auth/codes";
 import { createInvite } from "../auth/invites";
 import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
-import { cancelCodeInvitesStatement, cancelEmailChangesStatement, endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, ownerSessionLive, readSession, rotateSessionStatement, sessionCookie, sessionLive } from "../auth/sessions";
+import { cancelCodeInvitesStatement, cancelEmailChangesStatement, endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, ownerSessionLive, passkeyDeadline, readSession, rotateSessionStatement, sessionCookie, sessionLive } from "../auth/sessions";
 import { WebAuthnError } from "../auth/webauthn";
 import { auditRowWritten, type SqlCondition } from "../db/audit";
 import { readSettings, type SettingsGroups } from "../db/settings";
@@ -25,7 +25,7 @@ import { sendJob } from "../publisher/ops";
 
 async function me(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
-  return json({ user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
+  return json({ user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeyDeadline: passkeyDeadline(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
 }
 
 async function updateMe(context: ApiContext): Promise<Response> {
@@ -441,7 +441,7 @@ async function signInHistory(context: ApiContext, params: Record<string, string>
   if (params.id !== session.user.id) requireCapability(context, "users");
   // Anyone can fail to sign in as someone, so refused tries have their own, shorter limit and cannot
   // push the sign-ins that worked off the list.
-  const newest = "SELECT * FROM (SELECT action, target, outcome, ip_prefix, user_agent, at FROM audit_log WHERE user_id = ?1 AND action = 'sign_in' AND outcome";
+  const newest = "SELECT * FROM (SELECT action, target, outcome, ip_prefix, place, user_agent, at FROM audit_log WHERE user_id = ?1 AND action = 'sign_in' AND outcome";
   const rows = `${newest} = 'done' ORDER BY at DESC LIMIT 40) UNION ALL ${newest} != 'done' ORDER BY at DESC LIMIT 10)`;
   // A passkey removed since leaves its sign-ins without a name.
   const label = "(SELECT label FROM passkeys WHERE user_id = ?1 AND 'passkey:' || id = target) AS passkey_label";

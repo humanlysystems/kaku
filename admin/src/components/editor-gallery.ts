@@ -1,6 +1,6 @@
 // A gallery in the editor (EditorGallery mockup): its photos in the chosen layout, each with a drag
-// handle, Remove and its own caption, and a toolbar above it while it is selected for the layout,
-// Add images and Remove gallery. Every change is one transaction on the gallery's attributes, so undo
+// handle, Remove and its own caption, and a toolbar above it and a line of help below it while it is
+// selected: the layout, Add images and Remove gallery. Every change is one transaction on the gallery's attributes, so undo
 // steps back through them as through typing.
 
 import type { Node as ProseNode } from "prosemirror-model";
@@ -14,6 +14,13 @@ import { toast } from "./ui";
 
 /** The server's limit (src/config.ts, GALLERY_LIMITS.images); the server refuses a longer gallery. */
 export const GALLERY_MAX_IMAGES = 40;
+/** The server's limit on one caption (GALLERY_LIMITS.captionChars); the server refuses a longer one. */
+export const GALLERY_CAPTION_MAX = 300;
+
+const GALLERY_HINT = "Drag a photo by its handle to move it; the line shows where it lands. Each photo also has Remove. Each photo has its own caption. Add images picks more from Media or uploads new ones.";
+
+/** A caption as stored: one line, so pasted line breaks become spaces, and no longer than the server keeps. */
+export const galleryCaption = (text: string): string => text.replace(/\s*\n\s*/g, " ").slice(0, GALLERY_CAPTION_MAX);
 
 const LAYOUTS: { value: GalleryLayout; label: string; title: string; icon: EditorIconName }[] = [
   { value: "grid", label: "Layout: grid", title: "Grid", icon: "layoutGrid" },
@@ -36,6 +43,22 @@ export function moved<T>(items: readonly T[], from: number, to: number): T[] {
 export interface GallerySources {
   /** Picks images from Media or uploads new ones; resolves with them, or [] when cancelled. */
   pickImages: (limit: number) => Promise<MediaItem[]>;
+}
+
+/**
+ * The picture that follows the pointer while a photo is dragged (EditorGallery mockup): the whole photo
+ * with its handle, tilted and lifted. The browser copies the element when the drag starts, so it is
+ * in the page only for that moment.
+ */
+function showDragPreview(transfer: DataTransfer, image: GalleryImage): void {
+  const preview = h(
+    "div",
+    { class: "ed-gallery-drag-preview", "aria-hidden": "true" },
+    h("div", { class: "ed-gallery-picture" }, h("img", { src: image.src, alt: "" }), h("span", { class: ["ed-gallery-control", "ed-gallery-grip"] }, editorIcon("grip", 14, 3.2))),
+  );
+  document.body.append(preview);
+  transfer.setDragImage(preview, 24, 24);
+  setTimeout(() => preview.remove(), 0);
 }
 
 class GalleryView implements NodeView {
@@ -71,7 +94,7 @@ class GalleryView implements NodeView {
     this.grid = h("div", { class: "ed-gallery-grid", role: "group" });
     // Moves by keyboard are read out here, since the photo itself does not move under the focus.
     this.status = h("span", { class: "vh", role: "status" });
-    this.dom = h("div", { class: "ed-gallery", contenteditable: "false" }, this.toolbar, this.grid, this.status);
+    this.dom = h("div", { class: "ed-gallery", contenteditable: "false" }, this.toolbar, this.grid, h("p", { class: "ed-gallery-hint" }, GALLERY_HINT), this.status);
     this.dom.addEventListener("mousedown", (event) => {
       if (event.target === this.grid || event.target === this.dom) this.select();
     });
@@ -137,17 +160,23 @@ class GalleryView implements NodeView {
       this.moveImage(index, index + step, true);
     });
     const remove = h("button", { type: "button", class: ["ed-gallery-control", "ed-gallery-remove"], "aria-label": `Remove photo ${number} from the gallery`, onclick: () => this.removeImage(index) }, editorIcon("close", 14, 2));
-    const caption = h("textarea", { class: ["ed-caption", "ed-gallery-caption"], rows: 1, placeholder: "Add a caption", "aria-label": `Caption for photo ${number}`, value: image.caption });
+    // maxlength stops typing and pasting at the server's limit, as the cover caption does.
+    const caption = h("textarea", { class: ["ed-caption", "ed-gallery-caption"], rows: 1, maxlength: GALLERY_CAPTION_MAX, placeholder: "Add a caption", "aria-label": `Caption for photo ${number}`, value: image.caption });
     caption.addEventListener("input", () => this.writeCaption(index, caption.value));
     caption.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.isComposing) event.preventDefault();
     });
     const picture = h("div", { class: "ed-gallery-picture" }, h("img", { src: image.src, alt: image.alt, loading: "lazy" }), grip, remove);
-    const figure = h("figure", { class: "ed-gallery-item" }, picture, caption);
+    // While the photo is dragged its place shows an empty slot with this line instead of its caption.
+    const movingLabel = h("span", { class: "ed-gallery-moving-label", "aria-hidden": "true" }, `Moving photo ${number}`);
+    const figure = h("figure", { class: "ed-gallery-item" }, picture, caption, movingLabel);
     grip.addEventListener("dragstart", (event) => {
       this.dragFrom = index;
       event.dataTransfer?.setData("text/plain", String(index));
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        showDragPreview(event.dataTransfer, image);
+      }
       figure.classList.add("ed-gallery-moving");
     });
     grip.addEventListener("dragend", () => {
@@ -177,9 +206,8 @@ class GalleryView implements NodeView {
     return event.clientX > box.left + box.width / 2;
   }
 
-  /** A caption is one line, so pasted line breaks become spaces. */
   private writeCaption(index: number, text: string): void {
-    const caption = text.replace(/\s*\n\s*/g, " ");
+    const caption = galleryCaption(text);
     if (this.images[index]?.caption === caption) return;
     this.write({ images: this.images.map((image, at) => (at === index ? { ...image, caption } : image)) });
   }
@@ -208,7 +236,7 @@ class GalleryView implements NodeView {
     }
     this.grid.querySelectorAll("textarea").forEach((field, index) => {
       const caption = next[index]?.caption ?? "";
-      if (field.value.replace(/\s*\n\s*/g, " ") !== caption) field.value = caption;
+      if (galleryCaption(field.value) !== caption) field.value = caption;
     });
     return true;
   }

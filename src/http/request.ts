@@ -32,6 +32,21 @@ function expandIpv6(ip: string): string[] | null {
 
 export const userAgent = (request: Request): string => (request.headers.get("User-Agent") ?? "").slice(0, 300);
 
+/** The most characters of a place kept, against an odd value from upstream. */
+const PLACE_CHARS = 80;
+
+/**
+ * The approximate place Cloudflare puts the client in, "London, GB", or the country alone when the
+ * city is unknown; empty locally, where there is no `cf`. Sign-ins record it for "Where" in Your
+ * account › Security, as the privacy policy says (src/render/privacy.ts).
+ */
+export function approximatePlace(request: Request): string {
+  const cf = request.cf as { city?: unknown; country?: unknown } | undefined;
+  const city = typeof cf?.city === "string" ? cf.city.trim() : "";
+  const country = typeof cf?.country === "string" && /^[A-Z]{2}$/.test(cf.country) ? cf.country : "";
+  return [city, country].filter(Boolean).join(", ").slice(0, PLACE_CHARS);
+}
+
 const CHANGE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**

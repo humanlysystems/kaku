@@ -133,6 +133,10 @@ describe("/search", () => {
     expect(html).toContain('<a href="/quiet-harbour">Quiet harbour</a>');
     expect(html).toContain("<mark>walking</mark>");
     expect(html).toContain('<meta name="robots" content="noindex">');
+    // Not indexed, so not offered to search engines either.
+    const sitemap = await (await call("/sitemap.xml")).text();
+    expect(sitemap).toContain("/quiet-harbour</loc>");
+    expect(sitemap).not.toContain("/search</loc>");
     expect(await (await call("/search?q=lighthouse")).text()).toContain("No results for “lighthouse”");
     expect(await (await call("/search")).text()).toContain('<form class="search-form"');
     const index = await call("/search-index.json");

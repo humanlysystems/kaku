@@ -1,5 +1,10 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { createExecutionContext } from "cloudflare:test";
+import type { ApiContext } from "../src/api/context";
+import { addRedirect } from "../src/api/redirects";
+import { readSession } from "../src/auth/sessions";
+import { REDIRECT_LIMITS } from "../src/config";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -79,9 +84,37 @@ describe("Settings › Reading › Redirects", () => {
 
     const found = await list(owner, "?q=moving-page");
     expect(found.redirects).toEqual([{ from: "/moving-page", to: "/moved-page", source: "address_change" }]);
+    // An address saved but not published yet is not where visitors land, so the panel keeps the published one.
+    const { entry: published } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie: owner }));
+    expect((await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: published.version, slug: "moved-again" } })).status).toBe(200);
+    expect((await list(owner, "?q=moving-page")).redirects).toEqual([{ from: "/moving-page", to: "/moved-page", source: "address_change" }]);
     expect((await remove(owner, "/moving-page")).status).toBe(200);
     await settleSite();
     expect((await call("/moving-page")).status).toBe(404);
+  });
+
+  it("refuses a chain still unresolved after the hop limit", { timeout: 60_000 }, async () => {
+    const owner = await signedInAs("redirects-long@site.example", "owner");
+    for (let hop = 0; hop < REDIRECT_LIMITS.maxHops; hop++) expect((await add(owner, `/hop-${hop}`, `/hop-${hop + 1}`)).status).toBe(201);
+    // /hop-0 now reaches /hop-20 in 20 hops and stops there, so one more in front still resolves.
+    expect((await add(owner, "/hop-start", "/hop-0")).status).toBe(201);
+    // A redirect from /hop-20 onwards makes the chain from /hop-start longer than the limit can follow.
+    expect((await add(owner, "/hop-20", "/hop-end")).status).toBe(201);
+    const refused = await add(owner, "/hop-before", "/hop-start");
+    expect(refused.status).toBe(400);
+    expect(await env.DB.prepare("SELECT 1 FROM path_owners WHERE path = '/hop-before'").first()).toBeNull();
+  });
+
+  it("checks for a loop inside the batch that adds the redirect", { timeout: 30_000 }, async () => {
+    const owner = await signedInAs("redirects-race@site.example", "owner");
+    // The reciprocal redirect lands after the request's own check, as a racing request's would.
+    await env.DB.prepare("INSERT INTO redirects (from_path, match, to_url, code, source, created_at) VALUES ('/race-b', 'exact', '/race-a', 301, 'manual', ?)").bind(new Date().toISOString()).run();
+    const session = await readSession(env.DB, new Request(env.SITE_ORIGIN, { headers: { Cookie: owner } }));
+    const context: ApiContext = { request: new Request(`${env.SITE_ORIGIN}/ctrl/api/redirects`, { method: "POST" }), env, ctx: createExecutionContext(), url: new URL(`${env.SITE_ORIGIN}/ctrl/api/redirects`), adminPath: "/ctrl", session, ip: "2001:db8::1" };
+    expect(await addRedirect(context, { from: "/race-a", to: "/race-b", source: "manual" })).toBe("loop");
+    expect(await env.DB.prepare("SELECT 1 FROM redirects WHERE from_path = '/race-a'").first()).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM path_owners WHERE path = '/race-a'").first()).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM audit_log WHERE action = 'redirect_added' AND target = '/race-a'").first()).toBeNull();
   });
 
   it("is for owners only, and pages through long lists", { timeout: 60_000 }, async () => {

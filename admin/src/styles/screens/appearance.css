@@ -262,7 +262,9 @@
 .ap-frame-colour-black { --swatch: #1d1d1f; }
 .ap-swatch-dot.ap-frame-colour-white { box-sizing: border-box; border: 1px solid var(--line-strong); }
 .ap-swatch-dot.ap-frame-colour-cream { box-sizing: border-box; border: 1px solid #a39878; }
-.ap-style-preview-photo { align-self: center; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; width: 170px; box-sizing: border-box; background: var(--swatch); }
+.ap-style-preview-figure { align-self: center; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; width: 170px; }
+.ap-style-preview-photo { display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; background: var(--swatch); }
+.ap-style-preview-photo-none { background: none; }
 .ap-style-preview-photo-thin { padding: 1px; }
 .ap-style-preview-photo-wide { padding: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
 .ap-style-preview-photo-polaroid { padding: 8px 8px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
@@ -270,4 +272,6 @@
 .ap-style-preview-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; background: #eef0f2; color: var(--text-3); font-size: 11px; }
 .ap-style-preview-caption { padding: 4px 0 10px; text-align: center; font-family: var(--font-writing); font-size: 13px; font-style: italic; color: var(--text-2); }
 .ap-frame-colour-black .ap-style-preview-caption { color: #f2f2f7; }
+/* Under the frame the caption keeps its look and only moves out of the band. */
+.ap-style-preview-caption-under { padding: 0; }
 .ap-style-preview-justify .ap-style-preview-body { text-align: justify; hyphens: auto; }

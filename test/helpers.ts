@@ -132,7 +132,7 @@ export async function makeAssertion(key: SoftKey, credentialId: string, challeng
 const randomHex = (): string => crypto.getRandomValues(new Uint16Array(1))[0]!.toString(16);
 
 /** Calls the Worker on the site's own origin, with JSON (or raw bytes) and an Origin header like a browser. */
-export async function call(path: string, options: { method?: string; body?: unknown; raw?: Uint8Array; contentType?: string; cookie?: string; origin?: string | null; ip?: string } = {}): Promise<Response> {
+export async function call(path: string, options: { method?: string; body?: unknown; raw?: Uint8Array; contentType?: string; cookie?: string; origin?: string | null; ip?: string; cf?: { city?: string; country?: string } } = {}): Promise<Response> {
   // A fresh documentation-range /64 per call keeps per-IP limits from leaking between tests.
   const headers: Record<string, string> = { "CF-Connecting-IP": options.ip ?? `2001:db8:${randomHex()}:${randomHex()}::1` };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
@@ -140,7 +140,7 @@ export async function call(path: string, options: { method?: string; body?: unkn
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.origin !== null) headers.Origin = options.origin ?? env.SITE_ORIGIN;
   const body = options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
-  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (body === undefined ? "GET" : "POST"), headers, body, redirect: "manual" });
+  return exports.default.fetch(`${env.SITE_ORIGIN}${path}`, { method: options.method ?? (body === undefined ? "GET" : "POST"), headers, body, redirect: "manual", ...(options.cf ? { cf: options.cf as RequestInit["cf"] } : {}) });
 }
 
 /** The cookie pair from a Set-Cookie header, ready to send back. */

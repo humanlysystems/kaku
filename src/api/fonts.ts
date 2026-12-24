@@ -83,29 +83,50 @@ async function uploadFont(context: ApiContext): Promise<Response> {
   const id = randomId();
   const styles = FONT_STYLES.filter((style) => files.has(style));
   const total = [...files.values()].reduce((sum, file) => sum + file.byteLength, 0);
-  // The files go to R2 first, then the row, as media uploads do; if the row is refused they are deleted.
-  for (const [style, file] of files) await context.env.MEDIA.put(fontKey(id, style), file, { httpMetadata: { contentType: "font/woff2" } });
-  const inserted = await context.env.DB.prepare(
-    `INSERT INTO fonts (id, family, styles_json, bytes, uploaded_by, uploaded_at)
-     SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM fonts) < ? AND NOT EXISTS (SELECT 1 FROM fonts WHERE family = ? COLLATE NOCASE)
-     RETURNING id`,
-  )
-    .bind(id, family, JSON.stringify(styles), total, session.user.id, nowIso(), FONT_LIMITS.families, family)
-    .first();
-  if (!inserted) {
-    await context.env.MEDIA.delete(styles.map((style) => fontKey(id, style)));
+  const keys = styles.map((style) => fontKey(id, style));
+  // The files go to R2 first, then the row and its audit entry in one batch, as media uploads do.
+  // Whatever stops the row being written (a refusal, or an R2 or D1 error) deletes the files again.
+  let stored = false;
+  try {
+    for (const [style, file] of files) await context.env.MEDIA.put(fontKey(id, style), file, { httpMetadata: { contentType: "font/woff2" } });
+    const [inserted] = await context.env.DB.batch([
+      context.env.DB.prepare(
+        `INSERT INTO fonts (id, family, styles_json, bytes, uploaded_by, uploaded_at)
+         SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM fonts) < ? AND NOT EXISTS (SELECT 1 FROM fonts WHERE family = ? COLLATE NOCASE)
+         RETURNING id`,
+      ).bind(id, family, JSON.stringify(styles), total, session.user.id, nowIso(), FONT_LIMITS.families, family),
+      auditFor(context, { action: "font_uploaded", target: id, outcome: "done" }, { sql: "EXISTS (SELECT 1 FROM fonts WHERE id = ?)", bindings: [id] }),
+    ]);
+    stored = (inserted?.results.length ?? 0) > 0;
+  } finally {
+    if (!stored) await deleteFontFiles(context.env, keys);
+  }
+  if (!stored) {
     const count = await context.env.DB.prepare("SELECT COUNT(*) AS count FROM fonts").first<{ count: number }>();
     if ((count?.count ?? 0) >= FONT_LIMITS.families) throw conflict(`A site keeps at most ${FONT_LIMITS.families} uploaded fonts. Remove one first.`);
     throw badRequest(`You already have a font called ${family}.`, { field: "family" });
   }
-  await auditFor(context, { action: "font_uploaded", target: id, outcome: "done" }).run();
   return json({ font: { id, family, styles, bytes: total } satisfies UploadedFont }, 201);
+}
+
+/**
+ * Deletes the files of an upload that was not stored. A failure here is logged and not thrown, so the
+ * error that stopped the upload is the one the person sees; the files are then unlisted bytes in R2.
+ */
+async function deleteFontFiles(env: Env, keys: string[]): Promise<void> {
+  try {
+    await env.MEDIA.delete(keys);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "font_files_left", keys, message: error instanceof Error ? error.message : String(error) }));
+  }
 }
 
 /**
  * Removes a font. A menu that uses it goes back to the theme's font in the same save, published like
  * any Style change (AppearanceStyleText mockup: "Removing a font that is in use switches that menu
- * back to the theme's font"). Site versions already built keep their own copy of the files.
+ * back to the theme's font"). The files stay in R2 while a kept site version was built with the
+ * font, so making that version live draws it as it was; the Publisher's clean-up deletes them after
+ * (removed_fonts, src/publisher/publisher.ts).
  */
 async function removeFont(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
@@ -124,9 +145,9 @@ async function removeFont(context: ApiContext, params: Record<string, string>): 
     ...(inUse ? [replaceSettingsStatement(context.env.DB, "appearance", held.stored, next, session.user.id)] : []),
     ...change.statements,
     context.env.DB.prepare("DELETE FROM fonts WHERE id = ?").bind(font.id),
+    context.env.DB.prepare("INSERT INTO removed_fonts (id, styles_json, removed_at) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING").bind(font.id, font.styles_json, nowIso()),
     auditFor(context, { action: "font_removed", target: font.id, outcome: "done" }),
   ]);
-  await context.env.MEDIA.delete(present(font).styles.map((style) => fontKey(font.id, style)));
   await sendJob(context.env, change.jobId);
   return json({ removed: font.id, appearance: next });
 }

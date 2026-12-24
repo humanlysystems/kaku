@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { PROFILE_LIMITS } from "../src/config";
 import { randomId } from "../src/lib/crypto";
 import { authorSlugs, type ProfileRow } from "../src/content/profiles";
 import { addUser, call, publishEntry, settleSite, signedInAs } from "./helpers";
@@ -40,6 +41,15 @@ describe("author slugs", () => {
     expect(slugs.get("b")).toBe("sam-lee");
     expect(slugs.get("a")).toBe("sam-lee-3");
     expect(slugs.get("d")).toBe("author");
+  });
+
+  it("cuts a long name short so a numbered repeat stays within the slug limit", () => {
+    const long = "A".repeat(PROFILE_LIMITS.authorSlugChars + 10);
+    const slugs = authorSlugs(Array.from({ length: 11 }, (_, index) => row(`p${index}`, long, null, `2026-01-${String(index + 1).padStart(2, "0")}`)));
+    for (const slug of slugs.values()) expect(slug.length).toBeLessThanOrEqual(PROFILE_LIMITS.authorSlugChars);
+    expect(slugs.get("p1")).toBe(`${"a".repeat(PROFILE_LIMITS.authorSlugChars - 2)}-2`);
+    expect(slugs.get("p10")).toBe(`${"a".repeat(PROFILE_LIMITS.authorSlugChars - 3)}-11`);
+    expect(new Set(slugs.values()).size).toBe(11);
   });
 });
 

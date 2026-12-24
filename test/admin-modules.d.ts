@@ -41,6 +41,42 @@ declare module "#admin/components/editor-diff" {
   export function diffBodies(before: string, after: string): { kind: string; block?: { kind: string; text: string } }[];
 }
 
+// The admin controls the review fixes cover, drawn with test/fake-dom.ts. Elements are typed loosely:
+// the fake document hands back its own elements, and the tests read them through that type.
+declare module "#admin/components/editor-gallery" {
+  export const GALLERY_CAPTION_MAX: number;
+  export function galleryCaption(text: string): string;
+  export function galleryView(sources: { pickImages: (limit: number) => Promise<unknown[]> }): (node: unknown, view: unknown, getPos: () => number | undefined) => { dom: unknown; update(node: unknown): boolean };
+}
+
+declare module "#admin/components/settings-sharing" {
+  interface SharingSettings {
+    enabled: boolean;
+    placement: string;
+    buttons: string[];
+    hiddenSections: string[];
+    pages: boolean;
+  }
+  export function sharingPanel(initial: SharingSettings, sections: { path: string; name: string }[]): { element: unknown; setSections(sections: { path: string; name: string }[]): void; read(): SharingSettings };
+}
+
+declare module "#admin/components/passkey-reminder" {
+  export interface PasskeyReminder {
+    title: string;
+    audience: "owner" | "other";
+  }
+  export function passkeyReminder(role: "owner" | "editor" | "author", deadline: string | null, invited: boolean): PasskeyReminder | null;
+  export function passkeyReminderPanel(reminder: PasskeyReminder, add: (control: unknown) => void, options: { disabled: boolean }): unknown;
+}
+
+declare module "#admin/components/appearance-style-tab" {
+  export function previewPhoto(settings: { accent: string; photos: { fullScreen: boolean; frame: string; frameColour: string; polaroidCaption: boolean } }): unknown;
+}
+
+declare module "#admin/components/people-signins" {
+  export function signInPlace(row: { place: string; ip_prefix: string }): string;
+}
+
 /** A file read as text, for the command-line tool, which runs in Node and not in the Workers runtime. */
 declare module "*?raw" {
   const source: string;

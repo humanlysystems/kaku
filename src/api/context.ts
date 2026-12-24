@@ -4,7 +4,7 @@ import { OWNER_PASSKEY_GRACE_MS, type Role } from "../config";
 import { type AuditEvent, auditStatement, type SqlCondition } from "../db/audit";
 import { type Capability, can } from "../auth/permissions";
 import { isRecentSignIn, mustAddPasskey, readSession, type Session } from "../auth/sessions";
-import { clientIp, ipPrefix, userAgent } from "../http/request";
+import { approximatePlace, clientIp, ipPrefix, userAgent } from "../http/request";
 import { maintenanceError, maintenanceOn } from "../publisher/maintenance";
 import { forbidden, needsRecentSignIn, unauthorized } from "../http/respond";
 
@@ -50,9 +50,12 @@ export async function requireStillSignedIn(context: ApiContext): Promise<Session
 
 export const hasRole = (context: ApiContext, role: Role): boolean => context.session?.user.role === role;
 
-/** An audit statement filled in with the request's user, IP prefix and browser. */
-export const auditFor = (context: ApiContext, event: Omit<AuditEvent, "userId" | "ipPrefix" | "userAgent"> & { userId?: string | null }, onlyIf?: SqlCondition) =>
-  auditStatement(context.env.DB, { userId: context.session?.user.id ?? null, ...event, ipPrefix: ipPrefix(context.ip), userAgent: userAgent(context.request) }, onlyIf);
+/** Audit actions that also keep the approximate place, for "Where" in the sign-in history. */
+const PLACED_ACTIONS: ReadonlySet<string> = new Set(["sign_in"]);
+
+/** An audit statement filled in with the request's user, IP prefix and browser, and for a sign-in its approximate place. */
+export const auditFor = (context: ApiContext, event: Omit<AuditEvent, "userId" | "ipPrefix" | "userAgent" | "place"> & { userId?: string | null }, onlyIf?: SqlCondition) =>
+  auditStatement(context.env.DB, { userId: context.session?.user.id ?? null, ...event, ipPrefix: ipPrefix(context.ip), userAgent: userAgent(context.request), place: PLACED_ACTIONS.has(event.action) ? approximatePlace(context.request) : "" }, onlyIf);
 
 export const requestMeta = (context: ApiContext) => ({ userAgent: userAgent(context.request), ipPrefix: ipPrefix(context.ip) });
 

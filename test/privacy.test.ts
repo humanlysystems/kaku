@@ -45,7 +45,7 @@ describe("what the privacy policy says", () => {
 
   it("says how long only the things this site keeps are kept", () => {
     const kept = (value: PublicSettings) => [...policyText(value).matchAll(/<li>([^<]+)<\/li>/g)].map((match) => match[1]!);
-    const signIns = "Attempts to sign in to the site’s admin, with part of your IP address, your browser details and a scrambled code made from the email address used: one year.";
+    const signIns = "Attempts to sign in to the site’s admin, with part of your IP address, the approximate city and country it points to, your browser details and a scrambled code made from the email address used: one year.";
     const backups = "Backups: up to 30 more days after something is deleted from the site.";
     const hidden = "Anything sent through a form the site no longer shows: until the site’s owner deletes it.";
     const address = "The scrambled code made from your IP address when you send a form: about 30 days.";

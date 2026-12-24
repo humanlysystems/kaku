@@ -14,6 +14,8 @@ interface SignIn {
   passkey_label: string | null;
   outcome: "done" | "refused" | "failed";
   ip_prefix: string;
+  /** "London, GB"; empty for sign-ins recorded before places were, which show the network instead. */
+  place: string;
   user_agent: string;
   at: string;
 }
@@ -67,8 +69,11 @@ function section(title: string, columns: string[], body: HTMLTableSectionElement
 
 const messageRow = (text: string, columns: number) => h("tr", {}, h("td", { colspan: columns, class: "muted" }, text));
 
+/** Where a sign-in came from: its approximate place, or for an older row the network it came from. */
+export const signInPlace = (row: Pick<SignIn, "place" | "ip_prefix">): string => row.place || row.ip_prefix || "—";
+
 function rowOf(row: SignIn, last: HTMLElement | string): HTMLTableRowElement {
-  return h("tr", {}, h("td", { class: "nowrap" }, when(row.at)), h("td", {}, agentLine(row.user_agent)), h("td", {}, row.ip_prefix || "—"), h("td", {}, method(row)), h("td", {}, last));
+  return h("tr", {}, h("td", { class: "nowrap" }, when(row.at)), h("td", {}, agentLine(row.user_agent)), h("td", { class: "nowrap" }, signInPlace(row)), h("td", {}, method(row)), h("td", {}, last));
 }
 
 /** The two tables, filled in once the audit log answers. `readOnlyNote` opens the first note on someone else's account. */

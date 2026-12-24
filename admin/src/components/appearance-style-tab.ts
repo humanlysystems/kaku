@@ -155,14 +155,20 @@ function inFont(store: AppearanceStore, element: HTMLElement, font: string): HTM
   return element;
 }
 
-/** The framed sample photo, drawn as the chosen frame and colour would draw it. */
-function previewPhoto(settings: AppearanceSettings): HTMLElement | null {
+const SAMPLE_CAPTION = "The window at seven";
+
+/**
+ * The sample photo with its caption, drawn as the chosen frame and colour would draw it
+ * (AppearanceStylePhotos mockup). The photo is always there: None draws it without a frame. The
+ * caption sits in the Polaroid band when that switch is on, and under the photo otherwise.
+ */
+export function previewPhoto(settings: AppearanceSettings): HTMLElement {
   const { frame, frameColour, polaroidCaption } = settings.photos;
-  if (frame === "none") return null;
-  const caption = frame === "polaroid" && polaroidCaption ? h("span", { class: "ap-style-preview-caption" }, "The window at seven") : null;
-  const figure = h("span", { class: ["ap-style-preview-photo", `ap-style-preview-photo-${frame}`, `ap-frame-colour-${frameColour}`] }, h("span", { class: "ap-style-preview-picture" }, "Photo"), caption);
-  if (frameColour === "accent") figure.style.setProperty("--swatch", settings.accent);
-  return figure;
+  const inBand = frame === "polaroid" && polaroidCaption;
+  const caption = (where: "band" | "under") => h("span", { class: ["ap-style-preview-caption", where === "under" && "ap-style-preview-caption-under"] }, SAMPLE_CAPTION);
+  const photo = h("span", { class: ["ap-style-preview-photo", `ap-style-preview-photo-${frame}`, frame !== "none" && `ap-frame-colour-${frameColour}`] }, h("span", { class: "ap-style-preview-picture" }, "Photo"), inBand ? caption("band") : null);
+  if (frame !== "none" && frameColour === "accent") photo.style.setProperty("--swatch", settings.accent);
+  return h("span", { class: "ap-style-preview-figure" }, photo, inBand ? null : caption("under"));
 }
 
 const SAMPLE_TITLE = "Notes on Slow Mornings";

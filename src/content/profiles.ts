@@ -40,6 +40,12 @@ export const authorPath = (slug: string): string => `/author/${slug}`;
 
 const FALLBACK_SLUG = "author";
 
+/** `base-suffix`, with the base cut short where needed so the whole slug stays within the slug limit. */
+function withSuffix(base: string, suffix: number): string {
+  const ending = `-${suffix}`;
+  return `${base.slice(0, PROFILE_LIMITS.authorSlugChars - ending.length).replace(/-+$/, "")}${ending}`;
+}
+
 /**
  * Every person's author page address. A saved slug is kept as it is; someone who has not saved one
  * gets one from their name, made unique against every saved slug and against the people who joined
@@ -55,7 +61,7 @@ export function authorSlugs(rows: readonly Pick<ProfileRow, "id" | "name" | "aut
     }
     const base = row.name.trim() ? slugify(row.name, PROFILE_LIMITS.authorSlugChars) : FALLBACK_SLUG;
     let candidate = base;
-    for (let suffix = 2; taken.has(candidate); suffix++) candidate = `${base}-${suffix}`;
+    for (let suffix = 2; taken.has(candidate); suffix++) candidate = withSuffix(base, suffix);
     taken.add(candidate);
     slugs.set(row.id, candidate);
   }

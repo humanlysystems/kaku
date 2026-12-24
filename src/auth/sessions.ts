@@ -252,3 +252,13 @@ export function mustAddPasskey(session: Session, graceMs: number, now: number = 
   if (session.user.passkeyRequired || session.passkeysForAll) return true;
   return session.user.role === "owner" && session.user.firstSignInAt !== null && Date.parse(session.user.firstSignInAt) < now - graceMs;
 }
+
+/**
+ * When an owner without a passkey must have added one: 7 days after their first sign-in. Null when no
+ * grace period is running, because they have a passkey, are not an owner, have not signed in yet, the
+ * site asks them for one now, or the period is over (mustAddPasskey then sends them to the step).
+ */
+export function passkeyDeadline(session: Session, graceMs: number, now: number = Date.now()): string | null {
+  if (session.user.role !== "owner" || session.user.firstSignInAt === null || mustAddPasskey(session, graceMs, now) || session.user.passkeys > 0) return null;
+  return new Date(Date.parse(session.user.firstSignInAt) + graceMs).toISOString();
+}

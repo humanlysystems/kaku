@@ -6,16 +6,32 @@ import { describe, expect, it } from "vitest";
 import { FONT_LIMITS } from "../src/config";
 import { DEFAULT_SETTINGS, type SettingsGroups } from "../src/db/settings";
 import { checkFamilyName, checkWoff2, FontError, fontKey, fontSource, keyForFontSource } from "../src/fonts/fonts";
+import { RESTORED_FONTS_KEY } from "../src/publisher/state";
 import { styleClasses, styleVariables } from "../src/render/document";
-import { call, signedInAs } from "./helpers";
+import { call, settleSite, signedInAs } from "./helpers";
 
 type Appearance = SettingsGroups["appearance"];
 
-/** The smallest file the server takes as WOFF2: the signature and a 48-byte header whose length field matches. */
-function woff2(bytes = 64): Uint8Array {
+/** The 48-byte header and a two-byte table directory: one known table (cmap, no transform) of `original` bytes. */
+const WOFF2_PREAMBLE = 50;
+
+/**
+ * The smallest file the server takes as WOFF2: the signature, a header whose length field matches,
+ * one table in the directory, a decoded size that holds it and compressed data up to the end.
+ * `changes` overrides header fields, by byte offset, to make a damaged one.
+ */
+function woff2(bytes = 64, changes: { numTables?: number; totalSfntSize?: number; totalCompressedSize?: number; flavor?: number; original?: number } = {}): Uint8Array {
   const file = new Uint8Array(bytes);
-  file.set([0x77, 0x4f, 0x46, 0x32]);
-  new DataView(file.buffer).setUint32(8, bytes);
+  const view = new DataView(file.buffer);
+  const original = changes.original ?? 4;
+  view.setUint32(0, 0x774f4632);
+  view.setUint32(4, changes.flavor ?? 0x00010000);
+  view.setUint32(8, bytes);
+  view.setUint16(12, changes.numTables ?? 1);
+  view.setUint32(16, changes.totalSfntSize ?? 12 + 16 + original);
+  view.setUint32(20, changes.totalCompressedSize ?? bytes - WOFF2_PREAMBLE);
+  file[48] = 0x00;
+  file[49] = original;
   return file;
 }
 
@@ -92,6 +108,28 @@ describe("uploaded font files", () => {
     expect(() => checkWoff2(woff2(FONT_LIMITS.fileBytes + 1), "italic")).toThrow("larger than 2 MB");
   });
 
+  it("refuses a file with a WOFF2 header and nothing that makes it a font", () => {
+    // The signature and a length that matches, and zeros after: what passed before the structure was read.
+    const headerOnly = new Uint8Array(48);
+    headerOnly.set([0x77, 0x4f, 0x46, 0x32]);
+    new DataView(headerOnly.buffer).setUint32(8, 48);
+    expect(() => checkWoff2(headerOnly, "regular")).toThrow("not a WOFF2 font");
+    expect(() => checkWoff2(woff2(64, { numTables: 0 }), "regular")).toThrow("not a WOFF2 font");
+    // Forty tables cannot be listed in sixteen bytes.
+    expect(() => checkWoff2(woff2(64, { numTables: 40 }), "regular")).toThrow("not a WOFF2 font");
+    expect(() => checkWoff2(woff2(64, { totalSfntSize: 20 }), "regular")).toThrow("not a WOFF2 font");
+    expect(() => checkWoff2(woff2(64, { totalSfntSize: 0xffffffff }), "regular")).toThrow("not a WOFF2 font");
+    expect(() => checkWoff2(woff2(64, { totalCompressedSize: 0 }), "regular")).toThrow("not a WOFF2 font");
+    expect(() => checkWoff2(woff2(64, { totalCompressedSize: 15 }), "regular")).toThrow("not a WOFF2 font");
+    // Compressed data that stops well short of the end leaves bytes nothing accounts for.
+    expect(() => checkWoff2(woff2(64, { totalCompressedSize: 4 }), "regular")).toThrow("not a WOFF2 font");
+    // A table length written with a leading zero byte is not a valid UIntBase128.
+    const leadingZero = woff2();
+    leadingZero[49] = 0x80;
+    expect(() => checkWoff2(leadingZero, "regular")).toThrow("not a WOFF2 font");
+    expect(() => checkWoff2(woff2(64, { flavor: 0x74746366 }), "regular")).toThrow("font collection");
+  });
+
   it("takes a family name that is safe in the stylesheet", () => {
     expect(checkFamilyName("  Field   Notes ")).toBe("Field Notes");
     expect(checkFamilyName("Brandon’s Grotesque")).toBe("Brandon’s Grotesque");
@@ -152,7 +190,7 @@ describe("Your fonts", () => {
     for (const id of ids) await call(`/ctrl/api/appearance/fonts/${id}`, { method: "DELETE", cookie });
   });
 
-  it("switches a menu that uses a removed font back to the theme's font, and deletes its files", async () => {
+  it("switches a menu that uses a removed font back to the theme's font", async () => {
     const cookie = await signedInAs("fonts-remove@site.example", "owner");
     const { font } = (await (await upload(cookie, fontForm("Ledger", { regular: woff2(), bold: woff2() }))).json()) as { font: { id: string } };
     const current = await readAppearance(cookie);
@@ -162,9 +200,99 @@ describe("Your fonts", () => {
     const after = await readAppearance(cookie);
     expect(after.bodyFont).toBe(DEFAULT_SETTINGS.appearance.bodyFont);
     expect(after.headingFont).toBe(current.headingFont);
-    expect(await env.MEDIA.get(fontKey(font.id, "bold"))).toBeNull();
-    expect((await call(fontSource(font.id, "regular"))).status).toBe(404);
     const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'font_removed' AND target = ?").bind(font.id).first<{ n: number }>();
     expect(audit?.n).toBe(1);
+  });
+});
+
+describe("removed fonts and earlier site versions", () => {
+  /** Every stylesheet the live home page links, joined, to look for the faces it declares. */
+  async function liveStylesheets(): Promise<string> {
+    const home = await (await call("/")).text();
+    const links = [...home.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]!);
+    return (await Promise.all(links.map(async (link) => (await call(link)).text()))).join("\n");
+  }
+
+  const uploadFont = async (cookie: string, family: string): Promise<string> => ((await (await upload(cookie, fontForm(family, { regular: woff2() }))).json()) as { font: { id: string } }).font.id;
+  const liveVersion = () => env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<string>("id");
+
+  it("keeps a removed font's files while a kept site version uses it, and Make live draws that version in it", { timeout: 60_000 }, async () => {
+    const cookie = await signedInAs("fonts-versions@site.example", "owner");
+    const id = await uploadFont(cookie, "Archive Serif");
+    const current = await readAppearance(cookie);
+    expect((await saveAppearance(cookie, { ...current, headingFont: "Archive Serif" })).status).toBe(200);
+    await settleSite();
+    const withFont = await liveVersion();
+    expect(await liveStylesheets()).toContain('font-family:"Archive Serif"');
+
+    expect((await call(`/ctrl/api/appearance/fonts/${id}`, { method: "DELETE", cookie })).status).toBe(200);
+    await settleSite();
+    expect(await liveStylesheets()).not.toContain('font-family:"Archive Serif"');
+    // The clean-up after that build ran, and the earlier version still needs the file.
+    expect(await env.MEDIA.get(fontKey(id, "regular"))).not.toBeNull();
+
+    expect((await call(`/ctrl/api/site-versions/${withFont}/make-live`, { cookie, body: {} })).status).toBe(202);
+    await settleSite();
+    expect(await liveStylesheets()).toContain('font-family:"Archive Serif"');
+
+    // The next appearance save names only fonts that exist, so the restored list stops applying.
+    expect((await saveAppearance(cookie, await readAppearance(cookie))).status).toBe(200);
+    await settleSite();
+    expect(await env.DB.prepare("SELECT 1 FROM published_state WHERE key = ?").bind(RESTORED_FONTS_KEY).first()).toBeNull();
+    expect(await liveStylesheets()).not.toContain('font-family:"Archive Serif"');
+  });
+
+  it("deletes a removed font's files at the next clean-up when no kept site version used it", { timeout: 30_000 }, async () => {
+    const cookie = await signedInAs("fonts-unused@site.example", "owner");
+    const id = await uploadFont(cookie, "Never Used");
+    expect((await call(`/ctrl/api/appearance/fonts/${id}`, { method: "DELETE", cookie })).status).toBe(200);
+    await settleSite();
+    expect(await env.MEDIA.get(fontKey(id, "regular"))).toBeNull();
+    expect((await call(fontSource(id, "regular"))).status).toBe(404);
+    expect(await env.DB.prepare("SELECT 1 FROM removed_fonts WHERE id = ?").bind(id).first()).toBeNull();
+  });
+});
+
+describe("a font upload that fails", () => {
+  const storedFontKeys = async () => (await env.MEDIA.list({ prefix: "fonts/" })).objects.map((object) => object.key).sort();
+
+  it("deletes the files it wrote when the database refuses the row with an error", { timeout: 30_000 }, async () => {
+    const cookie = await signedInAs("fonts-d1-error@site.example", "owner");
+    const before = await storedFontKeys();
+    await env.DB.exec("CREATE TRIGGER fail_font_insert BEFORE INSERT ON fonts WHEN NEW.family = 'Breaks Here' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END");
+    try {
+      expect((await upload(cookie, fontForm("Breaks Here", { regular: woff2(), bold: woff2() }))).status).toBe(500);
+    } finally {
+      await env.DB.exec("DROP TRIGGER fail_font_insert");
+    }
+    expect(await storedFontKeys()).toEqual(before);
+  });
+
+  it("writes the row and its audit entry together, so neither is left without the other", { timeout: 30_000 }, async () => {
+    const cookie = await signedInAs("fonts-audit-error@site.example", "owner");
+    const before = await storedFontKeys();
+    await env.DB.exec("CREATE TRIGGER fail_font_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'font_uploaded' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END");
+    try {
+      expect((await upload(cookie, fontForm("Audit Breaks", { regular: woff2() }))).status).toBe(500);
+    } finally {
+      await env.DB.exec("DROP TRIGGER fail_font_audit");
+    }
+    expect(await env.DB.prepare("SELECT 1 FROM fonts WHERE family = 'Audit Breaks'").first()).toBeNull();
+    expect(await storedFontKeys()).toEqual(before);
+  });
+});
+
+describe("saving a font while it is removed", () => {
+  it("never leaves the settings naming a font that is gone", { timeout: 60_000 }, async () => {
+    const cookie = await signedInAs("fonts-race@site.example", "owner");
+    for (let round = 0; round < 5; round++) {
+      const family = `Racing ${round}`;
+      const { font } = (await (await upload(cookie, fontForm(family, { regular: woff2() }))).json()) as { font: { id: string } };
+      const current = await readAppearance(cookie);
+      const [saved] = await Promise.all([saveAppearance(cookie, { ...current, bodyFont: family }), call(`/ctrl/api/appearance/fonts/${font.id}`, { method: "DELETE", cookie })]);
+      const after = await readAppearance(cookie);
+      expect(after.bodyFont, `round ${round}, save answered ${saved.status}`).not.toBe(family);
+      expect([200, 400]).toContain(saved.status);
+    }
   });
 });

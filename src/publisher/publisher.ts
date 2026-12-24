@@ -11,6 +11,7 @@ import { KEEP, MINUTE_MS, PUBLISH, DAY_MS } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
 import { LAST_ERASE_KEY } from "../db/site-state";
+import { type FontStyle, fontKey, fontsInUse } from "../fonts/fonts";
 import type { BuildInput } from "../render/input";
 import { publishedVideos, type VideoServices } from "../render/videos";
 import { assetLoader, buildVersion, listedKeys, readBuildInput, readStoredInput, readVersionList } from "./build";
@@ -241,8 +242,8 @@ export class Publisher extends DurableObject<Env> {
       const startedAt = nowIso();
       const input = this.withVideosDate(await readBuildInput(this.env));
       await db
-        .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, ?, ?, ?, ?, 'building', ?)")
-        .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, startedAt)
+        .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at, fonts_json) VALUES (?, ?, ?, ?, ?, 'building', ?, ?)")
+        .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, startedAt, JSON.stringify(fontsInUse(input.fonts ?? [], input.settings.appearance).map((font) => font.id)))
         .run();
       await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
       this.check(runnerId);
@@ -366,6 +367,7 @@ export class Publisher extends DurableObject<Env> {
     }
     await this.settleAbandonedVersions(runnerId);
     await this.prunePublications(runnerId, kept);
+    await this.deleteRemovedFonts(runnerId, kept);
     const cutoff = Date.now() - OBJECT_GRACE_MS;
     let deletions = 0;
     let cursor: string | undefined;
@@ -379,6 +381,29 @@ export class Publisher extends DurableObject<Env> {
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
+  }
+
+  /**
+   * Deletes the files of removed fonts that no kept site version draws (site_versions.fonts_json lists
+   * the uploaded fonts its heading and body fonts used), so Make live always finds them. A version recorded before site_versions.fonts_json existed has
+   * NULL there and keeps every removed font until it is no longer kept. The row goes once its files do.
+   */
+  private async deleteRemovedFonts(runnerId: string, kept: string[]): Promise<void> {
+    const { results } = await this.env.DB.prepare(
+      `SELECT r.id, r.styles_json FROM removed_fonts r
+       WHERE NOT EXISTS (
+         SELECT 1 FROM site_versions v WHERE v.id IN (SELECT value FROM json_each(?1))
+           AND (v.fonts_json IS NULL OR EXISTS (SELECT 1 FROM json_each(v.fonts_json) used WHERE used.value = r.id))
+       )
+       LIMIT ?2`,
+    )
+      .bind(JSON.stringify(kept), CLEANUP_DELETES_PER_RUN)
+      .all<{ id: string; styles_json: string }>();
+    for (const font of results) {
+      this.check(runnerId);
+      await this.env.MEDIA.delete((JSON.parse(font.styles_json) as FontStyle[]).map((style) => fontKey(font.id, style)));
+      await this.env.DB.prepare("DELETE FROM removed_fonts WHERE id = ?").bind(font.id).run();
+    }
   }
 
   /**

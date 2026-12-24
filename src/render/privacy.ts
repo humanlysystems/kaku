@@ -128,7 +128,7 @@ ${forms ? html`<li>${facts.comments ? "Spam and deleted comments" : "Spam"}: abo
 ${facts.comments && facts.contactForm ? "" : html`<li>Anything sent through a form the site no longer shows: until the site’s owner deletes it.</li>`}
 <li>The scrambled code made from your IP address when you send a form: about ${KEEP.networkHashDays} days.</li>
 <li>A scrambled code made from your email address, when the site’s owner deletes everything you sent: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
-<li>Attempts to sign in to the site’s admin, with part of your IP address, your browser details and a scrambled code made from the email address used: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
+<li>Attempts to sign in to the site’s admin, with part of your IP address, the approximate city and country it points to, your browser details and a scrambled code made from the email address used: ${KEEP.auditDays === 365 ? "one year" : `${KEEP.auditDays} days`}.</li>
 <li>Backups: up to ${KEEP.siteVersionDays} more days after something is deleted from the site.</li>
 </ul>`;
 }

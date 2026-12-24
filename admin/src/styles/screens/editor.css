@@ -322,14 +322,22 @@
 .ed-gallery-grip { left: 8px; cursor: grab; }
 .ed-gallery-remove { right: 8px; }
 .ed-gallery-caption { font-family: var(--font-ui); font-size: 13px; line-height: 1.4; text-align: center; color: var(--text-2); }
+.ed-gallery-moving-label { display: none; font-family: var(--font-ui); font-size: 13px; line-height: 1.4; text-align: center; color: var(--text-3); }
+/* The dragged photo's place is an empty dashed slot named "Moving photo N" until it lands. */
 .ed-gallery-moving .ed-gallery-picture { box-sizing: border-box; border: 2px dashed var(--chip-line); background: var(--panel-hover); }
-.ed-gallery-moving .ed-gallery-picture > * { opacity: 0.35; }
+.ed-gallery-moving .ed-gallery-picture > * { visibility: hidden; }
+.ed-gallery-moving .ed-gallery-caption { display: none; }
+.ed-gallery-moving .ed-gallery-moving-label { display: block; }
+.ed-gallery-drag-preview { position: fixed; top: -1000px; left: -1000px; width: 150px; transform: rotate(-1.5deg); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24); background: var(--panel); }
+.ed-gallery-drag-preview .ed-gallery-grip { pointer-events: none; }
 /* The line shows where the dragged photo lands. */
-.ed-gallery-drop-before::before, .ed-gallery-drop-after::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); }
+.ed-gallery-drop-before::before, .ed-gallery-drop-after::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--focus); }
 .ed-gallery-drop-before::before { left: -7px; }
 .ed-gallery-drop-after::after { right: -7px; }
 .ed-gallery-toolbar { display: none; bottom: calc(100% + 18px); left: 50%; }
 .ed-gallery-selected .ed-gallery-toolbar, .ed-gallery:focus-within .ed-gallery-toolbar { display: flex; }
+.ed-gallery-hint { display: none; margin: 26px 0 0; font-family: var(--font-ui); font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.ed-gallery-selected .ed-gallery-hint, .ed-gallery:focus-within .ed-gallery-hint { display: block; }
 .ed-gallery-add { width: auto; padding: 0 12px; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; }
 @media (max-width: 640px) {
   .ed-gallery-layout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

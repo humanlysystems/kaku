@@ -5,8 +5,10 @@
 //
 // Keys: applied_seq, settings, menus, entry:<id> (its publication id), schedule:<id> (the schedule
 // revision a due-publish must match), redirect:<old path> (the entry that used it), custom_redirect:<old
-// path> (a redirect added by hand or by an import, with where it points).
+// path> (a redirect added by hand or by an import, with where it points), fonts (the uploaded fonts of
+// the site version Make live brought back, until the next appearance save).
 
+import { fontsInUse } from "../fonts/fonts";
 import { nowIso } from "../lib/time";
 import type { BuildInput, PublicSettings } from "../render/input";
 import { withPolicyDate } from "../render/privacy";
@@ -15,6 +17,12 @@ import type { SiteOp } from "./ops";
 export const WATERMARK_KEY = "applied_seq";
 /** The key prefix of redirects added by hand or by an import. It does not start with "redirect:", so the entries' redirects never match it. */
 export const CUSTOM_REDIRECT_PREFIX = "custom_redirect:";
+/**
+ * The uploaded fonts a restored site version was built with. Its settings name those families, and
+ * one may have been removed or uploaded again since, so builds draw them from this copy rather than
+ * from the fonts table (src/publisher/build.ts).
+ */
+export const RESTORED_FONTS_KEY = "fonts";
 
 export interface StateReader {
   get(key: string): Promise<unknown>;
@@ -79,8 +87,17 @@ async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersi
     // older list would serve redirects the screen no longer shows, or drop ones it still shows.
     setStatement(db, "settings", { settings: restoredSettings(input.settings, current?.settings), adminPath: input.adminPath }, seq),
     setStatement(db, "menus", input.menus, seq),
+    // Only the fonts the restored settings draw: those are the files kept for this version. A version
+    // built before fonts could be uploaded used none.
+    setStatement(db, RESTORED_FONTS_KEY, fontsInUse(input.fonts ?? [], input.settings.appearance), seq),
   ];
 }
+
+/**
+ * True when a settings operation replaces the public appearance. The admin's appearance can only name
+ * fonts in the fonts table, so the restored version's own font list no longer applies.
+ */
+const appearanceReplaced = (op: SettingsOp): boolean => !op.groups || op.groups.includes("appearance");
 
 type PublishedSettings = { settings: PublicSettings; adminPath: string };
 type SettingsOp = Extract<SiteOp, { kind: "settings" }>;
@@ -124,7 +141,7 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
     case "cancel_schedule":
       return [deleteStatement(db, `schedule:${op.entryId}`, seq)];
     case "settings":
-      return [setStatement(db, "settings", await mergedSettings(reader, op), seq)];
+      return [setStatement(db, "settings", await mergedSettings(reader, op), seq), ...(appearanceReplaced(op) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : [])];
     case "menus":
       return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
     case "make_live":

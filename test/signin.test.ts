@@ -5,7 +5,8 @@ import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { createSession } from "../src/auth/sessions";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
 import { emailHash } from "../src/forms/common";
-import { RATE_LIMITS } from "../src/config";
+import { DAY_MS, OWNER_PASSKEY_GRACE_MS, RATE_LIMITS } from "../src/config";
+import { approximatePlace } from "../src/http/request";
 import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
 import { addUser, call, cookieFrom, interleaved, inviteToken, makeAssertion, makeKey, makeRegistration, signedInAs } from "./helpers";
@@ -473,5 +474,45 @@ describe("recovery and limits", () => {
     await call("/ctrl/api/auth/code", { body: { email: "guessed@site.example", turnstileToken: "t" } });
     const code = (await latestCode("guessed@site.example")) as string;
     expect((await call("/ctrl/api/auth/code/verify", { body: { email: "guessed@site.example", code } })).status).toBe(429);
+  });
+});
+
+describe("where a sign-in came from", () => {
+  it("records the approximate place Cloudflare gives and lists it in the sign-in history", async () => {
+    const response = await call("/ctrl/api/auth/invite", { body: { token: await inviteToken("placed@site.example", "editor"), name: "Placed" }, cf: { city: "Leeds", country: "GB" } });
+    expect(response.status).toBe(200);
+    const cookie = cookieFrom(response);
+    const { user } = (await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string } };
+    const { signIns } = (await (await call(`/ctrl/api/users/${user.id}/sign-ins`, { cookie })).json()) as { signIns: { place: string; target: string }[] };
+    expect(signIns[0]).toMatchObject({ target: "invite", place: "Leeds, GB" });
+    // Other actions keep no place.
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE place != '' AND action != 'sign_in'").first("n")).toBe(0);
+  });
+
+  it("writes the place as the city and country code, or what is known of them", () => {
+    const place = (cf?: Record<string, unknown>) => approximatePlace(new Request(env.SITE_ORIGIN, cf ? { cf } : {}));
+    expect(place({ city: "London", country: "GB" })).toBe("London, GB");
+    expect(place({ country: "NL" })).toBe("NL");
+    expect(place({ city: "Oxford", country: "not a code" })).toBe("Oxford");
+    expect(place()).toBe("");
+  });
+});
+
+describe("an owner's passkey grace period", () => {
+  const readMe = async (cookie: string) => (await (await call("/ctrl/api/me", { cookie })).json()) as { passkeyDeadline: string | null; mustAddPasskey: boolean };
+
+  it("gives an owner without a passkey the last day of their 7 days, and nobody else one", async () => {
+    const owner = await signedInAs("grace-owner@site.example", "owner");
+    const { user } = (await (await call("/ctrl/api/me", { cookie: owner })).json()) as { user: { id: string } };
+    const firstSignIn = new Date(Date.now() - DAY_MS).toISOString();
+    await env.DB.prepare("UPDATE users SET first_sign_in_at = ? WHERE id = ?").bind(firstSignIn, user.id).run();
+    expect(await readMe(owner)).toMatchObject({ passkeyDeadline: new Date(Date.parse(firstSignIn) + OWNER_PASSKEY_GRACE_MS).toISOString(), mustAddPasskey: false });
+
+    // Once the 7 days are over the passkey step takes over, and the reminder has no date to give.
+    await env.DB.prepare("UPDATE users SET first_sign_in_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").bind(user.id).run();
+    expect(await readMe(owner)).toMatchObject({ passkeyDeadline: null, mustAddPasskey: true });
+
+    const editor = await signedInAs("grace-editor@site.example", "editor");
+    expect((await readMe(editor)).passkeyDeadline).toBeNull();
   });
 });

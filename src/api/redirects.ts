@@ -7,7 +7,7 @@
 import { type ApiContext, auditFor, requireCapability } from "./context";
 import { REDIRECT_LIMITS } from "../config";
 import { policyHolds } from "../content/paths";
-import { auditRowWritten } from "../db/audit";
+import { auditRowWritten, type SqlCondition } from "../db/audit";
 import { readSettings } from "../db/settings";
 import { randomId } from "../lib/crypto";
 import { safeUrl } from "../lib/html";
@@ -25,13 +25,18 @@ const LIST_PREFIXES = ["/tag", "/author"];
 
 /**
  * Every redirect, in the mockup's order: imports, then address changes, then those added by hand. An
- * address change points at the entry's address as it is now.
+ * address change points at the entry's published address, from the publication the published state
+ * names, since that is where visitors land; an unsaved or unpublished change to the address is not.
+ * An entry that is not published has no such address, and its redirect shows its last saved one.
  */
 const ALL_REDIRECTS = `
   SELECT from_path AS "from", to_url AS "to", source, CASE source WHEN 'import' THEN 0 ELSE 2 END AS rank FROM redirects
   UNION ALL
-  SELECT substr(s.key, length('redirect:') + 1), e.public_path, 'address_change', 1
-    FROM published_state s JOIN entries e ON e.id = json_extract(s.value_json, '$') AND e.deleted_at IS NULL
+  SELECT substr(s.key, length('redirect:') + 1), COALESCE(json_extract(p.data_json, '$.path'), e.public_path), 'address_change', 1
+    FROM published_state s
+    JOIN entries e ON e.id = json_extract(s.value_json, '$') AND e.deleted_at IS NULL
+    LEFT JOIN published_state live ON live.key = 'entry:' || e.id
+    LEFT JOIN entry_publications p ON p.id = json_extract(live.value_json, '$')
     WHERE s.key LIKE 'redirect:%'`;
 
 const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
@@ -81,21 +86,32 @@ async function oldAddressTaken(db: D1Database, from: string, adminPath: string):
   return null;
 }
 
-/** Where each redirect leads now, by old address, to follow a chain when checking for a loop. */
-async function redirectTargets(db: D1Database): Promise<Map<string, string>> {
-  const { results } = await db.prepare(`SELECT "from", "to" FROM (${ALL_REDIRECTS})`).all<{ from: string; to: string }>();
-  return new Map(results.map((row) => [row.from, row.to]));
+/**
+ * True while following `to` through the redirects kept now never comes back to `from` and ends within
+ * REDIRECT_LIMITS.maxHops. A chain still going after that many hops is refused too, since nobody can
+ * tell whether it loops. It is SQL so it can guard the insert in the same batch: two redirects that
+ * point at each other, added at the same moment, cannot both pass.
+ */
+function leadsSomewhere(from: string, to: string): SqlCondition {
+  return {
+    sql: `NOT EXISTS (
+      WITH RECURSIVE targets ("from", "to") AS (SELECT "from", "to" FROM (${ALL_REDIRECTS})),
+      chain (path, hops) AS (
+        SELECT ?, 0
+        UNION ALL
+        SELECT targets."to", chain.hops + 1 FROM chain JOIN targets ON targets."from" = chain.path WHERE chain.path != ? AND chain.hops < ?
+      )
+      SELECT 1 FROM chain WHERE path = ? OR (hops = ? AND EXISTS (SELECT 1 FROM targets WHERE targets."from" = chain.path))
+    )`,
+    bindings: [to, from, REDIRECT_LIMITS.maxHops, from, REDIRECT_LIMITS.maxHops],
+  };
 }
 
-/** True when following `to` through the redirects already kept comes back to `from`. */
+const LOOP_MESSAGE = "That redirect would lead back to its own old address, or through more redirects than a browser follows.";
+
 async function makesLoop(db: D1Database, from: string, to: string): Promise<boolean> {
-  const targets = await redirectTargets(db);
-  let current: string | undefined = to;
-  for (let hop = 0; current && hop < REDIRECT_LIMITS.maxHops; hop++) {
-    if (current === from) return true;
-    current = targets.get(current);
-  }
-  return false;
+  const check = leadsSomewhere(from, to);
+  return (await db.prepare(`SELECT ${check.sql} AS fine`).bind(...check.bindings).first<{ fine: number }>())?.fine !== 1;
 }
 
 /** The new address: a path on this site, or a full http or https address elsewhere. */
@@ -120,12 +136,17 @@ export interface NewRedirect {
 /**
  * Adds a redirect the way Settings › Reading does, for that screen and for an import. The address is
  * claimed first; every later statement runs only once the audit row is written, and that row is
- * written only while the claim is this redirect's and no row for it exists yet.
+ * written only while the claim is this redirect's, no row for it exists yet and the redirects kept
+ * at that moment do not make it loop.
  */
-export async function addRedirect(context: ApiContext, redirect: NewRedirect): Promise<"added" | "taken"> {
+export async function addRedirect(context: ApiContext, redirect: NewRedirect): Promise<"added" | "taken" | "loop"> {
   const { DB } = context.env;
   const auditId = randomId();
-  const claimed = { sql: "EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'redirect' AND owner_id = ?) AND NOT EXISTS (SELECT 1 FROM redirects WHERE from_path = ?)", bindings: [redirect.from, redirect.from, redirect.from] };
+  const loopFree = leadsSomewhere(redirect.from, redirect.to);
+  const claimed = {
+    sql: `EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'redirect' AND owner_id = ?) AND NOT EXISTS (SELECT 1 FROM redirects WHERE from_path = ?) AND ${loopFree.sql}`,
+    bindings: [redirect.from, redirect.from, redirect.from, ...loopFree.bindings],
+  };
   const written = auditRowWritten(auditId);
   const recorded = recordOp(DB, { kind: "redirect", from: redirect.from, to: redirect.to }, `redirect:${randomId()}`, context.session?.user.id ?? null, { sql: written.sql, binds: [...written.bindings] });
   await DB.batch([
@@ -134,9 +155,13 @@ export async function addRedirect(context: ApiContext, redirect: NewRedirect): P
     DB.prepare(`INSERT INTO redirects (from_path, match, to_url, code, source, created_at) SELECT ?, 'exact', ?, 301, ?, ? WHERE ${written.sql}`).bind(redirect.from, redirect.to, redirect.source, nowIso(), ...written.bindings),
     ...recorded.statements,
   ]);
-  if (!(await DB.prepare("SELECT 1 FROM audit_log WHERE id = ?").bind(auditId).first())) return "taken";
-  await sendJob(context.env, recorded.jobId);
-  return "added";
+  if (await DB.prepare("SELECT 1 FROM audit_log WHERE id = ?").bind(auditId).first()) {
+    await sendJob(context.env, recorded.jobId);
+    return "added";
+  }
+  // Refused: the claim may have been this request's own, so give the address back.
+  await DB.prepare("DELETE FROM path_owners WHERE path = ? AND owner_kind = 'redirect' AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM redirects WHERE from_path = ?)").bind(redirect.from, redirect.from, redirect.from).run();
+  return (await makesLoop(DB, redirect.from, redirect.to)) ? "loop" : "taken";
 }
 
 async function createRedirect(context: ApiContext): Promise<Response> {
@@ -148,8 +173,10 @@ async function createRedirect(context: ApiContext): Promise<Response> {
   const taken = await oldAddressTaken(context.env.DB, from, context.adminPath);
   if (taken) throw conflict(taken, { field: "from" });
   const to = newAddress(body, origin, context.adminPath);
-  if (to === from || (await makesLoop(context.env.DB, from, to))) throw badRequest("That redirect would lead back to its own old address.", { field: "to" });
-  if ((await addRedirect(context, { from, to, source: "manual" })) === "taken") throw conflict("Something else took that address at the same moment. Reload and try again.", { field: "from" });
+  if (to === from || (await makesLoop(context.env.DB, from, to))) throw badRequest(LOOP_MESSAGE, { field: "to" });
+  const outcome = await addRedirect(context, { from, to, source: "manual" });
+  if (outcome === "loop") throw badRequest(LOOP_MESSAGE, { field: "to" });
+  if (outcome === "taken") throw conflict("Something else took that address at the same moment. Reload and try again.", { field: "from" });
   return json({ ok: true, from, to }, 201);
 }
 

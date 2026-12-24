@@ -15,6 +15,7 @@ import { rateLimit, underLimit } from "../limiter";
 import { randomToken, sha256Hex } from "../lib/crypto";
 import { queueMail } from "../mail/outbox";
 import { badRequest, codesPaused, json, readJson, tooMany, unauthorized } from "../http/respond";
+import { approximatePlace } from "../http/request";
 import { asBody, email, text } from "../http/validate";
 import type { Router } from "../http/router";
 
@@ -60,7 +61,7 @@ async function notifyNewDevice(context: ApiContext, userId: string): Promise<voi
     kind: "new_device",
     to: user.email,
     subject: "New sign-in to your site",
-    text: `Your account signed in on a browser it has not used before.\n\nWhen: ${when}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Sign out everywhere else under Your account, then check your passkeys.\n`,
+    text: `Your account signed in on a browser it has not used before.\n\nWhen: ${when}\nPlace: ${approximatePlace(context.request) || "unknown"}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Sign out everywhere else under Your account, then check your passkeys.\n`,
   });
 }
 

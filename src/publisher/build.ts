@@ -9,7 +9,7 @@ import { type BuildInput, type MediaInfo, type PublicationData, type PublicSetti
 import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
 import type { MenuLink } from "../render/types";
 import { PUBLISH } from "../config";
-import { CUSTOM_REDIRECT_PREFIX, WATERMARK_KEY } from "./state";
+import { CUSTOM_REDIRECT_PREFIX, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
 import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { type FontStyle, keyForFontSource, type UploadedFont } from "../fonts/fonts";
 import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type ListedObject, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
@@ -132,8 +132,20 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     customRedirects: stateRows.filter((row) => row.key.startsWith(CUSTOM_REDIRECT_PREFIX)).map((row) => ({ from: row.key.slice(CUSTOM_REDIRECT_PREFIX.length), to: JSON.parse(row.value_json) as string })),
     comments: ((comments?.results ?? []) as CommentRow[]).map(toStoredComment),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
-    fonts: ((fonts?.results ?? []) as FontRow[]).map((row): UploadedFont => ({ id: row.id, family: row.family, styles: JSON.parse(row.styles_json) as FontStyle[], bytes: row.bytes })),
+    fonts: buildFonts(stateMap.get(RESTORED_FONTS_KEY) as UploadedFont[] | undefined, (fonts?.results ?? []) as FontRow[]),
   };
+}
+
+/**
+ * The uploaded fonts a build can draw. After Make live the restored version's own fonts come first, so
+ * its settings get the files it was built with even when a family was removed or uploaded again since;
+ * the fonts uploaded later follow, for the admin's previews of the current choices.
+ */
+function buildFonts(restored: UploadedFont[] | undefined, rows: FontRow[]): UploadedFont[] {
+  const current = rows.map((row): UploadedFont => ({ id: row.id, family: row.family, styles: JSON.parse(row.styles_json) as FontStyle[], bytes: row.bytes }));
+  if (!restored) return current;
+  const restoredFamilies = new Set(restored.map((font) => font.family.toLowerCase()));
+  return [...restored, ...current.filter((font) => !restoredFamilies.has(font.family.toLowerCase()))];
 }
 
 interface FontRow {

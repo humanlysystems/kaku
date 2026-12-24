@@ -85,7 +85,9 @@ export function sharingPanel(initial: SharingSettings, sections: Section[]): Sha
     pages = ticked.has(PAGES_CHOICE);
   }
 
-  let shownSections = sections;
+  // A copy of the sections Show on draws now. Reading adds new sections to the array it passed in, so
+  // reading that array back would count a section Show on never drew as one the person unticked.
+  let shownSections = [...sections];
   // Off shows only the switch (SettingsReadingSharingOff mockup), so the card ends on its last row.
   const draw = () => {
     card.replaceChildren(...(enabled.input.checked ? [enabled.element, placementRow, buttons.element, showOn.element] : [enabled.element]));
@@ -98,7 +100,7 @@ export function sharingPanel(initial: SharingSettings, sections: Section[]): Sha
     element,
     setSections: (next) => {
       keepShowOn(shownSections);
-      shownSections = next;
+      shownSections = [...next];
       showOn = showOnGroup(next);
       draw();
     },

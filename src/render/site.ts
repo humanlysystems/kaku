@@ -523,7 +523,10 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // The live search script loads only on pages whose theme drew the search box; without it the box's
   // button is a plain link to the results page.
   const searchScript = site.search ? await hashedAsset(files, "search.js", LIVE_SEARCH_SCRIPT, SCRIPT_TYPE) : undefined;
+  // Pages that ask not to be indexed, such as /search, stay out of the sitemap.
+  const unindexed = new Set<string>();
   const page: PageWriter = (path, head, render, options = {}) => {
+    if (head.noindex) unindexed.add(path);
     const { forms = false, scripts = [], sectionPath = null } = options;
     const context = contextFor(path, sectionPath);
     const rendered = render(context);
@@ -537,7 +540,7 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   }
 
   feedFiles(base, input.builtAt);
-  files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE), base.entries), contentType: "application/xml; charset=utf-8" });
+  files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE && !unindexed.has(path)), base.entries), contentType: "application/xml; charset=utf-8" });
   files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
   // Settings saved before the switch existed have no llmsTxt, and the files were published then.
   if (input.settings.seo.llmsTxt !== false) {

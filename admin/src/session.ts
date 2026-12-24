@@ -36,6 +36,8 @@ export const session = {
   config: null as SiteConfig | null,
   me: null as Me | null,
   mustAddPasskey: false,
+  /** When an owner without a passkey must add one, while their 7-day grace period runs; null otherwise. */
+  passkeyDeadline: null as string | null,
   /** The site asks everyone for a passkey; the step that adds one says so. */
   passkeysForAll: false,
   /** Whether maintenance mode is on, for the notice in the frame; null until first read. */
@@ -63,9 +65,10 @@ export async function loadConfig(): Promise<SiteConfig> {
 /** Loads the signed-in person, or returns null when there is no session. */
 export async function loadMe(): Promise<Me | null> {
   try {
-    const data = await api.get<{ user: Me; mustAddPasskey: boolean; passkeysForAll: boolean }>("/me");
+    const data = await api.get<{ user: Me; mustAddPasskey: boolean; passkeyDeadline: string | null; passkeysForAll: boolean }>("/me");
     session.me = data.user;
     session.mustAddPasskey = data.mustAddPasskey;
+    session.passkeyDeadline = data.passkeyDeadline;
     session.passkeysForAll = data.passkeysForAll;
     return session.me;
   } catch (error) {

@@ -4,6 +4,7 @@
 
 import type { ApiContext } from "./context";
 import { endCodeSessionsStatements } from "../auth/sessions";
+import type { SqlCondition } from "../db/audit";
 import { bodyFromText } from "../content/body";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
@@ -12,7 +13,7 @@ import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
+import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
 import { fitSectionLayouts, manifestFor, themeHome } from "../../themes/manifests";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -256,6 +257,21 @@ async function uploadedFamilies(db: D1Database): Promise<string[]> {
   return results.map((row) => row.family);
 }
 
+/** The uploaded families an appearance names: its fonts that are not the theme's own. */
+function uploadedFontsChosen(value: SettingsGroups["appearance"]): string[] {
+  const { fonts } = manifestFor(value.theme);
+  return [...new Set([fonts.heading.includes(value.headingFont) ? null : value.headingFont, fonts.body.includes(value.bodyFont) ? null : value.bodyFont].filter((family) => family !== null))];
+}
+
+/**
+ * Holds the save to the uploaded fonts it picks, inside its batch: a font removed between the check
+ * above and the save refuses the save rather than leaving the settings naming a font that is gone.
+ */
+const uploadedFontsStillThere = (families: string[]): SqlCondition => ({
+  sql: families.length ? families.map(() => "EXISTS (SELECT 1 FROM fonts WHERE family = ?)").join(" AND ") : "1",
+  bindings: families,
+});
+
 /**
  * Theme and style. The mode, accent and fonts must be ones the chosen theme declares in theme.json,
  * or for fonts one the owner uploaded; Appearance shows nothing else, so anything outside them is a
@@ -454,12 +470,22 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const nextReading = { ...reading, sections: fitSectionLayouts(reading.sections, value.theme), home: switched ? themeHome(manifestFor(value.theme), reading.sections, reading.home) : reading.home };
   const readingChanged = JSON.stringify(nextReading) !== JSON.stringify(reading);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
-  await context.env.DB.batch([
-    replaceSettingsStatement(context.env.DB, "appearance", held.stored, value, session.user.id),
-    ...(readingChanged ? [replaceSettingsStatement(context.env.DB, "reading", heldReading.stored, nextReading, session.user.id)] : []),
-    ...change.statements,
-    auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
-  ]);
+  const chosenUploads = uploadedFontsChosen(value);
+  try {
+    await context.env.DB.batch([
+      replaceSettingsStatement(context.env.DB, "appearance", held.stored, value, session.user.id, uploadedFontsStillThere(chosenUploads)),
+      ...(readingChanged ? [replaceSettingsStatement(context.env.DB, "reading", heldReading.stored, nextReading, session.user.id)] : []),
+      ...change.statements,
+      auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
+    ]);
+  } catch (error) {
+    if (!isSettingsConflict(error)) throw error;
+    // The save may have lost to a removal of the very font it picks, rather than to another save.
+    const uploadedNow = new Set(await uploadedFamilies(context.env.DB));
+    const removed = chosenUploads.find((family) => !uploadedNow.has(family));
+    if (removed) throw badRequest(`${removed} was removed from Your fonts. Choose another font.`, { field: value.headingFont === removed ? "headingFont" : "bodyFont" });
+    throw error;
+  }
   await sendJob(context.env, change.jobId);
   return json({ appearance: value, sections: nextReading.sections, home: nextReading.home });
 }

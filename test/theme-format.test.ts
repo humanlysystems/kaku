@@ -368,6 +368,10 @@ describe("Stylesheets", () => {
     expect(errors('@function --f() { result: , "https://e.example/x" 1x; }\na{background-image:image-set(url(images/b.png) 0.1x --f())}').join(" ")).toContain("may list only url()");
     expect(errors("a{background:cross-fade(url(images/b.png) --f())}").join(" ")).toContain("may list only url()");
     expect(errors('a{background-image:image-set(url(images/b.png) 1x type("image/png"), url(images/b.png) 2.5dppx)}')).toEqual([]);
+    expect(errors('div{--q:#url(images/b.png?/*) " */ ) "/*"; background-image: image-set("http://x" 1x); /* */}').length).toBeGreaterThan(0);
+    const started = Date.now();
+    expect(errors(`a{background-image:image-set(url(images/b.png) ${"1".repeat(100_000)}!)}`).length).toBeGreaterThan(0);
+    expect(Date.now() - started).toBeLessThan(2000);
     // A type() hint string runs no further than a browser's string does.
     expect(errors('a{background-image:image-set(url(images/b.png) type("\n) \'https://e.example/x\' ")\n)}').length).toBeGreaterThan(0);
     expect(errors('p::before{content:"<!-- -->"} /* <!-- */')).toEqual([]);

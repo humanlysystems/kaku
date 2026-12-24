@@ -6,7 +6,9 @@ import { LineMap, TemplateError } from "./errors";
 
 // CSS whitespace is only space, tab, newline, carriage return and form feed: JavaScript's \s also takes
 // U+00A0 and others, which a browser reads as part of a bad url token, not as space.
-const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)\s"'(\\]*))[ \t\n\r\f]*\)/gi;
+// An unquoted address may hold no *: no asset path needs one, and refusing it keeps a /* inside the
+// url, which browsers read as a comment after #url( or éurl(, from ever reaching the output.
+const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)\s"'(\\*]*))[ \t\n\r\f]*\)/gi;
 const IMPORT = /@import\b/gi;
 const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(|\bimage\(|\bcross-fade\(/gi;
 // image-set() and src() also load a quoted string, or a var() holding one, without url(); image() and
@@ -16,7 +18,8 @@ const LIST_LOADER = /\b(?:-webkit-)?(image-set|src|image|cross-fade)\(/gi;
 // What may follow a candidate's url(): one resolution (2x, 1.5dppx) or percentage (cross-fade's 50%),
 // nothing else. An allow-list, because a custom function (--f()), attr() or a later CSS function there
 // can add a comma and a quoted address once the browser substitutes it.
-const CANDIDATE_TAIL = /^\s*(?:(?:\d+\.?\d*|\.\d+)(?:x|dppx|dpi|dpcm|%)\s*)?$/i;
+// Each run of digits can match only one way, so a long run cannot make the check slow.
+const CANDIDATE_TAIL = /^\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:x|dppx|dpi|dpcm|%)\s*)?$/i;
 // A type() hint in an image-set() candidate holds a MIME type, not an address, so its string may stay.
 // The string may hold no backslash or newline, so it ends where a browser ends it.
 const TYPE_HINT = /\btype\(\s*(?:"[^"\\\n]*"|'[^'\\\n]*')\s*\)/gi;

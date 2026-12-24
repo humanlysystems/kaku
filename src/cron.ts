@@ -50,9 +50,11 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
   await purgeExpiredTrash(env);
   if (!daily) return;
-  await removeOrphanFiles(env, scheduledTime);
-  await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString());
-  await removeOrphanThemeFiles(env, scheduledTime - DAY_MS);
+  // Each clean-up step runs even when an earlier one fails; the next daily run tries a failed one again.
+  const logged = (event: string) => (error: unknown) => console.error(JSON.stringify({ event, error: error instanceof Error ? error.message : "unknown" }));
+  await removeOrphanFiles(env, scheduledTime).catch(logged("orphan_sweep_failed"));
+  await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString()).catch(logged("checked_versions_cleanup_failed"));
+  await removeOrphanThemeFiles(env, scheduledTime - DAY_MS).catch(logged("theme_files_cleanup_failed"));
 }
 
 /**

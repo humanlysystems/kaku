@@ -136,13 +136,13 @@ export async function storeVariant(env: Env, media: MediaRow, width: number, byt
  * a file restored and picked again after the purge listed it keeps its row and its stored objects.
  * When the object delete fails, the row is put back so the next purge tries again.
  */
-export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key" | "variants_json">, trashedBefore: string): Promise<void> {
+export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key">, trashedBefore: string): Promise<void> {
   // The cutoff is checked again here: a file restored and trashed again since the listing starts a new 30 days.
   const claimed = await env.DB.prepare("DELETE FROM media WHERE id = ? AND trashed_at < ? AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = media.id) RETURNING *").bind(media.id, trashedBefore).first<Record<string, unknown>>();
   if (!claimed) return;
-  const widths = JSON.parse(media.variants_json) as number[];
+  // Every size is deleted, not only those listed: a sized copy uploaded after the listing has no row of its own.
   try {
-    await env.MEDIA.delete([media.r2_key, ...widths.map((width) => variantKey(media.r2_key, width))]);
+    await env.MEDIA.delete([media.r2_key, ...MEDIA_LIMITS.variantWidths.map((width) => variantKey(media.r2_key, width))]);
   } catch (error) {
     // The row comes back, still trashed, so the next purge retries the objects rather than leaving
     // them to the orphan sweep, which reaches only so many objects per run.

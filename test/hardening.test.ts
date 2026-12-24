@@ -134,6 +134,32 @@ describe("security review fixes", () => {
     expect(await env.DB.prepare("SELECT 1 FROM media_refs WHERE media_id = ?").bind(media.id).first()).toBeNull();
   });
 
+  it("counts the links to a file again when it is restored", async () => {
+    const cookie = await signedInAs("restore-refs@site.example", "owner");
+    const media = await upload(cookie);
+    const key = (await env.DB.prepare("SELECT r2_key FROM media WHERE id = ?").bind(media.id).first<{ r2_key: string }>())!.r2_key;
+    await env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ?").bind(new Date().toISOString(), media.id).run();
+    const post = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${post.id}`, { cookie }));
+    const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "see", marks: [{ type: "link", attrs: { href: `/${key}` } }] }] }] });
+    await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", body: { version: entry.version, body_json: body }, cookie });
+    expect((await call(`/ctrl/api/media/${media.id}/restore`, { body: {}, cookie })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT 1 FROM media_refs WHERE media_id = ? AND ref_kind = 'working' AND ref_id = ?").bind(media.id, post.id).first()).not.toBeNull();
+    expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie })).status).toBe(409);
+  });
+
+  it("serves a sized copy only for its own original", async () => {
+    const cookie = await signedInAs("copy-match@site.example", "owner");
+    const media = await upload(cookie);
+    const key = (await env.DB.prepare("SELECT r2_key FROM media WHERE id = ?").bind(media.id).first<{ r2_key: string }>())!.r2_key;
+    const stem = key.replace(/\.[a-z0-9]+$/, "");
+    await env.MEDIA.put(`${stem}-600.webp`, new Uint8Array([1]), { httpMetadata: { contentType: "image/webp" } });
+    expect((await call(`/${stem}-600.webp`)).status).toBe(200);
+    // A live file whose name only starts with a trashed file's stem does not unlock the trashed file's copies.
+    await env.DB.prepare("UPDATE media SET r2_key = ? WHERE id = ?").bind(`${stem}-extra.png`, media.id).run();
+    expect((await call(`/${stem}-600.webp`)).status).toBe(404);
+  });
+
   it("refuses a save whose picked file is trashed after the check", async () => {
     const cookie = await signedInAs("late-trash@site.example", "owner");
     const media = await upload(cookie);

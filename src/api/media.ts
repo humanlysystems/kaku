@@ -169,8 +169,20 @@ async function restoreMedia(context: ApiContext, params: Record<string, string>)
   const session = requireCapability(context, "upload_media");
   const media = await findMedia(context, params.id);
   if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
-  await context.env.DB.prepare("UPDATE media SET trashed_at = NULL WHERE id = ?").bind(media.id).run();
-  await auditFor(context, { action: "media_restored", target: media.id, outcome: "done" }).run();
+  // A link saved while the file was in the trash added no reference (mediaRefInsertStatements), so the
+  // restore writes the references now, for every working copy and publication that names the file. The
+  // match is on the key without its extension, which also covers sized copies; holding one entry too many
+  // only delays a purge, while holding one too few would let a file in use be trashed.
+  const stem = media.r2_key.replace(/\.[a-z0-9]+$/, "");
+  await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE media SET trashed_at = NULL WHERE id = ?").bind(media.id),
+    context.env.DB.prepare(
+      `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT ?, 'working', id FROM entries
+       WHERE deleted_at IS NULL AND (cover_media_id = ? OR instr(fields_json, ?) > 0 OR instr(body_json, ?) > 0 OR instr(fields_json, ?) > 0) ON CONFLICT DO NOTHING`,
+    ).bind(media.id, media.id, media.id, stem, stem),
+    context.env.DB.prepare("INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT ?, 'publication', id FROM entry_publications WHERE instr(data_json, ?) > 0 OR instr(data_json, ?) > 0 ON CONFLICT DO NOTHING").bind(media.id, media.id, stem),
+    auditFor(context, { action: "media_restored", target: media.id, outcome: "done" }),
+  ]);
   return json({ ok: true });
 }
 

@@ -17,8 +17,13 @@ const stemOf = (key: string): string => key.replace(/-(\d+)\.webp$/, "");
  * published page loses an image.
  */
 async function isInLibrary(db: D1Database, key: string): Promise<boolean> {
+  // The key itself, or for a sized copy its original: the stem plus an extension, found between
+  // "stem." and "stem/" so that another file whose name only starts with the stem never matches.
   const stem = stemOf(key);
-  const row = await db.prepare("SELECT 1 FROM media WHERE trashed_at IS NULL AND r2_key >= ? AND r2_key <= ? LIMIT 1").bind(stem, `${stem}.\uffff`).first();
+  const row = await db
+    .prepare("SELECT 1 FROM media WHERE trashed_at IS NULL AND (r2_key = ? OR (? <> ? AND r2_key > ? AND r2_key < ?)) LIMIT 1")
+    .bind(key, stem, key, `${stem}.`, `${stem}/`)
+    .first();
   return row !== null;
 }
 

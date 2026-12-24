@@ -36,12 +36,9 @@ export async function removeOrphanFiles(env: Env, now: number = Date.now()): Pro
   const saved = await env.MEDIA.get(SWEEP_POSITION_KEY);
   const startAfter = saved ? (await saved.text()) || undefined : undefined;
   let cursor: string | undefined;
-  let lastKey: string | undefined;
-  let finished = false;
   let removed = 0;
   for (let page = 0; page < MAX_PAGES_PER_RUN; page++) {
     const listing = await env.MEDIA.list({ prefix: "media/", limit: LIST_PAGE, ...(cursor ? { cursor } : { startAfter }) });
-    lastKey = listing.objects.at(-1)?.key ?? lastKey;
     const old = listing.objects.filter((object) => object.uploaded.getTime() < now - DAY_MS);
     if (old.length > 0) {
       // A sized copy (`photo-x-600.webp`) sorts before its original (`photo-x.png`), so both ends of
@@ -55,13 +52,12 @@ export async function removeOrphanFiles(env: Env, now: number = Date.now()): Pro
       if (orphans.length > 0) await env.MEDIA.delete(orphans);
       removed += orphans.length;
     }
-    if (!listing.truncated) {
-      finished = true;
-      break;
-    }
+    // Saved after every page, so a run that fails part-way resumes after the last page it finished.
+    // The end of the bucket starts the next run from the top again.
+    const lastKey = listing.objects.at(-1)?.key;
+    await env.MEDIA.put(SWEEP_POSITION_KEY, listing.truncated && lastKey ? lastKey : "");
+    if (!listing.truncated) break;
     cursor = listing.cursor;
   }
-  // The end of the bucket starts the next run from the top again.
-  await env.MEDIA.put(SWEEP_POSITION_KEY, finished || !lastKey ? "" : lastKey);
   return removed;
 }

@@ -136,7 +136,11 @@ async function saveProfile(context: ApiContext, userId: string, audit: (fields: 
   const photoRef = `profile:${userId}`;
   try {
     await DB.batch([
-      DB.prepare("UPDATE users SET name = ?, bio = ?, website = ?, social_json = ?, author_slug = ?, author_box = ?, photo_media_id = ? WHERE id = ?").bind(
+      // A photo trashed after the check above sets name to NULL, which the column refuses: that error
+      // undoes the whole batch, so no reference pins a trashed file and the old photo keeps its own.
+      DB.prepare("UPDATE users SET name = CASE WHEN ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL) THEN ? END, bio = ?, website = ?, social_json = ?, author_slug = ?, author_box = ?, photo_media_id = ? WHERE id = ?").bind(
+        next.photoMediaId,
+        next.photoMediaId,
         next.name,
         next.bio,
         next.website,
@@ -154,6 +158,7 @@ async function saveProfile(context: ApiContext, userId: string, audit: (fields: 
     ]);
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed: users\.author_slug/.test(error.message)) throw conflict(SLUG_TAKEN, { field: "slug" });
+    if (error instanceof Error && /NOT NULL constraint failed: users\.name/.test(error.message)) throw badRequest("That photo is not in Media.", { field: "photo" });
     throw error;
   }
   await sendJob(context.env, recorded?.jobId ?? null);

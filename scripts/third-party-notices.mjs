@@ -1,48 +1,109 @@
 // Writes THIRD_PARTY_NOTICES.txt: the licence and copyright notice of every package the Worker, the
-// admin app or a site version includes, with their own dependencies, and of the self-hosted fonts.
-// Run it after changing a dependency; test/third-party-notices.test.ts fails while the file is stale.
+// admin app or a site version includes, with the packages they depend on, and of every font Kaku or
+// a bundled theme serves. Run it after changing a dependency or a theme font.
+// With --check it writes nothing and fails when the file differs from what it would write; npm run
+// check runs it that way. test/third-party-notices.test.ts also checks versions inside the test pool.
 
 import fs from "node:fs";
 import path from "node:path";
 
 /** The packages Kaku's code imports at run time. Their dependencies are followed from their package.json. */
-const BUNDLED_PACKAGES = ["highlight.js","prosemirror-model","prosemirror-view","prosemirror-state","prosemirror-commands","prosemirror-keymap","prosemirror-history","prosemirror-schema-list","prosemirror-inputrules","prosemirror-gapcursor","prosemirror-dropcursor","prosemirror-transform","@noble/post-quantum"];
-const seen = new Map();
-const walk = (n) => { if (seen.has(n)) return; const pj = JSON.parse(fs.readFileSync(path.join("node_modules", n, "package.json"))); seen.set(n, pj); for (const d of Object.keys(pj.dependencies || {})) walk(d); };
-BUNDLED_PACKAGES.forEach(walk);
-const groups = new Map();
-for (const [name, pj] of [...seen].sort((a, b) => a[0].localeCompare(b[0]))) {
-  const dir = path.join("node_modules", name);
-  const file = fs.readdirSync(dir).find((f) => /^licen[cs]e/i.test(f));
-  const text = fs.readFileSync(path.join(dir, file), "utf8").replace(/\r/g, "").trim();
-  if (!groups.has(text)) groups.set(text, []);
-  groups.get(text).push(`${name} ${pj.version} (${pj.license})`);
-}
+const BUNDLED_PACKAGES = ["highlight.js", "prosemirror-model", "prosemirror-view", "prosemirror-state", "prosemirror-commands", "prosemirror-keymap", "prosemirror-history", "prosemirror-schema-list", "prosemirror-inputrules", "prosemirror-gapcursor", "prosemirror-dropcursor", "prosemirror-transform", "@noble/post-quantum"];
+
 /** The Fontsource families copied into public/_kaku/fonts (scripts/copy-fonts.mjs) and the admin. */
-const BUNDLED_FONTS = ["ibm-plex-sans","ibm-plex-mono","bodoni-moda","playfair-display","jost","lora","courier-prime"];
-const fontLines = []; let ofl = "";
-for (const f of BUNDLED_FONTS) {
-  const text = fs.readFileSync(path.join("node_modules/@fontsource", f, "LICENSE"), "utf8").replace(/\r/g, "");
-  const first = text.split("\n").find((l) => /copyright/i.test(l)).trim();
-  const holder = first.replace(/\s+\S+\.ttf:.*$/, "");
-  const pj = JSON.parse(fs.readFileSync(path.join("node_modules/@fontsource", f, "package.json")));
-  fontLines.push(`@fontsource/${f} ${pj.version}: ${holder}`);
-  const start = text.indexOf("This Font Software is licensed under");
-  if (!ofl && start >= 0) ofl = text.slice(start).trim();
+const BUNDLED_FONTS = ["ibm-plex-sans", "ibm-plex-mono", "bodoni-moda", "playfair-display", "jost", "lora", "courier-prime"];
+
+const OUTPUT = "THIRD_PARTY_NOTICES.txt";
+const RULE = "-".repeat(72);
+const OFL_START = "This Font Software is licensed under";
+
+const readText = (file) => fs.readFileSync(file, "utf8").replace(/\r/g, "").trim();
+
+/** Finds a package the way Node does: in the importer's own node_modules first, then in each folder above it. */
+function resolvePackage(name, fromDir) {
+  for (let dir = fromDir; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, "node_modules", name);
+    if (fs.existsSync(path.join(candidate, "package.json"))) return candidate;
+    if (dir === path.dirname(dir)) throw new Error(`${name} is not installed (needed from ${fromDir})`);
+  }
 }
-const rule = "-".repeat(72);
-let out = `Third-party notices
+
+/** Every served package with its resolved folder, keyed by folder so a nested second version is kept too. */
+function servedPackages() {
+  const found = new Map();
+  const visit = (name, fromDir) => {
+    const dir = resolvePackage(name, fromDir);
+    if (found.has(dir)) return;
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    found.set(dir, manifest);
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) visit(dependency, dir);
+  };
+  for (const name of BUNDLED_PACKAGES) visit(name, process.cwd());
+  return [...found].sort(([, a], [, b]) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+}
+
+/** The holder line of an OFL file: its first copyright line without the per-file list that follows it. */
+const copyrightHolder = (text) => text.split("\n").find((line) => /copyright|©/i.test(line)).trim().replace(/\s+\S+\.(?:ttf|otf):.*$/, "");
+
+function packageSections() {
+  const groups = new Map();
+  for (const [dir, manifest] of servedPackages()) {
+    const file = fs.readdirSync(dir).find((name) => /^licen[cs]e/i.test(name));
+    if (!file) throw new Error(`${manifest.name} ships no licence file`);
+    const text = readText(path.join(dir, file));
+    groups.set(text, [...(groups.get(text) ?? []), `${manifest.name} ${manifest.version} (${manifest.license})`]);
+  }
+  return [...groups].map(([text, names]) => `${RULE}\n${names.join("\n")}\n${RULE}\n\n${text}\n`);
+}
+
+/** Fontsource families and theme fonts, all under the SIL Open Font License 1.1: one holder line each, then the licence once. */
+function fontSection() {
+  const lines = [];
+  let licence = "";
+  const addOfl = (text) => {
+    const start = text.indexOf(OFL_START);
+    if (start < 0) return false;
+    licence ||= text.slice(start);
+    return true;
+  };
+  for (const family of BUNDLED_FONTS) {
+    const dir = path.join("node_modules/@fontsource", family);
+    const text = readText(path.join(dir, "LICENSE"));
+    if (!addOfl(text)) throw new Error(`@fontsource/${family} is not under the SIL Open Font License`);
+    lines.push(`@fontsource/${family} ${JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version}: ${copyrightHolder(text)}`);
+  }
+  const themeHolders = new Map();
+  for (const theme of fs.readdirSync("themes").sort()) {
+    const fonts = path.join("themes", theme, "assets/fonts");
+    if (!fs.existsSync(fonts)) continue;
+    for (const file of fs.readdirSync(fonts).filter((name) => name.endsWith(".txt")).sort()) {
+      const text = readText(path.join(fonts, file));
+      if (!addOfl(text)) throw new Error(`${fonts}/${file} is not an SIL Open Font License file`);
+      const holder = copyrightHolder(text);
+      themeHolders.set(holder, [...(themeHolders.get(holder) ?? []), theme]);
+    }
+  }
+  for (const [holder, themes] of [...themeHolders].sort(([a], [b]) => a.localeCompare(b))) lines.push(`${holder} (theme fonts: ${[...new Set(themes)].join(", ")})`);
+  return `${RULE}\nFonts (SIL Open Font License 1.1)\n${RULE}\n\n${lines.join("\n")}\n\n${licence}\n`;
+}
+
+const notices = `Third-party notices
 
 Kaku is licensed under the Apache License 2.0 (LICENSE). The Worker, the admin app and the site
 versions Kaku builds include the open-source components below. Each keeps its own licence and
 copyright notice, reproduced here as its authors ship it. Development tools that are not part of
-what Kaku serves (TypeScript, Vite, Vitest, Wrangler) are not listed.
+what Kaku serves (TypeScript, Vite, Vitest, Wrangler) are not listed. Theme folders also keep each
+font's licence file beside the font, in themes/<theme>/assets/fonts/.
 
-Theme fonts that live in a theme folder carry their own licence file beside the font, in
-themes/<theme>/assets/fonts/.
+${[...packageSections(), fontSection()].join("\n")}`;
 
-`;
-for (const [text, names] of groups) out += `${rule}\n${names.join("\n")}\n${rule}\n\n${text}\n\n`;
-out += `${rule}\nFonts self-hosted from Fontsource (SIL Open Font License 1.1)\n${rule}\n\n${fontLines.join("\n")}\n\n${ofl}\n`;
-fs.writeFileSync("THIRD_PARTY_NOTICES.txt", out);
-console.log(groups.size, "licence texts,", seen.size, "packages,", BUNDLED_FONTS.length, "fonts");
+if (process.argv.includes("--check")) {
+  const current = fs.existsSync(OUTPUT) ? fs.readFileSync(OUTPUT, "utf8") : "";
+  if (current !== notices) {
+    console.error(`${OUTPUT} is out of date: run node scripts/third-party-notices.mjs`);
+    process.exit(1);
+  }
+} else {
+  fs.writeFileSync(OUTPUT, notices);
+  console.log(`Wrote ${OUTPUT}`);
+}

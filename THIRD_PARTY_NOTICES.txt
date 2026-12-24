@@ -3,10 +3,8 @@ Third-party notices
 Kaku is licensed under the Apache License 2.0 (LICENSE). The Worker, the admin app and the site
 versions Kaku builds include the open-source components below. Each keeps its own licence and
 copyright notice, reproduced here as its authors ship it. Development tools that are not part of
-what Kaku serves (TypeScript, Vite, Vitest, Wrangler) are not listed.
-
-Theme fonts that live in a theme folder carry their own licence file beside the font, in
-themes/<theme>/assets/fonts/.
+what Kaku serves (TypeScript, Vite, Vitest, Wrangler) are not listed. Theme folders also keep each
+font's licence file beside the font, in themes/<theme>/assets/fonts/.
 
 ------------------------------------------------------------------------
 @noble/curves 2.5.0 (MIT)
@@ -179,7 +177,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------
-Fonts self-hosted from Fontsource (SIL Open Font License 1.1)
+Fonts (SIL Open Font License 1.1)
 ------------------------------------------------------------------------
 
 @fontsource/ibm-plex-sans 5.3.1: Copyright 2019 IBM Corp. All rights reserved.
@@ -189,6 +187,41 @@ Fonts self-hosted from Fontsource (SIL Open Font License 1.1)
 @fontsource/jost 5.3.1: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
 @fontsource/lora 5.3.1: Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".
 @fontsource/courier-prime 5.3.1: Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).
+© 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’. (theme fonts: dusk, totem)
+Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya) (theme fonts: reference)
+Copyright 2011 The Rammetto Project Authors (https://github.com/googlefonts/RammettoFont), with Reserved Font Name Rammetto. (theme fonts: panel)
+Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans) (theme fonts: reference)
+Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime). (theme fonts: satori)
+Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans) (theme fonts: graphite)
+Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12) (theme fonts: folio)
+Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata) (theme fonts: desk, interview, margin)
+Copyright 2017 The Spectral Project Authors (https://github.com/productiontype/Spectral) (theme fonts: spread)
+Copyright 2017, The Mozilla Foundation (theme fonts: trail)
+Copyright 2018 The Crimson Pro Project Authors (https://github.com/Fonthausen/CrimsonPro) (theme fonts: quire)
+Copyright 2019 IBM Corp. All rights reserved. (theme fonts: minimal, night)
+Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders) (theme fonts: silver, totem)
+Copyright 2019 The Karla Project Authors (https://github.com/googlefonts/karla) (theme fonts: trail)
+Copyright 2019 The Lexend Project Authors (https://github.com/googlefonts/lexend) (theme fonts: facet)
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo) (theme fonts: desk, gazette, index, panel, stage)
+Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni) (theme fonts: iki)
+Copyright 2020 The Gluten Project Authors (https://github.com/Etcetera-Type-Co/Gluten) (theme fonts: folder)
+Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost) (theme fonts: ma)
+Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono) (theme fonts: stage)
+Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader) (theme fonts: facet, gazette, wall)
+Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next) (theme fonts: journal)
+Copyright 2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans) (theme fonts: quire)
+Copyright 2021 The Familjen Grotesk Project Authors (https://github.com/Familjen-Sthlm/Familjen-Grotesk) (theme fonts: margin)
+Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk) (theme fonts: mount, silver, spread)
+Copyright 2021 The Onest Project Authors (https://github.com/simpals/onest) (theme fonts: patch, tack)
+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage) (theme fonts: journal)
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree) (theme fonts: folder, totem)
+Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock) (theme fonts: front-page)
+Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans) (theme fonts: front-page, initial, wall)
+Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded) (theme fonts: mount)
+Copyright 2023 The Funnel Project Authors (https://github.com/Dicotype/Funnel) (theme fonts: square)
+Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk) (theme fonts: dusk, interview, postcard)
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) (theme fonts: rail)
+Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) (theme fonts: byline, leaf, pane)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

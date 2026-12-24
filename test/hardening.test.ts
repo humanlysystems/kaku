@@ -4,6 +4,7 @@
 
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { type EntryRow, saveWorkingCopy, type WorkingCopy } from "../src/content/entries";
 import { randomId } from "../src/lib/crypto";
 import { isJsonBody } from "../src/http/respond";
 import { call, signedInAs } from "./helpers";
@@ -61,6 +62,33 @@ describe("security review fixes", () => {
     expect([project.status, (await json<{ message: string }>(project)).message]).toEqual([400, "That icon is not in Media."]);
     const media = await upload(cookie);
     expect((await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version: entry.version, fields: { iconMediaId: media.id } }, cookie })).status).toBe(200);
+  });
+
+  it("keeps the current project icon when a restored revision's icon has left Media", async () => {
+    const cookie = await signedInAs("restore-icon@site.example", "owner");
+    const [first, second] = [await upload(cookie), await upload(cookie)];
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "project" }, cookie }));
+    let { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
+    let version = (await json<{ version: number }>(await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version: entry.version, fields: { iconMediaId: first.id } }, cookie }))).version;
+    version = (await json<{ version: number }>(await call(`/ctrl/api/entries/${id}`, { method: "PUT", body: { version, fields: { iconMediaId: second.id } }, cookie }))).version;
+    // Trashed behind the API's back: a kept revision would otherwise hold the file in use.
+    await env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ?").bind(new Date().toISOString(), first.id).run();
+    const { revisions } = await json<{ revisions: { id: string; version: number }[] }>(await call(`/ctrl/api/entries/${id}/revisions`, { cookie }));
+    const old = revisions.find((revision) => revision.version === version - 1)!;
+    expect((await call(`/ctrl/api/entries/${id}/revisions/${old.id}/restore`, { body: { version }, cookie })).status).toBe(200);
+    ({ entry } = await json<{ entry: { version: number; fields_json: string } }>(await call(`/ctrl/api/entries/${id}`, { cookie })));
+    expect(JSON.parse((entry as unknown as { fields_json: string }).fields_json).iconMediaId).toBe(second.id);
+  });
+
+  it("refuses a save whose picked file is trashed after the check", async () => {
+    const cookie = await signedInAs("late-trash@site.example", "owner");
+    const media = await upload(cookie);
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "project" }, cookie }));
+    const entry = (await env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(id).first())!;
+    await env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ?").bind(new Date().toISOString(), media.id).run();
+    const next = { ...entry, fields_json: JSON.stringify({ iconMediaId: media.id }) } as unknown as WorkingCopy;
+    const result = await saveWorkingCopy(env.DB, entry as unknown as EntryRow, next, { tags: [], category: null }, Number(entry.version), { userId: "u", ipPrefix: "", userAgent: "", action: "entry_saved", mediaInLibrary: [media.id] });
+    expect(result.ok).toBe(false);
   });
 
   it("keeps the site icon in use, so it cannot be trashed", async () => {

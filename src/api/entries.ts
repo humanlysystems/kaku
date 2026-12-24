@@ -302,12 +302,12 @@ async function saveEntry(context: ApiContext, params: Record<string, string>): P
     const check = await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath);
     if (!check.ok) throw conflict(check.reason, { field: "slug", suggestion: check.suggestion });
   }
-  if (next.cover_media_id && !(await isInLibrary(context.env.DB, next.cover_media_id))) throw badRequest("That cover image is not in Media.", { field: "cover_media_id" });
-  // Checked only when it changes, as profile photos are, so an icon trashed later does not block other edits.
-  const icon = entry.type === "project" ? projectIconId(next.fields_json) : null;
-  if (icon && icon !== projectIconId(entry.fields_json) && !(await isInLibrary(context.env.DB, icon))) throw badRequest("That icon is not in Media.", { field: "iconMediaId" });
-  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_saved" });
+  const pictures = picturesToCheck(entry, next);
+  await refuseMissingPictures(context.env.DB, pictures);
+  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_saved", mediaInLibrary: pictures.map((picture) => picture.id) });
   if (!result.ok) {
+    // The batch also fails when a picked file was trashed after the check above.
+    await refuseMissingPictures(context.env.DB, pictures);
     const current = await getEntry(context.env.DB, entry.id);
     throw conflict("Someone saved a newer version.", { code: "stale_version", version: current?.version, updatedBy: current?.updated_by, updatedAt: current?.updated_at });
   }
@@ -339,6 +339,39 @@ async function readRevision(context: ApiContext, params: Record<string, string>)
   return json({ revision: { ...row, snapshot_json: undefined, snapshot: JSON.parse(row.snapshot_json) as unknown } });
 }
 
+interface PictureCheck {
+  id: string;
+  message: string;
+  field: string;
+}
+
+/**
+ * The files a save must find in Media: the cover on every save, and a project icon only when it
+ * changes, as profile photos are, so an icon trashed later does not block other edits.
+ */
+function picturesToCheck(entry: EntryRow, next: WorkingCopy): PictureCheck[] {
+  const checks: PictureCheck[] = [];
+  if (next.cover_media_id) checks.push({ id: next.cover_media_id, message: "That cover image is not in Media.", field: "cover_media_id" });
+  const icon = entry.type === "project" ? projectIconId(next.fields_json) : null;
+  if (icon && icon !== projectIconId(entry.fields_json)) checks.push({ id: icon, message: "That icon is not in Media.", field: "iconMediaId" });
+  return checks;
+}
+
+async function refuseMissingPictures(db: D1Database, checks: readonly PictureCheck[]): Promise<void> {
+  for (const check of checks) if (!(await isInLibrary(db, check.id))) throw badRequest(check.message, { field: check.field });
+}
+
+/**
+ * A restored revision may name a cover or icon that has since left Media. The restore keeps the
+ * entry's current one instead, as it keeps the current address when the old one is taken.
+ */
+async function keepCurrentPicturesIfGone(db: D1Database, entry: EntryRow, next: WorkingCopy): Promise<void> {
+  if (next.cover_media_id && next.cover_media_id !== entry.cover_media_id && !(await isInLibrary(db, next.cover_media_id))) next.cover_media_id = entry.cover_media_id;
+  const icon = entry.type === "project" ? projectIconId(next.fields_json) : null;
+  const currentIcon = projectIconId(entry.fields_json);
+  if (icon && icon !== currentIcon && !(await isInLibrary(db, icon))) next.fields_json = JSON.stringify({ ...(JSON.parse(next.fields_json) as Record<string, unknown>), iconMediaId: currentIcon });
+}
+
 async function restoreRevision(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { session, entry } = await loadEditable(context, params.id);
   const body = asBody(await readJson(context.request, 2_000));
@@ -352,11 +385,12 @@ async function restoreRevision(context: ApiContext, params: Record<string, strin
   const pinned = snapshot.pinned === undefined ? undefined : snapshot.pinned === true || snapshot.pinned === 1;
   const next = nextWorkingCopy(session, entry, { ...snapshot, pinned, section: undefined, fields: snapshot.fields_json === undefined ? undefined : JSON.parse(String(snapshot.fields_json)) }, []);
   if (next.slug !== entry.slug && !(await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath)).ok) next.slug = entry.slug;
+  await keepCurrentPicturesIfGone(context.env.DB, entry, next);
   const labels: EntryLabels = {
     tags: TAGGED_TYPES.includes(entry.type) && Array.isArray(snapshot.tags) ? (snapshot.tags as unknown[]).filter((tag): tag is string => typeof tag === "string").slice(0, ENTRY_LIMITS.tagsPerPost) : [],
     category: entry.type === "post" && typeof snapshot.category === "string" ? snapshot.category.slice(0, 60) : null,
   };
-  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_restored" });
+  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_restored", mediaInLibrary: picturesToCheck(entry, next).map((picture) => picture.id) });
   if (!result.ok) throw conflict("Someone saved a newer version.", { code: "stale_version" });
   return json({ version: result.version });
 }

@@ -391,18 +391,31 @@ function changedFields(before: object, after: object): string[] {
 }
 
 /** Saves one settings group. Security and the admin address need a recent sign-in. */
+interface PictureCheck {
+  id: string;
+  field: string;
+  message: string;
+}
+
 /**
- * The site icon and the share image must be files in Media. Like profile photos, each is checked only
- * when it changes, so a file trashed later does not block saving the rest of the group.
+ * The site icon or share image a save newly picks. Like profile photos, each is checked only when it
+ * changes, so a file trashed later does not block saving the rest of the group.
  */
-async function checkPictureIds(db: D1Database, group: string, before: unknown, value: unknown): Promise<void> {
+function pictureToCheck(group: string, before: unknown, value: unknown): PictureCheck | null {
   const pictures = { general: ["iconMediaId", "That site icon is not in Media."], seo: ["shareImageMediaId", "That share image is not in Media."] } as const;
-  if (group !== "general" && group !== "seo") return;
+  if (group !== "general" && group !== "seo") return null;
   const [field, message] = pictures[group];
   const next = (value as Record<string, unknown>)[field];
-  if (typeof next !== "string" || !next || next === (before as Record<string, unknown>)[field]) return;
-  if (!(await isInLibrary(db, next))) throw badRequest(message, { field });
+  if (typeof next !== "string" || !next || next === (before as Record<string, unknown>)[field]) return null;
+  return { id: next, field, message };
 }
+
+async function refuseMissingPicture(db: D1Database, picture: PictureCheck | null): Promise<void> {
+  if (picture && !(await isInLibrary(db, picture.id))) throw badRequest(picture.message, { field: picture.field });
+}
+
+/** Holds the save to the picked file inside its batch, so a file trashed after the check refuses the save. */
+const pictureStillThere = (picture: PictureCheck | null): SqlCondition => (picture ? { sql: "EXISTS (SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL)", bindings: [picture.id] } : { sql: "1", bindings: [] });
 
 async function saveGroup(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "settings");
@@ -442,20 +455,23 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     const taken = await adminPathTaken(context.env.DB, next.adminPath);
     if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
-  await checkPictureIds(context.env.DB, group, before, value);
+  const picture = pictureToCheck(group, before, value);
+  await refuseMissingPicture(context.env.DB, picture);
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
   // The same hold as the Style save: the appearance group may name an uploaded font that a removal
   // deletes between the check above and this batch.
   const chosenUploads = group === "appearance" ? uploadedFontsChosen(value as SettingsGroups["appearance"], await manifestForKey(context.env.DB, (value as SettingsGroups["appearance"]).theme)) : [];
   try {
     await context.env.DB.batch([
-      replaceSettingsStatement(context.env.DB, group as "general", held.stored, value as SettingsGroups["general"], session.user.id, uploadedFontsStillThere(chosenUploads)),
+      replaceSettingsStatement(context.env.DB, group as "general", held.stored, value as SettingsGroups["general"], session.user.id, group === "appearance" ? uploadedFontsStillThere(chosenUploads) : pictureStillThere(picture)),
       ...change.statements,
       ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
       auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
     ]);
   } catch (error) {
     if (group === "appearance") await refuseRemovedFont(context.env.DB, error, value as SettingsGroups["appearance"], chosenUploads);
+    // A lost batch may have lost to the picked file being trashed rather than to another save.
+    await refuseMissingPicture(context.env.DB, picture);
     throw error;
   }
   await sendJob(context.env, change.jobId);

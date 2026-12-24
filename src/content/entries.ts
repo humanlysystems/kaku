@@ -167,6 +167,11 @@ export interface SaveMeta {
   userAgent: string;
   /** Audit action name: "entry_saved" for edits, "entry_restored" for a revision restore. */
   action: string;
+  /**
+   * Media ids the save newly points at. The entry update requires each to still be in the library,
+   * so a file trashed between the caller's check and this batch makes the save fail instead.
+   */
+  mediaInLibrary?: readonly string[];
 }
 
 export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: WorkingCopy, labels: EntryLabels, expectedVersion: number, meta: SaveMeta): Promise<SaveResult> {
@@ -176,6 +181,8 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
   const newPath = entryPath(entry.type, next.slug);
   const guard = "EXISTS (SELECT 1 FROM entries WHERE id = ? AND save_id = ?)";
   const pathChanged = newPath !== entry.public_path;
+  const mediaIds = meta.mediaInLibrary ?? [];
+  const mediaSql = mediaIds.map(() => " AND EXISTS (SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL)").join("");
   const snapshot = JSON.stringify({ ...pick(next), ...labels });
   const statements: D1PreparedStatement[] = [
     // Claim the new path first, so the entry update below can require owning it.
@@ -185,9 +192,9 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
         `UPDATE entries SET title = ?, subtitle = ?, body_json = ?, note_text = ?, excerpt = ?, cover_media_id = ?, seo_title = ?, seo_description = ?, preview_title = ?, preview_description = ?,
            fields_json = ?, slug = ?, section = ?, menu_order = ?, pinned = ?, public_path = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
          WHERE id = ? AND version = ? AND deleted_at IS NULL
-           AND EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)`,
+           AND EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)${mediaSql}`,
       )
-      .bind(next.title, next.subtitle, next.body_json, entry.type === "note" && next.body_json.trim() ? noteText(readBody(next.body_json)) : "", next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.menu_order, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id),
+      .bind(next.title, next.subtitle, next.body_json, entry.type === "note" && next.body_json.trim() ? noteText(readBody(next.body_json)) : "", next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.menu_order, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id, ...mediaIds),
     ...(pathChanged ? pathMoveStatements(db, entry.id, guard, saveId) : []),
     db.prepare(`INSERT INTO entry_revisions (id, entry_id, version, snapshot_json, saved_by, saved_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${guard}`).bind(randomId(), entry.id, expectedVersion + 1, snapshot, userId, now, entry.id, saveId),
     db.prepare(`DELETE FROM entry_revisions WHERE entry_id = ? AND ${guard} AND id NOT IN (SELECT id FROM entry_revisions WHERE entry_id = ? ORDER BY saved_at DESC, version DESC LIMIT ?)`).bind(entry.id, entry.id, saveId, entry.id, KEEP.revisionsPerEntry),

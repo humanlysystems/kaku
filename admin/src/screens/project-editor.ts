@@ -43,9 +43,9 @@ let hasUnsavedWork: () => boolean = () => false;
 async function createProject(): Promise<void> {
   const { id } = await api.post<{ id: string }>("/entries", { type: "project" });
   // A new project goes to the end of the list rather than the top, where menu_order 0 would put it.
-  const [all, { entry }] = await Promise.all([loadAllProjects(), api.get<{ entry: ProjectEntry }>(`/entries/${id}`)]);
+  const [all, { entry }] = await Promise.all([loadAllProjects(), api.get<{ entry: ProjectEntry }>(`/entries/${encodeURIComponent(id)}`)]);
   const last = Math.max(0, ...all.filter((row) => row.id !== id).map((row) => row.menu_order + 1));
-  await api.put(`/entries/${id}`, { version: entry.version, menu_order: last });
+  await api.put(`/entries/${encodeURIComponent(id)}`, { version: entry.version, menu_order: last });
   await refreshRail();
   await navigate(`/projects/${id}`, { replace: true });
 }
@@ -66,7 +66,7 @@ async function iconAddress(mediaId: string | null): Promise<string | null> {
 
 /** Everything the form needs: the entry, the full ordered list, the section and the icon. */
 async function loadDraft(id: string): Promise<{ entry: ProjectEntry; draft: ProjectDraft }> {
-  const [{ entry, tags }, all, section] = await Promise.all([api.get<{ entry: ProjectEntry; tags: string[] }>(`/entries/${id}`), loadAllProjects(), loadSections()]);
+  const [{ entry, tags }, all, section] = await Promise.all([api.get<{ entry: ProjectEntry; tags: string[] }>(`/entries/${encodeURIComponent(id)}`), loadAllProjects(), loadSections()]);
   const fields = projectFields(entry.fields_json);
   const draft: ProjectDraft = { id, title: entry.title, slug: entry.slug, fields, tags, iconUrl: await iconAddress(fields.iconMediaId), all, sectionName: section.name, sectionPath: section.path };
   return { entry, draft };
@@ -208,7 +208,7 @@ class ProjectForm {
     const position = this.draft.all.findIndex((row) => row.id === this.draft.id);
     const body = { version: this.entry.version, title: this.draft.title, slug: this.draft.slug, menu_order: position, tags: this.draft.tags, fields: { ...this.draft.fields, links: savableLinks(this.draft.fields.links) } };
     try {
-      const saved = await api.put<{ version: number; updatedAt: string }>(`/entries/${this.draft.id}`, body);
+      const saved = await api.put<{ version: number; updatedAt: string }>(`/entries/${encodeURIComponent(this.draft.id)}`, body);
       this.entry = { ...this.entry, version: saved.version, menu_order: position, slug: this.draft.slug };
       const row = this.draft.all[position];
       if (row) Object.assign(row, { version: saved.version, menu_order: position });
@@ -276,7 +276,7 @@ class ProjectForm {
     if (this.failed) return;
     const done = await busy(control, async () => {
       try {
-        await api.post(`/entries/${this.draft.id}/publish`, { version: this.entry.version, scheduledFor: null });
+        await api.post(`/entries/${encodeURIComponent(this.draft.id)}/publish`, { version: this.entry.version, scheduledFor: null });
         return true;
       } catch (error) {
         if (error instanceof ApiError && error.status === 409 && error.body.code === "stale_version") {

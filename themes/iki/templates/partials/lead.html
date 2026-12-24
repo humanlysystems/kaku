@@ -1,0 +1,9 @@
+<section class="lead{{#unless latest.first.cover}} no-photo{{/unless}}" aria-label="Lead story">
+<div class="lead-text">
+{{#if latest.first.pinned}}<span class="pinned-badge"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></svg>Pinned</span>{{/if}}{{> lead-kicker}}
+<h1 class="lead-title"><a class="t" href="{{latest.first.url}}">{{latest.first.title}}</a></h1>
+{{#if latest.first.excerpt}}<p class="lead-excerpt">{{latest.first.excerpt}}</p>{{/if}}
+<a class="text-link" href="{{latest.first.url}}">Read the story<span class="visually-hidden">: {{latest.first.title}}</span></a>
+</div>
+{{#if latest.first.cover}}<div class="lead-photo"><div class="photo shot shape-4x5"><img src="{{latest.first.cover.url}}" alt="{{latest.first.cover.alt}}"{{#if latest.first.cover.hasSize}} width="{{latest.first.cover.width}}" height="{{latest.first.cover.height}}"{{/if}}{{#if latest.first.cover.srcset}} srcset="{{latest.first.cover.srcset}}" sizes="(min-width: 1240px) 680px, (min-width: 721px) 56vw, 100vw"{{/if}} fetchpriority="high" decoding="async"></div></div>{{/if}}
+</section>

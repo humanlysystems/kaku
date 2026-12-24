@@ -1,0 +1,12 @@
+<article class="page-article width-{{entry.pageWidth}}{{#if policyPage}} is-policy{{/if}}">
+<header class="page-head"><h1 class="page-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="page-lede">{{entry.excerpt}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.cover}}<div class="page-body">
+<div class="portrait"><div class="photo shot shape-4x5"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="280px"{{/if}} fetchpriority="high" decoding="async"></div></div>
+<div class="prose">{{entry.html}}</div>
+</div>{{else}}{{#if entry.html}}<div class="page-body no-portrait">
+<div class="prose">{{entry.html}}</div>
+</div>{{/if}}{{/if}}
+{{> kaku/contact-form}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}
+{{#unless policyPage}}{{> entry-foot}}{{/unless}}
+</article>

@@ -1,0 +1,6 @@
+<div class="listing">
+<header class="list-head"><h1 class="list-title">Tagged “{{tag.name}}”</h1><p class="list-note">{{plural list.total "post" "posts"}}{{#if list.pagination.paged}} · page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{#if list.entries}}<ul class="plain-rows">{{#each list.entries}}<li><a class="plain-row" href="{{url}}"><span class="journal-date">{{> short-date}}</span><span class="plain-title t">{{title}}</span></a></li>{{/each}}</ul>{{else}}<p class="empty">Nothing here yet.</p>{{/if}}
+{{> pager}}
+{{#if site.tags}}<section class="tag-counts" aria-labelledby="all-tags"><h2 class="block-title" id="all-tags">All tags</h2>{{> tag-counts}}</section>{{/if}}
+</div>

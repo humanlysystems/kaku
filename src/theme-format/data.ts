@@ -9,7 +9,9 @@ import { safeUrl, type SafeHtml } from "../lib/html";
 import { entryLink } from "../render/entry-fields";
 import { yearOf } from "../../themes/shared/dates";
 import { nameInSentence } from "../../themes/shared/labels";
+import { besideTallPhotos } from "../../themes/shared/photo-rows";
 import { privacyLinks } from "../../themes/shared/privacy";
+import { CONTACT_PAGE_PATH } from "../render/comments";
 import type { AuthorProfile, HomeBlockData, ListData, MediaRef, MenuLink, NotesHomeBlockData, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, TermRef, ThemeManifest } from "../render/types";
 
 export interface TemplateImage {
@@ -45,6 +47,8 @@ export interface TemplateProject {
   line: string;
   group: string;
   status: string;
+  /** The status only when the owner set a known one; empty otherwise, for themes that leave it out. */
+  knownStatus: string;
   links: TemplateLink[];
   ownPage: boolean;
   /** The project's own page when it has one, else its section's list. */
@@ -77,6 +81,10 @@ export interface TemplateEntry {
   url: string;
   excerpt: string;
   html: SafeHtml;
+  /** The body with each tall photo that follows a quote wrapped with it in <div class="beside">. */
+  htmlPhotoBesideQuote: SafeHtml;
+  /** The body with each tall photo that follows a plain paragraph wrapped with it in <div class="beside">. */
+  htmlPhotoBesideText: SafeHtml;
   cover: TemplateImage | null;
   coverFull: boolean;
   coverInline: boolean;
@@ -84,6 +92,8 @@ export interface TemplateEntry {
   pageWidth: PublishedEntry["pageWidth"];
   publishedAt: string;
   updatedAt: string;
+  /** True when it was updated on a later day than it was published. */
+  updatedLater: boolean;
   author: string;
   readingMinutes: number;
   tags: TemplateLink[];
@@ -98,6 +108,10 @@ export interface TemplateEntry {
   authorProfile: (TemplateAuthor & { showBox: boolean }) | null;
   contents: { id: string; text: string }[];
   project: TemplateProject | null;
+  /** Its place in the list it is shown in, as two digits from 01 on each page; empty outside a list. */
+  listNumber: string;
+  /** The list the entry is listed in, for a link back to it; empty for pages. */
+  sectionLink: (TemplateLink & { nameInSentence: string }) | null;
 }
 
 export interface TemplateSection {
@@ -143,18 +157,65 @@ export interface CommonData {
     showReadingTime: boolean;
     tags: (TemplateLink & { count: number; ariaCurrent: "page" | "" })[];
   };
-  menus: { header: TemplateHeaderLink[]; footer: TemplateMenuItem[]; headerShown: boolean; footerIsMain: boolean };
+  menus: {
+    header: TemplateHeaderLink[];
+    footer: TemplateMenuItem[];
+    headerShown: boolean;
+    footerIsMain: boolean;
+    /** The footer menu's links to the site's own pages that the header menu leaves out, such as a contact page. */
+    footerOnly: TemplateMenuItem[];
+    /** The contact page's link among footerOnly, or null. */
+    footerContact: TemplateMenuItem | null;
+  };
   options: Record<string, string | boolean>;
-  page: { path: string };
+  /** menuNumber: the page's place in the menus as two digits, for a numbered heading; empty when no menu links it. */
+  page: { path: string; menuNumber: string };
+}
+
+/**
+ * A home block's latest entries, with the cuts a front page commonly makes: one lead story and the
+ * rest, or a row of three and the rest. Templates have no expressions, so the cuts are made here.
+ */
+export interface HomeLatest {
+  section: TemplateSection;
+  entries: TemplateEntry[];
+  pinned: TemplateEntry[];
+  years: TemplateList["years"];
+  first: TemplateEntry | null;
+  afterFirst: TemplateEntry[];
+  firstThree: TemplateEntry[];
+  afterThree: TemplateEntry[];
+  /** True on the first latest block that has entries: the one a theme may open the page with. */
+  isLead: boolean;
+  /** True when every entry shown is photos alone, so a theme can call the section a gallery. */
+  onlyPhotos: boolean;
+  /** True when this block's one entry is the intro's story (TemplateIntro.story), so a theme can leave the block out. */
+  besideIntro: boolean;
+}
+
+/** The intro's paragraphs, and the one that is a quotation, for a theme that sets it apart. */
+export interface TemplateIntro {
+  /** The one entry of the next block when it is a latest block other than the lead showing one entry. */
+  story: TemplateEntry | null;
+  paragraphs: string[];
+  quote: { text: string; by: string } | null;
+  /** The paragraphs other than the quotation. */
+  rest: string[];
 }
 
 export interface HomeData extends CommonData {
   home: {
     hasIntro: boolean;
+    /** The lead block (see HomeLatest.isLead), or null when no latest block has entries. */
+    lead: HomeLatest | null;
+    /** The tags of the posts the latest blocks show, each once, in the order they first appear. */
+    tags: TemplateLink[];
     blocks: {
       number: number;
-      intro: { paragraphs: string[] } | null;
-      latest: { section: TemplateSection; entries: TemplateEntry[]; pinned: TemplateEntry[]; years: TemplateList["years"] } | null;
+      /** Its place among the blocks other than the intro, as two digits; empty on the intro. */
+      sectionNumber: string;
+      intro: TemplateIntro | null;
+      latest: HomeLatest | null;
       projects: { section: TemplateSection; entries: TemplateEntry[] } | null;
       page: { entry: TemplateEntry } | null;
       notes: { entries: TemplateEntry[]; url: string } | null;
@@ -164,7 +225,8 @@ export interface HomeData extends CommonData {
 
 export interface EntryData extends CommonData {
   entry: TemplateEntry;
-  related: { older: TemplateEntry | null; newer: TemplateEntry | null; latest: TemplateEntry[] };
+  /** number: a project's place in its list as two digits; empty for posts and pages. */
+  related: { older: TemplateEntry | null; newer: TemplateEntry | null; latest: TemplateEntry[]; number: string };
   comments: { count: number; open: boolean } | null;
   share: { underTitle: boolean; belowPost: boolean } | null;
   support: { url: string; buttonText: string; provider: string } | null;
@@ -195,6 +257,15 @@ export interface NotFoundData extends CommonData {
   notFound: { sections: (TemplateLink & { nameInSentence: string })[] };
 }
 
+/** A paragraph that is one quotation, with whatever follows its dash as the person quoted. */
+const QUOTATION = /^(["“«„][^"”»]+["”»])(?:\s*[-–—]\s*(.+))?$/s;
+
+/** Two digits for a place in a list or menu, as numbered headings write it: 01, 02, … 12. */
+const twoDigits = (position: number): string => String(position).padStart(2, "0");
+
+/** The home page lists at most this many tags in home.tags. */
+const HOME_TAGS = 12;
+
 const STATUS_LABELS: Record<string, string> = { active: "Active", paused: "Paused", archived: "Archived" };
 
 const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -224,10 +295,12 @@ function projectData(entry: PublishedEntry, sectionUrl: string, sections: PageCo
   const [year, kind, client, role] = [fields.year, fields.kind, fields.client, fields.role].map(asText) as [string, string, string, string];
   const gallery = fields.gallery as { images?: unknown } | undefined;
   const photos = entry.gallery.toString() && Array.isArray(gallery?.images) ? gallery.images.length : 0;
+  const knownStatus = STATUS_LABELS[asText(fields.status)] ?? "";
   return {
     line: asText(fields.line) || asText(fields.oneLine),
     group: asText(fields.group),
-    status: STATUS_LABELS[asText(fields.status)] ?? "Active",
+    status: knownStatus || "Active",
+    knownStatus,
     links,
     ownPage,
     url: ownPage ? safePath(entry.path) : sectionUrl,
@@ -262,7 +335,7 @@ export function authorData(profile: AuthorProfile): TemplateAuthor {
  * One entry as templates see it. In a section's list, `cover` is empty when the section's Layouts
  * setting hides covers, so a template asks one question: is there a cover to show.
  */
-export function entryData(context: PageContext, entry: PublishedEntry, options: { sectionUrl?: string; showCover?: boolean } = {}): TemplateEntry {
+export function entryData(context: PageContext, entry: PublishedEntry, options: { sectionUrl?: string; showCover?: boolean; place?: number } = {}): TemplateEntry {
   const cover = options.showCover === false ? null : imageData(entry.cover);
   const shownStyle = cover ? entry.coverStyle : "none";
   const term = (tag: TermRef) => (tag.path ? [{ label: tag.name, url: safePath(tag.path) }] : []);
@@ -272,6 +345,8 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     url: safePath(entryLink(entry)),
     excerpt: entry.excerpt,
     html: entry.html,
+    htmlPhotoBesideQuote: besideTallPhotos(entry.html, "quote"),
+    htmlPhotoBesideText: besideTallPhotos(entry.html, "paragraph"),
     cover,
     coverFull: shownStyle === "full",
     coverInline: shownStyle === "inline",
@@ -279,6 +354,7 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     pageWidth: entry.pageWidth,
     publishedAt: entry.publishedAt,
     updatedAt: entry.updatedAt,
+    updatedLater: entry.updatedAt.slice(0, 10) > entry.publishedAt.slice(0, 10),
     author: entry.author || context.site.ownerName || context.site.title,
     readingMinutes: entry.readingMinutes,
     tags: entry.tags.flatMap(term),
@@ -293,7 +369,16 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     authorProfile: entry.authorProfile ? { ...authorData(entry.authorProfile), showBox: entry.authorProfile.showBox } : null,
     contents: entry.contents.map(({ id, text }) => ({ id, text })),
     project: entry.type === "project" ? projectData(entry, options.sectionUrl ?? safePath(entry.section ?? "/"), context.site.reading.sections) : null,
+    listNumber: options.place ? twoDigits(options.place) : "",
+    sectionLink: sectionLinkOf(context, entry),
   };
+}
+
+function sectionLinkOf(context: PageContext, entry: PublishedEntry): TemplateEntry["sectionLink"] {
+  const sections = context.site.reading.sections;
+  // A project with no section of its own belongs to the first projects section, where it is listed.
+  const section = (entry.section ? sections.find((candidate) => candidate.path === entry.section) : undefined) ?? (entry.type === "project" ? sections.find((candidate) => candidate.type === "project") : undefined);
+  return section ? { label: section.name, url: safePath(section.path), nameInSentence: nameInSentence(section.name) } : null;
 }
 
 /** One or two letters from the site title, for a theme's round site mark. */
@@ -341,9 +426,20 @@ function tagLinks(tags: readonly TermRef[], path: string): CommonData["site"]["t
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function commonData(context: PageContext, manifest: ThemeManifest): CommonData {
+/** Footer links to the site's own pages (a path with no file extension) that the header menu does not have. */
+const footerOnlyLinks = (menus: PageContext["site"]["menus"]): MenuLink[] => menus.footer.filter((link) => link.url.startsWith("/") && !link.url.includes(".") && !menus.header.some((other) => other.url === link.url));
+
+/** `path`'s place among the header menu's links, then the footer-only links; empty when neither links it. */
+function menuNumber(menus: PageContext["site"]["menus"], path: string): string {
+  const index = [...menus.header, ...footerOnlyLinks(menus)].findIndex((link) => link.url === path);
+  return index < 0 ? "" : twoDigits(index + 1);
+}
+
+/** `ownPath` is the page's own address in the menus: a list's first page for every page of the list. */
+export function commonData(context: PageContext, manifest: ThemeManifest, ownPath: string = context.path): CommonData {
   const { site } = context;
   const header = headerLinks(site.menus.header);
+  const footerOnly = menuItems(footerOnlyLinks(site.menus));
   const placementOff = site.appearance.menuPlacement === "off";
   return {
     site: {
@@ -363,9 +459,16 @@ export function commonData(context: PageContext, manifest: ThemeManifest): Commo
       showReadingTime: site.reading.readingTime,
       tags: tagLinks(site.tags, context.path),
     },
-    menus: { header, footer: menuItems(site.menus.footer), headerShown: !placementOff && header.length > 0, footerIsMain: placementOff || header.length === 0 },
+    menus: {
+      header,
+      footer: menuItems(site.menus.footer),
+      headerShown: !placementOff && header.length > 0,
+      footerIsMain: placementOff || header.length === 0,
+      footerOnly,
+      footerContact: footerOnly.find((link) => link.url === CONTACT_PAGE_PATH) ?? null,
+    },
     options: optionValues(manifest),
-    page: { path: context.path },
+    page: { path: context.path, menuNumber: menuNumber(site.menus, ownPath) },
   };
 }
 
@@ -435,7 +538,7 @@ function byGroup(mapped: readonly TemplateEntry[]): TemplateList["groups"] {
 }
 
 function listData(context: PageContext, list: ListData, options: { sectionUrl?: string; showCover?: boolean }): TemplateList {
-  const entries = list.entries.map((entry) => entryData(context, entry, options));
+  const entries = list.entries.map((entry, index) => entryData(context, entry, { ...options, place: index + 1 }));
   const { page, pages, previous, next } = list.pagination;
   // A list that leads with its pinned entries draws them as their own group before the years, as the
   // home page does (MinimalHomePinned); otherwise an older pinned post would break the years' order.
@@ -445,21 +548,24 @@ function listData(context: PageContext, list: ListData, options: { sectionUrl?: 
 }
 
 export function homeData(context: PageContext, manifest: ThemeManifest, blocks: readonly NotesHomeBlockData[]): HomeData {
+  let sections = 0;
   const mapped = blocks.map((block, index): HomeData["home"]["blocks"][number] => {
-    const empty = { number: index + 1, intro: null, latest: null, projects: null, page: null, notes: null };
+    const empty = { number: index + 1, sectionNumber: block.kind === "intro" ? "" : twoDigits(++sections), intro: null, latest: null, projects: null, page: null, notes: null };
     switch (block.kind) {
       case "intro":
-        return { ...empty, intro: { paragraphs: paragraphsOf(block.text) } };
+        return { ...empty, intro: introData(block.text) };
       case "latest": {
         const section = sectionData(manifest, block.section);
-        const entries = block.entries.map((entry) => entryData(context, entry, { sectionUrl: section.url }));
+        const entries = block.entries.map((entry, index) => entryData(context, entry, { sectionUrl: section.url, showCover: section.showCovers, place: index + 1 }));
         const unpinned = block.entries.filter((entry) => !entry.pinned);
         const pinned = entries.filter((entry) => entry.pinned);
-        return { ...empty, latest: { section, entries, pinned, years: byYear(context, unpinned, entries.filter((entry) => !entry.pinned)) } };
+        const cuts = { first: entries[0] ?? null, afterFirst: entries.slice(1), firstThree: entries.slice(0, 3), afterThree: entries.slice(3) };
+        const onlyPhotos = block.entries.length > 0 && block.entries.every((entry) => entry.onlyPhotos);
+        return { ...empty, latest: { section, entries, pinned, years: byYear(context, unpinned, entries.filter((entry) => !entry.pinned)), ...cuts, isLead: false, onlyPhotos, besideIntro: false } };
       }
       case "projects": {
         const section = sectionData(manifest, block.section);
-        return { ...empty, projects: { section, entries: block.entries.map((entry) => entryData(context, entry, { sectionUrl: section.url })) } };
+        return { ...empty, projects: { section, entries: block.entries.map((entry, index) => entryData(context, entry, { sectionUrl: section.url, showCover: section.showCovers, place: index + 1 })) } };
       }
       case "page":
         return { ...empty, page: { entry: entryData(context, block.entry) } };
@@ -467,7 +573,28 @@ export function homeData(context: PageContext, manifest: ThemeManifest, blocks: 
         return { ...empty, notes: { entries: block.entries.map((entry) => entryData(context, entry)), url: safePath(block.path) } };
     }
   });
-  return { ...commonData(context, manifest), home: { hasIntro: blocks.some((block) => block.kind === "intro"), blocks: mapped } };
+  const lead = mapped.find((block) => block.latest?.entries.length)?.latest ?? null;
+  if (lead) lead.isLead = true;
+  mapped.forEach((block, index) => {
+    const next = mapped[index + 1]?.latest;
+    if (!block.intro || !next || next.isLead || next.entries.length !== 1) return;
+    block.intro.story = next.entries[0] ?? null;
+    next.besideIntro = true;
+  });
+  return { ...commonData(context, manifest), home: { hasIntro: blocks.some((block) => block.kind === "intro"), lead, tags: homeTags(mapped), blocks: mapped } };
+}
+
+function homeTags(blocks: readonly HomeData["home"]["blocks"][number][]): TemplateLink[] {
+  const byUrl = new Map<string, TemplateLink>();
+  for (const block of blocks) for (const entry of block.latest?.entries ?? []) for (const tag of entry.tags) if (!byUrl.has(tag.url)) byUrl.set(tag.url, tag);
+  return [...byUrl.values()].slice(0, HOME_TAGS);
+}
+
+function introData(text: string): TemplateIntro {
+  const paragraphs = paragraphsOf(text);
+  const quoted = paragraphs.find((paragraph) => QUOTATION.test(paragraph));
+  const [, quote = "", by = ""] = (quoted && QUOTATION.exec(quoted)) || [];
+  return { story: null, paragraphs, quote: quoted ? { text: quote, by } : null, rest: paragraphs.filter((paragraph) => paragraph !== quoted) };
 }
 
 /** Text with blank lines between paragraphs, as the owner types the intro. */
@@ -484,7 +611,7 @@ export function entryPageData(context: PageContext, manifest: ThemeManifest, ent
   return {
     ...commonData(context, manifest),
     entry: entryData(context, entry),
-    related: { older: relatedEntry(related.older), newer: relatedEntry(related.newer), latest: related.latest.map((target) => entryData(context, target)) },
+    related: { older: relatedEntry(related.older), newer: relatedEntry(related.newer), latest: related.latest.map((target) => entryData(context, target)), number: related.position ? twoDigits(related.position) : "" },
     comments: related.comments ? { count: related.comments.count, open: related.comments.open } : null,
     share: share ? { underTitle: share.placement !== "end", belowPost: share.placement !== "title" } : null,
     support: support && support.placement === "end-of-post" ? { url: support.url, buttonText: support.buttonText, provider: support.provider } : null,
@@ -495,7 +622,7 @@ export function entryPageData(context: PageContext, manifest: ThemeManifest, ent
 
 export function listPageData(context: PageContext, manifest: ThemeManifest, section: SectionInfo, list: ListData): ListPageData {
   const shown = sectionData(manifest, section);
-  return { ...commonData(context, manifest), section: shown, list: listData(context, list, { sectionUrl: shown.url, showCover: section.showCovers }) };
+  return { ...commonData(context, manifest, section.path), section: shown, list: listData(context, list, { sectionUrl: shown.url, showCover: section.showCovers }) };
 }
 
 export function tagPageData(context: PageContext, manifest: ThemeManifest, term: TermRef, list: ListData): TagData {

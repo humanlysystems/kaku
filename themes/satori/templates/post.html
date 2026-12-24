@@ -1,0 +1,15 @@
+<article class="post">{{#if entry.sectionLink}}<a class="back-link" href="{{entry.sectionLink.url}}">&lt;- back to {{entry.sectionLink.label}}</a>{{/if}}<div class="post-grid"><aside class="post-details" aria-label="Post details"><dl><div><dt>Date</dt><dd><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></dd></div>{{#if entry.category}}<div><dt>Category</dt><dd>{{entry.category.name}}</dd></div>{{else}}{{#if entry.tags}}<div><dt>Category</dt><dd>{{entry.tags.0.label}}</dd></div>{{/if}}{{/if}}{{#if site.showReadingTime}}<div><dt>Read time</dt><dd>{{entry.readingMinutes}} min read</dd></div>{{/if}}<div><dt>By</dt><dd>{{> post-author}}</dd></div></dl></aside><div class="post-body">
+<h1 class="post-title">{{entry.title}}</h1>
+{{#if entry.subtitle}}<p class="post-subtitle">{{entry.subtitle}}</p>{{/if}}
+<p class="post-meta-line">By {{> post-author}} · <time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>{{#if site.showReadingTime}} · {{entry.readingMinutes}} min read{{/if}}</p>
+<span class="title-rule" aria-hidden="true">_</span>{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+{{#if entry.coverFull}}<figure class="post-cover cover-full"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(max-width: 759px) 100vw, 760px"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>{{/if}}{{#if entry.coverInline}}<figure class="post-cover cover-inline"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(max-width: 759px) 100vw, 760px"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>{{/if}}
+{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}
+{{#if entry.contents}}{{> kaku/contents}}{{/if}}<div class="prose">{{entry.html}}</div>
+{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.tags}}<ul class="tag-links">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}
+{{> updated}}
+{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}
+{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}
+{{> kaku/comments}}
+</div></div></article>

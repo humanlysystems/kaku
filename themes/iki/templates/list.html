@@ -1,0 +1,5 @@
+<div class="listing">
+<header class="list-head">{{#unless section.isProjects}}<span class="kicker kicker-muted">Section</span>{{/unless}}<h1 class="list-title">{{section.name}}</h1>{{#if section.description}}<p class="list-note">{{section.description}}</p>{{/if}}</header>
+{{#if list.entries}}{{#if section.uses.photo-grid}}{{#if section.isProjects}}<ul class="cards cards-2">{{#each list.entries}}{{> card-grid-project}}{{/each}}</ul>{{else}}<ul class="cards cards-3">{{#each list.entries}}{{> card-grid-post}}{{/each}}</ul>{{/if}}{{else}}<ul class="rows{{#if section.uses.imageSide-left}} rows-left{{else}}{{#if section.uses.imageSide-right}} rows-right{{else}} rows-alternate{{/if}}{{/if}}">{{#each list.entries}}{{> row}}{{/each}}</ul>{{/if}}{{else}}<p class="empty">Nothing here yet.</p>{{/if}}
+{{> section-pager}}
+</div>

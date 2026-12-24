@@ -1,0 +1,12 @@
+<article class="project-article">
+<header class="project-head">
+<div class="project-heading"><span class="label">{{> project-label}}</span><h1 class="project-title">{{entry.title}}</h1>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div>
+<dl class="facts">{{#if entry.project.knownStatus}}<dt>Status</dt><dd>{{entry.project.knownStatus}}</dd>{{/if}}<dt>Updated</dt><dd><time datetime="{{entry.updatedAt}}">{{date entry.updatedAt}}</time></dd></dl>
+</header>
+{{#if entry.project.line}}<p class="standfirst">{{entry.project.line}}</p>{{else}}{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}{{/if}}
+{{#if entry.cover}}<div class="photo shot rise shape-16x9"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1100px) 75vw, 100vw"{{/if}} fetchpriority="high" decoding="async"></div>{{/if}}
+<div class="prose">{{entry.htmlPhotoBesideText}}</div>
+{{#if entry.project.links}}<ul class="project-links">{{#each entry.project.links}}<li><a class="text-link" href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}
+{{> project-nav}}
+</article>

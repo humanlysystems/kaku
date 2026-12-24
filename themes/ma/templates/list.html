@@ -1,0 +1,5 @@
+<div class="listing">
+<header class="list-head"><h1 class="list-title">{{section.name}}</h1>{{#if section.description}}<p class="list-note">{{section.description}}</p>{{/if}}</header>
+{{#if list.entries}}{{#if section.uses.alternating}}<ol class="features">{{#each list.entries}}{{> feature-list}}{{/each}}</ol>{{else}}{{#if section.uses.journal-list}}<ul class="journal">{{#each list.entries}}{{> journal-row}}{{/each}}</ul>{{else}}<ul class="offset-grid">{{#each list.entries}}{{> tile}}{{/each}}</ul>{{/if}}{{/if}}{{else}}<p class="empty">Nothing here yet.</p>{{/if}}
+{{> section-pager}}
+</div>

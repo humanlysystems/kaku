@@ -1,0 +1,5 @@
+<li><a class="tile" href="{{url}}">
+{{#if cover}}<div class="photo shot rise shape-4x5"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 1100px) 40vw, (min-width: 721px) 45vw, 100vw"{{/if}} loading="lazy" decoding="async"></div>{{/if}}
+<span class="tile-caption"><span class="t">{{title}}</span>{{> pinned-badge}}{{> tile-meta}}</span>
+{{#if section.showExcerpts}}{{> tile-summary}}{{/if}}
+</a></li>

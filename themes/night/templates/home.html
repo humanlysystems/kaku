@@ -1,0 +1,10 @@
+{{#each home.blocks}}
+{{#if intro}}{{#each intro.paragraphs}}<p class="home-intro">{{this}}</p>{{/each}}{{/if}}
+{{/each}}
+{{#if home.lead}}
+<section class="lead" aria-labelledby="lead-heading"><h1 class="label-heading" id="lead-heading">Latest</h1><ul class="overlay-cards">{{#each home.lead.firstThree}}{{> overlay-card}}{{/each}}</ul></section>
+{{else}}
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{/if}}
+<div class="home-split"><div class="home-column">{{#each home.blocks}}{{#if latest}}{{#if latest.isLead}}{{#if latest.afterThree}}<section class="recent"><h2 class="rule-heading">Recent stories</h2><ul class="thumb-list home-thumbs">{{#each latest.afterThree}}{{> thumb-home}}{{/each}}</ul>{{> more-link}}</section>{{/if}}{{else}}{{#if latest.entries}}<section class="recent"><h2 class="rule-heading">{{latest.section.name}}</h2><ul class="thumb-list home-thumbs">{{#each latest.entries}}{{> thumb-home}}{{/each}}</ul>{{> more-link}}</section>{{/if}}{{/if}}{{/if}}{{#if page}}<section class="home-page"><h2 class="rule-heading">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>{{/if}}{{/each}}</div><aside class="home-aside">{{#each home.blocks}}{{#if projects.entries}}<section><h2 class="aside-heading">{{projects.section.name}}</h2><ul class="aside-projects">{{#each projects.entries}}<li>{{#if project.ownPage}}<a class="aside-project" href="{{url}}">{{title}}</a>{{else}}<span class="aside-project">{{title}}</span>{{/if}}{{#if project.line}}<span>{{project.line}}</span>{{else}}{{#if excerpt}}<span>{{excerpt}}</span>{{/if}}{{/if}}</li>{{/each}}</ul></section>{{/if}}{{/each}}{{#if home.tags}}<section><h2 class="aside-heading">Topics</h2><ul class="pill-list">{{#each home.tags}}<li><a class="pill" href="{{url}}">{{label}}</a></li>{{/each}}</ul></section>{{/if}}</aside></div>
+{{> kaku/newsletter}}

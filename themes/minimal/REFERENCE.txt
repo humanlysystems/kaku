@@ -251,12 +251,34 @@ menus.headerShown (boolean)
 menus.footerIsMain (boolean)
     True when the footer menu is the site's navigation: the header menu is off or empty. Label its
     nav Main. Example: false
+menus.footerOnly (list)
+    The footer menu's links to the site's own pages that the header menu leaves out, such as a
+    contact page. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+menus.footerOnly[].label (text)
+    The link's text. Example: Writing
+menus.footerOnly[].url (url)
+    Its address. Example: /blog
+menus.footerOnly[].ariaCurrent (text)
+    "page" when it is the page being shown, "true" when the page belongs to the list it leads to,
+    else empty. Write it as aria-current. Example: page
+menus.footerContact (group)
+    The contact page's link among footerOnly; empty when it is not there. May be empty.
+menus.footerContact.label (text)
+    The link's text. Example: Contact
+menus.footerContact.url (url)
+    Its address. Example: /contact
+menus.footerContact.ariaCurrent (text)
+    "page" on the contact page, else empty. Example:
 options (group)
     The theme's own options from theme.json, as Appearance › Style sets them.
 page (group)
     The page being drawn.
 page.path (text)
     Its path. Example: /notes-on-slow-mornings
+page.menuNumber (text)
+    Its place in the menus as two digits, for a numbered heading: the header menu's links, then
+    footerOnly. Every page of a list takes the list's number. Empty when no menu links it. Example:
+    02
 
 base.html
 ---------
@@ -273,16 +295,123 @@ home (group)
     The home page's blocks, in the order Settings › Reading sets.
 home.hasIntro (boolean)
     True when one of the blocks is the intro. Example: true
+home.lead (group)
+    The lead block: the first latest block that has entries, for a theme that opens the page with
+    it; empty when there is none. May be empty.
+home.lead.section (group)
+    The section: a list of posts or of projects.
+home.lead.section.name (text)
+    The section's name. Example: Writing
+home.lead.section.nameInSentence (text)
+    The name as it reads inside a sentence, as in "All writing". Example: writing
+home.lead.section.url (url)
+    The list's address. Example: /blog
+home.lead.section.description (text)
+    The line under the list's title; empty when there is none. Example: Essays and notes, newest
+    first.
+home.lead.section.isPosts (boolean)
+    True for a list of posts. Example: true
+home.lead.section.isProjects (boolean)
+    True for a list of projects. Example: false
+home.lead.section.layout (text)
+    The layout in use: the section's own when the theme offers it, else the theme's first. Example:
+    year-list
+home.lead.section.total (number)
+    Entries the section lists, across every page. Example: 23
+home.lead.section.feedUrl (url)
+    The section's own Atom feed. Example: /blog/feed.xml
+home.lead.section.uses (group)
+    One yes/no per layout and per layout choice in theme.json; the ones in use are true.
+home.lead.section.uses.year-list (boolean)
+    True when the section uses the List by year layout. Example: true
+home.lead.section.uses.cards (boolean)
+    True when the section uses the Cards layout. Example: true
+home.lead.section.uses.columns-2 (boolean)
+    True when the Cards layout's columns is 2. Example: false
+home.lead.section.uses.columns-3 (boolean)
+    True when the Cards layout's columns is 3. Example: false
+home.lead.section.uses.masonry (boolean)
+    True when the section uses the Masonry layout. Example: true
+home.lead.section.showCovers (boolean)
+    The section's Layouts switch for covers (or project icons). Example: true
+home.lead.section.showExcerpts (boolean)
+    The switch for excerpts (or projects' one-line descriptions). Example: true
+home.lead.section.showDates (boolean)
+    The switch for dates. Example: true
+home.lead.entries (list)
+    The entries, pinned ones first, then newest first. A cover is empty when the section hides
+    covers. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.lead.pinned (list)
+    The pinned entries among them, in the owner's order. Repeat it with {{#each}}; inside, each
+    item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.lead.years (list)
+    The entries that are not pinned, under their years. Repeat it with {{#each}}; inside, each
+    item's fields are named on their own.
+home.lead.years[].year (text)
+    The year. Example: 2026
+home.lead.years[].entries (list)
+    Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.lead.first (entry)
+    The first entry, for a lead story. May be empty. Its fields are listed under "An entry".
+home.lead.afterFirst (list)
+    The entries after the first. Repeat it with {{#each}}; inside, each item's fields are named on
+    their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.lead.firstThree (list)
+    The first three entries, for a row of lead cards. Repeat it with {{#each}}; inside, each item's
+    fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.lead.afterThree (list)
+    The entries after the first three. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.lead.isLead (boolean)
+    True on the lead block, the first latest block that has entries. Example: true
+home.lead.onlyPhotos (boolean)
+    True when every entry shown is photos alone, as a gallery is. Example: false
+home.lead.besideIntro (boolean)
+    True when this block's one entry is the intro's story, for a theme that leaves the block out.
+    Example: false
+home.tags (list)
+    The tags of the posts the latest blocks show, each once, in the order they first appear; at most
+    12. Repeat it with {{#each}}; inside, each item's fields are named on their own.
+home.tags[].label (text)
+    The link's text. Example: mornings
+home.tags[].url (url)
+    Its address. Example: /tag/mornings
 home.blocks (list)
     The blocks. Exactly one of intro, latest, projects, page and notes is set on each. Repeat it
     with {{#each}}; inside, each item's fields are named on their own.
 home.blocks[].number (number)
     Its place on the page, counting from 1. Example: 1
+home.blocks[].sectionNumber (text)
+    Its place among the blocks other than the intro, as two digits, for a theme that numbers them;
+    empty on the intro. Example: 01
 home.blocks[].intro (group)
     The intro text block. May be empty.
+home.blocks[].intro.story (entry)
+    The one entry of the next block, when that block is a latest block other than the lead showing
+    exactly one entry, for a theme that sets it beside the intro. May be empty. Its fields are
+    listed under "An entry".
 home.blocks[].intro.paragraphs (list)
     Its paragraphs. Repeat it with {{#each}}; inside, each item's fields are named on their own.
 home.blocks[].intro.paragraphs[] (text)
+    One paragraph. Placed with {{this}}. Example: I write about mornings and make small tools.
+home.blocks[].intro.quote (group)
+    The first paragraph that is one quotation in quotation marks, for a theme that sets it apart;
+    empty when there is none. May be empty.
+home.blocks[].intro.quote.text (text)
+    The quotation, with its quotation marks. Example: “Slow is a speed too.”
+home.blocks[].intro.quote.by (text)
+    Who said it: the words after a dash that follows the quotation; empty when there are none.
+    Example: Sam
+home.blocks[].intro.rest (list)
+    The paragraphs other than the quotation. Repeat it with {{#each}}; inside, each item's fields
+    are named on their own.
+home.blocks[].intro.rest[] (text)
     One paragraph. Placed with {{this}}. Example: I write about mornings and make small tools.
 home.blocks[].latest (group)
     The latest entries from a section. May be empty.
@@ -327,8 +456,8 @@ home.blocks[].latest.section.showExcerpts (boolean)
 home.blocks[].latest.section.showDates (boolean)
     The switch for dates. Example: true
 home.blocks[].latest.entries (list)
-    The entries, pinned ones first, then newest first. Repeat it with {{#each}}; inside, each item's
-    fields are named on their own.
+    The entries, pinned ones first, then newest first. A cover is empty when the section hides
+    covers. Repeat it with {{#each}}; inside, each item's fields are named on their own.
     Each item is an entry; its fields are listed under "An entry".
 home.blocks[].latest.pinned (list)
     The pinned entries among them, in the owner's order. Repeat it with {{#each}}; inside, each
@@ -342,6 +471,27 @@ home.blocks[].latest.years[].year (text)
 home.blocks[].latest.years[].entries (list)
     Its entries. Repeat it with {{#each}}; inside, each item's fields are named on their own.
     Each item is an entry; its fields are listed under "An entry".
+home.blocks[].latest.first (entry)
+    The first entry, for a lead story. May be empty. Its fields are listed under "An entry".
+home.blocks[].latest.afterFirst (list)
+    The entries after the first. Repeat it with {{#each}}; inside, each item's fields are named on
+    their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].latest.firstThree (list)
+    The first three entries, for a row of lead cards. Repeat it with {{#each}}; inside, each item's
+    fields are named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].latest.afterThree (list)
+    The entries after the first three. Repeat it with {{#each}}; inside, each item's fields are
+    named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+home.blocks[].latest.isLead (boolean)
+    True on the lead block, the first latest block that has entries. Example: true
+home.blocks[].latest.onlyPhotos (boolean)
+    True when every entry shown is photos alone, as a gallery is. Example: false
+home.blocks[].latest.besideIntro (boolean)
+    True when this block's one entry is the intro's story, for a theme that leaves the block out.
+    Example: false
 home.blocks[].projects (group)
     The projects from a section. May be empty.
 home.blocks[].projects.section (group)
@@ -385,8 +535,8 @@ home.blocks[].projects.section.showExcerpts (boolean)
 home.blocks[].projects.section.showDates (boolean)
     The switch for dates. Example: true
 home.blocks[].projects.entries (list)
-    The projects, in their own order. Repeat it with {{#each}}; inside, each item's fields are named
-    on their own.
+    The projects, in their own order. An icon is empty when the section hides them. Repeat it with
+    {{#each}}; inside, each item's fields are named on their own.
     Each item is an entry; its fields are listed under "An entry".
 home.blocks[].page (group)
     A page placed on the home page. May be empty.
@@ -419,6 +569,8 @@ related.latest (list)
     Up to three other recent posts from the same section, newest first; empty for pages and
     projects. Repeat it with {{#each}}; inside, each item's fields are named on their own.
     Each item is an entry; its fields are listed under "An entry".
+related.number (text)
+    A project's place in its list as two digits; empty for posts and pages. Example: 03
 comments (group)
     The post's or note's comments, when it has them on; empty otherwise. Place {{> kaku/comments}}
     to draw them. May be empty.
@@ -865,6 +1017,13 @@ entry.excerpt (text)
     the kettle.
 entry.html (html)
     The body, already made safe; placed as it is. Example: <p>Most mornings…</p>
+entry.htmlPhotoBesideQuote (html)
+    The body with each photo taller than it is wide that follows a quote wrapped with that quote in
+    <div class="beside">, for a theme that sets the photo beside it. Example: <div
+    class="beside"><blockquote>…</blockquote><figure class="photo-block photo-tall">…</figure></div>
+entry.htmlPhotoBesideText (html)
+    The same for a tall photo that follows a plain paragraph. Example: <div
+    class="beside"><p>…</p><figure class="photo-block photo-tall">…</figure></div>
 entry.cover (group)
     The cover photo; in a section's list it is empty when the section hides covers. A project's
     cover is its icon; in a photo layout's list it is the project's cover photo, else its first
@@ -897,6 +1056,8 @@ entry.publishedAt (date)
     2026-12-18T09:00:00.000Z
 entry.updatedAt (date)
     When it was last updated. Example: 2026-12-19T10:30:00.000Z
+entry.updatedLater (boolean)
+    True when it was updated on a later day than it was published. Example: true
 entry.author (text)
     The author's name, else the owner's, else the site title. Example: Sam Lee
 entry.readingMinutes (number)
@@ -987,7 +1148,10 @@ entry.project.line (text)
 entry.project.group (text)
     The group it is listed under; empty when it has none. Example: Making now
 entry.project.status (text)
-    Active, Paused or Archived. Example: Active
+    Active, Paused or Archived; Active when no known status is set. Example: Active
+entry.project.knownStatus (text)
+    Active, Paused or Archived as the owner set it; empty when no known status is set. Example:
+    Paused
 entry.project.links (list)
     Its links. Repeat it with {{#each}}; inside, each item's fields are named on their own.
 entry.project.links[].label (text)
@@ -1023,3 +1187,14 @@ entry.project.photos (number)
 entry.project.gallery (html)
     Its photos as a gallery, already made safe; empty when it has none. Each photo opens full
     screen. Example: <div class="gallery gallery-grid">…</div>
+entry.listNumber (text)
+    Its place in the list it is shown in, as two digits from 01 on each page, for a theme that
+    numbers rows; empty outside a list. Example: 01
+entry.sectionLink (group)
+    The section it is listed in, for a link back to the list; empty for pages. May be empty.
+entry.sectionLink.label (text)
+    The section's name. Example: Writing
+entry.sectionLink.url (url)
+    The list's address. Example: /blog
+entry.sectionLink.nameInSentence (text)
+    The name as it reads inside a sentence, as in "All writing". Example: writing

@@ -1,0 +1,8 @@
+<article class="page-article project-article">
+<header class="page-head">{{> entry-kicker}}<h1 class="page-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="page-lede">{{entry.project.line}}</p>{{else}}{{#if entry.excerpt}}<p class="page-lede">{{entry.excerpt}}</p>{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.cover}}<div class="project-cover"><div class="photo shot shape-3x2"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1240px) 1160px, 100vw"{{/if}} fetchpriority="high" decoding="async"></div></div>{{/if}}
+<div class="page-body no-portrait"><div class="prose">{{entry.html}}</div></div>
+{{#if entry.project.links}}<ul class="project-links">{{#each entry.project.links}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}
+{{> entry-foot}}
+</article>

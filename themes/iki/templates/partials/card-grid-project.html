@@ -1,0 +1,6 @@
+<li><a class="card" href="{{url}}">
+{{#if cover}}<div class="photo shot shape-4x3"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 721px) 50vw, 100vw"{{/if}} loading="lazy" decoding="async"></div>{{/if}}
+{{> kicker}}
+<span class="card-title t">{{title}}</span>
+{{#if section.showExcerpts}}{{> summary}}{{/if}}
+</a></li>

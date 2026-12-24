@@ -1,0 +1,2 @@
+<header class="list-intro"><h1 class="list-title tag-title">{{tag.name}}</h1><p class="list-lead">{{plural list.total "post" "posts"}}{{#if list.pagination.paged}} · page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>{{#if list.entries}}<ul class="row-list">{{#each list.entries}}{{> tag-row}}{{/each}}</ul>{{else}}<p class="empty">Nothing here yet.</p>{{/if}}{{> pager}}
+{{#if site.tags}}<section class="tag-counts" aria-labelledby="all-tags"><h2 class="column-heading" id="all-tags">All tags</h2>{{> tag-counts}}</section>{{/if}}

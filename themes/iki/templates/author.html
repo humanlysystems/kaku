@@ -1,0 +1,5 @@
+<div class="listing author-page">
+{{> author-head}}
+<section class="author-posts" aria-labelledby="author-posts-title"><h2 class="block-title" id="author-posts-title">{{plural list.total "story" "stories"}}{{#if list.pagination.paged}} · page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</h2>{{#if list.entries}}<ul class="cards cards-3">{{#each list.entries}}{{> card-tag}}{{/each}}</ul>{{else}}<p class="empty">Nothing here yet.</p>{{/if}}</section>
+{{> pager}}
+</div>

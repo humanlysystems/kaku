@@ -567,9 +567,6 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments, aiProvider);
   const comments = found && preview ? { ...found, open: false } : found;
   const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
-  // Deferred: Night, Iki, Ma and Satori, still written in TypeScript, do not draw entry.coverCaption,
-  // section.sectionDescription, related.share, entry.authorProfile or a tag's count; they show nothing
-  // for them. Minimal draws all of them.
   const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
   const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}), share };
   const head = entryHead(base.site, entry, base.defaults);

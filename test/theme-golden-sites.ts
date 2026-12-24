@@ -4,7 +4,7 @@
 // Minimal drew for each one before it moved to the template format; test/theme-golden.test.ts
 // checks that the templates draw the same.
 
-import { DEFAULT_SETTINGS } from "../src/db/settings";
+import { DEFAULT_SETTINGS, type ThemeName } from "../src/db/settings";
 import type { BuildInput, PublicationData, StoredComment } from "../src/render/input";
 import { heading, paragraph, photo, quote, stored } from "./body";
 
@@ -140,3 +140,31 @@ function usSite(): BuildInput {
 }
 
 export const GOLDEN_SITES: Record<string, () => BuildInput> = { full: fullSite, plain: plainSite, us: usSite };
+
+type SectionLayout = { layout: string; layoutOptions?: Record<string, string | number> };
+
+/**
+ * The layouts each other bundled theme's sample sites give their sections, by section path, so that
+ * between them the sections reach every layout and layout choice the theme offers. A section left
+ * out keeps Minimal's layout, which the theme replaces with its first.
+ */
+const THEMED_LAYOUTS: Record<string, Record<string, SectionLayout>> = {
+  night: { "/blog": { layout: "thumb-list" }, "/photos": { layout: "photo-cards" }, "/pairs": { layout: "photo-cards" }, "/wall": { layout: "thumb-list" } },
+  iki: { "/blog": { layout: "alternating", layoutOptions: { imageSide: "alternate" } }, "/photos": { layout: "photo-grid" }, "/pairs": { layout: "alternating", layoutOptions: { imageSide: "right" } }, "/wall": { layout: "alternating", layoutOptions: { imageSide: "left" } }, "/quiet": { layout: "alternating" } },
+  ma: { "/blog": { layout: "journal-list" }, "/photos": { layout: "offset-grid" }, "/pairs": { layout: "alternating" }, "/wall": { layout: "offset-grid" }, "/quiet": { layout: "alternating" } },
+  satori: { "/blog": { layout: "numbered-list" }, "/photos": { layout: "plain-list" }, "/pairs": { layout: "plain-list" }, "/wall": { layout: "numbered-list" } },
+};
+
+/** A sample site drawn with another bundled theme, its sections set to that theme's layouts. */
+function themed(build: () => BuildInput, theme: ThemeName): BuildInput {
+  const site = build();
+  const layouts = THEMED_LAYOUTS[theme] ?? {};
+  const sections = site.settings.reading.sections.map((section) => {
+    const chosen = layouts[section.path];
+    return chosen ? { ...section, layoutOptions: {}, ...chosen } : section;
+  });
+  return { ...site, settings: { ...site.settings, reading: { ...site.settings.reading, sections }, appearance: { ...site.settings.appearance, theme } } };
+}
+
+/** The three sample sites drawn with `theme`, for the golden test (test/theme-golden-bundled.test.ts) and the feature test (test/theme-bundled-features.test.ts). */
+export const themedGoldenSites = (theme: ThemeName): Record<string, () => BuildInput> => Object.fromEntries(Object.entries(GOLDEN_SITES).map(([name, build]) => [name, () => themed(build, theme)]));

@@ -1,0 +1,12 @@
+<article class="post">{{#if entry.coverFull}}<header class="post-hero"><span class="shot post-hero-photo"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="100vw"{{/if}} fetchpriority="high" decoding="async"></span><div class="post-hero-text"><div class="post-hero-inner">{{> post-header}}</div></div></header>{{/if}}<div class="post-column">{{#if entry.coverFull}}{{#if entry.coverCaption}}<p class="cover-caption hero-caption">{{entry.coverCaption}}</p>{{/if}}{{/if}}
+{{#unless entry.coverFull}}<header class="post-head">{{> post-header}}</header>{{/unless}}
+{{#if entry.coverInline}}<figure class="post-cover"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(max-width: 759px) 100vw, 700px"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>{{/if}}
+{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}
+{{#if entry.contents}}{{> kaku/contents}}{{/if}}<div class="prose">{{entry.html}}</div>
+{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.tags}}<div class="post-tags">{{> entry-pills}}</div>{{/if}}
+{{> updated}}
+{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}
+{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}
+{{> kaku/comments}}
+</div></article>

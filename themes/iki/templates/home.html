@@ -1,0 +1,10 @@
+{{#unless home.lead}}<h1 class="visually-hidden">{{site.title}}</h1>{{/unless}}<div class="home-blocks">{{#each home.blocks}}{{#if intro}}{{#if intro.paragraphs}}<section class="home-intro{{#if intro.story}} has-story{{/if}}" aria-label="Introduction">{{> intro-text}}{{#if intro.story}}{{> intro-story}}{{/if}}</section>{{else}}{{#if intro.story}}<section class="home-intro" aria-label="Story">{{> intro-story}}</section>{{/if}}{{/if}}{{/if}}{{#if page}}<section class="block" aria-labelledby="block-{{number}}"><div class="block-head"><h2 class="block-title" id="block-{{number}}">{{page.entry.title}}</h2></div><div class="prose">{{page.entry.html}}</div></section>{{/if}}{{#if projects.entries}}<section class="block" aria-labelledby="block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="block-{{number}}">{{projects.section.name}}</h2><a class="block-more" href="{{projects.section.url}}">View all<span class="visually-hidden"> {{projects.section.name}}</span></a></div>
+<ul class="cards cards-2">{{#each projects.entries}}{{> card-project}}{{/each}}</ul>
+</section>{{/if}}{{#if latest}}{{#if latest.isLead}}{{> lead}}{{#if latest.afterFirst}}<section class="block" aria-labelledby="block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="block-{{number}}">Latest stories</h2><a class="block-more" href="{{latest.section.url}}">View all<span class="visually-hidden"> {{latest.section.name}}</span></a></div>
+<ul class="cards cards-4">{{#each latest.afterFirst}}{{> card-latest}}{{/each}}</ul>
+</section>{{/if}}{{else}}{{#unless latest.besideIntro}}{{#if latest.entries}}<section class="block" aria-labelledby="block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="block-{{number}}">{{latest.section.name}}</h2><a class="block-more" href="{{latest.section.url}}">View all<span class="visually-hidden"> {{latest.section.name}}</span></a></div>
+<ul class="cards cards-4">{{#each latest.entries}}{{> card-latest}}{{/each}}</ul>
+</section>{{/if}}{{/unless}}{{/if}}{{/if}}{{/each}}</div>{{> kaku/newsletter}}

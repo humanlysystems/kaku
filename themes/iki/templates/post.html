@@ -1,0 +1,22 @@
+<article class="post-article">
+<header class="post-head">
+{{> entry-kicker}}
+<h1 class="post-title">{{entry.title}}</h1>
+{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}
+<p class="byline">{{> byline}}</p>
+{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+</header>
+{{#if entry.coverFull}}<figure class="cover-full"><div class="photo shot shape-21x9"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="100vw"{{/if}} fetchpriority="high" decoding="async"></div>{{> cover-caption}}</figure>{{/if}}
+<div class="prose-column">
+{{#if entry.coverInline}}<figure class="cover-inline"><div class="photo shot shape-3x2"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 721px) 600px, 100vw"{{/if}} fetchpriority="high" decoding="async"></div>{{> cover-caption}}</figure>{{/if}}
+{{#if entry.contents}}{{> kaku/contents}}{{/if}}<div class="prose prose-drop">{{entry.htmlPhotoBesideQuote}}</div>
+{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> tags}}
+{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}
+{{> kaku/comments}}
+</div>
+{{#if related.latest}}<section class="more-stories" aria-labelledby="more-stories">
+<h2 class="block-title" id="more-stories">Latest stories</h2>
+<ul class="cards cards-3">{{#each related.latest}}{{> card-more}}{{/each}}</ul>
+</section>{{/if}}
+</article>

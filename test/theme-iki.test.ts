@@ -141,11 +141,12 @@ describe("Iki theme", () => {
       entries: input.entries.map((entry) => (entry.type === "post" ? { ...entry, cover_media_id: "m1" } : entry)),
     });
     const sideOf = async (options: Record<string, string>, path: string) => pageText(await renderSite(withCover(buildInput({}, "alternating", options)), async () => null), path);
-    expect(await sideOf({}, "/blog")).toContain('class="row photo-left"');
-    expect(await sideOf({ imageSide: "right" }, "/blog")).toContain('class="row photo-right"');
-    expect(await sideOf({ imageSide: "left" }, "/blog/page/2")).toContain('class="row photo-left"');
+    // The list names the side; CSS sets every second row on the right when sides alternate.
+    expect(await sideOf({}, "/blog")).toContain('<ul class="rows rows-alternate"><li class="row has-photo">');
+    expect(await sideOf({ imageSide: "right" }, "/blog")).toContain('<ul class="rows rows-right"><li class="row has-photo">');
+    expect(await sideOf({ imageSide: "left" }, "/blog/page/2")).toContain('<ul class="rows rows-left"><li class="row has-photo">');
     expect(pageText(await renderSite(buildInput({}, "photo-grid"), async () => null), "/blog")).toContain('class="cards cards-3"');
-    expect(pageText(await renderSite(buildInput({}, "year-list"), async () => null), "/blog")).toContain('class="rows"');
+    expect(pageText(await renderSite(buildInput({}, "year-list"), async () => null), "/blog")).toContain('class="rows rows-alternate"');
   });
 
   it("serves only the fonts it uses", async () => {

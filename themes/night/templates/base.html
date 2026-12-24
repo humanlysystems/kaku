@@ -1,0 +1,12 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="site">
+<header class="site-header"><div class="header-bar"><a class="brand" href="/">{{site.title}}</a>{{#if menus.headerShown}}<nav class="main-nav" aria-label="Main"><ul>{{> header-menu}}</ul></nav><details class="phone-menu">
+<summary><svg class="icon-open" aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h12M3 12h12"/></svg><svg class="icon-close" aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg><span class="label-open">Menu</span><span class="label-close">Close</span></summary>
+<div class="phone-panel">
+<span class="phone-panel-label" aria-hidden="true">Menu</span>
+<nav class="phone-nav" aria-label="Main"><ul class="phone-list">{{> header-menu}}</ul><div class="phone-extras">{{#if menus.footer}}<ul class="phone-extra">{{> footer-menu}}</ul>{{/if}}{{#if site.social}}<ul class="social-links phone-extra">{{> social-links}}</ul>{{/if}}</div></nav>
+</div>
+</details>{{/if}}{{> kaku/search-box}}</div></header>
+<main id="main" class="main">{{content}}</main>
+<footer class="site-footer"><div class="footer-bar"><div class="footer-links">{{#if menus.footer}}<nav aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul>{{> footer-menu}}</ul></nav>{{/if}}{{#if site.social}}<ul class="social-links">{{> social-links}}</ul>{{/if}}{{#if site.privacyLink}}<ul><li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li></ul>{{/if}}</div><span class="footer-note">{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.title}}{{/if}}{{#if site.showCredit}} · Built with Kaku{{/if}}</span></div></footer>
+</div>

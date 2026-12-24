@@ -1,0 +1,1 @@
+{{> entry-kicker}}<h1 class="post-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="post-subtitle">{{entry.subtitle}}</p>{{/if}}<p class="post-meta">By {{> post-author}} · <time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>{{#if site.showReadingTime}} · {{entry.readingMinutes}} min read{{/if}}</p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}

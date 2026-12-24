@@ -1,0 +1,11 @@
+{{#unless home.hasIntro}}<h1 class="visually-hidden">{{site.title}}</h1>{{/unless}}<div class="home-blocks">{{#each home.blocks}}{{#if intro}}<section class="intro" aria-label="Introduction">
+{{#if site.tagline}}<span class="label">{{site.title}}</span>{{/if}}
+<h1 class="intro-title">{{#if site.tagline}}{{site.tagline}}{{else}}{{site.title}}{{/if}}</h1>
+{{#each intro.paragraphs}}<p class="intro-text">{{this}}</p>{{/each}}
+</section>{{/if}}{{#if page}}<section class="block" aria-labelledby="block-{{number}}"><h2 class="block-title" id="block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>{{/if}}{{#if projects.entries}}<section class="block" aria-labelledby="block-{{number}}">
+<div class="block-head is-quiet"><h2 class="block-title visually-hidden" id="block-{{number}}">{{projects.section.name}}</h2></div>
+<ol class="features">{{#each projects.entries}}{{> feature-home}}{{/each}}</ol>
+</section>{{/if}}{{#if latest.entries}}<section class="block" aria-labelledby="block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="block-{{number}}">{{latest.section.name}}</h2><a class="text-link" href="{{latest.section.url}}">All<span class="visually-hidden"> {{latest.section.name}}</span></a></div>
+<ul class="journal">{{#each latest.entries}}{{> journal-row-home}}{{/each}}</ul>
+</section>{{/if}}{{/each}}</div>{{> kaku/newsletter}}

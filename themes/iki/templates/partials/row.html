@@ -1,0 +1,4 @@
+<li class="row {{#if cover}}has-photo{{else}}no-photo{{/if}}"><a class="row-link" href="{{url}}">
+{{#if cover}}<div class="row-photo"><div class="photo shot shape-3x2"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 1240px) 680px, (min-width: 721px) 56vw, 100vw"{{/if}} loading="lazy" decoding="async"></div></div>{{/if}}
+<div class="row-text">{{> pinned-badge}}{{> kicker}}<span class="row-title t">{{title}}</span>{{#if section.showDates}}{{#if isPost}}<span class="row-date">{{> short-date}}</span>{{/if}}{{/if}}{{#if section.showExcerpts}}{{> row-summary}}{{/if}}</div>
+</a></li>

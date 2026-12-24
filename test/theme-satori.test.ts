@@ -105,7 +105,7 @@ describe("Satori theme", () => {
     const home = pageText(site, "/");
     expect(home).toContain('<h1 class="hero-title" id="hero-title">Example Site</h1>');
     expect(home).toContain('<span class="marked">Second paragraph.</span>');
-    expect(home).toContain('class="columns columns-3"');
+    expect(home).toContain('<ul class="columns"><li class="column">');
     expect(home).toMatch(/01\.<\/span><h2 class="column-heading"><a href="\/blog">Stories<\/a>[\s\S]*02\.[\s\S]*03\./);
     expect(home).toContain('href="https://github.com/example"');
     expect(home).toContain('href="https://example.social/@alex"');

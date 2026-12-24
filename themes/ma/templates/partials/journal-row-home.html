@@ -1,0 +1,5 @@
+<li><a class="journal-row{{#unless cover}} no-photo{{/unless}}" href="{{url}}">
+<span class="journal-date">{{#if isPost}}{{#if latest.section.showDates}}{{> short-date}}{{else}}{{> group}}{{/if}}{{else}}{{> group}}{{/if}}</span>
+<span class="journal-main"><span class="journal-title t">{{title}}</span>{{> pinned-badge}}{{#if latest.section.showExcerpts}}{{> journal-summary}}{{/if}}</span>
+{{#if cover}}<div class="photo shot rise shape-3x2"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="200px"{{/if}} loading="lazy" decoding="async"></div>{{/if}}
+</a></li>

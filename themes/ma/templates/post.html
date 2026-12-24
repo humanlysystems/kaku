@@ -1,0 +1,16 @@
+<article class="post-article">
+<header class="post-head">
+<span class="label">{{#if entry.sectionLink}}{{entry.sectionLink.label}}<span class="post-date-wide"> · {{> date}}</span>{{else}}{{> date}}{{/if}}</span>
+<h1 class="post-title">{{entry.title}}</h1>
+{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}
+<p class="byline">{{#if entry.sectionLink}}<span class="post-date-phone">{{> date}} · </span>{{/if}}{{> byline}}</p>
+{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+</header>
+{{#if entry.coverFull}}<figure class="post-cover"><div class="photo shot rise shape-16x9"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1100px) 75vw, 100vw"{{/if}} fetchpriority="high" decoding="async"></div>{{> cover-caption}}</figure>{{/if}}
+{{#if entry.contents}}{{> kaku/contents}}{{/if}}<div class="prose">{{#if entry.coverInline}}<figure><div class="photo shot rise shape-3x2"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 721px) 640px, 100vw"{{/if}} fetchpriority="high" decoding="async"></div>{{> cover-caption}}</figure>{{/if}}{{entry.html}}</div>
+{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> tags}}
+{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}
+{{> kaku/comments}}
+{{> back-link}}
+</article>

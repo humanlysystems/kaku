@@ -17,7 +17,7 @@ import type { ThemeManifest } from "../render/types";
 import { CheckBudget, checkTemplate, mergedSchema } from "../theme-format/check";
 import { compileTheme, type ThemeBundle, type ThemeFiles } from "../theme-format/compile";
 import { TemplateError } from "../theme-format/errors";
-import { MAX_THEME_TEMPLATE_CHARS } from "../theme-format/limits";
+import { MAX_ASSET_PATH_CHARS, MAX_THEME_TEMPLATE_CHARS } from "../theme-format/limits";
 import { readManifest } from "../theme-format/manifest";
 import { parseTemplate } from "../theme-format/parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "../theme-format/schema";
@@ -203,7 +203,7 @@ function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>,
       errors.push(error);
     }
   }
-  const assets = new Set([...folder.keys()].filter((path) => path.startsWith("assets/") && ASSET_EXTENSIONS.has(extensionOf(path))).map((path) => path.slice("assets/".length)));
+  const assets = new Set([...folder.keys()].filter((path) => path.startsWith("assets/") && path.length - "assets/".length <= MAX_ASSET_PATH_CHARS && ASSET_EXTENSIONS.has(extensionOf(path))).map((path) => path.slice("assets/".length)));
   const context = { partials, assets, budget };
   for (const [name, template] of Object.entries(templates) as [TemplateName, ParsedTemplate][]) {
     const served = TEMPLATE_NAMES.filter((other) => other === name || standsInFor(templates, other) === name);

@@ -57,6 +57,6 @@ const PLACED_ACTIONS: ReadonlySet<string> = new Set(["sign_in"]);
 export const auditFor = (context: ApiContext, event: Omit<AuditEvent, "userId" | "ipPrefix" | "userAgent" | "place"> & { userId?: string | null }, onlyIf?: SqlCondition) =>
   auditStatement(context.env.DB, { userId: context.session?.user.id ?? null, ...event, ipPrefix: ipPrefix(context.ip), userAgent: userAgent(context.request), place: PLACED_ACTIONS.has(event.action) ? approximatePlace(context.request) : "" }, onlyIf);
 
-export const requestMeta = (context: ApiContext) => ({ userAgent: userAgent(context.request), ipPrefix: ipPrefix(context.ip) });
+export const requestMeta = (context: ApiContext) => ({ userAgent: userAgent(context.request), ipPrefix: ipPrefix(context.ip), place: approximatePlace(context.request) });
 
 export const ipOf = (request: Request): string => clientIp(request);

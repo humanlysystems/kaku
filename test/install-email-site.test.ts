@@ -134,7 +134,7 @@ describe("changing the sign-in email", () => {
   it("changes the address once from the link, keeps the confirming session and ends the others", async () => {
     const cookie = await signedInAs("before@site.example", "editor");
     const userId = await userIdOf("before@site.example");
-    const otherDevice = `__Host-hp_session=${await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Other", ipPrefix: "" })}`;
+    const otherDevice = `__Host-hp_session=${await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Other", ipPrefix: "", place: "" })}`;
     const token = await pendingChange(userId, "before@site.example", "after@site.example");
 
     const confirmed = await call("/ctrl/api/account/email/confirm", { cookie, body: { token } });
@@ -253,7 +253,7 @@ describe("email change hardening", () => {
   it("cancels a pending change when the person signs out another of their sessions, but not this one", async () => {
     const mine = await signedInAs("ends-other@site.example", "author");
     const userId = await userIdOf("ends-other@site.example");
-    const stolen = (await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Stolen", ipPrefix: "" })) ?? "";
+    const stolen = (await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Stolen", ipPrefix: "", place: "" })) ?? "";
     const sessionId = async (token: string) => (await sha256Hex(token)).slice(0, 16);
     const token = await pendingChange(userId, "ends-other@site.example", "thief@site.example");
     expect((await call(`/ctrl/api/me/sessions/${await sessionId(stolen)}`, { method: "DELETE", cookie: mine })).status).toBe(200);

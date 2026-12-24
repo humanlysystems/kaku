@@ -33,6 +33,7 @@ interface SignedInSession {
   last_seen_at: string;
   user_agent: string;
   ip_prefix: string;
+  place: string;
   method: string;
   current: boolean;
 }
@@ -84,7 +85,7 @@ function passkeysGroup(passkeys: Passkey[], addButton: HTMLButtonElement): HTMLE
 }
 
 function sessionRow(item: SignedInSession): HTMLElement {
-  const where = [agentLine(item.user_agent), item.ip_prefix, item.current ? "now" : ago(item.last_seen_at)].filter(Boolean).join(" · ");
+  const where = [agentLine(item.user_agent), item.place || item.ip_prefix, item.current ? "now" : ago(item.last_seen_at)].filter(Boolean).join(" · ");
   const name = item.current ? "This browser" : describeAgent(item.user_agent).device;
   if (item.current) return valueRow(name, where, h("span", { class: "set-hint" }, "This session"));
   const signOut: HTMLButtonElement = rowButton(

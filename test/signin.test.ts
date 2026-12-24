@@ -211,7 +211,7 @@ describe("invites, passkeys and sessions", () => {
   it("cancels the invites sent from other emailed-code sign-ins with the first passkey, however late they arrive", async () => {
     const mine = await signedInAs("first-key-invites@site.example", "owner");
     const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = 'first-key-invites@site.example'").first<{ id: string }>())!;
-    const codeSession = async () => `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email: "first-key-invites@site.example" }, { userAgent: "Stolen", ipPrefix: "" })}`;
+    const codeSession = async () => `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email: "first-key-invites@site.example" }, { userAgent: "Stolen", ipPrefix: "", place: "" })}`;
     const inviteFrom = async (cookie: string, email: string) => expect((await call("/ctrl/api/users/invite", { body: { email, role: "owner" }, cookie })).status).toBe(200);
     const loggedOut = await codeSession();
     // The invite arrives after the log out was asked for and before it is written.
@@ -236,7 +236,7 @@ describe("invites, passkeys and sessions", () => {
   it("keeps an invite sent right after signing in again when the first passkey is added", async () => {
     const email = "signs-in-again@site.example";
     const id = await addUser(email, "owner");
-    const signIn = async () => `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "" })}`;
+    const signIn = async () => `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "", place: "" })}`;
     const earlier = await signIn();
     await new Promise((resolve) => setTimeout(resolve, 5));
     await call("/ctrl/api/auth/logout", { body: {}, cookie: earlier });
@@ -316,7 +316,7 @@ describe("invites, passkeys and sessions", () => {
 describe("a first passkey and an emailed code at the same moment", () => {
   it("starts no session from a code once the person has a passkey, unless owners may use codes", async () => {
     const id = await addUser("late-code@site.example", "owner");
-    const start = () => createSession(env.DB, id, { method: "code", email: "late-code@site.example" }, { userAgent: "", ipPrefix: "" });
+    const start = () => createSession(env.DB, id, { method: "code", email: "late-code@site.example" }, { userAgent: "", ipPrefix: "", place: "" });
     expect(await start()).not.toBeNull();
     await env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, ?)").bind(randomId(), id, randomId(), new Date().toISOString()).run();
     expect(await start()).toBeNull();
@@ -328,7 +328,7 @@ describe("a first passkey and an emailed code at the same moment", () => {
   it("starts no session from a code sent to an address the person has since changed", async () => {
     const id = await addUser("old-mailbox@site.example", "author");
     await env.DB.prepare("UPDATE users SET email = 'new-mailbox@site.example' WHERE id = ?").bind(id).run();
-    const start = (email: string) => createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "" });
+    const start = (email: string) => createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "", place: "" });
     expect(await start("old-mailbox@site.example")).toBeNull();
     expect(await start("new-mailbox@site.example")).not.toBeNull();
   });
@@ -337,7 +337,7 @@ describe("a first passkey and an emailed code at the same moment", () => {
     const email = "two-firsts@site.example";
     const mine = await signedInAs(email, "editor");
     const { id } = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!;
-    const other = `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "" })}`;
+    const other = `__Host-hp_session=${await createSession(env.DB, id, { method: "code", email }, { userAgent: "", ipPrefix: "", place: "" })}`;
     const prepare = async (cookie: string) => {
       const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string };
       const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);

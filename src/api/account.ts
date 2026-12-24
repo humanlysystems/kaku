@@ -149,9 +149,9 @@ async function removePasskey(context: ApiContext, params: Record<string, string>
 
 async function listMySessions(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
-  const { results } = await context.env.DB.prepare("SELECT token_hash, created_at, last_seen_at, user_agent, ip_prefix, method FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 50")
+  const { results } = await context.env.DB.prepare("SELECT token_hash, created_at, last_seen_at, user_agent, ip_prefix, place, method FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 50")
     .bind(session.user.id, new Date().toISOString())
-    .all<{ token_hash: string; created_at: string; last_seen_at: string; user_agent: string; ip_prefix: string; method: string }>();
+    .all<{ token_hash: string; created_at: string; last_seen_at: string; user_agent: string; ip_prefix: string; place: string; method: string }>();
   // The hash identifies a session to end it; it is not the cookie and cannot sign anyone in.
   return json({
     sessions: results.map(({ token_hash: tokenHash, ...row }) => ({ ...row, id: tokenHash.slice(0, 16), current: tokenHash === session.tokenHash })),

@@ -34,6 +34,8 @@ export interface Session {
 export interface SessionMeta {
   userAgent: string;
   ipPrefix: string;
+  /** "City, CC" from Cloudflare's reading of the address, or empty. */
+  place: string;
 }
 
 export function sessionCookie(token: string): string {
@@ -81,10 +83,10 @@ export async function createSession(db: D1Database, userId: string, proof: SignI
   const [created] = await db.batch([
     db
       .prepare(
-        `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix, sign_in_id)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${allowed.sql}`,
+        `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix, place, sign_in_id)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${allowed.sql}`,
       )
-      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, proof.method, meta.userAgent, meta.ipPrefix, randomId(), ...allowed.bindings),
+      .bind(await sha256Hex(token), userId, now, now, isoAfter(SESSION.absoluteMs), now, proof.method, meta.userAgent, meta.ipPrefix, meta.place, randomId(), ...allowed.bindings),
     db.prepare("UPDATE users SET first_sign_in_at = ? WHERE id = ? AND first_sign_in_at IS NULL").bind(now, userId),
   ]);
   return created?.meta.changes ? token : null;
@@ -231,8 +233,8 @@ export async function rotateSessionStatement(db: D1Database, oldTokenHash: strin
   const tokenHash = await sha256Hex(token);
   const statement = db
     .prepare(
-      `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix, sign_in_id)
-       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix, sign_in_id FROM sessions WHERE token_hash = ? AND ended_at IS NULL AND (${onlyIf.sql})`,
+      `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, authenticated_at, method, user_agent, ip_prefix, place, sign_in_id)
+       SELECT ?, user_id, created_at, ?, expires_at, authenticated_at, method, user_agent, ip_prefix, place, sign_in_id FROM sessions WHERE token_hash = ? AND ended_at IS NULL AND (${onlyIf.sql})`,
     )
     .bind(tokenHash, nowIso(), oldTokenHash, ...onlyIf.bindings);
   return { token, tokenHash, statement };

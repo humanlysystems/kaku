@@ -48,12 +48,12 @@ export const GENERAL = {
 };
 
 const section = (path: string, name: string, type: "post" | "project", layout: string, showCovers = true) => ({ path, name, type, layout, layoutOptions: {}, perPage: null, showCovers, showExcerpts: true, showDates: type === "post" });
-export const SECTIONS = [section("/journal", "Journal", "post", "alternating"), section("/notes", "Notes", "post", "photo-grid", false), section("/work", "Work", "project", "photo-grid")];
+export const SECTIONS = [section("/journal", "Journal", "post", "alternating"), section("/essays", "Essays", "post", "photo-grid", false), section("/work", "Work", "project", "photo-grid")];
 export const THEME = "iki";
 
 const link = (label: string, url: string) => ({ label, url, children: [] });
 export const MENUS = {
-  header: [link("Journal", "/journal"), link("Notes", "/notes"), link("Work", "/work"), link("About", "/about"), link("Contact", "/contact")],
+  header: [link("Journal", "/journal"), link("Essays", "/essays"), link("Work", "/work"), link("About", "/about"), link("Contact", "/contact")],
   footer: [link("Now", "/now"), link("Contact", "/contact"), link("Feed", "/feed.xml")],
 };
 
@@ -127,9 +127,9 @@ export const ENTRIES: SampleEntry[] = [
     p("First the ropes. They creak in turns, as if they were counting the boats. Then the gulls, who have been awake all along and only now want you to know."),
     p("The first engine starts at ten to five. After that it is a working harbour, and you are in the way."),
   ),
-  post("A year of paper notebooks", { daysAgo: 45 }, { section: "/notes", category: "Notes", excerpt: "Twelve notebooks, one pen, and the habits that stuck." }, p("One notebook a month, the same size every time. The rule that helped most was dating every page, even the bad ones."), p("I looked something up in them nine times this year. That is more than I ever did with the app.")),
-  post("Small tools that do one thing", { daysAgo: 70 }, { section: "/notes", category: "Notes", excerpt: "A kitchen timer, a stapler, a bus timetable." }, p("My favourite tools have no settings. The kitchen timer has a dial. The stapler has a spring. You know within a second whether they worked.")),
-  post("On keeping a reading list", { daysAgo: 102 }, { section: "/notes", category: "Reading", excerpt: "Shorter is better, and crossing out is allowed." }, p("The list got useful when I capped it at ten. To add a book I have to finish one, or admit I never will.")),
+  post("A year of paper notebooks", { daysAgo: 45 }, { section: "/essays", category: "Notes", excerpt: "Twelve notebooks, one pen, and the habits that stuck." }, p("One notebook a month, the same size every time. The rule that helped most was dating every page, even the bad ones."), p("I looked something up in them nine times this year. That is more than I ever did with the app.")),
+  post("Small tools that do one thing", { daysAgo: 70 }, { section: "/essays", category: "Notes", excerpt: "A kitchen timer, a stapler, a bus timetable." }, p("My favourite tools have no settings. The kitchen timer has a dial. The stapler has a spring. You know within a second whether they worked.")),
+  post("On keeping a reading list", { daysAgo: 102 }, { section: "/essays", category: "Reading", excerpt: "Shorter is better, and crossing out is allowed." }, p("The list got useful when I capped it at ten. To add a book I have to finish one, or admit I never will.")),
   post("A week of early starts", { inDays: 1 }, { cover: "forest-ridge", category: "Life", excerpt: "Up before the birds, for science." }, p("This post is scheduled, so visitors do not see it yet. Open Posts and look at its date.")),
   post("Try editing this draft", null, { category: "Notes", excerpt: "A draft that is yours to change." }, p("This is a draft. Click anywhere and type. Select a few words to make them bold, a link or a heading, and press Enter on an empty line to add a picture or a video."), p("Press Publish when you like it, then visit the site.")),
   page("About", 60, p("I am Asha. I live near the coast, walk a lot, and make small things out of wood, paper and film."), p("I started this site to keep the longer notes in one place that belongs to me."), photo("winter-shore", "The beach at the end of the road")),

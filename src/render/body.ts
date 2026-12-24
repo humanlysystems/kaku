@@ -4,7 +4,7 @@
 // Images from the media library get their size and WebP copies.
 
 import type { Node } from "prosemirror-model";
-import { bodyText, type GalleryImage, type GalleryLayout, photoSources, readBody } from "../content/body";
+import { bodyText, type GalleryImage, type GalleryLayout, photoSources, readBody, STAND_IN_MARK } from "../content/body";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
 import { slugify } from "../lib/paths";
 import { videoLink } from "../lib/video-links";
@@ -37,6 +37,8 @@ interface Tag {
 /** The tag of each mark on a piece of text, outermost first. A link that is not safe is left out. */
 function markTags(node: Node): Tag[] {
   return node.marks.flatMap((mark): Tag[] => {
+    // A stand-in mark only records where an imported image was; readers see its text and link.
+    if (mark.type.name === STAND_IN_MARK) return [];
     if (mark.type.name !== "link") return [{ open: `<${mark.type.name}>`, close: `</${mark.type.name}>` }];
     const href = safeUrl(mark.attrs.href as string);
     // Links to other sites get noopener so the target page cannot reach back into this one.

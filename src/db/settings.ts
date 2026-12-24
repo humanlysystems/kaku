@@ -185,7 +185,7 @@ export interface SupportLink {
 
 export const SOCIAL_NETWORKS = ["github", "mastodon", "linkedin", "instagram", "facebook", "x", "bluesky", "threads", "tumblr", "youtube"] as const;
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
-export const THEME_NAMES = ["minimal", "night", "iki", "ma", "satori", "wall", "stage", "front-page", "gazette", "interview", "journal", "panel", "reference", "initial", "rail", "folio", "index", "tack", "graphite", "square", "byline", "facet", "dusk", "desk", "margin", "spread", "totem", "pane", "patch", "leaf", "silver", "postcard", "trail", "folder", "mount", "quire"] as const;
+export const THEME_NAMES = ["minimal", "night", "iki", "ma", "satori", "wall", "stage", "gazette", "front-page", "interview", "reference", "journal", "panel", "initial", "rail", "folio", "index", "tack", "graphite", "square", "byline", "facet", "dusk", "desk", "margin", "spread", "totem", "pane", "patch", "leaf", "silver", "postcard", "trail", "folder", "mount", "quire"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 export type ThemeKey = ThemeName | UploadedThemeKey;
 export const AI_PROVIDERS = ["workers-ai", "claude", "openai", "grok", "gemini", "ollama-cloud", "custom"] as const;

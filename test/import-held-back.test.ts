@@ -82,11 +82,41 @@ describe("images not in Media", () => {
   it("become a paragraph with the description, linked to the original, and come back once copied", () => {
     const settled = settleImages(body, new Map([[`${OLD_ORIGIN}/b.jpg`, "/media/b.jpg"]]))!;
     const [, shed, copied] = (JSON.parse(settled) as JsonNode).content!;
-    expect(shed).toEqual({ type: "paragraph", content: [{ type: "text", text: "A shed", marks: [{ type: "link", attrs: { href: `${OLD_ORIGIN}/a.jpg` } }] }] });
+    expect(shed).toEqual({ type: "paragraph", content: [{ type: "text", text: "A shed", marks: [{ type: "link", attrs: { href: `${OLD_ORIGIN}/a.jpg` } }, { type: "image_stand_in", attrs: { image: { src: `${OLD_ORIGIN}/a.jpg`, alt: "A shed", caption: "" } } }] }] });
     expect(copied).toMatchObject({ type: "image", attrs: { src: "/media/b.jpg" } });
     // Try again: the copy now exists, so the paragraph is the image again, pointing at Media.
     const again = settleImages(settled, new Map([[`${OLD_ORIGIN}/a.jpg`, "/media/a.jpg"]]))!;
     expect((JSON.parse(again) as JsonNode).content![1]).toMatchObject({ type: "image", attrs: { src: "/media/a.jpg", alt: "A shed" } });
+  });
+
+  it("leave a paragraph that only links to a copied image alone", () => {
+    // A "Download original" link to the same file the import copies is the author's, not a stand-in.
+    const download = { type: "paragraph", content: [{ type: "text", text: "Download original", marks: [{ type: "link", attrs: { href: `${OLD_ORIGIN}/a.jpg` } }] }] };
+    const linked = JSON.stringify({ type: "doc", content: [download, { type: "image", attrs: { src: `${OLD_ORIGIN}/a.jpg`, alt: "A shed", caption: "" } }] });
+    const settled = settleImages(linked, new Map([[`${OLD_ORIGIN}/a.jpg`, "/media/a.jpg"]]))!;
+    expect((JSON.parse(settled) as JsonNode).content).toEqual([download, { type: "image", attrs: { src: "/media/a.jpg", alt: "A shed", caption: "" } }]);
+    // Nor does a bare link whose text is the address become an image.
+    const bare = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `${OLD_ORIGIN}/a.jpg`, marks: [{ type: "link", attrs: { href: `${OLD_ORIGIN}/a.jpg` } }] }] }] });
+    expect(settleImages(bare, new Map([[`${OLD_ORIGIN}/a.jpg`, "/media/a.jpg"]]))).toBeNull();
+  });
+
+  it("keep the caption beside the description, and get it back once copied", () => {
+    const captioned = JSON.stringify({ type: "doc", content: [{ type: "image", attrs: { src: `${OLD_ORIGIN}/c.jpg`, alt: "A gate", caption: "The north field, 1998" } }, { type: "image", attrs: { src: "zip:media/d.png", alt: "", caption: "Only a caption" } }] });
+    const settled = settleImages(captioned, new Map())!;
+    const [gate, packed] = (JSON.parse(settled) as JsonNode).content!;
+    expect(gate?.content?.[0]?.text).toBe("A gate. The north field, 1998");
+    expect(packed?.content?.[0]?.text).toBe("Only a caption");
+    const again = settleImages(settled, new Map([[`${OLD_ORIGIN}/c.jpg`, "/media/c.jpg"], ["zip:media/d.png", "/media/d.png"]]))!;
+    expect((JSON.parse(again) as JsonNode).content).toEqual([
+      { type: "image", attrs: { src: "/media/c.jpg", alt: "A gate", caption: "The north field, 1998" } },
+      { type: "image", attrs: { src: "/media/d.png", alt: "", caption: "Only a caption" } },
+    ]);
+  });
+
+  it("stay as the author left them once their words are changed", () => {
+    const settled = settleImages(body, new Map())!;
+    const edited = settled.replace('"text":"A shed"', '"text":"A shed, now gone"');
+    expect(settleImages(edited, new Map([[`${OLD_ORIGIN}/a.jpg`, "/media/a.jpg"]]))).toBeNull();
   });
 
   it("leave a body with only Media images alone", () => {

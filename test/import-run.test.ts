@@ -4,8 +4,12 @@
 
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { getEntry } from "../src/content/entries";
+import { settleImages } from "../src/import/images";
+import { republishImages } from "../src/import/republish";
 import { runImportTask } from "../src/import/run";
-import { call, settleSite, signedInAs } from "./helpers";
+import { plain } from "./body";
+import { call, publishEntry, settleSite, signedInAs } from "./helpers";
 import { PIXEL_PNG, storedZip, WXR } from "./import-fixtures";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -154,6 +158,26 @@ describe("an import", () => {
     expect(await env.DB.prepare("SELECT user_id FROM audit_log WHERE action = 'import_images_retried' AND target = ?").bind(id).all()).toMatchObject({ results: [{ user_id: retrierId }] });
     expect(await drain(id)).toBe("done");
     expect(await env.DB.prepare("SELECT state FROM import_images WHERE import_id = ?").bind(id).first()).toEqual({ state: "failed" });
+  });
+
+  it("gives a republished image a media reference even when unpublished edits removed it", async () => {
+    const owner = await signedInAs("import-retry-refs@example.com", "owner");
+    const outside = "https://oldsite.example/wp-content/uploads/barn.jpg";
+    const withStandIn = settleImages(JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }, { type: "image", attrs: { src: outside, alt: "A barn", caption: "" } }] }), new Map())!;
+    const entryId = await publishEntry(owner, "post", "retry-refs", { body_json: withStandIn });
+    // The author then drops the stand-in from the working copy without publishing.
+    const { entry: open } = (await (await call(`/ctrl/api/entries/${entryId}`, { cookie: owner })).json()) as { entry: { version: number } };
+    expect((await call(`/ctrl/api/entries/${entryId}`, { method: "PUT", cookie: owner, body: { version: open.version, title: "Title retry-refs", slug: "retry-refs", body_json: plain("Only words now.") } })).status).toBe(200);
+    const userId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'import-retry-refs@example.com'").first<{ id: string }>())!.id;
+    await env.DB.prepare("INSERT INTO media (id, r2_key, filename, mime, bytes, sha256, uploaded_by, uploaded_at) VALUES ('m-retry-barn', 'media/retry-barn.jpg', 'barn.jpg', 'image/jpeg', 1, 'x', ?, ?)").bind(userId, new Date().toISOString()).run();
+
+    const entry = (await getEntry(env.DB, entryId))!;
+    const result = await republishImages(env.DB, entry, new Map([[outside, "/media/retry-barn.jpg"]]), userId);
+    expect(result.changed).toBe(true);
+    const live = await env.DB.prepare("SELECT published_publication_id AS id FROM entries WHERE id = ?").bind(entryId).first<{ id: string }>();
+    expect(live?.id).not.toBe(entry.published_publication_id);
+    const refs = await env.DB.prepare("SELECT media_id FROM media_refs WHERE ref_kind = 'publication' AND ref_id = ?").bind(live!.id).all<{ media_id: string }>();
+    expect(refs.results.map((ref) => ref.media_id)).toEqual(["m-retry-barn"]);
   });
 
   it("checks the choices against the file and the site", async () => {

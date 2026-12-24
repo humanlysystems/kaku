@@ -3,7 +3,7 @@
 
 import { ApiError } from "../api";
 import { h, uid } from "../dom";
-import { can, session } from "../session";
+import { can, refreshSiteTimeZone } from "../session";
 import { busy, button, notice } from "./ui";
 
 const DEFAULT_HOUR = "09:00";
@@ -11,10 +11,13 @@ const MS_PER_DAY = 86_400_000;
 
 /**
  * The site's time zone, in which every publishing date is chosen (docs/design.md), read from /me so
- * authors and editors use it as owners do. The browser's own zone stands in only if /me gave none.
+ * authors and editors use it as owners do. It is read afresh each time date controls open, since a
+ * change in Settings › General would otherwise apply only after a reload. The browser's own zone stands
+ * in only if /me gave none.
  */
 export async function scheduleZone(): Promise<{ zone: string; isSite: boolean }> {
-  return session.siteTimeZone ? { zone: session.siteTimeZone, isSite: true } : { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, isSite: false };
+  const siteZone = await refreshSiteTimeZone();
+  return siteZone ? { zone: siteZone, isSite: true } : { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, isSite: false };
 }
 
 /** The line under a date: the zone it is in, and where to change it for the people who can. */

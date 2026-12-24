@@ -143,3 +143,12 @@ declare module "#admin/components/entry-links" {
   export function entryEditPath(type: "post" | "page" | "project" | "note", id: string): string;
   export function entryLinkText(type: "post" | "page" | "project" | "note", title: string | null): string;
 }
+
+// The built-in theme cards, compared with the Appearance mockup.
+declare module "#admin/components/appearance-themes" {
+  export const THEMES: { name: string; label: string; description: string; homePage: string; cardFacts: "offers" | "kind" }[];
+}
+
+declare module "#admin/components/appearance-themes-tab" {
+  export function factRows(theme: unknown, byCategory: boolean): [string, unknown][];
+}

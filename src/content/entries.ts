@@ -125,6 +125,33 @@ function variantStem(key: string): string | null {
   return match && (MEDIA_LIMITS.variantWidths as readonly number[]).includes(Number(match[2])) ? match[1]! : null;
 }
 
+/** How many notes one statement batch fills; D1 runs a batch as one call. */
+const NOTE_TEXT_FILL_BATCH = 50;
+
+/** A stored body's note text, or none when it cannot be read; the note's next save writes it again. */
+function storedNoteText(bodyJson: string): string {
+  if (!bodyJson.trim()) return "";
+  try {
+    return noteText(readBody(bodyJson));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Writes note_text for notes that have none yet: those saved before migration 0021 added the column.
+ * It uses noteText itself, so the search finds them exactly as it finds a note saved since. A save that
+ * lands first wins: it writes the column, and the update here only fills a column that is still NULL.
+ * Once every note is filled, the check is a single lookup in a partial index.
+ */
+export async function fillMissingNoteText(db: D1Database): Promise<void> {
+  for (;;) {
+    const { results } = await db.prepare("SELECT id, body_json FROM entries WHERE type = 'note' AND note_text IS NULL LIMIT ?").bind(NOTE_TEXT_FILL_BATCH).all<{ id: string; body_json: string }>();
+    if (results.length === 0) return;
+    await db.batch(results.map((row) => db.prepare("UPDATE entries SET note_text = ? WHERE id = ? AND note_text IS NULL").bind(storedNoteText(row.body_json), row.id)));
+  }
+}
+
 export interface SaveResult {
   ok: boolean;
   version: number;
@@ -213,11 +240,25 @@ function labelStatements(db: D1Database, entryId: string, labels: EntryLabels, g
 }
 
 function mediaRefStatements(db: D1Database, entryId: string, copy: WorkingCopy, guard: string, saveId: string): D1PreparedStatement[] {
-  // A project's gallery lives in its fields, and each of its photos counts as a use like a photo in the body.
-  const keys = mediaKeysIn(`${copy.body_json}\n${copy.fields_json}`);
-  const statements = [
+  return [
     db.prepare(`DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ? AND ${guard}`).bind(entryId, entryId, saveId),
-    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE id IN (?, ?) AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, copy.cover_media_id ?? "", projectIconId(copy.fields_json) ?? "", entryId, saveId),
+    ...mediaRefInsertStatements(db, { kind: "working", id: entryId }, copy, { sql: guard, binds: [entryId, saveId] }),
+  ];
+}
+
+/** The parts of a working copy or a publication that can point at media. */
+export type MediaHolder = Pick<WorkingCopy, "body_json" | "fields_json" | "cover_media_id">;
+
+/**
+ * Inserts a reference from `ref` to every media file `holder` points at: its cover, a project's icon and
+ * every /media/ address in its body and fields. Each statement runs only where `guard` holds, so a caller
+ * can put them in the same batch as the write they belong to.
+ */
+export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" | "publication"; id: string }, holder: MediaHolder, guard: { sql: string; binds: unknown[] }): D1PreparedStatement[] {
+  // A project's gallery lives in its fields, and each of its photos counts as a use like a photo in the body.
+  const keys = mediaKeysIn(`${holder.body_json}\n${holder.fields_json}`);
+  const statements = [
+    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE id IN (?, ?) AND ${guard.sql} ON CONFLICT DO NOTHING`).bind(ref.kind, ref.id, holder.cover_media_id ?? "", projectIconId(holder.fields_json) ?? "", ...guard.binds),
   ];
   // The keys travel as one JSON value: D1 allows 100 bound values per statement, and a photo essay
   // can link more files than that. Every linked file gets a reference, so none can be trashed.
@@ -228,9 +269,9 @@ function mediaRefStatements(db: D1Database, entryId: string, copy: WorkingCopy, 
     statements.push(
       db
         .prepare(
-          `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, 'working', ? FROM media WHERE (r2_key IN (SELECT value FROM json_each(?)) OR id IN (SELECT m.id FROM json_each(?) s JOIN media m ON m.r2_key > s.value || '.' AND m.r2_key < s.value || '/')) AND ${guard} ON CONFLICT DO NOTHING`,
+          `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE (r2_key IN (SELECT value FROM json_each(?)) OR id IN (SELECT m.id FROM json_each(?) s JOIN media m ON m.r2_key > s.value || '.' AND m.r2_key < s.value || '/')) AND ${guard.sql} ON CONFLICT DO NOTHING`,
         )
-        .bind(entryId, JSON.stringify(keys.map((key) => `media/${key}`)), JSON.stringify(stems.map((stem) => `media/${stem}`)), entryId, saveId),
+        .bind(ref.kind, ref.id, JSON.stringify(keys.map((key) => `media/${key}`)), JSON.stringify(stems.map((stem) => `media/${stem}`)), ...guard.binds),
     );
   }
   return statements;

@@ -82,6 +82,21 @@ export async function loadMe(): Promise<Me | null> {
   }
 }
 
+/**
+ * Reads the site's time zone again from /me. The zone can change after sign-in (Settings › General, in
+ * this tab or another), so the date controls ask for it each time they open rather than trust the copy
+ * read at startup. When /me cannot be reached the copy already held stays.
+ */
+export async function refreshSiteTimeZone(): Promise<string | null> {
+  try {
+    const data = await api.get<{ siteTimeZone: string }>("/me");
+    if (data.siteTimeZone) session.siteTimeZone = data.siteTimeZone;
+  } catch {
+    // Keep the zone already held; a failed read is not a reason to fall back to the browser's zone.
+  }
+  return session.siteTimeZone;
+}
+
 /** Your account with its add-a-passkey panel first, where an accepted invite leads. */
 export const ADD_PASSKEY_PATH = "/account?add-passkey=1";
 /** The step that comes before every other screen for someone who must add a passkey. */

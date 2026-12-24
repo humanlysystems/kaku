@@ -3,6 +3,7 @@
 // there was one: the server refuses a field that has changed since (src/api/settings.ts, overStored).
 
 import { api } from "../api";
+import { session } from "../session";
 import type { SettingsGroups } from "./settings-types";
 
 /** The fields of `wanted` that differ from what the screen was opened with. */
@@ -24,5 +25,7 @@ export async function saveSettings<G extends keyof SettingsGroups>(group: G, sho
   const body = changesFrom(shown, wanted);
   const { settings } = await api.put<{ settings: SettingsGroups[G] }>(`/settings/${group}`, body);
   for (const field of Object.keys(body.was) as (keyof SettingsGroups[G])[]) shown[field] = settings[field];
+  // Publishing and Notes choose dates in the site's zone; keep the copy read at sign-in in step at once.
+  if (group === "general") session.siteTimeZone = (settings as SettingsGroups["general"]).timeZone || session.siteTimeZone;
   return settings;
 }

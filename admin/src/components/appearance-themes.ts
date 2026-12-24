@@ -41,7 +41,7 @@ import graphiteThemeManifest from "../../../themes/graphite/theme.json";
 import tackThemeManifest from "../../../themes/tack/theme.json";
 import indexThemeManifest from "../../../themes/index/theme.json";
 
-export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "front-page" | "gazette" | "interview" | "journal" | "panel" | "reference" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire";
+export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "gazette" | "front-page" | "interview" | "reference" | "journal" | "panel" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire";
 /** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
 export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
@@ -79,6 +79,12 @@ export interface ThemeDefinition {
   description: string;
   /** What the home page starts with, for the theme card. */
   homePage: string;
+  /**
+   * Which facts the card lists under All (Appearance mockup): what the theme offers (colour, home page,
+   * list layouts, header menu), or its kind and fonts, as the later themes' cards do. Under a category
+   * every card lists kind and fonts (AppearanceThemesFilter mockup).
+   */
+  cardFacts: "offers" | "kind";
   modes: ColourMode[];
   defaultMode: ColourMode;
   /** The first accent is the default. */
@@ -120,6 +126,8 @@ export interface ThemeExtras {
   manifest: ThemeManifestFile;
   description: string;
   homePage: string;
+  /** "offers" when left out. */
+  cardFacts?: ThemeDefinition["cardFacts"];
   preview: Omit<ThemeDefinition["preview"], "accent">;
   /** The drawing for each layout id; a layout missing here draws as plain lines. */
   shapes: Record<string, LayoutShape>;
@@ -170,6 +178,7 @@ export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinitio
     label: manifest.name,
     description: extras.description,
     homePage: extras.homePage,
+    cardFacts: extras.cardFacts ?? "offers",
     modes: manifest.modes,
     defaultMode: manifest.defaultMode,
     accents,
@@ -187,7 +196,7 @@ export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinitio
 }
 
 // The JSON imports type their unions as plain strings; the casts restore them, as themes/manifests.ts
-// does for the server.
+// does for the server. The order, names, descriptions and home page lines follow the Appearance mockup.
 export const THEMES: ThemeDefinition[] = [
   definition("minimal", {
     manifest: minimalManifest as ThemeManifestFile,
@@ -226,77 +235,80 @@ export const THEMES: ThemeDefinition[] = [
   }),
   definition("wall", {
     manifest: wallManifest as ThemeManifestFile,
-    description: "Photos hung in three uneven columns",
-    homePage: "A wall of the newest photos",
+    description: "Photos in columns, side menu",
+    homePage: "Photo wall",
     preview: { background: "#EDEEEB", ink: "#1B1C1A", siteName: "Your Site", sideMenu: true },
     shapes: { wall: "offset" },
   }),
   definition("stage", {
     manifest: stageManifest as ThemeManifestFile,
-    description: "Square photo index with crop marks",
-    homePage: "The newest posts as a square grid",
+    description: "Square grid, posts open on a sheet",
+    homePage: "Photo grid",
     preview: { background: "#E2E2DF", ink: "#141414", siteName: "Your Site", sideMenu: false },
     shapes: { grid: "grid", lines: "lines" },
   }),
-  definition("front-page", {
-    manifest: frontPageManifest as ThemeManifestFile,
-    description: "Magazine front with a tall lead story",
-    homePage: "Newest post as a tall lead, then lists",
-    preview: { background: "#FFFFFF", ink: "#231F20", siteName: "Your Site", sideMenu: false },
-    shapes: { front: "thumb-list", notes: "lines" },
-  }),
   definition("gazette", {
     manifest: gazetteManifest as ThemeManifestFile,
-    description: "A weekly's front page, ruled in black",
-    homePage: "Name across the top, then a lead story",
+    description: "Bold front page, ruled columns",
+    homePage: "Lead story, columns, notes strip",
     preview: { background: "#FCFCF9", ink: "#000000", siteName: "Your Site", sideMenu: false },
     shapes: { grid: "grid", rows: "thumb-list", lines: "lines" },
   }),
+  definition("front-page", {
+    manifest: frontPageManifest as ThemeManifestFile,
+    description: "Latest three on top, the rest below",
+    homePage: "Latest three, then the rest",
+    preview: { background: "#FFFFFF", ink: "#231F20", siteName: "Your Site", sideMenu: false },
+    shapes: { front: "thumb-list", notes: "lines" },
+  }),
   definition("interview", {
     manifest: interviewManifest as ThemeManifestFile,
-    description: "Conversations on grid paper, one ink",
-    homePage: "Headline, intro and the latest card",
+    description: "Conversations and long reads",
+    homePage: "Intro, latest posts",
     preview: { background: "#F5F7F6", ink: "#1D2B4F", siteName: "Your Site", sideMenu: false },
     shapes: { rows: "lines", prints: "grid" },
   }),
+  definition("reference", {
+    manifest: referenceManifest as ThemeManifestFile,
+    description: "Contents, article, facts",
+    homePage: "Sections index, latest entries",
+    preview: { background: "#FAFBF9", ink: "#1C2320", siteName: "Your Site", sideMenu: false },
+    shapes: { index: "lines", thumbnails: "thumb-list" },
+  }),
   definition("journal", {
     manifest: journalManifest as ThemeManifestFile,
-    description: "Friendly blog, rounded cards",
-    homePage: "Name, topics, lead story, cards",
+    description: "Friendly blog with topic chips",
+    homePage: "Lead story, cards",
     preview: { background: "#F4F7F5", ink: "#1D2B2C", siteName: "Your Site", sideMenu: false },
     shapes: { cards: "cards", list: "lines" },
   }),
   definition("panel", {
     manifest: panelManifest as ThemeManifestFile,
-    description: "Thick outlines laid out as a comic page",
-    homePage: "Hero line, intro bubble, panels",
+    description: "Thick outlines and flat colour",
+    homePage: "Panels, letter tiles",
     preview: { background: "#FFFFFF", ink: "#1B1530", siteName: "Your Site", sideMenu: false },
     shapes: { panels: "grid", "year-list": "year-list" },
   }),
-  definition("reference", {
-    manifest: referenceManifest as ThemeManifestFile,
-    description: "A personal encyclopedia",
-    homePage: "Introduction, then an index of sections",
-    preview: { background: "#FAFBF9", ink: "#1C2320", siteName: "Your Site", sideMenu: false },
-    shapes: { index: "lines", thumbnails: "thumb-list" },
-  }),
   definition("initial", {
     manifest: initialManifest as ThemeManifestFile,
-    description: "Printed in one ink, with letter tiles",
+    description: "One colour, letter tiles",
+    cardFacts: "kind",
     homePage: "Initial tile and name, latest posts",
     preview: { background: "#FFFFFF", ink: "#2433C9", siteName: "Your Site", sideMenu: false },
     shapes: { letters: "thumb-list", index: "lines", grid: "grid" },
   }),
   definition("rail", {
     manifest: railManifest as ThemeManifestFile,
-    description: "Everything by year, turned up a rail",
+    description: "Years set up a side rail",
+    cardFacts: "kind",
     homePage: "Intro sentence, then the year list",
     preview: { background: "#F3F4F6", ink: "#17181C", siteName: "Your Site", sideMenu: false },
     shapes: { "year-list": "year-list" },
   }),
   definition("folio", {
     manifest: folioManifest as ThemeManifestFile,
-    description: "The site set as a small book",
+    description: "The site as a small book",
+    cardFacts: "kind",
     homePage: "A table of contents in parts",
     preview: { background: "#EFEFEC", ink: "#1F1E1C", siteName: "YOUR SITE", sideMenu: false },
     shapes: { contents: "lines" },
@@ -304,6 +316,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("index", {
     manifest: indexThemeManifest as ThemeManifestFile,
     description: "Dense index, one line each",
+    cardFacts: "kind",
     homePage: "Intro, then every entry by year",
     preview: { background: "#FFFFFF", ink: "#202124", siteName: "Your Site", sideMenu: true },
     shapes: { "index-list": "lines" },
@@ -311,6 +324,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("tack", {
     manifest: tackThemeManifest as ThemeManifestFile,
     description: "Text cards on a grey board",
+    cardFacts: "kind",
     homePage: "Intro, pinned posts, latest as cards",
     preview: { background: "#ECEEF1", ink: "#1E2229", siteName: "Your Site", sideMenu: false },
     shapes: { "text-cards": "cards", "photo-cards": "cards" },
@@ -318,6 +332,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("graphite", {
     manifest: graphiteThemeManifest as ThemeManifestFile,
     description: "Pencil greys, one column",
+    cardFacts: "kind",
     homePage: "Intro, then the latest posts",
     preview: { background: "#FFFFFF", ink: "#2E3033", siteName: "Your Site", sideMenu: false },
     shapes: { "column": "lines" },
@@ -325,6 +340,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("square", {
     manifest: squareThemeManifest as ThemeManifestFile,
     description: "Everything in squares",
+    cardFacts: "kind",
     homePage: "Intro, then posts and projects as squares",
     preview: { background: "#FFFFFF", ink: "#1A1C20", siteName: "Your Site", sideMenu: false },
     shapes: { "squares": "grid" },
@@ -332,6 +348,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("byline", {
     manifest: bylineThemeManifest as ThemeManifestFile,
     description: "The post page comes first",
+    cardFacts: "kind",
     homePage: "Latest post as a lead, then each section",
     preview: { background: "#FFFFFF", ink: "#1B2330", siteName: "Your Site", sideMenu: false },
     shapes: { "story-list": "thumb-list" },
@@ -339,6 +356,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("facet", {
     manifest: facetThemeManifest as ThemeManifestFile,
     description: "Ruled sheet, offset frames",
+    cardFacts: "kind",
     homePage: "Intro, a framed lead, then sections side by side",
     preview: { background: "#E8E9EC", ink: "#22242A", siteName: "Your Site", sideMenu: false },
     shapes: { "ruled-sheet": "offset" },
@@ -346,6 +364,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("dusk", {
     manifest: duskThemeManifest as ThemeManifestFile,
     description: "Long reads in bottle green",
+    cardFacts: "kind",
     homePage: "Headline, a lead post, then rows with photos",
     preview: { background: "#13201C", ink: "#EEF2EC", siteName: "Your Site", sideMenu: false },
     shapes: { "long-reads": "thumb-list" },
@@ -353,6 +372,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("desk", {
     manifest: deskThemeManifest as ThemeManifestFile,
     description: "A reading app with a highlighter",
+    cardFacts: "kind",
     homePage: "The feed, with the other sections in a side column",
     preview: { background: "#FFFFFF", ink: "#262626", siteName: "Your Site", sideMenu: false },
     shapes: { "feed-side": "thumb-list" },
@@ -360,6 +380,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("margin", {
     manifest: marginThemeManifest as ThemeManifestFile,
     description: "Ruled page, red margin line",
+    cardFacts: "kind",
     homePage: "Intro, then sections with dates in the margin",
     preview: { background: "#F8F7FC", ink: "#1B1934", siteName: "Your Site", sideMenu: false },
     shapes: { "ruled-page": "lines" },
@@ -367,6 +388,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("spread", {
     manifest: spreadThemeManifest as ThemeManifestFile,
     description: "Headlines inside the photos",
+    cardFacts: "kind",
     homePage: "A lead story, then story cards",
     preview: { background: "#FFFFFF", ink: "#241B3A", siteName: "Your Site", sideMenu: false },
     shapes: { "story-cards": "cards" },
@@ -374,6 +396,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("totem", {
     manifest: totemThemeManifest as ThemeManifestFile,
     description: "Dark, the name down the spine",
+    cardFacts: "kind",
     homePage: "The author's headline, then the feed beside the other sections",
     preview: { background: "#1F1A23", ink: "#F2ECF4", siteName: "Your Site", sideMenu: true },
     shapes: { "spine": "thumb-list" },
@@ -381,6 +404,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("pane", {
     manifest: paneThemeManifest as ThemeManifestFile,
     description: "One window on a night backdrop",
+    cardFacts: "kind",
     homePage: "Headline, a lead beside the next posts, then panels",
     preview: { background: "#0F0E24", ink: "#ECEBF7", siteName: "Your Site", sideMenu: false },
     shapes: { "window": "offset" },
@@ -388,6 +412,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("patch", {
     manifest: patchThemeManifest as ThemeManifestFile,
     description: "Search first, reading bars",
+    cardFacts: "kind",
     homePage: "Intro, posts with reading bars, then the other sections",
     preview: { background: "#FFFFFF", ink: "#0E2A47", siteName: "Your Site", sideMenu: false },
     shapes: { "reading-bars": "thumb-list" },
@@ -395,6 +420,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("leaf", {
     manifest: leafThemeManifest as ThemeManifestFile,
     description: "Photos on the left, story on the right",
+    cardFacts: "kind",
     homePage: "Each post as a photo beside its story",
     preview: { background: "#FFFFFF", ink: "#22262A", siteName: "Your Site", sideMenu: false },
     shapes: { "photo-story": "alternating" },
@@ -402,6 +428,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("silver", {
     manifest: silverThemeManifest as ThemeManifestFile,
     description: "Dark, notes on a film strip",
+    cardFacts: "kind",
     homePage: "The newest post full screen, then a film strip",
     preview: { background: "#1B1A18", ink: "#E4E1DA", siteName: "Your Site", sideMenu: false },
     shapes: { "film-strip": "grid" },
@@ -409,6 +436,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("postcard", {
     manifest: postcardThemeManifest as ThemeManifestFile,
     description: "A table of postcards",
+    cardFacts: "kind",
     homePage: "A table of postcards in two widths",
     preview: { background: "#FFFFFF", ink: "#1C2230", siteName: "Your Site", sideMenu: false },
     shapes: { "postcards": "cards" },
@@ -416,6 +444,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("trail", {
     manifest: trailThemeManifest as ThemeManifestFile,
     description: "Sections as stops on a route",
+    cardFacts: "kind",
     homePage: "Each section as a stop, photo and posts",
     preview: { background: "#FFFFFF", ink: "#2C3A44", siteName: "Your Site", sideMenu: false },
     shapes: { "route": "alternating" },
@@ -423,6 +452,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("folder", {
     manifest: folderThemeManifest as ThemeManifestFile,
     description: "Coloured folders with tabs",
+    cardFacts: "kind",
     homePage: "Each section as a coloured folder with a tab",
     preview: { background: "#3034C4", ink: "#FFFFFF", siteName: "Your Site", sideMenu: false },
     shapes: { "folders": "cards" },
@@ -430,6 +460,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("mount", {
     manifest: mountThemeManifest as ThemeManifestFile,
     description: "Work mounted on a green mat",
+    cardFacts: "kind",
     homePage: "Work first, as a mosaic of plates",
     preview: { background: "#D3DACB", ink: "#15181A", siteName: "Your Site", sideMenu: false },
     shapes: { "mounted": "grid" },
@@ -437,6 +468,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("quire", {
     manifest: quireThemeManifest as ThemeManifestFile,
     description: "One calm column for long reading",
+    cardFacts: "kind",
     homePage: "One reading column with an author row",
     preview: { background: "#FFFFFF", ink: "#1D1B24", siteName: "Your Site", sideMenu: false },
     shapes: { "column": "thumb-list" },

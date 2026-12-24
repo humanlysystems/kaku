@@ -87,6 +87,27 @@ function photoAttributes(figure: PastedElement): Record<string, unknown> | false
   return image ? { src: image.getAttribute("src"), alt: image.getAttribute("alt") ?? "", caption: figure.querySelector("figcaption")?.textContent?.trim() ?? "" } : false;
 }
 
+/** The attributes an image block has, and so the ones a stand-in keeps for it. */
+export interface StandInImage {
+  src: string;
+  alt: string;
+  caption: string;
+}
+
+/**
+ * The mark an import puts on the paragraph that stands in for an image it could not copy (src/import/images.ts).
+ * It holds the image's own attributes, so Try again can put the image back as it was, caption included,
+ * and only paragraphs the import wrote carry it: it has no paste rule, so nothing an author types or
+ * pastes ever has it.
+ */
+export const STAND_IN_MARK = "image_stand_in";
+
+function isStandInImage(value: unknown): void {
+  const image = value as Record<string, unknown> | null;
+  const valid = typeof image === "object" && image !== null && !Array.isArray(image) && Object.keys(image).length === 3 && typeof image.src === "string" && image.src !== "" && typeof image.alt === "string" && typeof image.caption === "string";
+  if (!valid) throw new RangeError("A stand-in keeps an image's src, alt and caption.");
+}
+
 export const bodySchema = new Schema({
   nodes: {
     doc: { content: "block+" },
@@ -175,6 +196,8 @@ export const bodySchema = new Schema({
       toDOM: (): DOMOutputSpec => ["strong"],
     },
     code: { code: true, parseDOM: [{ tag: "code" }], toDOM: (): DOMOutputSpec => ["code"] },
+    // Not inclusive, so text typed next to a stand-in is the author's own and never part of it.
+    [STAND_IN_MARK]: { attrs: { image: { validate: isStandInImage } }, inclusive: false, toDOM: (): DOMOutputSpec => ["span", 0] },
   },
 });
 

@@ -4,7 +4,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiConfig, ApiError } from "#admin/api";
 import { AppearanceStore } from "#admin/components/appearance-state";
+import { scheduleZone } from "#admin/components/editor-schedule";
 import { saveSettings } from "#admin/components/settings-save";
+import { session } from "#admin/session";
 import type { SettingsGroups } from "../src/db/settings";
 import { call, signedInAs } from "./helpers";
 
@@ -86,5 +88,22 @@ describe("saving from the admin", () => {
       expect(await stored()).toBe(after);
       expect(store.dirty()).toBe(false);
     }
+  });
+
+  it("keeps the site's time zone for publishing dates in step with Settings › General", async () => {
+    const cookie = await signedInAs("zone-saver@site.example", "owner");
+    const other = await signedInAs("zone-other-tab@site.example", "owner");
+    useAdminAs(cookie);
+    const general = async () => ((await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups }).settings.general;
+    // Saving General here updates the zone read at sign-in, with no reload.
+    session.siteTimeZone = "Europe/London";
+    const shown = await general();
+    await saveSettings("general", shown, { timeZone: "Pacific/Auckland" });
+    expect(session.siteTimeZone).toBe("Pacific/Auckland");
+    // A change made elsewhere shows when date controls next open.
+    expect((await call("/ctrl/api/settings/general", { method: "PUT", cookie: other, body: { timeZone: "Asia/Tokyo", was: { timeZone: "Pacific/Auckland" } } })).status).toBe(200);
+    expect(await scheduleZone()).toEqual({ zone: "Asia/Tokyo", isSite: true });
+    expect(session.siteTimeZone).toBe("Asia/Tokyo");
+    session.siteTimeZone = null;
   });
 });

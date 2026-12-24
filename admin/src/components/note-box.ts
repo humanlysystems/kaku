@@ -45,7 +45,7 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
   const labelId = uid("note-label");
   const countId = uid("note-count");
   const errorId = uid("note-error");
-  const zone = scheduleZone();
+  let zone = scheduleZone();
   const suggestions = tagNames();
   let open: OpenNote | null = null;
   let tags: string[] = [];
@@ -92,7 +92,10 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
     dateShown = shown;
     hint.hidden = !shown;
     if (shown) {
+      // Read the zone again as the date opens: it may have changed in Settings since this box was drawn.
+      zone = scheduleZone();
       void zone.then((found) => {
+        zoneLabel.textContent = zoneWords(found.zone);
         const values = zonedInputs(iso ?? new Date().toISOString(), found.zone);
         dateInput.value = values.date;
         timeInput.value = values.time;

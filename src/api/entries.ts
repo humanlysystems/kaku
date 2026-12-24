@@ -10,7 +10,7 @@ import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
 import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, MEDIA_ADDRESS_MAX_CHARS, readBody } from "../content/body";
 import { normalisedText, noteLabel, noteProblem } from "../content/note";
-import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -85,6 +85,7 @@ async function listEntries(context: ApiContext): Promise<Response> {
   if (section) conditions.push("e.section = ?"), bindings.push(section);
   // A note has no title, so its search looks in its plain text (note_text, written on each save from
   // noteText), where a phrase is whole across bold and links and the document's own words are absent.
+  if (query && type === "note") await fillMissingNoteText(context.env.DB);
   if (query && type === "note") conditions.push("(e.note_text LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(normalisedText(query))}%`, `%${likeEscape(query)}%`);
   else if (query) conditions.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
   // Authors see only their own entries.

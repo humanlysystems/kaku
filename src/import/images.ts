@@ -1,10 +1,11 @@
 // What an imported body does with its images once the import knows which were copied into Media.
 // The public site allows pictures from its own address only (img-src 'self' data:), so a body never
 // keeps an image that points elsewhere: a copied image points at its copy, and one that could not be
-// copied becomes a plain paragraph with its description, linked to the original address when that is
-// a web address. Try again turns such a paragraph back into the image once the copy succeeds.
+// copied becomes a plain paragraph with its description and caption, linked to the original address
+// when that is a web address. The paragraph carries the image's attributes in a mark only the import
+// writes, and Try again turns that paragraph, and no other, back into the image once the copy succeeds.
 
-import { checkedBody } from "../content/body";
+import { checkedBody, STAND_IN_MARK, type StandInImage } from "../content/body";
 import { safeUrl } from "../lib/html";
 import { imageFileName } from "./media";
 
@@ -27,22 +28,46 @@ const isOutside = (src: string): boolean => !src.startsWith("/");
 /** The original address a link may point at: a web address only, never zip: or a placeholder. */
 const linkable = (src: string): string | null => (/^https?:\/\//i.test(src) && safeUrl(src) ? src : null);
 
-/** The paragraph that stands in for an image that is not in Media. */
-function standIn(src: string, alt: string, caption: string): JsonNode {
-  const href = linkable(src);
-  const words = alt.trim() || caption.trim() || (href ?? imageFileName(src.replace(/^zip:/, "")));
-  return { type: "paragraph", content: [{ type: "text", text: words, ...(href ? { marks: [{ type: "link", attrs: { href } }] } : {}) }] };
+/** What a stand-in paragraph says: the image's description and caption, or its address when it has neither. */
+function standInWords(image: StandInImage): string {
+  const said = [image.alt.trim(), image.caption.trim()].filter((words, index, all) => words !== "" && all.indexOf(words) === index);
+  // Two sentences, the description first, so the caption readers would have seen under the photo stays.
+  if (said.length > 0) return said.reduce((text, words) => `${text}${/[.!?]$/.test(text) ? "" : "."} ${words}`);
+  return linkable(image.src) ?? imageFileName(image.src.replace(/^zip:/, ""));
 }
 
-/** The image a stand-in paragraph came from, when its link points at an address now copied. */
+/**
+ * The paragraph that stands in for an image that is not in Media. Its text carries the stand-in mark
+ * with the image's own attributes, which is how Try again knows the paragraph is one the import wrote.
+ */
+function standIn(image: StandInImage): JsonNode {
+  const href = linkable(image.src);
+  // An address with no site to fetch from (a __GHOST_URL__ image in an export without its address) can
+  // never be copied, so its stand-in carries no mark and keeps no trace of the placeholder.
+  const copyable = href !== null || image.src.startsWith("zip:");
+  const marks: JsonMark[] = [...(href ? [{ type: "link", attrs: { href } }] : []), ...(copyable ? [{ type: STAND_IN_MARK, attrs: { image } }] : [])];
+  return { type: "paragraph", content: [{ type: "text", text: standInWords(image), ...(marks.length > 0 ? { marks } : {}) }] };
+}
+
+/**
+ * The image a stand-in paragraph came from, once its copy is in Media. Only a paragraph the import
+ * wrote and nobody has changed since qualifies: a paragraph of a single text carrying the stand-in
+ * mark, with the words the import gave it. A paragraph that merely links to the image's address,
+ * such as a "Download original" link, is left alone.
+ */
 function restored(node: JsonNode, copies: ReadonlyMap<string, string>): JsonNode | null {
   if (node.type !== "paragraph" || node.content?.length !== 1) return null;
   const [only] = node.content;
-  const href = only?.type === "text" && only.marks?.length === 1 && only.marks[0]!.type === "link" ? only.marks[0]!.attrs?.href : undefined;
-  if (typeof href !== "string" || !copies.has(href)) return null;
-  const alt = only!.text === href ? "" : (only!.text ?? "");
-  return { type: "image", attrs: { src: copies.get(href), alt, caption: "" } };
+  const image = only?.type === "text" ? only.marks?.find((mark) => mark.type === STAND_IN_MARK)?.attrs?.image : undefined;
+  if (!isStandIn(image) || only!.text !== standInWords(image)) return null;
+  const copy = copies.get(image.src);
+  return copy ? { type: "image", attrs: { ...image, src: copy } } : null;
 }
+
+const isStandIn = (value: unknown): value is StandInImage => {
+  const image = value as Partial<StandInImage> | null | undefined;
+  return typeof image?.src === "string" && typeof image.alt === "string" && typeof image.caption === "string";
+};
 
 /**
  * The body with every image settled: copied ones pointing at Media, the rest as stand-in paragraphs,
@@ -61,7 +86,7 @@ export function settleImages(body: string, copies: ReadonlyMap<string, string>):
       }
       if (isOutside(src)) {
         changed = true;
-        return standIn(src, String(node.attrs.alt ?? ""), String(node.attrs.caption ?? ""));
+        return standIn({ src, alt: String(node.attrs.alt ?? ""), caption: String(node.attrs.caption ?? "") });
       }
       return node;
     }

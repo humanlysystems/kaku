@@ -4,7 +4,7 @@
 // entry is still published, becomes a new publication that differs from the live one in its images
 // alone. publishNow is not used, since it publishes the working copy with whatever edits it holds.
 
-import { type EntryRow } from "../content/entries";
+import { type EntryRow, mediaRefInsertStatements } from "../content/entries";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { type Guard, recordOp } from "../publisher/ops";
@@ -23,6 +23,7 @@ export async function republishImages(db: D1Database, entry: EntryRow, copies: R
   const data = row ? (JSON.parse(row.data_json) as PublicationData) : null;
   const body = data ? settleImages(data.body_json, copies) : null;
   if (!data || body === null) return { changed: false, jobId: null };
+  const republished: PublicationData = { ...data, body_json: body };
   const publicationId = randomId();
   const now = nowIso();
   // Every statement after the first runs only where the entry now points at the new publication, so
@@ -31,12 +32,11 @@ export async function republishImages(db: D1Database, entry: EntryRow, copies: R
   const recorded = recordOp(db, { kind: "publish", entryId: entry.id, publicationId }, `import-images:${publicationId}`, userId, guard);
   await db.batch([
     db.prepare("UPDATE entries SET published_publication_id = ? WHERE id = ? AND published_publication_id = ? AND deleted_at IS NULL").bind(publicationId, entry.id, live),
-    db.prepare(`INSERT INTO entry_publications (id, entry_id, data_json, published_by, published_at) SELECT ?, ?, ?, ?, ? WHERE ${guard.sql}`).bind(publicationId, entry.id, JSON.stringify({ ...data, body_json: body }), userId, now, ...guard.binds),
+    db.prepare(`INSERT INTO entry_publications (id, entry_id, data_json, published_by, published_at) SELECT ?, ?, ?, ?, ? WHERE ${guard.sql}`).bind(publicationId, entry.id, JSON.stringify(republished), userId, now, ...guard.binds),
     db.prepare(`INSERT INTO path_holds (path, holder_kind, holder_id) SELECT ?, 'publication', ? WHERE ${guard.sql} ON CONFLICT DO NOTHING`).bind(data.path, publicationId, ...guard.binds),
-    // The live copy's pictures, plus the working copy's, which now include the images just copied.
-    db
-      .prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT media_id, 'publication', ? FROM media_refs WHERE ((ref_kind = 'publication' AND ref_id = ?) OR (ref_kind = 'working' AND ref_id = ?)) AND ${guard.sql} ON CONFLICT DO NOTHING`)
-      .bind(publicationId, live, entry.id, ...guard.binds),
+    // The references come from the publication being written, not from the live copy's or the working
+    // copy's: unpublished edits may have dropped the very image this retry just copied in.
+    ...mediaRefInsertStatements(db, { kind: "publication", id: publicationId }, republished, guard),
     ...recorded.statements,
   ]);
   const moved = await db.prepare("SELECT 1 FROM entries WHERE id = ? AND published_publication_id = ?").bind(entry.id, publicationId).first();

@@ -34,16 +34,21 @@ const factList = (pairs: [string, Child][]): HTMLElement => h("dl", { class: "ap
 const layoutNames = (theme: ThemeDefinition): string => theme.layouts.map((item) => item.label).join(", ");
 const fontNames = (theme: ThemeDefinition): string => [...new Set([...theme.fonts.heading, ...theme.fonts.body])].join(", ");
 
-/** A bundled theme's facts: what it offers under All, its kind and fonts under a category (AppearanceThemesFilter mockup). */
-function facts(theme: ThemeDefinition, byCategory: boolean): HTMLElement {
-  if (byCategory) return factList([["Kind", kindText(categoriesOf(theme))], ["Fonts", fontNames(theme)]]);
-  return factList([
+/**
+ * A bundled theme's facts: under All, the rows its card has in the Appearance mockup (what it offers, or
+ * its kind and fonts); under a category, always its kind and fonts (AppearanceThemesFilter mockup).
+ */
+export function factRows(theme: ThemeDefinition, byCategory: boolean): [string, Child][] {
+  if (byCategory || theme.cardFacts === "kind") return [["Kind", kindText(categoriesOf(theme))], ["Fonts", fontNames(theme)]];
+  return [
     ["Colour", colourValue(theme)],
     ["Home page", theme.homePage],
     ["List layouts", layoutNames(theme)],
     ["Header menu", `Starts ${theme.menuDefault}`],
-  ]);
+  ];
 }
+
+const facts = (theme: ThemeDefinition, byCategory: boolean): HTMLElement => factList(factRows(theme, byCategory));
 
 /** Active, Not saved, or Use this theme: the saved theme reads Active, and a theme picked but not saved never claims the site uses it. */
 function status(store: AppearanceStore, theme: ThemeDefinition, redraw: () => void): { element: HTMLElement; chosen: boolean; saved: boolean } {

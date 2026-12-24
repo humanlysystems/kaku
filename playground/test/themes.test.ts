@@ -11,7 +11,7 @@ import { call, ORIGIN, start, visit } from "./start";
 
 /** What marks each home block on the page: the intro's text, the newest journal post, the first project. */
 const MARKS: Record<string, string> = { intro: "I write about slow mornings", latest: "Notes on slow mornings", projects: "Field Chair" };
-const PAGES = ["/", "/journal", "/notes", "/work", "/notes-on-slow-mornings", "/about", "/now", "/contact"];
+const PAGES = ["/", "/journal", "/essays", "/work", "/notes-on-slow-mornings", "/about", "/now", "/contact"];
 
 describe("every theme in the playground", () => {
   it("opens every page and sets the home page out in the theme's order", async () => {

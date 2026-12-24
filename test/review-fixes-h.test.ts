@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS } from "../src/db/settings";
 import type { BuildInput } from "../src/render/input";
 import { renderSite } from "../src/render/site";
 import { bodyText, readBody } from "../src/content/body";
-import { addsSecondQuoteOrSnippet, fitPastedNote, noteLength, noteProblem, noteSchema, readNote } from "../src/content/note";
+import { addsSecondQuoteOrSnippet, fitPastedNote, noteLength, noteProblem, noteSchema, noteText, readNote } from "../src/content/note";
 import { type BodyNode, paragraph, quote, stored, words } from "./body";
 import { call, publishEntry, signedInAs } from "./helpers";
 
@@ -120,6 +120,22 @@ describe("searching notes", () => {
     expect(await search(owner, "strong")).not.toContain(note.id);
     // LIKE's own characters are searched for as written.
     expect(await search(owner, "%")).not.toContain(note.id);
+  });
+
+  it("finds a note saved before note_text existed exactly as one saved since", async () => {
+    const owner = await signedInAs("note-search-backfill@site.example", "owner");
+    const hardBreak: BodyNode = { type: "hard_break" };
+    const snippet: BodyNode = { type: "code_block", content: [words("plant(seeds)\n\treturn  soil")] };
+    const body = stored(paragraph("seed", hardBreak, "packets\u00a0 at the library"), sourced("Plant late.", "A gardener"), snippet);
+    const note = await savedNote(owner, body);
+    // A note from before migration 0021 has no note_text until the Worker fills it in.
+    await env.DB.prepare("UPDATE entries SET note_text = NULL WHERE id = ?").bind(note.id).run();
+    expect(await search(owner, "seed packets at")).toContain(note.id);
+    const filled = await env.DB.prepare("SELECT note_text FROM entries WHERE id = ?").bind(note.id).first<{ note_text: string }>();
+    expect(filled?.note_text).toBe(noteText(readBody(body)));
+    expect(filled?.note_text).toBe("seed packets at the library Plant late. A gardener plant(seeds) return soil");
+    // The quote's last line and its source do not run together, nor the source and the code.
+    expect(await search(owner, "late. A gardener plant")).toContain(note.id);
   });
 });
 

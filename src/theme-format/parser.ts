@@ -107,7 +107,9 @@ class Parser {
     const afterOk = after !== null && (/^[ \t]*\r?\n/.test(after) || (index + 1 === last && /^[ \t]*$/.test(after)));
     if (!beforeOk || !afterOk) return;
     const previousNode = this.textNodes.get(index - 1);
-    if (previousNode) previousNode.text = previousNode.text.replace(/[ \t]*$/, "");
+    // beforeOk leaves only spaces and tabs after the last line break, so cutting there trims them; a
+    // trailing /[ \t]*$/ would be retried from every space of a long run and make the check slow.
+    if (previousNode) previousNode.text = previousNode.text.slice(0, previousNode.text.lastIndexOf("\n") + 1);
     const next = this.tokens[index + 1];
     if (next?.kind === "text") {
       const skipped = next.text.match(/^[ \t]*(?:\r?\n)?/)?.[0] ?? "";

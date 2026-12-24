@@ -271,6 +271,21 @@ describe("Limits", () => {
     expect(parseError(deep).message).toContain(`nested more than ${MAX_NESTING_DEPTH} deep`);
   });
 
+  it("reads a template at its size limit quickly", () => {
+    const blocks = "{{#if a}}b{{/if}}";
+    const sources = [
+      `${" ".repeat(MAX_TEMPLATE_CHARS - 40)}x\n{{#if a}}\n{{/if}}\n`,
+      `<a href="${" ".repeat(60_000)}/${blocks.repeat(Math.floor((MAX_TEMPLATE_CHARS - 60_100) / blocks.length))}">x</a>`,
+      `<a href="/${" ".repeat(60_000)}${blocks.repeat(Math.floor((MAX_TEMPLATE_CHARS - 60_100) / blocks.length))}">x</a>`,
+    ];
+    for (const source of sources) {
+      const started = Date.now();
+      parseTemplate(source, "templates/home.html");
+      // Each takes about 40 ms; the slow forms took over a second here and twenty in Node.
+      expect(Date.now() - started).toBeLessThan(500);
+    }
+  });
+
   it("stops a page that renders too much", () => {
     const data = { items: Array.from({ length: 300 }, (_, index) => index), big: "x".repeat(200_000) };
     expect(() => render("{{#each items}}{{big}}{{/each}}", data)).toThrow(TemplateRenderError);
@@ -379,6 +394,7 @@ describe("Stylesheets", () => {
     expect(errors('p{content:"image-set("} a{b:image-set(url(images/b.png) 1x type(") a{b:image-set(\'https://e.example/x\' 1x)} q{c:")}').length).toBeGreaterThan(0);
     expect(errors('p{content:"image-set(" } a{b:image-set("https://e.example/x" 1x)}').join(" ")).toContain("quoted address");
     expect(errors('p::before{content:"image-set(\'https://e.example/x\')"}')).toEqual([]);
+    expect(errors(`a{content:"src(url(images/b.png) type('";}b{background-image:image-set("https://e.example/x.png" 1x)}c{content:"'))"}`).length).toBeGreaterThan(0);
     const many = errors("url(".repeat(100_000));
     expect(many.length).toBe(101);
     expect(many[100]).toContain("more problems like these");
@@ -425,6 +441,8 @@ describe("Theme folders", () => {
 
   it("refuses a script outside assets/scripts", () => {
     expect(compileTheme("test", folder(required, { "assets/menu.js": "" })).errors.map((error) => error.message)).toEqual([expect.stringContaining("assets/menu.js: is a script outside assets/scripts")]);
+    const sheets = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [`assets/s${index}.css`, `a{}${" ".repeat(400 * 1024)}`]));
+    expect(compileTheme("test", folder(required, sheets)).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is")]);
   });
 
   it("checks author.html and search.html against their own pages' fields", () => {

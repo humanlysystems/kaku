@@ -7,6 +7,7 @@ import type { ThemeAsset, ThemeManifest } from "../render/types";
 import { checkTemplate, mergedSchema } from "./check";
 import { readStylesheet } from "./css";
 import { TemplateError } from "./errors";
+import { MAX_THEME_CSS_CHARS } from "./limits";
 import { readManifest } from "./manifest";
 import { parseTemplate } from "./parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "./schema";
@@ -126,6 +127,8 @@ export function compileTheme(name: string, files: ThemeFiles): { bundle: ThemeBu
   for (const required of REQUIRED_TEMPLATES) if (!templates[required] && !errors.some((error) => error.file === `templates/${required}.html`)) errors.push(new TemplateError(`templates/${required}.html`, null, "is missing; every theme needs base, home, post, list and not-found."));
   const { assets, scripts, stylesheets } = readAssets(name, files, errors);
   const assetNames = new Set(Object.keys(assets));
+  const cssChars = stylesheets.reduce((total, path) => total + (textOf(files, path)?.length ?? 0), 0);
+  if (cssChars > MAX_THEME_CSS_CHARS) return { bundle: null, errors: [...errors, new TemplateError("assets", null, `The stylesheets hold ${cssChars} characters together; the limit is ${MAX_THEME_CSS_CHARS}.`)] };
   const sheets = stylesheets.map((path) => readStylesheet(path, textOf(files, path) ?? "", assetNames));
   errors.push(...sheets.flatMap((sheet) => sheet.errors));
   if (errors.length > 0) return { bundle: null, errors };

@@ -296,6 +296,9 @@ export class HtmlContext {
     if (!this.inLinkValue()) return;
     const { literal } = this.snapshotValue;
     if (literal === start.literal) return;
+    // A start already past its scheme keeps that scheme whatever the branch adds, and the value's end
+    // checks it; reading the whole value again at every block close would make a long link slow.
+    if (HtmlContext.schemeSettled(start.literal)) return;
     checkScheme(offset, literal);
     if (!HtmlContext.schemeSettled(literal)) throw new HtmlRefusal(offset, "Write the start of a link outside {{#if}} blocks: text in a block here would join the text around it into the link's scheme.");
   }

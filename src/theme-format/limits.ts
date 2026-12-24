@@ -8,6 +8,9 @@ export const MAX_TEMPLATE_CHARS = 128 * 1024;
 /** Characters in one stylesheet. The largest bundled stylesheet is under 70 000. */
 export const MAX_STYLESHEET_CHARS = 512 * 1024;
 
+/** Characters in all of a theme's stylesheets together, so many sheets at their own limit cannot fill memory. */
+export const MAX_THEME_CSS_CHARS = 1024 * 1024;
+
 /** Errors one stylesheet reports before the rest are counted, not built. */
 export const MAX_STYLESHEET_ERRORS = 100;
 

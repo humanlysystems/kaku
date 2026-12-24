@@ -172,6 +172,11 @@ export interface SaveMeta {
    * so a file trashed between the caller's check and this batch makes the save fail instead.
    */
   mediaInLibrary?: readonly string[];
+  /**
+   * Statements that belong to this save, run in its batch. Each gets the save's guard (SQL that is true only
+   * once this save has landed) and the values it binds, so it takes effect exactly when the save does.
+   */
+  alongside?: (guard: string, guardValues: readonly [string, string]) => D1PreparedStatement[];
 }
 
 export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: WorkingCopy, labels: EntryLabels, expectedVersion: number, meta: SaveMeta): Promise<SaveResult> {
@@ -203,6 +208,7 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
     db
       .prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, 'done', ?, ?, ? WHERE ${guard}`)
       .bind(randomId(), userId, meta.action, entry.id, meta.ipPrefix, meta.userAgent, now, entry.id, saveId),
+    ...(meta.alongside?.(guard, [entry.id, saveId]) ?? []),
   ];
   await db.batch(statements);
   const saved = await db.prepare("SELECT version FROM entries WHERE id = ? AND save_id = ?").bind(entry.id, saveId).first<{ version: number }>();

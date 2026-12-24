@@ -324,10 +324,13 @@ async function settleEntryImages(context: RunContext, entryId: string, copies: R
   if (!entry) return;
   const body = settleImages(entry.body_json, copies);
   if (body !== null) {
-    const saved = await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, saveMeta(run));
-    // The import's own save leaves the item untouched by people, so its version moves with this save; an
-    // item someone already edited keeps the older version and so counts as edited.
-    if (saved.ok) await env.DB.prepare("UPDATE import_items SET saved_version = ? WHERE import_id = ? AND entry_id = ? AND saved_version = ?").bind(saved.version, run.id, entry.id, entry.version).run();
+    // The import's own save leaves the item untouched by people, so its recorded version moves with this
+    // save, in the same batch so a stop in between cannot leave it behind; an item someone already edited
+    // keeps the older version and so counts as edited.
+    const keepVersion = (guard: string, guardValues: readonly [string, string]) => [
+      env.DB.prepare(`UPDATE import_items SET saved_version = ? WHERE import_id = ? AND entry_id = ? AND saved_version = ? AND ${guard}`).bind(entry.version + 1, run.id, entry.id, entry.version, ...guardValues),
+    ];
+    await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, { ...saveMeta(run), alongside: keepVersion });
   }
   if (!progress.retry) return;
   // Progress written before retryBy existed falls back to the starter, as Try again did then.

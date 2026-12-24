@@ -130,8 +130,10 @@ describe("an import", () => {
     const view = await json<View>(await call(`/ctrl/api/imports/${id}`, { cookie: owner }));
     await call(`/ctrl/api/imports/${id}/start`, { cookie: owner, body: { sections: { "": view.options!.sections[0]!.value }, authors: {}, copyImages: true, importComments: false, status: "drafts" } });
     expect(await drain(id)).toBe("done");
-    const entry = await env.DB.prepare("SELECT e.body_json FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ?").bind(id).first<{ body_json: string }>();
+    const entry = await env.DB.prepare("SELECT e.body_json, e.version, i.saved_version FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ?").bind(id).first<{ body_json: string; version: number; saved_version: number }>();
     expect(entry?.body_json).toMatch(/"src":"\/media\/[^"]+\.png"/);
+    // Saving the copied addresses is the import's own save, so the item still counts as untouched by people.
+    expect(entry?.saved_version).toBe(entry?.version);
     expect(await env.DB.prepare("SELECT state FROM import_images WHERE import_id = ?").bind(id).first()).toEqual({ state: "copied" });
   });
 

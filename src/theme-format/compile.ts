@@ -9,7 +9,7 @@ import { readStylesheet } from "./css";
 import { TemplateError } from "./errors";
 import { MAX_ASSET_PATH_CHARS, MAX_STYLESHEET_ERRORS, MAX_THEME_CSS_CHARS, MAX_THEME_TEMPLATE_CHARS } from "./limits";
 import { readManifest } from "./manifest";
-import { parseTemplate } from "./parser";
+import { isPartialFileName, parseTemplate } from "./parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "./schema";
 import type { ParsedTemplate } from "./types";
 
@@ -73,6 +73,10 @@ function readTemplates(files: ThemeFiles, errors: TemplateError[]): { templates:
       errors.push(new TemplateError(path, null, `is not a template Kaku draws. Templates are ${TEMPLATE_NAMES.map((name) => `${name}.html`).join(", ")}; shared pieces go in templates/partials/.`));
       continue;
     }
+    if (partialName && !isPartialFileName(partialName)) {
+      errors.push(new TemplateError(path, null, "is not a partial name. Partials are named with lowercase letters, digits and hyphens, like card.html or cards/wide.html."));
+      continue;
+    }
     try {
       const parsed = parseTemplate(source, path);
       if (partialName) partials[partialName] = parsed;
@@ -105,7 +109,7 @@ function readAssets(name: string, files: ThemeFiles, errors: TemplateError[]): {
     else if (!ASSET_PATH.test(inside)) errors.push(new TemplateError(path, null, "File names under assets/ may hold only letters, digits, dots, hyphens and underscores."));
     else if (extension === "css" && !inside.includes("/")) stylesheets.push(path);
     else if (extension === "js" && !inside.startsWith("scripts/")) errors.push(new TemplateError(path, null, "is a script outside assets/scripts. A theme's scripts go in assets/scripts."));
-    else if (CONTENT_TYPES[extension]) {
+    else if (Object.hasOwn(CONTENT_TYPES, extension)) {
       assets[inside] = { source: `${bundledAssetFolder(name)}/${inside}`, contentType: CONTENT_TYPES[extension] ?? "" };
       if (extension === "js") scripts.push(inside);
     }

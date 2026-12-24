@@ -19,7 +19,7 @@ import { compileTheme, type ThemeBundle, type ThemeFiles } from "../theme-format
 import { TemplateError } from "../theme-format/errors";
 import { MAX_ASSET_PATH_CHARS, MAX_THEME_TEMPLATE_CHARS } from "../theme-format/limits";
 import { readManifest } from "../theme-format/manifest";
-import { parseTemplate } from "../theme-format/parser";
+import { isPartialFileName, parseTemplate } from "../theme-format/parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "../theme-format/schema";
 import type { ParsedTemplate, TemplateNode } from "../theme-format/types";
 
@@ -116,7 +116,7 @@ function readFolder(files: ReadonlyMap<string, Uint8Array>): { folder: Map<strin
     try {
       if (TEXT_EXTENSIONS.has(extension)) folder.set(path, utf8.decode(bytes));
       else {
-        if (IMAGE_KINDS[extension] && pictureKind(bytes) !== IMAGE_KINDS[extension]) {
+        if (Object.hasOwn(IMAGE_KINDS, extension) && pictureKind(bytes) !== IMAGE_KINDS[extension]) {
           problems.push({ file: path, line: null, reason: `is not a ${extension.toUpperCase()} file, whatever its name says.` });
           continue;
         }
@@ -195,7 +195,8 @@ function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>,
     if (typeof source !== "string") continue;
     const partial = /^templates\/partials\/(.+)\.html$/.exec(path)?.[1];
     const template = /^templates\/([a-z-]+)\.html$/.exec(path)?.[1] as TemplateName | undefined;
-    if (!partial && !(template && TEMPLATE_NAMES.includes(template))) continue;
+    // A misnamed partial is reported by compileTheme; skipping it here keeps names like __proto__ out of the table.
+    if (partial ? !isPartialFileName(partial) : !(template && TEMPLATE_NAMES.includes(template))) continue;
     try {
       if (partial) partials[partial] = parseTemplate(source, path);
       else templates[template!] = parseTemplate(source, path);

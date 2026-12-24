@@ -9,6 +9,8 @@ import { compileTheme } from "../src/theme-format/compile";
 import { readStylesheet } from "../src/theme-format/css";
 import { TemplateError, TemplateRenderError } from "../src/theme-format/errors";
 import { MAX_NESTING_DEPTH, MAX_OUTPUT_CHARS, MAX_STYLESHEET_ERRORS, MAX_TEMPLATE_CHARS } from "../src/theme-format/limits";
+import { sectionData } from "../src/theme-format/data";
+import { validLayoutOptions } from "../themes/manifests";
 import { readManifest } from "../src/theme-format/manifest";
 import { parseTemplate } from "../src/theme-format/parser";
 import { renderTemplate, type RenderEnvironment } from "../src/theme-format/render";
@@ -472,6 +474,14 @@ describe("Theme folders", () => {
     expect(compileTheme("test", folder(required, { [`assets/images/${"a".repeat(260)}.png`]: "x" })).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is 255")]);
     // A partial name that matches a property every object has is still an unknown partial.
     expect(compileTheme("test", folder(required, { "templates/home.html": "{{> constructor}}" })).errors.map((error) => error.message)).toEqual([expect.stringContaining('no partial "constructor"')]);
+    // Names every object has are not fields, partials, layout choices or file types.
+    expect(check("{{entry.constructor}}{{#if constructor}}x{{/if}}")).toEqual([expect.stringContaining('Unknown placeholder "entry.constructor"'), expect.stringContaining('Unknown placeholder "constructor"')]);
+    expect(compileTheme("test", folder(required, { "templates/partials/__proto__.html": "{{nothing}}" })).errors.map((error) => error.message)).toEqual([expect.stringContaining("is not a partial name")]);
+    const oddAsset = compileTheme("test", folder(required, { "assets/x.constructor": "x" }));
+    expect(oddAsset.errors.map((error) => error.message)).toEqual([expect.stringContaining("is not a file a theme's assets folder can hold")]);
+    expect(validLayoutOptions(manifest, "cards", { constructor: "x", columns: 3 })).toEqual({ columns: 3 });
+    const cards = { path: "/work", name: "Work", sectionDescription: "", type: "project", layout: "cards", layoutOptions: { constructor: "x", columns: 3 }, showCovers: true, showExcerpts: true, showDates: true, total: 0, feedPath: "" } as const;
+    expect(() => sectionData(manifest, cards)).not.toThrow();
     // Each value a helper is given counts against the budget.
     const manyValues = `{{date ${"entry.title ".repeat(3000)}}}`;
     const valueFanOut = Object.fromEntries(Array.from({ length: 3 }, (_, level) => [`partials/v${level}`, level === 2 ? manyValues : `{{> v${level + 1}}}`.repeat(30)]));

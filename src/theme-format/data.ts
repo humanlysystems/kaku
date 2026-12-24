@@ -494,7 +494,7 @@ function usesOf(manifest: ThemeManifest, layout: ThemeManifest["layouts"][number
 export function sectionData(manifest: ThemeManifest, section: SectionInfo): TemplateSection {
   const layout = layoutOf(manifest, section);
   const declared = layout?.options ?? {};
-  const chosen = Object.entries(section.layoutOptions).filter(([name, value]) => (declared[name] ?? []).includes(value));
+  const chosen = Object.entries(section.layoutOptions).filter(([name, value]) => (Object.hasOwn(declared, name) ? declared[name] ?? [] : []).includes(value));
   return {
     name: section.name,
     nameInSentence: nameInSentence(section.name),

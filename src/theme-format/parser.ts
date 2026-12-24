@@ -16,6 +16,14 @@ import { HELPER_NAMES, type HelperArgument, type HelperName, type LoopVariable, 
 // that is checked again each time a partial is placed costs the same whatever the template holds.
 const SEGMENT = /^(?:[A-Za-z_][A-Za-z0-9_-]{0,63}|\d{1,9})$/;
 const PARTIAL_NAME = /^(?=.{1,64}$)(?:kaku\/)?[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
+/**
+ * Whether a file under templates/partials/ is named so a template can place it. Other names, such as
+ * __proto__ or kaku/x (kaku/ names Kaku's own parts), are refused rather than kept unreachable.
+ */
+export function isPartialFileName(name: string): boolean {
+  return PARTIAL_NAME.test(name) && !name.startsWith("kaku/");
+}
+
 const LOOP_VARIABLES: readonly LoopVariable[] = ["index", "first", "last"];
 const BLOCKS = ["if", "unless", "each"] as const;
 type BlockKind = (typeof BLOCKS)[number];

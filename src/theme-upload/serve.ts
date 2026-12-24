@@ -14,7 +14,8 @@ const SERVED_TYPES: Record<string, string> = { woff2: "font/woff2", png: "image/
 /** Null when the address is not an uploaded theme's file, is not a type served here, or the file is gone. */
 export async function serveUploadedThemeFile(request: Request, env: Env, rawPath: string): Promise<Response | null> {
   const file = fileForSource(rawPath);
-  const contentType = file ? SERVED_TYPES[file.path.slice(file.path.lastIndexOf(".") + 1).toLowerCase()] : undefined;
+  const extension = file ? file.path.slice(file.path.lastIndexOf(".") + 1).toLowerCase() : "";
+  const contentType = file && Object.hasOwn(SERVED_TYPES, extension) ? SERVED_TYPES[extension] : undefined;
   if (!file || !contentType || (request.method !== "GET" && request.method !== "HEAD")) return null;
   const object = await env.MEDIA.get(fileKey(file.ref, file.path));
   if (!object) return null;

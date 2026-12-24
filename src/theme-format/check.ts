@@ -50,7 +50,8 @@ function follow(start: FieldSchema, segments: readonly string[], shown: string[]
       field = field.item;
     } else {
       const fields = fieldsOf(field);
-      const next = fields?.[segment];
+      // Own keys only, so a name such as constructor is unknown here as it is to the renderer.
+      const next = fields && Object.hasOwn(fields, segment) ? fields[segment] : undefined;
       if (!next) {
         const nearest = fields && suggest ? nearestName(segment, Object.keys(fields)) : null;
         const known = [...shown, segment].join(".");
@@ -72,7 +73,7 @@ function resolve(path: PathReference, scope: Scope, suggest: boolean): Resolved 
   const [first] = path.segments;
   for (let depth = scope.scopes.length - 1; depth >= 0; depth--) {
     const fields = fieldsOf(scope.scopes[depth]);
-    if (first !== undefined && fields?.[first]) return follow(scope.scopes[depth] as ObjectSchema, path.segments, [], suggest);
+    if (first !== undefined && fields && Object.hasOwn(fields, first)) return follow(scope.scopes[depth] as ObjectSchema, path.segments, [], suggest);
   }
   const nearest = first && suggest ? nearestName(first, scope.scopes.flatMap((field) => Object.keys(fieldsOf(field) ?? {}))) : null;
   return { ok: false, reason: `Unknown placeholder "${pathText(path)}".${nearest ? ` Did you mean "${[nearest, ...path.segments.slice(1)].join(".")}"?` : ""}` };

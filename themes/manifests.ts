@@ -128,5 +128,5 @@ export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "r
 /** Keeps only the options the layout declares, with values from its fixed set. */
 export function validLayoutOptions(manifest: ThemeManifest, layoutId: string, options: Record<string, string | number>): Record<string, string | number> {
   const declared = manifest.layouts.find((layout) => layout.id === layoutId)?.options ?? {};
-  return Object.fromEntries(Object.entries(options).filter(([key, value]) => (declared[key] ?? []).includes(value)));
+  return Object.fromEntries(Object.entries(options).filter(([key, value]) => (Object.hasOwn(declared, key) ? declared[key] ?? [] : []).includes(value)));
 }

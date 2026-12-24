@@ -6,7 +6,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { type EntryRow, getEntry, saveWorkingCopy, entryLabels } from "../src/content/entries";
-import { publishNow, unpublish } from "../src/content/publish";
+import { publishNow, schedule, unpublish } from "../src/content/publish";
 import { redispatchStalledImports, resolveSections, runImportTask } from "../src/import/run";
 import { forgetReadyImport } from "../src/import/store";
 import { call, settleSite, signedInAs } from "./helpers";
@@ -244,6 +244,22 @@ describe("an import's run", () => {
     // The post already live was left alone: one publication, the owner's.
     const publications = await env.DB.prepare("SELECT COUNT(*) AS n FROM entry_publications WHERE entry_id = ?").bind(own.id).first<{ n: number }>();
     expect(publications?.n).toBe(1);
+    await settleSite();
+  });
+
+  it("leaves an imported item someone scheduled before the import published it", async () => {
+    const owner = await signedInAs("import-scheduled@example.com", "owner");
+    const { id, view, me } = await uploaded(owner, exportFor("sc"));
+    await start(owner, id, view, me);
+    let row = await step(id);
+    while (row.step !== "publish") row = await step(id);
+    const entry = await entryBySlug("sc-notes");
+    const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    expect((await schedule(env.DB, entry, entry.version, due, actor(me))).ok).toBe(true);
+    expect(await drain(id)).toBe("done");
+    const after = await entryBySlug("sc-notes");
+    expect(after.published_publication_id).toBeNull();
+    expect(after.scheduled_for).toBe(due);
     await settleSite();
   });
 });

@@ -172,11 +172,16 @@ async function addItem(context: RunContext, item: PreparedItem, seq: number): Pr
   // Without copying, no image can point at Media, and the public site shows no picture from elsewhere.
   const body = choices.copyImages ? item.body : (settleImages(item.body, new Map()) ?? item.body);
   const copy: WorkingCopy = { ...entry, title: item.title, excerpt: item.excerpt, body_json: body, slug, section };
-  const saved = await saveWorkingCopy(db, entry, copy, { tags, category: null }, entry.version, saveMeta(run));
+  // The recorded version moves with the import's save, in its batch. On a retry it moves only if it still
+  // matches the entry, so an edit someone made between a landed save and a failed checkpoint stays an edit.
+  const recordVersion = (guard: string, guardValues: readonly [string, string]) => [
+    db.prepare(`UPDATE import_items SET saved_version = ? WHERE import_id = ? AND seq = ? AND (saved_version IS NULL OR saved_version = ?) AND ${guard}`).bind(entry.version + 1, run.id, seq, entry.version, ...guardValues),
+  ];
+  const saved = await saveWorkingCopy(db, entry, copy, { tags, category: null }, entry.version, { ...saveMeta(run), alongside: recordVersion });
   if (!saved.ok) throw new Error("An imported item could not be saved.");
   const live = item.status === "published" && choices.status === "keep";
   const statements = [
-    db.prepare("UPDATE import_items SET live = ?, added = 1, saved_version = ? WHERE import_id = ? AND seq = ?").bind(live ? 1 : 0, saved.version, run.id, seq),
+    db.prepare("UPDATE import_items SET live = ?, added = 1 WHERE import_id = ? AND seq = ?").bind(live ? 1 : 0, run.id, seq),
     // The original date stays with the entry, so its publication, now or later, carries it.
     ...(item.status === "published" ? [db.prepare("UPDATE entries SET published_at = ? WHERE id = ? AND published_publication_id IS NULL").bind(item.date, entryId)] : []),
   ];
@@ -452,9 +457,10 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
     : await env.DB.prepare("SELECT seq, entry_id, saved_version FROM import_items WHERE import_id = ? AND live = 1 AND published = 0 AND added = 1 ORDER BY seq LIMIT ?").bind(run.id, IMPORT_LIMITS.publishPerTask).all<{ seq: number; entry_id: string; saved_version: number | null }>();
   for (const item of items) {
     const entry = await getEntry(env.DB, item.entry_id);
-    // Already live: an earlier try published it and stopped before marking it, or someone published it.
-    // Publishing again would only move its updated time to now.
-    const outcome = entry && entry.published_publication_id === null ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, unchangedSince(entry, item.saved_version)) : null;
+    // Already live (an earlier try published it and stopped before marking it, or someone published it) or
+    // scheduled by someone since: either way it is left as it is. A schedule set after this read changes the
+    // version, so publishNow's version check refuses instead.
+    const outcome = entry && entry.published_publication_id === null && entry.scheduled_publication_id === null ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, unchangedSince(entry, item.saved_version)) : null;
     if (outcome?.ok) progress.jobId = outcome.jobId ?? progress.jobId;
     // An entry someone has since deleted or edited is left as it is; it counts as done either way.
     await env.DB.prepare("UPDATE import_items SET published = 1 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();

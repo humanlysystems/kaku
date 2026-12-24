@@ -359,6 +359,7 @@ describe("Stylesheets", () => {
     // <!-- and --> are tokens of their own to a browser, so <!--url( is a url() the scans would miss.
     expect(errors('a{b:<!--url(/*)}\nbody{background:url(https://evil.example/x.png)}\nc{d:"*/"}').join(" ")).toContain("<!--");
     expect(errors("a{b:<!--url(images/b.png").join(" ")).toContain("<!--");
+    expect(errors("a{color:red} --> b{color:blue}").join(" ")).toContain("-->");
     expect(errors('p::before{content:"<!-- -->"} /* <!-- */')).toEqual([]);
     // A hex escape's newline belongs to it, so the string goes on and the /* after it opens no comment.
     expect(errors('a{content:"\\31\n/*";} b{background:url(https://evil.example/x.png)} c{d:*/}').join(" ")).toContain("points outside");

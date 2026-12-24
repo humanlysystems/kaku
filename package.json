@@ -5,7 +5,9 @@
   "description": "Kaku, by Humanly Systems: a publishing system for personal sites that runs on your own Cloudflare account.",
   "license": "Apache-2.0",
   "type": "module",
-  "engines": { "node": ">=22.19.0" },
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "dev": "npm run build && wrangler d1 migrations apply DB --local --force && wrangler dev",
     "dev:offline": "npm run build && wrangler d1 migrations apply DB --local --force -c wrangler.local.jsonc && wrangler dev -c wrangler.local.jsonc",
@@ -48,6 +50,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.1",
     "@noble/post-quantum": "0.8.0",
+    "highlight.js": "11.12.0",
     "prosemirror-model": "1.25.13"
   },
   "bin": {

@@ -92,6 +92,11 @@ describe("HTML to the editor's document", () => {
     expect(doc.content?.[4]?.content?.[0]?.text).toBe("x  y");
   });
 
+  it("keeps the language a pre or its code element names", () => {
+    const { doc } = convert('<pre class="lang-ts">a</pre><pre><code class="language-rs">b</code></pre><pre><code class="language-cobol">c</code></pre>');
+    expect(doc.content?.map((block) => block.attrs?.language)).toEqual(["typescript", "rust", ""]);
+  });
+
   it("keeps safe links and marks, and drops script addresses and unknown attributes", () => {
     const { doc } = convert('<p><a href="javascript:alert(1)">bad</a> <a href="/about" onclick="x()">good</a> <strong>b</strong> <em>i</em></p>');
     const text = doc.content?.[0]?.content ?? [];

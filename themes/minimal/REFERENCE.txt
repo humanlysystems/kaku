@@ -35,6 +35,12 @@ the description to the frame of a picture that failed. Kaku also adds a small st
 variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The
 <html> element carries data-mode, data-text-size, data-menu and data-rounded.
 
+Code blocks that name a language are coloured when the site is built: the code element carries
+class="language-<id> hljs" and spans with highlight.js classes (hljs-keyword, hljs-string,
+hljs-number, hljs-title, hljs-type, hljs-comment and others). Kaku's own themes colour them with a
+shared code.css that reads --code-keyword, --code-string, --code-number, --code-title, --code-type,
+--code-comment and --code-deleted; a theme without it shows the code in its text colour.
+
 
 TEMPLATES
 

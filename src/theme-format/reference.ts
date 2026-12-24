@@ -96,6 +96,8 @@ ${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices show
 
 ${wrap("A stylesheet loads only the theme's own files: url() must name a file under assets/, written relative to the stylesheet, and @import is refused. Scripts under assets/scripts load on every page with defer; an uploaded theme's scripts load only once the owner turns them on, and every theme works without them. Kaku's own image-frames script runs on pages holding a loading frame (class shot): it adds the class js to <html>, loaded to each picture that has arrived, and data-failed with the description to the frame of a picture that failed. Kaku also adds a small stylesheet of CSS variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The <html> element carries data-mode, data-text-size, data-menu and data-rounded.", "")}
 
+${wrap("Code blocks that name a language are coloured when the site is built: the code element carries class=\"language-<id> hljs\" and spans with highlight.js classes (hljs-keyword, hljs-string, hljs-number, hljs-title, hljs-type, hljs-comment and others). Kaku's own themes colour them with a shared code.css that reads --code-keyword, --code-string, --code-number, --code-title, --code-type, --code-comment and --code-deleted; a theme without it shows the code in its text colour.", "")}
+
 
 TEMPLATES
 

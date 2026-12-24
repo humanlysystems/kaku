@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { bodyFromText, bodyText, checkedBody, readBody } from "../src/content/body";
+import { codeLanguage, languageFromClasses } from "../src/content/code-languages";
 import { renderBody, renderStoredBody } from "../src/render/body";
 import { type BodyNode, embed, heading, link, paragraph, photo, plain, quote, stored, support, words } from "./body";
 import { call, publishEntry, signedInAs } from "./helpers";
@@ -33,6 +34,23 @@ describe("drawing a body", () => {
     expect(drawn(list("bullet_list", [paragraph("a"), list("ordered_list", [paragraph("b")])]))).toBe("<ul>\n<li>a\n<ol>\n<li>b</li>\n</ol>\n</li>\n</ul>\n");
     expect(drawn(list("bullet_list", [paragraph("a"), paragraph("b")]))).toBe("<ul>\n<li>\n<p>a</p>\n<p>b</p>\n</li>\n</ul>\n");
     expect(drawn({ type: "code_block", content: [words("<b>")] }, { type: "horizontal_rule" })).toBe("<pre><code>&lt;b&gt;\n</code></pre>\n<hr>\n");
+  });
+
+  it("colours code that names a language, and leaves the rest plain", () => {
+    const rust = String(renderStoredBody(stored({ type: "code_block", attrs: { language: "rust" }, content: [words('let s = "<b>";')] }), () => null).html);
+    expect(rust).toContain('<pre><code class="language-rust hljs"><span class="hljs-keyword">let</span>');
+    expect(rust).toContain('<span class="hljs-string">&quot;&lt;b&gt;&quot;</span>');
+    expect(rust).not.toContain("<b>");
+    const long = "x".repeat(20_001);
+    expect(String(renderStoredBody(stored({ type: "code_block", attrs: { language: "rust" }, content: [words(long)] }), () => null).html)).toBe(`<pre><code class="language-rust hljs">${long}\n</code></pre>\n`);
+  });
+
+  it("reads a language from pasted classes and other names for it", () => {
+    expect([languageFromClasses("hljs language-rs"), languageFromClasses("lang-TSX"), languageFromClasses("language-cobol"), languageFromClasses("language-constructor"), codeLanguage("c#")]).toEqual(["rust", "typescript", "", "", "csharp"]);
+  });
+
+  it("refuses a stored code block with a language Kaku does not know", () => {
+    expect(() => checkedBody(JSON.stringify(stored({ type: "code_block", attrs: { language: "brainfuck" }, content: [words("+")] })))).toThrow();
   });
 
   it("draws a table with its header row", () => {

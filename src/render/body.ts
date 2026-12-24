@@ -3,6 +3,7 @@
 // image address goes through safeUrl. That is the whole allowlist: no other markup can reach a page.
 // Images from the media library get their size and WebP copies.
 
+import { codeHtml } from "./code";
 import type { Node } from "prosemirror-model";
 import { bodyText, type GalleryImage, type GalleryLayout, photoSources, readBody, STAND_IN_MARK } from "../content/body";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
@@ -183,7 +184,8 @@ function quote(node: Node, inside: string): string {
  * script shows the button, so without scripts there is none and the code stays selectable.
  */
 function codeBlock(node: Node, { copyButtons }: RenderContext): string {
-  const code = `<pre><code>${escapeHtml(node.textContent)}\n</code></pre>`;
+  const language = node.attrs.language as string;
+  const code = `<pre><code${language ? ` class="language-${language} hljs"` : ""}>${codeHtml(node.textContent, language)}\n</code></pre>`;
   return copyButtons ? `<div class="snip">${code}<button type="button" class="copy" data-copy aria-label="Copy code" hidden>Copy</button></div>\n` : `${code}\n`;
 }
 

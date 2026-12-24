@@ -4,6 +4,7 @@
 // Everything else keeps only its text. The result then goes through checkedBody, the same check as a
 // save from the editor, so an import can store nothing the editor could not.
 
+import { languageFromClasses } from "../content/code-languages";
 import { type Mark, type Node } from "prosemirror-model";
 import { bodySchema, checkedBody, storedBody } from "../content/body";
 import { safeUrl } from "../lib/html";
@@ -185,7 +186,10 @@ class Converter {
     }
     if (tag === "pre") {
       const text = htmlText(element).replace(/^\n/, "").replace(/\s+$/, "");
-      return text ? [nodes.code_block.create(null, bodySchema.text(text))] : [];
+      // The language comes from a class on the pre or on its code element, as the editor's paste reads it.
+      const code = element.children.find((child): child is HtmlElement => typeof child !== "string" && child.tag === "code");
+      const language = languageFromClasses(ownValue(element.attributes, "class") ?? "") || (code ? languageFromClasses(ownValue(code.attributes, "class") ?? "") : "");
+      return text ? [nodes.code_block.create({ language }, bodySchema.text(text))] : [];
     }
     if (tag === "ul" || tag === "ol") return this.list(element);
     if (tag === "hr") return [nodes.horizontal_rule.create()];

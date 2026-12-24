@@ -5,6 +5,7 @@
 
 import { type DOMOutputSpec, Fragment, Node, Schema } from "prosemirror-model";
 import { GALLERY_LIMITS } from "../config";
+import { CODE_LANGUAGES, languageFromClasses } from "./code-languages";
 import { videoLink } from "../lib/video-links";
 
 /** Lists, quotes and tables nest; a document deeper than this was not written in the editor. */
@@ -29,6 +30,9 @@ export const PASTED_STYLE = "data-pasted-style";
 const styled = (pattern: RegExp) => reads((element) => (pattern.test(element.getAttribute(PASTED_STYLE) ?? "") ? {} : false));
 /** Above the rules for elements, and passed on to them, since one element can be bold, italic and a heading. */
 const styleRule = (pattern: RegExp) => ({ tag: `[${PASTED_STYLE}]`, priority: 60, consuming: false, getAttrs: styled(pattern) });
+
+/** The language a pasted pre names, on itself or on its code element. */
+const pastedLanguage = (pre: PastedElement): string => languageFromClasses(pre.getAttribute("class") ?? "") || languageFromClasses(pre.querySelector("code")?.getAttribute("class") ?? "");
 
 const oneOf = (allowed: readonly unknown[]) => (value: unknown) => {
   if (!allowed.includes(value)) throw new RangeError(`Expected one of ${allowed.join(", ")}.`);
@@ -124,7 +128,19 @@ export const bodySchema = new Schema({
       parseDOM: [...["h1", "h2"].map((tag) => ({ tag, attrs: { level: 2 } })), ...["h3", "h4", "h5", "h6"].map((tag) => ({ tag, attrs: { level: 3 } }))],
       toDOM: (node): DOMOutputSpec => [`h${String(node.attrs.level)}`, 0],
     },
-    code_block: { content: "text*", group: "block", code: true, defining: true, marks: "", parseDOM: [{ tag: "pre", preserveWhitespace: "full" }], toDOM: (): DOMOutputSpec => ["pre", ["code", 0]] },
+    code_block: {
+      // The language colours the code on the site (src/render/code.ts). Pasted code keeps the one its
+      // classes name (`language-rust` on the pre or its code element), so a post copied from another
+      // site is coloured the same way.
+      attrs: { language: { default: "", validate: oneOf(["", ...CODE_LANGUAGES.map((language) => language.id)]) } },
+      content: "text*",
+      group: "block",
+      code: true,
+      defining: true,
+      marks: "",
+      parseDOM: [{ tag: "pre", preserveWhitespace: "full", getAttrs: (dom) => ({ language: pastedLanguage(dom as unknown as PastedElement) }) }],
+      toDOM: (node): DOMOutputSpec => (node.attrs.language ? ["pre", ["code", { class: `language-${String(node.attrs.language)}` }, 0]] : ["pre", ["code", 0]]),
+    },
     ordered_list: {
       attrs: { order: { default: 1, validate: "number" } },
       content: "list_item+",

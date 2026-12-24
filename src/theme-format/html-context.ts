@@ -118,13 +118,11 @@ export class HtmlContext {
     if (current.state === "data") return "html";
     if (current.state === "value-double" || current.state === "value-single") {
       if (current.attributeKind === "style") throw new HtmlRefusal(offset, "A value cannot be placed in a style attribute; themes style pages from assets/*.css.");
-      // Text before a placeholder could join the value into a scheme ("j" + "ava" + "script:"), and the
-      // url-part escape sees only the value; so a link must settle its scheme before a mid-link value.
-      if (current.attributeKind === "url" && !current.valueStart && current.literal !== "" && !/[:/?#]/.test(current.literal)) throw new HtmlRefusal(offset, "Write the start of a link before any value placed in it, such as /tag/{{name}}.");
+      // Text or an earlier value before a placeholder could join with it into a scheme ("j" + "ava" +
+      // "script:", or an empty first value then "javascript"), and the url-part escape sees only the
+      // value; so a link's written text must settle its scheme before a mid-link value.
+      if (current.attributeKind === "url" && !current.valueStart && !/[:/?#]/.test(current.literal)) throw new HtmlRefusal(offset, "Write the start of a link before any value placed in it, such as /tag/{{name}}.");
       const escape: Escape = current.attributeKind === "url" ? (current.valueStart ? "url" : "url-part") : "attribute";
-      // A value at the start of a link is written safe ("/", "#" or an allowed scheme first), so for
-      // the scheme checks it counts as a settled start.
-      if (escape === "url") current.literal += "/";
       current.valueStart = false;
       return escape;
     }
@@ -202,7 +200,7 @@ export class HtmlContext {
         // ">" or "->". The two dashes of "<!--" count first, so commentLength is 0 right after them.
         const before = text.slice(Math.max(0, index - 3), index);
         const earlyEnd = this.commentLength === 0 || (this.commentLength === 1 && text[index - 1] === "-");
-        if (character === ">" && (before.endsWith("--") || before === "--!" || earlyEnd)) current.state = "data";
+        if (character === ">" && ((before.endsWith("--") && this.commentLength >= 2) || (before === "--!" && this.commentLength >= 3) || earlyEnd)) current.state = "data";
         this.commentLength += 1;
         return;
       }

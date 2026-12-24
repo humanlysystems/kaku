@@ -7,7 +7,7 @@
 // R2 or D1, so a runner whose lease has passed stops before it writes anything more.
 
 import { DurableObject } from "cloudflare:workers";
-import { KEEP, MINUTE_MS, PUBLISH, DAY_MS } from "../config";
+import { DAY_MS, IMPORT_LIMITS, KEEP, MINUTE_MS, PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
 import { LAST_ERASE_KEY } from "../db/site-state";
@@ -51,9 +51,11 @@ interface SeenVideos extends VideoServices {
 }
 const OPS_PER_RUN = 200;
 // Runs cut short in a row before the Publisher builds anyway. A backlog that keeps growing past one
-// run's worth (a flood of approved comments, say) must not hold every build back for good; 20 runs is
-// 4000 operations, more than any import's group.
-const MAX_SHORT_RUNS_BEFORE_BUILD = 20;
+// run's worth (a flood of approved comments, say) must not hold every build back for good, yet the
+// largest import must still go live in one build: it records one publish and at most one redirect per
+// item, plus its sections, category redirects and settings (src/import/run.ts), so the ceiling covers
+// twice the item limit with 1000 operations to spare.
+const MAX_SHORT_RUNS_BEFORE_BUILD = Math.ceil((2 * IMPORT_LIMITS.items + 1000) / OPS_PER_RUN);
 const SHORT_RUNS_KEY = "short-runs";
 const SWITCH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = MINUTE_MS;

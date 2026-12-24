@@ -46,6 +46,10 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
   const countId = uid("note-count");
   const errorId = uid("note-error");
   let zone = scheduleZone();
+  // Each opening of the date row gets a ticket, so a slow zone read never fills in another note's date,
+  // and Publish waits until the row is filled.
+  let dateTicket = 0;
+  let dateLoading = false;
   const suggestions = tagNames();
   let open: OpenNote | null = null;
   let tags: string[] = [];
@@ -82,7 +86,7 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
     const published = open?.status === "published";
     saveDraft.hidden = published;
     saveDraft.disabled = problem !== null;
-    publish.disabled = problem !== null;
+    publish.disabled = problem !== null || dateLoading;
     publish.textContent = published ? "Publish changes" : dateShown ? "Publish" : "Publish now";
     cancel.hidden = !open;
     label.textContent = open ? "Edit note" : "New note";
@@ -94,17 +98,26 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
     if (shown) {
       // Read the zone again as the date opens: it may have changed in Settings since this box was drawn.
       zone = scheduleZone();
+      const ticket = ++dateTicket;
+      dateLoading = true;
       void zone.then((found) => {
+        if (ticket !== dateTicket) return;
+        dateLoading = false;
         zoneLabel.textContent = zoneWords(found.zone);
         const values = zonedInputs(iso ?? new Date().toISOString(), found.zone);
         dateInput.value = values.date;
         timeInput.value = values.time;
+        refresh();
       });
       replace(
         dateHolder,
         h("div", { class: "note-date-group", role: "group", "aria-labelledby": `${labelId}-date` }, h("span", { class: "note-date-label", id: `${labelId}-date` }, calendarIcon(), "Date"), dateInput, timeInput, zoneLabel, h("button", { type: "button", class: "note-act", "aria-label": "Clear the date", onclick: () => showDate(false) }, "Clear")),
       );
-    } else replace(dateHolder, h("button", { type: "button", class: "note-set-date", onclick: () => showDate(true, open?.publishedAt ?? open?.scheduledFor ?? null) }, calendarIcon(), "Set a date"));
+    } else {
+      dateTicket += 1;
+      dateLoading = false;
+      replace(dateHolder, h("button", { type: "button", class: "note-set-date", onclick: () => showDate(true, open?.publishedAt ?? open?.scheduledFor ?? null) }, calendarIcon(), "Set a date"));
+    }
     refresh();
   };
 
@@ -127,7 +140,12 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
   };
 
   /** The chosen date as a UTC time, null at Publish now, or undefined when the inputs hold no valid time. */
-  const chosenDate = async (): Promise<string | null | undefined> => (dateShown ? (zonedToIso(dateInput.value, timeInput.value, (await zone).zone) ?? undefined) : null);
+  const chosenDate = async (): Promise<string | null | undefined> => {
+    if (!dateShown) return null;
+    // The zone is awaited before the inputs are read, so they hold this note's date, not a stale one.
+    const { zone: found } = await zone;
+    return zonedToIso(dateInput.value, timeInput.value, found) ?? undefined;
+  };
 
   /** Saves the box into its note, making the note first when the box holds a new one. */
   const save = async (): Promise<OpenNote> => {

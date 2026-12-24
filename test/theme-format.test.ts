@@ -163,6 +163,9 @@ describe("Escaping by place", () => {
     // A comment ends at once only after "<!--" with ">" or "->", not after "<!--x>".
     expect(parseError('<!--x><a title="--><meta http-equiv="refresh" content="0;url=https://evil.example/">">').message).toContain("meta");
     expect(render("<!--->x", {})).toBe("<!--->x");
+    expect(parseError('<!--!><a title=\'--><meta http-equiv="refresh" content="0;url=https://evil.example/">\'>x</a>').message).toContain("meta");
+    expect(parseError('<!---!><a title=\'--><meta http-equiv="refresh">\'>x</a>').message).toContain("meta");
+    expect(render("<!---->x<!-- a --!>y", {})).toBe("<!---->x<!-- a --!>y");
     // An attribute name waits for its "=" across spaces in browsers, so a block then "=" is refused.
     expect(parseError('<a href {{#if site.title}}{{/if}} =" title=\'"><meta http-equiv="refresh">\'>x</a>').message).toContain("cannot be followed by =");
     expect(render('<a {{#if a}} class="x"{{/if}} href="/">x</a>', { a: true })).toContain('class="x" href="/"');
@@ -178,8 +181,13 @@ describe("Escaping by place", () => {
     // Branch text joined with the text around the block into a scheme.
     expect(parseError('<a href="{{#if a}}java{{else}}https{{/if}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
     expect(parseError('<a href="{{#if a}}{{else}}x{{/if}}javascript:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
-    // Text before a placeholder cannot join the value into a scheme; a placeholder that opens the link may be followed by text and more values.
-    expect(render('<a href="{{u}}x{{v}}">x</a>', { u: "/a", v: "b" })).toBe('<a href="/axb">x</a>');
+    // Text before a placeholder cannot join the value into a scheme.
+    expect(render('<a href="{{u}}/x{{v}}">x</a>', { u: "/a", v: "b" })).toBe('<a href="/a/xb">x</a>');
+    // A value at the start may come out empty, so it settles nothing: text after it is checked on its own.
+    expect(parseError('<a href="{{x}}javascript:alert(1)">x</a>').message).toContain("javascript:");
+    expect(parseError('<a href="{{x}}{{y}}:alert(1)">x</a>').message).toContain("Write the start of a link before any value");
+    expect(render('<a href="{{x}}">x</a>', { x: raw("javascript:alert(1)") })).toBe('<a href="">x</a>');
+    expect(parseError('<a href="{{x}}java{{y}}script:alert(1)">x</a>').message).toContain("Write the start of a link before any value");
     expect(parseError('<a href="j{{entry.title}}script:alert(1)">x</a>').message).toContain("Write the start of a link before any value");
     expect(parseError('<a href="{{#each list}}java{{/each}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
     // The empty branch leaves the scheme open, so the text after the block is read from the block's start.
@@ -334,6 +342,13 @@ describe("Stylesheets", () => {
     expect(errors('@font-face{src:src(/* x */"https://evil.example/a.woff2")}')[0]).toContain("src() with a quoted address");
     expect(errors(".x{background:url(images/b.png#/*)} .y{background:image-set(\"https://evil.example/p.png\" 1x)} /* */")[0]).toContain("image-set() with a quoted address");
     expect(errors('a{background:url("/_kaku/anything"/**/)}').join(" ")).toMatch(/points outside the theme|one address/);
+    expect(errors('a{background:url("https://evil.example/\\" x")} b{x:_url(style.css)}').join(" ")).toContain("one address");
+    // A non-breaking space is not CSS whitespace: url(\u00a0"x"/*) is a bad url to browsers, so no comment opens there.
+    expect(errors('.a{b:url(\u00a0"x"/*);} .y{background:url(https://evil.example/t.png)} */').join(" ")).toMatch(/one address|points outside/);
+    // A quote inside an unquoted url() is refused, so the rewrite cannot change how quotes pair up.
+    expect(errors('.a{content:"url(images/b.png?")} .b{content:"x"} /* " ; } .c{background:image-set("/admin/x" 1x)} */').length).toBeGreaterThan(0);
+    // A comment left open would run on into the next stylesheet once they are joined.
+    expect(errors(".a{color:red}/*")[0]).toContain("never closed");
     // A /* inside an unquoted url() is part of the address, as browsers read it, not a comment.
     expect(errors('.x{background:image-set(url(images/b.png?/*) 1x,"https://evil.example/t.png" 2x)}/**/')[0]).toContain("image-set() with a quoted address");
     // Neither an escaped slash nor a string opens a comment that hides the next rule.

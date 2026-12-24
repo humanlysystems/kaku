@@ -11,8 +11,8 @@
 // publish and unpublish on the site for good.
 //
 // Once a hold is released the Publisher applies the import's operations in runs of a limited size;
-// it builds only when a run reaches the end of what it may apply (src/publisher/publisher.ts), so the
-// import still goes live in one build however many operations it recorded.
+// it builds only when a run reaches the end of what it may apply, or after enough runs in a row to
+// cover the largest import (src/publisher/publisher.ts), so the import goes live in one build.
 
 import { nowIso } from "../lib/time";
 

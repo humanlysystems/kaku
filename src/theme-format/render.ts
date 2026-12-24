@@ -67,7 +67,12 @@ const UNSAFE_SCHEME = /^[\s\u0000-\u001f]*[a-z][a-z0-9+.-]*:/i;
 const SAFE_SCHEME = /^[\s]*(?:https?|mailto):/i;
 
 function written(value: unknown, escape: Escape): string {
-  if (value instanceof SafeHtml) return escape === "html" ? value.value : escapeHtml(value.value);
+  if (value instanceof SafeHtml) {
+    if (escape === "html") return value.value;
+    // Markup has no business in a link: written there it goes through the same checks as text.
+    if (escape === "url" || escape === "url-part") return written(value.value, escape);
+    return escapeHtml(value.value);
+  }
   // Yes/no values, groups and lists print nothing: they are for {{#if}} and {{#each}}.
   if (typeof value !== "string" && typeof value !== "number") return "";
   const text = String(value);

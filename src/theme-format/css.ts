@@ -4,7 +4,9 @@
 
 import { LineMap, TemplateError } from "./errors";
 
-const URL_FUNCTION = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi;
+// CSS whitespace is only space, tab, newline, carriage return and form feed: JavaScript's \s also takes
+// U+00A0 and others, which a browser reads as part of a bad url token, not as space.
+const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^)\s"'(]*))[ \t\n\r\f]*\)/gi;
 const IMPORT = /@import\b/gi;
 const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(/gi;
 // image-set() and src() also load a quoted string, or a var() holding one, without url(); Kaku lets
@@ -29,6 +31,8 @@ function stringEnd(css: string, start: number): number {
  * reads escapes and strings as a browser does: `\/*` is an escaped slash and `"/*"` a string, so
  * neither opens a comment that could hide the rule after it from the scans below.
  */
+class UnclosedComment extends Error {}
+
 function withoutComments(css: string): string {
   let out = "";
   let index = 0;
@@ -37,7 +41,7 @@ function withoutComments(css: string): string {
     if (char === "\\") {
       out += css.slice(index, index + 2);
       index += 2;
-    } else if (UNQUOTED_URL_START.test(css.slice(index, index + 64)) && !/[\w-]/.test(css[index - 1] ?? "")) {
+    } else if (startsUnquotedUrl(css, index) && !/[\w-]/.test(css[index - 1] ?? "")) {
       // An unquoted url( is one token up to its ), so a /* inside it is part of the address and opens
       // no comment; reading it as one would hide the rest of the rule from the scans below.
       const end = unquotedUrlEnd(css, index);
@@ -49,6 +53,8 @@ function withoutComments(css: string): string {
       index = end;
     } else if (char === "/" && css[index + 1] === "*") {
       const close = css.indexOf("*/", index + 2);
+      // Stylesheets are served joined, so a comment left open would run on into the next file.
+      if (close === -1) throw new UnclosedComment();
       const end = close === -1 ? css.length : close + 2;
       out += css.slice(index, end).replace(/[^\n]/g, " ");
       index = end;
@@ -60,7 +66,13 @@ function withoutComments(css: string): string {
   return out;
 }
 
-const UNQUOTED_URL_START = /^url\(\s*(?!["'\s])/i;
+const UNQUOTED_URL_START = /url\([ \t\n\r\f]*(?!["' \t\n\r\f])/iy;
+
+/** Whether an unquoted url( starts at `index`, however much space follows the bracket. */
+function startsUnquotedUrl(css: string, index: number): boolean {
+  UNQUOTED_URL_START.lastIndex = index;
+  return UNQUOTED_URL_START.test(css);
+}
 
 /** The index just past the ) ending the unquoted url( at `start`, honouring escapes; the end of the CSS when it never closes. */
 function unquotedUrlEnd(css: string, start: number): number {
@@ -157,14 +169,20 @@ export function readStylesheet(file: string, css: string, assets: ReadonlySet<st
   const lines = new LineMap(css);
   const errors: TemplateError[] = [];
   // Every scan reads the CSS a browser reads: a comment between tokens, as in image-set(/**/"https://x"), hides nothing.
-  const scanned = withoutComments(css);
+  let scanned: string;
+  try {
+    scanned = withoutComments(css);
+  } catch (error) {
+    if (!(error instanceof UnclosedComment)) throw error;
+    return { css, errors: [new TemplateError(file, null, "A /* comment is never closed with */; close every comment, since Kaku joins the theme's stylesheets.")] };
+  }
   for (const match of scanned.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
   errors.push(...listLoaderErrors(file, scanned, lines));
   if ((unescaped(scanned).match(FETCHING) ?? []).length > (scanned.match(FETCHING) ?? []).length) errors.push(new TemplateError(file, null, "The stylesheet spells url() or @import with backslash escapes; write them plainly."));
   // The rewrite reads the comment-free copy too, so url("x"/**/) is one url() to it as to a browser;
   // a url( the pattern cannot read (a comment or stray text inside) is refused rather than left as written.
-  const readable = scanned.match(URL_FUNCTION)?.length ?? 0;
-  if ((scanned.match(/\burl\(/gi) ?? []).length > readable) errors.push(new TemplateError(file, null, "Write each url() as one address with nothing else inside its brackets."));
+  const readable = new Set(Array.from(scanned.matchAll(URL_FUNCTION), (match) => match.index));
+  for (const match of scanned.matchAll(/(?<![\w-])url\(/gi)) if (!readable.has(match.index)) errors.push(new TemplateError(file, lines.at(match.index), "Write each url() as one address with nothing else inside its brackets."));
   // Each url() is found in the blanked copy, whose offsets match the file, and replaced at that span
   // of the file itself, so the written CSS keeps its comments while url("x"/**/) is still rewritten.
   let rewritten = "";

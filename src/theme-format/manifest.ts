@@ -10,6 +10,9 @@ const FILE = "theme.json";
 const MODES = ["light", "dark", "auto"] as const;
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
+// Layout ids and option names become keys that Kaku and the admin look up in plain objects, so the
+// names every object already has (constructor, valueOf, toString...) are refused.
+const BUILT_IN_NAMES = new Set(Object.getOwnPropertyNames(Object.prototype));
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const HOME_BLOCK = /^(?:intro|(?:latest|projects):[a-z0-9][a-z0-9-]*)$/;
 const IMAGE_SHAPE = /^\d{1,2}:\d{1,2}$/;
@@ -34,6 +37,7 @@ function checkLayouts(problems: Problems, layouts: unknown): void {
     const name = `layouts[${index}]`;
     if (!isRecord(layout)) return void problems.push(`${name} must be an object with id, label and kind.`);
     if (typeof layout.id !== "string" || !ID.test(layout.id)) problems.push(`${name}.id must be lowercase letters, digits and hyphens.`);
+    else if (BUILT_IN_NAMES.has(layout.id)) problems.push(`${name}.id "${layout.id}" is a reserved name.`);
     else if (ids.has(layout.id)) problems.push(`${name}.id "${layout.id}" is used twice.`);
     else ids.add(layout.id);
     if (!isText(layout.label)) problems.push(`${name}.label must be a short text.`);
@@ -42,6 +46,7 @@ function checkLayouts(problems: Problems, layouts: unknown): void {
     if (!isRecord(layout.options)) return void problems.push(`${name}.options must map each option to its values.`);
     for (const [option, values] of Object.entries(layout.options)) {
       if (!ID.test(option.replace(/[A-Z]/g, (letter) => letter.toLowerCase()))) problems.push(`${name}.options has an option named "${option}"; use letters and digits.`);
+      else if (BUILT_IN_NAMES.has(option)) problems.push(`${name}.options has an option named "${option}", which is a reserved name.`);
       if (!Array.isArray(values) || values.length === 0 || !values.every((value) => (typeof value === "string" && ID.test(value)) || (typeof value === "number" && Number.isInteger(value)))) problems.push(`${name}.options.${option} must list its values: short names or whole numbers.`);
     }
   });

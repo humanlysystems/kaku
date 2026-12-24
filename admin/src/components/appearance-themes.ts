@@ -164,11 +164,12 @@ const OPTION_LABELS: Record<string, { label: string; values: Record<string, stri
 };
 
 const layoutOptions = (options: Record<string, readonly (string | number)[]> = {}): LayoutOption[] =>
-  Object.entries(options).map(([key, values]) => ({
-    key,
-    label: OPTION_LABELS[key]?.label ?? key,
-    values: values.map((value) => ({ value, label: OPTION_LABELS[key]?.values[String(value)] ?? String(value) })),
-  }));
+  Object.entries(options).map(([key, values]) => {
+    // Own keys only: an uploaded theme's option names are not trusted to avoid names like valueOf.
+    const labels = Object.hasOwn(OPTION_LABELS, key) ? OPTION_LABELS[key] : undefined;
+    const valueLabel = (value: string | number): string | undefined => (labels && Object.hasOwn(labels.values, String(value)) ? labels.values[String(value)] : undefined);
+    return { key, label: labels?.label ?? key, values: values.map((value) => ({ value, label: valueLabel(value) ?? String(value) })) };
+  });
 
 export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinition {
   const { manifest } = extras;
@@ -184,7 +185,7 @@ export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinitio
     accents,
     fonts: manifest.fonts,
     categories: manifest.categories ?? [],
-    layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: extras.shapes[item.id] ?? "lines", options: layoutOptions(item.options) })),
+    layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: (Object.hasOwn(extras.shapes, item.id) ? extras.shapes[item.id] : undefined) ?? "lines", options: layoutOptions(item.options) })),
     imageShape: manifest.imageShape,
     noImage: manifest.noImage,
     menuDefault: manifest.menuDefault,

@@ -482,6 +482,8 @@ describe("Theme folders", () => {
     expect(validLayoutOptions(manifest, "cards", { constructor: "x", columns: 3 })).toEqual({ columns: 3 });
     const cards = { path: "/work", name: "Work", sectionDescription: "", type: "project", layout: "cards", layoutOptions: { constructor: "x", columns: 3 }, showCovers: true, showExcerpts: true, showDates: true, total: 0, feedPath: "" } as const;
     expect(() => sectionData(manifest, cards)).not.toThrow();
+    const reservedLayout = { ...minimalManifest, layouts: [{ id: "constructor", label: "A", kind: "text" }, { id: "cards", label: "B", kind: "photo", options: { valueOf: ["a"] } }] };
+    expect(readManifest(JSON.stringify(reservedLayout)).errors.map((error) => error.message)).toEqual([expect.stringContaining('"constructor" is a reserved name'), expect.stringContaining('"valueOf", which is a reserved name')]);
     // Each value a helper is given counts against the budget.
     const manyValues = `{{date ${"entry.title ".repeat(3000)}}}`;
     const valueFanOut = Object.fromEntries(Array.from({ length: 3 }, (_, level) => [`partials/v${level}`, level === 2 ? manyValues : `{{> v${level + 1}}}`.repeat(30)]));

@@ -26,6 +26,18 @@ const heldFrom = async (): Promise<number> => Number(await env.DB.prepare(`SELEC
 const endImport = (id: string) =>
   env.DB.batch([env.DB.prepare("UPDATE imports SET status = 'done', step = 'finished' WHERE id = ?").bind(id), env.DB.prepare(RELEASE_HOLD_SQL).bind(id, id)]);
 
+/**
+ * Drives the Publisher until no publish job waits. A group larger than one run needs a second run that
+ * the first schedules a second later; settleSite's rounds can finish before that alarm is due.
+ */
+async function settleAll(): Promise<void> {
+  for (let pass = 0; pass < 20; pass++) {
+    await settleSite();
+    const open = Number(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')").first("n"));
+    if (open === 0) return;
+  }
+}
+
 const groupInProgress = async (applied: number): Promise<boolean> => (await env.DB.prepare(GROUP_IN_PROGRESS_SQL).bind(applied, applied).first()) !== null;
 
 describe("the import hold", () => {
@@ -52,7 +64,7 @@ describe("the import hold", () => {
     await settleSite();
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM site_versions WHERE applied_seq >= ?").bind(fromSeq).first("n")).toBe(0);
     await endImport(id);
-    await settleSite();
+    await settleAll();
     const versions = await env.DB.prepare("SELECT applied_seq FROM site_versions WHERE applied_seq >= ? AND status != 'failed'").bind(fromSeq).all<{ applied_seq: number }>();
     expect(versions.results.map((row) => row.applied_seq)).toEqual([lastSeq]);
     // Once the whole group is applied its row goes.
@@ -109,8 +121,7 @@ describe("the import hold", () => {
     }
     const lastSeq = Number(await env.DB.prepare("SELECT MAX(seq) AS seq FROM site_ops").first("seq"));
     await endImport(id);
-    // settleSite() drives ten Publisher runs at most; the group needs more than twenty.
-    for (let pass = 0; pass < 3; pass++) await settleSite();
+    await settleAll();
     const versions = await env.DB.prepare("SELECT applied_seq FROM site_versions WHERE applied_seq >= ? AND status != 'failed'").bind(fromSeq).all<{ applied_seq: number }>();
     expect(versions.results.map((version) => version.applied_seq)).toEqual([lastSeq]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);

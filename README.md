@@ -117,4 +117,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for repor
 
 ## Licence
 
-Apache 2.0. See [LICENSE](LICENSE). Copyright Humanly Systems LLC.
+Apache 2.0. See [LICENSE](LICENSE). Copyright Humanly Systems LLC. The open-source components Kaku includes, and their licences, are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

@@ -1,7 +1,7 @@
 // One open entry in the editor: the writing column, autosave, and the Revisions, compare and Publish
 // views that take its place. The screen module (screens/editor.ts) loads the entry and hands it here.
 
-import { onlyPhotos, readBody } from "../../../src/content/body";
+import { onlyPhotos, photoSources, readBody } from "../../../src/content/body";
 import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
 import { navigate, router } from "../router";
@@ -447,6 +447,7 @@ export class EditorSession {
         canChangeSection: can("menusTheme"),
         headingCount: this.prose.topHeadingCount(),
         photosOnly: this.type === "post" && onlyPhotos(readBody(this.prose.body())),
+        firstPhoto: this.type === "post" ? (photoSources(readBody(this.prose.body()))[0] ?? null) : null,
         sections: this.sections,
         fromMedia: () => pickFromMedia("Choose a cover"),
         upload: () => this.upload(IMAGE_TYPES),

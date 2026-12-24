@@ -3,6 +3,7 @@
 
 import type { SettingsGroups } from "../db/settings";
 import { escapeHtml } from "../lib/html";
+import { entryLink } from "./entry-fields";
 import type { PublishedEntry, SiteData } from "./types";
 
 const xml = escapeHtml;
@@ -29,12 +30,19 @@ const feedSummary = (post: PublishedEntry): string => post.excerpt || post.text.
 
 const feedAuthor = (site: SiteData, post: PublishedEntry): string => post.authorProfile?.name || post.author || site.ownerName || site.title;
 
+/** Where a feed item links: entryLink made absolute, as a project without its own page links elsewhere. */
+const feedLink = (site: SiteData, post: PublishedEntry): string => {
+  const link = entryLink(post);
+  return link.startsWith("/") ? `${site.origin}${link}` : link;
+};
+
 export function atomFeed(site: SiteData, posts: PublishedEntry[], builtAt: string, feed: FeedInfo = siteFeed(site)): string {
   const updated = posts[0]?.updatedAt ?? builtAt;
   const entry = (post: PublishedEntry) => {
-    const url = `${site.origin}${post.path}`;
+    // The id stays the entry's own address, which no other entry has, wherever its link goes.
+    const id = `${site.origin}${post.path}`;
     const content = site.reading.feedContent === "full" ? `<content type="html">${xml(post.html.toString())}</content>` : `<summary>${xml(feedSummary(post))}</summary>`;
-    return `<entry><title>${xml(post.title)}</title><link href="${xml(url)}"/><id>${xml(url)}</id><published>${post.publishedAt}</published><updated>${post.updatedAt}</updated><author><name>${xml(feedAuthor(site, post))}</name></author>${content}</entry>`;
+    return `<entry><title>${xml(post.title)}</title><link href="${xml(feedLink(site, post))}"/><id>${xml(id)}</id><published>${post.publishedAt}</published><updated>${post.updatedAt}</updated><author><name>${xml(feedAuthor(site, post))}</name></author>${content}</entry>`;
   };
   const page = `${site.origin}${feed.pagePath === "/" ? "/" : feed.pagePath}`;
   return `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>${xml(feed.title)}</title>${site.tagline ? `<subtitle>${xml(site.tagline)}</subtitle>` : ""}<link href="${xml(page)}"/><link rel="self" href="${xml(site.origin + feed.selfPath)}"/><id>${xml(page)}</id><updated>${updated}</updated>${posts.map(entry).join("")}</feed>\n`;
@@ -45,8 +53,9 @@ export function rssFeed(site: SiteData, posts: PublishedEntry[], builtAt: string
   const rfc822 = (iso: string) => new Date(iso).toUTCString();
   const item = (post: PublishedEntry) => {
     const url = `${site.origin}${post.path}`;
+    const link = feedLink(site, post);
     const full = site.reading.feedContent === "full" ? `<content:encoded>${xml(post.html.toString())}</content:encoded>` : "";
-    return `<item><title>${xml(post.title)}</title><link>${xml(url)}</link><guid isPermaLink="true">${xml(url)}</guid><pubDate>${rfc822(post.publishedAt)}</pubDate><dc:creator>${xml(feedAuthor(site, post))}</dc:creator><description>${xml(feedSummary(post))}</description>${full}</item>`;
+    return `<item><title>${xml(post.title)}</title><link>${xml(link)}</link><guid isPermaLink="${link === url}">${xml(url)}</guid><pubDate>${rfc822(post.publishedAt)}</pubDate><dc:creator>${xml(feedAuthor(site, post))}</dc:creator><description>${xml(feedSummary(post))}</description>${full}</item>`;
   };
   return `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${xml(feed.title)}</title><link>${xml(site.origin + feed.pagePath)}</link><description>${xml(site.tagline || site.title)}</description><language>${xml(site.language)}</language><lastBuildDate>${rfc822(posts[0]?.updatedAt ?? builtAt)}</lastBuildDate><atom:link href="${xml(site.origin + feed.selfPath)}" rel="self" type="application/rss+xml"/>${posts.map(item).join("")}</channel></rss>\n`;
 }

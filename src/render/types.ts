@@ -79,6 +79,12 @@ export interface PublishedEntry {
   gallery: SafeHtml;
   excerpt: string;
   cover: MediaRef | null;
+  /**
+   * The picture a photo layout shows. For a project it is its cover, else its gallery's first photo,
+   * else its icon (ProjectEditorPortfolio mockup: the first photo is the cover in photo layouts),
+   * while `cover` keeps the icon for icon lists. For other entries it is `cover`.
+   */
+  photoCover: MediaRef | null;
   /** How the post shows its cover: across the page, inside the text column, or not at all. */
   coverStyle: "full" | "inline" | "none";
   /** The line shown under the cover on the post's own page; empty when there is none. */

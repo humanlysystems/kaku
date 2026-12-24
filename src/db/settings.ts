@@ -306,6 +306,15 @@ export const replaceSettingsStatement = <G extends SettingsGroup>(db: D1Database
     )
     .bind(group, group, expected, ...onlyIf.bindings, JSON.stringify(value), nowIso(), userId);
 
+/**
+ * Fails the batch it is in, the way replaceSettingsStatement does, when the group's row is no longer
+ * `expected`, and otherwise leaves the row as it is. A change that reads a group and decides it need
+ * not write it (removing a font no menu uses) still depends on that read, so a concurrent save of the
+ * group undoes it rather than slipping in between.
+ */
+export const settingsUnchangedStatement = (db: D1Database, group: SettingsGroup, expected: string | null): D1PreparedStatement =>
+  db.prepare("UPDATE settings SET value_json = CASE WHEN value_json IS ? THEN value_json END WHERE key = ?").bind(expected, group);
+
 /** The same for one menu, whose row is `expected` (null while the menu has never been saved). */
 export const replaceMenuStatement = (db: D1Database, location: string, expected: string | null, itemsJson: string, userId: string): D1PreparedStatement =>
   db

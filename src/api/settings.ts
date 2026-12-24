@@ -275,6 +275,18 @@ const uploadedFontsStillThere = (families: string[]): SqlCondition => ({
 });
 
 /**
+ * An appearance save that lost its batch may have lost to a removal of the very font it picks, rather
+ * than to another save. That case gets a message naming the font; otherwise this returns and the
+ * caller rethrows the error it had.
+ */
+async function refuseRemovedFont(db: D1Database, error: unknown, value: SettingsGroups["appearance"], chosenUploads: string[]): Promise<void> {
+  if (!isSettingsConflict(error) || !chosenUploads.length) return;
+  const uploadedNow = new Set(await uploadedFamilies(db));
+  const removed = chosenUploads.find((family) => !uploadedNow.has(family));
+  if (removed) throw badRequest(`${removed} was removed from Your fonts. Choose another font.`, { field: value.headingFont === removed ? "headingFont" : "bodyFont" });
+}
+
+/**
  * Theme and style. The mode, accent and fonts must be ones the chosen theme declares in theme.json,
  * or for fonts one the owner uploaded; Appearance shows nothing else, so anything outside them is a
  * stale or hand-made request.
@@ -417,12 +429,20 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
   const change = await settingsChange(context.env.DB, group as "general", value as SettingsGroups["general"], session.user.id);
-  await context.env.DB.batch([
-    replaceSettingsStatement(context.env.DB, group as "general", held.stored, value as SettingsGroups["general"], session.user.id),
-    ...change.statements,
-    ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
-    auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
-  ]);
+  // The same hold as the Style save: the appearance group may name an uploaded font that a removal
+  // deletes between the check above and this batch.
+  const chosenUploads = group === "appearance" ? uploadedFontsChosen(value as SettingsGroups["appearance"], await manifestForKey(context.env.DB, (value as SettingsGroups["appearance"]).theme)) : [];
+  try {
+    await context.env.DB.batch([
+      replaceSettingsStatement(context.env.DB, group as "general", held.stored, value as SettingsGroups["general"], session.user.id, uploadedFontsStillThere(chosenUploads)),
+      ...change.statements,
+      ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
+      auditFor(context, { action: "settings_saved", target: savedTarget(group, before, value), outcome: "done" }),
+    ]);
+  } catch (error) {
+    if (group === "appearance") await refuseRemovedFont(context.env.DB, error, value as SettingsGroups["appearance"], chosenUploads);
+    throw error;
+  }
   await sendJob(context.env, change.jobId);
   return json({ settings: value });
 }
@@ -487,11 +507,7 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
       auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
     ]);
   } catch (error) {
-    if (!isSettingsConflict(error)) throw error;
-    // The save may have lost to a removal of the very font it picks, rather than to another save.
-    const uploadedNow = new Set(await uploadedFamilies(context.env.DB));
-    const removed = chosenUploads.find((family) => !uploadedNow.has(family));
-    if (removed) throw badRequest(`${removed} was removed from Your fonts. Choose another font.`, { field: value.headingFont === removed ? "headingFont" : "bodyFont" });
+    await refuseRemovedFont(context.env.DB, error, value, chosenUploads);
     throw error;
   }
   await sendJob(context.env, change.jobId);

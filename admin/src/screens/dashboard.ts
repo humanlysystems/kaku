@@ -4,6 +4,7 @@
 import { api } from "../api";
 import { maintenanceNotice } from "../components/maintenance";
 import { clockTime, fileSize, firstWords, formatDateTime, formatDayMonth, formatLongDay, greeting, shortDate } from "../components/format";
+import { entryEditPath, entryLinkText, type LinkedEntryType } from "../components/entry-links";
 import { bone } from "../components/lists-loading";
 import { languageName, subjectAndText } from "../components/messages-format";
 import { busy, button, errorMessage, linkButton, notice, pageHead, statusPill, textField, toast } from "../components/ui";
@@ -35,7 +36,7 @@ interface UpdateFailure {
   error: string | null;
   failedAt: string;
   kind: string;
-  entry: { id: string; type: "post" | "page" | "project"; title: string } | null;
+  entry: { id: string; type: LinkedEntryType; title: string } | null;
   visitorsSee: { publishedAt: string; firstVersion: number | null } | null;
 }
 
@@ -188,8 +189,6 @@ function siteHealth(data: Dashboard): HTMLElement {
   );
 }
 
-const EDIT_PATH = { post: "/posts", page: "/pages", project: "/projects" } as const;
-
 /** What the failure means for visitors, in the words of the MainFailed mockup. */
 function failureText(failure: UpdateFailure, waiting: number, liveGeneration: number | undefined): string {
   const time = clockTime(failure.failedAt);
@@ -217,8 +216,8 @@ function failureBanner(failure: UpdateFailure, data: Dashboard): HTMLElement {
   return h(
     "div",
     { class: "dash-failure", role: "alert" },
-    h("div", { class: "dash-failure-text" }, h("strong", {}, entry ? `Update failed: ${entry.title || "Untitled"}` : "An update failed"), h("span", {}, failureText(failure, data.waitingUpdates, data.liveVersion?.generation))),
-    h("div", { class: "dash-failure-actions" }, retry, entry ? linkButton(`Open the ${entry.type}`, `${EDIT_PATH[entry.type]}/${entry.id}`, { kind: "btn2", extraClass: "dash-failure-button" }) : null),
+    h("div", { class: "dash-failure-text" }, h("strong", {}, entry ? `Update failed: ${entryLinkText(entry.type, entry.title)}` : "An update failed"), h("span", {}, failureText(failure, data.waitingUpdates, data.liveVersion?.generation))),
+    h("div", { class: "dash-failure-actions" }, retry, entry ? linkButton(`Open the ${entry.type}`, entryEditPath(entry.type, entry.id), { kind: "btn2", extraClass: "dash-failure-button" }) : null),
   );
 }
 

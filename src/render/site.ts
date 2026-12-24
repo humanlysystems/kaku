@@ -17,6 +17,7 @@ import { noteLabel } from "../content/note";
 import { COPY_SCRIPT } from "../lib/copy-script";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { hasOwnPage, parseFields } from "./entry-fields";
+import { layoutOf } from "../theme-format/data";
 import { newsletterFormData } from "./newsletter";
 import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
 import { publishedVideos } from "./videos";
@@ -141,6 +142,27 @@ function projectGallery(fields: Record<string, unknown>, lookup: (url: string) =
   return renderGallery(layout, gallery.images as GalleryImage[], lookup);
 }
 
+/** A project's first gallery photo, for photo layouts; null when it has no gallery that passes. */
+function projectGalleryCover(fields: Record<string, unknown>, lookup: (url: string) => MediaRef | null): MediaRef | null {
+  const images = (fields.gallery as { images?: unknown } | undefined)?.images;
+  try {
+    isGalleryImages(images);
+  } catch {
+    // Left out as projectGallery leaves the gallery out: the server refuses one like it on save.
+    return null;
+  }
+  return lookup((images as GalleryImage[])[0]!.src);
+}
+
+/**
+ * A list's entries as its layout draws them: in a photo layout of projects each shows its photo
+ * cover rather than its icon. Other lists keep `cover` as it is.
+ */
+function withLayoutCovers(theme: Theme, section: SectionInfo, listed: PublishedEntry[]): PublishedEntry[] {
+  if (section.type !== "project" || layoutOf(theme.manifest, section)?.kind !== "photo") return listed;
+  return listed.map((entry) => ({ ...entry, cover: entry.photoCover }));
+}
+
 function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>): PublishedEntry {
   const fields = parseFields(publication.fields_json);
   const lookup = (url: string) => mediaRef(byUrl.get(url));
@@ -148,6 +170,8 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
   const { html: body, text, onlyPhotos, readingMinutes, contents, firstPhoto, photoCount } = renderStoredBody(publication.body_json, lookup, input.settings.integrations?.support ?? null, { copyButtons: isNote });
   const format = formatOf(publication, fields);
   const ownCover = mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]);
+  const explicitCover = mediaRef(input.media[publication.cover_media_id ?? ""]);
+  const galleryCover = publication.type === "project" ? projectGalleryCover(fields, lookup) : null;
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   // A photo post hides its cover on its own page; lists show the cover, else its first photo.
   const coverStyle = format === "photo" ? "none" : fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
@@ -173,6 +197,7 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     excerpt: publication.excerpt,
     // A project without a cover shows its icon, so themes have one image field to draw.
     cover: ownCover ?? (format === "photo" ? firstPhoto : null),
+    photoCover: publication.type === "project" ? (explicitCover ?? galleryCover ?? ownCover) : (ownCover ?? (format === "photo" ? firstPhoto : null)),
     coverStyle,
     coverCaption,
     pageWidth,
@@ -324,7 +349,7 @@ function groupComments(comments: readonly StoredComment[]): Map<string, StoredCo
  * The home page's blocks. A Notes block reaches a theme that draws notes as it is; a theme without a
  * notes drawing gets it as a list of latest entries, which every theme draws.
  */
-function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: PublishedEntry[]): NotesHomeBlockData[] {
+function homeBlocks(input: BuildInput, theme: Theme, sections: SectionInfo[], entries: PublishedEntry[]): NotesHomeBlockData[] {
   const blocks: NotesHomeBlockData[] = [];
   for (const block of input.settings.reading.home) {
     if (block.kind === "intro") blocks.push({ kind: "intro", text: input.settings.general.intro });
@@ -335,7 +360,7 @@ function homeBlocks(input: BuildInput, sections: SectionInfo[], entries: Publish
     } else {
       const section = sections.find((candidate) => candidate.path === block.section);
       if (!section) continue;
-      const listed = sectionEntries(section, entries);
+      const listed = withLayoutCovers(theme, section, sectionEntries(section, entries));
       // sectionEntries already puts a post section's pinned posts first.
       const ordered = block.kind === "latest" ? listed.slice(0, block.count) : listed;
       blocks.push(block.kind === "latest" ? { kind: "latest", section, entries: ordered } : { kind: "projects", section, entries: ordered });
@@ -576,7 +601,7 @@ function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; rende
   if (search) return { head, render: (context) => search(context, { results: raw(SEARCH_MARKER), recent: recentForSearch(base) }) };
   const now = builtAt;
   const entry: PublishedEntry = {
-    id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, format: "standard", firstPhoto: null, photoCount: 0, gallery: raw(""), excerpt: "", cover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
+    id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, format: "standard", firstPhoto: null, photoCount: 0, gallery: raw(""), excerpt: "", cover: null, photoCover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
     seoTitle: "", seoDescription: "", previewTitle: "", previewDescription: "", fields: {}, tags: [], category: null, author: "", publishedAt: now, updatedAt: now, pinned: false, menuOrder: 0, readingMinutes: 1, contents: [],
   };
   return { head, render: (context) => base.theme.entry(context, entry, { newer: null, older: null, latest: [] }) };
@@ -689,10 +714,13 @@ function feedFiles(base: RenderBase, builtAt: string): void {
   }
 }
 
-/** The posts, notes and projects under each tag, keyed by the tag's slug. */
+/**
+ * The posts, notes and projects under each tag, keyed by the tag's slug. Projects without a page of
+ * their own are in too, as the tag's count includes them; their rows link where entryLink says.
+ */
 function tagGroups(entries: readonly PublishedEntry[]): { term: TermRef; entries: PublishedEntry[] }[] {
   const tags = new Map<string, { term: TermRef; entries: PublishedEntry[] }>();
-  for (const entry of entries.filter((candidate) => isTagged(candidate.type) && hasOwnPage(candidate))) {
+  for (const entry of entries.filter((candidate) => isTagged(candidate.type))) {
     for (const term of entry.tags) {
       const group = tags.get(term.slug) ?? { term, entries: [] };
       group.entries.push(entry);
@@ -762,7 +790,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
-  page("/", homeHead(site, defaults), (context) => drawHome(theme, context, homeBlocks(input, sections, entries), notesOf(entries).length), { forms: Boolean(site.newsletter) });
+  page("/", homeHead(site, defaults), (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries), notesOf(entries).length), { forms: Boolean(site.newsletter) });
   const commentsByEntry = groupComments(input.comments ?? []);
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], preview);
@@ -775,7 +803,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   }
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
-    for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
+    for (const { path, list } of paginate(section.path, withLayoutCovers(theme, section, sectionEntries(section, entries)), perPage)) {
       const feeds = [{ title: `${section.name} · ${site.title}`, href: section.feedPath }];
       const ordered: ListData = { ...list, pinnedFirst: section.type === "post" };
       page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), (context) => theme.section(context, section, ordered));

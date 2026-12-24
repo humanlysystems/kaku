@@ -3,8 +3,6 @@
 // with its pin switch (docs/design.md, "Notes").
 
 import { api } from "../api";
-import { NOTE_LIMITS } from "../../../src/config";
-import { overLimitMessage } from "../../../src/content/note";
 import { h, replace, s, uid } from "../dom";
 import { can } from "../session";
 import { refreshRail } from "../shell";
@@ -75,14 +73,16 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
     counter.textContent = text;
     counter.dataset.state = state;
     const over = state === "over";
+    // noteProblem covers the length too (NotesOverLimit's message) and every other rule the server checks.
+    const problem = editor.problem();
     editor.element.classList.toggle("note-ed-over", over);
-    editor.element.querySelector(".note-prose")?.setAttribute("aria-invalid", String(over));
-    error.hidden = !over;
-    error.textContent = over ? overLimitMessage(editor.length() - NOTE_LIMITS.chars) : "";
+    editor.element.querySelector(".note-prose")?.setAttribute("aria-invalid", String(problem !== null));
+    error.hidden = problem === null;
+    error.textContent = problem ?? "";
     const published = open?.status === "published";
     saveDraft.hidden = published;
-    saveDraft.disabled = over;
-    publish.disabled = over;
+    saveDraft.disabled = problem !== null;
+    publish.disabled = problem !== null;
     publish.textContent = published ? "Publish changes" : dateShown ? "Publish" : "Publish now";
     cancel.hidden = !open;
     label.textContent = open ? "Edit note" : "New note";
@@ -137,7 +137,7 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
   };
 
   const finish = async (action: "draft" | "publish"): Promise<void> => {
-    if (editor.length() === 0) {
+    if (editor.isEmpty()) {
       editor.focus();
       return toast("Write the note first.", "error");
     }

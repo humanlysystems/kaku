@@ -49,8 +49,12 @@ export interface GalleryImage {
   caption: string;
 }
 
+/** The longest key a library address may carry after /media/. */
+const MEDIA_KEY_MAX_CHARS = 300;
+/** The longest a gallery photo's src can be: /media/ and the longest key. */
+export const MEDIA_ADDRESS_MAX_CHARS = "/media/".length + MEDIA_KEY_MAX_CHARS;
 /** A library address: /media/ and a key of the characters the server's own keys use. */
-const MEDIA_ADDRESS = /^\/media\/[A-Za-z0-9._\-/]{1,300}$/;
+const MEDIA_ADDRESS = new RegExp(`^/media/[A-Za-z0-9._\\-/]{1,${MEDIA_KEY_MAX_CHARS}}$`);
 
 const isShortText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 
@@ -252,13 +256,20 @@ export function tableText(table: Node): string {
 /** The body as plain text with a blank line between blocks, for AI models, llms-full.txt and word counts. */
 export function bodyText(body: Node): string {
   const blocks: string[] = [];
-  body.descendants((node) => {
+  const visit = (node: Node): boolean => {
     if (node.type === nodes.image) blocks.push([node.attrs.alt, node.attrs.caption].filter(Boolean).join("\n"));
     else if (node.type === nodes.gallery) blocks.push((node.attrs.images as GalleryImage[]).flatMap((image) => [image.alt, image.caption]).filter(Boolean).join("\n"));
     else if (node.type === nodes.table) blocks.push(tableText(node));
     else if (node.isTextblock) blocks.push(lineText(node));
+    else if (node.type === nodes.blockquote) {
+      // A note's quote names its source under it; the source is text the reader sees, so search finds it.
+      node.descendants(visit);
+      blocks.push(String(node.attrs.source ?? ""));
+      return false;
+    }
     return !node.isTextblock && node.type !== nodes.table;
-  });
+  };
+  body.descendants(visit);
   return blocks.filter((block) => block.trim()).join("\n\n");
 }
 
@@ -275,4 +286,18 @@ export function onlyPhotos(body: Node): boolean {
     else if (!(block.type === nodes.paragraph && block.content.size === 0)) other = true;
   });
   return photos > 0 && !other;
+}
+
+/**
+ * The body's photo addresses in reading order: each image, and each photo of each gallery. The site
+ * shows the first as a photo post's picture in lists, and the publish step shows it as the cover.
+ */
+export function photoSources(body: Node): string[] {
+  const sources: string[] = [];
+  body.descendants((node) => {
+    if (node.type.name === "image") sources.push(node.attrs.src as string);
+    if (node.type.name === "gallery") for (const image of node.attrs.images as GalleryImage[]) sources.push(image.src);
+    return true;
+  });
+  return sources;
 }

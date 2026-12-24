@@ -4,7 +4,7 @@
 // and check with noteProblem, so the counter the author sees is the limit the server enforces.
 // It runs in the Worker and in the admin, so nothing here touches the DOM.
 
-import { type Node, Schema } from "prosemirror-model";
+import { Fragment, type Node, Schema, Slice } from "prosemirror-model";
 import { NOTE_LIMITS } from "../config";
 import { bodySchema, lineText, readBody } from "./body";
 
@@ -45,19 +45,25 @@ export function readNote(stored: string): Node {
 /** Characters as a reader counts them: an emoji or an accented letter is one, whatever its UTF-16 length. */
 const characters = (text: string): number => Array.from(text).length;
 
-/** The pieces a note is counted in: each block of text with its line breaks, and a quote's source line. */
+/**
+ * The pieces a note is counted in: each block of text with its line breaks, and a quote's source line.
+ * Empty blocks and the spaces around a source stay in, so every break and character the author typed
+ * counts; otherwise a short note padded with empty paragraphs would pass the limit and still be long.
+ */
 function noteBlocks(doc: Node): string[] {
   const blocks: string[] = [];
   doc.forEach((block) => {
     if (block.type.name === "blockquote") {
       block.forEach((paragraph) => void blocks.push(lineText(paragraph)));
-      const source = String(block.attrs.source ?? "").trim();
+      const source = String(block.attrs.source ?? "");
       if (source) blocks.push(source);
     } else blocks.push(lineText(block));
   });
-  // An empty line is not drawn on the site, so it is not counted either.
-  return blocks.filter((text) => text !== "");
+  return blocks;
 }
+
+/** True when the note holds no text at all: only empty lines, which publish as nothing. */
+export const noteIsEmpty = (doc: Node): boolean => noteBlocks(doc).every((text) => text === "");
 
 /** The note's length: every character, code included, plus one for each break between blocks. */
 export function noteLength(doc: Node): number {
@@ -65,9 +71,15 @@ export function noteLength(doc: Node): number {
   return blocks.reduce((total, text) => total + characters(text), 0) + Math.max(0, blocks.length - 1);
 }
 
+/** The note as one line of plain text: what the Notes screen searches, with no marks or document words in it. */
+export const noteText = (doc: Node): string => normalisedText(noteBlocks(doc).join(" "));
+
+/** Text with every run of spaces and line breaks as one space, as noteText stores it and a search asks for it. */
+export const normalisedText = (text: string): string => text.replace(/\s+/g, " ").trim();
+
 /** The note as one line of plain text, cut to `max` characters, for the admin list, feeds and link previews. */
 export function noteLabel(doc: Node, max: number = NOTE_LIMITS.labelChars): string {
-  const text = noteBlocks(doc).join(" ").replace(/\s+/g, " ").trim();
+  const text = noteText(doc);
   const shown = Array.from(text);
   return shown.length <= max ? text : `${shown.slice(0, max - 1).join("").trimEnd()}…`;
 }
@@ -99,3 +111,54 @@ export function noteProblem(doc: Node): string | null {
 
 /** The NotesOverLimit mockup's message. */
 export const overLimitMessage = (over: number): string => `A note can be up to ${NOTE_LIMITS.chars} characters. Shorten this one by ${over} ${over === 1 ? "character" : "characters"} to publish or save it.`;
+
+/** How many quotes and code snippets `doc` holds at its top level, leaving out the range from..to. */
+function quotesAndSnippets(doc: Node, from = -1, to = -1): { quotes: number; snippets: number } {
+  const held = { quotes: 0, snippets: 0 };
+  doc.forEach((block, offset) => {
+    // A block whose text the range covers is being replaced, so it does not count as staying.
+    const inside = block.type.name === "blockquote" ? 2 : 1;
+    if (from <= offset + inside && to >= offset + block.nodeSize - inside) return;
+    if (block.type.name === "blockquote") held.quotes++;
+    if (block.type.name === "code_block") held.snippets++;
+  });
+  return held;
+}
+
+/** A code block's text as a paragraph, its lines kept apart by line breaks. */
+function snippetAsParagraph(block: Node): Node {
+  const lines = block.textContent.split("\n");
+  const content = lines.flatMap((line, index) => [...(index ? [noteSchema.nodes.hard_break.create()] : []), ...(line ? [noteSchema.text(line)] : [])]);
+  return noteSchema.nodes.paragraph.create(null, content);
+}
+
+/**
+ * A pasted slice fitted to the one-quote, one-snippet rule, given the note it lands in and the range
+ * it replaces. A quote or snippet beyond the one the note may hold comes in as plain text, so the
+ * words arrive and the note stays one the server accepts.
+ */
+export function fitPastedNote(slice: Slice, doc: Node, from: number, to: number): Slice {
+  const held = quotesAndSnippets(doc, from, to);
+  let changed = false;
+  const blocks: Node[] = [];
+  slice.content.forEach((block) => {
+    if (block.type.name === "blockquote" && held.quotes++ > 0) {
+      changed = true;
+      block.forEach((paragraph) => void blocks.push(paragraph));
+      const source = String(block.attrs.source ?? "");
+      if (source) blocks.push(noteSchema.nodes.paragraph.create(null, noteSchema.text(source)));
+    } else if (block.type.name === "code_block" && held.snippets++ > 0) {
+      changed = true;
+      blocks.push(snippetAsParagraph(block));
+    } else blocks.push(block);
+  });
+  // A changed slice is inserted as whole blocks: the open depth of the original no longer fits it.
+  return changed ? new Slice(Fragment.from(blocks), 0, 0) : slice;
+}
+
+/** True when `after` holds a second quote or snippet that `before` did not, which an edit must not add. */
+export function addsSecondQuoteOrSnippet(before: Node, after: Node): boolean {
+  const was = quotesAndSnippets(before);
+  const now = quotesAndSnippets(after);
+  return (now.quotes > 1 && now.quotes > was.quotes) || (now.snippets > 1 && now.snippets > was.snippets);
+}

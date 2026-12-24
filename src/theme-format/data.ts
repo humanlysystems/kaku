@@ -6,6 +6,7 @@
 // checks that what these functions return matches that schema.
 
 import { safeUrl, type SafeHtml } from "../lib/html";
+import { entryLink } from "../render/entry-fields";
 import { yearOf } from "../../themes/shared/dates";
 import { nameInSentence } from "../../themes/shared/labels";
 import { privacyLinks } from "../../themes/shared/privacy";
@@ -268,7 +269,7 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
   return {
     title: entry.title,
     subtitle: entry.subtitle,
-    url: safePath(entry.path),
+    url: safePath(entryLink(entry)),
     excerpt: entry.excerpt,
     html: entry.html,
     cover,

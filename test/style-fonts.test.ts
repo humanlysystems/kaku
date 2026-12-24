@@ -2,7 +2,7 @@
 // (AppearanceStylePhotos, AppearanceStyleText and AppearanceStyleFontUpload mockups).
 
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FONT_LIMITS } from "../src/config";
 import { DEFAULT_SETTINGS, type SettingsGroups } from "../src/db/settings";
 import { checkFamilyName, checkWoff2, FontError, fontKey, fontSource, keyForFontSource } from "../src/fonts/fonts";
@@ -273,5 +273,72 @@ describe("saving a font while it is removed", () => {
       expect(after.bodyFont, `round ${round}, save answered ${saved.status}`).not.toBe(family);
       expect([200, 400]).toContain(saved.status);
     }
+  });
+});
+
+/**
+ * Runs `between` once, just before the batch that follows the first statement whose SQL contains
+ * `marker`: the moment after a request has read what it needs and before it writes. This places a
+ * second request's write exactly in that gap, which two real requests reach only by chance.
+ */
+function writeJustBeforeBatch(marker: string, between: () => Promise<unknown>): () => void {
+  let armed = false;
+  const prepare = env.DB.prepare.bind(env.DB);
+  const batch = env.DB.batch.bind(env.DB);
+  const prepareSpy = vi.spyOn(env.DB, "prepare").mockImplementation((sql: string) => {
+    if (sql.includes(marker)) armed = true;
+    return prepare(sql);
+  });
+  const batchSpy = vi.spyOn(env.DB, "batch").mockImplementation((async (statements: D1PreparedStatement[]) => {
+    if (armed) {
+      armed = false;
+      prepareSpy.mockRestore();
+      await between();
+    }
+    return batch(statements);
+  }) as typeof env.DB.batch);
+  return () => {
+    prepareSpy.mockRestore();
+    batchSpy.mockRestore();
+  };
+}
+
+describe("removing a font while a save picks it", () => {
+  it("refuses the removal of a font that looked unused when a save chose it after the read", async () => {
+    const cookie = await signedInAs("fonts-unused-race@site.example", "owner");
+    const { font } = (await (await upload(cookie, fontForm("Late Pick", { regular: woff2() }))).json()) as { font: { id: string } };
+    const current = await readAppearance(cookie);
+    const restore = writeJustBeforeBatch("DELETE FROM fonts WHERE id", () =>
+      env.DB.prepare("INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES ('appearance', ?, ?, 'test') ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json")
+        .bind(JSON.stringify({ ...current, bodyFont: "Late Pick" }), new Date().toISOString())
+        .run(),
+    );
+    let removed: Response;
+    try {
+      removed = await call(`/ctrl/api/appearance/fonts/${font.id}`, { method: "DELETE", cookie });
+    } finally {
+      restore();
+    }
+    expect(removed.status).toBe(409);
+    expect(await env.DB.prepare("SELECT 1 FROM fonts WHERE id = ?").bind(font.id).first()).not.toBeNull();
+    expect((await readAppearance(cookie)).bodyFont).toBe("Late Pick");
+    expect((await saveAppearance(cookie, current)).status).toBe(200);
+    expect((await call(`/ctrl/api/appearance/fonts/${font.id}`, { method: "DELETE", cookie })).status).toBe(200);
+  });
+
+  it("refuses a Settings save of the appearance that names a font removed after the check", async () => {
+    const cookie = await signedInAs("fonts-settings-race@site.example", "owner");
+    const { font } = (await (await upload(cookie, fontForm("Gone Midway", { regular: woff2() }))).json()) as { font: { id: string } };
+    const current = await readAppearance(cookie);
+    const restore = writeJustBeforeBatch("INSERT INTO settings (key, value_json", () => env.DB.prepare("DELETE FROM fonts WHERE id = ?").bind(font.id).run());
+    let saved: Response;
+    try {
+      saved = await call("/ctrl/api/settings/appearance", { method: "PUT", cookie, body: { ...current, headingFont: "Gone Midway" } });
+    } finally {
+      restore();
+    }
+    expect(saved.status).toBe(400);
+    expect(((await saved.json()) as { field?: string }).field).toBe("headingFont");
+    expect((await readAppearance(cookie)).headingFont).toBe(current.headingFont);
   });
 });

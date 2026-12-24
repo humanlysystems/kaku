@@ -6,7 +6,7 @@
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireStillSignedIn } from "./context";
 import { FONT_LIMITS } from "../config";
-import { holdSettings, replaceSettingsStatement, type SettingsGroups } from "../db/settings";
+import { holdSettings, replaceSettingsStatement, type SettingsGroups, settingsUnchangedStatement } from "../db/settings";
 import { checkFamilyName, checkWoff2, FONT_STYLES, FontError, type FontStyle, fontKey, type UploadedFont } from "../fonts/fonts";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
@@ -143,7 +143,9 @@ async function removeFont(context: ApiContext, params: Record<string, string>): 
   const inUse = next.headingFont !== held.value.headingFont || next.bodyFont !== held.value.bodyFont;
   const change = inUse ? await settingsChange(context.env.DB, "appearance", next, session.user.id) : { statements: [], jobId: null };
   await context.env.DB.batch([
-    ...(inUse ? [replaceSettingsStatement(context.env.DB, "appearance", held.stored, next, session.user.id)] : []),
+    // Either statement refuses the batch when the appearance changed since it was read, so a save that
+    // picks this font after the read cannot be followed by the delete.
+    inUse ? replaceSettingsStatement(context.env.DB, "appearance", held.stored, next, session.user.id) : settingsUnchangedStatement(context.env.DB, "appearance", held.stored),
     ...change.statements,
     context.env.DB.prepare("DELETE FROM fonts WHERE id = ?").bind(font.id),
     context.env.DB.prepare("INSERT INTO removed_fonts (id, styles_json, removed_at) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING").bind(font.id, font.styles_json, nowIso()),

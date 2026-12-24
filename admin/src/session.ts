@@ -43,6 +43,8 @@ export const session = {
   passkeysForAll: false,
   /** Whether maintenance mode is on, for the notice in the frame; null until first read. */
   maintenance: null as MaintenanceState | null,
+  /** The site's time zone, in which every publishing date is chosen; null until /me is read. */
+  siteTimeZone: null as string | null,
   counts: { posts: 0, notes: 0, pages: 0, projects: 0, media: 0, messages: 0 } as RailCounts,
 };
 
@@ -67,8 +69,9 @@ export async function loadConfig(): Promise<SiteConfig> {
 /** Loads the signed-in person, or returns null when there is no session. */
 export async function loadMe(): Promise<Me | null> {
   try {
-    const data = await api.get<{ user: Me; mustAddPasskey: boolean; passkeyDeadline: string | null; passkeysForAll: boolean }>("/me");
+    const data = await api.get<{ user: Me; mustAddPasskey: boolean; passkeyDeadline: string | null; passkeysForAll: boolean; siteTimeZone: string }>("/me");
     session.me = data.user;
+    session.siteTimeZone = data.siteTimeZone;
     session.mustAddPasskey = data.mustAddPasskey;
     session.passkeyDeadline = data.passkeyDeadline;
     session.passkeysForAll = data.passkeysForAll;

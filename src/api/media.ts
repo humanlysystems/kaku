@@ -4,7 +4,9 @@ import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireStillSignedIn } from "./context";
 import { MEDIA_LIMITS } from "../config";
 import { can } from "../auth/permissions";
+import { readBody } from "../content/body";
 import { getEntry } from "../content/entries";
+import { noteLabel } from "../content/note";
 import { badRequest, conflict, forbidden, json, notFound, readJson, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, text } from "../http/validate";
@@ -121,12 +123,14 @@ async function readMedia(context: ApiContext, params: Record<string, string>): P
   // Authors cannot open other people's drafts, so they do not see those titles here either.
   const seesAll = can(session.user.role, "edit_others") ? 1 : 0;
   const { results } = await context.env.DB.prepare(
-    `SELECT r.ref_kind, r.ref_id, e.title, e.type FROM media_refs r LEFT JOIN entries e ON e.id = r.ref_id AND r.ref_kind IN ('working', 'publication')
+    `SELECT r.ref_kind, r.ref_id, e.title, e.type, CASE WHEN e.type = 'note' THEN e.body_json END AS note_body FROM media_refs r LEFT JOIN entries e ON e.id = r.ref_id AND r.ref_kind IN ('working', 'publication')
      WHERE r.media_id = ? AND (? = 1 OR e.created_by = ?) ORDER BY r.ref_kind LIMIT 100`,
   )
     .bind(media.id, seesAll, session.user.id)
-    .all();
-  return json({ media: present(media), usedIn: results });
+    .all<{ ref_kind: string; ref_id: string; title: string | null; type: string | null; note_body: string | null }>();
+  // A note has no title, so it is named by its text, as the Notes list names it.
+  const usedIn = results.map(({ note_body, ...ref }) => (note_body?.trim() ? { ...ref, title: noteLabel(readBody(note_body)) } : ref));
+  return json({ media: present(media), usedIn });
 }
 
 async function updateMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {

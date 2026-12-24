@@ -9,8 +9,8 @@ import type { MarkType, Node as ProseNode } from "prosemirror-model";
 import { type Command, EditorState, Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView, type NodeView } from "prosemirror-view";
 import { NOTE_LIMITS } from "../../../src/config";
-import { lineText, storedBody } from "../../../src/content/body";
-import { noteLength, noteSchema, readNote } from "../../../src/content/note";
+import { storedBody } from "../../../src/content/body";
+import { addsSecondQuoteOrSnippet, fitPastedNote, noteIsEmpty, noteLength, noteProblem, noteSchema, readNote } from "../../../src/content/note";
 import { h, s, uid } from "../dom";
 import { cleanLink } from "./editor-bubble";
 
@@ -46,8 +46,8 @@ const toggleSnippet: Command = (state, dispatch) =>
 
 /**
  * Marks the text past the limit, as NotesOverLimit shows it. It walks the note in the order
- * noteLength counts it: each non-empty line, one more for each break between lines, and a quote's
- * source line after the quote.
+ * noteLength counts it: each line, empty ones included, one more for each break between lines, and a
+ * quote's source line, as typed, after the quote.
  */
 function overLimitDecorations(doc: ProseNode): DecorationSet {
   const marks: Decoration[] = [];
@@ -55,7 +55,6 @@ function overLimitDecorations(doc: ProseNode): DecorationSet {
   let lines = 0;
   const breakBefore = () => (lines++ > 0 ? 1 : 0);
   const visitLine = (line: ProseNode, position: number) => {
-    if (lineText(line) === "") return;
     let counted = total + breakBefore();
     line.forEach((child, offset) => {
       const from = position + 1 + offset;
@@ -73,7 +72,7 @@ function overLimitDecorations(doc: ProseNode): DecorationSet {
   doc.forEach((block, offset) => {
     if (block.type !== blockquote) return visitLine(block, offset);
     block.forEach((line, inner) => visitLine(line, offset + 1 + inner));
-    const source = String(block.attrs.source ?? "").trim();
+    const source = String(block.attrs.source ?? "");
     if (source) total += breakBefore() + characters(source);
   });
   return DecorationSet.create(doc, marks);
@@ -81,6 +80,18 @@ function overLimitDecorations(doc: ProseNode): DecorationSet {
 
 function limitPlugin(): Plugin {
   return new Plugin({ props: { decorations: (state) => (noteLength(state.doc) > NOTE_LIMITS.chars ? overLimitDecorations(state.doc) : null) } });
+}
+
+/**
+ * The one-quote, one-snippet rule while writing: a paste brings a second quote or snippet in as plain
+ * text, and any other edit that would add one (a drop, say) is not applied. The Quote and Code buttons
+ * are already off while the note holds one.
+ */
+function oneQuoteOneSnippetPlugin(): Plugin {
+  return new Plugin({
+    props: { transformPasted: (slice, view) => fitPastedNote(slice, view.state.doc, view.state.selection.from, view.state.selection.to) },
+    filterTransaction: (transaction) => !transaction.docChanged || !addsSecondQuoteOrSnippet(transaction.before, transaction.doc),
+  });
 }
 
 /** The grey "Write a note" line while the note is empty. */
@@ -136,6 +147,10 @@ export interface NoteEditor {
   /** The note as it is stored. */
   body(): string;
   length(): number;
+  /** True while the note holds no text, only empty lines. */
+  isEmpty(): boolean;
+  /** What stops the server taking the note, in noteProblem's words; null when it is a note. */
+  problem(): string | null;
   load(body: string): void;
   focus(): void;
 }
@@ -162,6 +177,7 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
     keymap(baseKeymap),
     history(),
     limitPlugin(),
+    oneQuoteOneSnippetPlugin(),
     placeholderPlugin("Write a note"),
   ];
   const stateFor = (body: string) => EditorState.create({ schema: noteSchema, doc: readNote(body), plugins });
@@ -234,8 +250,10 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
 
   return {
     element: h("div", { class: "note-ed" }, mount, toolbar, linkForm),
-    body: () => (noteLength(view.state.doc) === 0 && !holds(view.state.doc, blockquote) && !holds(view.state.doc, codeBlock) ? "" : storedBody(view.state.doc)),
+    body: () => (noteIsEmpty(view.state.doc) && !holds(view.state.doc, blockquote) && !holds(view.state.doc, codeBlock) ? "" : storedBody(view.state.doc)),
     length: () => noteLength(view.state.doc),
+    isEmpty: () => noteIsEmpty(view.state.doc),
+    problem: () => noteProblem(view.state.doc),
     load: (body) => {
       view.updateState(stateFor(body));
       refreshTools();

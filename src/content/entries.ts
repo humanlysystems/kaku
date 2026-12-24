@@ -6,6 +6,8 @@ import { ENTRY_LIMITS, KEEP, MEDIA_LIMITS, NOTE_LIMITS, NOTES_PATH } from "../co
 import { randomId } from "../lib/crypto";
 import { slugify } from "../lib/paths";
 import { nowIso } from "../lib/time";
+import { readBody } from "./body";
+import { noteText } from "./note";
 import { moveClaimStatements, releaseAllWorkingStatements, releaseWorkingStatements } from "./paths";
 
 export type EntryType = "post" | "note" | "page" | "project";
@@ -153,12 +155,12 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
     ...(pathChanged ? [db.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES (?, 'exact', 'entry', ?) ON CONFLICT (path) DO NOTHING").bind(newPath, entry.id)] : []),
     db
       .prepare(
-        `UPDATE entries SET title = ?, subtitle = ?, body_json = ?, excerpt = ?, cover_media_id = ?, seo_title = ?, seo_description = ?, preview_title = ?, preview_description = ?,
+        `UPDATE entries SET title = ?, subtitle = ?, body_json = ?, note_text = ?, excerpt = ?, cover_media_id = ?, seo_title = ?, seo_description = ?, preview_title = ?, preview_description = ?,
            fields_json = ?, slug = ?, section = ?, menu_order = ?, pinned = ?, public_path = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
          WHERE id = ? AND version = ? AND deleted_at IS NULL
            AND EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)`,
       )
-      .bind(next.title, next.subtitle, next.body_json, next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.menu_order, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id),
+      .bind(next.title, next.subtitle, next.body_json, entry.type === "note" && next.body_json.trim() ? noteText(readBody(next.body_json)) : "", next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.menu_order, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id),
     ...(pathChanged ? pathMoveStatements(db, entry.id, guard, saveId) : []),
     db.prepare(`INSERT INTO entry_revisions (id, entry_id, version, snapshot_json, saved_by, saved_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${guard}`).bind(randomId(), entry.id, expectedVersion + 1, snapshot, userId, now, entry.id, saveId),
     db.prepare(`DELETE FROM entry_revisions WHERE entry_id = ? AND ${guard} AND id NOT IN (SELECT id FROM entry_revisions WHERE entry_id = ? ORDER BY saved_at DESC, version DESC LIMIT ?)`).bind(entry.id, entry.id, saveId, entry.id, KEEP.revisionsPerEntry),

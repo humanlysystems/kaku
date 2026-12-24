@@ -48,6 +48,8 @@ export interface PublishOptions {
   headingCount: number;
   /** True when the post holds photos and no text, which picks the Photo format until someone chooses. */
   photosOnly: boolean;
+  /** The post's first photo's address: a Photo post with no cover shows it as the cover (PublishFormatPhoto mockup). */
+  firstPhoto: string | null;
   sections: PostSection[];
   fromMedia: () => Promise<MediaItem | null>;
   upload: () => Promise<MediaItem | null>;
@@ -70,7 +72,16 @@ const NEW_CATEGORY = "\u0000new";
 type CoverStyle = NonNullable<EntryFields["cover"]>;
 type PageWidth = NonNullable<EntryFields["width"]>;
 
-function coverBlock(options: PublishOptions, onChange: () => void): HTMLElement {
+const isPhotoPost = (options: Pick<PublishOptions, "entry" | "draft">): boolean => options.entry.type === "post" && options.draft.fields.format === "photo";
+
+/** What the cover area shows with no cover chosen: a Photo post's first photo, which lists use as its cover, or the empty frame. */
+export function coverStandIn(options: Pick<PublishOptions, "entry" | "draft" | "firstPhoto">): HTMLElement[] {
+  if (!isPhotoPost(options) || !options.firstPhoto) return [h("div", { class: "ed-cover-empty" }, icon("media", 28))];
+  return [h("img", { class: "ed-cover-img", src: options.firstPhoto, alt: "Cover: photo 1 of the post" }), h("span", { class: "ed-cover-label" }, "Photo 1 · used as the cover")];
+}
+
+/** The cover area, and `refresh` to draw it again when the Format changes. */
+function coverBlock(options: PublishOptions, onChange: () => void): { element: HTMLElement; refresh: () => void } {
   const holder = h("div", { class: "ed-cover" });
   const menuId = uid("cover-menu");
   const choose = async (source: () => Promise<MediaItem | null>) => {
@@ -89,18 +100,28 @@ function coverBlock(options: PublishOptions, onChange: () => void): HTMLElement 
     h("button", { type: "button", role: "menuitem", class: "ed-danger-text", onclick: () => ((menu.hidden = true), (options.draft.cover_media_id = null), onChange(), draw(null)) }, "Remove cover"),
   );
   const toggle = h("button", { type: "button", class: "ed-cover-button", "aria-haspopup": "menu", "aria-controls": menuId, onclick: () => (menu.hidden = !menu.hidden) });
+  let shown: MediaItem | null = null;
   function draw(item: MediaItem | null): void {
-    toggle.textContent = item ? "Change cover" : "Add a cover";
+    shown = item;
+    const standIn = item ? [] : coverStandIn(options);
+    toggle.textContent = item || standIn.length > 1 ? "Change cover" : "Add a cover";
     replace(
       holder,
-      item ? h("img", { class: "ed-cover-img", src: item.url, srcset: item.variants.length ? srcset(item) : undefined, sizes: COVER_SIZES, alt: item.alt ? `Cover: ${item.alt}` : "Cover image" }) : h("div", { class: "ed-cover-empty" }, icon("media", 28)),
+      item ? h("img", { class: "ed-cover-img", src: item.url, srcset: item.variants.length ? srcset(item) : undefined, sizes: COVER_SIZES, alt: item.alt ? `Cover: ${item.alt}` : "Cover image" }) : standIn,
       toggle,
       menu,
     );
   }
   draw(null);
   if (options.draft.cover_media_id) void api.get<{ media: MediaItem }>(`/media/${options.draft.cover_media_id}`).then((data) => draw(data.media), () => undefined);
-  return holder;
+  return { element: holder, refresh: () => draw(shown) };
+}
+
+/** The note under the preview fields; a Photo post's says how lists and feeds use it (PublishFormatPhoto mockup). */
+export function previewNote(options: Pick<PublishOptions, "entry" | "draft">): string {
+  if (isPhotoPost(options)) return "A photo post shows as its first photo in lists, with no excerpt. The excerpt, if you write one, is used in feeds and link previews.";
+  const noun = options.entry.type === "page" ? "page" : "post";
+  return `${options.entry.type === "post" ? "The preview title, description and excerpt change" : "These change"} only how the ${noun} appears in lists, search results and link previews. The text itself stays as written.`;
 }
 
 /** The line under the cover on the post itself (Publish mockup, "Cover caption"), kept in fields. */
@@ -124,7 +145,7 @@ function previewIntro(options: PublishOptions): string {
 
 interface Column {
   element: HTMLElement;
-  /** Shows values again that follow something edited in the other column. */
+  /** Shows values again that follow something edited in the other column: the section, or the Format. */
   refresh: () => void;
 }
 
@@ -141,19 +162,26 @@ function previewColumn(options: PublishOptions, onChange: () => void): Column {
     onChange();
   });
   const intro = h("p", { class: "ed-pub-intro" }, previewIntro(options));
+  const cover = coverBlock(options, onChange);
+  const note = h("p", { class: "ed-pub-note" }, previewNote(options));
   const element = h(
     "section",
     { class: "ed-pub-col" },
     h("h2", { class: "ed-pub-h2" }, "Search and share preview"),
     intro,
-    coverBlock(options, onChange),
+    cover.element,
     entry.type === "post" ? coverCaptionField(options) : null,
     title.element,
     description.element,
     h("div", { class: "fld" }, h("label", { for: excerptId }, "Excerpt"), excerpt),
-    h("p", { class: "ed-pub-note" }, `${entry.type === "post" ? "The preview title, description and excerpt change" : "These change"} only how the ${noun} appears in lists, search results and link previews. The text itself stays as written.`),
+    note,
   );
-  return { element, refresh: () => void (intro.textContent = previewIntro(options)) };
+  const refresh = () => {
+    intro.textContent = previewIntro(options);
+    note.textContent = previewNote(options);
+    cover.refresh();
+  };
+  return { element, refresh };
 }
 
 /**
@@ -337,7 +365,7 @@ function timingFields(options: PublishOptions, zone: Promise<Zone>, timing: Timi
   const holder = h("div");
   void zone.then((found) => {
     if (entry.status === "published" && entry.published_at) {
-      timing.dated = publishedDateField(entry.published_at, found, `${siteHost()}/${draft.slug}`);
+      timing.dated = publishedDateField(entry.published_at, found, `${siteHost()}/${draft.slug}`, () => timing.redraw());
       replace(holder, timing.dated.element);
     } else {
       timing.when = publishTimeField(found, () => timing.redraw());
@@ -348,14 +376,19 @@ function timingFields(options: PublishOptions, zone: Promise<Zone>, timing: Timi
   return holder;
 }
 
-/** The main button's label and what it sends, from the Publish time or Published date fields. */
-function mainAction(options: PublishOptions, timing: Timing): { label: string; send: () => { scheduledFor: string | null; publishedAt: string | null } | null } {
+/**
+ * The main button's label and what it sends, from the Publish time or Published date fields. `send`
+ * gives null while the date inputs hold no valid time, and the button waits until they do.
+ */
+export function mainAction(options: Pick<PublishOptions, "entry">, timing: Pick<Timing, "when" | "dated">): { label: string; send: () => { scheduledFor: string | null; publishedAt: string | null } | null } {
   const { entry } = options;
   if (entry.status === "published") {
     return {
       label: "Publish changes",
       send: () => {
-        const changed = timing.dated?.changedTo() ?? null;
+        // undefined (inputs invalid) must stay distinct from null (date unchanged): turning it into
+        // null would publish a cleared date as the old one.
+        const changed = timing.dated ? timing.dated.changedTo() : null;
         return changed === undefined ? null : { scheduledFor: null, publishedAt: changed };
       },
     };
@@ -416,11 +449,12 @@ function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null, zone:
       action.label,
       () => {
         const sent = action.send();
-        if (!sent) return replace(error, notice("Pick a valid date and time.", "danger"));
-        void busy(publish, () => run(sent.scheduledFor, sent.publishedAt));
+        if (sent) void busy(publish, () => run(sent.scheduledFor, sent.publishedAt));
       },
       { extraClass: "ed-pub-main" },
     );
+    // The date field shows its own error under the inputs; the button waits until they are valid.
+    publish.disabled = action.send() === null;
     if (choosingDate && timing.when) publish.setAttribute("aria-describedby", timing.when.hintId);
     replace(
       area,
@@ -467,7 +501,8 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
     h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"))),
     dateFields,
     isPost ? sectionAndCategory(options, categories, onSectionChange) : null,
-    isPost ? formatField(() => draft.fields, options.photosOnly, (format) => fields({ format })) : null,
+    // The cover and the note under the preview follow the Format, so the preview draws again.
+    isPost ? formatField(() => draft.fields, options.photosOnly, (format) => (fields({ format }), onSection())) : null,
     pin?.element,
     isPost ? tagField(draft.tags, tagSuggestions, (tags) => ((draft.tags = tags), options.changed())) : null,
     isPost

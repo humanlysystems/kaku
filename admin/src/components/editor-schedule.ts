@@ -1,21 +1,25 @@
 // Scheduling (PublishSchedule mockup): choosing a date and time in the site's time zone, the card for
 // a post that is already scheduled, and the answer when a cancel arrives after it went live.
 
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { h, uid } from "../dom";
-import { can } from "../session";
+import { can, session } from "../session";
 import { busy, button, notice } from "./ui";
 
 const DEFAULT_HOUR = "09:00";
 const MS_PER_DAY = 86_400_000;
 
-/** The site's time zone for owners, who can read Settings; everyone else schedules in their own. */
+/**
+ * The site's time zone, in which every publishing date is chosen (docs/design.md), read from /me so
+ * authors and editors use it as owners do. The browser's own zone stands in only if /me gave none.
+ */
 export async function scheduleZone(): Promise<{ zone: string; isSite: boolean }> {
-  const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  if (!can("settings")) return { zone: own, isSite: false };
-  const data = await api.get<{ settings: { general: { timeZone: string } } }>("/settings").catch(() => null);
-  return data?.settings.general.timeZone ? { zone: data.settings.general.timeZone, isSite: true } : { zone: own, isSite: false };
+  return session.siteTimeZone ? { zone: session.siteTimeZone, isSite: true } : { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, isSite: false };
 }
+
+/** The line under a date: the zone it is in, and where to change it for the people who can. */
+export const zoneHintText = (zone: { zone: string; isSite: boolean }): string =>
+  zone.isSite ? `Site time zone: ${zone.zone}.${can("settings") ? " Change it in Settings › General." : ""}` : `Your time zone: ${zone.zone}.`;
 
 function wallClockParts(instant: number, zone: string): Record<string, number> {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(instant));
@@ -85,7 +89,7 @@ export function chooseTimeCard(options: ChooseTimeOptions): HTMLElement {
     { class: "ed-sched-card" },
     h("h2", { class: "ed-sched-title" }, options.title),
     h("div", { class: ["fld-row", "ed-sched-when"] }, h("div", { class: "fld" }, h("label", { for: dateId }, "Date"), dateInput), h("div", { class: "fld" }, h("label", { for: timeId }, "Time"), timeInput)),
-    h("span", { class: "hint" }, options.zone.isSite ? `Site time zone: ${options.zone.zone}. Change it in Settings › General.` : `Your time zone: ${options.zone.zone}.`),
+    h("span", { class: "hint" }, zoneHintText(options.zone)),
     freezeNote,
     error,
     h("div", { class: "ed-sched-actions" }, schedule, button("Cancel", options.onCancel, { kind: "btn2" })),

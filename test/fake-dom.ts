@@ -92,6 +92,15 @@ export class FakeElement extends FakeNode {
     return this.childNodes.filter((child): child is FakeElement => child instanceof FakeElement);
   }
 
+  /** Reflects the hidden attribute, as the browser's property does. */
+  get hidden(): boolean {
+    return this.hasAttribute("hidden");
+  }
+  set hidden(value: boolean) {
+    if (value) this.setAttribute("hidden", "");
+    else this.removeAttribute("hidden");
+  }
+
   get className(): string {
     return this.getAttribute("class") ?? "";
   }

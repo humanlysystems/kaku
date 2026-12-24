@@ -185,6 +185,7 @@ export function policyEntry(facts: PolicyFacts, contact: PolicyContact, videos: 
     onlyPhotos: false, format: "standard", firstPhoto: null, photoCount: 0, gallery: raw(""),
     excerpt: "",
     cover: null,
+    photoCover: null,
     coverStyle: "none",
     coverCaption: "",
     pageWidth: "standard",

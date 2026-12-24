@@ -5,6 +5,7 @@ import { api } from "../api";
 import { h, replace, uid } from "../dom";
 import { href } from "../router";
 import { can, session } from "../session";
+import { entryEditPath, entryLinkText, type LinkedEntryType } from "./entry-links";
 import { fileSize } from "./format";
 import { mediaPreview, type MediaRow } from "./media-grid";
 import { busy, errorMessage, toast } from "./ui";
@@ -18,7 +19,7 @@ interface UsedIn {
   ref_kind: "working" | "publication" | "revision" | "site_version" | "menu" | "setting";
   ref_id: string;
   title: string | null;
-  type: "post" | "page" | "project" | null;
+  type: LinkedEntryType | null;
 }
 
 export interface DetailActions {
@@ -30,7 +31,6 @@ export interface DetailActions {
 export const mayChange = (item: MediaRow): boolean => can("editOthers") || item.uploaded_by === session.me?.id;
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
-const EDIT_PATH = { post: "/posts", page: "/pages", project: "/projects" } as const;
 
 function metaLine(item: MediaRow): string {
   const size = item.width && item.height ? ` · ${item.width} × ${item.height}` : "";
@@ -119,7 +119,7 @@ function usedInList(entries: UsedIn[]): HTMLElement {
     "div",
     { class: "media-used" },
     h("span", { class: "media-used-title" }, `Used in ${entryCount(entries)}`),
-    entries.map((entry) => h("a", { class: "media-used-link", href: href(`${EDIT_PATH[entry.type ?? "post"]}/${entry.ref_id}`) }, entry.title || "Untitled")),
+    entries.map((entry) => h("a", { class: "media-used-link", href: href(entryEditPath(entry.type ?? "post", entry.ref_id)) }, entryLinkText(entry.type ?? "post", entry.title))),
   );
 }
 

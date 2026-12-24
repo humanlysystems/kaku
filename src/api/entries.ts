@@ -4,12 +4,12 @@
 
 import type { ApiContext } from "./context";
 import { auditFor, requestMeta, requireCapability, requireSession } from "./context";
-import { ENTRY_LIMITS, NOTE_LIMITS, POST_FORMATS, PROJECT_LIMITS } from "../config";
+import { ENTRY_LIMITS, GALLERY_LIMITS, NOTE_LIMITS, POST_FORMATS, PROJECT_LIMITS } from "../config";
 import { can } from "../auth/permissions";
 import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
-import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, readBody } from "../content/body";
-import { noteLabel, noteProblem } from "../content/note";
+import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, MEDIA_ADDRESS_MAX_CHARS, readBody } from "../content/body";
+import { normalisedText, noteLabel, noteProblem } from "../content/note";
 import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
@@ -30,6 +30,20 @@ const PAGE_SIZE = 20;
 /** The row counts an admin list may ask for (docs/design.md, "Admin at /ctrl"); others get PAGE_SIZE. */
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 export const SAVE_BODY_BYTES = 1_200_000;
+
+/** JSON writes one character as at most six (a control character becomes \u0000), so this bounds a text's stored size. */
+const JSON_CHARS_PER_CHARACTER = 6;
+/** One gallery photo as JSON: the keys and punctuation of {"src":"","alt":"","caption":""}, and a comma. */
+const GALLERY_IMAGE_JSON_OVERHEAD = 33;
+/** The "gallery" key and the layout around the photos: "gallery":{"layout":"feature","images":[]}. */
+const GALLERY_JSON_OVERHEAD = 64;
+/** The longest gallery that passes isGalleryImages, as stored in fields_json. */
+const GALLERY_JSON_MAX_CHARS =
+  GALLERY_JSON_OVERHEAD + GALLERY_LIMITS.images * (GALLERY_IMAGE_JSON_OVERHEAD + MEDIA_ADDRESS_MAX_CHARS + JSON_CHARS_PER_CHARACTER * (GALLERY_LIMITS.altChars + GALLERY_LIMITS.captionChars));
+/** Every field other than a project's gallery: card fields, details and the Publish step's switches. */
+const OTHER_FIELDS_JSON_MAX_CHARS = 20_000;
+/** fields_json's limit: the other fields' room plus the largest gallery, so any valid gallery saves. */
+export const FIELDS_JSON_MAX_CHARS = OTHER_FIELDS_JSON_MAX_CHARS + GALLERY_JSON_MAX_CHARS;
 
 /** Throws unless the session may work on entries of this type at all. */
 function assertTypeAllowed(session: Session, type: EntryType): void {
@@ -69,8 +83,9 @@ async function listEntries(context: ApiContext): Promise<Response> {
   if (category) conditions.push("EXISTS (SELECT 1 FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category' AND t.slug = ?)"), bindings.push(category);
   const section = (params.get("section") ?? "").slice(0, 120);
   if (section) conditions.push("e.section = ?"), bindings.push(section);
-  // A note has no title, so its search looks in its text; the stored document holds the words as written.
-  if (query && type === "note") conditions.push("(e.body_json LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
+  // A note has no title, so its search looks in its plain text (note_text, written on each save from
+  // noteText), where a phrase is whole across bold and links and the document's own words are absent.
+  if (query && type === "note") conditions.push("(e.note_text LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(normalisedText(query))}%`, `%${likeEscape(query)}%`);
   else if (query) conditions.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
   // Authors see only their own entries.
   if (!can(session.user.role, "edit_others")) conditions.push("e.created_by = ?"), bindings.push(session.user.id);
@@ -218,7 +233,7 @@ function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSect
   if (entry.type === "project" && body.fields !== undefined) checkProjectDetails(asBody(body.fields));
   if (body.fields !== undefined) checkPublishFields(asBody(body.fields));
   const fields = body.fields === undefined ? entry.fields_json : JSON.stringify(asBody(body.fields));
-  if (fields.length > 20_000) throw badRequest("fields is too large.", { field: "fields" });
+  if (fields.length > FIELDS_JSON_MAX_CHARS) throw badRequest("fields is too large.", { field: "fields" });
   // A note keeps the short id it was made with, and has no title (docs/design.md, "Notes").
   const slug = body.slug === undefined || entry.type === "note" ? entry.slug : text(body, "slug", { max: ENTRY_LIMITS.slugChars, min: 1 }).toLowerCase();
   if (!isValidSlug(slug)) throw badRequest("Use lowercase letters, digits and single hyphens in the address.", { field: "slug" });

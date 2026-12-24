@@ -4,7 +4,7 @@
 // Images from the media library get their size and WebP copies.
 
 import type { Node } from "prosemirror-model";
-import { bodyText, type GalleryImage, type GalleryLayout, readBody } from "../content/body";
+import { bodyText, type GalleryImage, type GalleryLayout, photoSources, readBody } from "../content/body";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
 import { slugify } from "../lib/paths";
 import { videoLink } from "../lib/video-links";
@@ -239,17 +239,6 @@ export interface RenderedBody {
   firstPhoto: MediaRef | null;
   /** Photos in the body, each image and each gallery photo, for a photo post's "6 photos". */
   photoCount: number;
-}
-
-/** The body's photo addresses in reading order: each image, and each photo of each gallery. */
-function photoSources(body: Node): string[] {
-  const sources: string[] = [];
-  body.descendants((node) => {
-    if (node.type.name === "image") sources.push(node.attrs.src as string);
-    if (node.type.name === "gallery") for (const image of node.attrs.images as GalleryImage[]) sources.push(image.src);
-    return true;
-  });
-  return sources;
 }
 
 function photoFacts(body: Node, lookup: MediaLookup): Pick<RenderedBody, "firstPhoto" | "photoCount"> {

@@ -867,7 +867,8 @@ entry.html (html)
     The body, already made safe; placed as it is. Example: <p>Most mornings…</p>
 entry.cover (group)
     The cover photo; in a section's list it is empty when the section hides covers. A project's
-    cover is its icon. May be empty.
+    cover is its icon; in a photo layout's list it is the project's cover photo, else its first
+    gallery photo, else its icon. May be empty.
 entry.cover.url (url)
     The file's address. Example: /media/2f9c1a.jpg
 entry.cover.alt (text)

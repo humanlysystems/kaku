@@ -89,7 +89,7 @@ function entryGroup(about: string, optional: boolean): ObjectSchema {
       url: url("The entry's address.", "/notes-on-slow-mornings"),
       excerpt: text("The excerpt, used as the opening short answer.", "Why I keep the first hour of the day for the kettle."),
       html: html("The body, already made safe; placed as it is.", "<p>Most mornings…</p>"),
-      cover: image("The cover photo; in a section's list it is empty when the section hides covers. A project's cover is its icon."),
+      cover: image("The cover photo; in a section's list it is empty when the section hides covers. A project's cover is its icon; in a photo layout's list it is the project's cover photo, else its first gallery photo, else its icon."),
       coverFull: yesNo("True when a post asks for its cover across the page.", "true"),
       coverInline: yesNo("True when a post asks for its cover inside the text column.", "false"),
       coverCaption: text("The line under the cover on the post's own page; empty when there is none.", "The kitchen window at seven, before anyone else is up."),

@@ -25,7 +25,9 @@ import { sendJob } from "../publisher/ops";
 
 async function me(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
-  return json({ user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeyDeadline: passkeyDeadline(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
+  // Every writer dates and schedules entries in the site's time zone, and only owners can read Settings.
+  const siteTimeZone = (await readSettings(context.env.DB, "general")).timeZone;
+  return json({ siteTimeZone, user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeyDeadline: passkeyDeadline(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
 }
 
 async function updateMe(context: ApiContext): Promise<Response> {

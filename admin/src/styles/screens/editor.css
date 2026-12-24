@@ -206,6 +206,8 @@
 .ed-cover-empty { background: var(--muted-soft); color: var(--text-3); display: flex; align-items: center; justify-content: center; }
 .ed-cover-button { position: absolute; right: 12px; bottom: 12px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--panel) 92%, transparent); font-size: 12px; font-weight: 600; color: var(--text); cursor: pointer; }
 .ed-cover-menu { position: absolute; right: 12px; bottom: 52px; z-index: 3; }
+/* A Photo post's first photo standing in for the cover, named as the PublishFormatPhoto mockup names it. */
+.ed-cover-label { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); font-size: 12px; color: var(--text-2); }
 
 .ed-u { width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; line-height: normal; color: var(--text); }
 .ed-u:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }

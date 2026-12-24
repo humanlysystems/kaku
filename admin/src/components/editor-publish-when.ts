@@ -4,7 +4,7 @@
 
 import { type Child, h, replace, uid } from "../dom";
 import { icon } from "../icons";
-import { zonedInputs, zonedToIso } from "./editor-schedule";
+import { zonedInputs, zonedToIso, zoneHintText } from "./editor-schedule";
 import type { EntryFields } from "./editor-types";
 import { segmented } from "./ui";
 
@@ -13,7 +13,7 @@ export type Zone = { zone: string; isSite: boolean };
 /** The info box under a field, with the mockups' circled i. */
 export const infoHint = (id: string, text: Child) => h("p", { class: "ed-info", id }, icon("info", 16, 1.8), h("span", {}, text));
 
-const zoneLine = (zone: Zone) => h("span", { class: ["hint", "ed-when-zone"] }, zone.isSite ? `Site time zone: ${zone.zone}. Change it in Settings › General.` : `Your time zone: ${zone.zone}.`);
+const zoneLine = (zone: Zone) => h("span", { class: ["hint", "ed-when-zone"] }, zoneHintText(zone));
 
 /** "14 March 2026, 08:30" on the clocks of the zone. */
 function longLabel(iso: string, zone: string): string {
@@ -21,12 +21,31 @@ function longLabel(iso: string, zone: string): string {
   return `${date}, ${zonedInputs(iso, zone).time}`;
 }
 
-function dateInputs(start: { date: string; time: string }, onInput: () => void): { element: HTMLElement; date: HTMLInputElement; time: HTMLInputElement } {
+/** The message under a date and time that do not make a moment, which the main button waits on. */
+export const INVALID_DATE_MESSAGE = "Pick a valid date and time.";
+
+interface DateInputs {
+  element: HTMLElement;
+  date: HTMLInputElement;
+  time: HTMLInputElement;
+  /** Marks both inputs and shows the message under them while they do not make a valid time. */
+  showValidity(valid: boolean): void;
+}
+
+function dateInputs(start: { date: string; time: string }, onInput: () => void): DateInputs {
   const dateId = uid("when-date");
   const timeId = uid("when-time");
   const date = h("input", { id: dateId, class: "inp", type: "date", value: start.date, required: true, oninput: onInput });
   const time = h("input", { id: timeId, class: "inp", type: "time", value: start.time, required: true, oninput: onInput });
-  return { element: h("div", { class: "fld-row" }, h("div", { class: "fld" }, h("label", { for: dateId }, "Date"), date), h("div", { class: "fld" }, h("label", { for: timeId }, "Time"), time)), date, time };
+  const error = h("span", { class: "field-error", role: "alert", hidden: true }, INVALID_DATE_MESSAGE);
+  const showValidity = (valid: boolean) => {
+    error.hidden = valid;
+    for (const input of [date, time]) {
+      if (valid) input.removeAttribute("aria-invalid");
+      else input.setAttribute("aria-invalid", "true");
+    }
+  };
+  return { element: h("div", {}, h("div", { class: "fld-row" }, h("div", { class: "fld" }, h("label", { for: dateId }, "Date"), date), h("div", { class: "fld" }, h("label", { for: timeId }, "Time"), time)), error), date, time, showValidity };
 }
 
 /**
@@ -76,6 +95,7 @@ export function publishTimeField(zone: Zone, onChange: () => void): WhenField {
   };
   const drawHint = () => {
     const chosen = choice();
+    inputs.showValidity(chosen.kind !== "invalid");
     if (chosen.kind !== "date") return replace(hint);
     const label = longLabel(chosen.iso, zone.zone);
     replace(
@@ -103,13 +123,16 @@ export interface PublishedDateField {
   changedTo(): string | null | undefined;
 }
 
-/** The date of a published post, which the author may move; its address stays (PublishedChangeDate mockup). */
-export function publishedDateField(publishedAt: string, zone: Zone, address: string): PublishedDateField {
+/**
+ * The date of a published post, which the author may move; its address stays (PublishedChangeDate
+ * mockup). `onChange` runs after each edit, so the main button can wait while the inputs are invalid.
+ */
+export function publishedDateField(publishedAt: string, zone: Zone, address: string, onChange: () => void = () => undefined): PublishedDateField {
   const start = zonedInputs(publishedAt, zone.zone);
-  const inputs = dateInputs(start, () => undefined);
+  const inputs = dateInputs(start, () => (inputs.showValidity(changedTo() !== undefined), onChange()));
   const hintId = uid("pubd-hint");
   inputs.date.setAttribute("aria-describedby", hintId);
-  const changedTo = () => {
+  const changedTo = (): string | null | undefined => {
     if (inputs.date.value === start.date && inputs.time.value === start.time) return null;
     return zonedToIso(inputs.date.value, inputs.time.value, zone.zone) ?? undefined;
   };

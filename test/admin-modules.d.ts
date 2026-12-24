@@ -109,3 +109,37 @@ declare module "*/deploy-config.mjs" {
   export function buttonConfig(config: WranglerConfig, settings: ButtonSettings): WranglerConfig;
   export function secretNames(result: { ok: boolean; stdout: string; stderr: string }): Set<string>;
 }
+
+// Review fixes to the publish step, the note dates and the entry links, drawn with test/fake-dom.ts.
+declare module "#admin/session" {
+  export const session: { me: { role: "owner" | "editor" | "author" } | null; siteTimeZone: string | null };
+}
+
+declare module "#admin/components/editor-schedule" {
+  export function scheduleZone(): Promise<{ zone: string; isSite: boolean }>;
+  export function zoneHintText(zone: { zone: string; isSite: boolean }): string;
+}
+
+declare module "#admin/components/editor-publish-when" {
+  export const INVALID_DATE_MESSAGE: string;
+  export function publishedDateField(publishedAt: string, zone: { zone: string; isSite: boolean }, address: string, onChange?: () => void): { element: unknown; changedTo(): string | null | undefined };
+}
+
+declare module "#admin/components/editor-publish" {
+  interface PublishedDate {
+    changedTo(): string | null | undefined;
+  }
+  interface EntryOptions {
+    entry: { type: string; status: string };
+    draft: { fields: { format?: string } };
+    firstPhoto?: string | null;
+  }
+  export function mainAction(options: Pick<EntryOptions, "entry">, timing: { when: null; dated: PublishedDate | null }): { label: string; send(): { scheduledFor: string | null; publishedAt: string | null } | null };
+  export function coverStandIn(options: EntryOptions): unknown[];
+  export function previewNote(options: EntryOptions): string;
+}
+
+declare module "#admin/components/entry-links" {
+  export function entryEditPath(type: "post" | "page" | "project" | "note", id: string): string;
+  export function entryLinkText(type: "post" | "page" | "project" | "note", title: string | null): string;
+}

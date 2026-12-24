@@ -2,8 +2,9 @@
 // Retry, and the quick draft.
 
 import { can } from "../auth/permissions";
-import { bodyFromText, storedBody } from "../content/body";
-import { createDraft, getEntry, saveWorkingCopy } from "../content/entries";
+import { bodyFromText, readBody, storedBody } from "../content/body";
+import { noteLabel } from "../content/note";
+import { createDraft, type EntryRow, getEntry, saveWorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { conflict, json, notFound, readJson, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
@@ -45,11 +46,14 @@ interface UpdateFailure {
   visitorsSee: { publishedAt: string; firstVersion: number | null } | null;
 }
 
+/** A note has no title, so it is named by its text, as the Notes list names it. */
+const entryTitle = (row: EntryRow): string => (row.type === "note" ? (row.body_json.trim() ? noteLabel(readBody(row.body_json)) : "") : row.title);
+
 async function describeFailure(context: ApiContext, job: FailedJob): Promise<UpdateFailure> {
   const db = context.env.DB;
   const session = requireCapability(context, "write_own");
   const row = job.entry_id ? await getEntry(db, job.entry_id) : null;
-  const entry = row && (can(session.user.role, "edit_others") || row.created_by === session.user.id) ? { id: row.id, type: row.type, title: row.title } : null;
+  const entry = row && (can(session.user.role, "edit_others") || row.created_by === session.user.id) ? { id: row.id, type: row.type, title: entryTitle(row) } : null;
   const visible = entry
     ? await db
         .prepare(

@@ -106,6 +106,9 @@ describe("backdating", () => {
     const version = async () => (await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie: owner }))).entry.version;
     const future = await publish(owner, { id, version: await version() }, { publishedAt: new Date(Date.now() + 3 * DAY_MS).toISOString() });
     expect(future.status).toBe(400);
+    // Dates outside four-digit years never reach the feeds.
+    expect((await publish(owner, { id, version: await version() }, { publishedAt: "-271821-04-20T00:00:00Z" })).status).toBe(400);
+    expect((await publish(owner, { id, version: await version() }, { publishedAt: "1899-12-31T23:59:59Z" })).status).toBe(400);
     const earlier = new Date(Date.now() - 30 * DAY_MS).toISOString();
     expect((await publish(owner, { id, version: await version() }, { publishedAt: earlier })).status).toBe(200);
     const row = await env.DB.prepare("SELECT published_at, public_path FROM entries WHERE id = ?").bind(id).first<{ published_at: string; public_path: string }>();

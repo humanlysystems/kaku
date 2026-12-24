@@ -46,16 +46,17 @@ describe("what the privacy policy says", () => {
   it("says how long only the things this site keeps are kept", () => {
     const kept = (value: PublicSettings) => [...policyText(value).matchAll(/<li>([^<]+)<\/li>/g)].map((match) => match[1]!);
     const signIns = "Attempts to sign in to the site’s admin, with part of your IP address, the approximate city and country it points to, your browser details and a scrambled code made from the email address used: one year.";
+    const sessions = "Signed-in sessions in the site’s admin, with part of your IP address, the approximate city and country it points to and your browser details: until 30 days after the session ends.";
     const backups = "Backups: up to 30 more days after something is deleted from the site.";
     const hidden = "Anything sent through a form the site no longer shows: until the site’s owner deletes it.";
     const address = "The scrambled code made from your IP address when you send a form: about 30 days.";
     const erased = "A scrambled code made from your email address, when the site’s owner deletes everything you sent: one year.";
     const comments = "Comments, published or waiting for approval: until you ask for them to be deleted, or the site’s owner deletes them.";
     const messages = "Messages: until the site’s owner deletes them.";
-    expect(kept(settings())).toEqual([hidden, address, erased, signIns, backups]);
-    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", hidden, address, erased, signIns, backups]);
-    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", hidden, address, erased, signIns, backups]);
-    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: about 30 days.", address, erased, signIns, backups]);
+    expect(kept(settings())).toEqual([hidden, address, erased, signIns, sessions, backups]);
+    expect(kept(settings(withComments))).toEqual([comments, "Spam and deleted comments: about 30 days.", hidden, address, erased, signIns, sessions, backups]);
+    expect(kept(settings({ email: { contactForm: true } }))).toEqual([messages, "Spam: about 30 days.", hidden, address, erased, signIns, sessions, backups]);
+    expect(kept(settings({ ...withComments, email: { contactForm: true } }))).toEqual([comments, messages, "Spam and deleted comments: about 30 days.", address, erased, signIns, sessions, backups]);
   });
 
   it("says the full address waits for Akismet only where Akismet checks", () => {

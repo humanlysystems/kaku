@@ -61,7 +61,10 @@ function sitePath(value: string, origin: string, field: string): string | null {
   if (/^https?:\/\//i.test(value)) {
     const url = URL.parse(value);
     if (!url) throw badRequest("That address is not a valid web address.", { field });
-    if (url.origin !== new URL(origin).origin) return null;
+    // http:// and www. forms of the site's own host come back to the site, so they count as this site
+    // for the loop check; any other host is elsewhere.
+    const bareHost = (host: string): string => host.toLowerCase().replace(/^www\./, "");
+    if (bareHost(url.hostname) !== bareHost(new URL(origin).hostname)) return null;
     raw = url.pathname + url.search + url.hash;
   }
   // The site answers by path alone, so a ? or # part could never match.

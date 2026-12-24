@@ -58,11 +58,18 @@ async function answer(context: ApiContext, entryId: string, outcome: PublishOutc
   return json({ version: outcome.version, status: entry?.status, publishedAt: entry?.published_at, scheduledFor: entry?.scheduled_for });
 }
 
+/**
+ * Dates outside four-digit years are refused: Date.parse accepts years from -271821 to 275760, and one
+ * such date would reach every feed, sitemap and year heading the site builds.
+ */
+const DATE_RANGE = { earliest: Date.UTC(1900, 0, 1), latest: Date.UTC(9999, 11, 31, 23, 59, 59) };
+const inDateRange = (time: number): boolean => time >= DATE_RANGE.earliest && time <= DATE_RANGE.latest;
+
 function dueTime(body: Record<string, unknown>): string | null {
   const value = text(body, "scheduledFor", { max: 40, optional: true });
   if (!value) return null;
   const time = Date.parse(value);
-  if (Number.isNaN(time)) throw badRequest("Pick a valid date and time.", { field: "scheduledFor" });
+  if (Number.isNaN(time) || !inDateRange(time)) throw badRequest("Pick a valid date and time.", { field: "scheduledFor" });
   if (time < Date.now() + MIN_SCHEDULE_LEAD_MS) throw badRequest("Pick a time at least a minute from now, or publish now.", { field: "scheduledFor" });
   return new Date(time).toISOString();
 }
@@ -77,7 +84,7 @@ function setDate(entry: EntryRow, body: Record<string, unknown>): { dated: strin
   if (!value) return null;
   if (entry.type === "page") throw badRequest("Pages have no date.", { field: "publishedAt" });
   const time = Date.parse(value);
-  if (Number.isNaN(time)) throw badRequest("Pick a valid date and time.", { field: "publishedAt" });
+  if (Number.isNaN(time) || !inDateRange(time)) throw badRequest("Pick a valid date and time between 1900 and 9999.", { field: "publishedAt" });
   const now = Date.now();
   // A time in the minute ahead is today's post, not a schedule.
   if (time <= now + MIN_SCHEDULE_LEAD_MS) return { dated: new Date(Math.min(time, now)).toISOString() };

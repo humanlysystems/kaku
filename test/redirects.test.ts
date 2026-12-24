@@ -63,6 +63,9 @@ describe("Settings › Reading › Redirects", () => {
     expect((await add(owner, "/loop-b", "/loop-c")).status).toBe(201);
     expect((await add(owner, "/loop-c", "/loop-a")).status).toBe(400);
     expect((await add(owner, "/loop-a", "/other")).status).toBe(409);
+    // The www. and http:// forms of the site's own host come back to the site, so they close loops too.
+    expect((await add(owner, "/www-a", "https://www.localhost:8787/www-b")).status).toBe(201);
+    expect((await add(owner, "/www-b", "/www-a")).status).toBe(400);
 
     // A redirect keeps its address from new entries too.
     const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "page" }, cookie: owner }));

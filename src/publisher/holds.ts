@@ -28,7 +28,9 @@ export const HOLD_LIMIT_MINUTES = 60;
  * SQL for the first operation number the Publisher may not apply yet, or a number past every operation.
  * created_at is an ISO time from nowIso(), compared with SQLite's clock written in the same form.
  */
-export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_holds h JOIN imports i ON i.id = h.import_id WHERE i.status IN ('running', 'stopping') AND h.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_LIMIT_MINUTES} minutes')), 9007199254740991)`;
+const HOLD_COUNTS_SQL = `h.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_LIMIT_MINUTES} minutes') AND EXISTS (SELECT 1 FROM imports i WHERE i.id = h.import_id AND i.status IN ('running', 'stopping'))`;
+
+export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_holds h WHERE ${HOLD_COUNTS_SQL}), 9007199254740991)`;
 
 /**
  * Releases a finished import's hold, binding (importId, importId): the row stays with the import's last
@@ -37,8 +39,11 @@ export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_hold
  */
 export const RELEASE_HOLD_SQL = `UPDATE publish_holds SET released_through = (SELECT COALESCE(MAX(seq), 0) FROM site_ops) WHERE import_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')`;
 
-/** True (one row) while a released group is applied only in part: binds (applied, applied). */
-export const GROUP_IN_PROGRESS_SQL = "SELECT 1 FROM publish_holds WHERE released_through IS NOT NULL AND from_seq <= ? AND released_through > ? LIMIT 1";
+/**
+ * True (one row) while a group is applied only in part, binding (applied, applied): a released group
+ * not yet applied to its end, or a hold a Try again run placed again on a group already partly applied.
+ */
+export const GROUP_IN_PROGRESS_SQL = `SELECT 1 FROM publish_holds h WHERE h.from_seq <= ? AND (h.released_through > ? OR (h.released_through IS NULL AND ${HOLD_COUNTS_SQL})) LIMIT 1`;
 
 /** Drops released holds whose whole group is applied: binds (applied). */
 export const APPLIED_GROUPS_SQL = "DELETE FROM publish_holds WHERE released_through IS NOT NULL AND released_through <= ?";

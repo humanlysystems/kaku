@@ -91,6 +91,8 @@ describe("the import hold", () => {
     expect(row).toMatchObject({ from_seq: fromSeq, released_through: null });
     expect(row!.created_at > stale).toBe(true);
     expect(await heldFrom()).toBe(fromSeq);
+    // Partly applied when the retry held it again: the Publisher builds nothing until the retry is released.
+    expect(await groupInProgress(fromSeq)).toBe(true);
     await endImport(id);
     await settleSite();
   });

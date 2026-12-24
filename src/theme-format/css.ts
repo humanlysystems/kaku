@@ -142,7 +142,12 @@ function listLoaderErrors(file: string, scanned: string, lines: LineMap): Templa
     const open = match.index + match[0].length - 1;
     const close = closingParen(scanned, open);
     const name = match[1]!.toLowerCase();
-    const problems = listCandidates(scanned.slice(open + 1, close === -1 ? scanned.length : close)).map((candidate) => candidateProblem(name, candidate));
+    // A list still open at the end of the file would run on into the next joined stylesheet.
+    if (close === -1) {
+      errors.push(new TemplateError(file, lines.at(match.index), `${name}( is never closed with ); close it, since Kaku joins the theme's stylesheets.`));
+      continue;
+    }
+    const problems = listCandidates(scanned.slice(open + 1, close)).map((candidate) => candidateProblem(name, candidate));
     const problem = problems.find((item) => item !== null);
     if (problem) errors.push(new TemplateError(file, lines.at(match.index), problem));
   }

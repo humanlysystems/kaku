@@ -350,6 +350,7 @@ describe("Stylesheets", () => {
     // A comment left open would run on into the next stylesheet once they are joined.
     expect(errors(".a{color:red}/*")[0]).toContain("never closed");
     expect(errors('p{content:"abc\\')[0]).toContain("never closed");
+    expect(errors("a{background:image-set(url(images/b.png) 1x")[0]).toContain("never closed");
     // An escaped ) or quote, or a newline, ends no url() for the browser, so such a url( is refused.
     expect(errors('@x url(images/b.png?\\)")/*";@import url(https://evil.example/x.css);*/').length).toBeGreaterThan(0);
     expect(errors('a{b:url("images/b.png?\\")";/*x*/}').length).toBeGreaterThan(0);

@@ -18,7 +18,7 @@ import { GOLDEN_SITES } from "./theme-golden-sites";
 type SampleName = "full" | "plain" | "us";
 const GOLDEN: Record<SampleName, Record<string, string>> = { full, plain, us };
 const SAMPLE_NAMES: SampleName[] = ["full", "plain", "us"];
-const PAGES_ADDED_SINCE = ["/search", "/notes"];
+const PAGES_ADDED_SINCE = ["/search"];
 
 const normalise = (page: string): string =>
   page

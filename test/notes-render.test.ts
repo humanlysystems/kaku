@@ -138,12 +138,9 @@ describe("Notes on the site", () => {
     expect(page(await render(), "/notes/abc123")).toContain('<meta property="og:description" content="Rename every file. mv a b">');
   });
 
-  it("draws an empty notes list, with no feed, when the site has no notes", async () => {
+  it("draws no notes list and no notes feed when the site has no notes", async () => {
     const site = await renderSite(buildInput(ENTRIES.filter((item) => item.type !== "note")), async () => null);
-    const list = page(site, "/notes");
-    expect(list).toContain('<h1 class="list-title">Notes</h1><p class="list-subtitle">Short thoughts, quotes and snippets. 0 notes.</p>');
-    expect(list).not.toContain("note-cards");
-    expect(list).not.toContain("/notes/feed.xml");
+    expect(site.files.has("/notes")).toBe(false);
     expect(site.files.has("/notes/feed.xml")).toBe(false);
   });
 });

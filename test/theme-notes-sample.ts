@@ -128,11 +128,8 @@ export function checkThemeNotes(theme: ThemeName, markup: ThemeNotesMarkup): voi
     expect(home).toContain('href="/notes/n2code"');
   });
 
-  it("keeps the head of an empty notes list and draws no notes", async () => {
-    const empty = (await notesPages(noNotesSite, theme)).get("/notes")!;
-    expect(empty, theme).toContain("0 notes");
-    expect(h1Count(empty), theme).toBe(1);
-    expect(empty).not.toContain(markup.list);
+  it("draws no notes list when the site has no notes", async () => {
+    expect((await notesPages(noNotesSite, theme)).has("/notes"), theme).toBe(false);
   });
 }
 

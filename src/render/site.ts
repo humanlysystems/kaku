@@ -353,7 +353,11 @@ function homeBlocks(input: BuildInput, theme: Theme, sections: SectionInfo[], en
   const blocks: NotesHomeBlockData[] = [];
   for (const block of input.settings.reading.home) {
     if (block.kind === "intro") blocks.push({ kind: "intro", text: input.settings.general.intro });
-    else if (block.kind === "notes") blocks.push({ kind: "notes", entries: notesOf(entries).slice(0, block.count), path: NOTES_PATH });
+    else if (block.kind === "notes") {
+      // Like a block with no section to show, a Notes block with no published notes is left out.
+      const notes = notesOf(entries).slice(0, block.count);
+      if (notes.length > 0) blocks.push({ kind: "notes", entries: notes, path: NOTES_PATH });
+    }
     else if (block.kind === "page") {
       const entry = entries.find((candidate) => candidate.id === block.entryId);
       if (entry) blocks.push({ kind: "page", entry });
@@ -758,14 +762,14 @@ const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: ""
 type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
 
 /**
- * The notes list at /notes and its later pages, pinned notes first. With no notes published it is one
- * empty page, so the address answers like any list. The address checks keep entries, sections and
- * redirects off /notes, but a section or page saved there before notes existed keeps it.
+ * The notes list at /notes and its later pages, pinned notes first. Notes are used only when the owner
+ * writes them, like posts and projects: with none published there is no /notes page. The address checks
+ * keep entries, sections and redirects off /notes, but a section or page saved there before keeps it.
  */
 function notesPages(input: BuildInput, base: RenderBase, page: PageWriter): void {
   const { files, site, theme, entries, defaults } = base;
   const notes = notesOf(entries);
-  if (files.has(NOTES_PATH)) return;
+  if (files.has(NOTES_PATH) || notes.length === 0) return;
   const section = notesSection(notes.length);
   // The notes feed is written only when there are notes (feedFiles), so an empty list links none.
   const feeds = notes.length > 0 ? [{ title: `Notes · ${site.title}`, href: section.feedPath }] : [];

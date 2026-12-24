@@ -119,10 +119,10 @@ export function checkThemeNotes(theme: ThemeName, markup: ThemeNotesMarkup): voi
       expect(block.indexOf("Forty-one books")).toBeLessThan(block.indexOf("Rename every photo"));
     });
 
-    it("draws an empty notes list without note cards", async () => {
-      const list = mainOf((await themeSiteWithNotes(theme, []))("/notes"));
-      expect(list).not.toMatch(/class="[^"]*\bnote-cards\b/);
-      expect(list).toContain(markup.list);
+    it("draws no notes list and no Notes block when the site has no notes", async () => {
+      const pageAt = await themeSiteWithNotes(theme, []);
+      expect(() => pageAt("/notes")).toThrow("No page at /notes");
+      expect(mainOf(pageAt("/"))).not.toMatch(/class="[^"]*\bnote-cards\b/);
     });
   });
 }

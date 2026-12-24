@@ -48,8 +48,6 @@ const GOLDEN: Partial<Record<ThemeName, Record<SampleName, Record<string, string
   satori: { full: satoriFull, plain: satoriPlain, us: satoriUs },
 };
 const SAMPLE_NAMES: SampleName[] = ["full", "plain", "us"];
-// The notes list came after the capture, so it is the one page not in it; the theme's own tests check it.
-const PAGES_ADDED_SINCE = ["/notes"];
 
 const normalise = (page: string): string =>
   page
@@ -72,7 +70,7 @@ for (const [theme, samples] of Object.entries(GOLDEN) as [ThemeName, Record<Samp
     for (const name of SAMPLE_NAMES) {
       it(`draws every page of the ${name} sample site the same`, async () => {
         const pages = await pagesOf(theme, name);
-        expect(Object.keys(pages).sort()).toEqual([...Object.keys(samples[name]), ...PAGES_ADDED_SINCE].sort());
+        expect(Object.keys(pages).sort()).toEqual(Object.keys(samples[name]).sort());
         for (const [path, golden] of Object.entries(samples[name])) expect(normalise(pages[path] ?? ""), `${theme} ${name} ${path}`).toBe(normalise(golden));
       });
     }

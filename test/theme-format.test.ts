@@ -465,6 +465,13 @@ describe("Theme folders", () => {
     const sheetErrors = compileTheme("test", folder(required, broken)).errors.map((error) => error.message);
     expect(sheetErrors.length).toBeLessThanOrEqual(MAX_STYLESHEET_ERRORS + 2);
     expect(sheetErrors.at(-1)).toContain("299 more stylesheets were not checked");
+    // Each value a helper is given counts against the budget.
+    const manyValues = `{{date ${"entry.title ".repeat(3000)}}}`;
+    const valueFanOut = Object.fromEntries(Array.from({ length: 3 }, (_, level) => [`partials/v${level}`, level === 2 ? manyValues : `{{> v${level + 1}}}`.repeat(30)]));
+    const valuesBegun = Date.now();
+    const valueErrors = compileTheme("test", folder({ ...required, ...valueFanOut, "not-found": "{{> v0}}" })).errors.map((error) => error.message);
+    expect(Date.now() - valuesBegun).toBeLessThan(5000);
+    expect(valueErrors.some((message) => message.includes("place partials fewer times"))).toBe(true);
     const big = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`partials/p${index}`, " ".repeat(120 * 1024)]));
     expect(compileTheme("test", folder({ ...required, ...big })).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is")]);
     const sheets = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [`assets/s${index}.css`, `a{}${" ".repeat(400 * 1024)}`]));

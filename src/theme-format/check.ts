@@ -177,6 +177,10 @@ class Checker {
 
   private helper(node: Extract<TemplateNode, { type: "helper" }>, scope: Scope, file: string): void {
     const { at, args, name } = node;
+    // Each value a helper is given is resolved, so each counts as a step; a helper with thousands of
+    // values, placed through a partial many times over, would otherwise run outside the budget.
+    this.budget.steps += args.length;
+    if (this.budget.steps > MAX_CHECK_STEPS) throw new CheckBudgetSpent();
     const values = args.map((argument) => this.argument(file, at, argument, scope));
     const isField = (value: unknown, types: readonly string[]) => typeof value === "object" && value !== null && types.includes((value as FieldSchema).type);
     const count = (expected: number): boolean => {

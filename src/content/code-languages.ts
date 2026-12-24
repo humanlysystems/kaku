@@ -62,3 +62,22 @@ export function languageFromClasses(classes: string): CodeLanguage | "" {
   }
   return "";
 }
+
+/**
+ * How much code one body has coloured. Some grammars take time that grows with the square of a block's
+ * length on hostile input (about 115 ms for 4,000 characters of one repeated letter as INI or Java,
+ * against about 1 ms for 1,000 characters of real code), and a site version build colours every post,
+ * so each block and each body has a cap. Code past either cap is shown in one colour.
+ */
+export const MAX_COLOURED_BLOCK_CHARS = 4_000;
+export const MAX_COLOURED_BODY_CHARS = 16_000;
+
+/** Hands out a body's colouring allowance in document order: true when a block of this length is coloured, which uses up its length. */
+export function colourAllowance(): (length: number) => boolean {
+  let left = MAX_COLOURED_BODY_CHARS;
+  return (length) => {
+    if (length > MAX_COLOURED_BLOCK_CHARS || length > left) return false;
+    left -= length;
+    return true;
+  };
+}

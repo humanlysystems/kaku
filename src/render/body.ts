@@ -4,6 +4,7 @@
 // Images from the media library get their size and WebP copies.
 
 import { codeHtml } from "./code";
+import { colourAllowance } from "../content/code-languages";
 import type { Node } from "prosemirror-model";
 import { bodyText, type GalleryImage, type GalleryLayout, photoSources, readBody, STAND_IN_MARK } from "../content/body";
 import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
@@ -24,6 +25,8 @@ interface RenderContext {
   /** A note's code snippet carries a Copy button, which the page's script shows (docs/design.md, "Notes"). */
   copyButtons: boolean;
   headingIds: Set<string>;
+  /** The body's code colouring allowance, used up in document order (src/content/code-languages.ts). */
+  mayColour: (length: number) => boolean;
   /** Top-level headings in the order they are written, for the contents list. */
   contents: ContentsItem[];
 }
@@ -183,9 +186,12 @@ function quote(node: Node, inside: string): string {
  * A code block. In a note it sits in a snippet box with a Copy button sent hidden: the page's copy
  * script shows the button, so without scripts there is none and the code stays selectable.
  */
-function codeBlock(node: Node, { copyButtons }: RenderContext): string {
+function codeBlock(node: Node, { copyButtons, mayColour }: RenderContext): string {
   const language = node.attrs.language as string;
-  const code = `<pre><code${language ? ` class="language-${language} hljs"` : ""}>${codeHtml(node.textContent, language)}\n</code></pre>`;
+  const text = node.textContent;
+  const coloured = language !== "" && mayColour(text.length);
+  const classes = language ? ` class="language-${language}${coloured ? " hljs" : ""}"` : "";
+  const code = `<pre><code${classes}>${codeHtml(text, coloured ? language : "")}\n</code></pre>`;
   return copyButtons ? `<div class="snip">${code}<button type="button" class="copy" data-copy aria-label="Copy code" hidden>Copy</button></div>\n` : `${code}\n`;
 }
 
@@ -256,7 +262,7 @@ export interface BodyOptions {
 }
 
 export function renderBody(body: Node, lookup: MediaLookup, support: PublicSupportLink | null = null, options: BodyOptions = {}): RenderedBody {
-  const context: RenderContext = { lookup, support, copyButtons: options.copyButtons ?? false, headingIds: new Set(), contents: [] };
+  const context: RenderContext = { lookup, support, copyButtons: options.copyButtons ?? false, headingIds: new Set(), mayColour: colourAllowance(), contents: [] };
   const text = bodyText(body);
   const words = text.split(/\s+/).filter(Boolean).length;
   const shown = children(body).filter((block) => block.type.name !== "paragraph" || block.content.size > 0);

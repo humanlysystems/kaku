@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { bodyFromText, bodyText, checkedBody, readBody } from "../src/content/body";
-import { codeLanguage, languageFromClasses } from "../src/content/code-languages";
+import { codeLanguage, languageFromClasses, MAX_COLOURED_BLOCK_CHARS, MAX_COLOURED_BODY_CHARS } from "../src/content/code-languages";
 import { renderBody, renderStoredBody } from "../src/render/body";
 import { codeTokens } from "../src/render/code";
 import { type BodyNode, embed, heading, link, paragraph, photo, plain, quote, stored, support, words } from "./body";
@@ -42,8 +42,17 @@ describe("drawing a body", () => {
     expect(rust).toContain('<pre><code class="language-rust hljs"><span class="hljs-keyword">let</span>');
     expect(rust).toContain('<span class="hljs-string">&quot;&lt;b&gt;&quot;</span>');
     expect(rust).not.toContain("<b>");
-    const long = "x".repeat(20_001);
-    expect(String(renderStoredBody(stored({ type: "code_block", attrs: { language: "rust" }, content: [words(long)] }), () => null).html)).toBe(`<pre><code class="language-rust hljs">${long}\n</code></pre>\n`);
+    const long = "x".repeat(MAX_COLOURED_BLOCK_CHARS + 1);
+    expect(String(renderStoredBody(stored({ type: "code_block", attrs: { language: "rust" }, content: [words(long)] }), () => null).html)).toBe(`<pre><code class="language-rust">${long}\n</code></pre>\n`);
+  });
+
+  it("colours at most a body's allowance of code, so one post cannot take a build's time", () => {
+    const block = (text: string): BodyNode => ({ type: "code_block", attrs: { language: "ini" }, content: [words(text)] });
+    const full = "a".repeat(MAX_COLOURED_BLOCK_CHARS);
+    const blocks = Array.from({ length: 25 }, () => block(full));
+    const html = String(renderStoredBody(stored(...blocks, block("x = 1")), () => null).html);
+    expect(html.split('class="language-ini hljs"').length - 1).toBe(MAX_COLOURED_BODY_CHARS / MAX_COLOURED_BLOCK_CHARS);
+    expect(html.split('class="language-ini"').length - 1).toBe(25 + 1 - MAX_COLOURED_BODY_CHARS / MAX_COLOURED_BLOCK_CHARS);
   });
 
   it("reads a language from pasted classes and other names for it", () => {

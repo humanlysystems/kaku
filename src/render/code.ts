@@ -25,7 +25,7 @@ import swift from "highlight.js/lib/languages/swift";
 import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
-import { type CodeLanguage, CODE_LANGUAGES } from "../content/code-languages";
+import { type CodeLanguage, CODE_LANGUAGES, MAX_COLOURED_BLOCK_CHARS } from "../content/code-languages";
 import { escapeHtml } from "../lib/html";
 
 const GRAMMARS: Record<CodeLanguage, LanguageFn> = {
@@ -33,15 +33,10 @@ const GRAMMARS: Record<CodeLanguage, LanguageFn> = {
 };
 for (const { id } of CODE_LANGUAGES) hljs.registerLanguage(id, GRAMMARS[id]);
 
-/**
- * Code longer than this is shown as plain text: colouring is linear in the code's length, and the
- * build of a site version runs every post, so one very long block cannot use the build's CPU time.
- */
-const MAX_COLOURED_CHARS = 20_000;
-
 /** highlight.js's coloured HTML for the code, or null when it has no language, is too long, or the grammar fails. */
 function colouredHtml(code: string, language: string): string | null {
-  if (!language || code.length > MAX_COLOURED_CHARS || !hljs.getLanguage(language)) return null;
+  // Callers share a body's allowance (colourAllowance); this check holds the per-block cap for any other caller.
+  if (!language || code.length > MAX_COLOURED_BLOCK_CHARS || !hljs.getLanguage(language)) return null;
   try {
     return hljs.highlight(code, { language, ignoreIllegals: true }).value;
   } catch {

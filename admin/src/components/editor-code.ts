@@ -6,7 +6,7 @@
 import type { Node as ProseNode } from "prosemirror-model";
 import { type EditorState, Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
-import { CODE_LANGUAGES } from "../../../src/content/code-languages";
+import { CODE_LANGUAGES, colourAllowance } from "../../../src/content/code-languages";
 import type { CodeToken } from "../../../src/render/code";
 import { NODES } from "./editor-document";
 import { h } from "../dom";
@@ -61,11 +61,13 @@ const tokenCache = new WeakMap<ProseNode, CodeToken[]>();
 function decorationsFor(state: EditorState, colour: Colourer | null): DecorationSet {
   const decorations: Decoration[] = [];
   const { $from } = state.selection;
+  // The same allowance as the site, so the editor never freezes on code the site shows in one colour.
+  const mayColour = colourAllowance();
   state.doc.descendants((node, position) => {
     if (node.type !== codeBlock) return true;
     if ($from.parent === node) decorations.push(Decoration.node(position, position + node.nodeSize, { class: "ed-code-here" }));
     const language = node.attrs.language as string;
-    if (colour && language) {
+    if (colour && language && mayColour(node.textContent.length)) {
       let tokens = tokenCache.get(node);
       if (!tokens) tokenCache.set(node, (tokens = colour(node.textContent, language)));
       for (const token of tokens) decorations.push(Decoration.inline(position + 1 + token.from, position + 1 + token.to, { class: token.className }));

@@ -465,6 +465,10 @@ describe("Theme folders", () => {
     const sheetErrors = compileTheme("test", folder(required, broken)).errors.map((error) => error.message);
     expect(sheetErrors.length).toBeLessThanOrEqual(MAX_STYLESHEET_ERRORS + 2);
     expect(sheetErrors.at(-1)).toContain("299 more stylesheets were not checked");
+    // Placeholder and partial names are capped, so a name cannot make each check step expensive.
+    expect(() => parseTemplate(`{{entry.${"a".repeat(65)}}}`, "templates/home.html")).toThrow();
+    expect(() => parseTemplate(`{{> ${"a".repeat(65)}}}`, "templates/home.html")).toThrow();
+    expect(() => parseTemplate(`{{entry.${"a".repeat(64)}}}`, "templates/home.html")).not.toThrow();
     // Each value a helper is given counts against the budget.
     const manyValues = `{{date ${"entry.title ".repeat(3000)}}}`;
     const valueFanOut = Object.fromEntries(Array.from({ length: 3 }, (_, level) => [`partials/v${level}`, level === 2 ? manyValues : `{{> v${level + 1}}}`.repeat(30)]));

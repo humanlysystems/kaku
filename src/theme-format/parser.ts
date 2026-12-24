@@ -12,8 +12,10 @@ import { MAX_NESTING_DEPTH, MAX_PATH_SEGMENTS, MAX_TEMPLATE_CHARS } from "./limi
 import { tagWords, tokenize, type Token } from "./tokenizer";
 import { HELPER_NAMES, type HelperArgument, type HelperName, type LoopVariable, type ParsedTemplate, type PathReference, type SourcePosition, type TemplateNode } from "./types";
 
-const SEGMENT = /^(?:[A-Za-z_][A-Za-z0-9_-]*|\d+)$/;
-const PARTIAL_NAME = /^(?:kaku\/)?[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
+// Names are capped at 64 characters, far past any field or partial name, so the text of a placeholder
+// that is checked again each time a partial is placed costs the same whatever the template holds.
+const SEGMENT = /^(?:[A-Za-z_][A-Za-z0-9_-]{0,63}|\d{1,9})$/;
+const PARTIAL_NAME = /^(?=.{1,64}$)(?:kaku\/)?[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
 const LOOP_VARIABLES: readonly LoopVariable[] = ["index", "first", "last"];
 const BLOCKS = ["if", "unless", "each"] as const;
 type BlockKind = (typeof BLOCKS)[number];

@@ -265,8 +265,9 @@ export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" 
   // A project's gallery lives in its fields, and each of its photos counts as a use like a photo in the body.
   const keys = mediaKeysIn(`${holder.body_json}\n${holder.fields_json}`);
   const statements = [
-    // A cover or icon in use cannot be trashed, so a trashed one here was never checked (an icon in a
-    // post's fields): it gets no reference, which would otherwise keep it out of the purge for good.
+    // A file in use cannot be trashed, so a trashed one named here was linked after it left Media (an
+    // icon in a post's fields, an old address pasted into a body): it gets no reference, which would
+    // otherwise keep it out of the purge for good. Every statement below skips trashed files.
     db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE id IN (?, ?) AND trashed_at IS NULL AND ${guard.sql} ON CONFLICT DO NOTHING`).bind(ref.kind, ref.id, holder.cover_media_id ?? "", projectIconId(holder.fields_json) ?? "", ...guard.binds),
   ];
   // The keys travel as one JSON value: D1 allows 100 bound values per statement, and a photo essay
@@ -278,7 +279,7 @@ export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" 
     statements.push(
       db
         .prepare(
-          `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE (r2_key IN (SELECT value FROM json_each(?)) OR id IN (SELECT m.id FROM json_each(?) s JOIN media m ON m.r2_key > s.value || '.' AND m.r2_key < s.value || '/')) AND ${guard.sql} ON CONFLICT DO NOTHING`,
+          `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE trashed_at IS NULL AND (r2_key IN (SELECT value FROM json_each(?)) OR id IN (SELECT m.id FROM json_each(?) s JOIN media m ON m.r2_key > s.value || '.' AND m.r2_key < s.value || '/')) AND ${guard.sql} ON CONFLICT DO NOTHING`,
         )
         .bind(ref.kind, ref.id, JSON.stringify(keys.map((key) => `media/${key}`)), JSON.stringify(stems.map((stem) => `media/${stem}`)), ...guard.binds),
     );

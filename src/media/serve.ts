@@ -10,20 +10,22 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 const stemOf = (key: string): string => key.replace(/-(\d+)\.webp$/, "");
 
 /**
- * A trashed file stops answering at once rather than at the 30-day purge, so a file trashed by
- * mistake (a CV, an invoice) cannot still be fetched by anyone who has the address. Sized copies
- * follow their original. Trash only takes unused files, so no published page loses an image.
+ * Only a file with a library row that is not in the trash answers. A trashed file stops answering at
+ * once rather than at the 30-day purge, so a file trashed by mistake (a CV, an invoice) cannot still
+ * be fetched by anyone who has the address, and an object the purge could not delete after removing
+ * its row stays hidden too. Sized copies follow their original. Trash only takes unused files, so no
+ * published page loses an image.
  */
-async function isTrashed(db: D1Database, key: string): Promise<boolean> {
+async function isInLibrary(db: D1Database, key: string): Promise<boolean> {
   const stem = stemOf(key);
-  const row = await db.prepare("SELECT 1 FROM media WHERE trashed_at IS NOT NULL AND r2_key >= ? AND r2_key <= ? LIMIT 1").bind(stem, `${stem}.\uffff`).first();
+  const row = await db.prepare("SELECT 1 FROM media WHERE trashed_at IS NULL AND r2_key >= ? AND r2_key <= ? LIMIT 1").bind(stem, `${stem}.\uffff`).first();
   return row !== null;
 }
 
 export async function serveMedia(request: Request, env: Env, path: string): Promise<Response | null> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { ...PUBLIC_HEADERS, Allow: "GET, HEAD" } });
   const key = path.slice(1);
-  if (await isTrashed(env.DB, key)) return null;
+  if (!(await isInLibrary(env.DB, key))) return null;
   const object = await env.MEDIA.get(key, { onlyIf: request.headers });
   if (!object) return null;
   const headers = new Headers(PUBLIC_HEADERS);

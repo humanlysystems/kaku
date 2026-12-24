@@ -134,11 +134,20 @@ export async function storeVariant(env: Env, media: MediaRow, width: number, byt
 /**
  * Deletes a trashed file. The row goes first, and only while the file is still trashed and unused:
  * a file restored and picked again after the purge listed it keeps its row and its stored objects.
- * Objects left behind when the delete below fails are swept by removeOrphanFiles.
+ * When the object delete fails, the row is put back so the next purge tries again.
  */
-export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key" | "variants_json">): Promise<void> {
-  const claimed = await env.DB.prepare("DELETE FROM media WHERE id = ? AND trashed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = media.id) RETURNING id").bind(media.id).first();
+export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key" | "variants_json">, trashedBefore: string): Promise<void> {
+  // The cutoff is checked again here: a file restored and trashed again since the listing starts a new 30 days.
+  const claimed = await env.DB.prepare("DELETE FROM media WHERE id = ? AND trashed_at < ? AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = media.id) RETURNING *").bind(media.id, trashedBefore).first<Record<string, unknown>>();
   if (!claimed) return;
   const widths = JSON.parse(media.variants_json) as number[];
-  await env.MEDIA.delete([media.r2_key, ...widths.map((width) => variantKey(media.r2_key, width))]);
+  try {
+    await env.MEDIA.delete([media.r2_key, ...widths.map((width) => variantKey(media.r2_key, width))]);
+  } catch (error) {
+    // The row comes back, still trashed, so the next purge retries the objects rather than leaving
+    // them to the orphan sweep, which reaches only so many objects per run.
+    const columns = Object.keys(claimed);
+    await env.DB.prepare(`INSERT INTO media (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT (id) DO NOTHING`).bind(...columns.map((column) => claimed[column])).run();
+    throw error;
+  }
 }

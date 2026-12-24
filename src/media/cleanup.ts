@@ -11,22 +11,37 @@ const LIST_PAGE = 1000;
 const MAX_PAGES_PER_RUN = 10;
 
 export async function purgeExpiredTrash(env: Env): Promise<void> {
+  const cutoff = isoBefore(KEEP.trashDays * DAY_MS);
   const { results } = await env.DB.prepare(
     "SELECT id, r2_key, variants_json FROM media WHERE trashed_at < ? AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = media.id) LIMIT ?",
   )
-    .bind(isoBefore(KEEP.trashDays * DAY_MS), PURGE_BATCH)
+    .bind(cutoff, PURGE_BATCH)
     .all<{ id: string; r2_key: string; variants_json: string }>();
-  for (const row of results) await purgeMedia(env, row);
+  for (const row of results) {
+    // A failed object delete puts its row back (purgeMedia); the rest of the batch and of the cron run go on.
+    await purgeMedia(env, row, cutoff).catch((error: unknown) => console.error(JSON.stringify({ event: "media_purge_failed", media: row.id, error: error instanceof Error ? error.message : "unknown" })));
+  }
 }
 
 /** The original key a stored object belongs to, so a sized copy is matched with its row. */
 const stemOf = (key: string): string => key.replace(/-(\d+)\.webp$/, "").replace(/\.[a-z0-9]+$/, "");
 
+/**
+ * Where the last sweep stopped. Each run reads at most MAX_PAGES_PER_RUN pages, so a large bucket is
+ * swept over several runs, and every object is reached in turn rather than only the first pages.
+ */
+const SWEEP_POSITION_KEY = "sweep/media-position";
+
 export async function removeOrphanFiles(env: Env, now: number = Date.now()): Promise<number> {
+  const saved = await env.MEDIA.get(SWEEP_POSITION_KEY);
+  const startAfter = saved ? (await saved.text()) || undefined : undefined;
   let cursor: string | undefined;
+  let lastKey: string | undefined;
+  let finished = false;
   let removed = 0;
   for (let page = 0; page < MAX_PAGES_PER_RUN; page++) {
-    const listing = await env.MEDIA.list({ prefix: "media/", limit: LIST_PAGE, cursor });
+    const listing = await env.MEDIA.list({ prefix: "media/", limit: LIST_PAGE, ...(cursor ? { cursor } : { startAfter }) });
+    lastKey = listing.objects.at(-1)?.key ?? lastKey;
     const old = listing.objects.filter((object) => object.uploaded.getTime() < now - DAY_MS);
     if (old.length > 0) {
       // A sized copy (`photo-x-600.webp`) sorts before its original (`photo-x.png`), so both ends of
@@ -40,8 +55,13 @@ export async function removeOrphanFiles(env: Env, now: number = Date.now()): Pro
       if (orphans.length > 0) await env.MEDIA.delete(orphans);
       removed += orphans.length;
     }
-    if (!listing.truncated) break;
+    if (!listing.truncated) {
+      finished = true;
+      break;
+    }
     cursor = listing.cursor;
   }
+  // The end of the bucket starts the next run from the top again.
+  await env.MEDIA.put(SWEEP_POSITION_KEY, finished || !lastKey ? "" : lastKey);
   return removed;
 }

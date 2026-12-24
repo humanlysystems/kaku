@@ -73,10 +73,35 @@ describe("media clean-up and references", () => {
         return { objects: pages[index]!.map((key) => ({ key, uploaded: old })), truncated: index + 1 < pages.length, cursor: String(index + 1) };
       },
       delete: async (keys: string[]) => void deleted.push(...keys),
+      get: async () => null,
+      put: async () => undefined,
     };
     const removed = await removeOrphanFiles({ ...env, MEDIA: media as unknown as R2Bucket }, Date.now() + DAY_MS);
     expect(deleted).toEqual([stray]);
     expect(removed).toBe(1);
+  });
+
+  it("starts the next sweep where the last one stopped, and from the top after the end", async () => {
+    // Eleven one-object pages: a run reads ten, so the eleventh waits for the next run.
+    const keys = Array.from({ length: 11 }, (_, index) => `media/library/2026-01/sweep-${String(index).padStart(2, "0")}.png`);
+    let position = "";
+    const deleted: string[] = [];
+    const media = {
+      list: async ({ cursor, startAfter }: { cursor?: string; startAfter?: string }) => {
+        const index = cursor ? Number(cursor) : startAfter ? keys.indexOf(startAfter) + 1 : 0;
+        return { objects: [{ key: keys[index]!, uploaded: new Date(0) }], truncated: index + 1 < keys.length, cursor: String(index + 1) };
+      },
+      delete: async (removedKeys: string[]) => void deleted.push(...removedKeys),
+      get: async () => ({ text: async () => position }),
+      put: async (_key: string, value: string) => void (position = value),
+    };
+    const bucket = { ...env, MEDIA: media as unknown as R2Bucket };
+    await removeOrphanFiles(bucket, Date.now() + DAY_MS);
+    expect(deleted).toEqual(keys.slice(0, 10));
+    expect(position).toBe(keys[9]);
+    await removeOrphanFiles(bucket, Date.now() + DAY_MS);
+    expect(deleted).toEqual(keys);
+    expect(position).toBe("");
   });
 
   it("counts a sized copy in the text as a use of its original", async () => {

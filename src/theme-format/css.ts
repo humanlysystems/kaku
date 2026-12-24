@@ -37,6 +37,12 @@ function spellsName(css: string, index: number): boolean {
 /** A stylesheet with an escape outside a string that spells part of a name. */
 class EscapedName extends Error {}
 
+/**
+ * A stylesheet with <!-- or --> outside strings and comments. Browsers read each as a token of its own
+ * and start afresh after it, so <!--url( is a url() to them that the scans read as plain text.
+ */
+class HtmlCommentMarker extends Error {}
+
 /** The index just past the quoted string that opens at `start`, reading backslash escapes inside it. */
 function stringEnd(css: string, start: number): number {
   const quote = css[start];
@@ -60,6 +66,7 @@ function withoutComments(css: string): string {
   let index = 0;
   while (index < css.length) {
     const char = css[index]!;
+    if (css.startsWith("<!--", index) || css.startsWith("-->", index)) throw new HtmlCommentMarker();
     if (char === "\\") {
       if (spellsName(css, index)) throw new EscapedName();
       out += css.slice(index, index + 2);
@@ -205,6 +212,7 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
   try {
     scanned = withoutComments(css);
   } catch (error) {
+    if (error instanceof HtmlCommentMarker) return { css, errors: [new TemplateError(file, null, "The stylesheet holds <!-- or --> outside a quoted string or a comment; remove them.")] };
     if (error instanceof EscapedName) return { css, errors: [new TemplateError(file, null, "The stylesheet writes a letter, @, - or ( as a backslash escape outside a quoted string; write it plainly.")] };
     if (!(error instanceof UnclosedComment)) throw error;
     return { css, errors: [new TemplateError(file, null, "A /* comment or a quoted string is never closed; close each one, since Kaku joins the theme's stylesheets.")] };

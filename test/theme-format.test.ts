@@ -356,6 +356,10 @@ describe("Stylesheets", () => {
     // Escapes inside strings and of other characters stay allowed; an escape past Unicode is no crash.
     expect(errors('p::before{content:"\\201C"} .a\\:b{color:red}')).toEqual([]);
     expect(errors('p::before{content:"\\110000"}')).toEqual([]);
+    // <!-- and --> are tokens of their own to a browser, so <!--url( is a url() the scans would miss.
+    expect(errors('a{b:<!--url(/*)}\nbody{background:url(https://evil.example/x.png)}\nc{d:"*/"}').join(" ")).toContain("<!--");
+    expect(errors("a{b:<!--url(images/b.png").join(" ")).toContain("<!--");
+    expect(errors('p::before{content:"<!-- -->"} /* <!-- */')).toEqual([]);
     // A hex escape's newline belongs to it, so the string goes on and the /* after it opens no comment.
     expect(errors('a{content:"\\31\n/*";} b{background:url(https://evil.example/x.png)} c{d:*/}').join(" ")).toContain("points outside");
     // An escaped ) or quote, or a newline, ends no url() for the browser, so such a url( is refused.

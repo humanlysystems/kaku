@@ -356,6 +356,8 @@ describe("Stylesheets", () => {
     // Escapes inside strings and of other characters stay allowed; an escape past Unicode is no crash.
     expect(errors('p::before{content:"\\201C"} .a\\:b{color:red}')).toEqual([]);
     expect(errors('p::before{content:"\\110000"}')).toEqual([]);
+    // A hex escape's newline belongs to it, so the string goes on and the /* after it opens no comment.
+    expect(errors('a{content:"\\31\n/*";} b{background:url(https://evil.example/x.png)} c{d:*/}').join(" ")).toContain("points outside");
     // An escaped ) or quote, or a newline, ends no url() for the browser, so such a url( is refused.
     expect(errors('@x url(images/b.png?\\)")/*";@import url(https://evil.example/x.css);*/').length).toBeGreaterThan(0);
     expect(errors('a{b:url("images/b.png?\\")";/*x*/}').length).toBeGreaterThan(0);

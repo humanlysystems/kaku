@@ -41,7 +41,9 @@ class EscapedName extends Error {}
 function stringEnd(css: string, start: number): number {
   const quote = css[start];
   let index = start + 1;
-  while (index < css.length && css[index] !== quote && css[index] !== "\n") index += css[index] === "\\" ? 2 : 1;
+  // A hex escape takes up to six digits and one space, tab or newline after them, so "\31⏎/*" goes on
+  // past that newline, as in browsers (CR and form feed are newlines by now).
+  while (index < css.length && css[index] !== quote && css[index] !== "\n") index += css[index] === "\\" ? 1 + (/^[0-9a-f]{1,6}[ \t\n]?/i.exec(css.slice(index + 1, index + 8))?.[0].length ?? 1) : 1;
   return index + 1;
 }
 

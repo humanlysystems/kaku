@@ -2,7 +2,8 @@
    every rule; --accent, --font-heading and --font-body come from Style settings. Sizes are in rem so
    the text size setting scales the whole page. Measurements follow the Minimal mocks.
    The rules for the parts Kaku draws (comments, forms, newsletter, cookie notice) keep the layout
-   every bundled theme shares; Minimal sets the variables they read. */
+   every bundled theme shares; Minimal sets the variables they read. photos.css, loaded before this
+   file, is the shared copy of the photo rules (loading frames, galleries, frames, full-screen view). */
 
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
@@ -23,6 +24,10 @@
   --accent-text: var(--accent, #C2410C);
   --field-line: #8E8E93;
   --field-bg: #FFFFFF;
+  --pressed: #F2F2F4;
+  --badge-line: #C7C7CC;
+  --mark: #FFF0B3;
+  --surface: var(--slot);
   --ui: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
   --reading: var(--font-body, Charter), Charter, "Iowan Old Style", Georgia, serif;
   --title: var(--font-heading, Charter), Charter, "Iowan Old Style", Georgia, serif;
@@ -45,6 +50,9 @@
   --invert-text: #121214;
   --field-line: #636366;
   --field-bg: #1E1E21;
+  --pressed: #2C2C2E;
+  --badge-line: #48484A;
+  --mark: #5C4A00;
   /* An accent picked for white pages can be too dark on #121214. The manifest names the dark tone of
      some accents; mixing in white keeps the others legible. */
   --accent-text: var(--accent-on-dark, color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF));
@@ -64,6 +72,9 @@
   --invert-text: #121214;
   --field-line: #636366;
   --field-bg: #1E1E21;
+  --pressed: #2C2C2E;
+  --badge-line: #48484A;
+  --mark: #5C4A00;
   /* An accent picked for white pages can be too dark on #121214. The manifest names the dark tone of
      some accents; mixing in white keeps the others legible. */
   --accent-text: var(--accent-on-dark, color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF));
@@ -499,4 +510,169 @@ main:focus { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* Loading frames (photos.css) keep each picture's final size while it loads: covers and card images
+   take their shape from aspect-ratio, the rest from their width and height. */
+.cover .shot, .card-shot, .tile-shot { border-radius: var(--radius); }
+.page-portrait.shot, .author-photo, .author-box-photo { border-radius: 50%; }
+/* A photo in the text fills the column: a frame needs its width before the file arrives, and an
+   img only knows its own width once loaded. */
+.prose .photo-block > .shot { border-radius: var(--radius); }
+/* A masonry photo whose size is unknown keeps the theme's shape until it arrives. */
+.js .tile-shot:not(:has(img[height])):not(:has(img.loaded)) { aspect-ratio: 3 / 2; }
+
+/* Search, as in MinimalSearchOpen, MinimalSearchPhone, MinimalSearchResults and MinimalSearchEmpty. */
+.site-header:has(.search-toggle) .menu-desktop { margin-left: auto; }
+.search-toggle { flex: none; width: 36px; height: 36px; margin-left: 2px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer; }
+.search-toggle:hover { text-decoration: none; }
+.search-toggle[aria-expanded="true"] { background: var(--pressed); }
+.search-box { flex: 0 0 100%; order: 1; padding-top: 16px; }
+.search-box[hidden] { display: none; }
+.site-header:has(.search-box:not([hidden])) + main { padding-top: 48px; }
+.search-box form, .search-form { display: flex; align-items: center; gap: 12px; }
+.search-box label, .search-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.search-field { flex: 1; min-width: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--text); border-radius: 24px; color: var(--muted); }
+.search-field svg { flex: none; }
+.search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 1rem; color: var(--text); }
+.search-field input:focus-visible { outline: none; }
+/* The mocks draw no clear button inside the field; Close and the Escape key close the box. */
+.search-field input::-webkit-search-cancel-button { appearance: none; }
+.search-box button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 0.875rem; color: var(--text); cursor: pointer; }
+.search-box button:focus-visible, .search-form button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+.search-status { margin: 16px 0 4px; font-size: 0.8125rem; color: var(--muted); }
+.search-status:empty { margin: 0; }
+.search-live > li { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); }
+.search-live > li:last-child { border-bottom: 1px solid var(--line); }
+.search-live > li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.search-live a { font-weight: 600; }
+.search-result-meta { font-size: 0.8125rem; color: var(--muted); }
+.search-live .search-result-meta { white-space: nowrap; }
+.search-result-excerpt { font-size: 0.875rem; color: var(--secondary); }
+.search-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }
+.search-all[hidden] { display: none; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+.search-page { display: flex; flex-direction: column; gap: 56px; }
+.search-head { display: flex; flex-direction: column; gap: 20px; }
+.search-form { flex-wrap: wrap; }
+.search-form .search-field { flex: 1 1 260px; }
+.search-form button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: var(--invert-bg); color: var(--invert-text); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+.search-results { display: flex; flex-direction: column; gap: 4px; margin-top: 20px; }
+.search-results h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 400; color: var(--muted); }
+.search-results ol { border-bottom: 1px solid var(--line); }
+.search-results li { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }
+.search-results li > a { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
+.search-results li > p { margin-top: 2px; color: var(--secondary); }
+.search-empty { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+.search-empty p:first-child { font-size: 1.0625rem; font-weight: 600; }
+.search-empty p + p { color: var(--secondary); }
+/* Recent posts and tags are part of the stored page, shown only beside the no-results note. */
+.search-suggestion { display: none; flex-direction: column; gap: 14px; }
+.search-page:has(.search-empty) .search-suggestion { display: flex; }
+
+/* Author pages and the author box, as in MinimalAuthor and MinimalPostAuthorBox. */
+.author-page { gap: 56px; }
+.author-head { display: flex; flex-direction: column; gap: 16px; }
+.author-photo { width: 96px; height: 96px; flex: none; }
+.author-photo img, .author-box-photo img { width: 100%; height: 100%; object-fit: cover; }
+.author-intro { display: flex; flex-direction: column; gap: 8px; }
+.author-bio { max-width: 34em; font-family: var(--reading); font-size: 1.1875rem; line-height: 1.6; color: var(--secondary); }
+.author-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.875rem; color: var(--secondary); }
+.author-links a { text-decoration: underline; text-decoration-color: var(--badge-line); text-underline-offset: 3px; }
+.author-links a:hover { text-decoration-color: currentColor; }
+.author-posts { display: flex; flex-direction: column; gap: 12px; }
+.author-posts h2 { font-weight: 400; }
+.post-author { color: var(--text); font-weight: 500; }
+.author-box { display: flex; align-items: flex-start; gap: 18px; margin-block: 12px; padding: 24px 0; border-block: 1px solid var(--line); }
+.author-box-photo { width: 64px; height: 64px; flex: none; }
+.author-box-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.author-box-name { font-size: 1rem; font-weight: 600; }
+.author-box .author-bio { max-width: none; font-size: 1.0625rem; }
+.author-box + .post-nav { padding-top: 0; border-top: 0; }
+
+/* Pinned posts on the home page, as in MinimalHomePinned. */
+.pinned-cell { display: flex; align-items: center; }
+.pinned-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--badge-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); white-space: nowrap; }
+.pinned-title { display: flex; flex-direction: column; }
+.pinned-title time { font-size: 0.8125rem; }
+
+/* Tag counts, as in MinimalTagCounts and MinimalSearchEmpty. */
+.list-count { font-weight: 400; color: var(--muted); }
+.tag-counts { display: flex; flex-direction: column; gap: 14px; }
+.tag-count-list { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.tag-count-list a[aria-current] { font-weight: 600; }
+.tag-count { color: var(--muted); }
+
+/* The contents list, as in MinimalPostContentsPhone: a box above the text that folds away. */
+.post-body { display: flex; flex-direction: column; gap: 32px; }
+.contents-box { padding: 0 16px; border: 1px solid var(--chip-line); border-radius: 8px; }
+.contents-summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
+.contents-summary::-webkit-details-marker { display: none; }
+.contents-summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+.contents-title { font-size: 0.9375rem; font-weight: 600; }
+.contents-count { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--muted); }
+.contents-box[open] .contents-chevron { transform: rotate(180deg); }
+.contents-list { padding-bottom: 4px; }
+.contents-list a { min-height: 44px; display: flex; align-items: center; border-top: 1px solid var(--line); font-size: 0.9375rem; line-height: 1.35; color: var(--text); }
+
+/* Galleries reach past the text column to 912px, as in MinimalPostGallery, with its Polaroid frames
+   and the full-screen view's type from MinimalLightbox. */
+.prose > .gallery { width: min(912px, 100vw - 2 * var(--gutter)); margin: 40px 0 40px 50%; translate: -50% 0; gap: 32px 28px; }
+.kaku-frame-polaroid .gallery-item { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.08); }
+.kaku-frame-polaroid :is(.gallery-item, .photo-block) figcaption { font-family: var(--reading); font-size: 0.9375rem; font-style: italic; line-height: 1.35; }
+.kaku-frame-polaroid.kaku-caption-band .gallery-item figcaption { padding: 9px 4px 24px; }
+.kaku-viewer { font-family: var(--ui); }
+.kaku-viewer-caption { font-family: var(--reading); }
+.kaku-text-justify .prose > p { hyphenate-limit-chars: 6 3 3; }
+:is([data-menu="left"], [data-menu="right"]) .prose > .gallery { width: auto; margin-left: 0; translate: none; }
+
+@media (min-width: 900px) {
+  .prose > .gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Wide screens set the contents list beside the text, as in MinimalPostContents, where the header
+   menu is at the top or off and the space to the left is free. */
+@media (min-width: 1168px) {
+  :is([data-menu="top"], [data-menu="off"]) .post-body { display: grid; grid-template-columns: minmax(0, 1fr); }
+  :is([data-menu="top"], [data-menu="off"]) .post-body > * { grid-area: 1 / 1; }
+  :is([data-menu="top"], [data-menu="off"]) .contents { position: sticky; top: 32px; align-self: start; justify-self: start; width: 220px; margin-left: -244px; padding-top: 6px; }
+  :is([data-menu="top"], [data-menu="off"]) .contents-box { padding: 0; border: 0; border-radius: 0; }
+  :is([data-menu="top"], [data-menu="off"]) .contents-summary { min-height: 0; margin-bottom: 10px; cursor: default; pointer-events: none; }
+  :is([data-menu="top"], [data-menu="off"]) .contents-title { font-size: 0.8125rem; }
+  :is([data-menu="top"], [data-menu="off"]) .contents-count { display: none; }
+  :is([data-menu="top"], [data-menu="off"]) .contents-list { padding: 0; border-left: 1px solid var(--line); }
+  :is([data-menu="top"], [data-menu="off"]) .contents-list a { display: block; min-height: 0; margin-left: -1px; padding: 5px 0 5px 14px; border-top: 0; border-left: 2px solid transparent; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
+  :is([data-menu="top"], [data-menu="off"]) .contents-list a:hover { color: var(--text); text-decoration: none; }
+  :is([data-menu="top"], [data-menu="off"]) .contents-list a[aria-current] { font-weight: 500; color: var(--text); border-left-color: var(--accent-text); }
+}
+/* A list folded on a narrow screen still shows beside the text once the screen is wide. */
+@supports selector(::details-content) {
+  @media (min-width: 1168px) {
+    :is([data-menu="top"], [data-menu="off"]) .contents-box::details-content { content-visibility: visible; height: auto; }
+  }
+}
+
+@media (max-width: 640px) {
+  .site-header:has(.search-toggle) { gap: 16px 12px; }
+  .site-header:has(.search-box:not([hidden])) { flex-wrap: wrap; }
+  .search-toggle { order: 1; width: 44px; height: 44px; margin-left: auto; }
+  .search-toggle svg, .search-field svg { width: 18px; height: 18px; }
+  .site-header:has(.search-toggle) .menu-phone { order: 2; }
+  .search-box { order: 3; padding-top: 8px; }
+  .search-box form { gap: 8px; }
+  .search-box .search-field { padding: 0 16px; gap: 8px; }
+  .search-status { margin: 14px 0 4px; }
+  .search-live > li > span:first-child { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .search-live .search-result-meta { white-space: normal; }
+  .author-page { gap: 40px; }
+  .author-page .list-title { font-size: 1.625rem; }
+  .author-photo { width: 80px; height: 80px; }
+  .author-box { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px 14px; }
+  .author-box:not(:has(.author-box-photo)) { grid-template-columns: minmax(0, 1fr); }
+  .author-box-photo { width: 56px; height: 56px; }
+  .author-box-text { display: contents; }
+  .author-box-text > :not(.author-box-name) { grid-column: 1 / -1; }
+  .pinned-row { grid-template-columns: 72px minmax(0, 1fr); }
+  .tag-count-list a, .author-links a { position: relative; }
+  .tag-count-list a::after, .author-links a::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 }

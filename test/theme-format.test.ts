@@ -287,8 +287,20 @@ describe("Theme folders", () => {
   it("builds a folder with the five required templates", () => {
     const result = compileTheme("test", folder(required, { "assets/style.css": "body{}", "assets/fonts/a.woff2": "x", "assets/scripts/menu.js": "" }));
     expect(result.errors).toEqual([]);
-    expect(result.bundle?.assets).toEqual({ "fonts/a.woff2": { source: "/_kaku/fonts/themes/test/fonts/a.woff2", contentType: "font/woff2" } });
+    expect(result.bundle?.assets).toEqual({
+      "fonts/a.woff2": { source: "/_kaku/themes/test/fonts/a.woff2", contentType: "font/woff2" },
+      "scripts/menu.js": { source: "/_kaku/themes/test/scripts/menu.js", contentType: "text/javascript; charset=utf-8" },
+    });
     expect(result.bundle?.scripts).toEqual(["scripts/menu.js"]);
+  });
+
+  it("refuses a script outside assets/scripts", () => {
+    expect(compileTheme("test", folder(required, { "assets/menu.js": "" })).errors.map((error) => error.message)).toEqual([expect.stringContaining("assets/menu.js: is a script outside assets/scripts")]);
+  });
+
+  it("checks author.html and search.html against their own pages' fields", () => {
+    expect(compileTheme("test", folder({ ...required, author: "{{author.name}}{{list.total}}", search: "{{search.results}}{{site.tags.0.count}}" })).errors).toEqual([]);
+    expect(compileTheme("test", folder({ ...required, author: "{{section.name}}" })).errors.map((error) => error.message)).toEqual([expect.stringContaining('templates/author.html:1:1: Unknown placeholder "section.name"')]);
   });
 
   it("lists each missing template and each mistake", () => {

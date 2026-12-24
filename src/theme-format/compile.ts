@@ -21,8 +21,7 @@ export interface ThemeBundle {
   css: string;
   /** Fonts and pictures under assets/, by their path there. */
   assets: Record<string, ThemeAsset>;
-  /** Scripts under assets/scripts, by their path under assets/. */
-  // Deferred: pages do not load theme scripts. The list is checked and kept, and nothing reads it.
+  /** Scripts under assets/scripts, by their path under assets/; each is also in `assets`, so a site version copies it. */
   scripts: string[];
 }
 
@@ -32,6 +31,8 @@ export type ThemeFiles = ReadonlyMap<string, string | Uint8Array>;
 const CONTENT_TYPES: Record<string, string> = { woff2: "font/woff2", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", js: "text/javascript; charset=utf-8" };
 const ASSET_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 const DRAWN: readonly TemplateName[] = ["base", "home", "post", "page", "project", "list", "tag", "not-found"];
+/** Templates Kaku draws only when the theme has the file; without it, site.ts draws the page another way. */
+const DRAWN_WHEN_PRESENT: readonly TemplateName[] = ["author", "search"];
 
 const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
@@ -75,11 +76,11 @@ function readTemplates(files: ThemeFiles, errors: TemplateError[]): { templates:
 }
 
 /**
- * Where a bundled theme's fonts and pictures sit in Kaku's static assets. The assets service already
- * answers everything under /_kaku/fonts/, and the draft preview links a theme's files there before
- * any site version holds them, so the theme build copies them to public/_kaku/fonts/themes/<name>/.
+ * Where a bundled theme's fonts, pictures and scripts sit in Kaku's static assets. The assets service
+ * answers everything under /_kaku/themes/ (src/app.ts), and the draft preview links a theme's files
+ * there before any site version holds them, so the theme build copies them to public/_kaku/themes/<name>/.
  */
-export const bundledAssetFolder = (name: string): string => `/_kaku/fonts/themes/${name}`;
+export const bundledAssetFolder = (name: string): string => `/_kaku/themes/${name}`;
 
 function readAssets(name: string, files: ThemeFiles, errors: TemplateError[]): { assets: Record<string, ThemeAsset>; scripts: string[]; stylesheets: string[] } {
   const assets: Record<string, ThemeAsset> = {};
@@ -90,8 +91,11 @@ function readAssets(name: string, files: ThemeFiles, errors: TemplateError[]): {
     const extension = extensionOf(path);
     if (!ASSET_PATH.test(inside)) errors.push(new TemplateError(path, null, "File names under assets/ may hold only letters, digits, dots, hyphens and underscores."));
     else if (extension === "css" && !inside.includes("/")) stylesheets.push(path);
-    else if (extension === "js" && inside.startsWith("scripts/")) scripts.push(inside);
-    else if (CONTENT_TYPES[extension] && extension !== "js") assets[inside] = { source: `${bundledAssetFolder(name)}/${inside}`, contentType: CONTENT_TYPES[extension] ?? "" };
+    else if (extension === "js" && !inside.startsWith("scripts/")) errors.push(new TemplateError(path, null, "is a script outside assets/scripts. A theme's scripts go in assets/scripts."));
+    else if (CONTENT_TYPES[extension]) {
+      assets[inside] = { source: `${bundledAssetFolder(name)}/${inside}`, contentType: CONTENT_TYPES[extension] ?? "" };
+      if (extension === "js") scripts.push(inside);
+    }
     else if (extension !== "txt") errors.push(new TemplateError(path, null, "is not a file a theme's assets folder can hold: stylesheets at its top, fonts, pictures, and scripts in assets/scripts."));
   }
   return { assets, scripts, stylesheets };
@@ -104,10 +108,9 @@ function checkTemplates(manifest: ThemeManifest, templates: ThemeBundle["templat
     const file = templateFileFor(templates, name);
     served.set(file, [...(served.get(file) ?? []), name]);
   }
-  // Author and search pages are not drawn yet; a theme that has the files gets them checked as lists.
-  for (const name of ["author", "search"] as const) {
+  for (const name of DRAWN_WHEN_PRESENT) {
     const file = templates[name];
-    if (file && !served.has(file)) served.set(file, ["list"]);
+    if (file) served.set(file, [...(served.get(file) ?? []), name]);
   }
   return [...served].flatMap(([file, names]) => checkTemplate(file, mergedSchema(names.map((name) => templateSchema(name, manifest))), { partials, assets }));
 }

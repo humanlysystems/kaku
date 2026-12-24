@@ -9,8 +9,8 @@ import { SafeHtml } from "../src/lib/html";
 import { SHARE_SCRIPT } from "../src/lib/share-script";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite } from "../src/render/site";
-import type { HomeBlockData, PageContext, PublishedEntry, RelatedEntries, SectionInfo, ListData, ThemeManifest } from "../src/render/types";
-import { entryPageData, homeData, listPageData, notFoundData, tagPageData } from "../src/theme-format/data";
+import type { AuthorProfile, HomeBlockData, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, ListData, ThemeManifest } from "../src/render/types";
+import { authorPageData, entryPageData, homeData, listPageData, notFoundData, searchPageData, tagPageData } from "../src/theme-format/data";
 import { referenceText } from "../src/theme-format/reference";
 import { templateSchema, type FieldSchema, type TemplateName } from "../src/theme-format/schema";
 import { formsCss } from "../themes/shared/forms-style";
@@ -68,12 +68,13 @@ function buildInput(sharing: SharingSettings = DEFAULT_SETTINGS.reading.sharing)
     },
     menus: { header: [], footer: [] },
     entries: [
-      publication({ entryId: "p1", type: "post", path: "/slow-mornings", section: "/blog", title: "Slow mornings", cover_media_id: "m1", fields_json: JSON.stringify({ coverCaption: "The kitchen <window> at seven." }) }),
+      publication({ entryId: "p1", type: "post", path: "/slow-mornings", section: "/blog", title: "Slow mornings", cover_media_id: "m1", author_id: "u1", fields_json: JSON.stringify({ coverCaption: "The kitchen <window> at seven." }) }),
       publication({ entryId: "p2", type: "post", path: "/no-caption", section: "/blog", title: "No caption", cover_media_id: "m1" }),
       publication({ entryId: "w1", type: "project", path: "/work/tool", section: "/work", title: "Tool", fields_json: JSON.stringify({ description: "A tool." }) }),
       publication({ entryId: "pg", type: "page", path: "/about", title: "About" }),
     ],
     media: { m1: { id: "m1", url: "/media/cover.jpg", alt: "A window", width: 1600, height: 900, variants: [], mime: "image/jpeg" } },
+    authors: { u1: { name: "Sam Lee", bio: "Short bio.", website: "https://example.com", social: { github: "example" }, slug: "sam-lee", showBox: false, photoMediaId: "m1" } },
     redirects: [],
   };
 }
@@ -166,7 +167,7 @@ describe("Template data against the theme reference", () => {
   it("hands every page of the sample sites exactly the fields the reference lists", async () => {
     const theme = themeFor("minimal");
     const { manifest } = theme;
-    const calls = { home: vi.spyOn(theme, "home"), entry: vi.spyOn(theme, "entry"), section: vi.spyOn(theme, "section"), tag: vi.spyOn(theme, "tag"), notFound: vi.spyOn(theme, "notFound") };
+    const calls = { home: vi.spyOn(theme, "home"), entry: vi.spyOn(theme, "entry"), section: vi.spyOn(theme, "section"), tag: vi.spyOn(theme, "tag"), notFound: vi.spyOn(theme, "notFound"), author: vi.spyOn(theme, "author"), search: vi.spyOn(theme, "search") };
     for (const build of [...Object.values(GOLDEN_SITES), () => buildInput(SHARING)]) await renderSite(build(), async () => null);
 
     const found: string[] = [];
@@ -175,7 +176,11 @@ describe("Template data against the theme reference", () => {
     for (const [context, section, list] of calls.section.mock.calls as [PageContext, SectionInfo, ListData][]) found.push(...check("list", manifest, listPageData(context, manifest, section, list)));
     for (const [context, term, list] of calls.tag.mock.calls as [PageContext, Parameters<typeof tagPageData>[2], ListData][]) found.push(...check("tag", manifest, tagPageData(context, manifest, term, list)));
     for (const [context] of calls.notFound.mock.calls as [PageContext][]) found.push(...check("not-found", manifest, notFoundData(context, manifest)));
+    for (const [context, author, list] of calls.author.mock.calls as [PageContext, AuthorProfile, ListData][]) found.push(...check("author", manifest, authorPageData(context, manifest, author, list)));
+    for (const [context, page] of calls.search.mock.calls as [PageContext, SearchShellData][]) found.push(...check("search", manifest, searchPageData(context, manifest, page)));
     expect(calls.entry.mock.calls.length).toBeGreaterThan(10);
+    expect(calls.author.mock.calls.length).toBeGreaterThan(0);
+    expect(calls.search.mock.calls.length).toBeGreaterThan(0);
     expect([...new Set(found)].join("\n")).toBe("");
   });
 });

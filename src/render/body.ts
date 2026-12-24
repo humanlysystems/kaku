@@ -76,7 +76,8 @@ function photo(node: Node, { lookup }: RenderContext): string {
   const media = lookup(src);
   const size = media?.width && media.height ? ` width="${media.width}" height="${media.height}"` : "";
   const srcset = media?.srcset ? ` srcset="${escapeHtml(media.srcset)}" sizes="(min-width: 760px) 720px, 100vw"` : "";
-  const image = `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt || media?.alt || "")}"${size}${srcset} loading="lazy" decoding="async">`;
+  // The loading frame (`shot`) keeps the photo's place with a sheen and a spinner until the file arrives, as a gallery's photos do.
+  const image = `<span class="shot"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt || media?.alt || "")}"${size}${srcset} loading="lazy" decoding="async"></span>`;
   // The classes let a theme place a photo by its shape.
   const classes = media?.width && media.height && media.height > media.width ? "photo-block photo-tall" : "photo-block";
   return caption.trim() ? `<figure class="${classes}">${image}<figcaption>${escapeHtml(caption.trim())}</figcaption></figure>\n` : `<p class="${classes}">${image}</p>\n`;

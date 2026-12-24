@@ -3,7 +3,9 @@
 // captured before it was removed; each page here must match after normalising the whitespace
 // between tags, the footer year and the stylesheet's content hash (Minimal's stylesheet has grown
 // the share and caption rules since). Since the capture, pages also name their section and tag
-// feeds and carry the photo frame classes on <body>; those were added to the capture by hand.
+// feeds, carry the photo frame classes on <body>, the header search box with its script, loading
+// frames around pictures with the image-frames script, and tag counts on tag pages; those were added
+// to the capture by a script that applies only those changes.
 
 import { describe, expect, it } from "vitest";
 import { renderSite } from "../src/render/site";

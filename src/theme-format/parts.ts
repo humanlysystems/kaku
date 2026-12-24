@@ -3,11 +3,12 @@
 // markup. The markup is the shared code every bundled theme already uses (themes/shared/).
 
 import type { SafeHtml } from "../lib/html";
+import { contentsList } from "../../themes/shared/contents";
 import { commentsSection, contactForm, newsletterSignup, type TurnstileTheme } from "../../themes/shared/forms";
 import { numberedPagination } from "../../themes/shared/pager";
 import { needsShareScript, shareButtons } from "../../themes/shared/share";
 import { searchBoxHtml } from "../render/search";
-import type { CommentsData, PageContext, Pagination, ShareData, ThemeManifest } from "../render/types";
+import type { CommentsData, ContentsItem, PageContext, Pagination, ShareData, ThemeManifest } from "../render/types";
 import type { KakuPart } from "./types";
 
 /** What the parts of one page draw from, besides the page's context. */
@@ -18,6 +19,8 @@ export interface PartInput {
   share?: ShareData;
   /** The list's first page and where this page sits, on list and tag pages. */
   pagination?: { base: string; pagination: Pagination };
+  /** The post's contents list, on a post that has one. */
+  contents?: readonly ContentsItem[];
 }
 
 /** What drawing the parts of one page has used, for the page's scripts. */
@@ -26,6 +29,8 @@ export interface PartState {
   needsShareScript: boolean;
   /** The page drew the search box, whose live results need Kaku's search script. */
   needsSearchScript: boolean;
+  /** The page drew a contents list, whose link to the heading being read needs Kaku's contents script. */
+  needsContentsScript: boolean;
 }
 
 /** A one-mode theme gets the Turnstile widget in that mode; otherwise it follows the site's mode. */
@@ -58,8 +63,10 @@ export function drawPart(name: KakuPart, input: PartInput, state: PartState): Sa
       state.needsSearchScript = true;
       return searchBoxHtml(search);
     }
-    case "contents":
-      // Deferred: the post contents list is not built. The part places nothing.
-      return "";
+    case "contents": {
+      if (!input.contents?.length) return "";
+      state.needsContentsScript = true;
+      return contentsList(input.contents);
+    }
   }
 }

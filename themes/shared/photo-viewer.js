@@ -8,8 +8,8 @@
 // Load it with defer. The pure logic is in viewerLogic so tests can run it without a browser; when
 // there is no document (a test), the logic is handed over on globalThis instead of starting.
 //
-// Deferred: no theme template loads this file, photos.css or image-frames.js yet, since the theme
-// format is being replaced. Published pages draw photos without the view, frames or loading frames.
+// A theme folder carries a copy of this file in assets/scripts (themes/minimal/assets/scripts/
+// photo-viewer.js; a test keeps the copy in step), which pages load as one of the theme's scripts.
 
 (() => {
   /** A swipe is a mostly sideways move of at least this many pixels. */

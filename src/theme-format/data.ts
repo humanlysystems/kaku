@@ -9,7 +9,7 @@ import { safeUrl, type SafeHtml } from "../lib/html";
 import { yearOf } from "../../themes/shared/dates";
 import { nameInSentence } from "../../themes/shared/labels";
 import { privacyLinks } from "../../themes/shared/privacy";
-import type { HomeBlockData, ListData, MediaRef, MenuLink, PageContext, PublishedEntry, RelatedEntries, SectionInfo, TermRef, ThemeManifest } from "../render/types";
+import type { AuthorProfile, HomeBlockData, ListData, MediaRef, MenuLink, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, TermRef, ThemeManifest } from "../render/types";
 
 export interface TemplateImage {
   url: string;
@@ -50,6 +50,15 @@ export interface TemplateProject {
   url: string;
 }
 
+export interface TemplateAuthor {
+  name: string;
+  url: string;
+  photo: TemplateImage | null;
+  bio: string;
+  website: TemplateLink | null;
+  social: TemplateSocialLink[];
+}
+
 export interface TemplateEntry {
   title: string;
   subtitle: string;
@@ -71,6 +80,8 @@ export interface TemplateEntry {
   isPage: boolean;
   isProject: boolean;
   pinned: boolean;
+  authorProfile: (TemplateAuthor & { showBox: boolean }) | null;
+  contents: { id: string; text: string }[];
   project: TemplateProject | null;
 }
 
@@ -82,6 +93,8 @@ export interface TemplateSection {
   isPosts: boolean;
   isProjects: boolean;
   layout: string;
+  total: number;
+  feedUrl: string;
   uses: Record<string, boolean>;
   showCovers: boolean;
   showExcerpts: boolean;
@@ -112,6 +125,7 @@ export interface CommonData {
     year: number;
     showCredit: boolean;
     showReadingTime: boolean;
+    tags: (TemplateLink & { count: number; ariaCurrent: "page" | "" })[];
   };
   menus: { header: TemplateHeaderLink[]; footer: TemplateMenuItem[]; headerShown: boolean; footerIsMain: boolean };
   options: Record<string, string | boolean>;
@@ -124,7 +138,7 @@ export interface HomeData extends CommonData {
     blocks: {
       number: number;
       intro: { paragraphs: string[] } | null;
-      latest: { section: TemplateSection; entries: TemplateEntry[]; years: TemplateList["years"] } | null;
+      latest: { section: TemplateSection; entries: TemplateEntry[]; pinned: TemplateEntry[]; years: TemplateList["years"] } | null;
       projects: { section: TemplateSection; entries: TemplateEntry[] } | null;
       page: { entry: TemplateEntry } | null;
     }[];
@@ -147,8 +161,17 @@ export interface ListPageData extends CommonData {
 }
 
 export interface TagData extends CommonData {
-  tag: { name: string; url: string };
+  tag: { name: string; url: string; count: number };
   list: TemplateList;
+}
+
+export interface AuthorData extends CommonData {
+  author: TemplateAuthor;
+  list: TemplateList;
+}
+
+export interface SearchData extends CommonData {
+  search: { results: SafeHtml; recent: { section: TemplateSection; entries: TemplateEntry[] } | null };
 }
 
 export interface NotFoundData extends CommonData {
@@ -176,6 +199,21 @@ function projectData(entry: PublishedEntry, sectionUrl: string): TemplateProject
     : [];
   const ownPage = fields.ownPage === true;
   return { line: asText(fields.line) || asText(fields.oneLine), group: asText(fields.group), status: STATUS_LABELS[asText(fields.status)] ?? "Active", links, ownPage, url: ownPage ? safePath(entry.path) : sectionUrl };
+}
+
+/** The website's address as a link's text: no scheme, no www. and no trailing slash, as the author box mock writes it. */
+const websiteLabel = (address: string): string => address.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
+
+export function authorData(profile: AuthorProfile): TemplateAuthor {
+  const website = profile.website ? safeUrl(profile.website) : null;
+  return {
+    name: profile.name,
+    url: safePath(profile.path),
+    photo: imageData(profile.photo),
+    bio: profile.bio,
+    website: website ? { label: websiteLabel(website), url: website } : null,
+    social: profile.social.map((link) => ({ label: link.label, url: link.url, network: link.network })),
+  };
 }
 
 /**
@@ -207,6 +245,8 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     isPage: entry.type === "page",
     isProject: entry.type === "project",
     pinned: entry.pinned,
+    authorProfile: entry.authorProfile ? { ...authorData(entry.authorProfile), showBox: entry.authorProfile.showBox } : null,
+    contents: entry.contents.map(({ id, text }) => ({ id, text })),
     project: entry.type === "project" ? projectData(entry, options.sectionUrl ?? safePath(entry.section ?? "/")) : null,
   };
 }
@@ -241,10 +281,19 @@ function headerLinks(links: readonly MenuLink[]): TemplateHeaderLink[] {
   });
 }
 
-/** Each option the theme declares, at its first value until Appearance stores a choice. */
+/**
+ * Each option the theme declares, at its first value. No Appearance › Style mock shows a control for
+ * theme options, so there is no stored choice to read.
+ */
 function optionValues(manifest: ThemeManifest): Record<string, string | boolean> {
-  // Deferred: Appearance › Style does not store theme options yet, so every option reads its first value.
   return Object.fromEntries((manifest.options ?? []).flatMap((option) => (option.values[0] === undefined ? [] : [[option.name, option.values[0]]])));
+}
+
+/** The site's tags in alphabetical order, as MinimalTagCounts lists them, with the page's own tag marked. */
+function tagLinks(tags: readonly TermRef[], path: string): CommonData["site"]["tags"] {
+  return tags
+    .flatMap((tag) => (tag.path ? [{ label: tag.name, url: safePath(tag.path), count: tag.count ?? 0, ariaCurrent: (tag.path === path || path.startsWith(`${tag.path}/page/`) ? "page" : "") as "page" | "" }] : []))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export function commonData(context: PageContext, manifest: ThemeManifest): CommonData {
@@ -267,6 +316,7 @@ export function commonData(context: PageContext, manifest: ThemeManifest): Commo
       year: new Date().getUTCFullYear(),
       showCredit: site.appearance.showCredit,
       showReadingTime: site.reading.readingTime,
+      tags: tagLinks(site.tags, context.path),
     },
     menus: { header, footer: menuItems(site.menus.footer), headerShown: !placementOff && header.length > 0, footerIsMain: placementOff || header.length === 0 },
     options: optionValues(manifest),
@@ -305,6 +355,8 @@ export function sectionData(manifest: ThemeManifest, section: SectionInfo): Temp
     isPosts: section.type === "post",
     isProjects: section.type === "project",
     layout: layout?.id ?? section.layout,
+    total: section.total,
+    feedUrl: safePath(section.feedPath),
     uses: usesOf(manifest, layout, chosen),
     showCovers: section.showCovers,
     showExcerpts: section.showExcerpts,
@@ -352,7 +404,9 @@ export function homeData(context: PageContext, manifest: ThemeManifest, blocks: 
       case "latest": {
         const section = sectionData(manifest, block.section);
         const entries = block.entries.map((entry) => entryData(context, entry, { sectionUrl: section.url }));
-        return { ...empty, latest: { section, entries, years: byYear(context, block.entries, entries) } };
+        const unpinned = block.entries.filter((entry) => !entry.pinned);
+        const pinned = entries.filter((entry) => entry.pinned);
+        return { ...empty, latest: { section, entries, pinned, years: byYear(context, unpinned, entries.filter((entry) => !entry.pinned)) } };
       }
       case "projects": {
         const section = sectionData(manifest, block.section);
@@ -395,7 +449,16 @@ export function listPageData(context: PageContext, manifest: ThemeManifest, sect
 
 export function tagPageData(context: PageContext, manifest: ThemeManifest, term: TermRef, list: ListData): TagData {
   const url = safePath(term.path ?? `/tag/${term.slug}`);
-  return { ...commonData(context, manifest), tag: { name: term.name, url }, list: listData(context, list, {}) };
+  return { ...commonData(context, manifest), tag: { name: term.name, url, count: term.count ?? list.total }, list: listData(context, list, {}) };
+}
+
+export function authorPageData(context: PageContext, manifest: ThemeManifest, author: AuthorProfile, list: ListData): AuthorData {
+  return { ...commonData(context, manifest), author: authorData(author), list: listData(context, list, {}) };
+}
+
+export function searchPageData(context: PageContext, manifest: ThemeManifest, page: SearchShellData): SearchData {
+  const recent = page.recent ? { section: sectionData(manifest, page.recent.section), entries: page.recent.entries.map((entry) => entryData(context, entry)) } : null;
+  return { ...commonData(context, manifest), search: { results: page.results, recent } };
 }
 
 /** The menu's links to section lists: where a visitor with a broken link most likely wanted to go. */

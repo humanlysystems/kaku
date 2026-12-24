@@ -30,10 +30,10 @@ const PART_NOTES: Record<(typeof KAKU_PARTS)[number], string> = {
   "contact-form": "The contact form on the page at /contact. Classes: contact-form, form-row, form-field, form-actions, form-button, form-note, form-notice.",
   newsletter: "The newsletter signup, when Integrations has it on. Classes: newsletter, newsletter-title, newsletter-row, form-field, form-button, form-note.",
   share: "The share buttons, as plain links. Copy link and Share… show only where Kaku's share script finds the browser can do them; the block then carries data-share-sheet when the phone has a share sheet. Classes: share, share-label, share-list, share-item, share-item-network, share-item-copy, share-item-native, share-button, share-<button>, share-status.",
-  "search-box": "The site search button and box. It places nothing while search is off in Settings › Reading.",
+  "search-box": "The site search button and box: a link to /search that Kaku's search script turns into a button opening the box in place, with results as the reader types. It places nothing while search is off in Settings › Reading. Classes: search-toggle (aria-expanded once the script runs), search-box, search-field, search-status, search-live, search-result-meta, search-result-excerpt, search-all.",
   "cookie-notice": "The cookie notice. Kaku already writes it first in the page body, where keyboard and screen reader users meet it first, so the part places nothing. Style it with the classes cookie-notice, cookie-actions and cookie-change.",
   pagination: "Newer, page numbers and Older on list and tag pages. Classes: pager, pager-newer, pager-older, pager-number, pager-gap, pager-off.",
-  contents: "A post's contents list. It is not built, so it places nothing.",
+  contents: "A post's contents list, when entry.contents has headings: a <details> that starts open, holding the heading Contents, the number of sections and the links. Kaku's contents script marks the link to the heading being read with aria-current=\"location\". It places nothing on a post without one. Classes: contents, contents-box, contents-summary, contents-title, contents-count, contents-chevron, contents-list.",
 };
 
 function fieldLines(path: string, field: FieldSchema, lines: string[]): void {
@@ -70,7 +70,7 @@ function templateSection(title: string, schema: ObjectSchema, skip: readonly str
 export function referenceText(manifest: ThemeManifest): string {
   const base = templateSchema("base", manifest);
   const fallbacks = Object.entries(TEMPLATE_FALLBACK).map(([name, to]) => `${name}.html falls back to ${to}.html`).join("; ");
-  const sections: [string, TemplateName][] = [["home.html", "home"], ["post.html, page.html and project.html", "post"], ["list.html (also author.html and search.html)", "list"], ["tag.html", "tag"], ["not-found.html", "not-found"]];
+  const sections: [string, TemplateName][] = [["home.html", "home"], ["post.html, page.html and project.html", "post"], ["list.html", "list"], ["tag.html", "tag"], ["author.html", "author"], ["search.html", "search"], ["not-found.html", "not-found"]];
   return `KAKU THEME REFERENCE
 
 This file describes the theme format: what a theme folder holds, how templates are written, and
@@ -94,7 +94,7 @@ ${wrap(`Required: ${REQUIRED_TEMPLATES.map((name) => `${name}.html`).join(", ")}
 
 ${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices shown in Appearance › Style, each written as {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. The first value is the default. Templates read them as {{options.<name>}}.`, "")}
 
-${wrap("A stylesheet loads only the theme's own files: url() must name a file under assets/, written relative to the stylesheet, and @import is refused. Kaku also adds a small stylesheet of CSS variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The <html> element carries data-mode, data-text-size, data-menu and data-rounded.", "")}
+${wrap("A stylesheet loads only the theme's own files: url() must name a file under assets/, written relative to the stylesheet, and @import is refused. Scripts under assets/scripts load on every page with defer; an uploaded theme's scripts load only once the owner turns them on, and every theme works without them. Kaku's own image-frames script runs on pages holding a loading frame (class shot): it adds the class js to <html>, loaded to each picture that has arrived, and data-failed with the description to the frame of a picture that failed. Kaku also adds a small stylesheet of CSS variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The <html> element carries data-mode, data-text-size, data-menu and data-rounded.", "")}
 
 
 TEMPLATES
@@ -145,7 +145,7 @@ ${KAKU_PARTS.map((part) => `{{> kaku/${part}}}\n    ${wrap(PART_NOTES[part], "  
 
 BODY CLASSES
 
-${wrap("Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages and projects, with width-standard, width-wide or width-full on pages; view-list on section lists, tag pages and the 404 page, with layout-wide on a list of posts drawn in a photo layout.", "")}
+${wrap("Kaku sets the <body> classes: view-home on the home page; view-entry on posts, pages and projects, with width-standard, width-wide or width-full on pages; view-list on section lists, tag pages, author pages, the search page and the 404 page, with layout-wide on a list of posts drawn in a photo layout.", "")}
 
 
 LIMITS

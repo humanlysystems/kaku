@@ -141,15 +141,15 @@ describe("Minimal theme", () => {
     expect(pageText(site, "/about")).not.toContain("post-nav");
     expect(pageText(site, "/blog")).toContain('<p class="list-subtitle">2 posts</p>');
     expect(pageText(site, "/blog/page/2")).toContain('<p class="list-subtitle">2 posts</p>');
-    expect(pageText(site, "/tag/walking")).toContain('<p class="list-subtitle">2 posts</p>');
-    expect(pageText(site, "/tag/notes")).toContain('<p class="list-subtitle">1 post</p>');
+    expect(pageText(site, "/tag/walking")).toContain('<h1 class="list-title">Tagged “walking” <span class="list-count">2 posts</span></h1>');
+    expect(pageText(site, "/tag/notes")).toContain('<h1 class="list-title">Tagged “notes” <span class="list-count">1 post</span></h1>');
   });
 
   it("shows a page's cover as a small portrait above its text", async () => {
     const input = buildInput();
     input.media = { m1: { id: "m1", url: "/media/m1.jpg", alt: "The author", width: 1200, height: 1500, variants: [], mime: "image/jpeg" } };
     for (const entry of input.entries) if (entry.type === "page") entry.cover_media_id = "m1";
-    expect(pageText(await renderSite(input, async () => null), "/about")).toMatch(/class="page-portrait"[^>]*>\s*<img [^>]*alt="The author"/);
+    expect(pageText(await renderSite(input, async () => null), "/about")).toMatch(/class="shot page-portrait"[^>]*>\s*<img [^>]*alt="The author"/);
   });
 
   it("sends the accent for dark mode only for an accent the theme pairs", async () => {

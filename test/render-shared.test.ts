@@ -18,12 +18,12 @@ const bodyOf = (...blocks: BodyNode[]): string => String(renderStoredBody(stored
 describe("photos in the text", () => {
   it("shows a caption under its photo, escaped", () => {
     const body = bodyOf(photo("/media/desk.png", "A desk", "Morning <b>light</b> & quiet"));
-    expect(body).toMatch(/^<figure class="photo-block"><img [^>]*alt="A desk"[^>]*><figcaption>Morning &lt;b&gt;light&lt;\/b&gt; &amp; quiet<\/figcaption><\/figure>\s*$/);
+    expect(body).toMatch(/^<figure class="photo-block"><span class="shot"><img [^>]*alt="A desk"[^>]*><\/span><figcaption>Morning &lt;b&gt;light&lt;\/b&gt; &amp; quiet<\/figcaption><\/figure>\s*$/);
   });
 
   it("marks a photo by its shape and takes its missing description from Media", () => {
-    expect(bodyOf(photo("/media/tall.png"))).toContain('<p class="photo-block photo-tall"><img');
-    expect(bodyOf(photo("/media/desk.png"))).toMatch(/<p class="photo-block"><img [^>]*alt="Library text"/);
+    expect(bodyOf(photo("/media/tall.png"))).toContain('<p class="photo-block photo-tall"><span class="shot"><img');
+    expect(bodyOf(photo("/media/desk.png"))).toMatch(/<p class="photo-block"><span class="shot"><img [^>]*alt="Library text"/);
   });
 });
 

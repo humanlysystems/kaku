@@ -50,6 +50,18 @@ const image = (about: string) =>
 
 const link = (about: string, label: string, address: string) => group(about, { label: text("The link's text.", label), url: url("Its address.", address) });
 
+/** An author's public profile, on an entry and on their author page (Your account › Profile). */
+function authorFields(): Record<string, FieldSchema> {
+  return {
+    name: text("The author's display name.", "Sam Lee"),
+    url: url("Their author page, listing their posts.", "/author/sam-lee"),
+    photo: image("Their profile photo; empty when none is set."),
+    bio: text("Their short bio, up to 200 characters; empty when none is written.", "I write about habits, small tools and the things that make a day work."),
+    website: group("Their website; empty when none is set.", { label: text("The address without https:// or a trailing slash, for the link's text.", "samlee.example"), url: url("The full address.", "https://samlee.example") }, true),
+    social: list("Their social profiles.", group("One profile.", { label: text("The network's name.", "GitHub"), url: url("The profile's address.", "https://github.com/example"), network: text("The network's key.", "github") })),
+  };
+}
+
 const menuItem = (about: string, fields: Record<string, FieldSchema> = {}): ObjectSchema =>
   group(about, {
     label: text("The link's text.", "Writing"),
@@ -92,6 +104,8 @@ function entryGroup(about: string, optional: boolean): ObjectSchema {
       isPage: yesNo("True for a page.", "false"),
       isProject: yesNo("True for a project.", "false"),
       pinned: yesNo("True when the owner pinned it.", "false"),
+      authorProfile: group("The author's public profile; empty for an author no longer on the site and for the privacy policy.", { ...authorFields(), showBox: yesNo('True when the author has "Show my author box on posts" on; draw the box after the post only then.', "true") }, true),
+      contents: list("A post's contents list: its top-level headings, each linking to #id. Empty unless the post has enough headings and its Publish step leaves the list on. Place {{> kaku/contents}} to draw it.", group("One heading.", { id: text("The heading's id, for a link to #id.", "choosing-the-notebook"), text: text("The heading's text.", "Choosing the notebook") })),
       project: group(
         "A project's own fields; empty for posts and pages.",
         {
@@ -123,6 +137,8 @@ function sectionSchema(manifest: ThemeManifest): ObjectSchema {
     isPosts: yesNo("True for a list of posts.", "true"),
     isProjects: yesNo("True for a list of projects.", "false"),
     layout: text("The layout in use: the section's own when the theme offers it, else the theme's first.", manifest.layouts[0]?.id ?? "list"),
+    total: number("Entries the section lists, across every page.", "23"),
+    feedUrl: url("The section's own Atom feed.", "/blog/feed.xml"),
     uses: group("One yes/no per layout and per layout choice in theme.json; the ones in use are true.", uses),
     showCovers: yesNo("The section's Layouts switch for covers (or project icons).", "true"),
     showExcerpts: yesNo("The switch for excerpts (or projects' one-line descriptions).", "true"),
@@ -169,6 +185,10 @@ function commonFields(manifest: ThemeManifest): Record<string, FieldSchema> {
       year: number("The current year, for a copyright line.", "2026"),
       showCredit: yesNo("The Built with Kaku switch.", "true"),
       showReadingTime: yesNo("The Settings › Reading switch for reading time on posts.", "true"),
+      tags: list(
+        "Every tag with published posts, in alphabetical order, with how many posts carry it.",
+        group("One tag.", { label: text("The tag's name.", "walking"), url: url("Its archive's address.", "/tag/walking"), count: number("Published posts with this tag.", "9"), ariaCurrent: text('"page" on that tag\'s own archive, else empty. Write it as aria-current.', "") }),
+      ),
     }),
     menus: group("The two menus. Links that are not safe addresses are already left out.", {
       header: list("The header menu.", headerLink),
@@ -211,7 +231,16 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
             group("One block.", {
               number: number("Its place on the page, counting from 1.", "1"),
               intro: group("The intro text block.", { paragraphs: list("Its paragraphs.", text("One paragraph.", "I write about mornings and make small tools.")) }, true),
-              latest: group("The latest entries from a section.", { section: sectionSchema(manifest), entries: entries("The entries, newest first."), years: list("The same entries under their years.", group("One year.", { year: text("The year.", "2026"), entries: entries("Its entries.") })) }, true),
+              latest: group(
+                "The latest entries from a section.",
+                {
+                  section: sectionSchema(manifest),
+                  entries: entries("The entries, pinned ones first, then newest first."),
+                  pinned: entries("The pinned entries among them, in the owner's order."),
+                  years: list("The entries that are not pinned, under their years.", group("One year.", { year: text("The year.", "2026"), entries: entries("Its entries.") })),
+                },
+                true,
+              ),
               projects: group("The projects from a section.", { section: sectionSchema(manifest), entries: entries("The projects, in their own order.") }, true),
               page: group("A page placed on the home page.", { entry: entrySchema("The page.") }, true),
             }),
@@ -223,11 +252,22 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
     case "project":
       return group(`The ${name} template. Also used for ${name === "post" ? "pages and projects when the theme has no page.html or project.html" : "nothing else"}.`, { ...common, ...entryPageFields() });
     case "list":
-    case "author":
-    case "search":
       return group("A section's list, one page of it.", { ...common, section: sectionSchema(manifest), list: listSchema });
+    case "author":
+      return group("An author's page: their profile and their posts, one page of them. Without author.html, list.html draws it with the author's name as the section name.", { ...common, author: group("The author.", authorFields()), list: listSchema });
+    case "search":
+      return group(
+        "The search page. Kaku draws it once per site version and writes the form and the results of each query into it. Without search.html, page.html (or post.html) draws it.",
+        {
+          ...common,
+          search: group("The search page's parts.", {
+            results: html("The search form and, once there is a query, its results or the no-results note. Classes: search-form, search-field, search-results, search-result-meta, search-empty.", "<form class=\"search-form\">…</form>"),
+            recent: group("The newest posts of the first posts section, to offer when a query finds nothing; empty when the site has none. Show it with CSS only beside .search-empty.", { section: sectionSchema(manifest), entries: entries("Up to three posts, newest first.") }, true),
+          }),
+        },
+      );
     case "tag":
-      return group("A tag's archive, one page of it.", { ...common, tag: group("The tag.", { name: text("The tag's name.", "mornings"), url: url("Its archive's address.", "/tag/mornings") }), list: listSchema });
+      return group("A tag's archive, one page of it.", { ...common, tag: group("The tag.", { name: text("The tag's name.", "mornings"), url: url("Its archive's address.", "/tag/mornings"), count: number("Published posts with this tag.", "14") }), list: listSchema });
     case "not-found":
       return group("The 404 page.", { ...common, notFound: group("Where a visitor with a broken link may have meant to go.", { sections: list("The menu's links to section lists.", group("One link.", { label: text("The link's text.", "Writing"), url: url("Its address.", "/blog"), nameInSentence: text("The text as it reads inside a sentence.", "writing") })) }) });
   }

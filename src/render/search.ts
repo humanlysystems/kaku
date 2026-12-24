@@ -1,9 +1,6 @@
 // The two search parts Kaku draws (docs/design.md, "Parts Kaku draws"): the header search box and the
 // search page's form and results. Both are plain HTML that works without scripts; the classes are
-// stable for theme stylesheets.
-//
-// Deferred: no theme template places searchBoxHtml in its header yet, since the theme format is being
-// replaced. Published pages have /search and its results, and no search button in the header.
+// stable for theme stylesheets. A theme places the box with {{> kaku/search-box}} (src/theme-format/parts.ts).
 
 import { SEARCH_LIMITS } from "../config";
 import type { SearchSettings } from "../db/settings";
@@ -22,7 +19,8 @@ export const SEARCH_MARKER = "<!--kaku:search-results-->";
 export const siteSearchData = (search: SearchSettings | undefined): SiteSearchData | undefined =>
   search?.enabled && search.covers.length > 0 ? { action: SEARCH_PATH, indexUrl: SEARCH_INDEX_PATH, maxQueryChars: SEARCH_LIMITS.queryChars } : undefined;
 
-const SEARCH_ICON = raw('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>');
+/** The magnifier the Minimal search mocks draw; a theme sizes it with CSS. */
+const SEARCH_ICON = raw('<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg>');
 
 /**
  * The header's search button and box (MinimalSearchOpen mockup). Without scripts the button is a link

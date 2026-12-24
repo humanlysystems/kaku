@@ -8,7 +8,7 @@
 {{/if}}
 {{#if latest}}
 <section class="home-block" aria-labelledby="home-block-{{number}}"><h2 class="label" id="home-block-{{number}}">{{latest.section.name}}</h2>
-<div class="year-list">{{#each latest.years}}<div class="year-group"><h3 class="year">{{year}}</h3><ol class="dated-list">{{#each entries}}<li class="dated-row{{#unless latest.section.showDates}} no-date{{/unless}}">{{#if latest.section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}<a href="{{url}}">{{title}}</a></li>{{/each}}</ol></div>{{/each}}</div>
+<div class="year-list">{{#if latest.pinned}}{{> pinned-group}}{{/if}}{{#each latest.years}}<div class="year-group"><h3 class="year">{{year}}</h3><ol class="dated-list">{{#each entries}}<li class="dated-row{{#unless latest.section.showDates}} no-date{{/unless}}">{{#if latest.section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}<a href="{{url}}">{{title}}</a></li>{{/each}}</ol></div>{{/each}}</div>
 <a class="more-link" href="{{latest.section.url}}">All {{latest.section.nameInSentence}} →</a></section>
 {{/if}}
 {{#if projects}}

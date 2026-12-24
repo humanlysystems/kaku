@@ -2,7 +2,7 @@
 // template format (theme.json, templates/, assets/) is read here, checked with the same code that
 // checks an uploaded theme (src/theme-format/compile.ts), and written into themes/bundled.generated.ts,
 // which the Worker imports. A mistake in a bundled template fails the build with its file and line.
-// The theme's fonts and pictures go to public/_kaku/fonts/themes/<name>/ (see bundledAssetFolder), where the Publisher copies them
+// The theme's fonts, pictures and scripts go to public/_kaku/themes/<name>/ (see bundledAssetFolder), where the Publisher copies them
 // into each site version, and the starter theme's REFERENCE.txt is written from the theme schema.
 //
 //   node scripts/build-themes.mjs           build

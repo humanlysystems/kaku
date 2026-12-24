@@ -30,12 +30,13 @@ const FORM_HANDLERS = new Map<string, (request: Request, env: Env) => Promise<Re
 ]);
 
 /**
- * Files the assets service answers: the admin bundle, the favicons and the theme font sources. Theme
- * files under /_kaku/site/ belong to a site version and come from R2; the Publisher copies the font
- * sources into each site version, and the draft preview links them directly, so a preview has its
- * fonts before any site version holds them.
+ * Files the assets service answers: the admin bundle, the favicons, the font sources and the bundled
+ * themes' files (fonts, pictures and scripts under /_kaku/themes/<name>/). Theme files under
+ * /_kaku/site/ belong to a site version and come from R2; the Publisher copies these sources into
+ * each site version, and the draft preview links them directly, so a preview has its fonts before
+ * any site version holds them.
  */
-const ASSET_PATHS = ["/_kaku/admin/", "/_kaku/fonts/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
+const ASSET_PATHS = ["/_kaku/admin/", "/_kaku/fonts/", "/_kaku/themes/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
 export const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
 
 const notFoundPage = () =>

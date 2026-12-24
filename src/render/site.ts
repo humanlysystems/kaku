@@ -3,7 +3,7 @@
 // public path to its bytes; the Publisher stores each under its hash. The draft preview draws one
 // entry page with the same code (renderEntryPreview).
 
-import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS } from "../config";
+import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, SEARCH_LIMITS } from "../config";
 import { html, raw } from "../lib/html";
 import { isReservedPath, slugify } from "../lib/paths";
 import { sha256Hex } from "../lib/crypto";
@@ -21,6 +21,8 @@ import { FORM_DRAFT_SCRIPT } from "../lib/form-draft-script";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
 import { VISITOR_SCRIPT } from "../lib/visitor-script";
 import { SHARE_SCRIPT } from "../lib/share-script";
+import { CONTENTS_SCRIPT } from "../lib/contents-script";
+import { IMAGE_FRAMES_SCRIPT } from "../lib/image-frames-script";
 import { DEFAULT_SETTINGS } from "../db/settings";
 import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
@@ -33,7 +35,7 @@ import { fontSource } from "../fonts/fonts";
 import { buildSearchIndex } from "../search/index";
 import { LIVE_SEARCH_SCRIPT } from "../search/script";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, siteSearchData } from "./search";
-import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
+import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
 
 export interface RenderedFile {
   body: string | Uint8Array;
@@ -465,10 +467,8 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   const comments = found && preview ? { ...found, open: false } : found;
   const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
   // Deferred: Night, Iki, Ma and Satori, still written in TypeScript, do not draw entry.coverCaption,
-  // section.sectionDescription or related.share; they show nothing for them. Minimal draws all three.
-  // Deferred: no theme draws entry.authorProfile (the author box and the byline's link to the
-  // author page), section.total, section.feedPath or a tag's count yet. The data is here; pages show
-  // the plain byline now.
+  // section.sectionDescription, related.share, entry.authorProfile or a tag's count; they show nothing
+  // for them. Minimal draws all of them.
   const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
   const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}), share };
   const head = entryHead(base.site, entry, base.defaults);
@@ -480,20 +480,28 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   };
 }
 
+/** The newest posts of the first posts section, which the search page offers when a query finds nothing. */
+function recentForSearch(base: RenderBase): SearchShellData["recent"] {
+  const section = base.sections.find((candidate) => candidate.type === "post");
+  const entries = section ? [...sectionEntries(section, base.entries)].sort(newestFirst).slice(0, SEARCH_LIMITS.recentOnEmpty) : [];
+  return section && entries.length > 0 ? { section, entries } : null;
+}
+
 /**
- * The search page as the site version stores it: the theme's page drawing with SEARCH_MARKER as its
- * text, which the Worker fills in for each query (src/publisher/search.ts).
- * Deferred: no bundled theme has a search template yet, so the page template draws it; a theme's
- * search.html takes its place once themes have templates (agent A's theme format).
+ * The search page as the site version stores it, with SEARCH_MARKER where the Worker writes the form
+ * and results for each query (src/publisher/search.ts): the theme's search template, or else its page
+ * template with the marker as the page's text.
  */
 function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; render: PageRender } {
+  // Results pages are not indexed, as in WordPress and Ghost: they repeat what the entries say.
+  const head: HeadInfo = { title: `Search · ${base.site.title}`, description: `Search ${base.site.title}`, path: SEARCH_PATH, noindex: true };
+  const { search } = base.theme;
+  if (search) return { head, render: (context) => search(context, { results: raw(SEARCH_MARKER), recent: recentForSearch(base) }) };
   const now = builtAt;
   const entry: PublishedEntry = {
     id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, excerpt: "", cover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
     seoTitle: "", seoDescription: "", previewTitle: "", previewDescription: "", fields: {}, tags: [], category: null, author: "", publishedAt: now, updatedAt: now, pinned: false, menuOrder: 0, readingMinutes: 1, contents: [],
   };
-  // Results pages are not indexed, as in WordPress and Ghost: they repeat what the entries say.
-  const head: HeadInfo = { title: `Search · ${base.site.title}`, description: `Search ${base.site.title}`, path: SEARCH_PATH, noindex: true };
   return { head, render: (context) => base.theme.entry(context, entry, { newer: null, older: null, latest: [] }) };
 }
 
@@ -525,13 +533,20 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   const searchScript = site.search ? await hashedAsset(files, "search.js", LIVE_SEARCH_SCRIPT, SCRIPT_TYPE) : undefined;
   // Pages that ask not to be indexed, such as /search, stay out of the sitemap.
   const unindexed = new Set<string>();
+  const pageAssets = await kakuPageAssets(files);
+  // Deferred: the owner's switch for an uploaded theme's scripts belongs to theme upload (agent U) and
+  // is not stored, so false keeps every uploaded theme's scripts off. Bundled themes' scripts load.
+  const themeScripts = themeScriptNames(theme, false).flatMap((name) => contextFor("/").asset(name) || []);
+  const scriptsFor = (rendered: ReturnType<PageRender>, scripts: readonly string[] = []) => ({
+    scripts: [...scripts, ...(rendered.shareScript && shareScript ? [shareScript] : []), ...(rendered.searchScript && searchScript ? [searchScript] : []), ...(rendered.contentsScript ? [pageAssets.contents] : []), ...themeScripts],
+    headScripts: rendered.imageFrames ? [pageAssets.imageFrames] : [],
+  });
   const page: PageWriter = (path, head, render, options = {}) => {
     if (head.noindex) unindexed.add(path);
     const { forms = false, scripts = [], sectionPath = null } = options;
     const context = contextFor(path, sectionPath);
     const rendered = render(context);
-    const pageScripts = [...scripts, ...(rendered.shareScript && shareScript ? [shareScript] : []), ...(rendered.searchScript && searchScript ? [searchScript] : [])];
-    files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, scripts: pageScripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
+    files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, ...scriptsFor(rendered, scripts), visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
   };
   const standalone = await sitePages(input, base, page, false);
   if (site.search) {
@@ -552,10 +567,24 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
 
   const notFoundContext = contextFor("/404");
   const notFoundBody = theme.notFound(notFoundContext);
-  const notFoundScripts = notFoundBody.searchScript && searchScript ? [searchScript] : [];
-  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, notFoundBody, { stylesheets, scripts: notFoundScripts, visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
+  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, notFoundBody, { stylesheets, ...scriptsFor(notFoundBody), visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
 
   return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
+}
+
+/**
+ * The theme scripts a page loads, by their name in the theme's assets. A bundled theme's always load;
+ * an uploaded theme's load only while the owner has turned them on (docs/design.md, "Scripts"). Theme
+ * upload passes the owner's switch as `uploadedScriptsOn`.
+ */
+export const themeScriptNames = (theme: Pick<Theme, "scripts" | "uploaded">, uploadedScriptsOn: boolean): string[] => (theme.uploaded && !uploadedScriptsOn ? [] : (theme.scripts ?? []));
+
+/**
+ * Kaku's own scripts that only some pages load: the contents script, and the image-frames script that
+ * runs in <head> on pages with loading frames. Each is a file of the site version, as share.js is.
+ */
+async function kakuPageAssets(files: Map<string, RenderedFile>): Promise<{ contents: string; imageFrames: string }> {
+  return { contents: await hashedAsset(files, "contents.js", CONTENTS_SCRIPT, SCRIPT_TYPE), imageFrames: await hashedAsset(files, "image-frames.js", IMAGE_FRAMES_SCRIPT, SCRIPT_TYPE) };
 }
 
 /**
@@ -609,7 +638,6 @@ function authorGroups(entries: readonly PublishedEntry[]): { author: AuthorProfi
 function drawAuthorPage(base: RenderBase, author: AuthorProfile, mainSection: string | null, list: ListData): PageRender {
   const { theme, sections } = base;
   if (theme.author) return (context) => theme.author!(context, author, list);
-  // Deferred: no bundled theme has an author template, so every author page is drawn this way now.
   const like = sections.find((section) => section.path === mainSection) ?? sections.find((section) => section.type === "post") ?? sections[0];
   const asSection: SectionInfo = { ...(like ?? EMPTY_SECTION), path: author.path, name: author.name, sectionDescription: author.bio, type: "post", total: list.total, feedPath: feedPathOf(author.path) };
   return (context) => theme.section(context, asSection, list);

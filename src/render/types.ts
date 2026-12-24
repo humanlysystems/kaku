@@ -367,6 +367,13 @@ export interface RenderedBody {
   shareScript?: boolean;
   /** The page holds the search box, whose live results need Kaku's search script. */
   searchScript?: boolean;
+  /** The page holds a contents list, whose link to the heading being read needs Kaku's contents script. */
+  contentsScript?: boolean;
+  /**
+   * The page holds pictures in loading frames (class "shot"), which need Kaku's image-frames script
+   * in <head>, before the first paint (src/lib/image-frames-script.ts).
+   */
+  imageFrames?: boolean;
 }
 
 export interface ThemeLayout {
@@ -426,11 +433,28 @@ export interface Theme {
   section(context: PageContext, section: SectionInfo, list: ListData): RenderedBody;
   tag(context: PageContext, term: TermRef, list: ListData): RenderedBody;
   /**
-   * An author page. Deferred: no bundled theme has one, so site.ts draws each author page with the
-   * theme's section list, titled with the author's name and bio (drawAuthorPage).
+   * An author page. A theme without one has each author page drawn by its section list, titled with
+   * the author's name and bio (drawAuthorPage in site.ts).
    */
   author?(context: PageContext, author: AuthorProfile, list: ListData): RenderedBody;
+  /**
+   * The search page as the site version stores it, with SEARCH_MARKER where the Worker writes the
+   * form and results for each query. A theme without one has it drawn by its page template.
+   */
+  search?(context: PageContext, page: SearchShellData): RenderedBody;
   notFound(context: PageContext): RenderedBody;
+  /** Scripts under the theme's assets/scripts, by their name in `assets`; every page loads them with defer. */
+  scripts?: string[];
+  /** True for a theme the owner uploaded, whose scripts load only once the owner turns them on. */
+  uploaded?: boolean;
+}
+
+/** What the search page's shell shows besides the results Kaku writes in for each query (MinimalSearchEmpty mockup). */
+export interface SearchShellData {
+  /** The results part: SEARCH_MARKER, replaced by the form and the results of each query. */
+  results: SafeHtml;
+  /** The newest posts of the first posts section, offered when a query finds nothing; null when there is none. */
+  recent: { section: SectionInfo; entries: PublishedEntry[] } | null;
 }
 
 export type { HomeBlock };

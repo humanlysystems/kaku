@@ -120,7 +120,7 @@ describe("draft preview hardening", () => {
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       return response.text();
     }));
-    const fontUrl = /url\("(\/_kaku\/fonts\/[^"]+)"\)/.exec(sheets.join("\n"))?.[1];
+    const fontUrl = /url\("(\/_kaku\/themes\/[^"]+\.woff2)"\)/.exec(sheets.join("\n"))?.[1];
     expect(fontUrl).toBeTruthy();
     const font = await call(fontUrl!);
     expect(font.status).toBe(200);

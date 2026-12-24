@@ -23,8 +23,13 @@ export interface HeadInfo {
 export interface DocumentAssets {
   /** Stylesheets in order: the theme's, then the one generated from Style settings. */
   stylesheets: string[];
-  /** Kaku's own scripts, each a file of the site version, so the strict script policy covers them. */
+  /** Kaku's own scripts and the theme's, each a file of the site version, so the strict script policy covers them. Loaded with defer. */
   scripts?: string[];
+  /**
+   * Scripts that must run before the first paint, loaded without defer: the image-frames script,
+   * which hides a picture's alt text and the broken-image icon until the picture arrives.
+   */
+  headScripts?: string[];
   /** The script behind the cookie notice and Google Analytics, on sites with either (src/lib/visitor-script.ts). */
   visitorScript?: string;
 }
@@ -92,7 +97,7 @@ export function renderDocument(context: PageContext, head: HeadInfo, rendered: R
 <html lang="${context.site.language}" data-mode="${appearance.mode}" data-text-size="${appearance.textSize}" data-menu="${appearance.menuPlacement}"${appearance.roundedImages ? raw(' data-rounded=""') : ""}>
 <head>
 ${headTags(context, head)}
-${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}${(assets.scripts ?? []).map((src) => html`<script src="${src}" defer></script>`)}${visitorScriptTag(context.site, assets.visitorScript)}
+${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}${(assets.headScripts ?? []).map((src) => html`<script src="${src}"></script>`)}${(assets.scripts ?? []).map((src) => html`<script src="${src}" defer></script>`)}${visitorScriptTag(context.site, assets.visitorScript)}
 </head>
 <body class="${[rendered.bodyClass, ...styleClasses(appearance)].filter(Boolean).join(" ")}">
 ${cookieNotice(context.site)}${rendered.body}${analyticsBeacon(context.site.webAnalyticsToken)}

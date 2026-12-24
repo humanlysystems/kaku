@@ -121,6 +121,8 @@ export const SEARCH_LIMITS = {
   /** Words of each entry's text kept in the index, so a long post does not grow the file without bound. */
   wordsPerEntry: 2000,
   excerptChars: 240,
+  /** Recent posts the results page offers when a query finds nothing (MinimalSearchEmpty mockup). */
+  recentOnEmpty: 3,
 } as const;
 
 /** A post shows a contents list only when it has at least this many top-level headings (PublishContents mockup). */

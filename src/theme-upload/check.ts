@@ -17,6 +17,7 @@ import type { ThemeManifest } from "../render/types";
 import { checkTemplate, mergedSchema } from "../theme-format/check";
 import { compileTheme, type ThemeBundle, type ThemeFiles } from "../theme-format/compile";
 import { TemplateError } from "../theme-format/errors";
+import { MAX_THEME_TEMPLATE_CHARS } from "../theme-format/limits";
 import { readManifest } from "../theme-format/manifest";
 import { parseTemplate } from "../theme-format/parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "../theme-format/schema";
@@ -180,6 +181,9 @@ function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>,
   const errors: TemplateError[] = [];
   const templates: Partial<Record<TemplateName, ParsedTemplate>> = {};
   const partials: Record<string, ParsedTemplate> = {};
+  // Templates over their total limit are refused by the reader before any is parsed; parsing them here would undo that.
+  const templateChars = [...folder].reduce((total, [path, source]) => total + (path.startsWith("templates/") && typeof source === "string" ? source.length : 0), 0);
+  if (templateChars > MAX_THEME_TEMPLATE_CHARS) return [];
   for (const [path, source] of folder) {
     if (typeof source !== "string") continue;
     const partial = /^templates\/partials\/(.+)\.html$/.exec(path)?.[1];

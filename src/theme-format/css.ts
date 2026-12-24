@@ -241,9 +241,13 @@ function listLoaderErrors(scanned: string, lines: LineMap, errors: StylesheetErr
       errors.add(lines.at(match.index), `${name}( is never closed with ); close it, since Kaku joins the theme's stylesheets.`);
       continue;
     }
-    const problems = listCandidates(scanned.slice(open + 1, close)).map((candidate) => candidateProblem(name, candidate));
-    const problem = problems.find((item) => item !== null);
-    if (problem) errors.add(lines.at(match.index), problem);
+    // Only the first problem is reported, so the rest of a long list is not turned into messages.
+    for (const candidate of listCandidates(scanned.slice(open + 1, close))) {
+      const problem = candidateProblem(name, candidate);
+      if (problem === null) continue;
+      errors.add(lines.at(match.index), problem);
+      break;
+    }
   }
 }
 

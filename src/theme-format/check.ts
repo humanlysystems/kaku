@@ -5,7 +5,7 @@
 
 import { TemplateError, nearestName } from "./errors";
 import { DATE_FORMS } from "./helpers";
-import { MAX_PARTIAL_DEPTH } from "./limits";
+import { MAX_CHECK_ERRORS, MAX_CHECK_STEPS, MAX_PARTIAL_DEPTH } from "./limits";
 import type { FieldSchema, ObjectSchema } from "./schema";
 import { KAKU_PARTS, KAKU_PART_PREFIX, pathText, type HelperArgument, type ParsedTemplate, type PathReference, type SourcePosition, type TemplateNode } from "./types";
 
@@ -72,13 +72,21 @@ function printAdvice(field: FieldSchema, path: string): string | null {
   return field.type === "boolean" ? " Use it with {{#if}}." : null;
 }
 
+/** Thrown when a template's check has read MAX_CHECK_STEPS nodes, as partials placed many times over can make it. */
+class CheckBudgetSpent extends Error {}
+
 class Checker {
   readonly errors: TemplateError[] = [];
+  /** Errors past MAX_CHECK_ERRORS, counted rather than built. */
+  moreErrors = 0;
+  /** Nodes read so far, partials counted each time they are placed. */
+  steps = 0;
 
   constructor(private readonly context: CheckContext) {}
 
   private fail(file: string, at: SourcePosition, reason: string): void {
-    this.errors.push(new TemplateError(file, at, reason));
+    if (this.errors.length < MAX_CHECK_ERRORS) this.errors.push(new TemplateError(file, at, reason));
+    else this.moreErrors += 1;
   }
 
   private resolved(file: string, at: SourcePosition, path: PathReference, scope: Scope): FieldSchema | null {
@@ -92,6 +100,7 @@ class Checker {
   }
 
   private node(node: TemplateNode, scope: Scope, file: string, partialDepth: number): void {
+    if (++this.steps > MAX_CHECK_STEPS) throw new CheckBudgetSpent();
     switch (node.type) {
       case "text":
         return;
@@ -184,8 +193,13 @@ class Checker {
 /** Every mistake in one template, read as the page `schema` describes. Empty when there are none. */
 export function checkTemplate(template: ParsedTemplate, schema: ObjectSchema, context: CheckContext): TemplateError[] {
   const checker = new Checker(context);
-  checker.nodes(template.nodes, { scopes: [schema], inLoop: false }, template.file, 0);
-  return checker.errors;
+  try {
+    checker.nodes(template.nodes, { scopes: [schema], inLoop: false }, template.file, 0);
+  } catch (error) {
+    if (!(error instanceof CheckBudgetSpent)) throw error;
+    return [...checker.errors, new TemplateError(template.file, null, `Checking this template reads more than ${MAX_CHECK_STEPS} placeholders and blocks, counting each partial every time it is placed; place partials fewer times.`)];
+  }
+  return checker.moreErrors === 0 ? checker.errors : [...checker.errors, new TemplateError(template.file, null, `and ${checker.moreErrors} more problems like these.`)];
 }
 
 /** One schema for a template that serves several pages: a field missing from any of them may be empty. */

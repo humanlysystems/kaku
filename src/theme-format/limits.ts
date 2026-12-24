@@ -11,6 +11,18 @@ export const MAX_STYLESHEET_CHARS = 512 * 1024;
 /** Characters in all of a theme's stylesheets together, so many sheets at their own limit cannot fill memory. */
 export const MAX_THEME_CSS_CHARS = 1024 * 1024;
 
+/** Characters in all of a theme's templates and partials together. Each parsed template is held while the theme is checked. */
+export const MAX_THEME_TEMPLATE_CHARS = 1024 * 1024;
+
+/**
+ * Nodes one template's check may read, each partial counted every time it is placed. A partial that
+ * places another many times over, a few levels deep, would otherwise take minutes to check.
+ */
+export const MAX_CHECK_STEPS = 200_000;
+
+/** Errors one template's check reports before the rest are counted, not built. */
+export const MAX_CHECK_ERRORS = 100;
+
 /** Errors one stylesheet reports before the rest are counted, not built. */
 export const MAX_STYLESHEET_ERRORS = 100;
 

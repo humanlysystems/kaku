@@ -7,7 +7,7 @@ import type { ThemeAsset, ThemeManifest } from "../render/types";
 import { checkTemplate, mergedSchema } from "./check";
 import { readStylesheet } from "./css";
 import { TemplateError } from "./errors";
-import { MAX_THEME_CSS_CHARS } from "./limits";
+import { MAX_THEME_CSS_CHARS, MAX_THEME_TEMPLATE_CHARS } from "./limits";
 import { readManifest } from "./manifest";
 import { parseTemplate } from "./parser";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "./schema";
@@ -122,6 +122,9 @@ export function compileTheme(name: string, files: ThemeFiles): { bundle: ThemeBu
   if (manifestText === null) return { bundle: null, errors: [new TemplateError("theme.json", null, "is missing.")] };
   const read = readManifest(manifestText);
   if (!read.manifest) return { bundle: null, errors: read.errors };
+  const templateChars = [...files.keys()].filter((path) => path.startsWith("templates/")).reduce((total, path) => total + (textOf(files, path)?.length ?? 0), 0);
+  // Every parsed template is held while the theme is checked, so their total is capped before any is read.
+  if (templateChars > MAX_THEME_TEMPLATE_CHARS) return { bundle: null, errors: [new TemplateError("templates", null, `The templates hold ${templateChars} characters together; the limit is ${MAX_THEME_TEMPLATE_CHARS}.`)] };
   const errors: TemplateError[] = [];
   const { templates, partials } = readTemplates(files, errors);
   for (const required of REQUIRED_TEMPLATES) if (!templates[required] && !errors.some((error) => error.file === `templates/${required}.html`)) errors.push(new TemplateError(`templates/${required}.html`, null, "is missing; every theme needs base, home, post, list and not-found."));

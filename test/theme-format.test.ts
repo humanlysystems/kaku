@@ -183,6 +183,7 @@ describe("Escaping by place", () => {
     expect(parseError('<a href="{{#if a}}{{else}}x{{/if}}javascript:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
     // A branch that closes a settled link and opens another is checked, though {{else}} drops it.
     expect(parseError('<a href="/x{{#if a}}"><a href="javascript:alert(1){{else}}y{{/if}}">x</a>').message).toContain("javascript:");
+    expect(parseError('<a src="/x{{#if a}}" href="javascript:alert(1){{else}}/y{{/if}}">x</a>').message).toContain("javascript:");
     expect(parseError('<a href="/x{{#if a}}"><a href="java{{else}}y{{/if}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
     // Text before a placeholder cannot join the value into a scheme.
     expect(render('<a href="{{u}}/x{{v}}">x</a>', { u: "/a", v: "b" })).toBe('<a href="/a/xb">x</a>');
@@ -444,6 +445,15 @@ describe("Theme folders", () => {
 
   it("refuses a script outside assets/scripts", () => {
     expect(compileTheme("test", folder(required, { "assets/menu.js": "" })).errors.map((error) => error.message)).toEqual([expect.stringContaining("assets/menu.js: is a script outside assets/scripts")]);
+    // A partial placed many times over, a few levels deep, stops at the check's step limit.
+    const fanOut = Object.fromEntries(Array.from({ length: 7 }, (_, level) => [`partials/f${level}`, level === 6 ? "<i>{{nope}}</i>" : `{{> f${level + 1}}}`.repeat(30)]));
+    const begun = Date.now();
+    const spread = compileTheme("test", folder({ ...required, ...fanOut, "not-found": "{{> f0}}" })).errors.map((error) => error.message);
+    expect(Date.now() - begun).toBeLessThan(5000);
+    expect(spread.some((message) => message.includes("place partials fewer times"))).toBe(true);
+    expect(spread.length).toBeLessThanOrEqual(102);
+    const big = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`partials/p${index}`, " ".repeat(120 * 1024)]));
+    expect(compileTheme("test", folder({ ...required, ...big })).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is")]);
     const sheets = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [`assets/s${index}.css`, `a{}${" ".repeat(400 * 1024)}`]));
     expect(compileTheme("test", folder(required, sheets)).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is")]);
   });

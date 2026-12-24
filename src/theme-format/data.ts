@@ -13,6 +13,7 @@ import { besideTallPhotos } from "../../themes/shared/photo-rows";
 import { privacyLinks } from "../../themes/shared/privacy";
 import { CONTACT_PAGE_PATH } from "../render/comments";
 import type { AuthorProfile, HomeBlockData, ListData, MediaRef, MenuLink, NotesHomeBlockData, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, TermRef, ThemeManifest } from "../render/types";
+import { ownValue } from "../lib/own";
 
 export interface TemplateImage {
   url: string;
@@ -295,7 +296,7 @@ function projectData(entry: PublishedEntry, sectionUrl: string, sections: PageCo
   const [year, kind, client, role] = [fields.year, fields.kind, fields.client, fields.role].map(asText) as [string, string, string, string];
   const gallery = fields.gallery as { images?: unknown } | undefined;
   const photos = entry.gallery.toString() && Array.isArray(gallery?.images) ? gallery.images.length : 0;
-  const knownStatus = STATUS_LABELS[asText(fields.status)] ?? "";
+  const knownStatus = ownValue(STATUS_LABELS, asText(fields.status)) ?? "";
   return {
     line: asText(fields.line) || asText(fields.oneLine),
     group: asText(fields.group),

@@ -267,4 +267,10 @@ describe("a project's cover in a photo layout", () => {
     expect(list).toContain(ICON.url);
     expect(list).not.toContain(PHOTO.url);
   });
+
+  it("draws the site when a stored media id is a name every object has", async () => {
+    const odd = publication({ entryId: "w2", type: "project", path: "/stool", section: "/work", title: "Stool", fields_json: JSON.stringify({ ownPage: true, iconMediaId: "constructor", status: "toString" }) });
+    const page = file(await renderSite(siteWith("year-list", [odd]), async () => null), "/work");
+    expect(page).toContain("Stool");
+  });
 });

@@ -9,6 +9,7 @@ import { bodySchema, checkedBody, storedBody } from "../content/body";
 import { safeUrl } from "../lib/html";
 import { videoLink } from "../lib/video-links";
 import { type HtmlElement, type HtmlNode, htmlText, parseHtml } from "./html";
+import { ownValue } from "../lib/own";
 
 const { nodes, marks } = bodySchema;
 
@@ -176,7 +177,7 @@ class Converter {
   private block(element: HtmlElement): Node[] {
     const tag = element.tag;
     if (tag === "p") return this.textblock(element.children, (content) => nodes.paragraph.create(null, content));
-    const level = HEADINGS[tag];
+    const level = ownValue(HEADINGS, tag);
     if (level) return this.textblock(element.children, (content) => nodes.heading.create({ level }, content));
     if (tag === "blockquote") {
       const inner = this.blocks(element.children);

@@ -30,6 +30,7 @@ import { GHOST_PLACEHOLDER, PACKED_PREFIX, type PreparedItem } from "./model";
 import { firstCategory, type ImportChoices, NEW_SECTION, newSectionPath, sectionBasePath } from "./plan";
 import { republishImages } from "./republish";
 import { deletePrepared, type ImportMeta, readChunk, readMeta, readPacked } from "./store";
+import { ownValue, setOwn } from "../lib/own";
 
 export const IMPORT_STEPS = ["items", "comments", "images", "redirects", "publish"] as const;
 export type ImportStep = (typeof IMPORT_STEPS)[number] | "finished";
@@ -149,8 +150,8 @@ async function addItem(context: RunContext, item: PreparedItem, seq: number): Pr
   const db = env.DB;
   const existing = await db.prepare("SELECT entry_id, added FROM import_items WHERE import_id = ? AND seq = ?").bind(run.id, seq).first<{ entry_id: string | null; added: number }>();
   if (existing?.added) return;
-  const userId = (item.authorKey && choices.authors[item.authorKey]) || run.created_by;
-  const section = item.kind === "post" ? (progress.sectionPaths[firstCategory(item.categories)] ?? null) : null;
+  const userId = (item.authorKey && ownValue(choices.authors, item.authorKey)) || run.created_by;
+  const section = item.kind === "post" ? (ownValue(progress.sectionPaths, firstCategory(item.categories)) ?? null) : null;
   // A message that failed after making the draft left its id here; the draft is filled in, not made twice.
   const entryId = existing?.entry_id ?? (await createDraft(db, item.kind, userId, section));
   if (!existing?.entry_id) await db.prepare("UPDATE import_items SET entry_id = ? WHERE import_id = ? AND seq = ?").bind(entryId, run.id, seq).run();
@@ -367,7 +368,7 @@ async function redirectsStep(context: RunContext): Promise<ImportStep> {
   }
   if (!progress.categoriesRedirected) {
     for (const category of context.meta?.categories ?? []) {
-      const to = progress.sectionPaths[category.name];
+      const to = ownValue(progress.sectionPaths, category.name);
       if (category.oldPath && to) await addImportRedirect(context, category.oldPath, to, "category", sections);
     }
     progress.categoriesRedirected = true;
@@ -517,13 +518,13 @@ export async function resolveSections(db: D1Database, adminPath: string, choices
   const sectionPaths: Record<string, string> = {};
   for (const [category, choice] of Object.entries(choices.sections)) {
     if (!choice.startsWith(NEW_SECTION)) {
-      sectionPaths[category] = choice;
+      setOwn(sectionPaths, category, choice);
       continue;
     }
     const name = choice.slice(NEW_SECTION.length);
     const already = newSections.find((section) => section.name === name);
     if (already) {
-      sectionPaths[category] = already.path;
+      setOwn(sectionPaths, category, already.path);
       continue;
     }
     // The same base path newSectionPath starts from, so every candidate it tries is in this set.
@@ -531,7 +532,7 @@ export async function resolveSections(db: D1Database, adminPath: string, choices
     const taken = (candidate: string) => owned.has(candidate) || isTakenSectionPath(candidate, adminPath, sections.map((section) => section.path)) || newSections.some((section) => section.path === candidate);
     const path = newSectionPath(name, taken);
     newSections.push({ name, path });
-    sectionPaths[category] = path;
+    setOwn(sectionPaths, category, path);
   }
   return { sectionPaths, newSections };
 }

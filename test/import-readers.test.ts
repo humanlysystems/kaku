@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { IMPORT_LIMITS } from "../src/config";
-import { parseHtml, htmlText } from "../src/import/html";
+import { decodeHtml, parseHtml, htmlText } from "../src/import/html";
+import { ownValue, setOwn } from "../src/lib/own";
 import { wordpressShortcodes } from "../src/import/prepare";
 import { htmlToBody, htmlToText } from "../src/import/to-body";
 import { childText, decodeEntities, parseXml, textOf, XmlError } from "../src/import/xml";
@@ -33,6 +34,18 @@ describe("XML reader", () => {
     expect(decodeEntities("&lt;&gt;&amp;&quot;&apos;&#65;&#x42;")).toBe("<>&\"'AB");
     expect(() => decodeEntities("&nbsp;")).toThrow(XmlError);
     expect(decodeEntities("&#x110000;")).toBe("\uFFFD");
+    // Names every object has are not entities, in XML or HTML.
+    expect(() => decodeEntities("&constructor;")).toThrow(XmlError);
+    expect(decodeHtml("&constructor; &toString; &amp;")).toBe("&constructor; &toString; &");
+  });
+
+  it("keeps import choices named like built-in object properties as their own keys", () => {
+    const record: Record<string, string> = {};
+    setOwn(record, "__proto__", "/blog");
+    expect(Object.getPrototypeOf(record)).toBe(Object.prototype);
+    expect(ownValue(record, "__proto__")).toBe("/blog");
+    expect(ownValue(record, "constructor")).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(record))).toEqual(record);
   });
 
   it("caps how deep elements nest", () => {

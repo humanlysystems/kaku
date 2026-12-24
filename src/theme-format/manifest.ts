@@ -10,7 +10,7 @@ const FILE = "theme.json";
 const MODES = ["light", "dark", "auto"] as const;
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
-// Layout ids and option names become keys that Kaku and the admin look up in plain objects, so the
+// Layout ids, option names and theme option names become keys that Kaku and the admin look up in plain objects, so the
 // names every object already has (constructor, valueOf, toString...) are refused.
 const BUILT_IN_NAMES = new Set(Object.getOwnPropertyNames(Object.prototype));
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
@@ -60,6 +60,7 @@ function checkOptions(problems: Problems, options: unknown): void {
     const name = `options[${index}]`;
     if (!isRecord(option)) return void problems.push(`${name} must be an object with name, label and values.`);
     if (typeof option.name !== "string" || !/^[a-z][A-Za-z0-9]{0,39}$/.test(option.name)) problems.push(`${name}.name must start with a lowercase letter and hold only letters and digits.`);
+    else if (BUILT_IN_NAMES.has(option.name)) problems.push(`${name}.name "${option.name}" is a reserved name.`);
     else if (names.has(option.name)) problems.push(`${name}.name "${option.name}" is used twice.`);
     else names.add(option.name);
     if (!isText(option.label)) problems.push(`${name}.label must be a short text.`);

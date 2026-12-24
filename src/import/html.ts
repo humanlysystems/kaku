@@ -4,6 +4,7 @@
 // IMPORT_LIMITS.htmlDepth is flattened, so hostile markup can neither run nor blow the stack.
 
 import { IMPORT_LIMITS } from "../config";
+import { ownValue } from "../lib/own";
 
 export interface HtmlElement {
   tag: string;
@@ -31,7 +32,7 @@ export function decodeHtml(text: string): string {
       const code = entity[1] === "x" || entity[1] === "X" ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1));
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
     }
-    return NAMED[entity] ?? whole;
+    return ownValue(NAMED, entity) ?? whole;
   });
 }
 

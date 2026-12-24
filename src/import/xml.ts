@@ -5,6 +5,7 @@
 // capped. CDATA sections and comments are read; processing instructions are skipped.
 
 import { IMPORT_LIMITS } from "../config";
+import { ownValue } from "../lib/own";
 
 export interface XmlElement {
   /** The qualified name as written, such as wp:post_name. */
@@ -27,7 +28,7 @@ export function decodeEntities(text: string): string {
       const code = entity[1] === "x" ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1));
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
     }
-    const known = PREDEFINED[entity];
+    const known = ownValue(PREDEFINED, entity);
     if (known === undefined) throw new XmlError(`The file uses an entity, &${entity};, that Kaku does not read.`);
     return known;
   });

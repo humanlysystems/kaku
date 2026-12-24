@@ -42,6 +42,7 @@ import { buildSearchIndex } from "../search/index";
 import { LIVE_SEARCH_SCRIPT } from "../search/script";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, siteSearchData } from "./search";
 import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, NotesHomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
+import { ownValue } from "../lib/own";
 
 export interface RenderedFile {
   body: string | Uint8Array;
@@ -115,7 +116,7 @@ const authorProfile = (profile: StoredProfile, input: BuildInput): AuthorProfile
   name: profile.name,
   slug: profile.slug,
   path: authorPath(profile.slug),
-  photo: profile.photoMediaId ? mediaRef(input.media[profile.photoMediaId]) : null,
+  photo: profile.photoMediaId ? mediaRef(ownValue(input.media, profile.photoMediaId)) : null,
   bio: profile.bio,
   website: websiteUrl(profile.website),
   social: socialLinks(profile.social),
@@ -169,8 +170,8 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
   const isNote = publication.type === "note";
   const { html: body, text, onlyPhotos, readingMinutes, contents, firstPhoto, photoCount } = renderStoredBody(publication.body_json, lookup, input.settings.integrations?.support ?? null, { copyButtons: isNote });
   const format = formatOf(publication, fields);
-  const ownCover = mediaRef(input.media[publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")]);
-  const explicitCover = mediaRef(input.media[publication.cover_media_id ?? ""]);
+  const ownCover = mediaRef(ownValue(input.media, publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")));
+  const explicitCover = mediaRef(ownValue(input.media, publication.cover_media_id ?? ""));
   const galleryCover = publication.type === "project" ? projectGalleryCover(fields, lookup) : null;
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   // A photo post hides its cover on its own page; lists show the cover, else its first photo.
@@ -231,7 +232,7 @@ function siteData(input: BuildInput): SiteData {
     origin: input.origin,
     ownerName: general.ownerName,
     intro: general.intro,
-    icon: general.iconMediaId ? mediaRef(input.media[general.iconMediaId]) : null,
+    icon: general.iconMediaId ? mediaRef(ownValue(input.media, general.iconMediaId)) : null,
     social: socialLinks(general.social),
     menus: input.menus,
     appearance,
@@ -394,7 +395,7 @@ function headDefaults(input: BuildInput): HeadDefaults {
   return {
     searchTitle: seo.searchTitle ?? "",
     description: seo.defaultDescription ?? "",
-    shareImage: seo.shareImageMediaId ? mediaRef(input.media[seo.shareImageMediaId]) : null,
+    shareImage: seo.shareImageMediaId ? mediaRef(ownValue(input.media, seo.shareImageMediaId)) : null,
   };
 }
 

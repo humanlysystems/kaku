@@ -20,6 +20,7 @@ import { ImportFileError, prepareExport, readExport, SOURCE_FILE_LABEL } from ".
 import { importReport, type ImportRow, redirectsCsv } from "../import/report";
 import { claimSectionStatements, initialProgress, queueImport, resolveSections, sectionClaimOwner, STALLED_AFTER_MS } from "../import/run";
 import { forgetReadyImport, storePrepared } from "../import/store";
+import { ownValue, setOwn } from "../lib/own";
 
 const ROW_COLUMNS = "id, source, file_name, file_bytes, status, found_json, choices_json, step, progress_json, error, created_at, started_at, finished_at";
 const ACTIVE = "('ready', 'running', 'stopping')";
@@ -119,19 +120,19 @@ async function readChoices(context: ApiContext, found: ImportFound): Promise<Imp
   const sentSections = asBody(body.sections ?? {});
   const sections: Record<string, string> = {};
   for (const category of found.categories) {
-    const choice = sentSections[category.name];
+    const choice = ownValue(sentSections, category.name);
     if (typeof choice !== "string" || !(sectionPaths.has(choice) || choice === `${NEW_SECTION}${category.name}` || (choice.startsWith(NEW_SECTION) && found.categories.some((other) => choice === `${NEW_SECTION}${other.name}`)))) {
       throw badRequest(`Choose a section for ${category.name || "posts without a category"}.`, { field: "sections" });
     }
-    sections[category.name] = choice;
+    setOwn(sections, category.name, choice);
   }
   const userIds = new Set((await db.prepare("SELECT id FROM users WHERE disabled_at IS NULL").all<{ id: string }>()).results.map((user) => user.id));
   const sentAuthors = asBody(body.authors ?? {});
   const authors: Record<string, string> = {};
   for (const author of found.authors) {
-    const choice = sentAuthors[author.key];
+    const choice = ownValue(sentAuthors, author.key);
     if (typeof choice !== "string" || !userIds.has(choice)) throw badRequest(`Choose a Kaku user for ${author.name}.`, { field: "authors" });
-    authors[author.key] = choice;
+    setOwn(authors, author.key, choice);
   }
   return { sections, authors, copyImages: bool(body, "copyImages", true), importComments: bool(body, "importComments", true), status: oneOf(body, "status", ["keep", "drafts"] as const) };
 }

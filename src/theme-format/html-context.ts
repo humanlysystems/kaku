@@ -203,7 +203,10 @@ export class HtmlContext {
       case "after-attribute-name":
         if (character === "=") current.state = "before-value";
         else if (character === ">") current.state = "data";
-        else if (!isSpace(character) && character !== "/") {
+        // As browsers read it, a "/" here ends the attribute: an "=" after it starts a new attribute
+        // name, so <img alt /="..."> holds an attribute named ="..., not alt with a quoted value.
+        else if (character === "/") current.state = "in-tag";
+        else if (!isSpace(character)) {
           this.name = character;
           current.state = "attribute-name";
         }
@@ -253,12 +256,54 @@ export class HtmlContext {
   }
 
   private endValue(offset: number, next: HtmlState): void {
-    // Browsers drop whitespace and control characters inside a scheme, so they are dropped here too.
-    // eslint-disable-next-line no-control-regex
-    const scheme = this.snapshotValue.literal.replace(/[\u0000-\u0020]/g, "");
-    if (this.snapshotValue.attributeKind === "url" && REFERENCE_IN_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot spell their scheme with character references such as &#106;; write the address plainly.");
-    if (this.snapshotValue.attributeKind === "url" && SCRIPT_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot use javascript:, vbscript: or data: addresses.");
+    if (this.snapshotValue.attributeKind === "url") checkScheme(offset, this.snapshotValue.literal);
     this.snapshotValue.state = next;
     this.snapshotValue.attributeKind = "plain";
   }
+
+  /** True while the HTML is inside a quoted link attribute value, where the literal so far is a link's start. */
+  private inLinkValue(): boolean {
+    const current = this.snapshotValue;
+    return current.attributeKind === "url" && (current.state === "value-double" || current.state === "value-single");
+  }
+
+  /**
+   * Called at a block's {{else}} and at its close, with the place the block started. Only one branch's
+   * text reaches the page, and the value's end sees only the last branch, so inside a link each branch's
+   * link start is checked here. A branch that adds text while the scheme is unsettled must settle it
+   * itself, as {{#if a}}/notes{{/if}} does: otherwise its text joins the text around the block into a
+   * scheme no single reading checked, as in {{#if a}}java{{else}}https{{/if}}script:.
+   */
+  endBranch(offset: number, start: HtmlSnapshot): void {
+    if (!this.inLinkValue()) return;
+    const { literal } = this.snapshotValue;
+    if (literal === start.literal) return;
+    checkScheme(offset, literal);
+    if (!HtmlContext.schemeSettled(literal)) throw new HtmlRefusal(offset, "Write the start of a link outside {{#if}} blocks: text in a block here would join the text around it into the link's scheme.");
+  }
+
+  /**
+   * The literal a link value carries on after a block. A branch that left the scheme unsettled added no
+   * text (endBranch refuses the rest), so its literal is the block's start; the text after the block
+   * is checked against that one, since a settled branch cannot be joined into a scheme any more.
+   */
+  literalAfterBlock(branchLiterals: readonly string[]): string {
+    const current = this.snapshotValue.literal;
+    if (!this.inLinkValue()) return current;
+    return branchLiterals.find((literal) => !HtmlContext.schemeSettled(literal)) ?? current;
+  }
+
+  /** True once a link's start holds ":", "/", "?" or "#": text after it can no longer change the scheme. */
+  static schemeSettled(literal: string): boolean {
+    return /[:/?#]/.test(literal);
+  }
+}
+
+/** Refuses a link start that is, or spells with character references, a script scheme. */
+function checkScheme(offset: number, literal: string): void {
+  // Browsers drop whitespace and control characters inside a scheme, so they are dropped here too.
+  // eslint-disable-next-line no-control-regex
+  const scheme = literal.replace(/[\u0000-\u0020]/g, "");
+  if (REFERENCE_IN_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot spell their scheme with character references such as &#106;; write the address plainly.");
+  if (SCRIPT_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot use javascript:, vbscript: or data: addresses.");
 }

@@ -139,7 +139,19 @@ describe("an import", () => {
     expect(await env.DB.prepare("SELECT state FROM import_images WHERE import_id = ?").bind(id).first()).toEqual({ state: "failed" });
     const body = await env.DB.prepare("SELECT body_json FROM entries WHERE slug = 'retry-notes'").first<{ body_json: string }>();
     expect(body?.body_json).toContain("https://oldsite.example/wp-content/uploads/2024/03/window.jpg");
-    expect((await call(`/ctrl/api/imports/${id}/retry-images`, { cookie: owner, body: {} })).status).toBe(200);
+    // While another import runs, Try again is refused and changes nothing.
+    const other = await upload(owner, WXR.replaceAll("notes-on-slow-mornings", "retry-other").replaceAll("<wp:post_name><![CDATA[about]]>", "<wp:post_name><![CDATA[about-other]]>"));
+    await env.DB.prepare("UPDATE imports SET status = 'running' WHERE id = ?").bind(other).run();
+    expect((await call(`/ctrl/api/imports/${id}/retry-images`, { cookie: owner, body: {} })).status).toBe(409);
+    expect(await env.DB.prepare("SELECT status FROM imports WHERE id = ?").bind(id).first()).toEqual({ status: "done" });
+    expect(await env.DB.prepare("SELECT state FROM import_images WHERE import_id = ?").bind(id).first()).toEqual({ state: "failed" });
+    await env.DB.prepare("UPDATE imports SET status = 'stopped' WHERE id = ?").bind(other).run();
+    const retrier = await signedInAs("import-retrier@example.com", "owner");
+    expect((await call(`/ctrl/api/imports/${id}/retry-images`, { cookie: retrier, body: {} })).status).toBe(200);
+    const retrierId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'import-retrier@example.com'").first<{ id: string }>())!.id;
+    const progress = JSON.parse((await env.DB.prepare("SELECT progress_json FROM imports WHERE id = ?").bind(id).first<{ progress_json: string }>())!.progress_json) as { retryBy: string };
+    expect(progress.retryBy).toBe(retrierId);
+    expect(await env.DB.prepare("SELECT user_id FROM audit_log WHERE action = 'import_images_retried' AND target = ?").bind(id).all()).toMatchObject({ results: [{ user_id: retrierId }] });
     expect(await drain(id)).toBe("done");
     expect(await env.DB.prepare("SELECT state FROM import_images WHERE import_id = ?").bind(id).first()).toEqual({ state: "failed" });
   });

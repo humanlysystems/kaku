@@ -155,10 +155,31 @@ describe("Escaping by place", () => {
     // A closing tag with a quoted value: browsers read past the ">" inside the quotes.
     expect(parseError('</p title="><i x="><meta http-equiv=refresh>">').message).toContain("closing tag");
     expect(render("<p>x</p >", {})).toBe("<p>x</p >");
+    // A "/" after an attribute name ends it: browsers read ="... after it as a new attribute name, not a value.
+    expect(parseError('<img alt /="><meta http-equiv=refresh content=0;url=//x>">').message).toContain("<meta>");
+    expect(parseError('<a x /=" onclick=y">x</a>').message).toContain("onclick");
+    expect(render('<img alt="" />', {})).toBe('<img alt="" />');
     // Declarations other than comments, such as CDATA inside svg, are read by other rules.
     expect(parseError('<svg><![CDATA[><a {{v}}>]]></svg>').message).toContain("<! declarations");
     expect(parseError("<!DOCTYPE html><p>x</p>").message).toContain("<! declarations");
     expect(parseError("<?php x ?>").message).toContain("processing instructions");
+  });
+
+  it("checks a link's scheme in each branch of a block", () => {
+    // A branch the value's end never sees still reaches the page.
+    expect(parseError('<a href="{{#if site.title}}javascript:alert(1){{else}}{{/if}}">x</a>').message).toContain("javascript:");
+    expect(parseError('<a href="{{#if a}}&#106;avascript:alert(1){{/if}}">x</a>').message).toContain("character references");
+    // Branch text joined with the text around the block into a scheme.
+    expect(parseError('<a href="{{#if a}}java{{else}}https{{/if}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
+    expect(parseError('<a href="{{#if a}}{{else}}x{{/if}}javascript:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
+    expect(parseError('<a href="{{#each list}}java{{/each}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
+    // The empty branch leaves the scheme open, so the text after the block is read from the block's start.
+    expect(parseError('<a href="{{#if a}}/x{{/if}}javascript:alert(1)">x</a>').message).toContain("javascript:");
+    expect(parseError('<a href="ja{{#if a}}/x{{/if}}vascript:alert(1)">x</a>').message).toContain("javascript:");
+    // Branches that settle the scheme themselves, and placeholders, are fine.
+    expect(render('<a href="{{#if a}}/notes{{else}}/{{/if}}">x</a>', { a: true })).toBe('<a href="/notes">x</a>');
+    expect(render('<a href="/tag/{{#if a}}x{{else}}y{{/if}}">x</a>', { a: false })).toBe('<a href="/tag/y">x</a>');
+    expect(render('<a href="{{#if a}}{{u}}{{else}}/{{/if}}">x</a>', { a: true, u: "/p" })).toBe('<a href="/p">x</a>');
   });
 
   it("drops a script scheme split by a tab or newline later in a link", () => {
@@ -296,6 +317,17 @@ describe("Stylesheets", () => {
     expect(errors('a{background:-webkit-image-set("https://evil.example/x.png" 1x)}')[0]).toContain("image-set() with a quoted address");
     expect(errors('@font-face{src:src("https://evil.example/a.woff2")}')[0]).toContain("src() with a quoted address");
     expect(errors("a{background:image-set(url(images/b.png) 1x)}")).toEqual([]);
+    // A comment, a later candidate or a var() does not slip a quoted address past the check.
+    expect(errors('a{background:image-set(/**/"https://evil.example/x.png" 1x)}')[0]).toContain("image-set() with a quoted address");
+    expect(errors('a{background:image-set(url(images/b.png) 1x, "https://evil.example/x.png" 2x)}')[0]).toContain("image-set() with a quoted address");
+    expect(errors("a{--a:'https://evil.example/x.png';background:image-set(var(--a))}")[0]).toContain("image-set() may list only url() files");
+    expect(errors("a{background:image-set(url(images/b.png) 1x, var(--a) 2x)}")[0]).toContain("image-set() may list only url() files");
+    expect(errors('@font-face{src:src(/* x */"https://evil.example/a.woff2")}')[0]).toContain("src() with a quoted address");
+    // Neither an escaped slash nor a string opens a comment that hides the next rule.
+    expect(errors('a{content:"/*"}b{background:image-set("https://evil.example/x.png" 1x)}c{content:"*/"}')[0]).toContain("image-set() with a quoted address");
+    expect(errors('a{x:\\/*;background:image-set("https://evil.example/x.png" 1x);y:*/}')[0]).toContain("image-set() with a quoted address");
+    expect(errors('a{background:image-set(url(images/b.png) type("image/png") 1x, url(images/b.png) 2x)}')).toEqual([]);
+    expect(errors("/* @import and image-set(\"https://x\") in a comment */ a{color:red}")).toEqual([]);
   });
 });
 

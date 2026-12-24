@@ -155,6 +155,7 @@ class Parser {
     this.trimStandalone(index);
     this.guarded(() => this.html.beforeBlock(offset));
     this.requireSamePlace(block, at);
+    this.guarded(() => this.html.endBranch(offset, block.start));
     block.firstBranchEnd = this.html.snapshot();
     block.target = block.node.otherwise;
     this.html.restore(block.start);
@@ -167,10 +168,13 @@ class Parser {
     this.trimStandalone(index);
     this.guarded(() => this.html.beforeBlock(offset));
     this.requireSamePlace(block, at);
+    this.guarded(() => this.html.endBranch(offset, block.start));
     // Either branch may have run, and an {{#each}} body may run any number of times, so a link
-    // attribute counts as unwritten after the block if it was unwritten at either end.
+    // attribute counts as unwritten after the block if it was unwritten at either end. Without an
+    // {{else}} the other branch is the empty one, which ends where the block started.
     const end = this.html.snapshot();
-    this.html.restore({ ...end, valueStart: block.start.valueStart || end.valueStart || Boolean(block.firstBranchEnd?.valueStart) });
+    const otherBranch = block.firstBranchEnd ?? block.start;
+    this.html.restore({ ...end, valueStart: block.start.valueStart || end.valueStart || otherBranch.valueStart, literal: this.html.literalAfterBlock([end.literal, otherBranch.literal]) });
     this.open.pop();
   }
 

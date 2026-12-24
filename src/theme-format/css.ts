@@ -7,12 +7,118 @@ import { LineMap, TemplateError } from "./errors";
 const URL_FUNCTION = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi;
 const IMPORT = /@import\b/gi;
 const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(/gi;
-// image-set() and src() also load a quoted string without url(); Kaku refuses them so every file a
-// stylesheet loads goes through the url() check below.
-const STRING_LOADER = /\b(?:-webkit-)?(image-set|src)\(\s*["']/gi;
+// image-set() and src() also load a quoted string, or a var() holding one, without url(); Kaku lets
+// them list only url() candidates, so every file a stylesheet loads goes through the url() check below.
+const LIST_LOADER = /\b(?:-webkit-)?(image-set|src)\(/gi;
+// A type() hint in an image-set() candidate holds a MIME type, not an address, so its string may stay.
+const TYPE_HINT = /\btype\(\s*(?:"[^"]*"|'[^']*')\s*\)/gi;
 
 /** CSS with its backslash escapes read, to spot a url( or @import spelt with escapes. */
 const unescaped = (css: string): string => css.replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16) || 0xfffd)).replace(/\\(.)/g, "$1");
+
+/** The index just past the quoted string that opens at `start`, reading backslash escapes inside it. */
+function stringEnd(css: string, start: number): number {
+  const quote = css[start];
+  let index = start + 1;
+  while (index < css.length && css[index] !== quote && css[index] !== "\n") index += css[index] === "\\" ? 2 : 1;
+  return index + 1;
+}
+
+/**
+ * The CSS with each comment turned into spaces, keeping offsets and line breaks for error lines. It
+ * reads escapes and strings as a browser does: `\/*` is an escaped slash and `"/*"` a string, so
+ * neither opens a comment that could hide the rule after it from the scans below.
+ */
+function withoutComments(css: string): string {
+  let out = "";
+  let index = 0;
+  while (index < css.length) {
+    const char = css[index]!;
+    if (char === "\\") {
+      out += css.slice(index, index + 2);
+      index += 2;
+    } else if (char === '"' || char === "'") {
+      const end = stringEnd(css, index);
+      out += css.slice(index, end);
+      index = end;
+    } else if (char === "/" && css[index + 1] === "*") {
+      const close = css.indexOf("*/", index + 2);
+      const end = close === -1 ? css.length : close + 2;
+      out += css.slice(index, end).replace(/[^\n]/g, " ");
+      index = end;
+    } else {
+      out += char;
+      index += 1;
+    }
+  }
+  return out;
+}
+
+/** The index of the `)` closing the parenthesis at `open`, skipping strings and nested parentheses; -1 when it never closes. */
+function closingParen(css: string, open: number): number {
+  let depth = 0;
+  let index = open;
+  while (index < css.length) {
+    const char = css[index]!;
+    if (char === "\\") index += 2;
+    else if (char === '"' || char === "'") index = stringEnd(css, index);
+    else {
+      if (char === "(") depth += 1;
+      else if (char === ")" && --depth === 0) return index;
+      index += 1;
+    }
+  }
+  return -1;
+}
+
+/** The candidates of one image-set() or src() argument list, split at its top-level commas. */
+function listCandidates(args: string): string[] {
+  const candidates: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let index = 0;
+  while (index < args.length) {
+    const char = args[index]!;
+    if (char === "\\") index += 2;
+    else if (char === '"' || char === "'") index = stringEnd(args, index);
+    else {
+      if (char === "(") depth += 1;
+      else if (char === ")") depth -= 1;
+      else if (char === "," && depth === 0) {
+        candidates.push(args.slice(start, index));
+        start = index + 1;
+      }
+      index += 1;
+    }
+  }
+  candidates.push(args.slice(start));
+  return candidates;
+}
+
+/** Why one candidate of an image-set() or src() list may load a file without the url() check, or null when it is a url(). */
+function candidateProblem(name: string, candidate: string): string | null {
+  const trimmed = candidate.trim();
+  const opensWithUrl = /^url\(/i.test(trimmed);
+  const urlEnd = opensWithUrl ? closingParen(trimmed, 3) : -1;
+  const rest = (urlEnd === -1 ? trimmed : trimmed.slice(urlEnd + 1)).replace(TYPE_HINT, "");
+  if (/["']/.test(rest)) return `${name}() with a quoted address is not supported: write each file as url(), which Kaku checks is in the theme's assets folder.`;
+  if (/\bvar\(/i.test(rest) || !opensWithUrl) return `${name}() may list only url() files, not ${trimmed.slice(0, 40) || "nothing"}: write each file as url(), which Kaku checks is in the theme's assets folder.`;
+  return null;
+}
+
+/** Errors for every image-set(), -webkit-image-set() and src() whose list holds anything but url() candidates. */
+function listLoaderErrors(file: string, scanned: string, lines: LineMap): TemplateError[] {
+  const errors: TemplateError[] = [];
+  for (const match of scanned.matchAll(LIST_LOADER)) {
+    const open = match.index + match[0].length - 1;
+    const close = closingParen(scanned, open);
+    const name = match[1]!.toLowerCase();
+    const problems = listCandidates(scanned.slice(open + 1, close === -1 ? scanned.length : close)).map((candidate) => candidateProblem(name, candidate));
+    const problem = problems.find((item) => item !== null);
+    if (problem) errors.push(new TemplateError(file, lines.at(match.index), problem));
+  }
+  return errors;
+}
 
 /** A path inside assets/, from a url() written in the stylesheet at `file`; null when it leaves the folder. */
 function resolveInAssets(file: string, reference: string): string | null {
@@ -35,9 +141,11 @@ function resolveInAssets(file: string, reference: string): string | null {
 export function readStylesheet(file: string, css: string, assets: ReadonlySet<string>): { css: string; errors: TemplateError[] } {
   const lines = new LineMap(css);
   const errors: TemplateError[] = [];
-  for (const match of css.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
-  for (const match of css.matchAll(STRING_LOADER)) errors.push(new TemplateError(file, lines.at(match.index), `${match[1]}() with a quoted address is not supported: write each file as url(), which Kaku checks is in the theme's assets folder.`));
-  if ((unescaped(css).match(FETCHING) ?? []).length > (css.match(FETCHING) ?? []).length) errors.push(new TemplateError(file, null, "The stylesheet spells url() or @import with backslash escapes; write them plainly."));
+  // Every scan reads the CSS a browser reads: a comment between tokens, as in image-set(/**/"https://x"), hides nothing.
+  const scanned = withoutComments(css);
+  for (const match of scanned.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
+  errors.push(...listLoaderErrors(file, scanned, lines));
+  if ((unescaped(scanned).match(FETCHING) ?? []).length > (scanned.match(FETCHING) ?? []).length) errors.push(new TemplateError(file, null, "The stylesheet spells url() or @import with backslash escapes; write them plainly."));
   const rewritten = css.replace(URL_FUNCTION, (whole, double: string | undefined, single: string | undefined, bare: string | undefined, offset: number) => {
     const reference = (double ?? single ?? bare ?? "").trim();
     const outside = /^[a-z][a-z0-9+.-]*:/i.test(reference) || reference.startsWith("/") || reference.startsWith("\\");

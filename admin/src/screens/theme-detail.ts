@@ -83,7 +83,7 @@ function scriptsGroup(state: DetailState): HTMLElement | null {
   toggle.input.addEventListener("change", () => {
     const enabled = toggle.input.checked;
     toggle.input.checked = !enabled;
-    void state.change(() => api.put<ThemesResponse>(`${API}/${theme.id}/scripts`, { enabled }), enabled ? "Turning on a theme’s scripts" : "Turning off a theme’s scripts", enabled ? `${theme.name}’s scripts are on.` : `${theme.name}’s scripts are off.`);
+    void state.change(() => api.put<ThemesResponse>(`${API}/${theme.id}/scripts`, { enabled, versionId: theme.current.id }), enabled ? "Turning on a theme’s scripts" : "Turning off a theme’s scripts", enabled ? `${theme.name}’s scripts are on.` : `${theme.name}’s scripts are off.`);
   });
   return group("Scripts", [toggle.element]);
 }

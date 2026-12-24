@@ -57,6 +57,8 @@ export interface ImportProgress {
   jobId: string | null;
   /** Set by Try again: only the images that failed are copied again, then their items republished. */
   retry: boolean;
+  /** Who chose Try again: the live copies it republishes are theirs, not the first run's starter's. */
+  retryBy?: string | null;
   failures: number;
   stepStartedAt: string;
 }
@@ -313,7 +315,8 @@ async function settleEntryImages(context: RunContext, entryId: string, copies: R
   const body = settleImages(entry.body_json, copies);
   if (body !== null) await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, saveMeta(run));
   if (!progress.retry) return;
-  const republished = await republishImages(env.DB, entry, copies, run.created_by);
+  // Progress written before retryBy existed falls back to the starter, as Try again did then.
+  const republished = await republishImages(env.DB, entry, copies, progress.retryBy ?? run.created_by);
   progress.jobId = republished.jobId ?? progress.jobId;
 }
 

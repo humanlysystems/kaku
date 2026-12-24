@@ -202,18 +202,23 @@ async function pollImport(context: ApiContext, params: Record<string, string>): 
 /** Try again: the images that were not copied are fetched once more, and the posts using them updated. */
 async function retryImages(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "settings");
-  requireRecentSignIn(context);
+  const session = requireRecentSignIn(context);
   const row = await importRow(context, params.id);
   if (row.status !== "done" && row.status !== "stopped") throw conflict("Wait until the import finishes.");
   const db = context.env.DB;
-  const running = await db.prepare("SELECT 1 FROM imports WHERE status IN ('running', 'stopping') LIMIT 1").first();
-  if (running) throw conflict("Another import is running. Try again when it finishes.");
-  const progress = { ...JSON.parse(row.progress_json), retry: true, imagePhase: "copy", nextSeq: 0, failures: 0, stepStartedAt: nowIso() };
+  const progressJson = JSON.stringify({ ...JSON.parse(row.progress_json), retry: true, retryBy: session.user.id, imagePhase: "copy", nextSeq: 0, failures: 0, stepStartedAt: nowIso() });
   const now = nowIso();
-  await db.batch([
-    db.prepare("UPDATE import_images SET state = 'waiting' WHERE import_id = ? AND state IN ('not_found', 'timeout', 'failed')").bind(row.id),
-    db.prepare("UPDATE imports SET status = 'running', step = 'images', progress_json = ?, finished_at = NULL, updated_at = ? WHERE id = ? AND status IN ('done', 'stopped')").bind(JSON.stringify(progress), now, row.id),
+  // The same guard as startImport: one import runs at a time, checked in the statement that starts this one.
+  // The images and the audit row follow only when that statement wrote this request's progress.
+  const startedHere = { sql: "EXISTS (SELECT 1 FROM imports WHERE id = ? AND status = 'running' AND progress_json = ?)", bindings: [row.id, progressJson] };
+  const [started] = await db.batch([
+    db
+      .prepare("UPDATE imports SET status = 'running', step = 'images', progress_json = ?, finished_at = NULL, updated_at = ? WHERE id = ? AND status IN ('done', 'stopped') AND NOT EXISTS (SELECT 1 FROM imports WHERE status IN ('running', 'stopping'))")
+      .bind(progressJson, now, row.id),
+    db.prepare(`UPDATE import_images SET state = 'waiting' WHERE import_id = ? AND state IN ('not_found', 'timeout', 'failed') AND ${startedHere.sql}`).bind(row.id, ...startedHere.bindings),
+    auditFor(context, { action: "import_images_retried", target: row.id, outcome: "done", userId: session.user.id }, startedHere),
   ]);
+  if (!started?.meta.changes) throw conflict("Another import is running. Try again when it finishes.");
   await queueImport(context.env, row.id);
   return json({ ok: true });
 }

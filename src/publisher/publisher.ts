@@ -174,8 +174,11 @@ export class Publisher extends DurableObject<Env> {
   private async run(runnerId: string): Promise<void> {
     this.resolveUnansweredDeletions();
     await this.reconcileActivation();
-    const applied = await this.applyPendingOps(runnerId);
-    const { results: jobs } = await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
+    const { applied, more } = await this.applyPendingOps(runnerId);
+    // A run cut short by OPS_PER_RUN builds nothing: the next run carries on, and the build waits until
+    // every operation that may be applied is. A released import's operations, often more than one
+    // run's worth, so go live in one build, as the hold promised (src/publisher/holds.ts).
+    const { results: jobs } = more ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
     try {
       if (jobs.length > 0) await this.buildAndSwitch(runnerId, applied);
       await this.cleanUp(runnerId);
@@ -190,8 +193,11 @@ export class Publisher extends DurableObject<Env> {
     if (later) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
-  /** Applies every operation numbered after the watermark, in order. Returns the new watermark. */
-  private async applyPendingOps(runnerId: string): Promise<number> {
+  /**
+   * Applies the operations numbered after the watermark, in order, up to OPS_PER_RUN of them. Returns
+   * the new watermark, and whether more were left for the next run.
+   */
+  private async applyPendingOps(runnerId: string): Promise<{ applied: number; more: boolean }> {
     const db = this.env.DB;
     await db.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES (?, '0', 0) ON CONFLICT (key) DO NOTHING").bind(WATERMARK_KEY).run();
     let applied = Number((await db.prepare("SELECT value_json FROM published_state WHERE key = ?").bind(WATERMARK_KEY).first<{ value_json: string }>())?.value_json ?? 0);
@@ -202,9 +208,10 @@ export class Publisher extends DurableObject<Env> {
       if (!(await applyOp(db, this.reader(), JSON.parse(row.payload_json) as SiteOp, row.seq, applied))) break;
       applied = row.seq;
     }
-    // More operations than one run applies: come back for the rest straight after this build.
-    if (results.length === OPS_PER_RUN) await this.ctx.storage.setAlarm(Date.now() + 1000);
-    return applied;
+    // More operations than one run applies: come back for the rest straight away.
+    const more = results.length === OPS_PER_RUN;
+    if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    return { applied, more };
   }
 
   private reader(): StateReader {

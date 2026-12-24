@@ -222,6 +222,9 @@ async function installVersion(context: ApiContext, params: Record<string, string
   return json({ themes: await themeViews(db) });
 }
 
+/** Shown when the theme moved to another version after the owner opened its page. */
+const THEME_CHANGED = "This theme changed. Reload to see its current version.";
+
 async function ownedTheme(db: D1Database, id: string): Promise<ThemeRow> {
   const theme = await themeById(db, id);
   if (!theme) throw notFound("This theme is no longer on the site.");
@@ -257,15 +260,24 @@ async function setScripts(context: ApiContext, params: Record<string, string>): 
   const { user } = requireThemeOwner(context);
   const db = context.env.DB;
   const theme = await ownedTheme(db, params.id ?? "");
-  const enabled = bool(asBody(await readJson(context.request, JSON_BODY_BYTES)), "enabled");
+  const body = asBody(await readJson(context.request, JSON_BODY_BYTES));
+  const enabled = bool(body, "enabled");
+  // The version the owner saw on the theme's page. The switch is a decision about that version's
+  // code, so it only lands while that version is still current: a new version installed in the
+  // meantime keeps its scripts off until someone reviews it.
+  const versionId = text(body, "versionId", { max: 64 });
+  if (theme.current_version_id !== versionId) throw conflict(THEME_CHANGED);
   const appearance = await holdSettings(db, "appearance");
   const active = parseUploadedThemeKey(appearance.value.theme)?.themeId === theme.id;
-  const rebuild = active && enabled !== (theme.scripts_enabled === 1) ? recordOp(db, { kind: "rebuild" }, `theme-scripts:${randomId()}`, user.id) : { statements: [], jobId: null };
-  await db.batch([
-    db.prepare("UPDATE uploaded_themes SET scripts_enabled = ? WHERE id = ?").bind(enabled ? 1 : 0, theme.id),
+  const stillReviewed = "EXISTS (SELECT 1 FROM uploaded_themes WHERE id = ? AND current_version_id = ?)";
+  // Runs before the UPDATE, so it sees the stored switch: a rebuild only when the guarded row really flips.
+  const rebuild = active ? recordOp(db, { kind: "rebuild" }, `theme-scripts:${randomId()}`, user.id, { sql: `${stillReviewed} AND EXISTS (SELECT 1 FROM uploaded_themes WHERE id = ? AND scripts_enabled <> ?)`, binds: [theme.id, versionId, theme.id, enabled ? 1 : 0] }) : { statements: [], jobId: null };
+  const results = await db.batch([
     ...rebuild.statements,
-    auditFor(context, { action: enabled ? "theme_scripts_on" : "theme_scripts_off", target: theme.id, outcome: "done" }),
+    db.prepare("UPDATE uploaded_themes SET scripts_enabled = ? WHERE id = ? AND current_version_id = ?").bind(enabled ? 1 : 0, theme.id, versionId),
+    auditFor(context, { action: enabled ? "theme_scripts_on" : "theme_scripts_off", target: theme.id, outcome: "done" }, { sql: stillReviewed, bindings: [theme.id, versionId] }),
   ]);
+  if (!results[rebuild.statements.length]?.meta.changes) throw conflict(THEME_CHANGED);
   await sendJob(context.env, rebuild.jobId);
   return json({ themes: await themeViews(db) });
 }

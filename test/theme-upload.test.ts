@@ -224,7 +224,7 @@ describe("uploading themes through the API", () => {
     const owner = await signedInAs("theme-versions@site.example", "owner");
     const first = await uploadAndInstall(owner, "Tidewater", "1.0.0");
     const firstTheme = first.themes.themes.find((item) => item.name === "Tidewater")!;
-    expect((await call(`/ctrl/api/appearance/themes/${firstTheme.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true } })).status).toBe(200);
+    expect((await call(`/ctrl/api/appearance/themes/${firstTheme.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true, versionId: firstTheme.current.id } })).status).toBe(200);
     const second = await checkZip(owner, await buildZip(themeEntries("Tidewater", {}, "1.1.0")));
     const secondBody = (await second.json()) as CheckBody;
     expect(secondBody.newVersionOf).toMatchObject({ name: "Tidewater", version: "1.0.0" });
@@ -292,10 +292,28 @@ describe("uploading themes through the API", () => {
     const on = await loadUploadedTheme(theme.current.key, load, [theme.id]);
     expect(on?.scripts).toEqual(["scripts/menu.js"]);
     expect(Object.keys(on?.assets ?? {})).toContain("scripts/menu.js");
-    const switched = (await (await call(`/ctrl/api/appearance/themes/${theme.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true } })).json()) as ThemesBody;
+    const switched = (await (await call(`/ctrl/api/appearance/themes/${theme.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true, versionId: theme.current.id } })).json()) as ThemesBody;
     expect(switched.themes.find((item) => item.id === theme.id)?.scriptsEnabled).toBe(true);
     const { readBuildInput } = await import("../src/publisher/build");
     expect((await readBuildInput(env)).uploadedThemeScripts).toContain(theme.id);
+  });
+
+  it("turns scripts on only for the version the owner was shown", async () => {
+    const owner = await signedInAs("theme-scripts-race@site.example", "owner");
+    const first = await uploadAndInstall(owner, "Beacon", "1.0.0", { "assets/scripts/menu.js": "1;" });
+    const shown = first.themes.themes.find((item) => item.name === "Beacon")!;
+    // A newer version lands while the owner still has 1.0.0 on screen.
+    const second = await uploadAndInstall(owner, "Beacon", "1.1.0", { "assets/scripts/menu.js": "2;" });
+    const current = second.themes.themes.find((item) => item.name === "Beacon")!;
+    const auditRows = () => env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'theme_scripts_on' AND target = ?").bind(shown.id).first("n");
+    const stale = await call(`/ctrl/api/appearance/themes/${shown.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true, versionId: shown.current.id } });
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as { message: string }).message).toBe("This theme changed. Reload to see its current version.");
+    expect(await env.DB.prepare("SELECT scripts_enabled FROM uploaded_themes WHERE id = ?").bind(shown.id).first("scripts_enabled")).toBe(0);
+    expect(await auditRows()).toBe(0);
+    expect((await call(`/ctrl/api/appearance/themes/${shown.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true } })).status).toBe(400);
+    expect((await call(`/ctrl/api/appearance/themes/${shown.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true, versionId: current.current.id } })).status).toBe(200);
+    expect(await auditRows()).toBe(1);
   });
 });
 

@@ -6,12 +6,29 @@
 // recorded meanwhile waits for the import too; the publish step takes minutes, not hours.
 //
 // A hold counts only while its import is still running or stopping, so an import that ended without
-// releasing it, for whatever reason, never stops the site from publishing.
+// releasing it, for whatever reason, never stops the site from publishing. It also stops counting
+// HOLD_LIMIT_MINUTES after it was placed, so an import stuck in the running state cannot hold back every
+// publish and unpublish on the site for good.
+//
+// Once a hold is released the Publisher applies the import's operations in runs of a limited size;
+// it builds only when a run reaches the end of what it may apply (src/publisher/publisher.ts), so the
+// import still goes live in one build however many operations it recorded.
 
 import { nowIso } from "../lib/time";
 
-/** SQL for the first operation number the Publisher may not apply yet, or a number past every operation. */
-export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_holds h JOIN imports i ON i.id = h.import_id WHERE i.status IN ('running', 'stopping')), 9007199254740991)`;
+/**
+ * How long a hold counts. An import's publish step records its operations in a few minutes (the
+ * largest import, IMPORT_LIMITS.items, is a few hundred queue tasks), so an hour leaves ample room
+ * while an import whose run is stuck stops blocking the site's publishing within the hour. A hold
+ * that runs out only means the rest of that import goes live in pieces rather than together.
+ */
+export const HOLD_LIMIT_MINUTES = 60;
+
+/**
+ * SQL for the first operation number the Publisher may not apply yet, or a number past every operation.
+ * created_at is an ISO time from nowIso(), compared with SQLite's clock written in the same form.
+ */
+export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_holds h JOIN imports i ON i.id = h.import_id WHERE i.status IN ('running', 'stopping') AND h.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_LIMIT_MINUTES} minutes')), 9007199254740991)`;
 
 /** Places the import's hold at the next operation number. A second call keeps the first hold. */
 export const holdPublishingStatement = (db: D1Database, importId: string): D1PreparedStatement =>

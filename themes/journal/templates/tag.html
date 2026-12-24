@@ -1,0 +1,6 @@
+<div class="listing listing-mixed">
+<header class="list-head"><h1 class="list-title">Tagged “{{tag.name}}”</h1><p class="list-count">{{plural tag.count "post" "posts"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{> list-cards}}
+{{> kaku/pagination}}
+<section class="tag-cloud" aria-labelledby="all-tags"><h2 class="group-title" id="all-tags">All tags</h2>{{> tag-counts}}</section>
+</div>

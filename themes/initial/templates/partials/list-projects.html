@@ -1,0 +1,1 @@
+<ul class="grid projects">{{#each entries}}<li><a class="entry-link photo-card" href="{{project.url}}">{{> photo-slot}}<span class="entry-title">{{title}}</span>{{#if section.showExcerpts}}{{> project-line}}{{/if}}</a>{{> project-extra}}</li>{{/each}}</ul>

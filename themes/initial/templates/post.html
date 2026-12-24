@@ -1,0 +1,15 @@
+<article class="post">
+<header class="col entry-head">{{> section-link}}<h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}<p class="byline">By {{#if entry.authorProfile}}<a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}, <time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>{{#if site.showReadingTime}}, {{entry.readingMinutes}} min read{{/if}}</p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.coverFull}}
+<figure class="cover cover-full"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1120px) 1040px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>
+{{/if}}
+{{#if entry.contents}}
+<div class="col post-body">{{> kaku/contents}}<div class="prose prose-post">{{> post-text}}</div></div>
+{{else}}
+<div class="col prose prose-post">{{> post-text}}</div>
+{{/if}}
+<footer class="col post-foot">{{#if entry.tags}}{{> tags}}{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> post-nav}}{{> kaku/newsletter}}</footer>
+</article>
+{{#if comments}}
+<div class="col post-comments">{{> kaku/comments}}</div>
+{{/if}}

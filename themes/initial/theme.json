@@ -1,0 +1,56 @@
+{
+  "name": "Initial",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "minimal",
+    "editorial"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#2433C9",
+    "#1E5B3A",
+    "#8C2131",
+    "#2A2A2E"
+  ],
+  "fonts": {
+    "heading": [
+      "Instrument Sans"
+    ],
+    "body": [
+      "Instrument Sans"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "letters",
+      "label": "Letter tiles",
+      "kind": "text"
+    },
+    {
+      "id": "index",
+      "label": "Two-column index",
+      "kind": "text"
+    },
+    {
+      "id": "grid",
+      "label": "Photo grid",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "4:5",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

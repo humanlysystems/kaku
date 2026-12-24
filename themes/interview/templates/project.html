@@ -1,0 +1,26 @@
+<article class="project-entry">
+<header class="paper-head entry-head">
+<div class="entry-head-text">
+<p class="crumb">{{#each menus.header}}{{#if ariaCurrent}}<a class="crumb-section" href="{{url}}">{{label}}</a>{{/if}}{{/each}}<span class="crumb-subtitle">{{entry.project.status}}</span></p>
+<h1 class="entry-title">{{entry.title}}</h1>
+{{#if entry.project.line}}<p class="standfirst">{{entry.project.line}}</p>{{/if}}
+{{#if entry.project.links}}<p class="entry-meta project-links">{{#each entry.project.links}}<a class="work-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</p>{{/if}}
+{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+</div>
+</header>
+<div class="sheet entry-sheet">
+<div class="entry-grid">
+<div class="entry-side">
+{{#if entry.cover}}
+<span class="shot page-portrait project-print"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 900px) 240px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>
+{{/if}}
+</div>
+<div class="entry-main">
+<div class="prose">{{entry.html}}</div>
+{{#if share.belowPost}}
+<div class="page-share">{{> kaku/share}}</div>
+{{/if}}
+</div>
+</div>
+</div>
+</article>

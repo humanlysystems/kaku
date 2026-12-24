@@ -1,0 +1,4 @@
+<header class="list-head col"><h1 class="list-title">#{{tag.name}}</h1><p class="list-subtitle">{{plural tag.count "entry" "entries"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+<div class="rail-list span">{{> years-plain}}</div>
+<div class="pager-col col">{{> kaku/pagination}}</div>
+<section class="tag-counts col" aria-labelledby="all-tags"><h2 class="block-label" id="all-tags">All tags</h2>{{> tag-counts}}</section>

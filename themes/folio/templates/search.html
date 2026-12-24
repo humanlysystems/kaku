@@ -1,0 +1,9 @@
+<div class="list-page search-page">
+<div class="search-head"><h1 class="list-title">Search</h1>{{search.results}}</div>
+{{#if search.recent}}
+<section class="search-suggestion" aria-labelledby="search-recent"><h2 class="year" id="search-recent">Recent {{search.recent.section.nameInSentence}}</h2><ol class="leaders">{{#each search.recent.entries}}{{> dated-row}}{{/each}}</ol><p class="part-more"><a href="{{search.recent.section.url}}">All {{plural search.recent.section.total "entry" "entries"}}</a></p></section>
+{{/if}}
+{{#if site.tags}}
+<section class="search-suggestion" aria-labelledby="search-tags"><h2 class="year" id="search-tags">Index</h2>{{> tag-index}}</section>
+{{/if}}
+</div>

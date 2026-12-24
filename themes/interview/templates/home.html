@@ -1,0 +1,54 @@
+{{#if home.hasIntro}}
+<section class="paper-head opening{{#if site.icon}} has-portrait{{/if}}" aria-labelledby="opening-title">
+<div class="opening-text">
+<h1 class="opening-title" id="opening-title">{{#if site.tagline}}{{site.tagline}}{{else}}{{site.displayName}}{{/if}}</h1>
+{{#each home.blocks}}{{#if intro}}{{#each intro.paragraphs}}<p class="opening-intro">{{this}}</p>{{/each}}{{/if}}{{/each}}
+{{#each home.blocks}}
+{{#if latest}}
+{{#if latest.section.isPosts}}
+{{#each latest.years.0.entries}}
+{{#if @first}}
+<article class="latest-card" aria-labelledby="latest-card-{{number}}" data-kind="{{category.name}}{{#each tags}} {{label}}{{/each}}">
+<p class="latest-card-meta">Latest in {{latest.section.nameInSentence}}, <time datetime="{{publishedAt}}">{{date publishedAt}}</time></p>
+<h2 class="latest-card-title" id="latest-card-{{number}}"><a href="{{url}}">{{title}}</a></h2>
+{{#if contents}}<p class="exchange"><span class="speaker speaker-q" aria-hidden="true">Q</span><span class="exchange-question">{{contents.0.text}}</span></p>{{/if}}
+{{#if excerpt}}<p class="latest-card-excerpt">{{excerpt}}</p>{{/if}}
+<a class="pencil-link" href="{{url}}">Read the post</a>
+</article>
+{{/if}}
+{{/each}}
+{{/if}}
+{{/if}}
+{{/each}}
+</div>
+{{#if site.icon}}
+<figure class="portrait"><span class="shot portrait-shot"><img src="{{site.icon.url}}" alt="{{#unless site.icon.alt}}{{site.displayName}}{{/unless}}"{{#if site.icon.hasSize}} width="{{site.icon.width}}" height="{{site.icon.height}}"{{/if}}{{#if site.icon.srcset}} srcset="{{site.icon.srcset}}" sizes="(min-width: 1200px) 484px, (min-width: 900px) 40vw, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{#if site.icon.alt}}<figcaption class="portrait-caption">{{site.icon.alt}}</figcaption>{{/if}}</figure>
+{{/if}}
+</section>
+{{else}}
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{/if}}
+<div class="sheet">
+<div class="home-blocks">
+{{#each home.blocks}}
+{{#if latest}}
+<section class="home-block home-latest" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="home-block-{{number}}">{{latest.section.name}}</h2>{{#if latest.section.description}}<p class="block-description">{{latest.section.description}}</p>{{/if}}</div>
+<ol class="rows{{#unless latest.section.showDates}} hide-dates{{/unless}}{{#unless latest.section.showExcerpts}} hide-excerpts{{/unless}}">{{#each latest.entries}}{{> row}}{{/each}}</ol>
+<a class="pencil-link block-more" href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a>
+</section>
+{{/if}}
+{{#if projects}}
+<section class="home-block home-projects" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-description">{{projects.section.description}}</p>{{/if}}</div>
+<ul class="prints prints-home">{{#each projects.entries}}<li><a class="print" href="{{project.url}}">{{#if projects.section.showCovers}}{{#if cover}}<span class="shot print-shot"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 1200px) 254px, (min-width: 640px) 25vw, 100vw"{{/if}} loading="lazy" decoding="async"></span>{{else}}<span class="print-blank" aria-hidden="true">{{first-letter title}}</span>{{/if}}{{/if}}<span class="print-text"><span class="print-title">{{title}}</span>{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="print-line">{{project.line}}</span>{{/if}}{{/if}}</span></a></li>{{/each}}</ul>
+<a class="pencil-link block-more" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a>
+</section>
+{{/if}}
+{{#if page}}
+<section class="home-block home-page" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="block-title" id="home-block-{{number}}">{{page.entry.title}}</h2></div><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>
+</div>

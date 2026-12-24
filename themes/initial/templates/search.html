@@ -1,0 +1,12 @@
+<div class="stack search-page">
+<div class="search-head"><h1 class="list-title">Search</h1>{{search.results}}</div>
+{{#if search.recent}}
+<section class="search-suggestion home-block" aria-labelledby="search-recent">
+<div class="block-head"><div class="block-title"><h2 id="search-recent">Recent {{search.recent.section.nameInSentence}}</h2></div><a class="all-link" href="{{search.recent.section.url}}">All {{plural search.recent.section.total "entry" "entries"}}</a></div>
+<ol class="index">{{#each search.recent.entries}}{{> entry-compact}}{{/each}}</ol>
+</section>
+{{/if}}
+{{#if site.tags}}
+<section class="search-suggestion" aria-labelledby="search-tags"><h2 class="group-title" id="search-tags">Tags</h2>{{> tag-counts}}</section>
+{{/if}}
+</div>

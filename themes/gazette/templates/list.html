@@ -1,0 +1,13 @@
+<div class="list-page">
+<header class="list-head"><div class="block-title"><h1 class="list-title">{{section.name}}</h1>{{#if section.description}}<p class="block-description">{{section.description}}</p>{{/if}}</div><p class="list-count">{{#if section.isProjects}}{{plural section.total "project" "projects"}}{{else}}{{plural section.total "post" "posts"}}{{/if}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{#if section.isProjects}}
+{{#each list.groups}}{{#if name}}<section class="work-group" aria-labelledby="work-group-{{number}}"><h2 class="group-title" id="work-group-{{number}}">{{name}}</h2><ul class="works{{#unless section.showExcerpts}} no-excerpts{{/unless}}">{{#each entries}}{{> work}}{{/each}}</ul></section>{{else}}<div class="work-group"><ul class="works{{#unless section.showExcerpts}} no-excerpts{{/unless}}">{{#each entries}}{{> work}}{{/each}}</ul></div>{{/if}}{{/each}}
+{{else}}
+{{#if section.uses.lines}}
+<ol class="lines{{#unless section.showExcerpts}} no-excerpts{{/unless}}{{#unless section.showDates}} no-dates{{/unless}}">{{#each list.entries}}{{> line}}{{/each}}</ol>
+{{else}}
+<ol class="stories {{#if section.uses.rows}}stories-rows{{else}}stories-grid{{/if}}{{#unless section.showExcerpts}} no-excerpts{{/unless}}{{#unless section.showDates}} no-dates{{/unless}}">{{#each list.entries}}{{> story}}{{/each}}</ol>
+{{/if}}
+{{/if}}
+{{> kaku/pagination}}
+</div>

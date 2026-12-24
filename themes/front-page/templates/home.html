@@ -1,0 +1,23 @@
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{#each home.blocks}}
+{{#if intro}}
+<section class="intro wrap" aria-label="Introduction">{{#each intro.paragraphs}}<p class="intro-text">{{this}}</p>{{/each}}</section>
+{{/if}}
+{{#if latest}}
+{{#if latest.section.uses.notes}}
+<section class="home-block notes-band" aria-labelledby="home-block-{{number}}"><div class="notes-inner wrap"><div class="block-head"><h2 class="block-title" id="home-block-{{number}}">{{latest.section.name}}</h2>{{#if latest.section.description}}<p class="block-desc">{{latest.section.description}}</p>{{/if}}</div><ul class="note-list">{{#each latest.entries}}<li class="note"><a class="note-link" href="{{url}}">{{> pin}}{{#if latest.section.showDates}}{{> note-date}}{{/if}}<span class="note-title">{{title}}</span></a></li>{{/each}}</ul><a class="text-link notes-more" href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></div></section>
+{{else}}
+<div class="front-block">
+<section class="front-top wrap" aria-label="Latest {{latest.section.nameInSentence}}"><ol class="top-stories">{{#each latest.entries}}<li class="top-story{{#if cover}} has-cover{{/if}}"><a class="top-link" href="{{url}}">{{#if cover}}<span class="shot top-shot"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 1240px) 640px, (min-width: 900px) 55vw, 100vw"{{/if}}{{#if @first}} fetchpriority="high"{{else}} loading="lazy"{{/if}} decoding="async"></span>{{/if}}<span class="top-text">{{> pin}}<span class="kicker"><span class="kicker-section">{{latest.section.name}}{{#if category}}, {{else}}{{#if tags}}, {{/if}}{{/if}}</span>{{> kicker-term}}</span><h2 class="top-title">{{title}}</h2>{{#if latest.section.showExcerpts}}{{> excerpt}}{{/if}}{{#if latest.section.showDates}}{{> row-date}}{{/if}}</span></a></li>{{/each}}</ol></section>
+<section class="home-block front-more wrap" aria-labelledby="home-block-{{number}}"><div class="block-head block-head-centre"><h2 class="block-title" id="home-block-{{number}}">{{latest.section.name}}</h2>{{#if latest.section.description}}<p class="block-desc">{{latest.section.description}}</p>{{/if}}</div><ul class="rows">{{#each latest.entries}}{{> row-home}}{{/each}}</ul><p class="block-more"><a class="button-link" href="{{latest.section.url}}">All {{latest.section.nameInSentence}} posts</a></p></section>
+</div>
+{{/if}}
+{{/if}}
+{{#if projects}}
+<section class="home-block work-block wrap" aria-labelledby="home-block-{{number}}"><div class="block-head block-head-split"><div class="block-head-text"><h2 class="block-title" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-desc">{{projects.section.description}}</p>{{/if}}</div><a class="text-link" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></div><ul class="work-list">{{#each projects.entries}}<li class="work-item"><a class="work-link" href="{{project.url}}">{{> work-face}}{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="work-line">{{project.line}}</span>{{/if}}{{/if}}</a></li>{{/each}}</ul></section>
+{{/if}}
+{{#if page}}
+<section class="home-block page-block wrap" aria-labelledby="home-block-{{number}}"><h2 class="block-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+<div class="wrap home-newsletter">{{> kaku/newsletter}}</div>

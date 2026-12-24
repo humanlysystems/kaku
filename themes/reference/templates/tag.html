@@ -1,0 +1,6 @@
+<div class="list-page">
+<header class="list-head"><h1 class="list-title">{{tag.name}}</h1><p class="list-count">{{plural tag.count "entry" "entries"}} with this tag{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+<ol class="index-list">{{#each list.entries}}{{> plain-row}}{{/each}}</ol>
+{{> kaku/pagination}}
+<section class="side-section all-tags" aria-labelledby="all-tags"><h2 class="side-title" id="all-tags">All tags</h2>{{> tag-counts}}</section>
+</div>

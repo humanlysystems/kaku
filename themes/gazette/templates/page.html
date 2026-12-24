@@ -1,0 +1,20 @@
+<article class="page-entry">
+<header class="entry-head"><div class="entry-head-main"><h1 class="entry-title page-title">{{entry.title}}</h1></div>{{#if entry.subtitle}}<p class="entry-deck">{{entry.subtitle}}</p>{{/if}}</header>
+{{#if share.underTitle}}
+<div class="share-top">{{> kaku/share}}</div>
+{{/if}}
+<div class="columns page-columns">
+{{#if entry.cover}}
+<div class="rail rail-portrait"><span class="shot portrait"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 900px) 280px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span></div>
+{{/if}}
+<div class="column-main">
+<div class="prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>
+{{#if contactForm}}
+{{> kaku/contact-form}}
+{{/if}}
+{{#if share.belowPost}}
+<div class="post-foot">{{> kaku/share}}</div>
+{{/if}}
+</div>
+</div>
+</article>

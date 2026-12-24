@@ -1,0 +1,28 @@
+<article class="entry entry-dark">
+<div class="entry-inner">
+{{#if entry.cover}}
+{{> entry-cover}}
+{{/if}}
+<div class="entry-text">
+{{> entry-bar}}
+<h1 class="entry-title">{{entry.title}}</h1>
+{{#if entry.project.line}}
+<p class="entry-standfirst">{{entry.project.line}}</p>
+{{/if}}
+{{#if share.underTitle}}
+{{> kaku/share}}
+{{/if}}
+<dl class="entry-facts"><dt>Status</dt><dd>{{entry.project.status}}</dd>{{#if entry.project.links}}<dt>Links</dt><dd class="project-links">{{#each entry.project.links}}<a class="project-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</dd>{{/if}}</dl>
+<div class="prose">{{entry.html}}</div>
+{{> entry-tags}}
+</div>
+</div>
+</article>
+{{#if related.older}}
+{{> post-nav}}
+{{else}}
+{{#if related.newer}}
+{{> post-nav}}
+{{/if}}
+{{/if}}
+{{> entry-after}}

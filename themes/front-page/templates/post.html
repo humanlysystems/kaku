@@ -1,0 +1,16 @@
+<article class="post">
+<header class="post-head wrap{{#if entry.coverFull}} has-cover{{/if}}">
+{{#if entry.coverFull}}
+{{> post-cover}}
+{{/if}}
+<div class="post-intro">{{> post-kicker}}<h1 class="post-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="deck">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="deck">{{entry.subtitle}}</p>{{/if}}{{/if}}{{> byline}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div>
+</header>
+<div class="col post-body">{{> kaku/contents}}<div class="prose">{{> post-text}}</div></div>
+<footer class="col post-foot">{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}{{> support}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> kaku/newsletter}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{#unless related.latest}}{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}{{/unless}}</footer>
+</article>
+{{#if comments}}
+<div class="col post-comments">{{> kaku/comments}}</div>
+{{/if}}
+{{#if related.latest}}
+{{> read-next}}
+{{/if}}

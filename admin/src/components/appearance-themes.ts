@@ -1,4 +1,4 @@
-// The five bundled themes as the admin needs to know them. What each theme offers (colour modes,
+// The bundled themes as the admin needs to know them. What each theme offers (colour modes,
 // accents, fonts, list layouts and their options, image shape, menu placement, text case, motion)
 // comes from its own themes/<name>/theme.json, the same file the server validates appearance saves
 // against, so the two cannot disagree. This file adds only what theme.json does not carry: the card
@@ -9,8 +9,19 @@ import maManifest from "../../../themes/ma/theme.json";
 import minimalManifest from "../../../themes/minimal/theme.json";
 import nightManifest from "../../../themes/night/theme.json";
 import satoriManifest from "../../../themes/satori/theme.json";
+import wallManifest from "../../../themes/wall/theme.json";
+import stageManifest from "../../../themes/stage/theme.json";
+import frontPageManifest from "../../../themes/front-page/theme.json";
+import gazetteManifest from "../../../themes/gazette/theme.json";
+import interviewManifest from "../../../themes/interview/theme.json";
+import journalManifest from "../../../themes/journal/theme.json";
+import panelManifest from "../../../themes/panel/theme.json";
+import referenceManifest from "../../../themes/reference/theme.json";
+import initialManifest from "../../../themes/initial/theme.json";
+import railManifest from "../../../themes/rail/theme.json";
+import folioManifest from "../../../themes/folio/theme.json";
 
-export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori";
+export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "front-page" | "gazette" | "interview" | "journal" | "panel" | "reference" | "initial" | "rail" | "folio";
 /** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
 export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
@@ -58,7 +69,8 @@ export interface ThemeDefinition {
   categories: string[];
   /** The first layout is the default for a new section. */
   layouts: ThemeLayout[];
-  imageShape: "3:2" | "3:4" | "4:5";
+  /** The crop the layouts use, such as "3:2" or "1:1", as theme.json writes it. */
+  imageShape: string;
   noImage: "text-card" | "hide-image";
   menuDefault: MenuPlacement;
   textCase: "as-written" | "lower";
@@ -191,6 +203,83 @@ export const THEMES: ThemeDefinition[] = [
     homePage: "Intro, numbered sections",
     preview: { background: "#07060A", ink: "#EEE4CF", siteName: "yoursite_", sideMenu: false },
     shapes: { "numbered-list": "numbered", "plain-list": "lines" },
+  }),
+  definition("wall", {
+    manifest: wallManifest as ThemeManifestFile,
+    description: "Photos hung in three uneven columns",
+    homePage: "A wall of the newest photos",
+    preview: { background: "#EDEEEB", ink: "#1B1C1A", siteName: "Your Site", sideMenu: true },
+    shapes: { wall: "offset" },
+  }),
+  definition("stage", {
+    manifest: stageManifest as ThemeManifestFile,
+    description: "Square photo index with crop marks",
+    homePage: "The newest posts as a square grid",
+    preview: { background: "#E2E2DF", ink: "#141414", siteName: "Your Site", sideMenu: false },
+    shapes: { grid: "grid", lines: "lines" },
+  }),
+  definition("front-page", {
+    manifest: frontPageManifest as ThemeManifestFile,
+    description: "Magazine front with a tall lead story",
+    homePage: "Newest post as a tall lead, then lists",
+    preview: { background: "#FFFFFF", ink: "#231F20", siteName: "Your Site", sideMenu: false },
+    shapes: { front: "thumb-list", notes: "lines" },
+  }),
+  definition("gazette", {
+    manifest: gazetteManifest as ThemeManifestFile,
+    description: "A weekly's front page, ruled in black",
+    homePage: "Name across the top, then a lead story",
+    preview: { background: "#FCFCF9", ink: "#000000", siteName: "Your Site", sideMenu: false },
+    shapes: { grid: "grid", rows: "thumb-list", lines: "lines" },
+  }),
+  definition("interview", {
+    manifest: interviewManifest as ThemeManifestFile,
+    description: "Conversations on grid paper, one ink",
+    homePage: "Headline, intro and the latest card",
+    preview: { background: "#F5F7F6", ink: "#1D2B4F", siteName: "Your Site", sideMenu: false },
+    shapes: { rows: "lines", prints: "grid" },
+  }),
+  definition("journal", {
+    manifest: journalManifest as ThemeManifestFile,
+    description: "Friendly blog, rounded cards",
+    homePage: "Name, topics, lead story, cards",
+    preview: { background: "#F4F7F5", ink: "#1D2B2C", siteName: "Your Site", sideMenu: false },
+    shapes: { cards: "cards", list: "lines" },
+  }),
+  definition("panel", {
+    manifest: panelManifest as ThemeManifestFile,
+    description: "Thick outlines laid out as a comic page",
+    homePage: "Hero line, intro bubble, panels",
+    preview: { background: "#FFFFFF", ink: "#1B1530", siteName: "Your Site", sideMenu: false },
+    shapes: { panels: "grid", "year-list": "year-list" },
+  }),
+  definition("reference", {
+    manifest: referenceManifest as ThemeManifestFile,
+    description: "A personal encyclopedia",
+    homePage: "Introduction, then an index of sections",
+    preview: { background: "#FAFBF9", ink: "#1C2320", siteName: "Your Site", sideMenu: false },
+    shapes: { index: "lines", thumbnails: "thumb-list" },
+  }),
+  definition("initial", {
+    manifest: initialManifest as ThemeManifestFile,
+    description: "Printed in one ink, with letter tiles",
+    homePage: "Initial tile and name, latest posts",
+    preview: { background: "#FFFFFF", ink: "#2433C9", siteName: "Your Site", sideMenu: false },
+    shapes: { letters: "thumb-list", index: "lines", grid: "grid" },
+  }),
+  definition("rail", {
+    manifest: railManifest as ThemeManifestFile,
+    description: "Everything by year, turned up a rail",
+    homePage: "Intro sentence, then the year list",
+    preview: { background: "#F3F4F6", ink: "#17181C", siteName: "Your Site", sideMenu: false },
+    shapes: { "year-list": "year-list" },
+  }),
+  definition("folio", {
+    manifest: folioManifest as ThemeManifestFile,
+    description: "The site set as a small book",
+    homePage: "A table of contents in parts",
+    preview: { background: "#EFEFEC", ink: "#1F1E1C", siteName: "YOUR SITE", sideMenu: false },
+    shapes: { contents: "lines" },
   }),
 ];
 

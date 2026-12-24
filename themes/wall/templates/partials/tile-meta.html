@@ -1,0 +1,1 @@
+{{#if isProject}}<span class="tile-meta">{{#if project.line}}{{project.line}}{{else}}{{project.status}}{{/if}}</span>{{else}}{{#if pinned}}<span class="tile-meta">Pinned{{#each tags}}, {{label}}{{/each}}</span>{{else}}{{#if tags}}<span class="tile-meta">{{#each tags}}{{#unless @first}}, {{/unless}}{{label}}{{/each}}</span>{{/if}}{{/if}}{{/if}}

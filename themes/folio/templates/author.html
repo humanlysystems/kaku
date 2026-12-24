@@ -1,0 +1,5 @@
+<div class="list-page author-page">
+<div class="list-head">{{#if author.photo}}<span class="shot author-photo"><img src="{{author.photo.url}}" alt="{{author.name}}"{{#if author.photo.hasSize}} width="{{author.photo.width}}" height="{{author.photo.height}}"{{/if}}{{#if author.photo.srcset}} srcset="{{author.photo.srcset}}" sizes="120px"{{/if}} fetchpriority="high" decoding="async"></span>{{/if}}<h1 class="list-title">{{author.name}}</h1>{{#if author.bio}}<p class="list-description">{{author.bio}}</p>{{/if}}{{#if author.website}}{{> author-links}}{{else}}{{#if author.social}}{{> author-links}}{{/if}}{{/if}}</div>
+<section class="year-group" aria-labelledby="author-posts"><h2 class="year" id="author-posts">{{plural list.total "entry" "entries"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</h2><ol class="leaders">{{#each list.entries}}{{> dated-row}}{{/each}}</ol></section>
+{{> kaku/pagination}}
+</div>

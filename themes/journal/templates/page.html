@@ -1,0 +1,13 @@
+<article class="page-entry">
+<header class="col post-head"><h1 class="post-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="dek">{{entry.subtitle}}</p>{{else}}{{#if contactForm}}{{#if entry.excerpt}}<p class="dek">{{entry.excerpt}}</p>{{/if}}{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{> cover-full}}
+{{#if entry.html}}
+{{> body}}
+{{/if}}
+{{#if contactForm}}
+<div class="col contact">{{> kaku/contact-form}}</div>
+{{/if}}
+{{#if share.belowPost}}
+<div class="col post-foot">{{> kaku/share}}</div>
+{{/if}}
+</article>

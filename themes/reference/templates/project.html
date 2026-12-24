@@ -1,0 +1,13 @@
+{{> breadcrumb}}
+<div class="entry-layout">
+<article class="entry project-entry" id="top">
+<header class="entry-head">{{#if entry.cover}}<span class="shot project-icon"><img src="{{entry.cover.url}}" alt=""{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="64px"{{/if}} fetchpriority="high" decoding="async"></span>{{/if}}<h1 class="entry-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="dek">{{entry.project.line}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="prose">{{entry.html}}</div>
+<footer class="entry-foot">{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if related.older}}{{> project-nav}}{{else}}{{#if related.newer}}{{> project-nav}}{{/if}}{{/if}}</footer>
+</article>
+<aside class="facts" aria-labelledby="facts-title">
+<h2 class="facts-title" id="facts-title">About this project</h2>
+<p class="facts-kind">{{#if entry.project.group}}{{entry.project.group}}{{else}}Project{{/if}}{{> in-section}}</p>
+<dl class="facts-list"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{> fact-section}}{{#if entry.project.links}}<div><dt>Links</dt><dd><ul class="facts-related">{{#each entry.project.links}}<li><a href="{{url}}" rel="noopener">{{label}}</a></li>{{/each}}</ul></dd></div>{{/if}}<div><dt>Updated</dt><dd><time datetime="{{entry.updatedAt}}">{{date entry.updatedAt}}</time></dd></div></dl>
+</aside>
+</div>

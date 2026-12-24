@@ -1,0 +1,5 @@
+<div class="listing listing-mixed">
+<header class="author-head">{{#if author.photo}}<span class="shot avatar avatar-hero avatar-photo"><img src="{{author.photo.url}}" alt="{{author.name}}"{{#if author.photo.hasSize}} width="{{author.photo.width}}" height="{{author.photo.height}}"{{/if}}{{#if author.photo.srcset}} srcset="{{author.photo.srcset}}" sizes="112px"{{/if}} fetchpriority="high" decoding="async"></span>{{else}}<span class="avatar avatar-hero" aria-hidden="true">{{first-letter author.name}}</span>{{/if}}<div class="author-intro"><h1 class="list-title">{{author.name}}</h1>{{#if author.bio}}<p class="list-description">{{author.bio}}</p>{{/if}}{{#if author.website}}{{> author-links}}{{else}}{{#if author.social}}{{> author-links}}{{/if}}{{/if}}</div></header>
+<section class="author-posts" aria-labelledby="author-posts-title"><h2 class="group-title" id="author-posts-title">{{plural list.total "post" "posts"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</h2>{{> list-cards}}</section>
+{{> kaku/pagination}}
+</div>

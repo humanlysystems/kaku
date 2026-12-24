@@ -1,0 +1,7 @@
+<article class="project-entry">
+<header class="col post-head">{{#if entry.cover}}<span class="shot project-icon project-icon-large"><img src="{{entry.cover.url}}" alt=""{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="72px"{{/if}} fetchpriority="high" decoding="async"></span>{{/if}}<p class="project-meta">{{> section-chip}}<span class="status status-{{entry.project.status}}">{{entry.project.status}}</span></p><h1 class="post-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="dek">{{entry.project.line}}</p>{{/if}}{{#if entry.project.links}}<p class="project-links project-links-large">{{#each entry.project.links}}<a class="chip chip-outline" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="col prose">{{entry.html}}</div>
+{{#if share.belowPost}}
+<div class="col post-foot">{{> kaku/share}}</div>
+{{/if}}
+</article>

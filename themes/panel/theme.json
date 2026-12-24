@@ -1,0 +1,51 @@
+{
+  "name": "Panel",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "art-and-comic"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#FF6B4A",
+    "#5BB8FF",
+    "#3DD68C",
+    "#FFD23F"
+  ],
+  "fonts": {
+    "heading": [
+      "Rammetto One",
+      "Archivo"
+    ],
+    "body": [
+      "Archivo"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "panels",
+      "label": "Comic page",
+      "kind": "photo"
+    },
+    {
+      "id": "year-list",
+      "label": "List by year",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "4:3",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

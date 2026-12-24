@@ -1,0 +1,5 @@
+{{#if entry.contents}}
+<div class="col post-body">{{> kaku/contents}}<div class="prose">{{> post-text}}</div></div>
+{{else}}
+<div class="col prose{{#if policyPage}} prose-policy{{/if}}">{{> post-text}}</div>
+{{/if}}

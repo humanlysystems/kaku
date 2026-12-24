@@ -253,7 +253,7 @@ describe("theme.json", () => {
   const valid = { ...minimalManifest };
 
   it("accepts the bundled manifests", async () => {
-    for (const name of ["minimal", "night", "iki", "ma", "satori"]) {
+    for (const name of ["minimal", "night", "iki", "ma", "satori", "wall", "stage", "front-page", "gazette", "interview", "journal", "panel", "reference", "initial", "rail", "folio"]) {
       const json = (await import(`../themes/${name}/theme.json`)).default;
       expect(readManifest(JSON.stringify(json)).errors.map((error) => error.message), name).toEqual([]);
     }

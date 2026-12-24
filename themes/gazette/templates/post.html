@@ -1,0 +1,26 @@
+<article class="post">
+<header class="entry-head"><div class="entry-head-main">{{#if entry.category}}<p class="kicker">{{entry.category.name}}</p>{{else}}{{> section-kicker}}{{/if}}<h1 class="entry-title">{{entry.title}}</h1></div>{{#if entry.excerpt}}<p class="entry-deck">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="entry-deck">{{entry.subtitle}}</p>{{/if}}{{/if}}</header>
+<dl class="facts"><div><dt>Written by</dt><dd>{{#if entry.authorProfile}}<a href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}</dd></div><div><dt>Published</dt><dd><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></dd></div>{{#if site.showReadingTime}}<div><dt>Reading time</dt><dd>{{plural entry.readingMinutes "minute" "minutes"}}</dd></div>{{/if}}{{#if entry.tags}}<div><dt>Filed under</dt><dd>{{#each entry.tags}}{{#unless @first}}, {{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}</dd></div>{{/if}}</dl>
+{{#if share.underTitle}}
+<div class="share-top">{{> kaku/share}}</div>
+{{/if}}
+{{#if entry.coverFull}}
+<figure class="cover cover-full"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1360px) 1280px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>
+{{/if}}
+<div class="columns">
+{{#if entry.contents}}
+<div class="rail rail-contents">{{> kaku/contents}}</div>
+{{/if}}
+<div class="column-main">
+<div class="prose post-prose">{{> post-text}}</div>
+<footer class="post-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> kaku/newsletter}}</footer>
+</div>
+{{#if related.latest}}
+<aside class="rail rail-more" aria-labelledby="more-title"><h2 class="rail-title" id="more-title"><span class="rail-title-plain">Recent posts</span>{{#each menus.header}}{{#if ariaCurrent}}<span class="rail-title-section">More from {{label}}</span>{{/if}}{{/each}}</h2><ul class="rail-list">{{#each related.latest}}<li><a href="{{url}}">{{> story-labels}}<span class="rail-story">{{title}}</span></a></li>{{/each}}</ul></aside>
+{{/if}}
+</div>
+{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}
+</article>
+{{#if comments}}
+<div class="post-comments">{{> kaku/comments}}</div>
+{{/if}}

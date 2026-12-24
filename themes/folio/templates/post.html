@@ -1,0 +1,15 @@
+<article class="post">
+<header class="entry-head"><p class="post-meta">{{#if entry.category}}{{entry.category.name}}, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>, by {{#if entry.authorProfile}}<a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}{{#if site.showReadingTime}}, {{entry.readingMinutes}} min read{{/if}}</p><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.coverFull}}
+{{> cover-plate}}
+{{/if}}
+{{#if entry.contents}}
+<div class="text post-body">{{> kaku/contents}}<div class="prose">{{> post-text}}</div><p class="asterism" aria-hidden="true">⁂</p></div>
+{{else}}
+<div class="text"><div class="prose">{{> post-text}}</div><p class="asterism" aria-hidden="true">⁂</p></div>
+{{/if}}
+<footer class="text post-foot">{{#if entry.tags}}<p class="filed">Filed under {{#each entry.tags}}{{#unless @first}}{{#if @last}} and {{else}}, {{/if}}{{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}.</p>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> post-nav}}</footer>
+</article>
+{{#if comments}}
+<div class="text post-comments">{{> kaku/comments}}</div>
+{{/if}}

@@ -1,0 +1,1 @@
+{{#each menus.header}}{{#if ariaCurrent}}<li class="crumb" data-current="{{ariaCurrent}}"><a href="{{url}}">{{label}}</a></li>{{/if}}{{#each children}}{{#if ariaCurrent}}<li class="crumb" data-current="{{ariaCurrent}}"><a href="{{url}}">{{label}}</a></li>{{/if}}{{/each}}{{/each}}

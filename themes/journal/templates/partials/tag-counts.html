@@ -1,0 +1,1 @@
+<ul class="chips chips-wrap">{{#each site.tags}}<li><a class="chip chip-outline" href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}} <span class="tag-count" aria-hidden="true">{{count}}</span><span class="visually-hidden">, {{plural count "post" "posts"}}</span></a></li>{{/each}}</ul>

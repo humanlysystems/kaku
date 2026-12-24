@@ -1,0 +1,562 @@
+/* Folio's stylesheet: the site set as a small book. The home page is a table of contents with
+   dotted leaders, a post is a justified book page with small capitals, framed plates and an
+   asterism. One family, EB Garamond, on a 560 to 600px measure. --accent, --font-heading and
+   --font-body come from Style settings. photos.css, loaded before this file, is the shared copy of
+   the photo rules (loading frames, galleries, frames, full-screen view).
+
+   The bundled EB Garamond files carry no smcp or onum features, so the small capitals here are the
+   ones the browser draws from the capitals (font-synthesis-small-caps), and figures stay lining. */
+
+@font-face { font-family: "EB Garamond"; font-style: normal; font-weight: 400 800; font-display: swap; src: url("fonts/eb-garamond-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "EB Garamond"; font-style: italic; font-weight: 400 800; font-display: swap; src: url("fonts/eb-garamond-latin-wght-italic.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light;
+  --paper: #EFEFEC;
+  --ink: #1F1E1C;
+  --ink-2: #4A4844;
+  --muted: #5E5C57;
+  --leader-ink: #8F8D87;
+  --plate: #DEDDD8;
+  --plate-line: #B9B7B1;
+  --rule: #C9C7C1;
+  --field: #F7F7F5;
+  --accent-text: var(--accent, #8A2B2B);
+  --surface: var(--plate);
+  --line: var(--plate-line);
+  --text: var(--font-body, "EB Garamond"), "EB Garamond", Garamond, Georgia, serif;
+  --title: var(--font-heading, "EB Garamond"), "EB Garamond", Garamond, Georgia, serif;
+  --measure: 560px;
+  --page: 600px;
+  --gutter: 24px;
+}
+
+html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+[data-text-size="small"] { font-size: 93.75%; }
+[data-text-size="large"] { font-size: 112.5%; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--text); font-size: 1.1875rem; line-height: 1.5; font-variant-numeric: oldstyle-nums; }
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--accent-text); }
+:is(a, summary, button, label):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+img { max-width: 100%; height: auto; }
+h1, h2, h3, p, figure { margin: 0; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 12px; top: -100px; z-index: 20; padding: 10px 16px; background: var(--ink); color: var(--paper); }
+.skip-link:focus { top: 12px; }
+
+/* Small capitals, the book's voice for names, headings and labels. */
+.site-name, .menu-desktop, .menu-phone > summary, .contents-heading, .part-title, .entry-title, .list-title, .year, .prose h2,
+.plate-caption::before, .photo-block figcaption::before, .photo-block:not(:has(figcaption))::after, .gallery-item figcaption::before,
+.leader-label, .footer-menu, .comments-title, .comment-name, .comment-reply, .comment-cancel-reply, .comment-pill, .comment-form-title,
+.form-button, .newsletter-title, .contents-title, .pager-newer, .pager-older, .share-button, .author-box-name, .cookie-actions button,
+.search-box button, .search-form button, .search-all, .project-links, .menu-phone-list, .support-link {
+  font-variant-caps: all-small-caps; letter-spacing: 0.08em;
+}
+
+/* Frame. */
+.page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
+.frame { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
+main { flex: 1; width: 100%; max-width: calc(var(--page) + 2 * var(--gutter)); padding: 96px var(--gutter); }
+main:focus { outline: none; }
+
+/* Header on inner pages: the name and the menu on one line, as a running head. */
+.site-header { width: 100%; max-width: 1120px; padding: 36px 40px 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 24px; }
+.site-name { font-size: 1.25rem; font-weight: 500; letter-spacing: 0.12em; }
+.site-tagline { display: none; font-style: italic; color: var(--muted); }
+.menu-desktop { margin-left: auto; }
+.menu-desktop > ul { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 1.0625rem; }
+.menu-desktop a[aria-current] { color: var(--accent-text); }
+.menu-desktop .has-children { position: relative; }
+.menu-desktop .has-children > ul { display: none; position: absolute; top: 100%; left: -16px; z-index: 5; min-width: 180px; margin-top: 8px; padding: 12px 16px; flex-direction: column; gap: 6px; background: var(--paper); border: 1px solid var(--rule); text-align: left; }
+/* A transparent bridge keeps the drop-down open while the pointer crosses the gap above it. */
+.menu-desktop .has-children > ul::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
+.menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: flex; }
+
+/* The home page opens like a title page: the name, the tagline and the menu, centred. */
+.view-home .site-header { max-width: calc(var(--measure)); padding: 112px var(--gutter) 0; justify-content: center; align-items: center; gap: 10px 22px; text-align: center; }
+.view-home .site-title { flex: 0 0 100%; }
+.view-home .site-title { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.view-home .site-name { font-size: 2.5rem; line-height: 1.1; letter-spacing: 0.1em; }
+.view-home .site-tagline { display: block; }
+.view-home .menu-desktop { margin: 18px 0 0; }
+.view-home .search-toggle { margin-top: 18px; }
+.view-home .menu-desktop > ul { justify-content: center; gap: 4px 26px; font-size: 1.125rem; }
+.view-home main { max-width: calc(var(--measure)); padding: 88px var(--gutter) 96px; }
+
+/* Phone menu: only for a menu on the side, which folds into a Menu button on narrow screens. */
+.menu-phone { display: none; }
+.menu-phone > summary { list-style: none; min-height: 44px; display: inline-flex; align-items: center; font-size: 1.0625rem; cursor: pointer; }
+.menu-phone > summary::-webkit-details-marker { display: none; }
+.menu-close, .menu-phone[open] .menu-open { display: none; }
+.menu-phone[open] .menu-close { display: inline; }
+.menu-phone-panel { position: fixed; inset: 0; z-index: -1; overflow-y: auto; padding: 112px var(--gutter) 40px; background: var(--paper); text-align: center; }
+.menu-phone-list a { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: 1.5rem; }
+.menu-phone-list a[aria-current] { color: var(--accent-text); }
+.menu-phone-list ul a { min-height: 44px; font-size: 1.125rem; color: var(--ink-2); }
+.menu-phone-extra { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; margin-top: 24px; font-size: 1rem; color: var(--muted); }
+.menu-phone-extra a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Footer: the page number on the contents page, the footer links in small capitals, the credit. */
+.site-footer { width: 100%; max-width: calc(var(--measure)); padding: 0 var(--gutter) 56px; display: flex; flex-direction: column; align-items: center; gap: 14px; font-size: 1rem; color: var(--muted); text-align: center; }
+.folio-number { display: none; color: var(--accent-text); }
+.view-home .folio-number { display: block; }
+.footer-menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; }
+.footer-menu a[aria-current] { color: var(--accent-text); }
+
+/* Dotted leaders: a title, the dots, and a date or a kind at the right, as in a book's contents. */
+.leaders { display: flex; flex-direction: column; }
+.leader-row { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
+.leader-row:hover { text-decoration: none; }
+.leader-row:hover .leader-title, .leader-row:hover .leader-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--accent-text); }
+.leader-row:has(.leader-name):hover .leader-title { text-decoration: none; }
+.leader-title { min-width: 0; }
+.leader-line i { color: var(--muted); }
+.leader { flex: 1; min-width: 24px; border-bottom: 1.5px dotted var(--leader-ink); transform: translateY(-4px); }
+.leader-end { flex: none; color: var(--muted); font-variant-numeric: oldstyle-nums tabular-nums; white-space: nowrap; }
+.leader-label { flex: none; color: var(--muted); }
+.leader-row[aria-current] .leader-title { color: var(--accent-text); }
+/* The newest year's dates need no year, as in the contents mock; a year heading above a list says it too. */
+.leaders-newest .leader-year, .year-group .leader-year { display: none; }
+
+/* Home: the contents, in parts numbered by CSS since templates have no arithmetic. */
+.preface { max-width: 480px; margin: 0 auto 64px; display: flex; flex-direction: column; gap: 12px; text-align: center; color: var(--ink-2); }
+.contents-page { counter-reset: part; display: flex; flex-direction: column; gap: 64px; }
+.contents-heading { margin-bottom: -24px; text-align: center; font-size: 1.375rem; font-weight: 500; letter-spacing: 0.18em; }
+.part:not(.part-page) { counter-increment: part; }
+.part-head { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 18px; text-align: center; }
+.part-number { font-size: 0.9375rem; color: var(--accent-text); }
+.part-number::before { content: "Part " counter(part, upper-roman); }
+.part-title { font-size: 1.625rem; font-weight: 500; line-height: 1.5; }
+.part-description { font-style: italic; color: var(--muted); }
+.part-more { margin-top: 12px; text-align: right; font-style: italic; }
+.part-more a:hover { text-decoration-color: var(--accent-text); }
+.part-page .prose { text-align: left; }
+
+/* Lists, tags, authors, search and the 404 page: a centred head, then leaders. */
+.list-page { display: flex; flex-direction: column; gap: 56px; }
+.list-head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.list-title { font-size: 2rem; line-height: 1.2; font-weight: 500; letter-spacing: 0.1em; }
+.list-description { max-width: 34em; font-style: italic; color: var(--ink-2); }
+.list-count { font-size: 1rem; color: var(--muted); }
+.year-group, .index, .search-suggestion { display: flex; flex-direction: column; }
+.year { margin-bottom: 12px; text-align: center; font-size: 1.25rem; font-weight: 500; letter-spacing: 0.12em; }
+.year-group .project-links { justify-content: flex-start; margin: 0 0 6px; }
+.part-number-static { font-size: 0.9375rem; color: var(--accent-text); }
+.not-found-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 26px; font-size: 1.125rem; }
+.not-found-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Pages of a list. */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 1.0625rem; }
+.pager ol { display: flex; gap: 4px; }
+.pager-off { color: var(--plate-line); }
+.pager-older { color: var(--accent-text); }
+.pager-number, .pager-gap { display: inline-flex; min-width: 36px; height: 36px; align-items: center; justify-content: center; font-variant-numeric: oldstyle-nums; }
+.pager-number[aria-current="page"] { color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Entries: a centred title block, the plate, then the text on a 600px page. */
+.post, .page-entry, .project-entry { counter-reset: plate; display: flex; flex-direction: column; align-items: center; gap: 48px; }
+.text { width: 100%; max-width: var(--page); }
+.entry-head { max-width: var(--page); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.post-meta { font-size: 1rem; color: var(--accent-text); }
+.post-meta a:hover { text-decoration-color: currentColor; }
+.entry-title { font-family: var(--title); font-size: 2.75rem; line-height: 1.15; font-weight: 500; letter-spacing: 0.06em; text-wrap: balance; }
+.standfirst { margin-top: 4px; font-size: 1.375rem; font-style: italic; color: var(--ink-2); text-wrap: balance; }
+.project-icon { width: 72px; height: 72px; margin-bottom: 6px; box-shadow: 0 0 0 1px var(--plate-line); }
+.project-icon img { width: 100%; height: 100%; object-fit: cover; }
+.project-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 1.0625rem; }
+.project-links a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--accent-text); }
+
+/* Plates: each picture is framed by a hairline and numbered by CSS counters, the cover first. */
+.plate { width: 100%; max-width: 720px; display: flex; flex-direction: column; align-items: center; gap: 14px; counter-increment: plate; }
+.plate .shot { width: calc(100% - 22px); margin: 11px 11px 0; aspect-ratio: 4 / 3; box-shadow: 0 0 0 1px var(--plate-line); }
+.plate .shot img { width: 100%; height: 100%; object-fit: cover; }
+.plate-caption { max-width: 520px; text-align: center; font-size: 1.0625rem; color: var(--ink-2); }
+.plate-caption::before { content: "Plate " counter(plate, upper-roman) ". "; color: var(--accent-text); }
+.plate-caption:empty::before { content: "Plate " counter(plate, upper-roman); }
+.prose > .plate { margin: 0 0 36px; }
+.plate-portrait { max-width: 222px; gap: 0; }
+.plate-portrait .shot { aspect-ratio: 1; }
+
+/* Reading text: justified Garamond with indented paragraphs and the first line in small capitals. */
+.prose { counter-reset: none; }
+.prose > * { margin-top: 0; margin-bottom: 0; }
+.prose p, .prose li { font-size: 1.3125rem; line-height: 1.6; }
+.prose > p { hyphens: var(--text-hyphens, manual); }
+.prose > p + p { text-indent: 1.4em; }
+.post .prose > p:first-of-type::first-line, .project-entry .prose > p:first-of-type::first-line, .page-entry:not(:has(.contact-form)) .prose > p:first-of-type::first-line { font-variant-caps: all-small-caps; letter-spacing: 0.06em; }
+.prose h2 { margin: 40px 0 16px; text-align: center; font-size: 1.375rem; font-weight: 500; line-height: 1.4; letter-spacing: 0.12em; }
+.prose h3 { margin: 32px 0 12px; text-align: center; font-size: 1.3125rem; font-weight: 400; font-style: italic; line-height: 1.4; }
+.prose h4 { margin: 28px 0 8px; font-size: 1.1875rem; font-weight: 500; }
+.prose > :first-child { margin-top: 0; }
+.prose a { hyphens: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--accent-text); }
+.prose ul, .prose ol { margin: 16px 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li::marker { color: var(--muted); }
+.prose blockquote { margin: 36px 24px; text-align: center; }
+.prose blockquote p { font-size: 1.6875rem; line-height: 1.4; font-style: italic; text-align: center; text-indent: 0; }
+.prose hr { width: 120px; margin: 40px auto; border: 0; border-top: 1px solid var(--rule); }
+.prose code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.8em; padding: 1px 4px; background: var(--plate); }
+.prose pre { margin: 24px 0; overflow-x: auto; padding: 16px 18px; background: var(--plate); font-size: 0.875rem; line-height: 1.6; }
+.prose pre code { padding: 0; background: none; }
+.prose table { width: 100%; margin: 24px 0; border-collapse: collapse; font-size: 1.0625rem; }
+.prose th, .prose td { padding: 6px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.prose th { font-weight: 500; }
+.prose strong { font-weight: 600; }
+.prose figure.embed { margin: 32px 0; }
+.prose figure.embed iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
+
+/* Photos in the text are plates too: numbered after the cover, captioned in italic. */
+.prose .photo-block { margin: 32px 0; counter-increment: plate; display: flex; flex-direction: column; gap: 8px; }
+.prose .photo-block > .shot { background: var(--plate); }
+.prose .photo-block img { width: 100%; }
+.prose .photo-block figcaption, .prose .gallery-item figcaption { font-size: 0.9375rem; line-height: 1.4; text-align: center; font-style: italic; color: var(--ink-2); }
+.prose .photo-block figcaption::before, .prose .gallery-item figcaption::before { content: "Plate " counter(plate, upper-roman) ". "; font-style: normal; color: var(--accent-text); }
+.prose .photo-block:not(:has(figcaption))::after { content: "Plate " counter(plate, upper-roman); font-size: 0.9375rem; text-align: center; color: var(--accent-text); }
+.prose .gallery-item { counter-increment: plate; }
+/* Exactly two photos in a row sit side by side, as the post mock's two plates; three or more keep the full page each. */
+.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) { float: left; width: calc(50% - 8px); }
+.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block { width: calc(50% - 8px); margin-left: auto; }
+.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) :is(.shot img),
+.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block .shot img { aspect-ratio: 4 / 5; height: auto; object-fit: cover; }
+.prose .photo-block + .photo-block + * { clear: both; }
+.prose > p + :is(.photo-block, .gallery, blockquote, h2, h3) + p, .prose > :is(.photo-block, .gallery, blockquote, h2, h3, ul, ol, pre, table, hr) + p { text-indent: 0; }
+.prose > .gallery { margin: 32px 0; }
+.kaku-viewer { font-family: var(--text); }
+
+/* The asterism closes the text. */
+.asterism { margin-top: 32px; text-align: center; font-size: 1.375rem; color: var(--accent-text); }
+
+/* The foot of an entry: tags as a sentence, then the way on, set with leaders. */
+.post-foot { display: flex; flex-direction: column; gap: 28px; }
+.filed { text-align: center; font-style: italic; color: var(--ink-2); }
+.filed a { color: var(--ink); }
+.post-nav { padding-top: 20px; border-top: 1px solid var(--rule); }
+.post-author { color: inherit; }
+
+/* The author box: a small framed portrait beside the name and bio. */
+.author-box { display: flex; align-items: flex-start; gap: 20px; padding-top: 24px; border-top: 1px solid var(--rule); }
+.author-box-photo { flex: none; width: 72px; height: 72px; box-shadow: 0 0 0 1px var(--plate-line); }
+.author-box-photo img, .author-photo img { width: 100%; height: 100%; object-fit: cover; }
+.author-box-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.author-box-name { font-size: 1.1875rem; }
+.author-bio { font-style: italic; color: var(--ink-2); }
+.author-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 1rem; color: var(--muted); }
+.author-links a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--plate-line); }
+.author-links a:hover { text-decoration-color: var(--accent-text); }
+.author-page .list-head .author-links { justify-content: center; margin-top: 4px; }
+.author-photo { width: 120px; height: 120px; margin-bottom: 14px; box-shadow: 0 0 0 1px var(--plate-line); }
+
+/* Support button and share links: small capitals, no boxes, as plain as the rest of the page. */
+.support { text-align: center; }
+.share { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 14px; }
+.share-label { font-style: italic; color: var(--muted); }
+.share-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; }
+.share-button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 1.0625rem; cursor: pointer; }
+.share-button svg { display: none; }
+.share-button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--accent-text); }
+.share-status { flex-basis: 100%; text-align: center; font-size: 1rem; font-style: italic; color: var(--muted); }
+.share-status:empty { display: none; }
+.share-item-native { display: none; }
+.entry-head .share { margin-top: 8px; }
+.page-share { display: flex; justify-content: center; }
+
+/* The contents list: a short list above the text, ruled above and below. */
+.post-body { display: flex; flex-direction: column; gap: 32px; }
+.contents-box { border-block: 1px solid var(--rule); }
+.contents-summary { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 12px; list-style: none; cursor: pointer; }
+.contents-summary::-webkit-details-marker { display: none; }
+.contents-title { font-size: 1.125rem; font-weight: 500; }
+.contents-count { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-style: italic; color: var(--muted); }
+.contents-box[open] .contents-chevron { transform: rotate(180deg); }
+.contents-list { padding: 0 0 14px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.contents-list a { display: inline-flex; align-items: center; min-height: 36px; font-size: 1.125rem; }
+.contents-list a[aria-current] { color: var(--accent-text); }
+
+/* The shared rules for comments, the contact form, the newsletter signup and the support button. */
+.comments,.comment-form,.contact-form,.support,.newsletter{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}
+.comments{display:flex;flex-direction:column;gap:4px;color:var(--form-text)}
+.comments-title{margin:0 0 6px;font-family:var(--form-title-font);font-size:1.6em;font-weight:var(--form-title-weight,700);line-height:1.2}
+.comment-list,.comment-replies{list-style:none;margin:0;padding:0}
+.comment{display:flex;flex-direction:column;gap:6px;padding:18px 0 4px}
+.comment-list>.comment{border-top:1px solid var(--form-line)}
+.comment-replies>.comment{margin-left:28px;padding-left:16px;border-left:2px solid var(--form-line)}
+.comment-meta{margin:0;font-size:.8667em;color:var(--form-muted)}
+.comment-name{color:var(--form-text);font-weight:600}
+.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.8462em;font-weight:600;vertical-align:1px}
+.comment-body{font-family:var(--form-body-font);font-size:1.1333em;line-height:1.6;overflow-wrap:anywhere}
+.comment-body p{margin:0 0 .6em}
+.comment-body p:last-child{margin-bottom:0}
+.comment-body a{text-decoration:underline;text-underline-offset:3px}
+.comment-deleted-note{margin:0;font-size:.8667em;font-style:italic;color:var(--form-muted)}
+.comment-reply,.comment-cancel-reply{align-self:flex-start;display:inline-flex;align-items:center;min-height:32px;font-size:.8667em;font-weight:600;color:var(--form-text);cursor:pointer}
+.comment-reply:hover,.comment-cancel-reply:hover{text-decoration:underline;text-underline-offset:3px}
+.comments-closed{margin:12px 0 0;padding-top:18px;border-top:1px solid var(--form-line);font-size:.9333em;color:var(--form-muted)}
+
+/* Pill: a <details> holds the form. An open box drops its pill from view, since the form has its own
+   heading; the pill shows again on keyboard focus, so a keyboard can still close the box. */
+.comment-pill{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;border:var(--form-pill-border,1px solid var(--form-text));border-radius:var(--form-pill-radius,var(--form-button-radius,0));color:var(--form-pill-text,var(--form-text));font-size:.9333em;font-weight:500;cursor:pointer;list-style:none}
+.comment-pill::-webkit-details-marker{display:none}
+.comment-pill:hover{text-decoration:underline;text-underline-offset:3px}
+.comment-pill:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.pill-narrow{display:none}
+.comment-form-box[open]>.comment-pill:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+/* A Reply, or a send the server refused, opens the form without the pill. Pointing at Reply first
+   renders the form at no height: only a rendered radio takes the focus that scrolls to the form. */
+@supports selector(::details-content){
+.comments:has(.comment-reply:hover) .comment-form-box:not([open])::details-content{content-visibility:visible;height:0;overflow:clip}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-form-box:not([open])::details-content,.comments:has(.form-notice-error:target) .comment-form-box:not([open])::details-content{content-visibility:visible;height:auto;overflow:visible}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-pill,.comments:has(.form-notice-error:target) .comment-pill{display:none}
+}
+
+.comment-form,.contact-form{display:flex;flex-direction:column;gap:var(--form-gap,14px);color:var(--form-text)}
+.comment-form{margin-top:24px;padding-top:18px;border-top:1px solid var(--form-line)}
+.comment-form-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.comment-form-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+/* Only the checked radio's title shows; Cancel reply hides while the form is a new comment. */
+.reply-radio:not(:checked)+.reply-title{display:none}
+.reply-radio:focus-visible+.reply-title{outline:2px solid currentColor;outline-offset:3px}
+.comment-form-head:has(#reply-to-none:checked) .comment-cancel-reply{display:none}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--form-gap,14px)}
+.form-field{display:flex;flex-direction:column;gap:6px}
+.field-label{font-size:.8667em;font-weight:600}
+.field-hint{font-weight:400;color:var(--form-muted)}
+.form-field input,.form-field textarea{box-sizing:border-box;width:100%;min-height:var(--form-field-height,44px);padding:10px 12px;border:1px solid var(--form-field-border);border-radius:var(--form-radius,0);background:var(--form-field-bg);color:var(--form-text);font:inherit}
+.form-field textarea{line-height:1.5;resize:vertical}
+.form-field input:focus-visible,.form-field textarea:focus-visible{outline:2px solid var(--form-text);outline-offset:1px}
+.form-turnstile{min-height:65px}
+.form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.form-button{min-height:var(--form-button-height,44px);padding:0 var(--form-button-padding,22px);border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}
+.form-button:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.form-note{font-size:.8667em;color:var(--form-muted)}
+/* The honeypot sits off the page rather than display:none, which some scripts check for. */
+.form-honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.form-notices{display:contents}
+.form-notice{display:none;margin:0;padding:12px 14px;border:1px solid;border-left-width:4px;border-radius:var(--form-radius,0);font-size:.9333em;scroll-margin-top:24px}
+.form-notice:target{display:block}
+.form-notice-success{border-color:var(--form-success,#1F7A3A)}
+.form-notice-error{border-color:var(--form-error,#B42318)}
+.contact-email{margin:0;font-size:.9333em;color:var(--form-muted)}
+.contact-email a{color:var(--form-text);text-decoration:underline;text-underline-offset:3px}
+
+.newsletter{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:32px 0 0;padding-top:18px;border-top:1px solid var(--form-line);color:var(--form-text)}
+.newsletter-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+.newsletter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.newsletter-row .form-field{flex:1 1 240px}
+.newsletter .form-note{margin:0}
+
+.support{margin:0}
+.support-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font-size:.8667em;font-weight:600;text-decoration:none}
+.support-link:hover{text-decoration:underline;text-underline-offset:3px}
+.support-link:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+
+@media (max-width:600px){
+/* A phone shows the comments once their pill is pressed, or when an address or a Reply leads to them. */
+.comments-folded:not(:has(.comment-form-box[open])):not(:has(:target)):not(:target):not(:has(.reply-radio:checked:not(#reply-to-none))) .comment-list{display:none}
+.pill-wide{display:none}
+.comments-folded .pill-narrow{display:inline}
+.form-row{grid-template-columns:1fr}
+.comment-replies>.comment{margin-left:10px;padding-left:12px}
+.comment-reply,.comment-cancel-reply{min-height:44px}
+}
+
+/* Cookie notice and privacy policy: shared layout. The card stays under every theme's open menus. */
+.cookie-notice{position:fixed;right:24px;bottom:24px;z-index:9;box-sizing:border-box;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--cookie-border);border-radius:var(--cookie-radius,0);background:var(--cookie-bg);color:var(--cookie-text);box-shadow:var(--cookie-shadow,none);font-family:var(--cookie-font,inherit);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.cookie-notice[hidden],.cookie-change[hidden]{display:none}
+.cookie-notice:focus{outline:none}
+.cookie-notice:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}
+.cookie-notice p{margin:0}
+.cookie-notice a{text-decoration:underline;text-underline-offset:3px}
+.cookie-actions{display:flex;gap:10px}
+/* Decline and Accept look the same, so neither answer is pushed. */
+.cookie-actions button{flex:1;min-height:44px;padding:0 16px;border:var(--cookie-button-border,0);border-radius:var(--cookie-button-radius,0);background:var(--cookie-button-bg);color:var(--cookie-button-text);font:inherit;font-weight:var(--cookie-button-weight,400);cursor:pointer}
+.cookie-actions button:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}
+.prose>.cookie-change{display:inline-block;align-self:flex-start;min-height:44px;margin-top:var(--cookie-change-gap,-12px);padding:0;border:0;background:none;color:var(--cookie-link);font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.prose>.cookie-change[hidden]{display:none}
+.prose>.cookie-change:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.page-body .prose:has(>.policy-updated){max-width:680px}
+.prose>.policy-updated{font-size:.875rem;opacity:.75}
+@media (max-width:600px){.cookie-notice{right:16px;bottom:16px;left:16px;width:auto;max-width:none}}
+@media print{.cookie-notice{display:none}}
+
+/* Folio's values for the shared form, comment and cookie rules: square fields on a lighter paper,
+   ink buttons, Garamond throughout. */
+.cookie-notice, .cookie-change {
+  --cookie-bg: var(--paper); --cookie-text: var(--ink); --cookie-border: var(--ink); --cookie-font: var(--text);
+  --cookie-button-bg: transparent; --cookie-button-text: var(--ink); --cookie-button-border: 1px solid var(--ink);
+  --cookie-link: var(--ink); --cookie-change-gap: 16px;
+}
+.cookie-notice { font-size: 1.0625rem; }
+.comments, .comment-form, .contact-form, .support, .newsletter {
+  --form-size: 1.0625rem; --form-text: var(--ink); --form-muted: var(--muted); --form-line: var(--rule);
+  --form-field-bg: var(--field); --form-field-border: var(--plate-line); --form-radius: 0;
+  --form-button-bg: var(--ink); --form-button-text: var(--paper); --form-button-radius: 0;
+  --form-badge-bg: transparent; --form-badge-text: var(--muted);
+  --form-title-font: var(--title); --form-body-font: var(--text); --form-ui-font: var(--text); --form-title-weight: 500;
+}
+.field-label { font-weight: 400; color: var(--ink-2); }
+.form-button { font-weight: 400; font-size: 1.125rem; }
+.comment-form-title, .newsletter-title { font-size: 1.25rem; letter-spacing: 0.12em; }
+.newsletter { margin-top: 0; padding-top: 24px; text-align: left; }
+.newsletter-title { text-align: center; }
+.view-home .newsletter { max-width: none; margin-top: 64px; }
+.contact-form { --form-gap: 16px; margin-top: 8px; }
+.prose-policy > * + * { margin-top: 12px; }
+.prose-policy h2 { margin-top: 40px; }
+.prose-policy > p { text-indent: 0; }
+
+/* Comments as short letters: the text first, the signature under it, replies set in by an accent rule.
+   The shared markup puts the name before the text, so the order is changed here. */
+.post-comments { margin-top: 72px; }
+.comments-title { margin: 0 0 18px; text-align: center; font-family: var(--title); font-size: 1.25rem; font-weight: 500; line-height: 1.5; letter-spacing: 0.12em; }
+.comments { gap: 0; }
+.comment-list { display: flex; flex-direction: column; gap: 20px; }
+.comment-list > .comment { border-top: 0; }
+.comment { padding: 0; gap: 4px; }
+.comment-body { order: 1; font-size: 1.1875rem; line-height: 1.5; }
+.comment-meta { order: 2; font-size: 1rem; color: var(--muted); }
+.comment-name { font-weight: 400; color: var(--ink); }
+.comment-badge { height: auto; padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: 1em; font-weight: 400; font-style: italic; text-transform: lowercase; vertical-align: baseline; }
+.comment-reply { order: 3; min-height: 32px; font-weight: 400; color: var(--muted); }
+.comment-deleted-note { order: 1; }
+.comment-replies { order: 4; display: flex; flex-direction: column; gap: 20px; margin-top: 16px; }
+.comment-replies > .comment { margin-left: 0; padding-left: 32px; border-left: 1px solid var(--accent-text); }
+.comment-list:has(~ .comment-form-box) { margin-bottom: 24px; }
+.comment-form-box { display: flex; flex-direction: column; align-items: center; }
+.comment-form-box > summary { align-self: center; }
+.comment-form-box[open] { align-items: stretch; }
+.comment-pill { margin-top: 8px; padding: 0 22px; font-size: 1.125rem; font-weight: 400; }
+
+/* Search: the header's search button and box, the search page, its results and the empty note. */
+.search-toggle { flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); cursor: pointer; align-self: center; }
+.search-toggle:hover { color: var(--ink); }
+.search-toggle svg { width: 17px; height: 17px; }
+.search-toggle[aria-expanded="true"] { color: var(--accent-text); }
+.search-box { flex: 0 0 100%; order: 1; padding-top: 16px; }
+.search-box[hidden] { display: none; }
+.search-box form, .search-form { display: flex; align-items: center; gap: 12px; }
+.search-box label, .search-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.search-field { flex: 1; min-width: 0; height: 46px; padding: 0 4px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--ink); color: var(--muted); }
+.search-field svg { flex: none; }
+.search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 1.1875rem; font-style: italic; color: var(--ink); }
+.search-field input:focus-visible { outline: none; }
+.search-field:focus-within { border-bottom-color: var(--accent-text); box-shadow: 0 1px 0 var(--accent-text); }
+.search-field input::-webkit-search-cancel-button { appearance: none; }
+.search-box button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 1.0625rem; color: var(--ink); cursor: pointer; }
+.search-status { margin: 16px 0 4px; font-size: 1rem; font-style: italic; color: var(--muted); text-align: left; }
+.search-status:empty { margin: 0; }
+.search-live { text-align: left; }
+.search-live > li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.search-live > li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.search-result-meta { font-size: 1rem; color: var(--muted); }
+.search-live .search-result-meta { white-space: nowrap; }
+.search-result-excerpt { font-size: 1rem; font-style: italic; color: var(--ink-2); }
+.search-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 1.0625rem; color: var(--accent-text); }
+.search-all[hidden] { display: none; }
+mark { background: var(--plate); color: inherit; padding: 0 1px; }
+.search-head { display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; }
+.search-head > :not(h1) { width: 100%; text-align: left; }
+.search-form { flex-wrap: wrap; }
+.search-form .search-field { flex: 1 1 260px; }
+.search-form button { min-height: 44px; padding: 0 22px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; font-size: 1.125rem; cursor: pointer; }
+.search-results { display: flex; flex-direction: column; gap: 4px; margin-top: 24px; }
+.search-results h2 { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 400; font-style: italic; color: var(--muted); text-align: center; }
+.search-results li { display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid var(--rule); }
+.search-results li > a { font-size: 1.25rem; line-height: 1.35; }
+.search-results li > p { color: var(--ink-2); font-style: italic; }
+.search-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; text-align: center; }
+.search-empty p:first-child { font-size: 1.25rem; }
+.search-empty p + p { font-style: italic; color: var(--ink-2); }
+/* Recent entries and the index are part of the stored page, shown only beside the no-results note. */
+.search-suggestion { display: none; }
+.search-page:has(.search-empty) .search-suggestion { display: flex; }
+
+/* A menu on the left or right: on wide screens the name and menu stand in a column beside the page. */
+@media (min-width: 900px) {
+  :is([data-menu="left"], [data-menu="right"]) .frame { flex-direction: row; align-items: flex-start; justify-content: center; gap: 56px; max-width: 1120px; padding: 56px 40px 0; }
+  [data-menu="right"] .frame { flex-direction: row-reverse; }
+  :is([data-menu="left"], [data-menu="right"]) .site-header,
+  :is([data-menu="left"], [data-menu="right"]) .view-home .site-header { flex: 0 0 200px; max-width: none; margin: 0; padding: 0; position: sticky; top: 56px; flex-direction: column; align-items: flex-start; gap: 20px; text-align: left; }
+  :is([data-menu="left"], [data-menu="right"]) .site-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  :is([data-menu="left"], [data-menu="right"]) .site-name { font-size: 1.375rem; line-height: 1.2; }
+  :is([data-menu="left"], [data-menu="right"]) .site-tagline { display: block; font-size: 1rem; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop { margin: 0; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop > ul { flex-direction: column; justify-content: flex-start; gap: 6px; font-size: 1.0625rem; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop .has-children > ul { display: flex; position: static; min-width: 0; margin: 6px 0 0; padding: 0 0 0 16px; border: 0; gap: 6px; background: none; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop .has-children > ul::before { content: none; }
+  :is([data-menu="left"], [data-menu="right"]) main { flex: 1 1 0; min-width: 0; padding-top: 0; }
+  :is([data-menu="left"], [data-menu="right"]) .view-home main { padding-top: 0; }
+  :is([data-menu="left"], [data-menu="right"]) .site-header > .search-toggle { align-self: flex-start; margin: 0 0 0 -9px; }
+  [data-menu="right"] .site-header { align-items: flex-end; text-align: right; }
+  [data-menu="right"] .site-header > .search-toggle { align-self: flex-end; margin: 0 -9px 0 0; }
+  [data-menu="right"] .site-title { align-items: flex-end; }
+  [data-menu="right"] .menu-desktop ul { align-items: flex-end; }
+  [data-menu="right"] .menu-desktop .has-children > ul { padding: 0 16px 0 0; }
+}
+
+/* Phones: the same page at 390px. Leaders shrink but stay; a side menu folds into the Menu button. */
+@media (max-width: 640px) {
+  :root { --gutter: 24px; }
+  body { font-size: 1.125rem; line-height: 1.45; }
+  .site-header { position: relative; z-index: 10; padding: 24px var(--gutter) 0; gap: 4px 18px; }
+  .view-home .site-header { padding-top: 64px; gap: 8px; }
+  .view-home .site-title { gap: 8px; }
+  .view-home .site-name { font-size: 2rem; }
+  .view-home .menu-desktop { margin-top: 8px; }
+  /* The search button moves to the corner so the menu keeps the whole line, as in the phone mock. */
+  .view-home .search-toggle { position: absolute; top: 12px; right: 12px; margin: 0; }
+  .menu-desktop > ul, .view-home .menu-desktop > ul { gap: 0 16px; font-size: 1.0625rem; }
+  .menu-desktop a, .site-name, .search-toggle { display: inline-flex; align-items: center; min-height: 44px; }
+  .search-toggle { width: 44px; height: 44px; }
+  /* Inner pages: the name and the search button on the first line, the menu under them. */
+  .site-title { order: 0; }
+  .site-header > .search-toggle, .site-header > .menu-phone { order: 1; margin-left: auto; }
+  :is([data-menu="left"], [data-menu="right"]) .site-header > .search-toggle { margin-left: 0; }
+  .menu-desktop { order: 2; flex: 0 0 100%; margin-left: 0; }
+  .search-box { order: 3; }
+  .view-home .menu-desktop { flex: 0 1 auto; }
+  .view-home .site-header > .menu-phone { margin: 8px auto 0; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop { display: none; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-phone { display: block; }
+  main, .view-home main { padding: 48px var(--gutter) 64px; }
+  .contents-page { gap: 48px; }
+  .contents-heading { margin-bottom: -16px; font-size: 1.25rem; }
+  .part-head { gap: 0; margin-bottom: 14px; }
+  .part-title { font-size: 1.5rem; }
+  .leader-row { gap: 6px; padding: 5px 0; }
+  .leader { min-width: 16px; }
+  .leader-line { display: none; }
+  .part-more { margin-top: 8px; }
+  .part-more a, .footer-menu a, .filed a, .author-links a, .project-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .site-footer { padding: 0 var(--gutter) 40px; gap: 10px; font-size: 0.9375rem; }
+  .footer-menu { gap: 0 18px; }
+  .list-page { gap: 40px; }
+  .list-title { font-size: 1.625rem; }
+  .post, .page-entry, .project-entry { gap: 36px; }
+  .entry-title { font-size: 2rem; }
+  .standfirst { font-size: 1.25rem; }
+  .plate .shot { width: calc(100% - 14px); margin: 7px 7px 0; }
+  .prose p, .prose li { font-size: 1.1875rem; }
+  .prose blockquote { margin: 28px 8px; }
+  .prose blockquote p { font-size: 1.4375rem; }
+  .share-button { min-height: 44px; }
+  .share-item-native:not([hidden]) { display: list-item; }
+  /* A phone with a share sheet offers Copy link and Share… only: the sheet holds every network. */
+  .share[data-share-sheet] .share-item-network { display: none; }
+  .pager-number, .pager-gap { min-width: 44px; height: 44px; }
+  .author-box { gap: 14px; }
+  .author-box-photo { width: 56px; height: 56px; }
+}
+
+/* Justified pages from the width Kaku justifies at, since a justified page is the book's own look. */
+@media (min-width: 641px) {
+  .post .prose > p, .project-entry .prose > p, .page-entry .prose:not(.prose-policy) > p { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

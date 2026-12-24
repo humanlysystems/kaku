@@ -1,0 +1,52 @@
+{
+  "name": "Reference",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "editorial"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#1F5C85",
+    "#2E6B4F",
+    "#8A3B55",
+    "#1C2320"
+  ],
+  "fonts": {
+    "heading": [
+      "Alegreya",
+      "Alegreya Sans"
+    ],
+    "body": [
+      "Alegreya",
+      "Alegreya Sans"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "index",
+      "label": "Index",
+      "kind": "text"
+    },
+    {
+      "id": "thumbnails",
+      "label": "Index with pictures",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "4:3",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

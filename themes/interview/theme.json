@@ -1,0 +1,52 @@
+{
+  "name": "Interview",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "editorial"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#B3261E",
+    "#1D2B4F",
+    "#0F6B5C",
+    "#8A5A12"
+  ],
+  "fonts": {
+    "heading": [
+      "Literata",
+      "Schibsted Grotesk"
+    ],
+    "body": [
+      "Literata",
+      "Schibsted Grotesk"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "rows",
+      "label": "Dated rows",
+      "kind": "text"
+    },
+    {
+      "id": "prints",
+      "label": "Prints",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "3:2",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

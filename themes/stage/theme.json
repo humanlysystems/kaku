@@ -1,0 +1,52 @@
+{
+  "name": "Stage",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "photography",
+    "portfolio"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#D2412F",
+    "#141414",
+    "#2B57C4",
+    "#2F7A4A"
+  ],
+  "fonts": {
+    "heading": [
+      "Archivo",
+      "Martian Mono"
+    ],
+    "body": [
+      "Martian Mono",
+      "Archivo"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "grid",
+      "label": "Index grid",
+      "kind": "photo"
+    },
+    {
+      "id": "lines",
+      "label": "Index list",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "1:1",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

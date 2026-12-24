@@ -1,0 +1,5 @@
+<section class="block block-section block-projects" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="home-block-{{number}}"><span class="dot" aria-hidden="true"></span>{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-description">{{projects.section.description}}</p>{{/if}}</div>
+<ul class="project-rows">{{#each projects.entries}}{{> project-row}}{{/each}}</ul>
+<a class="block-more" href="{{projects.section.url}}"><span class="more-rest">All {{projects.section.total}} {{projects.section.nameInSentence}}</span></a>
+</section>

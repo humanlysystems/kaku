@@ -1,0 +1,10 @@
+<article class="project-entry">
+<header class="col entry-head">{{> section-link}}<h1 class="entry-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="standfirst">{{entry.project.line}}</p>{{/if}}<p class="project-meta"><span class="project-status">{{entry.project.status}}</span>{{#each entry.project.links}}<a class="project-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.cover}}
+<figure class="col project-cover"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 760px) 680px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>
+{{/if}}
+<div class="col prose">{{entry.html}}</div>
+{{#if share.belowPost}}
+<div class="col page-share">{{> kaku/share}}</div>
+{{/if}}
+</article>

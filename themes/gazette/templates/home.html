@@ -1,0 +1,29 @@
+<div class="home">
+<header class="masthead"><h1 class="masthead-name"><a href="/">{{site.title}}</a></h1>{{#if site.tagline}}<p class="masthead-tagline">{{site.tagline}}</p>{{/if}}</header>
+<nav class="section-bar" aria-label="Sections"><ul>{{#each home.blocks}}{{#if latest}}<li><a href="{{latest.section.url}}">{{latest.section.name}}</a></li>{{/if}}{{#if projects}}<li><a href="{{projects.section.url}}">{{projects.section.name}}</a></li>{{/if}}{{/each}}</ul></nav>
+{{#each home.blocks}}
+{{#if intro}}
+<section class="home-intro" aria-label="Introduction">{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
+{{/if}}
+{{#if latest}}
+<section class="home-latest" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><div class="block-title"><h2 class="block-name" id="home-block-{{number}}">{{latest.section.name}}</h2>{{#if latest.section.description}}<p class="block-description">{{latest.section.description}}</p>{{/if}}</div><a class="block-all" href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></div>
+<h3 class="also-title">Also this week</h3>
+<ol class="stories{{#unless latest.section.showExcerpts}} no-excerpts{{/unless}}{{#unless latest.section.showDates}} no-dates{{/unless}}">{{#each latest.entries}}{{> story}}{{/each}}</ol>
+</section>
+{{/if}}
+{{#if projects}}
+<section class="home-projects" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><div class="block-title"><h2 class="block-name" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-description">{{projects.section.description}}</p>{{/if}}</div><a class="block-all" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></div>
+<ul class="works{{#unless projects.section.showExcerpts}} no-excerpts{{/unless}}">{{#each projects.entries}}{{> work}}{{/each}}</ul>
+</section>
+{{/if}}
+{{#if page}}
+<section class="home-page" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><div class="block-title"><h2 class="block-name" id="home-block-{{number}}">{{page.entry.title}}</h2>{{#if page.entry.subtitle}}<p class="block-description">{{page.entry.subtitle}}</p>{{/if}}</div></div>
+<div class="prose">{{page.entry.html}}</div>
+</section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

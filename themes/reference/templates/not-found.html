@@ -1,0 +1,4 @@
+<div class="list-page not-found">
+<header class="list-head"><h1 class="list-title">No entry at this address</h1><p class="list-description">It may have moved, or the link has a typo. {{#if notFound.sections.1}}The {{#each notFound.sections}}{{#unless @first}}{{#if @last}} and {{else}}, {{/if}}{{/unless}}{{nameInSentence}}{{/each}} are still where they were.{{else}}Everything else is still where it was.{{/if}}</p></header>
+<section class="side-section" aria-labelledby="not-found-links"><h2 class="side-title" id="not-found-links">See also</h2><ul class="see-also-list"><li><a href="/">Home</a></li>{{#each notFound.sections}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul></section>
+</div>

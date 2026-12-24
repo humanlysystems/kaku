@@ -1,0 +1,12 @@
+<article class="project-entry">
+<header class="post-head wrap{{#if entry.cover}} has-cover{{/if}}">
+{{#if entry.cover}}
+{{> post-cover}}
+{{/if}}
+<div class="post-intro"><p class="kicker">{{entry.project.status}}{{#if entry.project.group}}, {{entry.project.group}}{{/if}}</p><h1 class="post-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="deck">{{entry.project.line}}</p>{{/if}}{{#if entry.project.links}}<p class="work-links">{{#each entry.project.links}}<a class="text-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div>
+</header>
+<div class="col prose">{{entry.html}}</div>
+{{#if share.belowPost}}
+<div class="col post-foot">{{> kaku/share}}</div>
+{{/if}}
+</article>

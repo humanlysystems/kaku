@@ -1,0 +1,6 @@
+<section class="block block-section block-latest" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="home-block-{{number}}"><span class="dot" aria-hidden="true"></span>{{latest.section.name}}</h2>{{#if latest.section.description}}<p class="block-description">{{latest.section.description}}</p>{{/if}}</div>
+{{#each latest.entries}}{{#if @first}}{{> lead}}{{/if}}{{/each}}
+<ul class="cards block-entries">{{#each latest.entries}}{{#unless @first}}<li><a class="card{{#unless cover}} card-text{{/unless}}" href="{{url}}">{{#if cover}}{{> card-shot}}{{/if}}<span class="entry-label"><span class="dot" aria-hidden="true"></span>{{latest.section.name}}{{> pin}}</span><span class="card-title">{{title}}</span>{{#if latest.section.showExcerpts}}{{#if excerpt}}<span class="card-excerpt">{{excerpt}}</span>{{/if}}{{/if}}{{#if latest.section.showDates}}<time class="card-date" datetime="{{publishedAt}}">{{date publishedAt "short"}}</time>{{/if}}</a></li>{{/unless}}{{/each}}</ul>
+<a class="block-more" href="{{latest.section.url}}"><span class="more-first">Show older posts</span><span class="more-rest">All {{latest.section.total}} {{latest.section.nameInSentence}}</span></a>
+</section>

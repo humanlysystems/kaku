@@ -1,0 +1,54 @@
+{
+  "name": "Gazette",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "magazine"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#1E40C8",
+    "#C8201E",
+    "#0B7A4B",
+    "#000000"
+  ],
+  "fonts": {
+    "heading": [
+      "Archivo"
+    ],
+    "body": [
+      "Newsreader"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "grid",
+      "label": "Ruled grid",
+      "kind": "photo"
+    },
+    {
+      "id": "rows",
+      "label": "Ruled rows",
+      "kind": "photo"
+    },
+    {
+      "id": "lines",
+      "label": "Dated lines",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "4:3",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

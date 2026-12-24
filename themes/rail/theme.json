@@ -1,0 +1,45 @@
+{
+  "name": "Rail",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "minimal"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#5B45C2",
+    "#B42318",
+    "#0F6E5A",
+    "#17181C"
+  ],
+  "fonts": {
+    "heading": [
+      "Geist"
+    ],
+    "body": [
+      "Geist"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "year-list",
+      "label": "List by year",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

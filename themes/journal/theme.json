@@ -1,0 +1,49 @@
+{
+  "name": "Journal",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "editorial"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#0E6E5E"
+  ],
+  "fonts": {
+    "heading": [
+      "Bricolage Grotesque",
+      "Atkinson Hyperlegible Next"
+    ],
+    "body": [
+      "Atkinson Hyperlegible Next",
+      "Bricolage Grotesque"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "cards",
+      "label": "Cards",
+      "kind": "photo"
+    },
+    {
+      "id": "list",
+      "label": "List",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "4:3",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

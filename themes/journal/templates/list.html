@@ -1,0 +1,13 @@
+<div class="listing">
+<header class="list-head"><h1 class="list-title"><span class="dot" aria-hidden="true"></span>{{section.name}}</h1>{{#if section.description}}<p class="list-description">{{section.description}}</p>{{/if}}<p class="list-count">{{#if section.isProjects}}{{plural section.total "project" "projects"}}{{else}}{{plural section.total "post" "posts"}}{{/if}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{#if section.isProjects}}
+{{#each list.groups}}{{#if name}}<section class="project-group" aria-labelledby="project-group-{{number}}"><h2 class="group-title" id="project-group-{{number}}">{{name}}</h2><ul class="project-rows">{{#each entries}}{{> project-row}}{{/each}}</ul></section>{{else}}<ul class="project-rows">{{#each entries}}{{> project-row}}{{/each}}</ul>{{/if}}{{/each}}
+{{else}}
+{{#if section.uses.list}}
+<ol class="rows" aria-label="Posts">{{#each list.entries}}<li class="row"><a href="{{url}}">{{#if section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time>{{/if}}<span class="row-title">{{title}}</span>{{> pin}}</a></li>{{/each}}</ol>
+{{else}}
+<ul class="cards" aria-label="Posts">{{#each list.entries}}<li><a class="card{{#unless cover}} card-text{{/unless}}" href="{{url}}">{{#if cover}}{{> card-shot}}{{/if}}<span class="entry-label"><span class="dot" aria-hidden="true"></span>{{section.name}}{{> pin}}</span><span class="card-title">{{title}}</span>{{#if section.showExcerpts}}{{#if excerpt}}<span class="card-excerpt">{{excerpt}}</span>{{/if}}{{/if}}{{#if section.showDates}}<time class="card-date" datetime="{{publishedAt}}">{{date publishedAt "short"}}</time>{{/if}}</a></li>{{/each}}</ul>
+{{/if}}
+{{/if}}
+{{> kaku/pagination}}
+</div>

@@ -1,0 +1,11 @@
+<article class="entry entry-page">
+{{> entry-cover}}
+<header class="entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>
+{{#if contactForm}}
+<div class="entry-form">{{> kaku/contact-form}}</div>
+{{/if}}
+{{#if share.belowPost}}
+<footer class="entry-foot">{{> kaku/share}}</footer>
+{{/if}}
+</article>

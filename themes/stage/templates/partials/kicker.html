@@ -1,0 +1,1 @@
+{{#if entry.isProject}}{{#if entry.project.group}}{{entry.project.group}}, {{/if}}{{else}}{{#if entry.category}}{{entry.category.name}}, {{/if}}{{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt "short"}}</time>

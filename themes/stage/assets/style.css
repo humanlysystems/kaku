@@ -1,0 +1,633 @@
+/* Stage's stylesheet: an index of square photo slots on light grey, each with crop marks, a
+   registration dot wherever four cells meet, and posts set on a dark panel. The grid keeps a fixed
+   pitch (300 x 360 on desktop, 175 x 232 on phones), so the dots are one background sized to the
+   pitch and always land on cell corners. Column counts follow main's width through container
+   queries, which keeps the grid right beside a side menu too. --accent, --font-heading and
+   --font-body come from Style settings; the accent marks the focus ring and the crop marks of the
+   slot under the pointer, nothing else. photos.css, loaded before this file, is the shared copy of
+   the photo rules (loading frames, galleries, frames, full-screen view). The sheet that rises over
+   the grid when a post opens is drawn by scripts/stage-sheet.js; its rules are at the end. */
+
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("fonts/archivo-latin-wdth-normal.woff2") format("woff2"); }
+@font-face { font-family: "Martian Mono"; font-style: normal; font-weight: 100 800; font-stretch: 75% 112.5%; font-display: swap; src: url("fonts/martian-mono-latin-wdth-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light;
+  --grey: #E2E2DF;
+  --ink: #141414;
+  --muted: #55554F;
+  --rule: #BDBDB9;
+  --field: #ECECE9;
+  --sheet: #171717;
+  --sheet-text: #EDEDEA;
+  --sheet-body: #D6D6D2;
+  --sheet-muted: #A3A39E;
+  --sheet-rule: #3A3A38;
+  --accent-ink: var(--accent, #D2412F);
+  /* On the dark panel the ink accent would vanish, so the ring there mixes the accent with the
+     panel's text colour; every accent stays visible at more than 3:1 on #171717. */
+  --accent-on-sheet: color-mix(in oklab, var(--accent, #D2412F) 55%, #EDEDEA);
+  /* Loading frames (photos.css) read these. */
+  --surface: #D6D6D2;
+  --line: #C6C6C2;
+  --title: var(--font-heading, "Archivo"), "Archivo", system-ui, sans-serif;
+  --mono: var(--font-body, "Martian Mono"), "Martian Mono", ui-monospace, Menlo, monospace;
+  --gutter: 40px;
+  --frame: 1200px;
+  /* Content lines up with the grid's dots: 1200px centred on wide screens. */
+  --edge: max(var(--gutter), calc((100% - var(--frame)) / 2));
+}
+
+html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+[data-text-size="small"] { font-size: 93.75%; }
+[data-text-size="large"] { font-size: 112.5%; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--grey); color: var(--ink); font-family: var(--title); font-size: 0.875rem; line-height: 1.5; }
+a { color: inherit; text-decoration: none; }
+a:focus-visible, summary:focus-visible, button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 6px; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+img { max-width: 100%; height: auto; }
+h1, h2, h3, p, figure, dl, dd { margin: 0; }
+
+/* The small capitals every label shares: Martian Mono at 87.5 per cent width. Reading text uses the
+   same face in sentence case. */
+.site-tagline, .menu-desktop, .menu-phone, .site-footer, .cell-title, .cell-note, .cell-links, .index-foot, .index-pager, .label,
+.entry-kicker, .back-link, .entry-facts, .entry-tags, .cover-caption, .post-nav, .line time, .not-found-code, .not-found-links,
+.tag-count-list, .more-link, .share, .support-link, .stage-sheet-back, .stage-sheet-more {
+  font-family: var(--mono); font-stretch: 87.5%; text-transform: uppercase; letter-spacing: 0.02em;
+}
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 12px; top: -100px; z-index: 40; padding: 10px 16px; background: var(--ink); color: var(--grey); font-family: var(--mono); font-size: 0.75rem; }
+.skip-link:focus { top: 12px; }
+
+/* Frame. */
+.page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.frame { flex: 1; display: flex; flex-direction: column; }
+main { flex: 1; container: main / inline-size; padding: 32px 0 72px; }
+main:focus { outline: none; }
+.view-entry main { padding: 0; }
+
+/* Header: the name, the menu in the middle and the site description, as in StageHome. */
+.site-header { min-height: 64px; padding: 0 var(--gutter); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+/* The search button shares the description's cell, so the menu stays centred on the page. */
+.site-header:has(.search-toggle) .site-tagline { margin-right: 48px; }
+.site-name { grid-column: 1; justify-self: start; font-size: 0.9375rem; font-weight: 600; font-stretch: 85%; letter-spacing: 0.01em; }
+.menu-desktop { grid-column: 2; font-size: 0.6875rem; }
+.menu-desktop > ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 28px; }
+.menu-desktop a[aria-current] { box-shadow: inset 0 -1px 0 currentColor; padding-bottom: 3px; }
+.menu-desktop .has-children { position: relative; }
+.menu-desktop .has-children > ul { display: none; position: absolute; top: 100%; left: -14px; z-index: 5; min-width: 180px; margin-top: 10px; padding: 12px 14px; flex-direction: column; gap: 10px; background: var(--grey); border: 1px solid var(--ink); }
+/* A transparent bridge keeps the drop-down open while the pointer crosses the gap above it. */
+.menu-desktop .has-children > ul::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; height: 12px; }
+.menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: flex; }
+.site-tagline { grid-column: 3; grid-row: 1; justify-self: end; font-size: 0.6875rem; color: var(--muted); text-align: right; }
+
+/* Phone menu: a <details> whose open panel covers the page. */
+.menu-phone { display: none; }
+.menu-phone > summary { list-style: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 2px; font-size: 0.6875rem; cursor: pointer; }
+.menu-phone > summary::-webkit-details-marker { display: none; }
+.menu-close, .menu-phone[open] .menu-open { display: none; }
+.menu-phone[open] .menu-close { display: inline; }
+.menu-phone-panel { position: fixed; inset: 0; z-index: -1; overflow-y: auto; padding: 96px 20px 40px; background: var(--grey); }
+.menu-phone-list { border-top: 1px solid var(--ink); }
+.menu-phone-list a { display: flex; align-items: center; min-height: 56px; border-bottom: 1px solid var(--rule); font-size: 1rem; }
+.menu-phone-list ul a { padding-left: 20px; font-size: 0.8125rem; min-height: 48px; }
+.menu-phone-extra { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 20px; font-size: 0.6875rem; color: var(--muted); }
+.menu-phone-extra a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Footer: links on the left, the credit line on the right. */
+.site-footer { padding: 0 var(--gutter) 32px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 22px; font-size: 0.65625rem; color: var(--muted); }
+.site-footer nav, .footer-menu, .footer-extra { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.footer-menu:empty { display: none; }
+.site-footer a:hover { color: var(--ink); }
+
+/* The index: every list of posts is the same grid, sized by the width main gives it. */
+.index { --cols: 4; --pitch-x: 300px; --pitch-y: 360px; --slot: 208px; --cell-top: 52px; --cell-gap: 12px; --crop-pad: 8px; --tick-len: 10px; --dot: 1.3px;
+  --index-width: calc(var(--cols) * var(--pitch-x)); display: flex; flex-direction: column; }
+@container main (max-width: 1259px) { .index { --cols: 3; } }
+@container main (max-width: 959px) { .index { --cols: 2; } }
+@container main (max-width: 659px) { .index { --pitch-x: min(175px, calc((100cqi - 40px) / 2)); --pitch-y: 232px; --slot: 130px; --cell-top: 24px; --cell-gap: 9px; --crop-pad: 6px; --tick-len: 8px; --dot: 1.1px; }
+  .cell-title { font-size: 0.625rem; line-height: 1.4; } }
+/* Everything around the grid lines up with its first and last dots. */
+.index > :not(.grid, .index-group), .index-group > .label { width: min(100% - 2 * var(--gutter), var(--index-width)); margin-inline: auto; }
+
+.grid {
+  display: grid; grid-template-columns: repeat(var(--cols), var(--pitch-x)); grid-auto-rows: var(--pitch-y);
+  width: calc(var(--index-width) + 6px); margin: 0 auto; padding: 3px;
+  background-image: radial-gradient(circle, var(--ink) var(--dot), transparent calc(var(--dot) + 0.5px));
+  background-size: var(--pitch-x) var(--pitch-y); background-position: calc(var(--pitch-x) / -2) calc(var(--pitch-y) / -2); background-origin: content-box;
+}
+.grid:empty { display: none; }
+.cell { display: flex; justify-content: center; min-width: 0; padding-top: var(--cell-top); }
+.cell-link { display: flex; flex-direction: column; gap: var(--cell-gap); width: calc(var(--slot) + 2 * var(--crop-pad)); }
+
+/* Crop marks: eight 1px strokes at the corners of a frame 8px wider than the photo. */
+.crop {
+  --tick: var(--ink); display: block; padding: var(--crop-pad, 8px);
+  background:
+    linear-gradient(var(--tick) 0 0) left top / var(--tick-len, 10px) 1px no-repeat, linear-gradient(var(--tick) 0 0) left top / 1px var(--tick-len, 10px) no-repeat,
+    linear-gradient(var(--tick) 0 0) right top / var(--tick-len, 10px) 1px no-repeat, linear-gradient(var(--tick) 0 0) right top / 1px var(--tick-len, 10px) no-repeat,
+    linear-gradient(var(--tick) 0 0) left bottom / var(--tick-len, 10px) 1px no-repeat, linear-gradient(var(--tick) 0 0) left bottom / 1px var(--tick-len, 10px) no-repeat,
+    linear-gradient(var(--tick) 0 0) right bottom / var(--tick-len, 10px) 1px no-repeat, linear-gradient(var(--tick) 0 0) right bottom / 1px var(--tick-len, 10px) no-repeat;
+}
+a.cell-link:hover .crop, a.cell-link:focus-visible .crop { --tick: var(--accent-ink); }
+.slot { display: block; width: var(--slot); aspect-ratio: 1 / 1; }
+.slot img, .entry-cover .shot img, .crop-small .shot img, .author-photo img { width: 100%; height: 100%; object-fit: cover; }
+/* A post without a cover keeps its slot: a flat tint holding its first letter. The tints step
+   through the theme's light greys so neighbouring slots differ. */
+.slot-letter { display: flex; align-items: center; justify-content: center; background: #C6C6C2; color: var(--muted); font-family: var(--title); font-size: calc(var(--slot, 88px) * 0.42); font-weight: 600; font-stretch: 80%; line-height: 1; }
+.cell:nth-child(5n + 2) .slot-letter { background: #D3D3CF; }
+.cell:nth-child(5n + 3) .slot-letter { background: #B4B4AF; }
+.cell:nth-child(5n + 4) .slot-letter { background: #CDCDC9; }
+.cell:nth-child(5n + 5) .slot-letter { background: #BDBDB9; }
+.cell-title { font-size: 0.65625rem; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.cell-note { margin-top: calc(var(--cell-gap) * -1 + 2px); font-size: 0.625rem; color: var(--muted); }
+.cell-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.625rem; }
+.cell-links a { border-bottom: 1px solid currentColor; }
+
+/* The line under the grid: links to each section on the home page, the pager on lists. */
+.index-foot { margin-top: 40px; }
+.index-foot ul { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 28px; font-size: 0.6875rem; }
+.index-foot a, .more-link { border-bottom: 1px solid currentColor; }
+.index-foot ul:empty { display: none; }
+.index-pager { margin-top: 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; font-size: 0.6875rem; }
+.index-count { color: var(--muted); }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-left: auto; }
+.pager ol { display: flex; gap: 4px; }
+.pager-newer { color: var(--muted); }
+.pager-older { border-bottom: 1px solid currentColor; }
+.pager-off { display: none; }
+.pager-number, .pager-gap { display: inline-flex; min-width: 28px; height: 28px; align-items: center; justify-content: center; color: var(--muted); }
+.pager-number[aria-current="page"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Heads of lists, tags, the author page, search and the 404 page. */
+.index-head { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 24px; }
+.index-title { font-size: 2.75rem; line-height: 1; font-weight: 600; font-stretch: 80%; letter-spacing: -0.01em; }
+.index-description { max-width: 560px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.85; color: var(--muted); }
+.label { font-size: 0.65625rem; font-weight: 400; color: var(--muted); }
+.intro { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+.intro p { max-width: 560px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.85; }
+.index-group { display: flex; flex-direction: column; margin-top: 48px; }
+.index-head + .index-group { margin-top: 0; }
+.index-group > .label { margin-bottom: 14px; }
+.index > .newsletter { max-width: none; margin-top: 64px; }
+.index > .newsletter > * { max-width: 680px; }
+.index-extra, .home-page { margin-top: 64px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Index list: one line a post, date and title. */
+.lines { margin-top: 24px; border-bottom: 1px solid var(--rule); }
+.line { border-top: 1px solid var(--rule); }
+.line a { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: baseline; gap: 16px; padding: 14px 0; }
+.line time { font-size: 0.65625rem; color: var(--muted); }
+.line-title { font-size: 1.25rem; font-weight: 600; font-stretch: 85%; line-height: 1.25; }
+.line a:hover .line-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.line .cell-note { margin: 0; }
+.line-excerpt { margin: -8px 0 0 136px; padding-bottom: 14px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.7; color: var(--muted); }
+
+/* Tag counts. */
+.tag-count-list { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 0.6875rem; }
+.tag-count-list a[aria-current] { box-shadow: inset 0 -1px 0 currentColor; }
+.tag-count { color: var(--muted); }
+
+/* Author page. */
+.author-head { flex-direction: row; align-items: flex-end; gap: 24px; }
+.author-crop { flex: none; }
+.author-photo { width: 96px; height: 96px; }
+.author-intro { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.author-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.02em; }
+.author-links a { border-bottom: 1px solid currentColor; }
+
+/* 404. */
+.not-found { display: flex; flex-direction: column; gap: 16px; padding-top: 40px; }
+.not-found-code { font-size: 0.6875rem; color: var(--muted); }
+.not-found-links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 8px; font-size: 0.6875rem; }
+.not-found-links a { border-bottom: 1px solid currentColor; }
+
+/* Entries: the photo on the left, the text on the right, as in StagePost. The photo floats, so a
+   gallery in the text can clear it and run the full width underneath. Posts and projects sit on
+   the dark panel; pages stay on the grey. */
+.entry { --cover-w: min(520px, 43.4cqi); --split: 88px; padding: 56px var(--edge) 96px; }
+/* Loading frames on the panel read the panel's own tints, and a failed picture's description its muted text. */
+.entry-dark { background: var(--sheet); color: var(--sheet-text); --surface: #2E2E2C; --line: #444441; --muted: var(--sheet-muted); }
+.entry-light { padding-bottom: 72px; }
+.entry-inner { display: flow-root; container-type: inline-size; }
+.entry-cover { float: left; width: var(--cover-w); margin: 0 var(--split) 32px 0; }
+.entry-dark .crop, .stage-sheet .crop { --tick: var(--sheet-text); }
+.entry-cover .shot { aspect-ratio: 1 / 1; }
+.cover-caption { margin-top: 12px; font-size: 0.65625rem; line-height: 1.5; text-transform: none; letter-spacing: 0; color: var(--sheet-muted); }
+.entry-light .cover-caption { color: var(--muted); }
+.entry-text { display: flex; flex-direction: column; gap: 24px; max-width: 600px; margin-left: calc(var(--cover-w) + var(--split)); }
+.entry-inner:not(:has(.entry-cover)) .entry-text { max-width: 680px; margin-left: 0; }
+.entry-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.entry-kicker { font-size: 0.65625rem; color: var(--sheet-muted); }
+.back-link, .stage-sheet-back { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 1px solid currentColor; background: none; color: inherit; font-size: 0.65625rem; white-space: nowrap; cursor: pointer; }
+.entry-title { margin-top: 8px; font-size: 3.5rem; line-height: 1; font-weight: 600; font-stretch: 80%; letter-spacing: -0.01em; overflow-wrap: break-word; }
+.entry-standfirst { font-family: var(--mono); font-stretch: 87.5%; font-size: 0.8125rem; line-height: 1.7; color: var(--sheet-body); }
+.entry-light .entry-standfirst { color: var(--muted); }
+.entry-facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 16px; font-size: 0.65625rem; }
+.entry-facts dt { color: var(--sheet-muted); }
+.entry-facts a { border-bottom: 1px solid currentColor; }
+.project-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.entry-tags { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.65625rem; color: var(--sheet-muted); }
+.entry-tags a:hover { color: var(--sheet-text); }
+.entry-dark :is(a, summary, button):focus-visible { outline-color: var(--accent-on-sheet); }
+
+/* Reading text: Martian Mono in sentence case. */
+.prose { margin-top: 8px; font-family: var(--mono); font-stretch: 87.5%; }
+.prose > * + * { margin-top: 20px; }
+.prose p, .prose li { font-size: 0.8125rem; line-height: 1.85; color: var(--sheet-body); }
+.entry-light .prose p, .entry-light .prose li, .home-page .prose p { color: var(--ink); }
+.prose h2, .prose h3, .prose h4 { font-family: var(--title); font-weight: 600; font-stretch: 85%; line-height: 1.2; }
+.prose h2 { font-size: 1.5rem; margin-top: 40px; }
+.prose h3 { font-size: 1.1875rem; margin-top: 32px; }
+.prose h4 { font-size: 1rem; margin-top: 28px; }
+.prose a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.prose ul, .prose ol { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.prose ul { list-style: square; }
+.prose ol { list-style: decimal; }
+.prose blockquote { margin: 32px 0 0; padding: 0 0 0 20px; border-left: 1px solid currentColor; }
+.prose blockquote + * { margin-top: 32px; }
+.prose blockquote p { font-family: var(--title); font-size: 1.375rem; font-weight: 500; font-stretch: 85%; line-height: 1.35; color: inherit; }
+.prose figcaption { margin-top: 12px; font-size: 0.65625rem; line-height: 1.5; color: var(--sheet-muted); }
+.entry-light .prose figcaption { color: var(--muted); }
+.prose p.photo-block { line-height: 0; }
+.prose img { display: block; }
+.prose figure.embed iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
+.prose hr { border: 0; border-top: 1px solid currentColor; opacity: 0.3; margin-block: 40px; }
+.prose code { font-family: inherit; font-size: 0.9em; padding: 1px 4px; background: rgba(127, 127, 120, 0.2); }
+.prose pre { overflow-x: auto; padding: 16px; background: rgba(127, 127, 120, 0.16); font-size: 0.75rem; line-height: 1.6; }
+.prose pre code { padding: 0; background: none; }
+.prose table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+.prose th, .prose td { padding: 8px 10px; border-bottom: 1px solid var(--sheet-rule); text-align: left; vertical-align: top; }
+.entry-light .prose :is(th, td) { border-color: var(--rule); }
+.prose strong { font-weight: 700; }
+.prose-policy > * + * { margin-top: 12px; }
+.prose-policy h2 { margin-top: 40px; }
+.prose > .policy-updated { font-size: 0.75rem; opacity: 0.75; }
+.prose .standalone-link a { text-decoration: none; border-bottom: 1px solid currentColor; }
+
+/* Galleries clear the photo and run the panel's full width, three square photos a row with crop
+   marks, as in StagePost. Only the grid layout has square photos, so only it gets the marks. */
+.prose > .gallery { clear: both; width: 100cqi; margin: 88px 0 24px calc(-1 * (var(--cover-w) + var(--split))); gap: 40px 56px; }
+.entry-inner:not(:has(.entry-cover)) .prose > .gallery { margin-left: 0; }
+.prose > .gallery + * { margin-top: 64px; }
+.gallery-item figcaption { margin-top: 4px; font-size: 0.65625rem; text-align: left; color: var(--sheet-muted); }
+.entry-light .gallery-item figcaption { color: var(--muted); }
+.gallery-grid .gallery-item { position: relative; padding: 8px 8px 0; }
+.gallery-grid .gallery-item { --tick: var(--sheet-text); --tick-len: 10px; }
+.entry-light .gallery-grid .gallery-item { --tick: var(--ink); }
+.gallery-grid .gallery-item::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; aspect-ratio: 1 / 1; pointer-events: none;
+  background:
+    linear-gradient(var(--tick) 0 0) left top / var(--tick-len) 1px no-repeat, linear-gradient(var(--tick) 0 0) left top / 1px var(--tick-len) no-repeat,
+    linear-gradient(var(--tick) 0 0) right top / var(--tick-len) 1px no-repeat, linear-gradient(var(--tick) 0 0) right top / 1px var(--tick-len) no-repeat,
+    linear-gradient(var(--tick) 0 0) left bottom / var(--tick-len) 1px no-repeat, linear-gradient(var(--tick) 0 0) left bottom / 1px var(--tick-len) no-repeat,
+    linear-gradient(var(--tick) 0 0) right bottom / var(--tick-len) 1px no-repeat, linear-gradient(var(--tick) 0 0) right bottom / 1px var(--tick-len) no-repeat;
+}
+.gallery-grid .gallery-item .shot { margin-bottom: 8px; }
+.gallery-grid .gallery-item figcaption { margin-inline: -8px; }
+.kaku-viewer { font-family: var(--mono); font-stretch: 87.5%; }
+.kaku-viewer-caption { font-style: normal; font-size: 14px; }
+
+/* Contents list on the dark panel: a ruled box that folds away. */
+.contents-box { padding: 0 14px; border: 1px solid var(--sheet-rule); }
+.contents-summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.65625rem; text-transform: uppercase; letter-spacing: 0.02em; }
+.contents-summary::-webkit-details-marker { display: none; }
+.contents-count { display: flex; align-items: center; gap: 8px; color: var(--sheet-muted); }
+.contents-box[open] .contents-chevron { transform: rotate(180deg); }
+.contents-list { padding-bottom: 6px; }
+.contents-list a { display: flex; align-items: center; min-height: 40px; border-top: 1px solid var(--sheet-rule); font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; color: var(--sheet-body); }
+.contents-list a[aria-current] { color: var(--sheet-text); box-shadow: inset 2px 0 0 var(--accent-on-sheet); padding-left: 10px; }
+
+/* Older and newer, back on the grey with small cropped thumbnails, as in StagePost. */
+.post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; padding: 48px var(--edge) 56px; font-size: 0.65625rem; }
+.post-nav a { display: flex; align-items: center; gap: 20px; }
+.post-nav-newer { grid-column: 2; justify-content: flex-end; text-align: right; }
+.crop-small { --crop-pad: 8px; --tick-len: 10px; flex: none; }
+.crop-small .shot, .crop-small .slot-letter { display: flex; width: 88px; aspect-ratio: 1 / 1; --slot: 88px; }
+.post-nav-text { display: flex; flex-direction: column; gap: 4px; }
+.post-nav-label { color: var(--muted); }
+.post-nav a:hover .crop { --tick: var(--accent-ink); }
+
+/* After the post: share buttons, support, the author box, the newsletter and comments, on the grey
+   in a reading column that lines up with the grid. */
+.entry-after { display: flex; flex-direction: column; gap: 40px; padding: 0 var(--edge) 72px; }
+.entry-after > * { max-width: 680px; }
+.entry-after:empty { display: none; }
+.post-nav + .entry-after { padding-top: 8px; }
+.entry + .entry-after { padding-top: 56px; }
+
+/* Share buttons: plain ruled boxes in small capitals. */
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 0.65625rem; }
+.share-label { color: var(--muted); }
+.entry-dark .share-label { color: var(--sheet-muted); }
+.share-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid currentColor; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.share-button svg { width: 14px; height: 14px; }
+.share-status { flex-basis: 100%; text-transform: none; color: #2F7A4A; }
+.entry-dark .share-status { color: #8FD3A6; }
+.share-status:empty { display: none; }
+.share-item-native { display: none; }
+
+/* Author box. */
+.author-box { display: flex; align-items: flex-start; gap: 20px; padding: 24px 0; border-block: 1px solid var(--rule); }
+.author-box-photo { width: 64px; height: 64px; flex: none; }
+.author-box-photo img { width: 100%; height: 100%; object-fit: cover; }
+.author-box-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.author-box-name { font-size: 1.125rem; font-weight: 600; font-stretch: 85%; }
+.author-bio { font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.7; color: var(--muted); }
+.post-author { border-bottom: 1px solid currentColor; }
+
+/* Comments, the contact form, the newsletter and the support button share Kaku's layout rules
+   below; Stage sets the variables they read: square fields, an ink button, Martian Mono text. */
+.comments,.comment-form,.contact-form,.support,.newsletter{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}
+.comments{display:flex;flex-direction:column;gap:4px;color:var(--form-text)}
+.comments-title{margin:0 0 6px;font-family:var(--form-title-font);font-size:1.6em;font-weight:var(--form-title-weight,700);line-height:1.2}
+.comment-list,.comment-replies{list-style:none;margin:0;padding:0}
+.comment{display:flex;flex-direction:column;gap:6px;padding:18px 0 4px}
+.comment-list>.comment{border-top:1px solid var(--form-line)}
+.comment-replies>.comment{margin-left:28px;padding-left:16px;border-left:2px solid var(--form-line)}
+.comment-meta{margin:0;font-size:.8667em;color:var(--form-muted)}
+.comment-name{color:var(--form-text);font-weight:600}
+.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.8462em;font-weight:600;vertical-align:1px}
+.comment-body{font-family:var(--form-body-font);font-size:1.1333em;line-height:1.6;overflow-wrap:anywhere}
+.comment-body p{margin:0 0 .6em}
+.comment-body p:last-child{margin-bottom:0}
+.comment-body a{text-decoration:underline;text-underline-offset:3px}
+.comment-deleted-note{margin:0;font-size:.8667em;font-style:italic;color:var(--form-muted)}
+.comment-reply,.comment-cancel-reply{align-self:flex-start;display:inline-flex;align-items:center;min-height:32px;font-size:.8667em;font-weight:600;color:var(--form-text);cursor:pointer}
+.comment-reply:hover,.comment-cancel-reply:hover{text-decoration:underline;text-underline-offset:3px}
+.comments-closed{margin:12px 0 0;padding-top:18px;border-top:1px solid var(--form-line);font-size:.9333em;color:var(--form-muted)}
+
+/* Pill: a <details> holds the form. An open box drops its pill from view, since the form has its own
+   heading; the pill shows again on keyboard focus, so a keyboard can still close the box. */
+.comment-pill{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;border:var(--form-pill-border,1px solid var(--form-text));border-radius:var(--form-pill-radius,var(--form-button-radius,0));color:var(--form-pill-text,var(--form-text));font-size:.9333em;font-weight:500;cursor:pointer;list-style:none}
+.comment-pill::-webkit-details-marker{display:none}
+.comment-pill:hover{text-decoration:underline;text-underline-offset:3px}
+.comment-pill:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.pill-narrow{display:none}
+.comment-form-box[open]>.comment-pill:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+/* A Reply, or a send the server refused, opens the form without the pill. Pointing at Reply first
+   renders the form at no height: only a rendered radio takes the focus that scrolls to the form. */
+@supports selector(::details-content){
+.comments:has(.comment-reply:hover) .comment-form-box:not([open])::details-content{content-visibility:visible;height:0;overflow:clip}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-form-box:not([open])::details-content,.comments:has(.form-notice-error:target) .comment-form-box:not([open])::details-content{content-visibility:visible;height:auto;overflow:visible}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-pill,.comments:has(.form-notice-error:target) .comment-pill{display:none}
+}
+
+.comment-form,.contact-form{display:flex;flex-direction:column;gap:var(--form-gap,14px);color:var(--form-text)}
+.comment-form{margin-top:24px;padding-top:18px;border-top:1px solid var(--form-line)}
+.comment-form-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.comment-form-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+/* Only the checked radio's title shows; Cancel reply hides while the form is a new comment. */
+.reply-radio:not(:checked)+.reply-title{display:none}
+.reply-radio:focus-visible+.reply-title{outline:2px solid currentColor;outline-offset:3px}
+.comment-form-head:has(#reply-to-none:checked) .comment-cancel-reply{display:none}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--form-gap,14px)}
+.form-field{display:flex;flex-direction:column;gap:6px}
+.field-label{font-size:.8667em;font-weight:600}
+.field-hint{font-weight:400;color:var(--form-muted)}
+.form-field input,.form-field textarea{box-sizing:border-box;width:100%;min-height:var(--form-field-height,44px);padding:10px 12px;border:1px solid var(--form-field-border);border-radius:var(--form-radius,0);background:var(--form-field-bg);color:var(--form-text);font:inherit}
+.form-field textarea{line-height:1.5;resize:vertical}
+.form-field input:focus-visible,.form-field textarea:focus-visible{outline:2px solid var(--form-text);outline-offset:1px}
+.form-turnstile{min-height:65px}
+.form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.form-button{min-height:var(--form-button-height,44px);padding:0 var(--form-button-padding,22px);border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}
+.form-button:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.form-note{font-size:.8667em;color:var(--form-muted)}
+/* The honeypot sits off the page rather than display:none, which some scripts check for. */
+.form-honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.form-notices{display:contents}
+.form-notice{display:none;margin:0;padding:12px 14px;border:1px solid;border-left-width:4px;border-radius:var(--form-radius,0);font-size:.9333em;scroll-margin-top:24px}
+.form-notice:target{display:block}
+.form-notice-success{border-color:var(--form-success,#1F7A3A)}
+.form-notice-error{border-color:var(--form-error,#B42318)}
+.contact-email{margin:0;font-size:.9333em;color:var(--form-muted)}
+.contact-email a{color:var(--form-text);text-decoration:underline;text-underline-offset:3px}
+
+.newsletter{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:32px 0 0;padding-top:18px;border-top:1px solid var(--form-line);color:var(--form-text)}
+.newsletter-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+.newsletter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.newsletter-row .form-field{flex:1 1 240px}
+.newsletter .form-note{margin:0}
+
+.support{margin:0}
+.support-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font-size:.8667em;font-weight:600;text-decoration:none}
+.support-link:hover{text-decoration:underline;text-underline-offset:3px}
+.support-link:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+
+@media (max-width:600px){
+/* A phone shows the comments once their pill is pressed, or when an address or a Reply leads to them. */
+.comments-folded:not(:has(.comment-form-box[open])):not(:has(:target)):not(:target):not(:has(.reply-radio:checked:not(#reply-to-none))) .comment-list{display:none}
+.pill-wide{display:none}
+.comments-folded .pill-narrow{display:inline}
+.form-row{grid-template-columns:1fr}
+.comment-replies>.comment{margin-left:10px;padding-left:12px}
+.comment-reply,.comment-cancel-reply{min-height:44px}
+}
+
+/* Cookie notice and privacy policy: shared layout. The card stays under every theme's open menus. */
+.cookie-notice{position:fixed;right:24px;bottom:24px;z-index:9;box-sizing:border-box;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--cookie-border);border-radius:var(--cookie-radius,0);background:var(--cookie-bg);color:var(--cookie-text);box-shadow:var(--cookie-shadow,none);font-family:var(--cookie-font,inherit);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.cookie-notice[hidden],.cookie-change[hidden]{display:none}
+.cookie-notice:focus{outline:none}
+.cookie-notice:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}
+.cookie-notice p{margin:0}
+.cookie-notice a{text-decoration:underline;text-underline-offset:3px}
+.cookie-actions{display:flex;gap:10px}
+/* Decline and Accept look the same, so neither answer is pushed. */
+.cookie-actions button{flex:1;min-height:44px;padding:0 16px;border:var(--cookie-button-border,0);border-radius:var(--cookie-button-radius,0);background:var(--cookie-button-bg);color:var(--cookie-button-text);font:inherit;font-weight:var(--cookie-button-weight,400);cursor:pointer}
+.cookie-actions button:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}
+.prose>.cookie-change{display:inline-block;align-self:flex-start;min-height:44px;margin-top:var(--cookie-change-gap,-12px);padding:0;border:0;background:none;color:var(--cookie-link);font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.prose>.cookie-change[hidden]{display:none}
+.prose>.cookie-change:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.prose>.policy-updated{font-size:.875rem;opacity:.75}
+@media (max-width:600px){.cookie-notice{right:16px;bottom:16px;left:16px;width:auto;max-width:none}}
+@media print{.cookie-notice{display:none}}
+
+/* The cookie notice is a small dark card, like the panel posts sit on; its two buttons are ruled
+   boxes of the same weight. */
+.cookie-notice, .cookie-change {
+  --cookie-bg: var(--sheet); --cookie-text: var(--sheet-text); --cookie-border: var(--sheet); --cookie-radius: 0; --cookie-font: var(--mono);
+  --cookie-button-bg: transparent; --cookie-button-text: var(--sheet-text); --cookie-button-border: 1px solid var(--sheet-text); --cookie-button-radius: 0;
+  --cookie-link: currentColor; --cookie-change-gap: 12px;
+}
+.cookie-notice { font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.7; }
+.cookie-actions button { text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.6875rem; }
+.comments, .comment-form, .contact-form, .support, .newsletter {
+  --form-text: var(--ink); --form-muted: var(--muted); --form-line: var(--rule);
+  --form-field-bg: var(--field); --form-field-border: var(--ink); --form-radius: 0;
+  --form-button-bg: var(--ink); --form-button-text: var(--grey); --form-button-radius: 0;
+  --form-badge-bg: var(--ink); --form-badge-text: var(--grey);
+  --form-title-font: var(--title); --form-body-font: var(--mono); --form-ui-font: var(--mono); --form-size: 0.75rem;
+  font-stretch: 87.5%;
+}
+.contact-form { --form-gap: 16px; margin-top: 16px; }
+.comments-title, .comment-form-title, .newsletter-title { font-weight: 600; font-stretch: 85%; }
+.comments-title { font-size: 1.75em; }
+.form-button, .support-link, .comment-pill { text-transform: uppercase; letter-spacing: 0.02em; font-weight: 400; }
+
+/* Search: the header box and the search page. */
+.search-toggle { grid-column: 3; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: 16px; }
+.search-toggle[aria-expanded="true"] { box-shadow: inset 0 -1px 0 currentColor; }
+.search-box { grid-column: 1 / -1; padding: 8px 0 20px; }
+.search-box[hidden] { display: none; }
+.search-box form, .search-form { display: flex; align-items: center; gap: 12px; }
+.search-box label, .search-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.search-field { flex: 1; min-width: 0; height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--ink); background: var(--field); color: var(--muted); }
+.search-field svg { flex: none; width: 15px; height: 15px; }
+.search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.8125rem; color: var(--ink); }
+.search-field input:focus-visible { outline: none; }
+.search-field:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+.search-field input::-webkit-search-cancel-button { appearance: none; }
+.search-box button, .search-form button { min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: var(--ink); color: var(--grey); font-family: var(--mono); font-stretch: 87.5%; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.02em; cursor: pointer; }
+.search-box button { background: none; color: var(--ink); }
+.search-status { margin: 14px 0 4px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.6875rem; color: var(--muted); }
+.search-status:empty { margin: 0; }
+.search-live > li { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.search-live > li:last-child { border-bottom: 1px solid var(--rule); }
+.search-live > li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.search-live a, .search-results li > a { font-size: 1.125rem; font-weight: 600; font-stretch: 85%; line-height: 1.3; }
+.search-result-meta { font-family: var(--mono); font-stretch: 87.5%; font-size: 0.65625rem; text-transform: uppercase; letter-spacing: 0.02em; color: var(--muted); }
+.search-result-excerpt, .search-results li > p { font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.7; color: var(--muted); }
+.search-all { display: inline-flex; align-items: center; min-height: 44px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.02em; }
+.search-all[hidden] { display: none; }
+mark { background: #F2D9A6; color: inherit; padding: 0 1px; }
+.search-page { gap: 0; }
+.search-head { margin-top: 24px; display: flex; flex-direction: column; gap: 20px; }
+.search-form { flex-wrap: wrap; }
+.search-form .search-field { flex: 1 1 260px; }
+.search-results { display: flex; flex-direction: column; margin-top: 16px; }
+.search-results h2 { margin: 0 0 12px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.6875rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.02em; color: var(--muted); }
+.search-results ol { border-bottom: 1px solid var(--rule); }
+.search-results li { display: flex; flex-direction: column; gap: 4px; padding: 16px 0; border-top: 1px solid var(--rule); }
+.search-empty { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.7; }
+.search-empty p:first-child { font-family: var(--title); font-size: 1.25rem; font-weight: 600; font-stretch: 85%; }
+.search-empty p + p { color: var(--muted); }
+/* Recent posts and tags are part of the stored page, shown only beside the no-results note. */
+.search-suggestion { display: none; flex-direction: column; gap: 14px; margin-top: 48px; }
+.search-page:has(.search-empty) .search-suggestion { display: flex; }
+.search-suggestion .lines { margin-top: 0; }
+.search-suggestion .more-link { align-self: flex-start; font-size: 0.6875rem; }
+
+/* Header menu on the left or right: a side column beside main on wide screens. */
+@media (min-width: 1100px) {
+  :is([data-menu="left"], [data-menu="right"]) .frame { flex-direction: row; align-items: flex-start; gap: 32px; padding: 0 0 0 var(--gutter); }
+  [data-menu="right"] .frame { flex-direction: row-reverse; padding: 0 var(--gutter) 0 0; }
+  :is([data-menu="left"], [data-menu="right"]) .site-header { flex: 0 0 200px; position: sticky; top: 0; padding: 24px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop > ul { flex-direction: column; gap: 10px; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop .has-children > ul { display: flex; position: static; min-width: 0; margin: 10px 0 0; padding: 0 0 0 14px; border: 0; gap: 10px; background: none; }
+  :is([data-menu="left"], [data-menu="right"]) .menu-desktop .has-children > ul::before { content: none; }
+  :is([data-menu="left"], [data-menu="right"]) .site-tagline { margin: 0; text-align: left; }
+  :is([data-menu="left"], [data-menu="right"]) .search-toggle { margin-left: -8px; }
+  :is([data-menu="left"], [data-menu="right"]) .search-box { align-self: stretch; }
+  :is([data-menu="left"], [data-menu="right"]) main { flex: 1 1 0; min-width: 0; }
+  :is([data-menu="left"], [data-menu="right"]) .view-entry main, :is([data-menu="left"], [data-menu="right"]) main { padding-top: 24px; }
+}
+
+/* Between desktop and phone the header keeps its row but lets the description wrap. */
+@media (max-width: 1099px) {
+  .site-header { column-gap: 24px; }
+  .menu-desktop > ul { gap: 6px 20px; }
+}
+
+/* Entries stack below 720px: the photo on top, the text under it. */
+@media (max-width: 719px) {
+  .entry { --cover-w: 100%; --split: 0px; padding: 32px var(--gutter) 56px; }
+  .entry-cover { float: none; width: 100%; margin: 0 0 32px; }
+  .entry-text { margin-left: 0; max-width: none; }
+  .entry-title { font-size: 2.5rem; }
+  .prose > .gallery { width: auto; margin: 48px 0 16px; gap: 24px 16px; }
+  .post-nav { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 32px var(--gutter) 40px; }
+  .post-nav-newer { grid-column: 1; }
+  .crop-small .shot, .crop-small .slot-letter { width: 64px; }
+}
+
+/* Phones, as in StageHomePhone: the name and Menu on one row, the description under them, the
+   grid in two columns and Older as a full-width box. */
+@media (max-width: 640px) {
+  :root { --gutter: 20px; }
+  .site-header { position: relative; z-index: 10; min-height: 56px; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name search menu" "tagline tagline tagline" "box box box"; }
+  .site-name { grid-area: name; }
+  .menu-desktop { display: none; }
+  .menu-phone { display: block; grid-area: menu; justify-self: end; }
+  .site-tagline, .site-header:has(.search-toggle) .site-tagline { grid-area: tagline; justify-self: start; margin: 0; text-align: left; padding: 4px 0 12px; font-size: 0.625rem; }
+  .search-toggle { grid-area: search; width: 44px; height: 44px; margin-left: 8px; }
+  .search-box { grid-area: box; }
+  main { padding: 0 0 40px; }
+  .index-foot ul { justify-content: flex-start; }
+  .index-foot a, .not-found-links a, .author-links a, .tag-count-list a, .site-footer a, .more-link { display: inline-flex; align-items: center; min-height: 44px; border-bottom: 0; text-decoration: underline; text-underline-offset: 4px; }
+  .index-pager { margin-top: 24px; }
+  .pager { width: 100%; margin: 0; justify-content: space-between; }
+  .pager-number, .pager-gap { min-width: 44px; height: 44px; }
+  /* Older is the main way on, so it becomes the full-width box the phone mock draws. */
+  .pager-older { order: 3; flex: 1 0 100%; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--ink); font-size: 0.65625rem; }
+  .pager-newer { display: inline-flex; align-items: center; min-height: 44px; }
+  .index-title { font-size: 2.25rem; }
+  .index-head { padding-top: 8px; }
+  .site-footer { flex-direction: column; gap: 6px; font-size: 0.59375rem; padding-bottom: 28px; }
+  .site-footer nav { gap: 0 18px; }
+  .line a { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .line-excerpt { margin-left: 0; }
+  .author-head { flex-direction: column; align-items: flex-start; }
+  .entry-bar { align-items: flex-start; }
+  .share { flex-direction: column; align-items: flex-start; }
+  .share-button { min-height: 44px; padding: 0 16px; }
+  .share-item-native:not([hidden]) { display: list-item; }
+  /* A phone with a share sheet offers Copy link and Share… only: the sheet holds every network. */
+  .share[data-share-sheet] .share-item-network { display: none; }
+  .entry-facts { grid-template-columns: 96px minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+
+/* The sheet (scripts/stage-sheet.js): a dark panel that rises from below the window and settles
+   tilted over the grid, its top about 320px down on the left so the grid's top row stays in view.
+   It travels at -3deg and lands at -1.4deg, turning about its top-left corner; the tilt settles
+   over the last 200ms of the 520ms rise. Closing drops it in 320ms and keeps the tilt. There is no
+   dimming behind it. The panel is 60px wider than the window on each side so its tilted edges never
+   show. */
+.stage-sheet {
+  --sheet-top: min(318px, 36vh); --tilt: -1.4deg; --travel-tilt: -3deg;
+  position: fixed; z-index: 30; left: -60px; right: -60px; top: var(--sheet-top); height: calc(100vh - var(--sheet-top) + 120px);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 56px max(100px, calc((100vw - var(--frame)) / 2 + 60px)) 200px;
+  background: var(--sheet); color: var(--sheet-text); --surface: #2E2E2C; --line: #444441; --muted: var(--sheet-muted);
+  box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.4);
+  transform-origin: 0 0; translate: 0 100vh; rotate: var(--travel-tilt);
+  transition: translate 520ms cubic-bezier(0.2, 0.8, 0.2, 1), rotate 200ms cubic-bezier(0.2, 0.8, 0.2, 1) 320ms;
+}
+.stage-sheet.is-open { translate: 0 0; rotate: var(--tilt); }
+.stage-sheet.is-closing { translate: 0 100vh; rotate: var(--tilt); transition: translate 320ms cubic-bezier(0.4, 0, 1, 1); }
+html.stage-sheet-shown { overflow: hidden; }
+.stage-sheet-split { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 72px; align-items: start; max-width: var(--frame); }
+.stage-sheet-split:not(:has(.stage-sheet-cover)) { grid-template-columns: minmax(0, 680px); }
+.stage-sheet-cover .shot { aspect-ratio: 1 / 1; }
+.stage-sheet-cover .shot img { width: 100%; height: 100%; object-fit: cover; }
+.stage-sheet-cover .cover-caption { margin-top: 14px; font-size: 0.625rem; }
+.stage-sheet-text { display: flex; flex-direction: column; gap: 22px; padding-top: 4px; }
+.stage-sheet-title { margin-top: 8px; font-size: 2.75rem; line-height: 1; font-weight: 600; font-stretch: 80%; letter-spacing: -0.01em; overflow-wrap: break-word; }
+.stage-sheet-title:focus { outline: none; }
+.stage-sheet-excerpt { max-width: 560px; font-family: var(--mono); font-stretch: 87.5%; font-size: 0.75rem; line-height: 1.85; color: var(--sheet-body); }
+.stage-sheet .entry-facts { margin-top: 6px; }
+.stage-sheet-more { align-self: flex-start; margin-top: 10px; padding-bottom: 2px; border-bottom: 1px solid currentColor; font-size: 0.65625rem; }
+.stage-sheet :is(a, button):focus-visible { outline-color: var(--accent-on-sheet); }
+@media (max-width: 899px) {
+  .stage-sheet-split { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 40px; }
+}
+/* Phones: the sheet covers the full width and leaves about 96px of the grid showing, with a 1deg tilt. */
+@media (max-width: 640px) {
+  .stage-sheet { --sheet-top: 96px; --tilt: -1deg; left: -20px; right: -20px; padding: 28px 40px 200px; }
+  .stage-sheet-split { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .stage-sheet-title { font-size: 2.25rem; }
+}
+/* Reduced motion: no slide and no change of tilt; the sheet fades in place over 150ms. */
+@media (prefers-reduced-motion: reduce) {
+  .stage-sheet, .stage-sheet.is-open, .stage-sheet.is-closing { translate: none; rotate: var(--tilt); }
+  .stage-sheet { opacity: 0; transition: opacity 150ms linear; }
+  .stage-sheet.is-open { opacity: 1; }
+  .stage-sheet.is-closing { opacity: 0; transition: opacity 150ms linear; }
+}

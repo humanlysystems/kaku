@@ -1,0 +1,13 @@
+<div class="list-page wrap">
+<header class="list-head"><h1 class="list-title">{{section.name}}</h1>{{#if section.description}}<p class="list-desc">{{section.description}}</p>{{/if}}<p class="list-count">{{#if section.isProjects}}{{plural section.total "project" "projects"}}{{else}}{{plural section.total "post" "posts"}}{{/if}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{#if section.isProjects}}
+{{#each list.groups}}{{#if name}}<section class="work-group" aria-labelledby="work-group-{{number}}"><h2 class="group-title" id="work-group-{{number}}">{{name}}</h2><ul class="work-list">{{#each entries}}{{> work-item}}{{/each}}</ul></section>{{else}}<ul class="work-list">{{#each entries}}{{> work-item}}{{/each}}</ul>{{/if}}{{/each}}
+{{else}}
+{{#if section.uses.notes}}
+<ul class="note-list note-list-page">{{#each list.entries}}<li class="note"><a class="note-link" href="{{url}}">{{> pin}}{{#if section.showDates}}{{> note-date}}{{/if}}<span class="note-title">{{title}}</span></a></li>{{/each}}</ul>
+{{else}}
+<ul class="rows">{{#each list.entries}}{{> row-list}}{{/each}}</ul>
+{{/if}}
+{{/if}}
+{{> kaku/pagination}}
+</div>

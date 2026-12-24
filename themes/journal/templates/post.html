@@ -1,0 +1,12 @@
+<article class="post">
+<header class="col post-head">{{> section-chip}}<h1 class="post-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="dek">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="dek">{{entry.subtitle}}</p>{{/if}}{{/if}}{{> byline}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{> cover-full}}
+{{> body}}
+<footer class="col post-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> tags}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> kaku/newsletter}}</footer>
+</article>
+{{#if comments}}
+<div class="col post-comments">{{> kaku/comments}}</div>
+{{/if}}
+{{#if related.latest}}
+<section class="related" aria-labelledby="related-title"><h2 class="related-title" id="related-title">You might also like</h2><ul class="cards">{{#each related.latest}}<li><a class="card{{#unless cover}} card-text{{/unless}}" href="{{url}}">{{#if cover}}{{> card-shot}}{{/if}}{{> section-label}}<span class="card-title">{{title}}</span><time class="card-date" datetime="{{publishedAt}}">{{date publishedAt "short"}}</time></a></li>{{/each}}</ul></section>
+{{/if}}

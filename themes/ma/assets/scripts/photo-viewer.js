@@ -3,6 +3,8 @@
 // Style › Photos has Full-screen view on. Clicking a photo in a post, or Enter or Space on it, opens
 // it full screen, without its frame, with "3 of 8", its caption, previous and next. Arrow keys and a
 // sideways swipe move between photos, Escape closes and focus goes back to the photo it came from.
+// While the full-size file loads, its place shows the same sheen and spinner as a photo on the page,
+// and the photo's alt text if the file fails (the image-loading house rule, photos.css).
 // With reduced motion on, nothing fades. Every theme works without this script: photos stay photos.
 //
 // Load it with defer. The pure logic is in viewerLogic so tests can run it without a browser; when
@@ -48,6 +50,30 @@
       if (backwards && at === 0) return controls[controls.length - 1];
       return null;
     },
+    /**
+     * Points the view's image at a photo's full-size file and puts its frame back in the loading state.
+     * The photo's width and height go across, so the frame has the picture's shape before the file
+     * arrives. Showing the same file again keeps it shown, since a cached file may not load anew.
+     */
+    startLoading(image, frame, photo) {
+      const src = photo.getAttribute("src");
+      for (const name of ["width", "height"]) {
+        const value = photo.getAttribute(name);
+        if (value) image.setAttribute(name, value);
+        else image.removeAttribute(name);
+      }
+      image.alt = photo.alt;
+      if (image.getAttribute("src") === src && image.classList.contains("loaded")) return;
+      image.classList.remove("loaded");
+      // Before the file arrives only its width shapes the frame, so the frame gets the width that fits
+      // the photo's shape in the view's height, or its own size if smaller; photos.css caps it at the column.
+      const [width, height] = ["width", "height"].map((name) => Number(photo.getAttribute(name)));
+      if (width > 0 && height > 0) frame.style.setProperty("--kaku-viewer-fit", `min(${width}px, calc(var(--kaku-viewer-room) * ${width / height}))`);
+      else frame.style.removeProperty("--kaku-viewer-fit");
+      image.style.height = "";
+      frame.removeAttribute("data-failed");
+      image.setAttribute("src", src);
+    },
   };
 
   if (typeof document === "undefined") {
@@ -81,10 +107,19 @@
   const previous = element("button", { type: "button", class: "kaku-viewer-button", "aria-label": "Previous photo" }, [icon("m15 5-7 7 7 7")]);
   const next = element("button", { type: "button", class: "kaku-viewer-button", "aria-label": "Next photo" }, [icon("m9 5 7 7-7 7")]);
   const image = element("img", { class: "kaku-viewer-image", alt: "" });
+  const frame = element("span", { class: "kaku-viewer-frame" }, [image]);
+  image.addEventListener("load", () => image.classList.add("loaded"));
+  // A failed file leaves its frame holding the photo's alt text instead of the browser's icon. WebKit
+  // draws a failed picture square, so the height is set from the drawn width to keep the frame's shape.
+  image.addEventListener("error", () => {
+    frame.setAttribute("data-failed", image.alt);
+    const [width, height] = ["width", "height"].map((name) => Number(image.getAttribute(name)));
+    if (width > 0 && height > 0) image.style.height = `${(image.getBoundingClientRect().width * height) / width}px`;
+  });
   const caption = element("figcaption", { class: "kaku-viewer-caption" });
   // One flat row of parts, in focus order, so the stylesheet can set them out for a desktop (count and
   // close above, previous and next beside the photo) and a phone (previous, count and next below it).
-  const dialog = element("dialog", { class: "kaku-viewer", "aria-modal": "true" }, [count, close, previous, element("figure", { class: "kaku-viewer-figure" }, [image, caption]), next]);
+  const dialog = element("dialog", { class: "kaku-viewer", "aria-modal": "true" }, [count, close, previous, element("figure", { class: "kaku-viewer-figure" }, [frame, caption]), next]);
   document.body.append(dialog);
   const controls = photos.length > 1 ? [close, previous, next] : [close];
   previous.hidden = next.hidden = photos.length < 2;
@@ -96,8 +131,7 @@
     current = index;
     const photo = photos[index];
     // The file itself, at full size, rather than the sized copy the page chose.
-    image.src = photo.getAttribute("src");
-    image.alt = photo.alt;
+    viewerLogic.startLoading(image, frame, photo);
     const text = photo.closest("figure")?.querySelector("figcaption")?.textContent?.trim() ?? "";
     caption.textContent = text;
     caption.hidden = !text;

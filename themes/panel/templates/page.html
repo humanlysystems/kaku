@@ -1,0 +1,17 @@
+{{#if contactForm}}
+<article class="page-entry">
+<header class="col entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{else}}{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}{{/if}}</header>
+{{#if entry.html}}
+<div class="col prose">{{entry.html}}</div>
+{{/if}}
+<div class="col contact-panel">{{> kaku/contact-form}}</div>
+</article>
+{{else}}
+<article class="page-entry">
+<header class="col entry-head{{#if entry.cover}} entry-head-portrait{{/if}}">{{#if entry.cover}}<span class="shot page-portrait"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="200px"{{/if}} fetchpriority="high" decoding="async"></span>{{/if}}<div class="entry-head-text"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div></header>
+<div class="col prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>
+{{#if share.belowPost}}
+<div class="col page-share">{{> kaku/share}}</div>
+{{/if}}
+</article>
+{{/if}}

@@ -1,0 +1,46 @@
+{
+  "name": "Wall",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "photography"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#A2422E",
+    "#1B1C1A",
+    "#2D5A73",
+    "#5E6B2F"
+  ],
+  "fonts": {
+    "heading": [
+      "Newsreader",
+      "Instrument Sans"
+    ],
+    "body": [
+      "Newsreader",
+      "Instrument Sans"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "wall",
+      "label": "Wall",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "4:5",
+  "noImage": "text-card",
+  "menuDefault": "left",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

@@ -1,0 +1,13 @@
+<div class="index">
+<header class="index-head"><h1 class="index-title">{{section.name}}</h1>{{#if section.description}}<p class="index-description">{{section.description}}</p>{{/if}}</header>
+{{#if section.isProjects}}
+{{#each list.groups}}{{#if name}}<section class="index-group" aria-labelledby="index-group-{{number}}"><h2 class="label" id="index-group-{{number}}">{{name}}</h2><ul class="grid">{{#each entries}}{{> cell}}{{/each}}</ul></section>{{else}}<ul class="grid" aria-label="{{section.name}}">{{#each entries}}{{> cell}}{{/each}}</ul>{{/if}}{{/each}}
+{{else}}
+{{#if section.uses.lines}}
+<ol class="lines" aria-label="Posts">{{#each list.entries}}{{> line}}{{/each}}</ol>
+{{else}}
+<ul class="grid" aria-label="Posts">{{#each list.entries}}{{> cell}}{{/each}}</ul>
+{{/if}}
+{{/if}}
+<div class="index-pager"><p class="index-count">{{#if section.isProjects}}{{plural list.total "project" "projects"}}{{else}}{{plural list.total "post" "posts"}}{{/if}}</p>{{> kaku/pagination}}</div>
+</div>

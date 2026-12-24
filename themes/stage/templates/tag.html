@@ -1,0 +1,6 @@
+<div class="index">
+<header class="index-head"><h1 class="index-title">Tagged “{{tag.name}}”</h1><p class="index-description">{{plural tag.count "post" "posts"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+<ul class="grid" aria-label="Posts">{{#each list.entries}}{{> cell}}{{/each}}</ul>
+<div class="index-pager">{{> kaku/pagination}}</div>
+<section class="index-extra" aria-labelledby="all-tags"><h2 class="label" id="all-tags">All tags</h2>{{> tag-counts}}</section>
+</div>

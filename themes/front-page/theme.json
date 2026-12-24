@@ -1,0 +1,51 @@
+{
+  "name": "Front Page",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "magazine",
+    "fashion"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#7A2233",
+    "#2F4A3A",
+    "#34406B",
+    "#231F20"
+  ],
+  "fonts": {
+    "heading": [
+      "Gloock",
+      "Instrument Sans"
+    ],
+    "body": [
+      "Instrument Sans"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "front",
+      "label": "Front page",
+      "kind": "photo"
+    },
+    {
+      "id": "notes",
+      "label": "Notes band",
+      "kind": "photo"
+    }
+  ],
+  "imageShape": "4:5",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

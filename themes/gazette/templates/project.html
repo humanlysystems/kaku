@@ -1,0 +1,22 @@
+<article class="project-entry">
+<header class="entry-head"><div class="entry-head-main"><h1 class="entry-title">{{entry.title}}</h1></div>{{#if entry.project.line}}<p class="entry-deck">{{entry.project.line}}</p>{{/if}}</header>
+{{#if entry.project.links}}
+<dl class="facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{#if entry.project.group}}<div><dt>Filed under</dt><dd>{{entry.project.group}}</dd></div>{{/if}}<div><dt>Links</dt><dd>{{#each entry.project.links}}{{#unless @first}}, {{/unless}}<a href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</dd></div></dl>
+{{else}}
+<dl class="facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{#if entry.project.group}}<div><dt>Filed under</dt><dd>{{entry.project.group}}</dd></div>{{/if}}</dl>
+{{/if}}
+{{#if share.underTitle}}
+<div class="share-top">{{> kaku/share}}</div>
+{{/if}}
+<div class="columns page-columns">
+{{#if entry.cover}}
+<div class="rail rail-portrait"><span class="shot portrait"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 900px) 280px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span></div>
+{{/if}}
+<div class="column-main">
+<div class="prose">{{entry.html}}</div>
+{{#if share.belowPost}}
+<div class="post-foot">{{> kaku/share}}</div>
+{{/if}}
+</div>
+</div>
+</article>

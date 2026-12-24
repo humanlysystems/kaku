@@ -1,0 +1,22 @@
+<div class="home">
+{{#unless home.hasIntro}}
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{> topic-chips}}
+{{/unless}}
+{{#each home.blocks}}
+{{#if intro}}
+<section class="intro" aria-label="Introduction"><h1 class="intro-name">{{site.displayName}}</h1><div class="intro-side">{{#if site.tagline}}<p class="intro-tagline">{{site.tagline}}</p>{{/if}}{{#each intro.paragraphs}}<p class="intro-text">{{this}}</p>{{/each}}</div></section>
+{{> topic-chips}}
+{{/if}}
+{{#if latest}}
+{{> home-latest}}
+{{/if}}
+{{#if projects}}
+{{> home-projects}}
+{{/if}}
+{{#if page}}
+<section class="block block-page" aria-labelledby="home-block-{{number}}"><h2 class="block-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

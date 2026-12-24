@@ -1,0 +1,9 @@
+<div class="list-page">
+<div class="list-head"><h1 class="list-title">{{section.name}}</h1>{{#if section.description}}<p class="list-description">{{section.description}}</p>{{/if}}<p class="list-count">{{#if section.isProjects}}{{plural section.total "project" "projects"}}{{else}}{{plural section.total "entry" "entries"}}{{/if}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></div>
+{{#if section.isProjects}}
+{{#each list.groups}}<section class="year-group"{{#if name}} aria-labelledby="group-{{number}}"{{/if}}>{{#if name}}<h2 class="year" id="group-{{number}}">{{name}}</h2>{{/if}}<ul class="leaders">{{#each entries}}<li><a class="leader-row" href="{{project.url}}"><span class="leader-title"><span class="leader-name">{{title}}</span>{{#if section.showExcerpts}}{{#if project.line}}<span class="leader-line">, <i>{{project.line}}</i></span>{{/if}}{{/if}}</span><span class="leader" aria-hidden="true"></span><span class="leader-end">{{project.status}}</span></a>{{#if project.links}}<p class="project-links">{{#each project.links}}<a href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</p>{{/if}}</li>{{/each}}</ul></section>{{/each}}
+{{else}}
+{{#each list.years}}<section class="year-group" aria-labelledby="year-{{year}}"><h2 class="year" id="year-{{year}}">{{year}}</h2><ol class="leaders">{{#each entries}}<li><a class="leader-row" href="{{url}}"><span class="leader-title">{{title}}</span>{{#if section.showDates}}{{> year-date}}{{/if}}</a></li>{{/each}}</ol></section>{{/each}}
+{{/if}}
+{{> kaku/pagination}}
+</div>

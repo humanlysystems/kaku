@@ -1,0 +1,16 @@
+<div class="index">
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{#each home.blocks}}
+{{#if intro}}
+<section class="intro" aria-label="Introduction">{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
+{{/if}}
+{{/each}}
+<ul class="grid" aria-label="Index">{{#each home.blocks}}{{#if latest}}{{#each latest.entries}}{{> cell}}{{/each}}{{/if}}{{#if projects}}{{#each projects.entries}}{{> cell}}{{/each}}{{/if}}{{/each}}</ul>
+<nav class="index-foot" aria-label="Sections"><ul>{{#each home.blocks}}{{#if latest}}<li><a href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></li>{{/if}}{{#if projects}}<li><a href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></li>{{/if}}{{/each}}</ul></nav>
+{{#each home.blocks}}
+{{#if page}}
+<section class="home-page" aria-labelledby="home-page-{{number}}"><h2 class="label" id="home-page-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

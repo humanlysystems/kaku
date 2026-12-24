@@ -7,15 +7,24 @@
  * among its stylesheets (themes/minimal/assets/photos.css; a test keeps the copy in step).
  */
 
-/* Loading frames: a sheen and a spinner until the picture arrives (src/lib/image-frames-script.ts). */
+/* Loading frames: a sheen and a spinner until the picture arrives (src/lib/image-frames-script.ts).
+   The full-screen view's frame (photo-viewer.js) shares them; it exists only when scripts run. */
 .shot { position: relative; display: block; overflow: hidden; background: var(--surface, #EEF0F2); }
-.shot img { display: block; width: 100%; height: auto; }
-.js .shot img { transition: opacity 0.3s ease-out; }
-.js .shot img:not(.loaded) { opacity: 0; color: transparent; }
-.js .shot:not(:has(img.loaded)) { background: linear-gradient(100deg, var(--surface, #EEF0F2) 30%, var(--line, #D1D1D6) 50%, var(--surface, #EEF0F2) 70%) 0 0 / 300% 100%; animation: shot-sheen 1.4s ease-in-out infinite; }
-.js .shot:not(:has(img.loaded))::after { content: ""; position: absolute; pointer-events: none; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; box-sizing: border-box; border: 3px solid var(--line, #D1D1D6); border-top-color: var(--accent); border-radius: 50%; animation: shot-spin 0.8s linear infinite; }
-.js .shot[data-failed]:not(:has(img.loaded)) { background: var(--surface, #EEF0F2); animation: none; }
-.js .shot[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 24px; border: 0; border-radius: 0; display: grid; place-items: center; text-align: center; color: var(--muted, #6E6E73); animation: none; }
+.shot img { display: block; height: auto; }
+:where(:not(.photo-block)) > .shot img { width: 100%; }
+/* A photo in the text keeps its own width up to the column. The frame shrink-wraps the picture, whose
+   width and height attributes give it its size and shape before the file arrives, so a small picture
+   is never stretched. Without those attributes there is nothing to size by, and it fills the column. */
+.photo-block > .shot { width: fit-content; max-width: 100%; margin-inline: auto; }
+.photo-block > .shot img { max-width: 100%; }
+.photo-block > .shot:not(:has(img[width][height])) { width: auto; }
+.photo-block > .shot:not(:has(img[width][height])) img { width: 100%; }
+:is(.js .shot, .kaku-viewer-frame) img { transition: opacity 0.3s ease-out; }
+:is(.js .shot, .kaku-viewer-frame) img:not(.loaded) { opacity: 0; color: transparent; }
+:is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded)) { background: linear-gradient(100deg, var(--surface, #EEF0F2) 30%, var(--line, #D1D1D6) 50%, var(--surface, #EEF0F2) 70%) 0 0 / 300% 100%; animation: shot-sheen 1.4s ease-in-out infinite; }
+:is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded))::after { content: ""; position: absolute; pointer-events: none; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; box-sizing: border-box; border: 3px solid var(--line, #D1D1D6); border-top-color: var(--accent); border-radius: 50%; animation: shot-spin 0.8s linear infinite; }
+:is(.js .shot, .kaku-viewer-frame)[data-failed]:not(:has(img.loaded)) { background: var(--surface, #EEF0F2); animation: none; }
+:is(.js .shot, .kaku-viewer-frame)[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 24px; border: 0; border-radius: 0; display: grid; place-items: center; text-align: center; color: var(--muted, #6E6E73); animation: none; }
 @keyframes shot-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes shot-spin { to { transform: rotate(1turn); } }
 
@@ -61,7 +70,12 @@
 .kaku-viewer-button[aria-label="Previous photo"] { grid-area: previous; }
 .kaku-viewer-button[aria-label="Next photo"] { grid-area: next; }
 .kaku-viewer-figure { grid-area: figure; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 0; height: 100%; }
-.kaku-viewer-image { max-width: 100%; max-height: calc(100dvh - 180px); object-fit: contain; border-radius: 0; }
+/* The frame takes the picture's shape from the width and height photo-viewer.js copies from the page,
+   in the view's own dark tones; a picture of unknown size gets a 3:2 frame until it arrives. */
+.kaku-viewer { --surface: #1C1C1E; --line: #3A3A3C; --muted: #D1D1D6; --kaku-viewer-room: calc(100dvh - 180px); }
+.kaku-viewer-frame { position: relative; display: block; width: var(--kaku-viewer-fit, auto); max-width: 100%; min-height: 0; overflow: hidden; }
+.kaku-viewer-frame:not(:has(img[width][height])):not(:has(img.loaded)) { width: min(100%, 720px); aspect-ratio: 3 / 2; }
+.kaku-viewer-image { display: block; width: 100%; max-width: 100%; max-height: var(--kaku-viewer-room); height: auto; object-fit: contain; border-radius: 0; }
 .kaku-viewer-caption { font-size: 18px; font-style: italic; line-height: 1.4; color: #F2F2F7; text-align: center; }
 .kaku-viewer-button { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; cursor: pointer; }
 .kaku-viewer-button:hover { background: rgba(255, 255, 255, 0.24); }
@@ -72,11 +86,11 @@
   .kaku-viewer { padding: 12px 12px 28px; }
   .kaku-viewer[open] { grid-template: ". . close" auto "figure figure figure" minmax(0, 1fr) "previous count next" auto / 48px minmax(0, 1fr) 48px; gap: 12px; }
   .kaku-viewer-count { padding: 0; text-align: center; }
-  .kaku-viewer-image { max-width: calc(100% + 24px); margin: 0 -12px; }
+  .kaku-viewer-frame { max-width: calc(100% + 24px); margin: 0 -12px; }
   .kaku-viewer-caption { font-size: 17px; padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .js .shot:not(:has(img.loaded)), .js .shot:not(:has(img.loaded))::after { animation: none; }
-  .js .shot img { transition: none; }
+  :is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded)), :is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded))::after { animation: none; }
+  :is(.js .shot, .kaku-viewer-frame) img { transition: none; }
   .kaku-viewer[open] { animation: none; }
 }

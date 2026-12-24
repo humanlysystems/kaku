@@ -1,0 +1,20 @@
+{{> breadcrumb}}
+<div class="entry-layout{{#if entry.contents}} has-contents{{/if}}">
+{{#if entry.contents}}
+<div class="toc"><a class="toc-top" href="#top">Beginning</a>{{> kaku/contents}}</div>
+{{/if}}
+<article class="entry" id="top">
+<header class="entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="dek">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="dek">{{entry.subtitle}}</p>{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{> cover-if-shown}}
+<div class="prose">{{entry.html}}</div>
+<footer class="entry-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> kaku/newsletter}}{{> post-nav}}</footer>
+{{#if comments}}
+<div class="entry-comments">{{> kaku/comments}}</div>
+{{/if}}
+</article>
+<aside class="facts" aria-labelledby="facts-title">
+<h2 class="facts-title" id="facts-title">About this entry</h2>
+<p class="facts-kind">{{#if entry.category}}{{entry.category.name}}{{else}}Entry{{/if}}{{> in-section}}</p>
+<dl class="facts-list">{{> fact-dates}}{{> fact-author}}{{> fact-section}}{{> fact-tags}}{{#if site.showReadingTime}}<div><dt>Reading time</dt><dd>{{plural entry.readingMinutes "minute" "minutes"}}</dd></div>{{/if}}{{#if related.latest}}<div><dt>Related</dt><dd><ul class="facts-related">{{#each related.latest}}<li><a href="{{url}}">{{title}}</a></li>{{/each}}</ul></dd></div>{{/if}}</dl>
+</aside>
+</div>

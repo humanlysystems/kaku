@@ -1,0 +1,16 @@
+{{> breadcrumb}}
+<article class="entry page-entry" id="top">
+<header class="entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="dek">{{entry.subtitle}}</p>{{else}}{{#if contactForm}}{{#if entry.excerpt}}<p class="dek">{{entry.excerpt}}</p>{{/if}}{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.cover}}
+<figure class="page-portrait"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="200px"{{/if}} fetchpriority="high" decoding="async"></span></figure>
+{{/if}}
+{{#if entry.html}}
+<div class="prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>
+{{/if}}
+{{#if contactForm}}
+{{> kaku/contact-form}}
+{{/if}}
+{{#if share.belowPost}}
+<footer class="entry-foot">{{> kaku/share}}</footer>
+{{/if}}
+</article>

@@ -8,8 +8,19 @@ import ma from "./ma/theme.json";
 import minimal from "./minimal/theme.json";
 import night from "./night/theme.json";
 import satori from "./satori/theme.json";
+import wall from "./wall/theme.json";
+import stage from "./stage/theme.json";
+import frontPage from "./front-page/theme.json";
+import gazette from "./gazette/theme.json";
+import interview from "./interview/theme.json";
+import journal from "./journal/theme.json";
+import panel from "./panel/theme.json";
+import reference from "./reference/theme.json";
+import initial from "./initial/theme.json";
+import rail from "./rail/theme.json";
+import folio from "./folio/theme.json";
 
-export const MANIFESTS = { minimal, night, iki, ma, satori } as unknown as Record<ThemeName, ThemeManifest>;
+export const MANIFESTS = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio } as unknown as Record<ThemeName, ThemeManifest>;
 
 /**
  * A bundled theme's manifest; any other name, an uploaded theme's included, reads Minimal's. Code that

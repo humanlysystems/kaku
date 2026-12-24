@@ -1,0 +1,27 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="page">
+<div class="side">
+<header class="site-header">
+<a class="site-name" href="/">{{site.title}}</a>
+{{#if site.tagline}}
+<p class="site-tagline">{{site.tagline}}</p>
+{{/if}}
+{{#if menus.headerShown}}
+<nav class="menu-main" aria-label="Main"><ul>{{> header-menu}}</ul></nav>
+{{/if}}
+<details class="menu-phone">
+<summary><span class="menu-open">Menu</span><span class="menu-close">Close</span></summary>
+<nav class="menu-phone-panel" aria-label="Menu">{{#if menus.headerShown}}<ul class="menu-phone-list">{{> header-menu}}</ul>{{else}}<ul class="menu-phone-list">{{#each menus.footer}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a></li>{{/each}}</ul>{{/if}}{{#if site.tags}}<h2 class="side-label">Tags</h2>{{> tag-counts}}{{/if}}<ul class="menu-phone-extra">{{> extra-links}}</ul></nav>
+</details>
+{{> kaku/search-box}}
+{{#if site.tags}}
+<nav class="side-tags" aria-labelledby="side-tags-title"><h2 class="side-label" id="side-tags-title">Tags</h2>{{> tag-counts}}</nav>
+{{/if}}
+</header>
+<footer class="site-footer">
+<nav class="footer-nav" aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul class="footer-menu">{{#each menus.footer}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a></li>{{/each}}</ul><ul class="footer-extra">{{> extra-links}}{{#if site.privacyLink}}<li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li>{{/if}}</ul></nav>
+<ul class="footer-lines"><li>{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.displayName}}{{/if}}</li>{{#if site.showCredit}}<li>Built with Kaku</li>{{/if}}</ul>
+</footer>
+</div>
+<main id="main">{{content}}</main>
+</div>

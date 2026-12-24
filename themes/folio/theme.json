@@ -1,0 +1,45 @@
+{
+  "name": "Folio",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "minimal",
+    "editorial"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#8A2B2B",
+    "#24476B",
+    "#3F5A2A",
+    "#1F1E1C"
+  ],
+  "fonts": {
+    "heading": [
+      "EB Garamond"
+    ],
+    "body": [
+      "EB Garamond"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "contents",
+      "label": "Contents",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "4:3",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "latest:journal",
+    "latest:notes",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

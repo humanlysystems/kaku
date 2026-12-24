@@ -1,0 +1,19 @@
+<header class="paper-head list-head">
+<h1 class="list-title">{{section.name}}</h1>
+{{#if section.description}}<p class="list-description">{{section.description}}</p>{{/if}}
+<p class="list-count">{{#if section.isProjects}}{{plural section.total "project" "projects"}}{{else}}{{plural section.total "post" "posts"}}{{/if}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p>
+</header>
+<div class="sheet list-sheet">
+{{#if section.isProjects}}
+{{#each list.groups}}
+{{#if name}}<section class="work-group" aria-labelledby="work-group-{{number}}"><h2 class="group-title" id="work-group-{{number}}">{{name}}</h2><ul class="prints">{{#each entries}}{{> work}}{{/each}}</ul></section>{{else}}<div class="work-group"><ul class="prints">{{#each entries}}{{> work}}{{/each}}</ul></div>{{/if}}
+{{/each}}
+{{else}}
+{{#if section.uses.prints}}
+<ul class="prints{{#unless section.showDates}} hide-dates{{/unless}}{{#unless section.showExcerpts}} hide-excerpts{{/unless}}" aria-label="Posts">{{#each list.entries}}{{> print}}{{/each}}</ul>
+{{else}}
+<ol class="rows rows-list{{#unless section.showDates}} hide-dates{{/unless}}{{#unless section.showExcerpts}} hide-excerpts{{/unless}}">{{#each list.entries}}{{> row}}{{/each}}</ol>
+{{/if}}
+{{/if}}
+{{> kaku/pagination}}
+</div>

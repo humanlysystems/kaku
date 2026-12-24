@@ -1,0 +1,6 @@
+<div class="stack">
+<div class="list-head"><h1 class="list-title">Tagged “{{tag.name}}”</h1><p class="list-subtitle">{{plural tag.count "post" "posts"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></div>
+{{> plain-panels}}
+{{> kaku/pagination}}
+<section class="tag-counts" aria-labelledby="all-tags"><h2 class="section-title" id="all-tags">All tags</h2>{{> tag-counts}}</section>
+</div>

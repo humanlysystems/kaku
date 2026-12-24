@@ -1,0 +1,1 @@
+{{#if entry.category}}<p class="kicker post-kicker">{{#if entry.tags}}<a href="{{entry.tags.0.url}}">{{entry.category.name}}, {{entry.tags.0.label}}</a>{{else}}{{entry.category.name}}{{/if}}</p>{{else}}{{#if entry.tags}}<p class="kicker post-kicker"><a href="{{entry.tags.0.url}}">{{entry.tags.0.label}}</a></p>{{/if}}{{/if}}

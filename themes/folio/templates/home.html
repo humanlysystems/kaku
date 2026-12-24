@@ -1,0 +1,31 @@
+{{#each home.blocks}}
+{{#if intro}}
+<section class="preface" aria-label="Introduction">{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
+{{/if}}
+{{/each}}
+<div class="contents-page">
+<h1 class="contents-heading">Contents</h1>
+{{#each home.blocks}}
+{{#if latest}}
+<section class="part" aria-labelledby="part-{{number}}">
+<div class="part-head"><span class="part-number" aria-hidden="true"></span><h2 class="part-title" id="part-{{number}}">{{latest.section.name}}</h2>{{#if latest.section.description}}<p class="part-description">{{latest.section.description}}</p>{{/if}}</div>
+{{#if latest.pinned}}<ol class="leaders">{{#each latest.pinned}}{{> pinned-row}}{{/each}}</ol>{{/if}}
+{{#each latest.years}}<ol class="leaders{{#if @first}} leaders-newest{{/if}}">{{#each entries}}{{> year-row}}{{/each}}</ol>{{/each}}
+<p class="part-more"><a href="{{latest.section.url}}">All {{plural latest.section.total "entry" "entries"}}</a></p>
+</section>
+{{/if}}
+{{#if projects}}
+<section class="part" aria-labelledby="part-{{number}}">
+<div class="part-head"><span class="part-number" aria-hidden="true"></span><h2 class="part-title" id="part-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="part-description">{{projects.section.description}}</p>{{/if}}</div>
+<ul class="leaders">{{#each projects.entries}}<li><a class="leader-row" href="{{project.url}}"><span class="leader-title"><span class="leader-name">{{title}}</span>{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="leader-line">, <i>{{project.line}}</i></span>{{/if}}{{/if}}</span><span class="leader" aria-hidden="true"></span><span class="leader-end">{{#if project.group}}{{project.group}}{{else}}{{project.status}}{{/if}}</span></a></li>{{/each}}</ul>
+</section>
+{{/if}}
+{{#if page}}
+<section class="part part-page" aria-labelledby="part-{{number}}">
+<div class="part-head"><h2 class="part-title" id="part-{{number}}">{{page.entry.title}}</h2></div>
+<div class="prose">{{page.entry.html}}</div>
+</section>
+{{/if}}
+{{/each}}
+</div>
+{{> kaku/newsletter}}

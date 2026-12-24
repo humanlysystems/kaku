@@ -1,0 +1,8 @@
+<div class="stack author-page">
+<div class="intro author-head">{{#if author.photo}}<span class="shot author-photo"><img src="{{author.photo.url}}" alt="{{author.name}}"{{#if author.photo.hasSize}} width="{{author.photo.width}}" height="{{author.photo.height}}"{{/if}}{{#if author.photo.srcset}} srcset="{{author.photo.srcset}}" sizes="128px"{{/if}} fetchpriority="high" decoding="async"></span>{{else}}<span class="tile tile-intro" aria-hidden="true">{{first-letter author.name}}</span>{{/if}}<div class="intro-text"><h1 class="intro-name">{{author.name}}</h1>{{#if author.bio}}<p class="intro-paragraph">{{author.bio}}</p>{{/if}}{{#if author.website}}{{> author-links}}{{else}}{{#if author.social}}{{> author-links}}{{/if}}{{/if}}</div></div>
+<section class="home-block" aria-labelledby="author-posts-title">
+<div class="block-head"><div class="block-title"><h2 id="author-posts-title">{{plural list.total "entry" "entries"}}</h2>{{#if list.pagination.paged}}<p class="block-description">Page {{list.pagination.page}} of {{list.pagination.pages}}</p>{{/if}}</div></div>
+<ol class="index">{{#each list.entries}}{{> entry-compact}}{{/each}}</ol>
+</section>
+{{> kaku/pagination}}
+</div>

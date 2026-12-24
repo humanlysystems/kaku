@@ -1,0 +1,55 @@
+<h1 class="visually-hidden">{{site.title}}, home</h1>
+<div class="portal">
+<div class="portal-main">
+{{#each home.blocks}}
+{{#if intro}}
+<section class="intro" aria-label="Introduction">{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
+{{/if}}
+{{/each}}
+<section class="sections" aria-labelledby="sections-title">
+<h2 class="rule-heading" id="sections-title">Sections</h2>
+{{#each home.blocks}}
+{{#if latest}}
+<article class="section-row" aria-labelledby="section-{{number}}"><div class="section-about"><h3 class="section-name" id="section-{{number}}"><a href="{{latest.section.url}}">{{latest.section.name}}</a></h3>{{#if latest.section.description}}<p class="section-description">{{latest.section.description}}</p>{{/if}}<p class="section-count">{{plural latest.section.total "entry" "entries"}}{{#if latest.years}}, latest {{date latest.years.0.entries.0.publishedAt}}{{/if}}</p></div>
+<ul class="section-entries">{{#each latest.entries}}<li><a href="{{url}}">{{title}}</a></li>{{/each}}</ul></article>
+{{/if}}
+{{#if projects}}
+<article class="section-row" aria-labelledby="section-{{number}}"><div class="section-about"><h3 class="section-name" id="section-{{number}}"><a href="{{projects.section.url}}">{{projects.section.name}}</a></h3>{{#if projects.section.description}}<p class="section-description">{{projects.section.description}}</p>{{/if}}<p class="section-count">{{plural projects.section.total "project" "projects"}}</p></div>
+<ul class="section-entries">{{#each projects.entries}}<li><a href="{{project.url}}">{{title}}</a>{{#if project.group}} <span class="muted">({{project.group}})</span>{{/if}}</li>{{/each}}</ul></article>
+{{/if}}
+{{/each}}
+</section>
+<section class="featured" aria-labelledby="featured-title">
+<h2 class="rule-heading" id="featured-title">Featured entry</h2>
+{{#each home.blocks}}
+{{#if latest}}
+{{#each latest.pinned}}
+<article class="featured-entry">{{#if cover}}<figure class="featured-cover"><span class="shot"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 900px) 260px, 100vw"{{/if}} loading="lazy" decoding="async"></span>{{#if coverCaption}}<figcaption>{{coverCaption}}</figcaption>{{/if}}</figure>{{/if}}<div class="featured-text"><p class="featured-summary"><a class="featured-title" href="{{url}}">{{title}}</a>{{#if excerpt}} {{excerpt}}{{/if}}</p><p class="featured-meta">{{latest.section.name}}, <time datetime="{{publishedAt}}">{{date publishedAt}}</time>{{#if site.showReadingTime}}, {{plural readingMinutes "minute" "minutes"}} to read{{/if}}</p></div></article>
+{{/each}}
+{{/if}}
+{{/each}}
+</section>
+{{#each home.blocks}}
+{{#if page}}
+<section class="home-page" aria-labelledby="home-page-{{number}}"><h2 class="rule-heading" id="home-page-{{number}}"><a href="{{page.entry.url}}">{{page.entry.title}}</a></h2><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>
+<aside class="portal-side" aria-label="Index">
+<section class="panel latest-panel" aria-labelledby="latest-title">
+<h2 class="panel-title" id="latest-title">Latest entries</h2>
+{{#each home.blocks}}
+{{#if latest}}
+<ol class="latest-list">{{#each latest.years}}{{#each entries}}<li{{#unless latest.section.showDates}} class="no-date"{{/unless}}>{{#if latest.section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}<span><a href="{{url}}">{{title}}</a> <span class="muted">in {{latest.section.name}}</span></span></li>{{/each}}{{/each}}</ol>
+{{/if}}
+{{/each}}
+</section>
+{{#if site.tags}}
+<section class="side-section side-tags" aria-labelledby="tags-title"><h2 class="side-title" id="tags-title">Tags</h2>{{> tag-counts}}</section>
+{{/if}}
+{{#if menus.footer}}
+<section class="side-section see-also" aria-labelledby="see-also-title"><h2 class="side-title" id="see-also-title">See also</h2><ul class="see-also-list">{{#each menus.footer}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul></section>
+{{/if}}
+</aside>
+</div>

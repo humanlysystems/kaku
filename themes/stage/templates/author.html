@@ -1,0 +1,5 @@
+<div class="index">
+<header class="index-head author-head">{{#if author.photo}}<span class="crop author-crop"><span class="shot author-photo"><img src="{{author.photo.url}}" alt="{{author.name}}"{{#if author.photo.hasSize}} width="{{author.photo.width}}" height="{{author.photo.height}}"{{/if}}{{#if author.photo.srcset}} srcset="{{author.photo.srcset}}" sizes="96px"{{/if}} fetchpriority="high" decoding="async"></span></span>{{/if}}<div class="author-intro"><h1 class="index-title">{{author.name}}</h1>{{#if author.bio}}<p class="index-description">{{author.bio}}</p>{{/if}}{{#if author.website}}{{> author-links}}{{else}}{{#if author.social}}{{> author-links}}{{/if}}{{/if}}</div></header>
+<section class="index-group" aria-labelledby="author-posts-title"><h2 class="visually-hidden" id="author-posts-title">Posts by {{author.name}}</h2><ul class="grid">{{#each list.entries}}{{> cell}}{{/each}}</ul></section>
+<div class="index-pager"><p class="index-count">{{plural list.total "post" "posts"}}</p>{{> kaku/pagination}}</div>
+</div>

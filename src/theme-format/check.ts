@@ -156,7 +156,8 @@ class Checker {
       }
       return;
     }
-    const partial = this.context.partials[name];
+    // Own keys only: a partial named "constructor" would otherwise find Object.prototype's function.
+    const partial = Object.hasOwn(this.context.partials, name) ? this.context.partials[name] : undefined;
     if (!partial) {
       const nearest = this.hasRoom() ? nearestName(name, Object.keys(this.context.partials)) : null;
       this.fail(file, at, `There is no partial "${name}" in templates/partials.${nearest ? ` Did you mean "${nearest}"?` : ""}`);

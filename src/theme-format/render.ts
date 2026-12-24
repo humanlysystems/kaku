@@ -146,7 +146,7 @@ class Renderer {
 
   private partial(name: string, frame: Frame, file: string, partialDepth: number): void {
     if (name.startsWith(KAKU_PART_PREFIX)) return this.write(String(this.environment.kakuPart(name.slice(KAKU_PART_PREFIX.length) as KakuPart)), file);
-    const partial = this.environment.partials[name];
+    const partial = Object.hasOwn(this.environment.partials, name) ? this.environment.partials[name] : undefined;
     if (!partial) return;
     if (partialDepth >= MAX_PARTIAL_DEPTH) throw new TemplateRenderError(file, `Partials are placed more than ${MAX_PARTIAL_DEPTH} deep.`);
     this.nodes(partial.nodes, frame, partial.file, partialDepth + 1);

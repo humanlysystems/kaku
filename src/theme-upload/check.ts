@@ -154,9 +154,10 @@ function checkUnplacedPartials(bundle: Pick<ThemeBundle, "manifest" | "templates
     const names = new Set<string>();
     placedPartials(queue.shift()!.nodes, names);
     for (const name of names) {
-      if (reached.has(name) || !bundle.partials[name]) continue;
+      const partial = Object.hasOwn(bundle.partials, name) ? bundle.partials[name] : undefined;
+      if (reached.has(name) || !partial) continue;
       reached.add(name);
-      queue.push(bundle.partials[name]);
+      queue.push(partial);
     }
   }
   const everyPage = mergedSchema(TEMPLATE_NAMES.map((name) => templateSchema(name, bundle.manifest)));

@@ -34,7 +34,10 @@ export interface HtmlSnapshot {
 }
 
 /** Elements a template may not write. Styles live in assets/*.css and scripts in assets/scripts. */
-const REFUSED_ELEMENTS = new Set(["script", "style", "iframe", "frame", "frameset", "object", "embed", "base", "meta", "link", "html", "head", "body", "noscript", "template", "animate", "set", "animatemotion", "animatetransform", "handler"]);
+const REFUSED_ELEMENTS = new Set(["script", "style", "iframe", "frame", "frameset", "object", "embed", "base", "meta", "link", "html", "head", "body", "noscript", "template", "animate", "set", "animatemotion", "animatetransform", "handler",
+  // Text-only elements: the browser reads everything up to their end tag as text, so this reader's
+  // view of tags and attributes inside them would not match the browser's.
+  "textarea", "title", "xmp", "noembed", "noframes", "plaintext"]);
 
 /** Attributes whose value is an address, so a placed value must not carry a script scheme. */
 const URL_ATTRIBUTES = new Set(["href", "src", "srcset", "action", "formaction", "poster", "cite", "data", "xlink:href", "background", "manifest", "ping", "longdesc", "usemap", "imagesrcset", "lowsrc", "dynsrc"]);
@@ -52,9 +55,17 @@ export class HtmlRefusal extends Error {
 const isSpace = (character: string): boolean => character === " " || character === "\n" || character === "\t" || character === "\r" || character === "\f";
 const isLetter = (character: string): boolean => /[A-Za-z]/.test(character);
 
+/**
+ * A character reference before a link's first "/", "?" or "#" could spell a scheme, as in
+ * &#106;avascript: or javascript&colon;, so it is refused there; references in a path or query are fine.
+ */
+const REFERENCE_IN_SCHEME = /^[^/?#]*&/;
+
 export class HtmlContext {
   private snapshotValue: HtmlSnapshot = { state: "data", attributeKind: "plain", valueStart: false, literal: "" };
   private name = "";
+  /** Characters read since a comment's "<!--", for the browser's early endings "<!-->" and "<!--->". */
+  private commentLength = 0;
 
   get state(): HtmlState {
     return this.snapshotValue.state;
@@ -136,7 +147,10 @@ export class HtmlContext {
           this.name = character;
           current.state = "tag-name";
         } else if (character === "/") current.state = "end-tag";
-        else if (character === "!") current.state = text.startsWith("--", index + 1) ? "comment" : "declaration";
+        else if (character === "!") {
+          current.state = text.startsWith("--", index + 1) ? "comment" : "declaration";
+          this.commentLength = -2;
+        }
         else if (character === "?") current.state = "declaration";
         else if (character === "<") current.state = "tag-open";
         else current.state = "data";
@@ -150,9 +164,14 @@ export class HtmlContext {
       case "declaration":
         if (character === ">") current.state = "data";
         return;
-      case "comment":
-        if (character === ">" && text.slice(Math.max(0, index - 2), index) === "--") current.state = "data";
+      case "comment": {
+        // A comment ends at "-->", at "--!>", and, as browsers read it, at once after "<!--" with
+        // ">" or "->". The two dashes of "<!--" count first, so commentLength is 0 right after them.
+        const before = text.slice(Math.max(0, index - 3), index);
+        if (character === ">" && (before.endsWith("--") || before === "--!" || this.commentLength <= 1)) current.state = "data";
+        this.commentLength += 1;
         return;
+      }
       case "in-tag":
         if (character === ">") current.state = "data";
         else if (!isSpace(character) && character !== "/") {
@@ -223,6 +242,7 @@ export class HtmlContext {
     // Browsers drop whitespace and control characters inside a scheme, so they are dropped here too.
     // eslint-disable-next-line no-control-regex
     const scheme = this.snapshotValue.literal.replace(/[\u0000-\u0020]/g, "");
+    if (this.snapshotValue.attributeKind === "url" && REFERENCE_IN_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot spell their scheme with character references such as &#106;; write the address plainly.");
     if (this.snapshotValue.attributeKind === "url" && SCRIPT_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot use javascript:, vbscript: or data: addresses.");
     this.snapshotValue.state = next;
     this.snapshotValue.attributeKind = "plain";

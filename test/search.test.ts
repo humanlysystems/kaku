@@ -138,6 +138,10 @@ describe("/search", () => {
     const index = await call("/search-index.json");
     expect(parseSearchIndex(await index.text())?.entries.some((item) => item.p === "/quiet-harbour")).toBe(true);
     expect((await call("/search?q=x", { method: "POST" })).status).toBe(405);
+    // "$'" and "$&" in a query are text, never replacement patterns that copy the page into itself.
+    const dollar = await (await call(`/search?q=${encodeURIComponent("$' $&")}`)).text();
+    expect(dollar.match(/<\/html>/g)?.length).toBe(1);
+    expect(dollar).toContain("$&#39; $&amp;");
 
     const reading = ((await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups }).settings.reading;
     expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...reading, search: { enabled: false, covers: reading.search.covers } } })).status).toBe(200);

@@ -132,6 +132,25 @@ describe("Escaping by place", () => {
     expect(parseError('<base href="https://evil.example/">').message).toContain("<base>");
   });
 
+  it("reads comments, character references and text-only elements as a browser does", () => {
+    // A link scheme spelled with character references decodes to javascript: in the browser.
+    expect(parseError('<a href="&#106;avascript:alert(1)">x</a>').message).toContain("character references");
+    expect(parseError('<a href="javascript&colon;alert(1)">x</a>').message).toContain("character references");
+    expect(render('<a href="/search?a=1&amp;b=2">x</a>', {})).toBe('<a href="/search?a=1&amp;b=2">x</a>');
+    // Browsers end a comment at "--!>" and at "<!-->", so markup after either is live.
+    expect(parseError('<!-- x --!><a href="{{u}}" {{v}}>').message).toContain("attribute name");
+    expect(parseError('<!--><a {{v}}>').message).toContain("attribute name");
+    expect(parseError('<!---><a {{v}}>').message).toContain("attribute name");
+    expect(render("<!-- a -- b --><p>{{t}}</p>", { t: "x" })).toBe("<!-- a -- b --><p>x</p>");
+    for (const element of ["textarea", "title", "xmp", "noembed", "noframes", "plaintext"]) expect(parseError(`<${element}><img src=x></${element}>`).message).toContain(`<${element}>`);
+  });
+
+  it("drops a script scheme split by a tab or newline later in a link", () => {
+    expect(render('<a href="/x{{u}}">x</a>', { u: "" })).toBe('<a href="/x">x</a>');
+    expect(render('<a href="{{#if a}}/x{{/if}}{{u}}">x</a>', { a: false, u: "java\tscript:alert(1)" })).toBe('<a href="">x</a>');
+    expect(render('<a href="{{#if a}}/x{{/if}}{{u}}">x</a>', { a: false, u: "java\nscript:alert(1)" })).toBe('<a href="">x</a>');
+  });
+
   it("needs each block to end in the same place in the HTML as it starts", () => {
     expect(render('<a{{#if c}} class="x"{{/if}} href="/">y</a>', { c: true })).toBe('<a class="x" href="/">y</a>');
     expect(parseError("{{#if a}}<a {{/if}}>").message).toContain("ends in a different place");

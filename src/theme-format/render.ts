@@ -72,7 +72,11 @@ function written(value: unknown, escape: Escape): string {
   if (typeof value !== "string" && typeof value !== "number") return "";
   const text = String(value);
   if (escape === "url") return escapeHtml(safeUrl(text) ?? "");
-  if (escape === "url-part") return UNSAFE_SCHEME.test(text) && !SAFE_SCHEME.test(text) ? "" : escapeHtml(text);
+  if (escape === "url-part") {
+    // Browsers drop tabs and newlines inside a URL, so "java\tscript:" is tested with them removed.
+    const compact = text.replace(/[\t\n\r]/g, "");
+    return UNSAFE_SCHEME.test(compact) && !SAFE_SCHEME.test(compact) ? "" : escapeHtml(text);
+  }
   return escapeHtml(text);
 }
 

@@ -85,12 +85,22 @@ export function searchTools(): SearchTools {
     return [...stems].join(" ");
   }
 
+  // An index is parsed once and held per isolate, so each entry's word set is split once, not per query.
+  const wordSets = new WeakMap<SearchIndexEntry, Set<string>>();
+  function wordSetOf(entry: SearchIndexEntry): Set<string> {
+    const known = wordSets.get(entry);
+    if (known) return known;
+    const words = new Set(entry.w.split(" "));
+    wordSets.set(entry, words);
+    return words;
+  }
+
   function findEntries(index: SearchIndex, query: string, limits: SearchLimitsForTools): SearchMatches {
     const stems = [...new Set(wordsOf(query.slice(0, limits.queryChars)).slice(0, limits.queryWords).map(stemWord))];
     if (stems.length === 0) return { entries: [], stems };
     const scored: { entry: SearchIndexEntry; score: number; order: number }[] = [];
     index.entries.forEach((entry, order) => {
-      const words = new Set(entry.w.split(" "));
+      const words = wordSetOf(entry);
       if (!stems.every((stem) => words.has(stem))) return;
       const titleWords = new Set(wordsOf(entry.t).map(stemWord));
       scored.push({ entry, score: stems.filter((stem) => titleWords.has(stem)).length, order });

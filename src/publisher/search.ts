@@ -3,6 +3,8 @@
 // still never touches D1, and the page works without scripts.
 
 import { publicPageHeaders } from "../http/headers";
+import { clientIp } from "../http/request";
+import { rateLimit } from "../limiter";
 import { parseSearchIndex, searchPage } from "../search/index";
 import type { SearchIndex } from "../search/tools";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, searchPageHtml } from "../render/search";
@@ -38,8 +40,12 @@ export async function serveSearch(request: Request, env: Env, url: URL): Promise
   const [shell, index] = await Promise.all([readHeld(env, page.object, (text) => (text.includes(SEARCH_MARKER) ? text : null)), readHeld(env, indexFile.object, parseSearchIndex)]);
   // A page or index this code cannot read is answered as stored: the theme's page, without results.
   if (!shell || !index) return serveObject(request, env, page.object, 200);
-  // Without a query the page shows the form alone.
-  const body = shell.replace(SEARCH_MARKER, String(searchPageHtml(searchPage(index, url.searchParams.get("q"), index.c))));
+  // Without a query the page shows the form alone, and costs no index scan, so only queries are counted.
+  const query = url.searchParams.get("q");
+  if (query?.trim() && !(await rateLimit(env, "search", [{ ip: clientIp(request) }]))) return new Response("Too many searches. Wait a minute and try again.", { status: 429, headers: { ...NO_CACHE, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" } });
+  const results = String(searchPageHtml(searchPage(index, query, index.c)));
+  // A function replacement, so "$&" or "$'" in the visitor's query are never read as patterns.
+  const body = shell.replace(SEARCH_MARKER, () => results);
   return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { ...NO_CACHE, ...publicPageHeaders(page.object), "Content-Type": page.object.type } });
 }
 

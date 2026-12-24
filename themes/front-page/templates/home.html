@@ -16,6 +16,9 @@
 {{#if projects}}
 <section class="home-block work-block wrap" aria-labelledby="home-block-{{number}}"><div class="block-head block-head-split"><div class="block-head-text"><h2 class="block-title" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-desc">{{projects.section.description}}</p>{{/if}}</div><a class="text-link" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></div><ul class="work-list">{{#each projects.entries}}<li class="work-item"><a class="work-link" href="{{project.url}}">{{> work-face}}{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="work-line">{{project.line}}</span>{{/if}}{{/if}}</a></li>{{/each}}</ul></section>
 {{/if}}
+{{#if notes}}
+<section class="home-block notes-band home-notes" aria-labelledby="home-block-{{number}}"><div class="notes-inner wrap"><div class="block-head"><h2 class="block-title" id="home-block-{{number}}">Notes</h2></div><ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol><a class="text-link notes-more" href="{{notes.url}}">All notes</a></div></section>
+{{/if}}
 {{#if page}}
 <section class="home-block page-block wrap" aria-labelledby="home-block-{{number}}"><h2 class="block-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

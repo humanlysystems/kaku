@@ -1,0 +1,26 @@
+<article class="post note-entry">
+<header class="paper-head entry-head note-head">
+<div class="entry-head-text">
+<p class="crumb"><a class="crumb-section" href="/notes">Notes</a></p>
+<h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1>
+<p class="entry-meta">{{#if entry.pinned}}<span class="row-pin">Pinned</span>{{/if}}<span>By {{#if entry.authorProfile}}<a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}</span><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>
+{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+</div>
+</header>
+<div class="sheet entry-sheet">
+<div class="entry-grid">
+<div class="entry-side"></div>
+<div class="entry-main">
+<div class="nt">{{entry.html}}</div>
+<footer class="post-foot">
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}
+{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}
+{{> note-nav}}
+</footer>
+{{#if comments}}
+<div class="post-comments">{{> kaku/comments}}</div>
+{{/if}}
+</div>
+</div>
+</div>
+</article>

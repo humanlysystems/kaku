@@ -1,0 +1,7 @@
+<div class="list-page notes-page">
+<header class="list-head"><div class="block-title"><h1 class="list-title">Notes</h1><p class="block-description">Short thoughts, quotes and snippets.</p></div><p class="list-count">{{plural list.total "note" "notes"}}{{#if list.pagination.paged}}, page {{list.pagination.page}} of {{list.pagination.pages}}{{/if}}</p></header>
+{{#if list.entries}}<ol class="note-cards" aria-label="Notes, newest first">{{#each list.entries}}<li><article class="note-card{{#if pinned}} is-pinned{{/if}}" aria-label="Note from {{date publishedAt}}"><div class="note-card-top"><a class="note-date" href="{{url}}"><time datetime="{{publishedAt}}">{{date publishedAt}}</time></a>{{#if pinned}}<span class="pin">Pinned</span>{{/if}}</div><div class="nt">{{html}}</div>{{#if tags}}<p class="note-tags">Filed under {{#each tags}}{{#unless @first}}, {{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}</p>{{/if}}</article></li>{{/each}}</ol>{{/if}}
+{{#if list.pagination.paged}}
+<nav class="notes-pager" aria-label="Pages">{{#if list.pagination.newer}}<a class="notes-pager-newer" href="{{list.pagination.newer}}">Newer notes</a>{{/if}}{{#if list.pagination.older}}<a class="notes-pager-older" href="{{list.pagination.older}}">Older notes</a>{{/if}}</nav>
+{{/if}}
+</div>

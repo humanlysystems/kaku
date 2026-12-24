@@ -11,6 +11,7 @@ import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import initialPhotoViewer from "../themes/initial/assets/scripts/photo-viewer.js?raw";
 import { paragraph, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -121,3 +122,5 @@ describe("Initial theme", () => {
     expect(initialStyle).toContain(".prose-post > p:first-of-type:not(.photo-block)::before");
   });
 });
+
+checkThemeNotes("initial", { list: '<div class="stack list notes-page">', note: '<article class="post note-entry">', home: '<section class="home-block home-notes"' });

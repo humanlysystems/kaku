@@ -682,3 +682,101 @@ mark { background: var(--slot); color: inherit; padding: 0 1px; box-shadow: inse
 @media print {
   .site-header, .site-footer, .rail, .post-comments, .share, .newsletter { display: none; }
 }
+
+/* Notes, as the paper's briefs: on the notes list and the home page the notes run down newspaper
+   columns split by black column rules, each brief under its date in the grotesque; a quote is a
+   heavy condensed pull quote, and a note's own page sets it in one wide column under the facts row. */
+.notes-page, .note-entry, .home-notes {
+  --note-text: var(--ink); --note-muted: var(--muted); --note-line: var(--ink); --note-chip: var(--ink);
+  --note-slot: var(--slot); --note-bg: var(--paper); --note-card: transparent; --note-accent: var(--accent-text);
+  --note-read: var(--reading); --note-ui: var(--ui); --note-radius: 0; --note-pill: 0;
+}
+
+/* Notes: the list at /notes, one note at /notes/<id> and the home page's Notes block. A note's words
+   sit in .nt: a quote carries its source under it, and a code snippet has a Copy button that Kaku's
+   copy script shows (sent hidden, so without scripts the code stays selectable). The --note-* values
+   above set this theme's colours, type and corners. */
+.notes-page { display: flex; flex-direction: column; gap: 40px; }
+.note-cards { display: flex; flex-direction: column; gap: 16px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--note-line); border-radius: var(--note-radius); background: var(--note-card); }
+.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-date { font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-date:hover { color: var(--note-text); }
+.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); font-family: var(--note-ui); font-size: 0.75rem; font-weight: 500; color: var(--note-muted); white-space: nowrap; }
+.nt { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.nt > * { margin: 0; }
+.nt p { font-family: var(--note-read); font-size: 1.125rem; line-height: 1.6; color: var(--note-text); }
+.nt a { color: var(--note-accent); text-decoration: underline; text-underline-offset: 3px; }
+.nt strong { font-weight: 700; }
+.nt code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; }
+.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }
+.nt blockquote { position: static; margin: 0; padding: 0 0 0 18px; border: 0; border-left: 3px solid var(--note-accent); background: none; }
+.nt blockquote::before, .nt blockquote::after { content: none; }
+.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; font-weight: inherit; letter-spacing: normal; }
+.nt figure.quote figcaption { margin: 0; padding-left: 21px; font-family: var(--note-ui); font-size: 0.875rem; font-style: normal; text-align: left; color: var(--note-muted); }
+.snip { display: flex; flex-direction: column; border-radius: var(--note-radius); background: var(--note-slot); }
+.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; border: 0; border-radius: 0; background: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; color: var(--note-text); user-select: text; }
+.snip pre code { font-size: inherit; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); background: var(--note-bg); color: var(--note-text); font: inherit; font-family: var(--note-ui); font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.copy:hover { border-color: var(--note-text); }
+.copy[hidden] { display: none; }
+.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--note-line); font-family: var(--note-ui); font-size: 0.875rem; }
+.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--note-text); }
+.notes-pager-older { margin-left: auto; }
+.note-entry { display: flex; flex-direction: column; gap: 28px; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-entry .nt p { font-size: 1.25rem; }
+.note-entry .nt blockquote p { font-size: 1.5rem; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--note-line); }
+.note-row:last-child { border-bottom: 1px solid var(--note-line); }
+.note-row-date { font-family: var(--note-ui); color: var(--note-muted); font-variant-numeric: tabular-nums; line-height: 1.6; }
+.note-row .nt p { font-size: 1rem; }
+.note-row .nt blockquote p { font-size: 1.0625rem; }
+@media (max-width: 640px) {
+  .notes-page { gap: 32px; }
+  .note-card { padding: 16px 18px; }
+  .note-card .nt p { font-size: 1.0625rem; }
+  .note-card .nt blockquote p { font-size: 1.1875rem; }
+  .note-entry .nt p { font-size: 1.125rem; }
+  .note-entry .nt blockquote p { font-size: 1.3125rem; }
+  .note-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+.notes-page { gap: 0; }
+.notes-page .note-cards { display: block; columns: 3 260px; column-gap: 48px; column-rule: 1px solid var(--ink); padding-top: 24px; }
+.notes-page .note-cards > li { break-inside: avoid; padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--ink); }
+.notes-page .note-card { gap: 12px; padding: 0; border: 0; border-radius: 0; }
+.note-date { font-size: 0.8125rem; font-weight: 800; color: var(--accent-text); }
+.note-date:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.nt p { font-size: 1.0625rem; line-height: 1.55; }
+.nt blockquote { padding: 10px 0 0; border-left: 0; border-top: 3px solid var(--ink); }
+.nt blockquote p { font-family: var(--heading); font-size: 1.75rem; line-height: 1; font-weight: 900; font-stretch: 62%; font-style: normal; }
+.nt figure.quote figcaption { padding: 0; font-size: 0.8125rem; font-weight: 700; color: var(--ink); }
+.snip { --cut: 12px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
+.copy { border-width: 1px; font-weight: 700; }
+.note-tags { font-family: var(--ui); font-size: 0.75rem; color: var(--muted); }
+.note-tags a { font-weight: 700; color: var(--ink); }
+.note-tags a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.notes-pager { padding-top: 14px; border-top: 3px solid var(--ink); }
+.notes-pager a { font-weight: 700; border-bottom: 2px solid currentColor; min-height: 0; padding: 4px 0; }
+.note-entry { gap: 0; }
+.note-head { padding: 36px 0 12px; border-bottom: 3px solid var(--ink); }
+.note-head .kicker { font-size: 0.9375rem; }
+.note-column { display: flex; flex-direction: column; gap: 28px; max-width: 46rem; padding: 36px 0 40px; }
+.note-entry .nt p { font-size: 1.5rem; line-height: 1.45; }
+.note-entry .nt blockquote p { font-size: 3.25rem; line-height: 1; }
+.note-entry .post-nav { margin-top: 0; }
+.home-notes { padding: 32px 0 48px; }
+.home-notes .note-rows { display: block; columns: 3 240px; column-gap: 44px; column-rule: 1px solid var(--ink); padding-top: 20px; }
+.home-notes .note-row { display: flex; flex-direction: column; gap: 8px; break-inside: avoid; padding: 0 0 20px; margin-bottom: 20px; border-top: 0; border-bottom: 1px solid var(--ink); }
+.home-notes .note-row:last-child { border-bottom: 1px solid var(--ink); }
+.note-row-date { font-size: 0.8125rem; font-weight: 800; color: var(--accent-text); }
+.note-row .nt p { font-size: 1rem; }
+.note-row .nt blockquote p { font-size: 1.5rem; }
+@media (max-width: 899px) {
+  .note-entry .nt p { font-size: 1.25rem; }
+  .note-entry .nt blockquote p { font-size: 2.25rem; }
+  .facts:has(> div:nth-child(3)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts:has(> div:nth-child(3)) > div:nth-child(odd) { padding-left: 0; border-left: 0; }
+}

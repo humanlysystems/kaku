@@ -20,6 +20,13 @@
 <ul class="leaders">{{#each projects.entries}}<li><a class="leader-row" href="{{project.url}}"><span class="leader-title"><span class="leader-name">{{title}}</span>{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="leader-line">, <i>{{project.line}}</i></span>{{/if}}{{/if}}</span><span class="leader" aria-hidden="true"></span><span class="leader-end">{{#if project.group}}{{project.group}}{{else}}{{project.status}}{{/if}}</span></a></li>{{/each}}</ul>
 </section>
 {{/if}}
+{{#if notes}}
+<section class="part home-notes" aria-labelledby="part-{{number}}">
+<div class="part-head"><span class="part-number" aria-hidden="true"></span><h2 class="part-title" id="part-{{number}}">Notes</h2></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
+<p class="part-more"><a href="{{notes.url}}">All notes</a></p>
+</section>
+{{/if}}
 {{#if page}}
 <section class="part part-page" aria-labelledby="part-{{number}}">
 <div class="part-head"><h2 class="part-title" id="part-{{number}}">{{page.entry.title}}</h2></div>

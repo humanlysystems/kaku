@@ -10,6 +10,7 @@ import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import folioPhotoViewer from "../themes/folio/assets/scripts/photo-viewer.js?raw";
 import { GOLDEN_SITES } from "./theme-golden-sites";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkPinnedGroupInYearList, checkThemeNotes } from "./theme-notes-checks";
 
 /** The full golden site drawn with Folio, as saved. */
 async function folioSite(change: (input: BuildInput) => BuildInput = (input) => input) {
@@ -85,4 +86,10 @@ describe("Folio theme", () => {
     expect(folioStyle).toMatch(/:is\(\[data-menu="left"\], \[data-menu="right"\]\) \.menu-desktop \{ display: none; \}/);
     expect(folioStyle).toMatch(/:is\(\[data-menu="left"\], \[data-menu="right"\]\) \.menu-phone \{ display: block; \}/);
   });
+});
+
+checkThemeNotes("folio", { list: '<div class="list-page notes-page">', note: '<article class="post note-entry">', home: '<section class="part home-notes"' });
+
+describe("Folio year lists", () => {
+  checkPinnedGroupInYearList("folio");
 });

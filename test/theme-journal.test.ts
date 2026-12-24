@@ -13,6 +13,7 @@ import journalPhotosCss from "../themes/journal/assets/photos.css?raw";
 import journalPhotoViewer from "../themes/journal/assets/scripts/photo-viewer.js?raw";
 import { GOLDEN_SITES } from "./theme-golden-sites";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 /** The full golden site drawn with Journal, as saved. */
 async function journalSite(change: (input: BuildInput) => BuildInput = (input) => input) {
@@ -100,3 +101,5 @@ describe("Journal theme", () => {
     expect(journalStyle).toContain(".listing-mixed, .search-page, .not-found { --tint: #FFFFFF;");
   });
 });
+
+checkThemeNotes("journal", { list: '<div class="listing notes-page">', note: '<article class="post note-entry">', home: '<section class="block block-notes home-notes"' });

@@ -1,0 +1,8 @@
+<article class="post note-entry">
+<header class="entry-head"><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1><p class="post-meta">{{#if entry.pinned}}Pinned, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>, by {{#if entry.authorProfile}}<a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}</p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="text"><div class="nt">{{entry.html}}</div><p class="asterism" aria-hidden="true">⁂</p></div>
+<footer class="text post-foot">{{#if entry.tags}}<p class="filed">Filed under {{#each entry.tags}}{{#unless @first}}{{#if @last}} and {{else}}, {{/if}}{{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}.</p>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> note-nav}}</footer>
+</article>
+{{#if comments}}
+<div class="text post-comments">{{> kaku/comments}}</div>
+{{/if}}

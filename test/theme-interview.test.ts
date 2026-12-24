@@ -11,6 +11,7 @@ import interviewPhotosCss from "../themes/interview/assets/photos.css?raw";
 import interviewPhotoViewer from "../themes/interview/assets/scripts/photo-viewer.js?raw";
 import { heading, paragraph, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -132,3 +133,5 @@ describe("Interview theme", () => {
     expect(interviewStyle.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/\.js\s+(?!\.shot)/);
   });
 });
+
+checkThemeNotes("interview", { list: '<div class="sheet list-sheet notes-page">', note: '<article class="post note-entry">', home: '<section class="home-block home-notes"' });

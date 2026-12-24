@@ -175,3 +175,97 @@ main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
   .post { padding: 24px 16px; }
   .entry-title { font-size: 2rem; }
 }
+
+/* Notes, in Folder's style: on the notes list each note is a small outlined folder coloured in turn,
+   a note's own page is one big yellow folder with its date on the index tab, and the home page's
+   Notes block is a white folder with its tab a third of the way along. */
+.notes-page, .note-entry, .home-notes {
+  --note-text: var(--ink); --note-muted: var(--muted); --note-line: var(--ink); --note-chip: var(--ink);
+  --note-slot: var(--paper); --note-bg: var(--paper); --note-card: var(--paper); --note-accent: var(--ink);
+  --note-read: var(--ui); --note-ui: var(--ui); --note-radius: 12px; --note-pill: 999px;
+}
+
+/* Notes: the list at /notes, one note at /notes/<id> and the home page's Notes block. A note's words
+   sit in .nt: a quote carries its source under it, and a code snippet has a Copy button that Kaku's
+   copy script shows (sent hidden, so without scripts the code stays selectable). The --note-* values
+   above set this theme's colours, type and corners. */
+.notes-page { display: flex; flex-direction: column; gap: 40px; }
+.note-cards { display: flex; flex-direction: column; gap: 16px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--note-line); border-radius: var(--note-radius); background: var(--note-card); }
+.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-date { font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-date:hover { color: var(--note-text); }
+.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); font-family: var(--note-ui); font-size: 0.75rem; font-weight: 500; color: var(--note-muted); white-space: nowrap; }
+.nt { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.nt > * { margin: 0; }
+.nt p { font-family: var(--note-read); font-size: 1.125rem; line-height: 1.6; color: var(--note-text); }
+.nt a { color: var(--note-accent); text-decoration: underline; text-underline-offset: 3px; }
+.nt strong { font-weight: 700; }
+.nt code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; }
+.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }
+.nt blockquote { position: static; margin: 0; padding: 0 0 0 18px; border: 0; border-left: 3px solid var(--note-accent); background: none; }
+.nt blockquote::before, .nt blockquote::after { content: none; }
+.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; font-weight: inherit; letter-spacing: normal; }
+.nt figure.quote figcaption { margin: 0; padding-left: 21px; font-family: var(--note-ui); font-size: 0.875rem; font-style: normal; text-align: left; color: var(--note-muted); }
+.snip { display: flex; flex-direction: column; border-radius: var(--note-radius); background: var(--note-slot); }
+.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; border: 0; border-radius: 0; background: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; color: var(--note-text); user-select: text; }
+.snip pre code { font-size: inherit; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); background: var(--note-bg); color: var(--note-text); font: inherit; font-family: var(--note-ui); font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.copy:hover { border-color: var(--note-text); }
+.copy[hidden] { display: none; }
+.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--note-line); font-family: var(--note-ui); font-size: 0.875rem; }
+.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--note-text); }
+.notes-pager-older { margin-left: auto; }
+.note-entry { display: flex; flex-direction: column; gap: 28px; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-entry .nt p { font-size: 1.25rem; }
+.note-entry .nt blockquote p { font-size: 1.5rem; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--note-line); }
+.note-row:last-child { border-bottom: 1px solid var(--note-line); }
+.note-row-date { font-family: var(--note-ui); color: var(--note-muted); font-variant-numeric: tabular-nums; line-height: 1.6; }
+.note-row .nt p { font-size: 1rem; }
+.note-row .nt blockquote p { font-size: 1.0625rem; }
+@media (max-width: 640px) {
+  .notes-page { gap: 32px; }
+  .note-card { padding: 16px 18px; }
+  .note-card .nt p { font-size: 1.0625rem; }
+  .note-card .nt blockquote p { font-size: 1.1875rem; }
+  .note-entry .nt p { font-size: 1.125rem; }
+  .note-entry .nt blockquote p { font-size: 1.3125rem; }
+  .note-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+.notes-page .note-cards { gap: 18px; }
+.notes-page .note-card { border: var(--edge); border-radius: 14px; color: var(--ink); }
+.note-cards > li:nth-child(3n + 2) .note-card { background: var(--mint); }
+.note-cards > li:nth-child(3n + 3) .note-card { background: var(--pink); }
+.note-date { font-size: 0.8125rem; font-weight: 700; color: var(--ink); }
+.pinned-pill { height: 26px; border: 2px solid var(--ink); background: var(--yellow); font-weight: 800; color: var(--ink); }
+.nt p { font-size: 1.0625rem; line-height: 1.65; }
+.nt a { text-decoration-color: var(--accent-text); text-decoration-thickness: 2px; }
+.nt blockquote { padding: 14px 18px; border: 2px solid var(--ink); border-radius: 12px; background: var(--yellow); }
+.nt blockquote p { font-family: var(--title); font-size: 1.1875rem; line-height: 1.3; font-weight: 700; font-style: normal; }
+.nt figure.quote figcaption { padding-left: 4px; font-size: 0.8125rem; }
+.snip { border: 2px solid var(--ink); }
+.copy { border-width: 2px; background: var(--accent-text); font-weight: 700; }
+.tags a { color: var(--ink); }
+.notes-pager { border-top: 0; padding-top: 0; }
+.notes-pager a { height: 36px; min-height: 36px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 999px; background: var(--accent-text); color: var(--ink); font-size: 0.8125rem; font-weight: 700; }
+.notes-pager a:hover { text-decoration: none; filter: brightness(1.05); }
+.note-entry { position: relative; max-width: 760px; width: 100%; margin: 30px auto 0; padding: 48px; border: var(--edge); border-radius: 0 14px 14px 14px; background: var(--yellow); color: var(--ink); }
+.note-entry > .note-meta { position: absolute; top: -32px; left: -2.5px; height: 32px; padding: 4px 16px 0; border: var(--edge); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--yellow); font-size: 0.9375rem; font-weight: 800; color: var(--ink); }
+.note-meta .row-pin::after { content: ","; }
+.note-entry .nt p { font-size: 1.1875rem; }
+.note-entry .nt blockquote { background: var(--mint); }
+.note-entry .nt blockquote p { font-size: 1.375rem; }
+.home-notes { border-radius: 14px; background: var(--paper); }
+.home-notes .block-title { left: 33%; }
+.note-row { border-top: 2px dashed var(--ink); }
+.note-row:first-child { border-top: 0; padding-top: 0; }
+.note-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.note-row-date { font-size: 0.8125rem; font-weight: 800; color: var(--ink); line-height: 1.9; }
+@media (max-width: 640px) {
+  .note-entry { padding: 24px 16px; }
+  .home-notes .block-title { left: 20%; }
+}

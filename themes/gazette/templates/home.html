@@ -1,6 +1,6 @@
 <div class="home">
 <header class="masthead"><h1 class="masthead-name"><a href="/">{{site.title}}</a></h1>{{#if site.tagline}}<p class="masthead-tagline">{{site.tagline}}</p>{{/if}}</header>
-<nav class="section-bar" aria-label="Sections"><ul>{{#each home.blocks}}{{#if latest}}<li><a href="{{latest.section.url}}">{{latest.section.name}}</a></li>{{/if}}{{#if projects}}<li><a href="{{projects.section.url}}">{{projects.section.name}}</a></li>{{/if}}{{/each}}</ul></nav>
+<nav class="section-bar" aria-label="Sections"><ul>{{#each home.blocks}}{{#if latest}}<li><a href="{{latest.section.url}}">{{latest.section.name}}</a></li>{{/if}}{{#if projects}}<li><a href="{{projects.section.url}}">{{projects.section.name}}</a></li>{{/if}}{{#if notes}}<li><a href="{{notes.url}}">Notes</a></li>{{/if}}{{/each}}</ul></nav>
 {{#each home.blocks}}
 {{#if intro}}
 <section class="home-intro" aria-label="Introduction">{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
@@ -16,6 +16,12 @@
 <section class="home-projects" aria-labelledby="home-block-{{number}}">
 <div class="block-head"><div class="block-title"><h2 class="block-name" id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p class="block-description">{{projects.section.description}}</p>{{/if}}</div><a class="block-all" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></div>
 <ul class="works{{#unless projects.section.showExcerpts}} no-excerpts{{/unless}}">{{#each projects.entries}}{{> work}}{{/each}}</ul>
+</section>
+{{/if}}
+{{#if notes}}
+<section class="home-notes" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><div class="block-title"><h2 class="block-name" id="home-block-{{number}}">Notes</h2></div><a class="block-all" href="{{notes.url}}">All notes</a></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
 </section>
 {{/if}}
 {{#if page}}

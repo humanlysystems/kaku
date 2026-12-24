@@ -1,0 +1,12 @@
+<article class="post-article note-entry">
+<header class="post-head note-head">
+<span class="label"><a href="/notes">Notes</a> · <time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></span>
+<h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1>
+{{#if entry.pinned}}<span class="pinned-badge"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></svg>Pinned</span>{{/if}}
+{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+</header>
+<div class="nt">{{entry.html}}</div>
+{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> tags}}
+{{> kaku/comments}}
+{{> note-nav}}
+</article>

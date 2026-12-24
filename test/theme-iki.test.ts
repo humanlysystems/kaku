@@ -7,6 +7,7 @@ import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 import { themeFormChecks } from "./theme-forms";
 import { heading, paragraph, photo, quote, stored } from "./body";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -207,3 +208,5 @@ describe("Iki theme", () => {
     expect(pageText(site, "/first-post")).toMatch(/<div class="beside"><blockquote>[\s\S]*?<\/blockquote><(p|figure) class="photo-block photo-tall">/);
   });
 });
+
+checkThemeNotes("iki", { list: '<div class="listing notes-page">', note: '<article class="post-article note-entry">', home: '<section class="block home-notes"' });

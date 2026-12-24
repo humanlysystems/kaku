@@ -139,6 +139,26 @@ declare module "#admin/components/editor-publish" {
   export function previewNote(options: EntryOptions): string;
 }
 
+declare module "#admin/components/messages-comments" {
+  export interface AdminComment {
+    id: string;
+    entryId: string;
+    entryType: "post" | "page" | "project" | "note" | null;
+    entryTitle: string;
+    entryPath: string;
+    parentId: string | null;
+    name: string;
+    email: string;
+    body: string;
+    status: "waiting" | "approved" | "spam";
+    spamScore: number | null;
+    firstFromPerson: boolean;
+    createdAt: string;
+    byUser: boolean;
+  }
+  export function commentCard(comment: AdminComment, onChanged: () => void): unknown;
+}
+
 declare module "#admin/components/entry-links" {
   export function entryEditPath(type: "post" | "page" | "project" | "note", id: string): string;
   export function entryLinkText(type: "post" | "page" | "project" | "note", title: string | null): string;

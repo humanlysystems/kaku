@@ -8,4 +8,7 @@
 </section>{{/if}}{{#if latest.entries}}<section class="block" aria-labelledby="block-{{number}}">
 <div class="block-head"><h2 class="block-title" id="block-{{number}}">{{latest.section.name}}</h2><a class="text-link" href="{{latest.section.url}}">All<span class="visually-hidden"> {{latest.section.name}}</span></a></div>
 <ul class="journal">{{#each latest.entries}}{{> journal-row-home}}{{/each}}</ul>
+</section>{{/if}}{{#if notes}}<section class="block home-notes" aria-labelledby="block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="block-{{number}}">Notes</h2><a class="text-link" href="{{notes.url}}">All<span class="visually-hidden"> notes</span></a></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
 </section>{{/if}}{{/each}}</div>{{> kaku/newsletter}}

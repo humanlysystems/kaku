@@ -14,6 +14,9 @@ import { LAST_ERASE_KEY, writeSiteStateStatement } from "../db/site-state";
 import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, email as emailField, text } from "../http/validate";
+import { readBody } from "../content/body";
+import type { EntryType } from "../content/entries";
+import { noteLabel } from "../content/note";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { sendJob, type RecordedOp } from "../publisher/ops";
@@ -27,7 +30,10 @@ const ERASE_BODY_BYTES = 2_000;
 interface CommentListRow {
   id: string;
   entry_id: string;
+  entry_type: EntryType | null;
   entry_title: string | null;
+  /** Only a note's body is read: a note has no title, so its text stands in for one. */
+  entry_note_body: string | null;
   entry_path: string | null;
   parent_id: string | null;
   name: string;
@@ -40,10 +46,15 @@ interface CommentListRow {
   by_user: number;
 }
 
+// The same label the dashboard shows for a note (src/api/dashboard.ts); an empty note has none.
+const noteTitle = (body: string | null): string => (body?.trim() ? noteLabel(readBody(body)) : "");
+
 const toListedComment = (row: CommentListRow) => ({
   id: row.id,
   entryId: row.entry_id,
-  entryTitle: row.entry_title ?? "",
+  // Null when the entry is gone; the admin then links as it does for a post.
+  entryType: row.entry_type,
+  entryTitle: row.entry_type === "note" ? noteTitle(row.entry_note_body) : (row.entry_title ?? ""),
   entryPath: row.entry_path ?? "",
   parentId: row.parent_id,
   name: row.name,
@@ -76,7 +87,7 @@ async function listComments(context: ApiContext): Promise<Response> {
   const [rows, counts] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        `SELECT c.id, c.entry_id, e.title AS entry_title, e.public_path AS entry_path, c.parent_id, c.name, c.email, c.body, c.status, c.spam_score, c.created_at, c.user_id IS NOT NULL AS by_user,
+        `SELECT c.id, c.entry_id, e.type AS entry_type, e.title AS entry_title, CASE WHEN e.type = 'note' THEN e.body_json END AS entry_note_body, e.public_path AS entry_path, c.parent_id, c.name, c.email, c.body, c.status, c.spam_score, c.created_at, c.user_id IS NOT NULL AS by_user,
           (c.email_hash IS NULL OR c.name_hash IS NULL OR NOT EXISTS (SELECT 1 FROM comments o WHERE o.email_hash = c.email_hash AND o.name_hash = c.name_hash AND o.status = 'approved' AND o.id != c.id)) AS first_from_person
          FROM comments c LEFT JOIN entries e ON e.id = c.entry_id WHERE ${conditions.join(" AND ")} ORDER BY c.created_at DESC, c.id LIMIT ? OFFSET ?`,
       )

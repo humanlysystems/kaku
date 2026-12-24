@@ -1,7 +1,7 @@
 // The Gazette theme (themes/gazette/) on the golden sample sites, plus what is particular to its design.
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../src/db/settings";
+import { DEFAULT_SETTINGS, type SettingsGroups } from "../src/db/settings";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite } from "../src/render/site";
 import { BUNDLED_THEMES } from "../themes/bundled.generated";
@@ -13,6 +13,7 @@ import gazettePhotoViewer from "../themes/gazette/assets/scripts/photo-viewer.js
 import gazetteManifest from "../themes/gazette/theme.json";
 import { heading, paragraph, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 /** The theme's stylesheets as the build joins them; CSS files imported with ?raw read as empty here. */
 const gazetteStyle = BUNDLED_THEMES.gazette.css;
@@ -42,6 +43,13 @@ const publication = (overrides: Partial<PublicationData> & Pick<PublicationData,
 const post = (index: number, overrides: Partial<PublicationData> = {}) =>
   publication({ entryId: `j${index}`, type: "post", path: `/post-${index}`, section: "/journal", title: `Journal post ${index}`, excerpt: `Deck ${index}.`, cover_media_id: "wide", published_at: `2026-11-${String(28 - index).padStart(2, "0")}T09:00:00.000Z`, ...overrides });
 
+const STRIP_HOME: SettingsGroups["reading"]["home"] = [
+  { kind: "latest", section: "/journal", count: 5 },
+  { kind: "latest", section: "/notes", count: 5 },
+  { kind: "projects", section: "/work" },
+];
+const withHome = <T extends Pick<SettingsGroups, "reading">>(settings: T): T => ({ ...settings, reading: { ...settings.reading, home: STRIP_HOME } });
+
 /** A site with a journal of six posts, a notes section and a projects section, switched to Gazette. */
 function buildInput(): BuildInput {
   const section = { layout: "", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true };
@@ -63,7 +71,9 @@ function buildInput(): BuildInput {
     builtAt: "2026-12-21T00:00:00.000Z",
     origin: "https://example.com",
     adminPath: "/ctrl",
-    settings: settingsInTheme(settings, "gazette"),
+    // The home page is set out here, not taken from Gazette's homeDefault, which no longer names a
+    // second posts section: the strip is the block after the first posts block, whichever section it shows.
+    settings: withHome(settingsInTheme(settings, "gazette")),
     menus: { header: [{ label: "Journal", url: "/journal", children: [] }, { label: "Notes", url: "/notes", children: [] }], footer: [] },
     entries: [
       post(1, { category: "Travel", tags: ["walking"] }),
@@ -153,3 +163,5 @@ describe("Gazette theme", () => {
     expect(lines).not.toContain("<img");
   });
 });
+
+checkThemeNotes("gazette", { list: '<div class="list-page notes-page">', note: '<article class="post note-entry">', home: '<section class="home-notes"' });

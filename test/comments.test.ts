@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, type SettingsGroups, writeSettingsStatement } from "../src/db/settings";
+import { plain } from "./body";
 import { call, holdPublisher, postForm, publishEntry, settleSite, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -18,7 +19,7 @@ const location = (response: Response) => response.headers.get("Location") ?? "";
 const storedComments = async (entryId: string) => (await env.DB.prepare("SELECT id, name, status, parent_id, depth FROM comments WHERE entry_id = ? ORDER BY created_at, rowid").bind(entryId).all<{ id: string; name: string; status: string; parent_id: string | null; depth: number }>()).results;
 
 interface CommentList {
-  comments: { id: string; name: string; status: string; firstFromPerson: boolean; byUser: boolean; entryPath: string }[];
+  comments: { id: string; name: string; status: string; firstFromPerson: boolean; byUser: boolean; entryPath: string; entryType: string | null; entryTitle: string }[];
   counts: { waiting: number; approved: number; spam: number };
 }
 
@@ -290,5 +291,20 @@ describe("comment moderation", () => {
     await postForm("/_kaku/forms/comment", comment(id));
     const dashboard = await json<{ waitingComments: number }>(await call("/ctrl/api/dashboard", { cookie: owner }));
     expect(dashboard.waitingComments).toBeGreaterThanOrEqual(1);
+  });
+
+  it("names a comment's note by its text and type, so the admin can open it in the Notes screen", async () => {
+    await setCommentSettings({});
+    const owner = await signedInAs("m-note@example.com", "owner");
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "note" }, cookie: owner }));
+    const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${id}`, { cookie: owner }));
+    const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: entry.version, body_json: plain("A heron on the canal again.") } });
+    expect(saved.status).toBe(200);
+    const { version } = await json<{ version: number }>(saved);
+    expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie: owner, body: { version } })).status).toBe(200);
+    await settleSite();
+    await postForm("/_kaku/forms/comment", comment(id, { name: "Noor" }));
+    const list = await json<CommentList>(await call("/ctrl/api/comments?status=waiting", { cookie: owner }));
+    expect(list.comments.find((item) => item.name === "Noor")).toMatchObject({ entryType: "note", entryTitle: "A heron on the canal again." });
   });
 });

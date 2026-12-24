@@ -32,6 +32,7 @@ import folderViewer from "../themes/folder/assets/scripts/photo-viewer.js?raw";
 import mountViewer from "../themes/mount/assets/scripts/photo-viewer.js?raw";
 import quireViewer from "../themes/quire/assets/scripts/photo-viewer.js?raw";
 import { GOLDEN_SITES } from "./theme-golden-sites";
+import { checkPinnedGroupInYearList, checkThemeNotes } from "./theme-notes-checks";
 
 const PHOTO_VIEWERS = { index: indexViewer, tack: tackViewer, graphite: graphiteViewer, square: squareViewer, byline: bylineViewer, facet: facetViewer, dusk: duskViewer, desk: deskViewer, margin: marginViewer, spread: spreadViewer, totem: totemViewer, pane: paneViewer, patch: patchViewer, leaf: leafViewer, silver: silverViewer, postcard: postcardViewer, trail: trailViewer, folder: folderViewer, mount: mountViewer, quire: quireViewer } satisfies Partial<Record<ThemeName, string>>;
 const THEMES = Object.keys(PHOTO_VIEWERS) as Array<keyof typeof PHOTO_VIEWERS>;
@@ -87,4 +88,14 @@ describe("themes built from the round-three mocks", () => {
       });
     });
   }
+});
+
+// Notes drawn by each theme's own notes.html, note.html and home block, not by list.html or post.html.
+describe("notes in the themes built on the shared set and their neighbours", () => {
+  for (const theme of ["desk", "dusk", "facet", "folder", "leaf", "margin", "byline", "graphite"] as const) checkThemeNotes(theme, { list: '<div class="stack notes-page">', note: '<article class="note-entry">', home: '<section class="home-block home-notes"' });
+  checkThemeNotes("index", { list: '<div class="index-page notes-page">', note: '<article class="note-entry">', home: '<section class="index-block home-notes"' });
+});
+
+describe("Index year lists", () => {
+  checkPinnedGroupInYearList("index");
 });

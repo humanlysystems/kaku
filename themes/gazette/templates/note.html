@@ -1,0 +1,15 @@
+<article class="post note-entry">
+<header class="note-head"><p class="kicker"><a href="/notes">Notes</a></p><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1></header>
+<dl class="facts"><div><dt>Written by</dt><dd>{{#if entry.authorProfile}}<a href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}</dd></div><div><dt>Published</dt><dd><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></dd></div>{{#if entry.pinned}}<div><dt>Status</dt><dd>Pinned</dd></div>{{/if}}{{#if entry.tags}}<div><dt>Filed under</dt><dd>{{#each entry.tags}}{{#unless @first}}, {{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}</dd></div>{{/if}}</dl>
+{{#if share.underTitle}}
+<div class="share-top">{{> kaku/share}}</div>
+{{/if}}
+<div class="note-column">
+<div class="nt">{{entry.html}}</div>
+{{#if share.belowPost}}<footer class="post-foot">{{> kaku/share}}</footer>{{/if}}
+</div>
+{{#if related.older}}{{> note-nav}}{{else}}{{#if related.newer}}{{> note-nav}}{{/if}}{{/if}}
+</article>
+{{#if comments}}
+<div class="post-comments">{{> kaku/comments}}</div>
+{{/if}}

@@ -7,4 +7,7 @@
 </section>{{/if}}{{else}}{{#unless latest.besideIntro}}{{#if latest.entries}}<section class="block" aria-labelledby="block-{{number}}">
 <div class="block-head"><h2 class="block-title" id="block-{{number}}">{{latest.section.name}}</h2><a class="block-more" href="{{latest.section.url}}">View all<span class="visually-hidden"> {{latest.section.name}}</span></a></div>
 <ul class="cards cards-4">{{#each latest.entries}}{{> card-latest}}{{/each}}</ul>
-</section>{{/if}}{{/unless}}{{/if}}{{/if}}{{/each}}</div>{{> kaku/newsletter}}
+</section>{{/if}}{{/unless}}{{/if}}{{/if}}{{#if notes}}<section class="block home-notes" aria-labelledby="block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="block-{{number}}">Notes</h2><a class="block-more" href="{{notes.url}}">View all<span class="visually-hidden"> notes</span></a></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
+</section>{{/if}}{{/each}}</div>{{> kaku/newsletter}}

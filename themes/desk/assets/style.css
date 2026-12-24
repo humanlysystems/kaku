@@ -192,3 +192,91 @@ main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 var(-
   .entry-title { font-size: 1.875rem; }
   .view-list .tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Notes, in Desk's reading-app style: each note is a grey card with soft corners, a pinned note is
+   marked with the highlighter, and a quote reads as a highlighted line. On a note's own page the note
+   takes the article column and the older and newer links sit in the side column. */
+.notes-page, .note-entry, .home-notes {
+  --note-text: var(--text); --note-muted: var(--muted); --note-line: var(--line); --note-chip: var(--chip-line);
+  --note-slot: var(--bg); --note-bg: var(--bg); --note-card: var(--card); --note-accent: var(--text);
+  --note-read: var(--reading); --note-ui: var(--ui); --note-radius: 12px; --note-pill: 19px;
+}
+
+/* Notes: the list at /notes, one note at /notes/<id> and the home page's Notes block. A note's words
+   sit in .nt: a quote carries its source under it, and a code snippet has a Copy button that Kaku's
+   copy script shows (sent hidden, so without scripts the code stays selectable). The --note-* values
+   above set this theme's colours, type and corners. */
+.notes-page { display: flex; flex-direction: column; gap: 40px; }
+.note-cards { display: flex; flex-direction: column; gap: 16px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--note-line); border-radius: var(--note-radius); background: var(--note-card); }
+.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-date { font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-date:hover { color: var(--note-text); }
+.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); font-family: var(--note-ui); font-size: 0.75rem; font-weight: 500; color: var(--note-muted); white-space: nowrap; }
+.nt { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.nt > * { margin: 0; }
+.nt p { font-family: var(--note-read); font-size: 1.125rem; line-height: 1.6; color: var(--note-text); }
+.nt a { color: var(--note-accent); text-decoration: underline; text-underline-offset: 3px; }
+.nt strong { font-weight: 700; }
+.nt code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; }
+.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }
+.nt blockquote { position: static; margin: 0; padding: 0 0 0 18px; border: 0; border-left: 3px solid var(--note-accent); background: none; }
+.nt blockquote::before, .nt blockquote::after { content: none; }
+.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; font-weight: inherit; letter-spacing: normal; }
+.nt figure.quote figcaption { margin: 0; padding-left: 21px; font-family: var(--note-ui); font-size: 0.875rem; font-style: normal; text-align: left; color: var(--note-muted); }
+.snip { display: flex; flex-direction: column; border-radius: var(--note-radius); background: var(--note-slot); }
+.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; border: 0; border-radius: 0; background: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; color: var(--note-text); user-select: text; }
+.snip pre code { font-size: inherit; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); background: var(--note-bg); color: var(--note-text); font: inherit; font-family: var(--note-ui); font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.copy:hover { border-color: var(--note-text); }
+.copy[hidden] { display: none; }
+.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--note-line); font-family: var(--note-ui); font-size: 0.875rem; }
+.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--note-text); }
+.notes-pager-older { margin-left: auto; }
+.note-entry { display: flex; flex-direction: column; gap: 28px; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-entry .nt p { font-size: 1.25rem; }
+.note-entry .nt blockquote p { font-size: 1.5rem; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--note-line); }
+.note-row:last-child { border-bottom: 1px solid var(--note-line); }
+.note-row-date { font-family: var(--note-ui); color: var(--note-muted); font-variant-numeric: tabular-nums; line-height: 1.6; }
+.note-row .nt p { font-size: 1rem; }
+.note-row .nt blockquote p { font-size: 1.0625rem; }
+@media (max-width: 640px) {
+  .notes-page { gap: 32px; }
+  .note-card { padding: 16px 18px; }
+  .note-card .nt p { font-size: 1.0625rem; }
+  .note-card .nt blockquote p { font-size: 1.1875rem; }
+  .note-entry .nt p { font-size: 1.125rem; }
+  .note-entry .nt blockquote p { font-size: 1.3125rem; }
+  .note-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+.notes-page .note-card { border: 0; padding: 24px 28px; }
+.note-date, .note-meta { font-size: 0.8125rem; }
+.pinned-pill { border: 0; border-radius: 0; padding: 0 4px; height: auto; font-weight: 600; color: var(--text); background: var(--highlight); }
+.nt p { font-size: 1.0625rem; line-height: 1.7; }
+.nt a { text-decoration-thickness: 1px; }
+.nt blockquote { padding: 0; border-left: 0; }
+.nt blockquote p { display: inline; font-size: 1.1875rem; font-style: normal; font-weight: 500; background: var(--highlight); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 3px; }
+.nt figure.quote figcaption { padding-left: 0; font-size: 0.8125rem; }
+.snip { border: 1px solid var(--line); border-radius: 8px; }
+.notes-page .tags a { background: var(--bg); }
+.notes-pager a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.note-entry { grid-row: 1 / span 3; padding: 40px 40px 72px 0; border-right: 1px solid var(--line); min-height: 100%; gap: 24px; }
+.note-meta .row-pin { order: -1; }
+.note-entry .nt { max-width: 680px; }
+.note-entry .nt p { font-size: 1.25rem; }
+.note-entry .nt blockquote p { font-size: 1.4375rem; }
+.note-entry .post-comments { margin-top: 32px; }
+.home-notes .note-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 0; }
+.home-notes .note-row:last-child { border-bottom: 0; }
+.note-row-date { font-size: 0.75rem; }
+.home-notes .nt { gap: 10px; }
+.home-notes .nt p { font-size: 0.9375rem; line-height: 1.6; }
+.home-notes .nt blockquote p { font-size: 1rem; }
+.home-notes .snip pre { padding: 10px 12px; font-size: 0.8125rem; }
+@media (max-width: 960px) {
+  .note-entry { padding: 24px 0 32px; border-right: 0; }
+}

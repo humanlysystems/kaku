@@ -16,6 +16,11 @@
 <ol class="rows">{{#each projects.entries}}{{> project-row}}{{/each}}</ol>
 <p class="block-foot"><a class="more" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></p></section>
 {{/if}}
+{{#if notes}}
+<section class="home-block home-notes" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="gut-title" id="home-block-{{number}}">Notes</h2></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
+<p class="block-foot"><a class="more" href="{{notes.url}}">All notes</a></p></section>
+{{/if}}
 {{#if page}}
 <section class="home-block" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="gut-title" id="home-block-{{number}}">{{page.entry.title}}</h2></div><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

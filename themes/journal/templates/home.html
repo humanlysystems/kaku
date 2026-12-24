@@ -14,6 +14,13 @@
 {{#if projects}}
 {{> home-projects}}
 {{/if}}
+{{#if notes}}
+<section class="block block-notes home-notes" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><h2 class="block-title" id="home-block-{{number}}"><span class="dot" aria-hidden="true"></span>Notes</h2></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
+<a class="block-more" href="{{notes.url}}">All notes</a>
+</section>
+{{/if}}
 {{#if page}}
 <section class="block block-page" aria-labelledby="home-block-{{number}}"><h2 class="block-title" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
 {{/if}}

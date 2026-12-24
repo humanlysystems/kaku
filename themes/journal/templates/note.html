@@ -1,0 +1,8 @@
+<article class="post note-entry">
+<header class="col post-head"><a class="section-chip" href="/notes"><span class="dot" aria-hidden="true"></span>Notes</a><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1>{{> byline}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<div class="col nt">{{#if entry.pinned}}<p class="note-pin"><span class="pin"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></svg>Pinned</span></p>{{/if}}{{entry.html}}</div>
+<footer class="col post-foot">{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{> tags}}{{#if related.older}}{{> note-nav}}{{else}}{{#if related.newer}}{{> note-nav}}{{/if}}{{/if}}</footer>
+</article>
+{{#if comments}}
+<div class="col post-comments">{{> kaku/comments}}</div>
+{{/if}}

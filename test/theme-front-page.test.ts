@@ -11,6 +11,7 @@ import frontPagePhotosCss from "../themes/front-page/assets/photos.css?raw";
 import frontPagePhotoViewer from "../themes/front-page/assets/scripts/photo-viewer.js?raw";
 import { paragraph, stored } from "./body";
 import { checkThemeOnGoldenSites } from "./theme-site-checks";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -140,3 +141,5 @@ describe("Front Page theme", () => {
     expect(main.slice(main.indexOf('class="read-next"')).match(/<li class="row/g)).toHaveLength(3);
   });
 });
+
+checkThemeNotes("front-page", { list: '<div class="list-page notes-page wrap">', note: '<article class="note-entry col">', home: '<section class="home-block notes-band home-notes"' });

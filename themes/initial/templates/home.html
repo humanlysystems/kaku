@@ -20,6 +20,13 @@
 <a class="all-button" href="{{projects.section.url}}">All {{plural projects.section.total "project" "projects"}}</a>
 </section>
 {{/if}}
+{{#if notes}}
+<section class="home-block home-notes" aria-labelledby="home-block-{{number}}">
+<div class="block-head"><div class="block-title"><h2 id="home-block-{{number}}">Notes</h2></div><a class="all-link" href="{{notes.url}}">All notes</a></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><span class="tile tile-small" aria-hidden="true">{{first-letter title}}</span><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt">{{html}}</div></li>{{/each}}</ol>
+<a class="all-button" href="{{notes.url}}">All notes</a>
+</section>
+{{/if}}
 {{#if page}}
 <section class="home-block" aria-labelledby="home-block-{{number}}">
 <div class="block-head"><div class="block-title"><h2 id="home-block-{{number}}">{{page.entry.title}}</h2></div></div>

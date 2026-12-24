@@ -7,6 +7,7 @@ import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite, type RenderedSite } from "../src/render/site";
 import { themeFormChecks } from "./theme-forms";
 import { heading, paragraph, photo, stored } from "./body";
+import { checkThemeNotes } from "./theme-notes-checks";
 
 const publication = (overrides: Partial<PublicationData> & Pick<PublicationData, "entryId" | "type" | "path" | "title">): BuildInput["entries"][number] => ({
   publicationId: `pub-${overrides.entryId}`,
@@ -190,3 +191,5 @@ describe("Ma theme", () => {
     expect(pageText(await renderSite(withBody(input, "p1", body), async () => null), "/first-post")).not.toContain('class="beside"');
   });
 });
+
+checkThemeNotes("ma", { list: '<div class="listing notes-page">', note: '<article class="post-article note-entry">', home: '<section class="block home-notes"' });

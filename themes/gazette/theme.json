@@ -47,7 +47,6 @@
   "motion": "none",
   "homeDefault": [
     "latest:journal",
-    "latest:notes",
     "projects:work"
   ],
   "socialLinks": "footer"

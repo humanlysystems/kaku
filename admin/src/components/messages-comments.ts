@@ -5,6 +5,7 @@ import { api } from "../api";
 import { h, uid } from "../dom";
 import { href } from "../router";
 import { session } from "../session";
+import { entryEditPath, entryLinkText, type LinkedEntryType } from "./entry-links";
 import { paragraphs } from "./messages-format";
 import { busy, button, confirmDialog, toast, when } from "./ui";
 
@@ -13,6 +14,8 @@ export type CommentStatus = "waiting" | "approved" | "spam";
 export interface AdminComment {
   id: string;
   entryId: string;
+  /** Null when the entry has been deleted since the comment came in. */
+  entryType: LinkedEntryType | null;
   entryTitle: string;
   entryPath: string;
   parentId: string | null;
@@ -133,13 +136,19 @@ function actionButtons(comment: AdminComment, card: HTMLElement, onChanged: () =
   return h("div", { class: "msg-actions" }, approve, comment.byUser ? null : reply, comment.byUser ? null : spam, remove);
 }
 
+/** Opens the entry where the admin edits it: a note in the Notes screen's box, as the dashboard links it. */
+function entryLink(comment: AdminComment): HTMLElement {
+  const type: LinkedEntryType = comment.entryType ?? "post";
+  return h("a", { href: href(entryEditPath(type, comment.entryId)) }, entryLinkText(type, comment.entryTitle));
+}
+
 export function commentCard(comment: AdminComment, onChanged: () => void): HTMLElement {
   const card = h("article", { class: "cm-card", "aria-label": `Comment from ${comment.name || "no name"}` });
   card.append(
     h(
       "header",
       { class: "cm-head" },
-      h("span", { class: "cm-meta" }, h("strong", {}, comment.name || "No name"), " · ", when(comment.createdAt), " · on ", h("a", { href: href(`/posts/${comment.entryId}`) }, comment.entryTitle || "Untitled")),
+      h("span", { class: "cm-meta" }, h("strong", {}, comment.name || "No name"), " · ", when(comment.createdAt), " · on ", entryLink(comment)),
       reasonPill(comment),
     ),
     h("div", { class: "cm-body" }, paragraphs(comment.body).map((part) => h("p", {}, part))),

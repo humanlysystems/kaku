@@ -470,3 +470,112 @@ p.label{margin:0}
 .portrait{flex-basis:100%}
 .not-found{padding:24px 0}
 }
+
+/* Notes, in Ma's quiet register: ruled rows with the date in wide-spaced capitals on the left, the
+   note in light Jost on the right, and a quote set large and light with its source in small capitals.
+   A note's page keeps the post's label and measure, with no title of its own. */
+.notes-page, .note-entry, .home-notes {
+  --note-text: var(--ma-ink); --note-muted: var(--ma-muted); --note-line: var(--ma-line); --note-chip: var(--ma-ink);
+  --note-slot: var(--ma-slot); --note-bg: var(--ma-bg); --note-card: transparent; --note-accent: var(--ma-accent);
+  --note-read: var(--ma-body); --note-ui: var(--ma-body); --note-radius: var(--ma-radius); --note-pill: var(--ma-radius);
+}
+
+/* Notes: the list at /notes, one note at /notes/<id> and the home page's Notes block. A note's words
+   sit in .nt: a quote carries its source under it, and a code snippet has a Copy button that Kaku's
+   copy script shows (sent hidden, so without scripts the code stays selectable). The --note-* values
+   above set this theme's colours, type and corners. */
+.notes-page { display: flex; flex-direction: column; gap: 40px; }
+.note-cards { display: flex; flex-direction: column; gap: 16px; }
+.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--note-line); border-radius: var(--note-radius); background: var(--note-card); }
+.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note-date { font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-date:hover { color: var(--note-text); }
+.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); font-family: var(--note-ui); font-size: 0.75rem; font-weight: 500; color: var(--note-muted); white-space: nowrap; }
+.nt { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.nt > * { margin: 0; }
+.nt p { font-family: var(--note-read); font-size: 1.125rem; line-height: 1.6; color: var(--note-text); }
+.nt a { color: var(--note-accent); text-decoration: underline; text-underline-offset: 3px; }
+.nt strong { font-weight: 700; }
+.nt code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; }
+.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }
+.nt blockquote { position: static; margin: 0; padding: 0 0 0 18px; border: 0; border-left: 3px solid var(--note-accent); background: none; }
+.nt blockquote::before, .nt blockquote::after { content: none; }
+.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; font-weight: inherit; letter-spacing: normal; }
+.nt figure.quote figcaption { margin: 0; padding-left: 21px; font-family: var(--note-ui); font-size: 0.875rem; font-style: normal; text-align: left; color: var(--note-muted); }
+.snip { display: flex; flex-direction: column; border-radius: var(--note-radius); background: var(--note-slot); }
+.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; border: 0; border-radius: 0; background: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; color: var(--note-text); user-select: text; }
+.snip pre code { font-size: inherit; }
+.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--note-chip); border-radius: var(--note-pill); background: var(--note-bg); color: var(--note-text); font: inherit; font-family: var(--note-ui); font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.copy:hover { border-color: var(--note-text); }
+.copy[hidden] { display: none; }
+.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--note-line); font-family: var(--note-ui); font-size: 0.875rem; }
+.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--note-text); }
+.notes-pager-older { margin-left: auto; }
+.note-entry { display: flex; flex-direction: column; gap: 28px; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-family: var(--note-ui); font-size: 0.875rem; color: var(--note-muted); }
+.note-entry .nt p { font-size: 1.25rem; }
+.note-entry .nt blockquote p { font-size: 1.5rem; }
+.home-notes { gap: 16px; }
+.note-rows { display: flex; flex-direction: column; }
+.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--note-line); }
+.note-row:last-child { border-bottom: 1px solid var(--note-line); }
+.note-row-date { font-family: var(--note-ui); color: var(--note-muted); font-variant-numeric: tabular-nums; line-height: 1.6; }
+.note-row .nt p { font-size: 1rem; }
+.note-row .nt blockquote p { font-size: 1.0625rem; }
+@media (max-width: 640px) {
+  .notes-page { gap: 32px; }
+  .note-card { padding: 16px 18px; }
+  .note-card .nt p { font-size: 1.0625rem; }
+  .note-card .nt blockquote p { font-size: 1.1875rem; }
+  .note-entry .nt p { font-size: 1.125rem; }
+  .note-entry .nt blockquote p { font-size: 1.3125rem; }
+  .note-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+.notes-page { gap: 64px; }
+.notes-page .note-cards { gap: 0; border-bottom: 1px solid var(--ma-line); }
+.notes-page .note-card { display: grid; grid-template-columns: 160px minmax(0, 640px); gap: 32px; padding: 32px 0; border: 0; border-top: 1px solid var(--ma-line); border-radius: 0; }
+.note-card-top { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; padding-top: 4px; }
+.note-card-top .pinned-badge { margin-right: 0; }
+.note-date, .note-row-date { white-space: nowrap; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; }
+.note-date:hover { color: var(--ma-accent); }
+.note-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.nt p { font-size: calc(18px * var(--ma-scale)); line-height: 1.75; font-weight: 300; }
+.nt strong { font-weight: 500; }
+.nt blockquote { padding: 0; border: 0; }
+.nt blockquote p { margin: 0; font-family: var(--ma-heading); font-size: 26px; line-height: 1.35; font-style: normal; font-weight: 300; }
+.nt figure.quote { gap: 10px; }
+.nt figure.quote figcaption { padding: 0; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; }
+.nt figure.quote figcaption::before { content: "\2014\a0" / ""; }
+.snip pre { font-weight: 400; }
+.copy { font-size: 11px; font-weight: 400; letter-spacing: 0.22em; text-transform: uppercase; }
+.notes-page .tags a { min-height: 28px; }
+.note-head { gap: 14px; }
+.note-head .pinned-badge { align-self: flex-start; }
+.note-entry > .nt { max-width: 640px; }
+.note-entry .nt p { font-size: calc(21px * var(--ma-scale)); line-height: 1.65; }
+.note-entry .nt blockquote p { font-size: 34px; }
+.home-notes .note-rows { border-bottom: 1px solid var(--ma-line); }
+.home-notes .note-row { grid-template-columns: 160px minmax(0, 640px); gap: 32px; padding: 28px 0; border-bottom: 0; }
+.home-notes .note-row-date { line-height: 2.4; color: var(--ma-muted); }
+.note-row .nt p { font-size: calc(17px * var(--ma-scale)); }
+.note-row .nt blockquote p { font-size: 22px; }
+@media (max-width: 720px) {
+  .notes-page { gap: 40px; }
+  .notes-page .note-card { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 24px 0; }
+  .note-card-top { flex-direction: row; align-items: center; justify-content: space-between; }
+  .home-notes .note-row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 22px 0; }
+  .home-notes .note-row-date { line-height: 1.6; }
+  .note-entry .nt p { font-size: calc(18px * var(--ma-scale)); }
+  .note-entry .nt blockquote p { font-size: 26px; }
+}
+/* A note's page also links the next note, after All notes: older on the left, newer on the right. */
+.note-nav .entry-nav-earlier, .note-nav .entry-nav-later { flex: 0 1 34%; min-width: 0; }
+.note-nav .entry-nav-all { margin: 0 auto; }
+.note-nav .entry-nav-all::after { content: none; }
+.note-nav .entry-nav-later { justify-content: flex-end; text-align: right; }
+.note-nav .entry-nav-later::after { content: " \2192" / ""; }
+@media (max-width: 720px) {
+  .note-nav { flex-wrap: wrap; }
+  .note-nav .entry-nav-all { order: 3; flex-basis: 100%; margin: 0; }
+  .note-nav .entry-nav-earlier, .note-nav .entry-nav-later { flex: 1 1 45%; }
+}

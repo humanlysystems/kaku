@@ -176,7 +176,7 @@ class Parser {
     // {{else}} the other branch is the empty one, which ends where the block started.
     const end = this.html.snapshot();
     const otherBranch = block.firstBranchEnd ?? block.start;
-    this.html.restore({ ...end, valueStart: block.start.valueStart || end.valueStart || otherBranch.valueStart, literal: this.html.literalAfterBlock([end.literal, otherBranch.literal]) });
+    this.html.restore({ ...end, valueStart: block.start.valueStart || end.valueStart || otherBranch.valueStart, ...this.html.linkAfterBlock([end, otherBranch]) });
     this.open.pop();
   }
 

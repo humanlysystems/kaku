@@ -181,6 +181,9 @@ describe("Escaping by place", () => {
     // Branch text joined with the text around the block into a scheme.
     expect(parseError('<a href="{{#if a}}java{{else}}https{{/if}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
     expect(parseError('<a href="{{#if a}}{{else}}x{{/if}}javascript:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
+    // A branch that closes a settled link and opens another is checked, though {{else}} drops it.
+    expect(parseError('<a href="/x{{#if a}}"><a href="javascript:alert(1){{else}}y{{/if}}">x</a>').message).toContain("javascript:");
+    expect(parseError('<a href="/x{{#if a}}"><a href="java{{else}}y{{/if}}script:alert(1)">x</a>').message).toContain("Write the start of a link outside {{#if}} blocks");
     // Text before a placeholder cannot join the value into a scheme.
     expect(render('<a href="{{u}}/x{{v}}">x</a>', { u: "/a", v: "b" })).toBe('<a href="/a/xb">x</a>');
     // A value at the start may come out empty, so it settles nothing: text after it is checked on its own.

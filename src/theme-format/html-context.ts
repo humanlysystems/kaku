@@ -30,6 +30,10 @@ export interface HtmlSnapshot {
   /** True while nothing has been written in the current attribute value. */
   valueStart: boolean;
   literal: string;
+  /** True once `literal` holds ":", "/", "?" or "#": text after it can no longer change the scheme. */
+  settled: boolean;
+  /** Which attribute value `literal` belongs to, so a branch that opens a new value is told apart. */
+  value: number;
   /**
    * True right after a block tag inside a start tag. The next character must then end the attribute
    * (space, "/" or ">"): browsers join the text on both sides of a block into one name, so
@@ -66,8 +70,13 @@ const isLetter = (character: string): boolean => /[A-Za-z]/.test(character);
  */
 const REFERENCE_IN_SCHEME = /^[^/?#]*&/;
 
+/** Characters that end a link's scheme, or show it has none. */
+const SCHEME_END = new Set([":", "/", "?", "#"]);
+
 export class HtmlContext {
-  private snapshotValue: HtmlSnapshot = { state: "data", attributeKind: "plain", valueStart: false, literal: "" };
+  private snapshotValue: HtmlSnapshot = { state: "data", attributeKind: "plain", valueStart: false, literal: "", settled: false, value: 0 };
+  /** Attribute values started so far; kept outside the snapshot so a restored branch never reuses a number. */
+  private valuesStarted = 0;
   private name = "";
   /** Characters read since a comment's "<!--", for the browser's early endings "<!-->" and "<!--->". */
   private commentLength = 0;
@@ -233,6 +242,8 @@ export class HtmlContext {
         if (isSpace(character)) return;
         current.valueStart = true;
         current.literal = "";
+        current.settled = false;
+        current.value = ++this.valuesStarted;
         if (character === '"') current.state = "value-double";
         else if (character === "'") current.state = "value-single";
         else if (character === ">") current.state = "data";
@@ -257,6 +268,7 @@ export class HtmlContext {
   private addLiteral(character: string): void {
     this.snapshotValue.literal += character;
     this.snapshotValue.valueStart = false;
+    if (!this.snapshotValue.settled && SCHEME_END.has(character)) this.snapshotValue.settled = true;
   }
 
   private endTagName(offset: number, next: HtmlState): void {
@@ -294,13 +306,15 @@ export class HtmlContext {
    */
   endBranch(offset: number, start: HtmlSnapshot): void {
     if (!this.inLinkValue()) return;
-    const { literal } = this.snapshotValue;
+    const { literal, settled, value } = this.snapshotValue;
     if (literal === start.literal) return;
-    // A start already past its scheme keeps that scheme whatever the branch adds, and the value's end
-    // checks it; reading the whole value again at every block close would make a long link slow.
-    if (HtmlContext.schemeSettled(start.literal)) return;
+    // The same value, already past its scheme at the block's start, keeps that scheme whatever the
+    // branch adds, and the value's end checks it; reading the whole value at every block close would
+    // make a long link slow. A branch that closed the value and opened another is checked here, since
+    // an {{else}} drops its snapshot and the value's end never sees it.
+    if (start.settled && value === start.value) return;
     checkScheme(offset, literal);
-    if (!HtmlContext.schemeSettled(literal)) throw new HtmlRefusal(offset, "Write the start of a link outside {{#if}} blocks: text in a block here would join the text around it into the link's scheme.");
+    if (!settled) throw new HtmlRefusal(offset, "Write the start of a link outside {{#if}} blocks: text in a block here would join the text around it into the link's scheme.");
   }
 
   /**
@@ -308,15 +322,11 @@ export class HtmlContext {
    * text (endBranch refuses the rest), so its literal is the block's start; the text after the block
    * is checked against that one, since a settled branch cannot be joined into a scheme any more.
    */
-  literalAfterBlock(branchLiterals: readonly string[]): string {
-    const current = this.snapshotValue.literal;
-    if (!this.inLinkValue()) return current;
-    return branchLiterals.find((literal) => !HtmlContext.schemeSettled(literal)) ?? current;
-  }
-
-  /** True once a link's start holds ":", "/", "?" or "#": text after it can no longer change the scheme. */
-  static schemeSettled(literal: string): boolean {
-    return /[:/?#]/.test(literal);
+  linkAfterBlock(branchEnds: readonly HtmlSnapshot[]): Pick<HtmlSnapshot, "literal" | "settled"> {
+    const { literal, settled } = this.snapshotValue;
+    if (!this.inLinkValue()) return { literal, settled };
+    const unsettled = branchEnds.find((end) => !end.settled);
+    return unsettled ? { literal: unsettled.literal, settled: false } : { literal, settled };
   }
 }
 

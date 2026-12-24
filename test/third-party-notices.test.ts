@@ -12,6 +12,9 @@ interface PackageJson {
   dependencies?: Record<string, string>;
 }
 
+// The globs read the top-level node_modules only. A second version installed nested under another package
+// is not seen here; `node scripts/third-party-notices.mjs --check`, which resolves each import the way
+// Node does and runs in `npm run check` in CI, fails on it instead.
 const manifests = import.meta.glob(["../node_modules/*/package.json", "../node_modules/@*/*/package.json"], { import: "default", eager: true }) as Record<string, PackageJson>;
 const installed = new Map(Object.values(manifests).map((manifest) => [manifest.name, manifest]));
 

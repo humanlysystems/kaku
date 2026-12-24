@@ -435,7 +435,10 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
     : await env.DB.prepare("SELECT seq, entry_id FROM import_items WHERE import_id = ? AND live = 1 AND published = 0 AND added = 1 ORDER BY seq LIMIT ?").bind(run.id, IMPORT_LIMITS.publishPerTask).all<{ seq: number; entry_id: string }>();
   for (const item of items) {
     const entry = await getEntry(env.DB, item.entry_id);
-    const outcome = entry ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry)) : null;
+    // An item going live for the first time has not been edited since its original date, so that date is
+    // its updated time too, as for a first publish with a past date: no "Updated" line on a years-old post.
+    const firstTime = entry && entry.published_publication_id === null ? entry.published_at : null;
+    const outcome = entry ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, firstTime) : null;
     if (outcome?.ok) progress.jobId = outcome.jobId ?? progress.jobId;
     // An entry someone has since deleted or edited is left as it is; it counts as done either way.
     await env.DB.prepare("UPDATE import_items SET published = 1 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();

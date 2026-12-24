@@ -71,8 +71,10 @@ async function runGuarded(db: D1Database, entryId: string, saveId: string, state
  * Publishes the working copy now. A pending schedule is replaced by this publication. `datedAt` gives
  * the entry the date the author set, in the past, as WordPress does: a new post goes live now with
  * that date, and a published one moves to that date. Without it a published entry keeps its date.
+ * `unchangedSince` is for an entry nobody has edited since a known date (an imported post going live for
+ * the first time): its updated time is that date instead of now.
  */
-export async function publishNow(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor, datedAt: string | null = null): Promise<PublishOutcome> {
+export async function publishNow(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor, datedAt: string | null = null, unchangedSince: string | null = null): Promise<PublishOutcome> {
   const now = nowIso();
   const saveId = randomId();
   const publicationId = randomId();
@@ -81,7 +83,7 @@ export async function publishNow(db: D1Database, entry: EntryRow, expectedVersio
   // updated time is the same date: themes show no "Updated" line, and dateModified, feeds and the sitemap
   // agree. A later edit or republish takes the real time, as WordPress does for a modified post.
   const firstDated = datedAt !== null && entry.published_at === null;
-  const data = await publicationData(db, entry, actor.userName, datedAt ?? entry.published_at ?? now, firstDated ? datedAt : now);
+  const data = await publicationData(db, entry, actor.userName, datedAt ?? entry.published_at ?? now, firstDated ? datedAt : (unchangedSince ?? now));
   const op: SiteOp = { kind: "publish", entryId: entry.id, publicationId };
   const recorded = recordOp(db, op, `publish:${publicationId}`, actor.userId, guard);
   return runGuarded(db, entry.id, saveId, [

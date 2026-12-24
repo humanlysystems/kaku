@@ -229,7 +229,13 @@ export class EditorSession {
     this.root.classList.toggle("ed-root-publish", mode === "publish");
     this.root.classList.toggle("ed-root-revisions", mode === "revisions");
     this.updatePublishButton();
-    if (mode === "edit") this.updateDocumentTitle();
+    if (mode === "edit") {
+      this.updateDocumentTitle();
+      // The article is out of the page while another view shows, so a field filled then (a restored
+      // revision, a reloaded conflict) measured 0 px high. Measure again now it is back.
+      fitHeight(this.titleField);
+      fitHeight(this.subtitleField);
+    }
     window.scrollTo(0, 0);
   }
 

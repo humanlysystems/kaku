@@ -98,7 +98,10 @@ describe("an import", () => {
     expect(csv).toContain("/2024/03/18/notes-on-slow-mornings/,/notes-on-slow-mornings");
 
     await settleSite();
-    expect((await call("/notes-on-slow-mornings", { origin: null })).status).toBe(200);
+    const page = await call("/notes-on-slow-mornings", { origin: null });
+    expect(page.status).toBe(200);
+    // Going live for the first time, the post counts as updated on its original date, not on import day.
+    expect(await page.text()).toContain('"dateModified":"2024-03-18T07:30:00.000Z"');
     const moved = await call("/2024/03/18/notes-on-slow-mornings/", { origin: null });
     expect(moved.status).toBe(301);
     expect(await env.MEDIA.list({ prefix: `imports/${id}/` })).toMatchObject({ objects: [] });

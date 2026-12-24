@@ -7,7 +7,7 @@
 // R2 or D1, so a runner whose lease has passed stops before it writes anything more.
 
 import { DurableObject } from "cloudflare:workers";
-import { DAY_MS, IMPORT_LIMITS, KEEP, MINUTE_MS, PUBLISH } from "../config";
+import { DAY_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
 import { LAST_ERASE_KEY } from "../db/site-state";
@@ -15,7 +15,7 @@ import { type FontStyle, fontKey, fontsInUse } from "../fonts/fonts";
 import type { BuildInput } from "../render/input";
 import { publishedVideos, type VideoServices } from "../render/videos";
 import { assetLoader, buildVersion, listedKeys, readBuildInput, readStoredInput, readVersionList } from "./build";
-import { HELD_FROM_SQL } from "./holds";
+import { APPLIED_GROUPS_SQL, GROUP_IN_PROGRESS_SQL, HELD_FROM_SQL } from "./holds";
 import type { SiteOp } from "./ops";
 import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
 import { applyOp, WATERMARK_KEY, type StateReader } from "./state";
@@ -50,12 +50,10 @@ interface SeenVideos extends VideoServices {
   changedAt?: string;
 }
 const OPS_PER_RUN = 200;
-// Runs cut short in a row before the Publisher builds anyway. A backlog that keeps growing past one
-// run's worth (a flood of approved comments, say) must not hold every build back for good, yet the
-// largest import must still go live in one build: it records one publish and at most one redirect per
-// item, plus its sections, category redirects and settings (src/import/run.ts), so the ceiling covers
-// twice the item limit with 1000 operations to spare.
-const MAX_SHORT_RUNS_BEFORE_BUILD = Math.ceil((2 * IMPORT_LIMITS.items + 1000) / OPS_PER_RUN);
+// Runs cut short in a row before the Publisher builds anyway, so a backlog that keeps growing past one
+// run's worth (a flood of approved comments, say) cannot hold every build back for good. A released
+// import's group is kept whole regardless (src/publisher/holds.ts), so this ceiling never splits one.
+const MAX_SHORT_RUNS_BEFORE_BUILD = 20;
 const SHORT_RUNS_KEY = "short-runs";
 const SWITCH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = MINUTE_MS;
@@ -185,8 +183,10 @@ export class Publisher extends DurableObject<Env> {
     // A run cut short by OPS_PER_RUN builds nothing: the next run carries on, and the build waits until
     // every operation that may be applied is. A released import's operations, often more than one
     // run's worth, so go live in one build, as the hold promised (src/publisher/holds.ts).
+    const inGroup = (await this.env.DB.prepare(GROUP_IN_PROGRESS_SQL).bind(applied, applied).first()) !== null;
     const shortRuns = more ? (this.ctx.storage.kv.get<number>(SHORT_RUNS_KEY) ?? 0) + 1 : 0;
-    const defer = more && shortRuns < MAX_SHORT_RUNS_BEFORE_BUILD;
+    const defer = inGroup || (more && shortRuns < MAX_SHORT_RUNS_BEFORE_BUILD);
+    if (!inGroup) await this.env.DB.prepare(APPLIED_GROUPS_SQL).bind(applied).run();
     this.ctx.storage.kv.put<number>(SHORT_RUNS_KEY, defer ? shortRuns : 0);
     const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
     try {

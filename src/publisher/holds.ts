@@ -11,8 +11,8 @@
 // publish and unpublish on the site for good.
 //
 // Once a hold is released the Publisher applies the import's operations in runs of a limited size;
-// it builds only when a run reaches the end of what it may apply, or after enough runs in a row to
-// cover the largest import (src/publisher/publisher.ts), so the import goes live in one build.
+// the released row keeps the group's last operation number, and the Publisher builds nothing while the
+// group is applied only in part (src/publisher/publisher.ts), so the import goes live in one build.
 
 import { nowIso } from "../lib/time";
 
@@ -29,6 +29,19 @@ export const HOLD_LIMIT_MINUTES = 60;
  * created_at is an ISO time from nowIso(), compared with SQLite's clock written in the same form.
  */
 export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_holds h JOIN imports i ON i.id = h.import_id WHERE i.status IN ('running', 'stopping') AND h.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_LIMIT_MINUTES} minutes')), 9007199254740991)`;
+
+/**
+ * Releases a finished import's hold, binding (importId, importId): the row stays with the import's last
+ * operation number, so the Publisher keeps the group in one build however many runs applying it takes,
+ * and other operations recorded meanwhile with it.
+ */
+export const RELEASE_HOLD_SQL = `UPDATE publish_holds SET released_through = (SELECT COALESCE(MAX(seq), 0) FROM site_ops) WHERE import_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')`;
+
+/** True (one row) while a released group is applied only in part: binds (applied, applied). */
+export const GROUP_IN_PROGRESS_SQL = "SELECT 1 FROM publish_holds WHERE released_through IS NOT NULL AND from_seq <= ? AND released_through > ? LIMIT 1";
+
+/** Drops released holds whose whole group is applied: binds (applied). */
+export const APPLIED_GROUPS_SQL = "DELETE FROM publish_holds WHERE released_through IS NOT NULL AND released_through <= ?";
 
 /** Places the import's hold at the next operation number. A second call keeps the first hold. */
 export const holdPublishingStatement = (db: D1Database, importId: string): D1PreparedStatement =>

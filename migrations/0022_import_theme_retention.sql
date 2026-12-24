@@ -11,11 +11,14 @@ CREATE TABLE removed_theme_versions (
 );
 
 -- An import's operations go live together: while its row is here and the import runs, the Publisher
--- applies no operation numbered from from_seq on (src/publisher/holds.ts).
+-- applies no operation numbered from from_seq on (src/publisher/holds.ts). When the import ends,
+-- released_through records its last operation, and the Publisher builds nothing in the middle of
+-- from_seq..released_through; the row goes once that range is applied.
 CREATE TABLE publish_holds (
   import_id TEXT PRIMARY KEY,
   from_seq INTEGER NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  released_through INTEGER
 );
 
 -- Why an item published on the old site came in as a draft: 'password' (password-protected in

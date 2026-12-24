@@ -20,7 +20,7 @@ import { emailHash, nameHash } from "../forms/common";
 import { randomId, sha256Hex } from "../lib/crypto";
 import { isReservedPath, isUnderPath, normalizePath, PathError } from "../lib/paths";
 import { nowIso } from "../lib/time";
-import { holdPublishingStatement } from "../publisher/holds";
+import { holdPublishingStatement, RELEASE_HOLD_SQL } from "../publisher/holds";
 import { recordOp, sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
 import { PRIVACY_PATH } from "../render/privacy";
@@ -460,7 +460,7 @@ async function finish(env: Env, id: string, leaseId: string, status: "done" | "s
   const db = env.DB;
   const [ended] = await db.batch([
     db.prepare("UPDATE imports SET status = ?, step = 'finished', progress_json = ?, error = ?, finished_at = ?, updated_at = ?, lease_id = NULL, lease_until = NULL WHERE id = ? AND lease_id = ?").bind(status, JSON.stringify(progress), error, now, now, id, leaseId),
-    db.prepare(`DELETE FROM publish_holds WHERE import_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')`).bind(id, id),
+    db.prepare(RELEASE_HOLD_SQL).bind(id, id),
     db.prepare("DELETE FROM path_owners WHERE owner_kind = 'section' AND owner_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')").bind(sectionClaimOwner(id), id),
   ]);
   if (!ended?.meta.changes) return;

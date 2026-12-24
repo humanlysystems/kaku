@@ -163,9 +163,11 @@ describe("an import's run", () => {
     await settleSite();
     expect((await call("/hold-notes", { origin: null })).status).toBe(404);
     expect(await drain(id)).toBe("done");
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);
+    // Finishing releases the hold: it keeps the group's last operation until the Publisher has applied it all.
+    expect(await env.DB.prepare("SELECT released_through IS NOT NULL AS released FROM publish_holds WHERE import_id = ?").bind(id).first("released")).toBe(1);
     await settleSite();
     expect((await call("/hold-notes", { origin: null })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);
   });
 
   it("is queued again by the cron once its message is lost", async () => {

@@ -1,10 +1,11 @@
 // The import hold on the Publisher: it runs out after HOLD_LIMIT_MINUTES, and once released, an
-// import with more operations than one Publisher run applies still goes live in a single build.
+// import with more operations than one Publisher run applies still goes live in a single build, with
+// any operations recorded meanwhile, however many runs that takes.
 
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { randomId } from "../src/lib/crypto";
-import { HELD_FROM_SQL, HOLD_LIMIT_MINUTES, holdPublishingStatement } from "../src/publisher/holds";
+import { APPLIED_GROUPS_SQL, GROUP_IN_PROGRESS_SQL, HELD_FROM_SQL, HOLD_LIMIT_MINUTES, holdPublishingStatement, RELEASE_HOLD_SQL } from "../src/publisher/holds";
 import { recordOp } from "../src/publisher/ops";
 import { settleSite, signedInAs } from "./helpers";
 
@@ -23,7 +24,9 @@ async function runningImport(email: string): Promise<string> {
 const heldFrom = async (): Promise<number> => Number(await env.DB.prepare(`SELECT ${HELD_FROM_SQL} AS held`).first("held"));
 
 const endImport = (id: string) =>
-  env.DB.batch([env.DB.prepare("UPDATE imports SET status = 'done', step = 'finished' WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM publish_holds WHERE import_id = ?").bind(id)]);
+  env.DB.batch([env.DB.prepare("UPDATE imports SET status = 'done', step = 'finished' WHERE id = ?").bind(id), env.DB.prepare(RELEASE_HOLD_SQL).bind(id, id)]);
+
+const groupInProgress = async (applied: number): Promise<boolean> => (await env.DB.prepare(GROUP_IN_PROGRESS_SQL).bind(applied, applied).first()) !== null;
 
 describe("the import hold", () => {
   it("stops counting once it is older than the limit, so a stuck import cannot block publishing", async () => {
@@ -52,5 +55,26 @@ describe("the import hold", () => {
     await settleSite();
     const versions = await env.DB.prepare("SELECT applied_seq FROM site_versions WHERE applied_seq >= ? AND status != 'failed'").bind(fromSeq).all<{ applied_seq: number }>();
     expect(versions.results.map((row) => row.applied_seq)).toEqual([lastSeq]);
+    // Once the whole group is applied its row goes.
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);
+  });
+
+  it("keeps a released group whole, with operations recorded meanwhile, until its last one is applied", async () => {
+    const id = await runningImport("holds-group@example.com");
+    await holdPublishingStatement(env.DB, id).run();
+    const fromSeq = Number(await env.DB.prepare("SELECT from_seq FROM publish_holds WHERE import_id = ?").bind(id).first("from_seq"));
+    const ops = [recordOp(env.DB, { kind: "redirect", from: "/group-a", to: "/" }, `holds-group:${id}:a`, null), recordOp(env.DB, { kind: "redirect", from: "/someone-else", to: "/" }, `holds-group:${id}:other`, null), recordOp(env.DB, { kind: "redirect", from: "/group-b", to: "/" }, `holds-group:${id}:b`, null)];
+    await env.DB.batch(ops.flatMap((op) => op.statements));
+    await endImport(id);
+    const through = Number(await env.DB.prepare("SELECT released_through FROM publish_holds WHERE import_id = ?").bind(id).first("released_through"));
+    expect(through).toBe(fromSeq + 2);
+    // Before the group starts nothing is held back; in its middle the Publisher builds nothing.
+    expect(await groupInProgress(fromSeq - 1)).toBe(false);
+    expect(await groupInProgress(fromSeq)).toBe(true);
+    expect(await groupInProgress(fromSeq + 1)).toBe(true);
+    expect(await groupInProgress(through)).toBe(false);
+    await env.DB.prepare(APPLIED_GROUPS_SQL).bind(through).run();
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);
+    await settleSite();
   });
 });

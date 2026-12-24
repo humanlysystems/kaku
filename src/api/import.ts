@@ -3,7 +3,7 @@
 // the kaku-checks queue (src/import/run.ts); these routes start, stop and show it. Importing is the
 // owner's alone, like every other integration: it adds people's content and redirects site-wide.
 
-import { type ApiContext, auditFor, requireCapability, requireStillSignedIn } from "./context";
+import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireStillSignedIn } from "./context";
 import { IMPORT_LIMITS } from "../config";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
@@ -46,7 +46,10 @@ async function forgetReady(env: Env, id: string): Promise<void> {
 
 /** Receives an export file, reads it and keeps what will be imported. The file itself is not kept. */
 async function upload(context: ApiContext): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  // An import publishes posts and adds site-wide redirects, so it asks for a recent sign-in, as theme
+  // changes and connecting an integration do.
+  requireCapability(context, "settings");
+  const session = requireRecentSignIn(context);
   if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
   const source = context.url.searchParams.get("source") ?? "";
   if (!(IMPORT_SOURCES as readonly string[]).includes(source)) throw badRequest("Choose where the file comes from.");
@@ -59,6 +62,8 @@ async function upload(context: ApiContext): Promise<Response> {
     throw error instanceof MediaError ? badRequest(error.message === "The upload was empty." ? "The file was empty." : capMessage) : error;
   });
   await requireStillSignedIn(context);
+  // The upload may have taken minutes; the recent sign-in is checked again now that it has arrived.
+  requireRecentSignIn(context);
   const fileName = (context.url.searchParams.get("filename") ?? "export").slice(0, FILE_NAME_CHARS);
   let parsed;
   try {
@@ -138,7 +143,8 @@ async function readChoices(context: ApiContext, found: ImportFound): Promise<Imp
 }
 
 async function startImport(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  const session = requireCapability(context, "settings");
+  requireCapability(context, "settings");
+  const session = requireRecentSignIn(context);
   const row = await importRow(context, params.id);
   if (row.status !== "ready") throw conflict("This import has already started.");
   const choices = await readChoices(context, JSON.parse(row.found_json) as ImportFound);
@@ -190,6 +196,7 @@ async function pollImport(context: ApiContext, params: Record<string, string>): 
 /** Try again: the images that were not copied are fetched once more, and the posts using them updated. */
 async function retryImages(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "settings");
+  requireRecentSignIn(context);
   const row = await importRow(context, params.id);
   if (row.status !== "done" && row.status !== "stopped") throw conflict("Wait until the import finishes.");
   const db = context.env.DB;

@@ -6,6 +6,7 @@ import { h, s as svg } from "../dom";
 import { href, navigate } from "../router";
 import { fileSize } from "./format";
 import { type ImportFound, type ImportSourceName, importFrame, importGroup } from "./import-parts";
+import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, notice } from "./ui";
 
 /** How to get the file, under the panel. WordPress's is the mockup's; the others follow it. */
@@ -73,7 +74,9 @@ export function uploadScreen(source: ImportSourceName, initial: UploadState | nu
     message.replaceChildren();
     void busy(choose, async () => {
       try {
-        const sent = await api.upload<{ id: string }>(`/imports?source=${source}&filename=${encodeURIComponent(file.name)}`, file);
+        const uploaded = await withRecentSignIn(() => api.upload<{ id: string }>(`/imports?source=${source}&filename=${encodeURIComponent(file.name)}`, file), "Importing");
+        if (!uploaded) return;
+        const sent = uploaded.value;
         if (state) await api.delete(`/imports/${state.id}`).catch(() => undefined);
         const view = await api.get<{ found: ImportFound }>(`/imports/${sent.id}`);
         state = { id: sent.id, found: view.found };

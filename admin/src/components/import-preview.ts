@@ -8,6 +8,7 @@ import { href, navigate } from "../router";
 import { fileSize } from "./format";
 import { countRow, IMPORT_SOURCE_NAMES, type ImportView, importFrame, importGroup, plural, publishedAndDrafts } from "./import-parts";
 import { switchRow } from "./settings-rows";
+import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, notice, toast } from "./ui";
 
 /** Sources whose export has categories; the others have tags only, and every post goes to one section. */
@@ -94,7 +95,8 @@ export function previewScreen(view: ImportView): HTMLElement {
     };
     void busy(event.currentTarget as HTMLButtonElement, async () => {
       try {
-        await api.post(`/imports/${view.import.id}/start`, body);
+        const started = await withRecentSignIn(() => api.post(`/imports/${view.import.id}/start`, body), "Importing");
+        if (!started) return;
         await navigate(`/integrations/import/${source}/${view.import.id}`, { replace: true });
       } catch (error) {
         message.replaceChildren(notice(errorMessage(error), "danger", "warning"));

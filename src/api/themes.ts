@@ -188,7 +188,8 @@ async function installVersion(context: ApiContext, params: Record<string, string
   const move = theme ? await moveActiveTheme(context, theme.id, ref, manifestOf(version), user.id) : { statements: [], jobId: null };
   await db.batch([
     theme
-      ? db.prepare("UPDATE uploaded_themes SET current_version_id = ? WHERE id = ?").bind(version.id, theme.id)
+      ? // A new version's scripts are new code, so they stay off until the owner turns them on again.
+        db.prepare("UPDATE uploaded_themes SET current_version_id = ?, scripts_enabled = 0 WHERE id = ?").bind(version.id, theme.id)
       : db.prepare("INSERT INTO uploaded_themes (id, name, current_version_id, scripts_enabled, created_by, created_at) VALUES (?, ?, ?, 0, ?, ?)").bind(version.theme_id, version.name, version.id, user.id, nowIso()),
     db.prepare("UPDATE uploaded_theme_versions SET status = 'installed' WHERE id = ? AND status = 'checked'").bind(version.id),
     ...move.statements,
@@ -215,7 +216,8 @@ async function rollBack(context: ApiContext, params: Record<string, string>): Pr
   if (version.id === theme.current_version_id) return json({ themes: await themeViews(db) });
   const move = await moveActiveTheme(context, theme.id, refOf(version), manifestOf(version), user.id);
   await db.batch([
-    db.prepare("UPDATE uploaded_themes SET current_version_id = ? WHERE id = ? AND current_version_id = ?").bind(version.id, theme.id, theme.current_version_id),
+    // Another version's scripts are other code: they stay off until the owner turns them on for it.
+    db.prepare("UPDATE uploaded_themes SET current_version_id = ?, scripts_enabled = 0 WHERE id = ? AND current_version_id = ?").bind(version.id, theme.id, theme.current_version_id),
     ...move.statements,
     auditFor(context, { action: "theme_rolled_back", target: version.id, outcome: "done" }),
   ]);

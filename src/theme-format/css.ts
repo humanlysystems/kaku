@@ -7,6 +7,9 @@ import { LineMap, TemplateError } from "./errors";
 const URL_FUNCTION = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi;
 const IMPORT = /@import\b/gi;
 const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(/gi;
+// image-set() and src() also load a quoted string without url(); Kaku refuses them so every file a
+// stylesheet loads goes through the url() check below.
+const STRING_LOADER = /\b(?:-webkit-)?(image-set|src)\(\s*["']/gi;
 
 /** CSS with its backslash escapes read, to spot a url( or @import spelt with escapes. */
 const unescaped = (css: string): string => css.replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16) || 0xfffd)).replace(/\\(.)/g, "$1");
@@ -33,6 +36,7 @@ export function readStylesheet(file: string, css: string, assets: ReadonlySet<st
   const lines = new LineMap(css);
   const errors: TemplateError[] = [];
   for (const match of css.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
+  for (const match of css.matchAll(STRING_LOADER)) errors.push(new TemplateError(file, lines.at(match.index), `${match[1]}() with a quoted address is not supported: write each file as url(), which Kaku checks is in the theme's assets folder.`));
   if ((unescaped(css).match(FETCHING) ?? []).length > (css.match(FETCHING) ?? []).length) errors.push(new TemplateError(file, null, "The stylesheet spells url() or @import with backslash escapes; write them plainly."));
   const rewritten = css.replace(URL_FUNCTION, (whole, double: string | undefined, single: string | undefined, bare: string | undefined, offset: number) => {
     const reference = (double ?? single ?? bare ?? "").trim();

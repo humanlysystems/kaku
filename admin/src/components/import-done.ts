@@ -7,6 +7,7 @@ import { icon } from "../icons";
 import { href, navigate } from "../router";
 import { fileSize, formatDate } from "./format";
 import { countRow, type ImportView, importFrame, importGroup, listing, plural, publishedAndDrafts } from "./import-parts";
+import { withRecentSignIn } from "./reauth";
 import { busy, errorMessage, linkButton, notice, toast } from "./ui";
 
 /** Why an image was not copied, as the done screen says it, by the reason the server stored. */
@@ -105,7 +106,8 @@ function skippedGroup(view: ImportView): HTMLElement | null {
         onclick: (event: MouseEvent) =>
           void busy(event.currentTarget as HTMLButtonElement, async () => {
             try {
-              await api.post(`/imports/${view.import.id}/retry-images`);
+              const retried = await withRecentSignIn(() => api.post(`/imports/${view.import.id}/retry-images`), "Copying images");
+              if (!retried) return;
               await navigate(`/integrations/import/${view.import.source}/${view.import.id}`, { replace: true });
             } catch (error) {
               toast(errorMessage(error), "error");

@@ -39,6 +39,12 @@ describe("an import", () => {
   it("is for owners only", async () => {
     const editor = await signedInAs("import-editor@example.com", "editor");
     expect((await call("/ctrl/api/imports?source=wordpress&filename=a.xml", { cookie: editor, raw: bytes(WXR) })).status).toBe(403);
+    // An owner whose sign-in is older than 10 minutes signs in again first.
+    const stale = await signedInAs("import-stale@example.com", "owner");
+    await env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(new Date(Date.now() - 3600_000).toISOString(), "import-stale@example.com").run();
+    const staleUpload = await call("/ctrl/api/imports?source=wordpress&filename=a.xml", { cookie: stale, raw: bytes(WXR) });
+    expect(staleUpload.status).toBe(403);
+    expect(((await staleUpload.json()) as { error: string }).error).toBe("recent_sign_in");
   });
 
   it("refuses a file that is not an export, and a hostile one", async () => {

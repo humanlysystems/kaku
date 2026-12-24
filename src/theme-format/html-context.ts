@@ -19,8 +19,7 @@ export type HtmlState =
   | "value-double"
   | "value-single"
   | "value-unquoted"
-  | "comment"
-  | "declaration";
+  | "comment";
 
 type AttributeKind = "plain" | "url" | "style";
 
@@ -31,6 +30,12 @@ export interface HtmlSnapshot {
   /** True while nothing has been written in the current attribute value. */
   valueStart: boolean;
   literal: string;
+  /**
+   * True right after a block tag inside a start tag. The next character must then end the attribute
+   * (space, "/" or ">"): browsers join the text on both sides of a block into one name, so
+   * <me{{#if x}}{{/if}}ta> would be <meta> to them while this reader saw <me ta>.
+   */
+  afterBlockInTag?: boolean;
 }
 
 /** Elements a template may not write. Styles live in assets/*.css and scripts in assets/scripts. */
@@ -95,10 +100,11 @@ export class HtmlContext {
    */
   beforeBlock(offset: number): void {
     const current = this.snapshotValue;
+    if (current.state === "tag-name" || current.state === "attribute-name" || current.state === "after-attribute-name" || current.state === "in-tag") current.afterBlockInTag = true;
     if (current.state === "tag-name") this.endTagName(offset, "in-tag");
     else if (current.state === "attribute-name" || current.state === "after-attribute-name") this.endAttributeName(offset, "in-tag");
     else if (current.state === "before-value") throw new HtmlRefusal(offset, "A block cannot stand in place of an attribute value; put it inside the quotes.");
-    else if (current.state === "tag-open" || current.state === "value-unquoted" || current.state === "comment" || current.state === "declaration" || current.state === "end-tag") throw new HtmlRefusal(offset, this.misplacedReason());
+    else if (current.state === "tag-open" || current.state === "value-unquoted" || current.state === "comment" || current.state === "end-tag") throw new HtmlRefusal(offset, this.misplacedReason());
   }
 
   /** How a value placed here is written, or a refusal when a value may not go here. */
@@ -128,7 +134,6 @@ export class HtmlContext {
       case "value-unquoted":
         return "Attribute values that hold a placeholder must be quoted, as in href=\"{{entry.url}}\".";
       case "comment":
-      case "declaration":
         return "A placeholder cannot sit inside an HTML comment.";
       default:
         return "A placeholder cannot sit here.";
@@ -138,6 +143,10 @@ export class HtmlContext {
   private step(text: string, index: number, offset: number): void {
     const character = text[index] ?? "";
     const current = this.snapshotValue;
+    if (current.afterBlockInTag) {
+      current.afterBlockInTag = false;
+      if (current.state === "in-tag" && !isSpace(character) && character !== "/" && character !== ">") throw new HtmlRefusal(offset, "A block inside a tag must be followed by a space, / or >: text right after it would join the name before it.");
+    }
     switch (current.state) {
       case "data":
         if (character === "<") current.state = "tag-open";
@@ -148,10 +157,13 @@ export class HtmlContext {
           current.state = "tag-name";
         } else if (character === "/") current.state = "end-tag";
         else if (character === "!") {
-          current.state = text.startsWith("--", index + 1) ? "comment" : "declaration";
+          // Only comments: browsers read <!DOCTYPE, <![CDATA[ (inside svg) and the rest by rules this
+          // reader does not follow, so text after them could be markup to the browser.
+          if (!text.startsWith("--", index + 1)) throw new HtmlRefusal(offset, "Templates can hold <!-- comments --> but no other <! declarations; Kaku writes the doctype.");
+          current.state = "comment";
           this.commentLength = -2;
         }
-        else if (character === "?") current.state = "declaration";
+        else if (character === "?") throw new HtmlRefusal(offset, "Templates cannot hold <? processing instructions.");
         else if (character === "<") current.state = "tag-open";
         else current.state = "data";
         return;
@@ -161,8 +173,10 @@ export class HtmlContext {
         else this.name += character;
         return;
       case "end-tag":
-      case "declaration":
+        // A closing tag holds only its name: browsers read attributes there too, so a ">" inside a
+        // quoted value would not end it for them while it would for this reader.
         if (character === ">") current.state = "data";
+        else if (!/[A-Za-z0-9-]/.test(character) && !isSpace(character)) throw new HtmlRefusal(offset, "A closing tag holds only its name, as in </p>.");
         return;
       case "comment": {
         // A comment ends at "-->", at "--!>", and, as browsers read it, at once after "<!--" with

@@ -145,6 +145,22 @@ describe("Escaping by place", () => {
     for (const element of ["textarea", "title", "xmp", "noembed", "noframes", "plaintext"]) expect(parseError(`<${element}><img src=x></${element}>`).message).toContain(`<${element}>`);
   });
 
+  it("refuses markup that the browser and this reader would split differently", () => {
+    // A block inside a name: browsers join the text on both sides, so these spell <meta> and http-equiv.
+    expect(parseError('<me{{#if site.title}}{{/if}}ta charset="x">').message).toContain("followed by a space");
+    expect(parseError('<a ht{{#if site.title}}{{/if}}tp-equiv="refresh">x</a>').message).toContain("followed by a space");
+    expect(parseError('<a{{#if site.title}}{{/if}}x="1">x</a>').message).toContain("followed by a space");
+    expect(render('<a{{#if a}} class="y"{{/if}}>x</a>', { a: true })).toBe('<a class="y">x</a>');
+    expect(render('<a class="z"{{#if a}} id="y"{{else}} id="w"{{/if}}>x</a>', { a: false })).toBe('<a class="z" id="w">x</a>');
+    // A closing tag with a quoted value: browsers read past the ">" inside the quotes.
+    expect(parseError('</p title="><i x="><meta http-equiv=refresh>">').message).toContain("closing tag");
+    expect(render("<p>x</p >", {})).toBe("<p>x</p >");
+    // Declarations other than comments, such as CDATA inside svg, are read by other rules.
+    expect(parseError('<svg><![CDATA[><a {{v}}>]]></svg>').message).toContain("<! declarations");
+    expect(parseError("<!DOCTYPE html><p>x</p>").message).toContain("<! declarations");
+    expect(parseError("<?php x ?>").message).toContain("processing instructions");
+  });
+
   it("drops a script scheme split by a tab or newline later in a link", () => {
     expect(render('<a href="/x{{u}}">x</a>', { u: "" })).toBe('<a href="/x">x</a>');
     expect(render('<a href="{{#if a}}/x{{/if}}{{u}}">x</a>', { a: false, u: "java\tscript:alert(1)" })).toBe('<a href="">x</a>');
@@ -275,6 +291,11 @@ describe("Stylesheets", () => {
     expect(errors("a{background:url(images/missing.png)}")[0]).toContain("which is not in the theme");
     expect(errors('@import "other.css";')[0]).toContain("@import is not supported");
     expect(errors("a{background:u\\72l(https://evil.example/x.png)}")[0]).toContain("backslash escapes");
+    // image-set() and src() with a quoted address would load it without url().
+    expect(errors('a{background:image-set("https://evil.example/x.png" 1x)}')[0]).toContain("image-set() with a quoted address");
+    expect(errors('a{background:-webkit-image-set("https://evil.example/x.png" 1x)}')[0]).toContain("image-set() with a quoted address");
+    expect(errors('@font-face{src:src("https://evil.example/a.woff2")}')[0]).toContain("src() with a quoted address");
+    expect(errors("a{background:image-set(url(images/b.png) 1x)}")).toEqual([]);
   });
 });
 

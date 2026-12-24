@@ -223,12 +223,16 @@ describe("uploading themes through the API", () => {
   it("adds a zip with the same name as a new version, rolls back, and deletes every version", async () => {
     const owner = await signedInAs("theme-versions@site.example", "owner");
     const first = await uploadAndInstall(owner, "Tidewater", "1.0.0");
+    const firstTheme = first.themes.themes.find((item) => item.name === "Tidewater")!;
+    expect((await call(`/ctrl/api/appearance/themes/${firstTheme.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true } })).status).toBe(200);
     const second = await checkZip(owner, await buildZip(themeEntries("Tidewater", {}, "1.1.0")));
     const secondBody = (await second.json()) as CheckBody;
     expect(secondBody.newVersionOf).toMatchObject({ name: "Tidewater", version: "1.0.0" });
     const installed = (await (await call(`/ctrl/api/appearance/themes/versions/${secondBody.version!.id}/install`, { method: "POST", cookie: owner })).json()) as ThemesBody;
     const theme = installed.themes.find((item) => item.name === "Tidewater")!;
     expect(theme.current.version).toBe("1.1.0");
+    // Scripts turned on for 1.0.0 are off again for 1.1.0, whose scripts are new code.
+    expect(theme.scriptsEnabled).toBe(false);
     expect(theme.versions.map((version) => version.version)).toEqual(["1.1.0", "1.0.0"]);
     // The same version twice is refused.
     const again = (await (await checkZip(owner, await buildZip(themeEntries("Tidewater", {}, "1.1.0")))).json()) as CheckBody;

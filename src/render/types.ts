@@ -241,6 +241,8 @@ export interface ListData {
   pagination: Pagination;
   /** Entries in the whole list, across every page. */
   total: number;
+  /** The list puts its pinned entries first (a post section or the notes list), so a theme can group them apart. */
+  pinnedFirst?: boolean;
 }
 
 /** Entries around the one being shown, for previous and next links and "latest" strips. */

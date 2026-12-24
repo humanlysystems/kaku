@@ -237,7 +237,6 @@ main:focus { outline: none; }
 .page-portrait { width: 160px; }
 .page-portrait img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; background: var(--slot); }
 .post-foot { display: flex; flex-direction: column; gap: 20px; }
-.byline { font-size: 0.875rem; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }
 .tags a { position: relative; display: inline-block; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 14px; color: var(--secondary); }
 .post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }
@@ -280,6 +279,7 @@ main:focus { outline: none; }
 .prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) { float: left; width: calc(50% - 6px); margin-top: 30px; }
 .prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block { width: calc(50% - 6px); margin: 30px 0 30px auto; }
 .prose .photo-block:has(+ .photo-block) img, .prose .photo-block + .photo-block img { width: 100%; }
+.prose .photo-block:has(+ .photo-block) > .shot, .prose .photo-block + .photo-block > .shot { width: auto; }
 .prose .photo-block + .photo-block + * { clear: both; }
 /* Two or more photos in one paragraph sit side by side, as the post mock shows. */
 .prose p:has(> img + img) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 30px; line-height: 0; }
@@ -506,6 +506,8 @@ main:focus { outline: none; }
   .cards, .cards-2 { grid-template-columns: minmax(0, 1fr); }
   .masonry { column-count: 1; }
   .dated-list-long .dated-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  /* The author page keeps its dates beside the titles on a phone (MinimalAuthorPhone). */
+  .author-posts .dated-list-long .dated-row { grid-template-columns: 100px minmax(0, 1fr); gap: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -516,8 +518,7 @@ main:focus { outline: none; }
    take their shape from aspect-ratio, the rest from their width and height. */
 .cover .shot, .card-shot, .tile-shot { border-radius: var(--radius); }
 .page-portrait.shot, .author-photo, .author-box-photo { border-radius: 50%; }
-/* A photo in the text fills the column: a frame needs its width before the file arrives, and an
-   img only knows its own width once loaded. */
+/* A photo in the text keeps its own width up to the column (photos.css sizes its frame). */
 .prose .photo-block > .shot { border-radius: var(--radius); }
 /* A masonry photo whose size is unknown keeps the theme's shape until it arrives. */
 .js .tile-shot:not(:has(img[height])):not(:has(img.loaded)) { aspect-ratio: 3 / 2; }
@@ -590,9 +591,10 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .author-box .author-bio { max-width: none; font-size: 1.0625rem; }
 .author-box + .post-nav { padding-top: 0; border-top: 0; }
 
-/* Pinned posts on the home page, as in MinimalHomePinned. */
+/* Pinned posts on the home page and in lists by year, as in MinimalHomePinned; cards and tiles carry the same badge. */
 .pinned-cell { display: flex; align-items: center; }
 .pinned-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--badge-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); white-space: nowrap; }
+.card > .pinned-badge, .tile > .pinned-badge { align-self: flex-start; }
 .pinned-title { display: flex; flex-direction: column; }
 .pinned-title time { font-size: 0.8125rem; }
 
@@ -719,8 +721,12 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .photo-post-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .photo-post-title { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; }
 .photo-post-photos > * + * { margin-top: 56px; }
-.photo-post-photos .gallery { display: flex; flex-direction: column; gap: 56px; }
-.photo-post-photos img { display: block; width: 100%; height: auto; }
+.photo-post-photos .gallery { display: flex; flex-direction: column; gap: 56px; margin: 0; }
+/* Each photo keeps its own shape here, not the gallery layout's square crop, and a portrait photo
+   sits centred at most 560px wide. Photos in the text size themselves in photos.css. */
+.photo-post-photos .gallery .gallery-item .shot { flex: none; aspect-ratio: auto; }
+.photo-post-photos .gallery .gallery-item .shot img { height: auto; object-fit: fill; }
+.photo-post-photos .photo-tall { width: min(100%, 560px); margin-inline: auto; }
 .photo-post-photos figcaption { margin-top: 10px; font-family: var(--reading); font-style: italic; font-size: 0.9375rem; line-height: 1.35; color: var(--secondary); text-align: center; }
 .photo-row { display: flex; flex-direction: column; gap: 8px; width: min(100%, 360px); }
 .photo-row-shot { aspect-ratio: 3 / 2; border-radius: 6px; background: var(--slot); }
@@ -733,8 +739,13 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .project-details div { display: flex; flex-direction: column; gap: 2px; }
 .project-details dt { font-size: 0.8125rem; color: var(--muted); }
 .project-details dd { margin: 0; font-size: 0.875rem; }
-.project-photos { width: 100%; }
+.project-photos { width: 100%; margin-block: 8px; }
+.project-photos .gallery { margin: 0; }
 .project-photos .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px; }
+.entry-crumb { text-decoration: underline; text-underline-offset: 3px; }
+/* The first link is the project's main action, drawn as an outlined button; any others follow as plain links. */
+.project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 0.875rem; }
+.project-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--text); border-radius: 22px; font-weight: 500; }
 .post-nav-next { grid-column: 2; text-align: right; }
 
 @media (max-width: 640px) {
@@ -743,7 +754,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   .note-card .nt p { font-size: 1.0625rem; }
   .note-card .nt blockquote p { font-size: 1.1875rem; }
   .photo-post { gap: 28px; }
-  .project-details { grid-template-columns: repeat(2, auto); }
-  .project-photos .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-photos .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
   .note-row-date, .note-date { position: relative; }
 }

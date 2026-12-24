@@ -5,8 +5,14 @@ export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
 
 export const DEFAULT_ADMIN_PATH = "/ctrl";
-/** Paths that no entry, section or redirect may take. The admin path setting is added at run time. */
-export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known", "/tag", "/author"] as const;
+/** Where the notes list lives. Each note is under it, at /notes/<short id>. */
+export const NOTES_PATH = "/notes";
+/**
+ * Paths that no entry, section or redirect may take, each with everything under it. The admin path
+ * setting is added at run time. The notes list is generated like /search, and its pages, feed and
+ * notes sit under it, so the whole subtree is held rather than the one address.
+ */
+export const RESERVED_PATH_PREFIXES = ["/ctrl", "/media", "/_kaku", "/.well-known", "/tag", "/author", NOTES_PATH] as const;
 export const GENERATED_PATHS = [
   "/sitemap.xml",
   "/robots.txt",
@@ -187,9 +193,6 @@ export const NOTE_LIMITS = {
   /** Notes the home page's Notes block shows when the owner has not picked a number. */
   homeCount: 3,
 } as const;
-
-/** Where the notes list lives. Each note is under it, at /notes/<short id>. */
-export const NOTES_PATH = "/notes";
 
 /** A project's optional details (ProjectEditorPortfolio mockup). */
 export const PROJECT_LIMITS = {

@@ -5,7 +5,7 @@
 // or remove is a site operation, so visitors get it with the next site version.
 
 import { type ApiContext, auditFor, requireCapability } from "./context";
-import { REDIRECT_LIMITS } from "../config";
+import { NOTES_PATH, REDIRECT_LIMITS } from "../config";
 import { policyHolds } from "../content/paths";
 import { auditRowWritten, type SqlCondition } from "../db/audit";
 import { readSettings } from "../db/settings";
@@ -21,7 +21,7 @@ import type { Router } from "../http/router";
 export type RedirectSource = "import" | "address_change" | "manual";
 
 /** Public lists under reserved prefixes that a redirect may still point at. */
-const LIST_PREFIXES = ["/tag", "/author"];
+const LIST_PREFIXES = ["/tag", "/author", NOTES_PATH];
 
 /**
  * Every redirect, in the mockup's order: imports, then address changes, then those added by hand. An

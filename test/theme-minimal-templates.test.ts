@@ -117,8 +117,9 @@ describe("What Minimal draws from the newer render data", () => {
     expect(post).toContain('<li class="share-item share-item-native" hidden>');
     expect(post).toContain(`href="https://x.com/intent/tweet?`);
     expect(post).toContain('aria-label="Share on X" rel="noopener noreferrer"');
-    // Below the post, the buttons come after the byline and before the tags, as in MinimalPostShareBelow.
-    expect(foot.indexOf('class="byline"')).toBeLessThan(foot.indexOf('class="share"'));
+    // Below the post, the buttons open the footer, as in MinimalPostShareBelow, which has no byline row.
+    expect(foot).not.toContain('class="byline"');
+    expect(foot.indexOf('class="share"')).toBeGreaterThan(-1);
 
     const script = shareScriptPath(site);
     expect(script).toMatch(/^\/_kaku\/site\/[0-9a-f]{20}\.js$/);

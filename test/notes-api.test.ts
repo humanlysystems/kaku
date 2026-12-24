@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { NOTE_LIMITS } from "../src/config";
 import { onlyPhotos, readBody } from "../src/content/body";
+import { readSettings } from "../src/db/settings";
 import { noteLength, overLimitMessage, readNote } from "../src/content/note";
 import { takesComments } from "../src/render/comments";
 import { type BodyNode, heading, paragraph, photo, quote, stored, words } from "./body";
@@ -19,7 +20,7 @@ interface Saved {
   version: number;
 }
 
-async function newEntry(cookie: string, type: "note" | "post" | "project"): Promise<Saved & { public_path: string; slug: string }> {
+async function newEntry(cookie: string, type: "note" | "post" | "project" | "page"): Promise<Saved & { public_path: string; slug: string }> {
   const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type }, cookie }));
   const { entry } = await json<{ entry: { version: number; public_path: string; slug: string } }>(await call(`/ctrl/api/entries/${id}`, { cookie }));
   return { id, ...entry };
@@ -41,6 +42,24 @@ describe("notes", () => {
     const note = await newEntry(owner, "note");
     expect(note.public_path).toMatch(new RegExp(`^/notes/[a-z0-9]{${NOTE_LIMITS.shortIdChars}}$`));
     expect(note.public_path).toBe(`/notes/${note.slug}`);
+  });
+
+  it("keeps /notes and everything under it from entries, sections and redirects", async () => {
+    const owner = await signedInAs("notes-reserved@site.example", "owner");
+    const page = await newEntry(owner, "page");
+    const clash = await save(owner, page, { title: "Notes", slug: "notes" });
+    expect(clash.status).toBe(409);
+    expect(await clash.text()).toContain("That address is reserved for the site itself.");
+    const reading = await readSettings(env.DB, "reading");
+    for (const path of ["/notes", "/notes/older"]) {
+      const sections = [...reading.sections, { ...reading.sections[0]!, path, name: "Notes" }];
+      expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie: owner, body: { ...reading, sections } })).status).toBe(400);
+    }
+    const redirect = (from: string, to: string) => call("/ctrl/api/redirects", { cookie: owner, body: { from, to } });
+    for (const from of ["/notes", "/notes/abc123", "/notes/page/2"]) expect((await redirect(from, "/elsewhere")).status).toBe(409);
+    // A redirect may still lead to the notes list or a note, as it may to a tag page.
+    expect((await redirect("/old-notes", "/notes")).status).toBe(201);
+    expect((await redirect("/old-note", "/notes/abc123")).status).toBe(201);
   });
 
   it("holds 500 characters, counting each break between blocks as one", async () => {

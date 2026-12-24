@@ -97,6 +97,7 @@ export default defineConfig(async () => {
       }),
     ],
     // The playground has its own Worker and its own tests (playground/vitest.config.ts).
-    test: { setupFiles: ["./test/apply-migrations.ts"], include: ["test/**/*.test.ts"] },
+    // Theme stylesheets are processed so a test's `?raw` import reads the file; Vitest leaves CSS empty otherwise.
+    test: { setupFiles: ["./test/apply-migrations.ts"], include: ["test/**/*.test.ts"], css: { include: [/\/themes\/.+\.css(\?|$)/] } },
   };
 });

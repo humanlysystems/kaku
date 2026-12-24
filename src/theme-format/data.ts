@@ -48,6 +48,8 @@ export interface TemplateProject {
   ownPage: boolean;
   /** The project's own page when it has one, else its section's list. */
   url: string;
+  /** The projects list it belongs to, for the project page's link back (MinimalProjectPortfolio); null when no section lists projects. */
+  list: TemplateLink | null;
   year: string;
   kind: string;
   /** "Furniture, 2026": kind and year as a card shows them. */
@@ -115,6 +117,7 @@ export interface TemplateSection {
 
 export interface TemplateList {
   entries: TemplateEntry[];
+  pinned: TemplateEntry[];
   years: { year: string; entries: TemplateEntry[] }[];
   groups: { name: string; number: number; entries: TemplateEntry[] }[];
   total: number;
@@ -200,8 +203,14 @@ const safePath = (path: string): string => safeUrl(path) ?? "/";
 export const imageData = (media: MediaRef | null): TemplateImage | null =>
   media ? { url: media.url, alt: media.alt, width: media.width, height: media.height, hasSize: Boolean(media.width && media.height), srcset: media.srcset } : null;
 
+/** The section that lists a project: its own section, else the site's projects section. */
+function listLinkOf(entry: PublishedEntry, sections: PageContext["site"]["reading"]["sections"]): TemplateLink | null {
+  const section = sections.find((candidate) => candidate.path === entry.section) ?? sections.find((candidate) => candidate.type === "project");
+  return section ? { label: section.name, url: safePath(section.path) } : null;
+}
+
 /** A project's card fields as the admin stores them (fields.line, group, status, links, ownPage). */
-function projectData(entry: PublishedEntry, sectionUrl: string): TemplateProject {
+function projectData(entry: PublishedEntry, sectionUrl: string, sections: PageContext["site"]["reading"]["sections"]): TemplateProject {
   const { fields } = entry;
   const links = Array.isArray(fields.links)
     ? fields.links.flatMap((link: unknown) => {
@@ -221,6 +230,7 @@ function projectData(entry: PublishedEntry, sectionUrl: string): TemplateProject
     links,
     ownPage,
     url: ownPage ? safePath(entry.path) : sectionUrl,
+    list: listLinkOf(entry, sections),
     year,
     kind,
     kindYear: [kind, year].filter(Boolean).join(", "),
@@ -281,7 +291,7 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     pinned: entry.pinned,
     authorProfile: entry.authorProfile ? { ...authorData(entry.authorProfile), showBox: entry.authorProfile.showBox } : null,
     contents: entry.contents.map(({ id, text }) => ({ id, text })),
-    project: entry.type === "project" ? projectData(entry, options.sectionUrl ?? safePath(entry.section ?? "/")) : null,
+    project: entry.type === "project" ? projectData(entry, options.sectionUrl ?? safePath(entry.section ?? "/"), context.site.reading.sections) : null,
   };
 }
 
@@ -426,7 +436,11 @@ function byGroup(mapped: readonly TemplateEntry[]): TemplateList["groups"] {
 function listData(context: PageContext, list: ListData, options: { sectionUrl?: string; showCover?: boolean }): TemplateList {
   const entries = list.entries.map((entry) => entryData(context, entry, options));
   const { page, pages, previous, next } = list.pagination;
-  return { entries, years: byYear(context, list.entries, entries), groups: byGroup(entries), total: list.total, pagination: { page, pages, paged: pages > 1, newer: previous, older: next } };
+  // A list that leads with its pinned entries draws them as their own group before the years, as the
+  // home page does (MinimalHomePinned); otherwise an older pinned post would break the years' order.
+  const apart = (entry: { pinned: boolean }) => Boolean(list.pinnedFirst) && entry.pinned;
+  const years = byYear(context, list.entries.filter((entry) => !apart(entry)), entries.filter((entry) => !apart(entry)));
+  return { entries, pinned: entries.filter(apart), years, groups: byGroup(entries), total: list.total, pagination: { page, pages, paged: pages > 1, newer: previous, older: next } };
 }
 
 export function homeData(context: PageContext, manifest: ThemeManifest, blocks: readonly NotesHomeBlockData[]): HomeData {

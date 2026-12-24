@@ -43,8 +43,8 @@ describe("switching theme", () => {
   it("leaves out a block the site has no section for, and keeps the order when the theme stays", async () => {
     const cookie = await signedInAs("theme-home-2@site.example", "owner");
     const reading = await readReading(cookie);
-    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...reading, sections: [{ ...post, path: "/notes", name: "Notes" }], home: [{ kind: "intro" }] } })).status).toBe(200);
-    expect((await (await call("/ctrl/api/appearance", { method: "PUT", cookie, body: themeBody("night") })).json()) as { home: HomeBlock[] }).toMatchObject({ home: [{ kind: "latest", section: "/notes", count: 5 }] });
+    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...reading, sections: [{ ...post, path: "/jottings", name: "Jottings" }], home: [{ kind: "intro" }] } })).status).toBe(200);
+    expect((await (await call("/ctrl/api/appearance", { method: "PUT", cookie, body: themeBody("night") })).json()) as { home: HomeBlock[] }).toMatchObject({ home: [{ kind: "latest", section: "/jottings", count: 5 }] });
     expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...(await readReading(cookie)), home: [{ kind: "intro" }] } })).status).toBe(200);
     expect((await (await call("/ctrl/api/appearance", { method: "PUT", cookie, body: { accent: "#F97362" } })).json()) as { home: HomeBlock[] }).toMatchObject({ home: [{ kind: "intro" }] });
   });

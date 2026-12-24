@@ -1,5 +1,5 @@
 <article class="project-entry">
-<header class="col entry-head">{{#if entry.cover}}<img src="{{entry.cover.url}}" alt=""{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="56px"{{/if}} fetchpriority="high" decoding="async" class="project-icon">{{/if}}<p class="post-meta">{{entry.project.status}}</p><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="standfirst">{{entry.project.line}}</p>{{/if}}{{#if entry.project.links}}<p class="project-links">{{#each entry.project.links}}<a class="project-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</p>{{/if}}{{#if entry.project.hasDetails}}{{> project-details}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+<header class="col entry-head">{{#if entry.cover}}<img src="{{entry.cover.url}}" alt=""{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="56px"{{/if}} fetchpriority="high" decoding="async" class="project-icon">{{/if}}{{#if entry.project.list}}<p class="post-meta"><a class="entry-crumb" href="{{entry.project.list.url}}">{{entry.project.list.label}}</a></p>{{/if}}<h1 class="entry-title">{{entry.title}}</h1>{{#if entry.project.line}}<p class="standfirst">{{entry.project.line}}</p>{{/if}}{{#if entry.project.hasDetails}}{{> project-details}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
 {{#if entry.project.photos}}
 <section class="project-photos" aria-label="Photos, {{entry.project.photos}}">{{entry.project.gallery}}</section>
 {{/if}}
@@ -7,8 +7,5 @@
 {{#if share.belowPost}}
 <div class="col page-share">{{> kaku/share}}</div>
 {{/if}}
-{{#if entry.tags}}
-<div class="col post-foot"><ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul></div>
-{{/if}}
-{{#if related.older}}<div class="col">{{> project-nav}}</div>{{else}}{{#if related.newer}}<div class="col">{{> project-nav}}</div>{{/if}}{{/if}}
+<footer class="col post-foot">{{#if entry.project.links}}<p class="project-actions">{{#each entry.project.links}}{{#if @first}}<a class="project-button" href="{{url}}" rel="noopener">{{label}}</a>{{else}}<a class="project-link" href="{{url}}" rel="noopener">{{label}}</a>{{/if}}{{/each}}</p>{{/if}}{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}{{#if related.older}}{{> project-nav}}{{else}}{{#if related.newer}}{{> project-nav}}{{/if}}{{/if}}</footer>
 </article>

@@ -159,7 +159,9 @@ function galleryHtml(layout: GalleryLayout, images: readonly GalleryImage[], loo
     const srcset = media?.srcset ? ` srcset="${escapeHtml(media.srcset)}" sizes="${index === 0 ? sizes.first : sizes.rest}"` : "";
     const picture = `<span class="shot"><img src="${escapeHtml(image.src)}" alt="${escapeHtml(image.alt || media?.alt || "")}"${size}${srcset} loading="lazy" decoding="async"></span>`;
     const caption = image.caption.trim() ? `<figcaption>${escapeHtml(image.caption.trim())}</figcaption>` : "";
-    return [`<figure class="gallery-item">${picture}${caption}</figure>`];
+    // As with a photo in the text, the class lets a theme place a portrait photo by its shape.
+    const tall = media?.width && media.height && media.height > media.width ? " photo-tall" : "";
+    return [`<figure class="gallery-item${tall}">${picture}${caption}</figure>`];
   });
   return items.length > 0 ? `<div class="gallery gallery-${layout}" data-count="${items.length}">\n${items.join("\n")}\n</div>\n` : "";
 }

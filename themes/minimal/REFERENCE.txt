@@ -498,9 +498,14 @@ list.entries (list)
     The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
     on their own.
     Each item is an entry; its fields are listed under "An entry".
-list.years (list)
-    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+list.pinned (list)
+    The pinned entries a section list or the notes list puts first, to draw as their own group
+    before the years. Empty on other lists. Repeat it with {{#each}}; inside, each item's fields are
     named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The entries under their years, without the ones in pinned. Repeat it with {{#each}}; inside,
+    each item's fields are named on their own.
 list.years[].year (text)
     The year, in the site's time zone. Example: 2026
 list.years[].entries (list)
@@ -582,9 +587,14 @@ list.entries (list)
     The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
     on their own.
     Each item is an entry; its fields are listed under "An entry".
-list.years (list)
-    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+list.pinned (list)
+    The pinned entries a section list or the notes list puts first, to draw as their own group
+    before the years. Empty on other lists. Repeat it with {{#each}}; inside, each item's fields are
     named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The entries under their years, without the ones in pinned. Repeat it with {{#each}}; inside,
+    each item's fields are named on their own.
 list.years[].year (text)
     The year, in the site's time zone. Example: 2026
 list.years[].entries (list)
@@ -633,9 +643,14 @@ list.entries (list)
     The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
     on their own.
     Each item is an entry; its fields are listed under "An entry".
-list.years (list)
-    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+list.pinned (list)
+    The pinned entries a section list or the notes list puts first, to draw as their own group
+    before the years. Empty on other lists. Repeat it with {{#each}}; inside, each item's fields are
     named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The entries under their years, without the ones in pinned. Repeat it with {{#each}}; inside,
+    each item's fields are named on their own.
 list.years[].year (text)
     The year, in the site's time zone. Example: 2026
 list.years[].entries (list)
@@ -717,9 +732,14 @@ list.entries (list)
     The entries, in the list's order. Repeat it with {{#each}}; inside, each item's fields are named
     on their own.
     Each item is an entry; its fields are listed under "An entry".
-list.years (list)
-    The same entries under their years. Repeat it with {{#each}}; inside, each item's fields are
+list.pinned (list)
+    The pinned entries a section list or the notes list puts first, to draw as their own group
+    before the years. Empty on other lists. Repeat it with {{#each}}; inside, each item's fields are
     named on their own.
+    Each item is an entry; its fields are listed under "An entry".
+list.years (list)
+    The entries under their years, without the ones in pinned. Repeat it with {{#each}}; inside,
+    each item's fields are named on their own.
 list.years[].year (text)
     The year, in the site's time zone. Example: 2026
 list.years[].entries (list)
@@ -753,7 +773,8 @@ list.pagination.older (url)
 search.html
 -----------
 The search page. Kaku draws it once per site version and writes the form and the results of each
-query into it. Without search.html, page.html (or post.html) draws it.
+query into it. Without search.html, list.html draws it as a list named Search with no entries, with
+the form and results in place of {{> kaku/pagination}}.
 
 search (group)
     The search page's parts.
@@ -976,6 +997,13 @@ entry.project.ownPage (boolean)
     True when the project has a page of its own. Example: true
 entry.project.url (url)
     Its own page, or its section's list when it has none. Example: /notes-tool
+entry.project.list (group)
+    The projects list it belongs to, for a link back from its page; empty when no section lists
+    projects. May be empty.
+entry.project.list.label (text)
+    The link's text. Example: Projects
+entry.project.list.url (url)
+    Its address. Example: /projects
 entry.project.year (text)
     The year the owner gave it; empty when none. Example: 2026
 entry.project.kind (text)

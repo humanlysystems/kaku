@@ -96,11 +96,12 @@ describe("Minimal theme", () => {
     expect([...site.files.values()].some((file) => file.contentType.startsWith("text/css") && String(new TextDecoder().decode(file.body as Uint8Array)).includes(".menu-phone"))).toBe(true);
   });
 
-  it("draws the post with its short answer, author, update and tags", async () => {
+  it("draws the post with its short answer, reading time and tags, and no byline under the text", async () => {
     const site = await renderSite(buildInput(), async () => null);
     const post = pageText(site, "/first-post");
     expect(post).toContain('<p class="standfirst">The short answer.</p>');
-    expect(post).toContain("By Owner · Updated");
+    // MinimalPost has no "By … · Updated …" row.
+    expect(post).not.toContain("· Updated");
     expect(post).toContain('href="/tag/walking"');
     expect(post).toContain("min read");
   });

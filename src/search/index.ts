@@ -3,6 +3,7 @@
 
 import { SEARCH_LIMITS } from "../config";
 import type { SearchSettings, SearchType } from "../db/settings";
+import { plainExcerpt } from "../lib/excerpt";
 import { raw } from "../lib/html";
 import type { PublishedEntry, SearchPageData, SectionInfo } from "../render/types";
 import { type SearchIndex, type SearchIndexEntry, searchTools } from "./tools";
@@ -24,12 +25,7 @@ export function coversText(covers: readonly SearchType[]): string {
 }
 
 /** The excerpt a result shows: the entry's own, or the start of its text cut at a word. */
-function excerptOf(entry: PublishedEntry): string {
-  const source = (entry.excerpt || entry.text).replace(/\s+/g, " ").trim();
-  if (source.length <= SEARCH_LIMITS.excerptChars) return source;
-  const cut = source.slice(0, SEARCH_LIMITS.excerptChars);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1))}…`;
-}
+const excerptOf = (entry: PublishedEntry): string => plainExcerpt(entry.excerpt || entry.text, SEARCH_LIMITS.excerptChars);
 
 /** The label under a result's title, as the results list writes it (MinimalSearchResults mockup). */
 function sectionLabel(entry: PublishedEntry, sections: readonly SectionInfo[]): string {

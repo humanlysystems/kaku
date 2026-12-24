@@ -3,8 +3,10 @@
 // the Copy button's script, feeds, tag pages, search and the home page's Notes block.
 
 import { describe, expect, it } from "vitest";
+import { SEARCH_LIMITS } from "../src/config";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
 import { COPY_SCRIPT } from "../src/lib/copy-script";
+import { plainExcerpt } from "../src/lib/excerpt";
 import type { BuildInput } from "../src/render/input";
 import { renderSite } from "../src/render/site";
 import { type BodyNode, paragraph, photo, stored, words } from "./body";
@@ -124,9 +126,24 @@ describe("Notes on the site", () => {
     expect(block.indexOf("The map is not the walk.")).toBeLessThan(block.indexOf("Rename every file."));
   });
 
-  it("draws no notes list when the site has no notes", async () => {
+  it("describes a note in its link previews with its own words, cut at a word like a missing excerpt", async () => {
+    const long = `${"Walk the  long\nway home. ".repeat(30)}End.`;
+    const notes = [entry({ entryId: "n3", type: "note", path: "/notes/ghi789", title: "", body_json: stored(paragraph(long)) })];
+    const note = page(await renderSite(buildInput(notes), async () => null), "/notes/ghi789");
+    const expected = plainExcerpt(long, SEARCH_LIMITS.excerptChars);
+    expect(expected).toMatch(/^Walk the long way home\. .*home\.…$/);
+    expect(expected.length).toBeLessThanOrEqual(SEARCH_LIMITS.excerptChars + 1);
+    // Twitter cards read og:description when there is no twitter:description.
+    for (const tag of ['<meta name="description"', '<meta property="og:description"']) expect(note).toContain(`${tag} content="${expected}">`);
+    expect(page(await render(), "/notes/abc123")).toContain('<meta property="og:description" content="Rename every file. mv a b">');
+  });
+
+  it("draws an empty notes list, with no feed, when the site has no notes", async () => {
     const site = await renderSite(buildInput(ENTRIES.filter((item) => item.type !== "note")), async () => null);
-    expect(site.files.has("/notes")).toBe(false);
+    const list = page(site, "/notes");
+    expect(list).toContain('<h1 class="list-title">Notes</h1><p class="list-subtitle">Short thoughts, quotes and snippets. 0 notes.</p>');
+    expect(list).not.toContain("note-cards");
+    expect(list).not.toContain("/notes/feed.xml");
     expect(site.files.has("/notes/feed.xml")).toBe(false);
   });
 });
@@ -144,5 +161,28 @@ describe("Photo posts and project details", () => {
     const project = page(await render(), "/field-chair");
     for (const text of ["2026", "Furniture", "A library", "Design and making", 'href="/tag/shell"']) expect(project).toContain(text);
     expect(project).toContain('<section class="project-photos" aria-label="Photos, 1"><div class="gallery gallery-grid" data-count="1">');
+  });
+
+  it("heads a project page with a link back to its list and ends it with its first link as a button, as MinimalProjectPortfolio does", async () => {
+    const links = [{ label: "Order one", url: "https://shop.example/chair" }, { label: "Drawings", url: "https://example.com/drawings" }];
+    const fields = JSON.parse(ENTRIES[3]!.fields_json) as Record<string, unknown>;
+    const entries = [...ENTRIES.slice(0, 3), { ...ENTRIES[3]!, fields_json: JSON.stringify({ ...fields, links, status: "archived" }) }];
+    const project = page(await renderSite(buildInput(entries), async () => null), "/field-chair");
+    expect(project).toContain('<header class="col entry-head"><p class="post-meta"><a class="entry-crumb" href="/work">Work</a></p><h1 class="entry-title">Field Chair</h1><p class="standfirst">A low oak chair</p><dl class="project-details"');
+    expect(project).toContain('<footer class="col post-foot"><p class="project-actions"><a class="project-button" href="https://shop.example/chair" rel="noopener">Order one</a><a class="project-link" href="https://example.com/drawings" rel="noopener">Drawings</a></p><ul class="tags" aria-label="Tags">');
+    // The spec's order: facts, gallery, text, links, tags.
+    const order = ['class="project-details"', 'class="project-photos"', 'class="col prose"', 'class="project-actions"', 'class="tags"'].map((marker) => project.indexOf(marker));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(project).not.toContain("Archived");
+  });
+
+  it("marks a portrait gallery photo so a photo post can draw it centred and narrower", async () => {
+    const media = { ...buildInput(ENTRIES).media, tall: { id: "tall", url: "/media/tall.jpg", alt: "A door", width: 800, height: 1000, variants: [], mime: "image/jpeg" } };
+    const body = stored({ type: "gallery", attrs: { layout: "grid", images: [{ src: MEDIA_URL, alt: "The harbour", caption: "" }, { src: "/media/tall.jpg", alt: "A door", caption: "" }] } });
+    const input = { ...buildInput([entry({ entryId: "p2", type: "post", path: "/doors", section: "/blog", title: "Doors", body_json: body, fields_json: JSON.stringify({ format: "photo" }) })]), media };
+    const post = page(await renderSite(input, async () => null), "/doors");
+    expect(post).toContain('<section class="photo-post-photos" aria-label="Photos, 2"><div class="gallery gallery-grid" data-count="2">');
+    expect(post).toContain('<figure class="gallery-item"><span class="shot"><img src="/media/harbour.jpg"');
+    expect(post).toContain('<figure class="gallery-item photo-tall"><span class="shot"><img src="/media/tall.jpg"');
   });
 });

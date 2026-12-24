@@ -21,6 +21,11 @@ export interface PartInput {
   pagination?: { base: string; pagination: Pagination };
   /** The post's contents list, on a post that has one. */
   contents?: readonly ContentsItem[];
+  /**
+   * The search page's results, when a theme without search.html draws it with list.html. The list's
+   * pagination slot holds them, since a results page has no pages of its own.
+   */
+  searchResults?: SafeHtml;
 }
 
 /** What drawing the parts of one page has used, for the page's scripts. */
@@ -51,6 +56,7 @@ export function drawPart(name: KakuPart, input: PartInput, state: PartState): Sa
       return shareButtons(input.share, state.sharesDrawn);
     }
     case "pagination":
+      if (input.searchResults) return input.searchResults;
       return input.pagination ? numberedPagination(input.pagination.base, input.pagination.pagination) : "";
     case "cookie-notice":
       // The shared core already writes the notice first in <body>, where a keyboard or screen reader

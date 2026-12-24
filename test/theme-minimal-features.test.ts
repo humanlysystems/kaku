@@ -11,10 +11,13 @@ import type { StoredProfile } from "../src/content/profiles";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { SEARCH_MARKER } from "../src/render/search";
 import { renderSite, themeScriptNames } from "../src/render/site";
+import { templateTheme } from "../src/theme-format/theme";
 import { BUNDLED_THEMES } from "../themes/bundled.generated";
+import { THEMES } from "../themes/index";
 import sharedPhotosCss from "../themes/shared/photos.css?raw";
 import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import minimalPhotosCss from "../themes/minimal/assets/photos.css?raw";
+import minimalStyle from "../themes/minimal/assets/style.css?raw";
 import minimalPhotoViewer from "../themes/minimal/assets/scripts/photo-viewer.js?raw";
 import { heading, paragraph, photo, stored } from "./body";
 
@@ -105,6 +108,33 @@ describe("Minimal's search", () => {
   });
 });
 
+describe("A template theme without search.html or author.html", () => {
+  /** Draws with Minimal's files minus search.html and author.html, the way an uploaded theme may come. */
+  async function withoutSearchAndAuthor<T>(run: () => Promise<T>): Promise<T> {
+    const { search: _search, author: _author, ...templates } = BUNDLED_THEMES.minimal.templates;
+    const bundled = THEMES.minimal;
+    THEMES.minimal = templateTheme({ ...BUNDLED_THEMES.minimal, templates });
+    try {
+      return await run();
+    } finally {
+      THEMES.minimal = bundled;
+    }
+  }
+
+  it("draws /search with list.html, with Kaku's results where the list's pages go, not with page.html", async () => {
+    const main = await withoutSearchAndAuthor(async () => mainOf(await pageOf(buildInput(), "/search")));
+    expect(main).toContain('<div class="list-head"><h1 class="list-title">Search</h1>');
+    expect(main).toMatch(new RegExp(`<div class="year-list"></div>\\s*${SEARCH_MARKER}\\s*</div>`));
+    expect(main).not.toContain("entry-title");
+  });
+
+  it("draws an author page with list.html, titled with the author's name", async () => {
+    const main = await withoutSearchAndAuthor(async () => mainOf(await pageOf(buildInput(), "/author/sam-lee")));
+    expect(main).toContain('<div class="list-head"><h1 class="list-title">Sam Lee</h1><p class="list-subtitle">I write about &lt;small&gt; tools. 2 posts.</p></div>');
+    expect(main).toContain('<a href="/mornings">Slow mornings</a>');
+  });
+});
+
 describe("Minimal's author pages and author box", () => {
   it("draws the author page with author.html: photo, bio, links and the post count", async () => {
     const main = mainOf(await pageOf(buildInput(), "/author/sam-lee"));
@@ -117,7 +147,8 @@ describe("Minimal's author pages and author box", () => {
   it("links the byline to the author page and draws the author box when the author shows it", async () => {
     const post = await pageOf(buildInput(), "/mornings");
     expect(post).toContain('<p class="post-meta">By <a class="post-author" href="/author/sam-lee">Sam Lee</a> · <time');
-    expect(post).toContain('<p class="byline">By <a href="/author/sam-lee">Sam Lee</a> · Updated');
+    // MinimalPost and MinimalPostAuthorBox have no "By … · Updated …" row under the text.
+    expect(post).not.toContain('class="byline"');
     expect(post).toContain('<aside class="author-box" aria-label="About the author"><span class="shot author-box-photo">');
     // The box sits after the tags and before the older and newer links, as in MinimalPostAuthorBox.
     expect(post.indexOf('class="tags"')).toBeLessThan(post.indexOf('class="author-box"'));
@@ -128,7 +159,7 @@ describe("Minimal's author pages and author box", () => {
     const post = await pageOf(buildInput({ showBox: false }), "/mornings");
     expect(post).not.toContain("author-box");
     expect(post).not.toContain("post-author");
-    expect(post).toContain('<p class="byline">By <a href="/author/sam-lee">Sam Lee</a>');
+    expect(post).not.toContain('class="byline"');
   });
 });
 
@@ -146,6 +177,42 @@ describe("Minimal's counts and pinned posts", () => {
     expect(main).toContain('<span class="pinned-title"><a href="/coast">The coast path</a><time datetime="2025-10-12T09:00:00.000Z">');
     expect(main).not.toContain('<h3 class="year">2025</h3>');
     expect(main.indexOf("Pinned</h3>")).toBeLessThan(main.indexOf('<h3 class="year">2026</h3>'));
+  });
+
+  it("draws a section list by year the same way: the pinned group first, then the years without it", async () => {
+    const main = mainOf(await pageOf(buildInput(), "/blog"));
+    expect(main).toContain('<div class="year-list"><div class="year-group"><h2 class="visually-hidden">Pinned</h2><ol class="dated-list"><li class="dated-row pinned-row"><span class="pinned-cell"><span class="pinned-badge">');
+    expect(main).toContain('<span class="pinned-title"><a href="/coast">The coast path</a><time datetime="2025-10-12T09:00:00.000Z">');
+    expect(main).not.toContain('<h2 class="year">2025</h2>');
+    expect(main.indexOf("Pinned</h2>")).toBeLessThan(main.indexOf('<h2 class="year">2026</h2>'));
+    expect(main.match(/href="\/coast"/g)).toHaveLength(1);
+  });
+
+  it("draws a photo post as a photo row on tag pages, author pages and in the pinned group, as the lists by year do", async () => {
+    const input = buildInput();
+    const photoPost = publication({ entryId: "p4", type: "post", path: "/harbour", section: "/blog", title: "Harbour", tags: ["habits"], author_id: "u1", pinned: 1, body_json: stored(photo("/media/cover.jpg", "A window")), fields_json: JSON.stringify({ format: "photo" }), published_at: "2026-12-20T09:00:00.000Z" });
+    input.entries = [...input.entries, photoPost];
+    const site = await render(input);
+    const row = '<a class="photo-row" href="/harbour" aria-label="Harbour, photo post, 1 photo">';
+    for (const path of ["/tag/habits", "/author/sam-lee", "/blog", "/"]) {
+      const main = mainOf(textOf(site.files.get(path)!.body));
+      expect(main, path).toContain(row);
+      expect(main, path).not.toContain('<a href="/harbour">Harbour</a>');
+    }
+    expect(mainOf(textOf(site.files.get("/")!.body))).toContain(`<span class="pinned-title">${row}`);
+  });
+
+  it("keeps pinned posts first with the Pinned badge in the cards and masonry layouts", async () => {
+    for (const layout of ["cards", "masonry"]) {
+      const input = buildInput();
+      input.settings.reading.sections = input.settings.reading.sections.map((section) => ({ ...section, layout }));
+      const main = mainOf(await pageOf(input, "/blog"));
+      const firstItem = main.slice(main.indexOf("<li>"), main.indexOf("</li>"));
+      expect(firstItem).toContain('href="/coast"');
+      expect(firstItem).toContain('<span class="pinned-badge"><svg aria-hidden="true"');
+      expect(main.match(/class="pinned-badge"/g)).toHaveLength(1);
+      expect(main).not.toContain("Pinned</h2>");
+    }
   });
 });
 
@@ -204,6 +271,19 @@ describe("Minimal's pictures and scripts", () => {
     // A theme folder is self-contained, so Minimal carries copies; this catches drift.
     expect(minimalPhotosCss).toBe(sharedPhotosCss);
     expect(minimalPhotoViewer).toBe(sharedPhotoViewer);
+    expect(sharedPhotosCss).toContain(".kaku-viewer-frame");
     expect(BUNDLED_THEMES.minimal.css).toContain(sharedPhotosCss.trim());
+  });
+
+  it("lets photo-post photos keep their own shape, a portrait one centred at 560px (MinimalPhotoPost)", () => {
+    expect(minimalStyle).toContain(".photo-post-photos .gallery .gallery-item .shot { flex: none; aspect-ratio: auto; }");
+    expect(minimalStyle).toContain(".photo-post-photos .gallery .gallery-item .shot img { height: auto; object-fit: fill; }");
+    expect(minimalStyle).toContain(".photo-post-photos .photo-tall { width: min(100%, 560px); margin-inline: auto; }");
+  });
+
+  it("keeps the author page's date column on a phone while other long lists stack (MinimalAuthorPhone)", () => {
+    const phone = minimalStyle.slice(minimalStyle.indexOf("@media (max-width: 560px)"));
+    expect(phone).toContain(".dated-list-long .dated-row { grid-template-columns: minmax(0, 1fr); gap: 0; }");
+    expect(phone).toContain(".author-posts .dated-list-long .dated-row { grid-template-columns: 100px minmax(0, 1fr); gap: 16px; }");
   });
 });

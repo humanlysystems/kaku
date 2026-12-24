@@ -12,6 +12,18 @@ document.addEventListener("load", (event) => {
 // A failed picture stays hidden. Its frame shows the alt text, never the browser's icon.
 document.addEventListener("error", (event) => {
   const frame = event.target instanceof HTMLImageElement && event.target.closest(".shot");
-  if (frame) frame.dataset.failed = event.target.alt;
+  if (!frame) return;
+  frame.dataset.failed = event.target.alt;
+  keepShape(event.target);
 }, true);
+// WebKit draws a failed picture square, whatever its aspect-ratio or width and height say, so its
+// frame would change height. A zero height with a bottom padding in the picture's proportion keeps
+// the shape, since padding counts from the frame's width, which the picture's width sets.
+function keepShape(image) {
+  const declared = getComputedStyle(image).aspectRatio;
+  const [width, height] = declared.startsWith("auto") ? [image.getAttribute("width"), image.getAttribute("height")].map(Number) : declared.split("/").map(Number);
+  if (!(width > 0 && height > 0)) return;
+  image.style.height = "0";
+  image.style.paddingBottom = (height / width) * 100 + "%";
+}
 `;

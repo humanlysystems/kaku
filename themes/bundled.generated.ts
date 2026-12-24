@@ -519,43 +519,19 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
        },
        {
         "type": "text",
-        "text": "</time><a href=\""
+        "text": "</time>"
        },
        {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "url"
-         ]
-        },
-        "escape": "url",
+        "type": "partial",
+        "name": "entry-link",
         "at": {
          "line": 3,
-         "column": 416
+         "column": 407
         }
        },
        {
         "type": "text",
-        "text": "\">"
-       },
-       {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "title"
-         ]
-        },
-        "escape": "html",
-        "at": {
-         "line": 3,
-         "column": 425
-        }
-       },
-       {
-        "type": "text",
-        "text": "</a></li>"
+        "text": "</li>"
        }
       ],
       "otherwise": [],
@@ -1482,124 +1458,8 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
               }
              },
              {
-              "type": "if",
-              "path": {
-               "kind": "name",
-               "segments": [
-                "isPhotoPost"
-               ]
-              },
-              "negate": false,
-              "then": [
-               {
-                "type": "if",
-                "path": {
-                 "kind": "name",
-                 "segments": [
-                  "cover"
-                 ]
-                },
-                "negate": false,
-                "then": [
-                 {
-                  "type": "partial",
-                  "name": "photo-row",
-                  "at": {
-                   "line": 11,
-                   "column": 406
-                  }
-                 }
-                ],
-                "otherwise": [
-                 {
-                  "type": "text",
-                  "text": "<a href=\""
-                 },
-                 {
-                  "type": "value",
-                  "path": {
-                   "kind": "name",
-                   "segments": [
-                    "url"
-                   ]
-                  },
-                  "escape": "url",
-                  "at": {
-                   "line": 11,
-                   "column": 438
-                  }
-                 },
-                 {
-                  "type": "text",
-                  "text": "\">"
-                 },
-                 {
-                  "type": "value",
-                  "path": {
-                   "kind": "name",
-                   "segments": [
-                    "title"
-                   ]
-                  },
-                  "escape": "html",
-                  "at": {
-                   "line": 11,
-                   "column": 447
-                  }
-                 },
-                 {
-                  "type": "text",
-                  "text": "</a>"
-                 }
-                ],
-                "at": {
-                 "line": 11,
-                 "column": 393
-                }
-               }
-              ],
-              "otherwise": [
-               {
-                "type": "text",
-                "text": "<a href=\""
-               },
-               {
-                "type": "value",
-                "path": {
-                 "kind": "name",
-                 "segments": [
-                  "url"
-                 ]
-                },
-                "escape": "url",
-                "at": {
-                 "line": 11,
-                 "column": 484
-                }
-               },
-               {
-                "type": "text",
-                "text": "\">"
-               },
-               {
-                "type": "value",
-                "path": {
-                 "kind": "name",
-                 "segments": [
-                  "title"
-                 ]
-                },
-                "escape": "html",
-                "at": {
-                 "line": 11,
-                 "column": 493
-                }
-               },
-               {
-                "type": "text",
-                "text": "</a>"
-               }
-              ],
+              "type": "partial",
+              "name": "entry-link",
               "at": {
                "line": 11,
                "column": 374
@@ -2904,11 +2764,36 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             }
            },
            {
+            "type": "if",
+            "path": {
+             "kind": "name",
+             "segments": [
+              "pinned"
+             ]
+            },
+            "negate": false,
+            "then": [
+             {
+              "type": "partial",
+              "name": "pinned-badge",
+              "at": {
+               "line": 7,
+               "column": 681
+              }
+             }
+            ],
+            "otherwise": [],
+            "at": {
+             "line": 7,
+             "column": 667
+            }
+           },
+           {
             "type": "partial",
             "name": "card-date",
             "at": {
              "line": 7,
-             "column": 667
+             "column": 706
             }
            },
            {
@@ -2926,7 +2811,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             "escape": "html",
             "at": {
              "line": 7,
-             "column": 707
+             "column": 746
             }
            },
            {
@@ -2938,7 +2823,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             "name": "card-excerpt",
             "at": {
              "line": 7,
-             "column": 723
+             "column": 762
             }
            },
            {
@@ -3201,11 +3086,36 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
               }
              },
              {
+              "type": "if",
+              "path": {
+               "kind": "name",
+               "segments": [
+                "pinned"
+               ]
+              },
+              "negate": false,
+              "then": [
+               {
+                "type": "partial",
+                "name": "pinned-badge",
+                "at": {
+                 "line": 10,
+                 "column": 502
+                }
+               }
+              ],
+              "otherwise": [],
+              "at": {
+               "line": 10,
+               "column": 488
+              }
+             },
+             {
               "type": "partial",
               "name": "card-date",
               "at": {
                "line": 10,
-               "column": 488
+               "column": 527
               }
              },
              {
@@ -3223,7 +3133,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
               "escape": "html",
               "at": {
                "line": 10,
-               "column": 528
+               "column": 567
               }
              },
              {
@@ -3235,7 +3145,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
               "name": "card-excerpt",
               "at": {
                "line": 10,
-               "column": 544
+               "column": 583
               }
              },
              {
@@ -3258,6 +3168,142 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
            {
             "type": "text",
             "text": "<div class=\"year-list\">"
+           },
+           {
+            "type": "if",
+            "path": {
+             "kind": "name",
+             "segments": [
+              "list",
+              "pinned"
+             ]
+            },
+            "negate": false,
+            "then": [
+             {
+              "type": "text",
+              "text": "<div class=\"year-group\"><h2 class=\"visually-hidden\">Pinned</h2><ol class=\"dated-list\">"
+             },
+             {
+              "type": "each",
+              "path": {
+               "kind": "name",
+               "segments": [
+                "list",
+                "pinned"
+               ]
+              },
+              "body": [
+               {
+                "type": "text",
+                "text": "<li class=\"dated-row pinned-row\"><span class=\"pinned-cell\">"
+               },
+               {
+                "type": "partial",
+                "name": "pinned-badge",
+                "at": {
+                 "line": 12,
+                 "column": 209
+                }
+               },
+               {
+                "type": "text",
+                "text": "</span><span class=\"pinned-title\">"
+               },
+               {
+                "type": "partial",
+                "name": "entry-link",
+                "at": {
+                 "line": 12,
+                 "column": 261
+                }
+               },
+               {
+                "type": "if",
+                "path": {
+                 "kind": "name",
+                 "segments": [
+                  "section",
+                  "showDates"
+                 ]
+                },
+                "negate": false,
+                "then": [
+                 {
+                  "type": "text",
+                  "text": "<time datetime=\""
+                 },
+                 {
+                  "type": "value",
+                  "path": {
+                   "kind": "name",
+                   "segments": [
+                    "publishedAt"
+                   ]
+                  },
+                  "escape": "attribute",
+                  "at": {
+                   "line": 12,
+                   "column": 318
+                  }
+                 },
+                 {
+                  "type": "text",
+                  "text": "\">"
+                 },
+                 {
+                  "type": "helper",
+                  "name": "date",
+                  "args": [
+                   {
+                    "kind": "name",
+                    "segments": [
+                     "publishedAt"
+                    ]
+                   },
+                   {
+                    "kind": "literal",
+                    "value": "short"
+                   }
+                  ],
+                  "escape": "html",
+                  "at": {
+                   "line": 12,
+                   "column": 335
+                  }
+                 },
+                 {
+                  "type": "text",
+                  "text": "</time>"
+                 }
+                ],
+                "otherwise": [],
+                "at": {
+                 "line": 12,
+                 "column": 277
+                }
+               },
+               {
+                "type": "text",
+                "text": "</span></li>"
+               }
+              ],
+              "otherwise": [],
+              "at": {
+               "line": 12,
+               "column": 129
+              }
+             },
+             {
+              "type": "text",
+              "text": "</ol></div>"
+             }
+            ],
+            "otherwise": [],
+            "at": {
+             "line": 12,
+             "column": 24
+            }
            },
            {
             "type": "each",
@@ -3284,7 +3330,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
               "escape": "html",
               "at": {
                "line": 12,
-               "column": 85
+               "column": 477
               }
              },
              {
@@ -3323,7 +3369,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
                 "otherwise": [],
                 "at": {
                  "line": 12,
-                 "column": 158
+                 "column": 550
                 }
                },
                {
@@ -3356,7 +3402,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
                   "escape": "attribute",
                   "at": {
                    "line": 12,
-                   "column": 249
+                   "column": 641
                   }
                  },
                  {
@@ -3381,7 +3427,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
                   "escape": "html",
                   "at": {
                    "line": 12,
-                   "column": 266
+                   "column": 658
                   }
                  },
                  {
@@ -3392,131 +3438,15 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
                 "otherwise": [],
                 "at": {
                  "line": 12,
-                 "column": 208
+                 "column": 600
                 }
                },
                {
-                "type": "if",
-                "path": {
-                 "kind": "name",
-                 "segments": [
-                  "isPhotoPost"
-                 ]
-                },
-                "negate": false,
-                "then": [
-                 {
-                  "type": "if",
-                  "path": {
-                   "kind": "name",
-                   "segments": [
-                    "cover"
-                   ]
-                  },
-                  "negate": false,
-                  "then": [
-                   {
-                    "type": "partial",
-                    "name": "photo-row",
-                    "at": {
-                     "line": 12,
-                     "column": 344
-                    }
-                   }
-                  ],
-                  "otherwise": [
-                   {
-                    "type": "text",
-                    "text": "<a href=\""
-                   },
-                   {
-                    "type": "value",
-                    "path": {
-                     "kind": "name",
-                     "segments": [
-                      "url"
-                     ]
-                    },
-                    "escape": "url",
-                    "at": {
-                     "line": 12,
-                     "column": 376
-                    }
-                   },
-                   {
-                    "type": "text",
-                    "text": "\">"
-                   },
-                   {
-                    "type": "value",
-                    "path": {
-                     "kind": "name",
-                     "segments": [
-                      "title"
-                     ]
-                    },
-                    "escape": "html",
-                    "at": {
-                     "line": 12,
-                     "column": 385
-                    }
-                   },
-                   {
-                    "type": "text",
-                    "text": "</a>"
-                   }
-                  ],
-                  "at": {
-                   "line": 12,
-                   "column": 331
-                  }
-                 }
-                ],
-                "otherwise": [
-                 {
-                  "type": "text",
-                  "text": "<a href=\""
-                 },
-                 {
-                  "type": "value",
-                  "path": {
-                   "kind": "name",
-                   "segments": [
-                    "url"
-                   ]
-                  },
-                  "escape": "url",
-                  "at": {
-                   "line": 12,
-                   "column": 422
-                  }
-                 },
-                 {
-                  "type": "text",
-                  "text": "\">"
-                 },
-                 {
-                  "type": "value",
-                  "path": {
-                   "kind": "name",
-                   "segments": [
-                    "title"
-                   ]
-                  },
-                  "escape": "html",
-                  "at": {
-                   "line": 12,
-                   "column": 431
-                  }
-                 },
-                 {
-                  "type": "text",
-                  "text": "</a>"
-                 }
-                ],
+                "type": "partial",
+                "name": "entry-link",
                 "at": {
                  "line": 12,
-                 "column": 312
+                 "column": 704
                 }
                },
                {
@@ -3527,7 +3457,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
               "otherwise": [],
               "at": {
                "line": 12,
-               "column": 121
+               "column": 513
               }
              },
              {
@@ -3538,7 +3468,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             "otherwise": [],
             "at": {
              "line": 12,
-             "column": 24
+             "column": 416
             }
            },
            {
@@ -4112,10 +4042,10 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
      },
      {
       "type": "text",
-      "text": ".</p></div>\n<ol class=\"note-cards\" aria-label=\"Notes, newest first\">"
+      "text": ".</p></div>\n"
      },
      {
-      "type": "each",
+      "type": "if",
       "path": {
        "kind": "name",
        "segments": [
@@ -4123,231 +4053,257 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "entries"
        ]
       },
-      "body": [
+      "negate": false,
+      "then": [
        {
         "type": "text",
-        "text": "<li><article class=\"note-card\" aria-label=\"Note from "
+        "text": "<ol class=\"note-cards\" aria-label=\"Notes, newest first\">"
        },
        {
-        "type": "helper",
-        "name": "date",
-        "args": [
-         {
-          "kind": "name",
-          "segments": [
-           "publishedAt"
-          ]
-         }
-        ],
-        "escape": "attribute",
-        "at": {
-         "line": 3,
-         "column": 132
-        }
-       },
-       {
-        "type": "text",
-        "text": "\"><div class=\"note-card-top\"><a class=\"note-date\" href=\""
-       },
-       {
-        "type": "value",
+        "type": "each",
         "path": {
          "kind": "name",
          "segments": [
-          "url"
+          "list",
+          "entries"
          ]
         },
-        "escape": "url",
-        "at": {
-         "line": 3,
-         "column": 208
-        }
-       },
-       {
-        "type": "text",
-        "text": "\"><time datetime=\""
-       },
-       {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "publishedAt"
-         ]
-        },
-        "escape": "attribute",
-        "at": {
-         "line": 3,
-         "column": 233
-        }
-       },
-       {
-        "type": "text",
-        "text": "\">"
-       },
-       {
-        "type": "helper",
-        "name": "date",
-        "args": [
-         {
-          "kind": "name",
-          "segments": [
-           "publishedAt"
-          ]
-         },
-         {
-          "kind": "literal",
-          "value": "short"
-         }
-        ],
-        "escape": "html",
-        "at": {
-         "line": 3,
-         "column": 250
-        }
-       },
-       {
-        "type": "text",
-        "text": "</time></a>"
-       },
-       {
-        "type": "if",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "pinned"
-         ]
-        },
-        "negate": false,
-        "then": [
+        "body": [
          {
           "type": "text",
-          "text": "<span class=\"pinned-pill\"><svg aria-hidden=\"true\" width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5M8 3h8l-1 6 3 4H6l3-4z\"/></svg>Pinned</span>"
-         }
-        ],
-        "otherwise": [],
-        "at": {
-         "line": 3,
-         "column": 289
-        }
-       },
-       {
-        "type": "text",
-        "text": "</div><div class=\"nt\">"
-       },
-       {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "html"
-         ]
-        },
-        "escape": "html",
-        "at": {
-         "line": 3,
-         "column": 586
-        }
-       },
-       {
-        "type": "text",
-        "text": "</div>"
-       },
-       {
-        "type": "if",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "tags"
-         ]
-        },
-        "negate": false,
-        "then": [
-         {
-          "type": "text",
-          "text": "<ul class=\"tags\" aria-label=\"Tags\">"
+          "text": "<li><article class=\"note-card\" aria-label=\"Note from "
          },
          {
-          "type": "each",
+          "type": "helper",
+          "name": "date",
+          "args": [
+           {
+            "kind": "name",
+            "segments": [
+             "publishedAt"
+            ]
+           }
+          ],
+          "escape": "attribute",
+          "at": {
+           "line": 3,
+           "column": 152
+          }
+         },
+         {
+          "type": "text",
+          "text": "\"><div class=\"note-card-top\"><a class=\"note-date\" href=\""
+         },
+         {
+          "type": "value",
+          "path": {
+           "kind": "name",
+           "segments": [
+            "url"
+           ]
+          },
+          "escape": "url",
+          "at": {
+           "line": 3,
+           "column": 228
+          }
+         },
+         {
+          "type": "text",
+          "text": "\"><time datetime=\""
+         },
+         {
+          "type": "value",
+          "path": {
+           "kind": "name",
+           "segments": [
+            "publishedAt"
+           ]
+          },
+          "escape": "attribute",
+          "at": {
+           "line": 3,
+           "column": 253
+          }
+         },
+         {
+          "type": "text",
+          "text": "\">"
+         },
+         {
+          "type": "helper",
+          "name": "date",
+          "args": [
+           {
+            "kind": "name",
+            "segments": [
+             "publishedAt"
+            ]
+           },
+           {
+            "kind": "literal",
+            "value": "short"
+           }
+          ],
+          "escape": "html",
+          "at": {
+           "line": 3,
+           "column": 270
+          }
+         },
+         {
+          "type": "text",
+          "text": "</time></a>"
+         },
+         {
+          "type": "if",
+          "path": {
+           "kind": "name",
+           "segments": [
+            "pinned"
+           ]
+          },
+          "negate": false,
+          "then": [
+           {
+            "type": "text",
+            "text": "<span class=\"pinned-pill\"><svg aria-hidden=\"true\" width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5M8 3h8l-1 6 3 4H6l3-4z\"/></svg>Pinned</span>"
+           }
+          ],
+          "otherwise": [],
+          "at": {
+           "line": 3,
+           "column": 309
+          }
+         },
+         {
+          "type": "text",
+          "text": "</div><div class=\"nt\">"
+         },
+         {
+          "type": "value",
+          "path": {
+           "kind": "name",
+           "segments": [
+            "html"
+           ]
+          },
+          "escape": "html",
+          "at": {
+           "line": 3,
+           "column": 606
+          }
+         },
+         {
+          "type": "text",
+          "text": "</div>"
+         },
+         {
+          "type": "if",
           "path": {
            "kind": "name",
            "segments": [
             "tags"
            ]
           },
-          "body": [
+          "negate": false,
+          "then": [
            {
             "type": "text",
-            "text": "<li><a href=\""
+            "text": "<ul class=\"tags\" aria-label=\"Tags\">"
            },
            {
-            "type": "value",
+            "type": "each",
             "path": {
              "kind": "name",
              "segments": [
-              "url"
+              "tags"
              ]
             },
-            "escape": "url",
+            "body": [
+             {
+              "type": "text",
+              "text": "<li><a href=\""
+             },
+             {
+              "type": "value",
+              "path": {
+               "kind": "name",
+               "segments": [
+                "url"
+               ]
+              },
+              "escape": "url",
+              "at": {
+               "line": 3,
+               "column": 694
+              }
+             },
+             {
+              "type": "text",
+              "text": "\">"
+             },
+             {
+              "type": "value",
+              "path": {
+               "kind": "name",
+               "segments": [
+                "label"
+               ]
+              },
+              "escape": "html",
+              "at": {
+               "line": 3,
+               "column": 703
+              }
+             },
+             {
+              "type": "text",
+              "text": "</a></li>"
+             }
+            ],
+            "otherwise": [],
             "at": {
              "line": 3,
-             "column": 674
+             "column": 667
             }
            },
            {
             "type": "text",
-            "text": "\">"
-           },
-           {
-            "type": "value",
-            "path": {
-             "kind": "name",
-             "segments": [
-              "label"
-             ]
-            },
-            "escape": "html",
-            "at": {
-             "line": 3,
-             "column": 683
-            }
-           },
-           {
-            "type": "text",
-            "text": "</a></li>"
+            "text": "</ul>"
            }
           ],
           "otherwise": [],
           "at": {
            "line": 3,
-           "column": 647
+           "column": 620
           }
          },
          {
           "type": "text",
-          "text": "</ul>"
+          "text": "</article></li>"
          }
         ],
         "otherwise": [],
         "at": {
          "line": 3,
-         "column": 600
+         "column": 77
         }
        },
        {
         "type": "text",
-        "text": "</article></li>"
+        "text": "</ol>"
        }
       ],
       "otherwise": [],
       "at": {
        "line": 3,
-       "column": 57
+       "column": 1
       }
      },
      {
       "type": "text",
-      "text": "</ol>\n"
+      "text": "\n"
      },
      {
       "type": "if",
@@ -5661,133 +5617,6 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         }
        },
        {
-        "type": "text",
-        "text": "<p class=\"byline\">By "
-       },
-       {
-        "type": "if",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "entry",
-          "authorProfile"
-         ]
-        },
-        "negate": false,
-        "then": [
-         {
-          "type": "text",
-          "text": "<a href=\""
-         },
-         {
-          "type": "value",
-          "path": {
-           "kind": "name",
-           "segments": [
-            "entry",
-            "authorProfile",
-            "url"
-           ]
-          },
-          "escape": "url",
-          "at": {
-           "line": 14,
-           "column": 271
-          }
-         },
-         {
-          "type": "text",
-          "text": "\">"
-         },
-         {
-          "type": "value",
-          "path": {
-           "kind": "name",
-           "segments": [
-            "entry",
-            "authorProfile",
-            "name"
-           ]
-          },
-          "escape": "html",
-          "at": {
-           "line": 14,
-           "column": 300
-          }
-         },
-         {
-          "type": "text",
-          "text": "</a>"
-         }
-        ],
-        "otherwise": [
-         {
-          "type": "value",
-          "path": {
-           "kind": "name",
-           "segments": [
-            "entry",
-            "author"
-           ]
-          },
-          "escape": "html",
-          "at": {
-           "line": 14,
-           "column": 340
-          }
-         }
-        ],
-        "at": {
-         "line": 14,
-         "column": 235
-        }
-       },
-       {
-        "type": "text",
-        "text": " · Updated <time datetime=\""
-       },
-       {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "entry",
-          "updatedAt"
-         ]
-        },
-        "escape": "attribute",
-        "at": {
-         "line": 14,
-         "column": 390
-        }
-       },
-       {
-        "type": "text",
-        "text": "\">"
-       },
-       {
-        "type": "helper",
-        "name": "date",
-        "args": [
-         {
-          "kind": "name",
-          "segments": [
-           "entry",
-           "updatedAt"
-          ]
-         }
-        ],
-        "escape": "html",
-        "at": {
-         "line": 14,
-         "column": 411
-        }
-       },
-       {
-        "type": "text",
-        "text": "</time></p>"
-       },
-       {
         "type": "if",
         "path": {
          "kind": "name",
@@ -5803,14 +5632,14 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           "name": "kaku/share",
           "at": {
            "line": 14,
-           "column": 469
+           "column": 237
           }
          }
         ],
         "otherwise": [],
         "at": {
          "line": 14,
-         "column": 446
+         "column": 214
         }
        },
        {
@@ -5853,7 +5682,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             "escape": "url",
             "at": {
              "line": 14,
-             "column": 578
+             "column": 346
             }
            },
            {
@@ -5871,7 +5700,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             "escape": "html",
             "at": {
              "line": 14,
-             "column": 587
+             "column": 355
             }
            },
            {
@@ -5882,7 +5711,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           "otherwise": [],
           "at": {
            "line": 14,
-           "column": 545
+           "column": 313
           }
          },
          {
@@ -5893,7 +5722,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "otherwise": [],
         "at": {
          "line": 14,
-         "column": 492
+         "column": 260
         }
        },
        {
@@ -5913,14 +5742,14 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           "name": "author-box",
           "at": {
            "line": 14,
-           "column": 661
+           "column": 429
           }
          }
         ],
         "otherwise": [],
         "at": {
          "line": 14,
-         "column": 626
+         "column": 394
         }
        },
        {
@@ -5939,7 +5768,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           "name": "post-nav",
           "at": {
            "line": 14,
-           "column": 705
+           "column": 473
           }
          }
         ],
@@ -5960,20 +5789,20 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
             "name": "post-nav",
             "at": {
              "line": 14,
-             "column": 748
+             "column": 516
             }
            }
           ],
           "otherwise": [],
           "at": {
            "line": 14,
-           "column": 727
+           "column": 495
           }
          }
         ],
         "at": {
          "line": 14,
-         "column": 684
+         "column": 452
         }
        },
        {
@@ -6181,28 +6010,73 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       }
      },
      {
-      "type": "text",
-      "text": "<p class=\"post-meta\">"
-     },
-     {
-      "type": "value",
+      "type": "if",
       "path": {
        "kind": "name",
        "segments": [
         "entry",
         "project",
-        "status"
+        "list"
        ]
       },
-      "escape": "html",
+      "negate": false,
+      "then": [
+       {
+        "type": "text",
+        "text": "<p class=\"post-meta\"><a class=\"entry-crumb\" href=\""
+       },
+       {
+        "type": "value",
+        "path": {
+         "kind": "name",
+         "segments": [
+          "entry",
+          "project",
+          "list",
+          "url"
+         ]
+        },
+        "escape": "url",
+        "at": {
+         "line": 2,
+         "column": 405
+        }
+       },
+       {
+        "type": "text",
+        "text": "\">"
+       },
+       {
+        "type": "value",
+        "path": {
+         "kind": "name",
+         "segments": [
+          "entry",
+          "project",
+          "list",
+          "label"
+         ]
+        },
+        "escape": "html",
+        "at": {
+         "line": 2,
+         "column": 433
+        }
+       },
+       {
+        "type": "text",
+        "text": "</a></p>"
+       }
+      ],
+      "otherwise": [],
       "at": {
        "line": 2,
-       "column": 350
+       "column": 329
       }
      },
      {
       "type": "text",
-      "text": "</p><h1 class=\"entry-title\">"
+      "text": "<h1 class=\"entry-title\">"
      },
      {
       "type": "value",
@@ -6216,7 +6090,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       "escape": "html",
       "at": {
        "line": 2,
-       "column": 402
+       "column": 500
       }
      },
      {
@@ -6252,7 +6126,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "escape": "html",
         "at": {
          "line": 2,
-         "column": 470
+         "column": 568
         }
        },
        {
@@ -6263,92 +6137,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       "otherwise": [],
       "at": {
        "line": 2,
-       "column": 422
-      }
-     },
-     {
-      "type": "if",
-      "path": {
-       "kind": "name",
-       "segments": [
-        "entry",
-        "project",
-        "links"
-       ]
-      },
-      "negate": false,
-      "then": [
-       {
-        "type": "text",
-        "text": "<p class=\"project-links\">"
-       },
-       {
-        "type": "each",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "entry",
-          "project",
-          "links"
-         ]
-        },
-        "body": [
-         {
-          "type": "text",
-          "text": "<a class=\"project-link\" href=\""
-         },
-         {
-          "type": "value",
-          "path": {
-           "kind": "name",
-           "segments": [
-            "url"
-           ]
-          },
-          "escape": "url",
-          "at": {
-           "line": 2,
-           "column": 614
-          }
-         },
-         {
-          "type": "text",
-          "text": "\" rel=\"noopener\">"
-         },
-         {
-          "type": "value",
-          "path": {
-           "kind": "name",
-           "segments": [
-            "label"
-           ]
-          },
-          "escape": "html",
-          "at": {
-           "line": 2,
-           "column": 638
-          }
-         },
-         {
-          "type": "text",
-          "text": "</a>"
-         }
-        ],
-        "otherwise": [],
-        "at": {
-         "line": 2,
-         "column": 555
-        }
-       },
-       {
-        "type": "text",
-        "text": "</p>"
-       }
-      ],
-      "otherwise": [],
-      "at": {
-       "line": 2,
-       "column": 503
+       "column": 520
       }
      },
      {
@@ -6368,14 +6157,14 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "name": "project-details",
         "at": {
          "line": 2,
-         "column": 703
+         "column": 633
         }
        }
       ],
       "otherwise": [],
       "at": {
        "line": 2,
-       "column": 671
+       "column": 601
       }
      },
      {
@@ -6394,14 +6183,14 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "name": "kaku/share",
         "at": {
          "line": 2,
-         "column": 755
+         "column": 685
         }
        }
       ],
       "otherwise": [],
       "at": {
        "line": 2,
-       "column": 731
+       "column": 661
       }
      },
      {
@@ -6529,6 +6318,151 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       }
      },
      {
+      "type": "text",
+      "text": "<footer class=\"col post-foot\">"
+     },
+     {
+      "type": "if",
+      "path": {
+       "kind": "name",
+       "segments": [
+        "entry",
+        "project",
+        "links"
+       ]
+      },
+      "negate": false,
+      "then": [
+       {
+        "type": "text",
+        "text": "<p class=\"project-actions\">"
+       },
+       {
+        "type": "each",
+        "path": {
+         "kind": "name",
+         "segments": [
+          "entry",
+          "project",
+          "links"
+         ]
+        },
+        "body": [
+         {
+          "type": "if",
+          "path": {
+           "kind": "loop",
+           "variable": "first"
+          },
+          "negate": false,
+          "then": [
+           {
+            "type": "text",
+            "text": "<a class=\"project-button\" href=\""
+           },
+           {
+            "type": "value",
+            "path": {
+             "kind": "name",
+             "segments": [
+              "url"
+             ]
+            },
+            "escape": "url",
+            "at": {
+             "line": 10,
+             "column": 160
+            }
+           },
+           {
+            "type": "text",
+            "text": "\" rel=\"noopener\">"
+           },
+           {
+            "type": "value",
+            "path": {
+             "kind": "name",
+             "segments": [
+              "label"
+             ]
+            },
+            "escape": "html",
+            "at": {
+             "line": 10,
+             "column": 184
+            }
+           },
+           {
+            "type": "text",
+            "text": "</a>"
+           }
+          ],
+          "otherwise": [
+           {
+            "type": "text",
+            "text": "<a class=\"project-link\" href=\""
+           },
+           {
+            "type": "value",
+            "path": {
+             "kind": "name",
+             "segments": [
+              "url"
+             ]
+            },
+            "escape": "url",
+            "at": {
+             "line": 10,
+             "column": 235
+            }
+           },
+           {
+            "type": "text",
+            "text": "\" rel=\"noopener\">"
+           },
+           {
+            "type": "value",
+            "path": {
+             "kind": "name",
+             "segments": [
+              "label"
+             ]
+            },
+            "escape": "html",
+            "at": {
+             "line": 10,
+             "column": 259
+            }
+           },
+           {
+            "type": "text",
+            "text": "</a>"
+           }
+          ],
+          "at": {
+           "line": 10,
+           "column": 114
+          }
+         }
+        ],
+        "otherwise": [],
+        "at": {
+         "line": 10,
+         "column": 85
+        }
+       },
+       {
+        "type": "text",
+        "text": "</p>"
+       }
+      ],
+      "otherwise": [],
+      "at": {
+       "line": 10,
+       "column": 31
+      }
+     },
+     {
       "type": "if",
       "path": {
        "kind": "name",
@@ -6541,7 +6475,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       "then": [
        {
         "type": "text",
-        "text": "<div class=\"col post-foot\"><ul class=\"tags\" aria-label=\"Tags\">"
+        "text": "<ul class=\"tags\" aria-label=\"Tags\">"
        },
        {
         "type": "each",
@@ -6567,8 +6501,8 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           },
           "escape": "url",
           "at": {
-           "line": 11,
-           "column": 96
+           "line": 10,
+           "column": 385
           }
          },
          {
@@ -6585,8 +6519,8 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           },
           "escape": "html",
           "at": {
-           "line": 11,
-           "column": 105
+           "line": 10,
+           "column": 394
           }
          },
          {
@@ -6596,19 +6530,19 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         ],
         "otherwise": [],
         "at": {
-         "line": 11,
-         "column": 63
+         "line": 10,
+         "column": 352
         }
        },
        {
         "type": "text",
-        "text": "</ul></div>\n"
+        "text": "</ul>"
        }
       ],
       "otherwise": [],
       "at": {
        "line": 10,
-       "column": 1
+       "column": 299
       }
      },
      {
@@ -6623,20 +6557,12 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       "negate": false,
       "then": [
        {
-        "type": "text",
-        "text": "<div class=\"col\">"
-       },
-       {
         "type": "partial",
         "name": "project-nav",
         "at": {
-         "line": 13,
-         "column": 39
+         "line": 10,
+         "column": 454
         }
-       },
-       {
-        "type": "text",
-        "text": "</div>"
        }
       ],
       "otherwise": [
@@ -6652,37 +6578,29 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "negate": false,
         "then": [
          {
-          "type": "text",
-          "text": "<div class=\"col\">"
-         },
-         {
           "type": "partial",
           "name": "project-nav",
           "at": {
-           "line": 13,
-           "column": 108
+           "line": 10,
+           "column": 500
           }
-         },
-         {
-          "type": "text",
-          "text": "</div>"
          }
         ],
         "otherwise": [],
         "at": {
-         "line": 13,
-         "column": 70
+         "line": 10,
+         "column": 479
         }
        }
       ],
       "at": {
-       "line": 13,
-       "column": 1
+       "line": 10,
+       "column": 433
       }
      },
      {
       "type": "text",
-      "text": "\n</article>\n"
+      "text": "</footer>\n</article>\n"
      }
     ]
    },
@@ -7120,43 +7038,19 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
        },
        {
         "type": "text",
-        "text": "</time><a href=\""
+        "text": "</time>"
        },
        {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "url"
-         ]
-        },
-        "escape": "url",
+        "type": "partial",
+        "name": "entry-link",
         "at": {
          "line": 3,
-         "column": 161
+         "column": 152
         }
        },
        {
         "type": "text",
-        "text": "\">"
-       },
-       {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "title"
-         ]
-        },
-        "escape": "html",
-        "at": {
-         "line": 3,
-         "column": 170
-        }
-       },
-       {
-        "type": "text",
-        "text": "</a></li>"
+        "text": "</li>"
        }
       ],
       "otherwise": [],
@@ -8026,6 +7920,135 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
        }
       ],
       "otherwise": [],
+      "at": {
+       "line": 1,
+       "column": 1
+      }
+     }
+    ]
+   },
+   "entry-link": {
+    "file": "templates/partials/entry-link.html",
+    "nodes": [
+     {
+      "type": "if",
+      "path": {
+       "kind": "name",
+       "segments": [
+        "isPhotoPost"
+       ]
+      },
+      "negate": false,
+      "then": [
+       {
+        "type": "if",
+        "path": {
+         "kind": "name",
+         "segments": [
+          "cover"
+         ]
+        },
+        "negate": false,
+        "then": [
+         {
+          "type": "partial",
+          "name": "photo-row",
+          "at": {
+           "line": 1,
+           "column": 33
+          }
+         }
+        ],
+        "otherwise": [
+         {
+          "type": "text",
+          "text": "<a href=\""
+         },
+         {
+          "type": "value",
+          "path": {
+           "kind": "name",
+           "segments": [
+            "url"
+           ]
+          },
+          "escape": "url",
+          "at": {
+           "line": 1,
+           "column": 65
+          }
+         },
+         {
+          "type": "text",
+          "text": "\">"
+         },
+         {
+          "type": "value",
+          "path": {
+           "kind": "name",
+           "segments": [
+            "title"
+           ]
+          },
+          "escape": "html",
+          "at": {
+           "line": 1,
+           "column": 74
+          }
+         },
+         {
+          "type": "text",
+          "text": "</a>"
+         }
+        ],
+        "at": {
+         "line": 1,
+         "column": 20
+        }
+       }
+      ],
+      "otherwise": [
+       {
+        "type": "text",
+        "text": "<a href=\""
+       },
+       {
+        "type": "value",
+        "path": {
+         "kind": "name",
+         "segments": [
+          "url"
+         ]
+        },
+        "escape": "url",
+        "at": {
+         "line": 1,
+         "column": 111
+        }
+       },
+       {
+        "type": "text",
+        "text": "\">"
+       },
+       {
+        "type": "value",
+        "path": {
+         "kind": "name",
+         "segments": [
+          "title"
+         ]
+        },
+        "escape": "html",
+        "at": {
+         "line": 1,
+         "column": 120
+        }
+       },
+       {
+        "type": "text",
+        "text": "</a>"
+       }
+      ],
       "at": {
        "line": 1,
        "column": 1
@@ -9188,6 +9211,15 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
      }
     ]
    },
+   "pinned-badge": {
+    "file": "templates/partials/pinned-badge.html",
+    "nodes": [
+     {
+      "type": "text",
+      "text": "<span class=\"pinned-badge\"><svg aria-hidden=\"true\" width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5M8 3h8l-1 6 3 4H6l3-4z\"/></svg>Pinned</span>"
+     }
+    ]
+   },
    "pinned-group": {
     "file": "templates/partials/pinned-group.html",
     "nodes": [
@@ -9207,43 +9239,27 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
       "body": [
        {
         "type": "text",
-        "text": "<li class=\"dated-row pinned-row\"><span class=\"pinned-cell\"><span class=\"pinned-badge\"><svg aria-hidden=\"true\" width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5M8 3h8l-1 6 3 4H6l3-4z\"/></svg>Pinned</span></span><span class=\"pinned-title\"><a href=\""
+        "text": "<li class=\"dated-row pinned-row\"><span class=\"pinned-cell\">"
        },
        {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "url"
-         ]
-        },
-        "escape": "url",
+        "type": "partial",
+        "name": "pinned-badge",
         "at": {
          "line": 1,
-         "column": 467
+         "column": 169
         }
        },
        {
         "type": "text",
-        "text": "\">"
+        "text": "</span><span class=\"pinned-title\">"
        },
        {
-        "type": "value",
-        "path": {
-         "kind": "name",
-         "segments": [
-          "title"
-         ]
-        },
-        "escape": "html",
+        "type": "partial",
+        "name": "entry-link",
         "at": {
          "line": 1,
-         "column": 476
+         "column": 221
         }
-       },
-       {
-        "type": "text",
-        "text": "</a>"
        },
        {
         "type": "if",
@@ -9272,7 +9288,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           "escape": "attribute",
           "at": {
            "line": 1,
-           "column": 537
+           "column": 285
           }
          },
          {
@@ -9297,7 +9313,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
           "escape": "html",
           "at": {
            "line": 1,
-           "column": 554
+           "column": 302
           }
          },
          {
@@ -9308,7 +9324,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
         "otherwise": [],
         "at": {
          "line": 1,
-         "column": 489
+         "column": 237
         }
        },
        {
@@ -10667,7 +10683,7 @@ export const BUNDLED_THEMES: Record<"minimal", ThemeBundle> = {
     ]
    }
   },
-  "css": "/*\n * Photos in posts, shared by every theme: the loading frame, galleries, the frames Appearance › Style\n * draws (AppearanceStylePhotos mockup), justified text and the full-screen view (photo-viewer.js).\n * It reads the variables in the site's generated style.css (src/render/document.ts, styleVariables)\n * and the body classes Kaku adds (styleClasses). A theme may set --surface, --line and --muted to\n * match its own colours; each has a neutral fallback. A theme folder carries a copy of this file\n * among its stylesheets (themes/minimal/assets/photos.css; a test keeps the copy in step).\n */\n\n/* Loading frames: a sheen and a spinner until the picture arrives (src/lib/image-frames-script.ts). */\n.shot { position: relative; display: block; overflow: hidden; background: var(--surface, #EEF0F2); }\n.shot img { display: block; width: 100%; height: auto; }\n.js .shot img { transition: opacity 0.3s ease-out; }\n.js .shot img:not(.loaded) { opacity: 0; color: transparent; }\n.js .shot:not(:has(img.loaded)) { background: linear-gradient(100deg, var(--surface, #EEF0F2) 30%, var(--line, #D1D1D6) 50%, var(--surface, #EEF0F2) 70%) 0 0 / 300% 100%; animation: shot-sheen 1.4s ease-in-out infinite; }\n.js .shot:not(:has(img.loaded))::after { content: \"\"; position: absolute; pointer-events: none; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; box-sizing: border-box; border: 3px solid var(--line, #D1D1D6); border-top-color: var(--accent); border-radius: 50%; animation: shot-spin 0.8s linear infinite; }\n.js .shot[data-failed]:not(:has(img.loaded)) { background: var(--surface, #EEF0F2); animation: none; }\n.js .shot[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 24px; border: 0; border-radius: 0; display: grid; place-items: center; text-align: center; color: var(--muted, #6E6E73); animation: none; }\n@keyframes shot-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }\n@keyframes shot-spin { to { transform: rotate(1turn); } }\n\n/* Galleries. Grid crops to squares in three columns, two columns keeps each photo's shape, and\n   feature sets one tall photo beside two small ones, repeating for every three. */\n.gallery { display: grid; gap: 18px 10px; margin: 2em 0; }\n.gallery-item { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }\n.gallery-item figcaption { font-size: 0.8em; line-height: 1.4; text-align: center; color: var(--muted, #6E6E73); }\n.gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n.gallery-grid .shot { aspect-ratio: 1 / 1; }\n.gallery-grid .shot img, .gallery-feature .shot img { height: 100%; object-fit: cover; }\n.gallery-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }\n.gallery-feature { grid-template-columns: 2fr 1fr; grid-auto-rows: minmax(0, 1fr); }\n.gallery-feature .gallery-item:nth-child(3n + 1) { grid-row: span 2; }\n.gallery-feature .gallery-item .shot { flex: 1; aspect-ratio: 1 / 1; }\n.gallery-feature .gallery-item:nth-child(3n + 1) .shot { aspect-ratio: auto; }\n@media (max-width: 640px) {\n  .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n}\n[data-rounded] .gallery .shot { border-radius: 8px; }\n\n/* Frames around photos in the text and in galleries. Covers are never framed. */\n:is(.kaku-frame-thin, .kaku-frame-wide) :is(.photo-block > .shot, .gallery-item .shot) { box-sizing: border-box; border: var(--photo-frame-side) solid var(--photo-frame-colour); }\n.kaku-frame-wide :is(.photo-block > .shot, .gallery-item .shot) { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }\n.kaku-frame-polaroid :is(.photo-block, .gallery-item) { box-sizing: border-box; padding: var(--photo-frame-side) var(--photo-frame-side) var(--photo-frame-bottom); background: var(--photo-frame-colour); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14); }\n/* With the caption in the band, the band holds it; otherwise it sits under the frame like any caption. */\n.kaku-frame-polaroid.kaku-caption-band :is(figure.photo-block, figure.gallery-item):has(figcaption) { padding-bottom: 0; }\n.kaku-frame-polaroid.kaku-caption-band :is(.photo-block, .gallery-item) figcaption { display: flex; align-items: center; justify-content: center; min-height: var(--photo-frame-bottom); margin: 0; color: #3A3A3C; }\n.kaku-frame-polaroid:not(.kaku-caption-band) :is(.photo-block, .gallery-item) figcaption { margin: calc(var(--photo-frame-bottom) + 8px) calc(var(--photo-frame-side) * -1) calc(var(--photo-frame-bottom) * -1); }\n\n/* Text alignment: justified only from the width style.css sets, with hyphenation. Headings,\n   captions, lists and quotes stay left aligned, since they only hold paragraphs' own text. */\n:is(.prose, .kaku-prose) > p { text-align: var(--text-align, left); hyphens: var(--text-hyphens, manual); -webkit-hyphens: var(--text-hyphens, manual); }\n\n/* The full-screen view (MinimalLightbox mockup): black, with the photo at full size and no frame. */\n.kaku-viewer-opens { cursor: zoom-in; }\n.kaku-viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 20px 24px 32px; box-sizing: border-box; border: 0; background: #000000; color: #FFFFFF; font-family: var(--font-body, system-ui, sans-serif); }\n.kaku-viewer[open] { display: grid; grid-template: \"count count close\" auto \"previous figure next\" minmax(0, 1fr) / 48px minmax(0, 1fr) 48px; align-items: center; gap: 16px 32px; animation: kaku-viewer-in 0.2s ease-out; }\n.kaku-viewer.kaku-viewer-still[open] { animation: none; }\n.kaku-viewer::backdrop { background: #000000; }\n.kaku-viewer-count { grid-area: count; margin: 0; padding-left: 8px; font-size: 14px; color: #D1D1D6; }\n.kaku-viewer-button[aria-label=\"Close full-screen view\"] { grid-area: close; }\n.kaku-viewer-button[aria-label=\"Previous photo\"] { grid-area: previous; }\n.kaku-viewer-button[aria-label=\"Next photo\"] { grid-area: next; }\n.kaku-viewer-figure { grid-area: figure; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 0; height: 100%; }\n.kaku-viewer-image { max-width: 100%; max-height: calc(100dvh - 180px); object-fit: contain; border-radius: 0; }\n.kaku-viewer-caption { font-size: 18px; font-style: italic; line-height: 1.4; color: #F2F2F7; text-align: center; }\n.kaku-viewer-button { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; cursor: pointer; }\n.kaku-viewer-button:hover { background: rgba(255, 255, 255, 0.24); }\n.kaku-viewer-button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }\n.kaku-viewer-button[hidden] { display: none; }\n@keyframes kaku-viewer-in { from { opacity: 0; } to { opacity: 1; } }\n@media (max-width: 640px) {\n  .kaku-viewer { padding: 12px 12px 28px; }\n  .kaku-viewer[open] { grid-template: \". . close\" auto \"figure figure figure\" minmax(0, 1fr) \"previous count next\" auto / 48px minmax(0, 1fr) 48px; gap: 12px; }\n  .kaku-viewer-count { padding: 0; text-align: center; }\n  .kaku-viewer-image { max-width: calc(100% + 24px); margin: 0 -12px; }\n  .kaku-viewer-caption { font-size: 17px; padding: 0 8px; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .js .shot:not(:has(img.loaded)), .js .shot:not(:has(img.loaded))::after { animation: none; }\n  .js .shot img { transition: none; }\n  .kaku-viewer[open] { animation: none; }\n}\n\n/* Minimal's stylesheet. Colours are variables so light, dark and the visitor's own setting share\n   every rule; --accent, --font-heading and --font-body come from Style settings. Sizes are in rem so\n   the text size setting scales the whole page. Measurements follow the Minimal mocks.\n   The rules for the parts Kaku draws (comments, forms, newsletter, cookie notice) keep the layout\n   every bundled theme shares; Minimal sets the variables they read. photos.css, loaded before this\n   file, is the shared copy of the photo rules (loading frames, galleries, frames, full-screen view). */\n\n@font-face { font-family: \"IBM Plex Sans\"; font-style: normal; font-weight: 400; font-display: swap; src: asset(fonts/ibm-plex-sans-latin-400-normal.woff2) format(\"woff2\"); }\n@font-face { font-family: \"IBM Plex Sans\"; font-style: normal; font-weight: 500; font-display: swap; src: asset(fonts/ibm-plex-sans-latin-500-normal.woff2) format(\"woff2\"); }\n@font-face { font-family: \"IBM Plex Sans\"; font-style: normal; font-weight: 600; font-display: swap; src: asset(fonts/ibm-plex-sans-latin-600-normal.woff2) format(\"woff2\"); }\n\n:root {\n  color-scheme: light;\n  --bg: #FFFFFF;\n  --text: #1D1D1F;\n  --muted: #6E6E73;\n  --secondary: #48484A;\n  --line: #E5E5EA;\n  --chip-line: #D2D2D7;\n  --slot: #EEF0F2;\n  --off: #D2D2D7;\n  --invert-bg: #1D1D1F;\n  --invert-text: #FFFFFF;\n  --accent-text: var(--accent, #C2410C);\n  --field-line: #8E8E93;\n  --field-bg: #FFFFFF;\n  --pressed: #F2F2F4;\n  --badge-line: #C7C7CC;\n  --mark: #FFF0B3;\n  --surface: var(--slot);\n  --ui: \"IBM Plex Sans\", -apple-system, system-ui, sans-serif;\n  --reading: var(--font-body, Charter), Charter, \"Iowan Old Style\", Georgia, serif;\n  --title: var(--font-heading, Charter), Charter, \"Iowan Old Style\", Georgia, serif;\n  --radius: 0px;\n  --frame: 680px;\n  --wide: 1040px;\n  --gutter: 24px;\n}\n[data-mode=\"dark\"] {\n  color-scheme: dark;\n  --bg: #121214;\n  --text: #F2F2F4;\n  --muted: #A1A1A6;\n  --secondary: #C7C7CC;\n  --line: #2C2C2E;\n  --chip-line: #3A3A3C;\n  --slot: #1E1E21;\n  --off: #48484A;\n  --invert-bg: #F2F2F4;\n  --invert-text: #121214;\n  --field-line: #636366;\n  --field-bg: #1E1E21;\n  --pressed: #2C2C2E;\n  --badge-line: #48484A;\n  --mark: #5C4A00;\n  /* An accent picked for white pages can be too dark on #121214. The manifest names the dark tone of\n     some accents; mixing in white keeps the others legible. */\n  --accent-text: var(--accent-on-dark, color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF));\n }\n@media (prefers-color-scheme: dark) {\n  [data-mode=\"auto\"] {\n  color-scheme: dark;\n  --bg: #121214;\n  --text: #F2F2F4;\n  --muted: #A1A1A6;\n  --secondary: #C7C7CC;\n  --line: #2C2C2E;\n  --chip-line: #3A3A3C;\n  --slot: #1E1E21;\n  --off: #48484A;\n  --invert-bg: #F2F2F4;\n  --invert-text: #121214;\n  --field-line: #636366;\n  --field-bg: #1E1E21;\n  --pressed: #2C2C2E;\n  --badge-line: #48484A;\n  --mark: #5C4A00;\n  /* An accent picked for white pages can be too dark on #121214. The manifest names the dark tone of\n     some accents; mixing in white keeps the others legible. */\n  --accent-text: var(--accent-on-dark, color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF));\n }\n}\n[data-rounded] { --radius: 6px; }\n\nhtml { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }\n[data-text-size=\"small\"] { font-size: 93.75%; }\n[data-text-size=\"large\"] { font-size: 112.5%; }\n\n*, *::before, *::after { box-sizing: border-box; }\nbody { margin: 0; background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 0.9375rem; line-height: 1.5; }\na { color: inherit; text-decoration: none; }\na:hover { text-decoration: underline; text-underline-offset: 3px; }\na:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }\nul, ol { list-style: none; margin: 0; padding: 0; }\nimg { max-width: 100%; height: auto; }\nh1, h2, h3, p, figure { margin: 0; }\n\n.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }\n.skip-link { position: absolute; left: 12px; top: -100px; z-index: 20; padding: 10px 16px; border-radius: 22px; background: var(--invert-bg); color: var(--invert-text); font-weight: 600; }\n.skip-link:focus { top: 12px; }\n\n/* Frame: header, main and footer share one centred column. */\n.page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }\n.frame { flex: 1; display: flex; flex-direction: column; }\n.layout-wide { --frame: var(--wide); }\n.site-header, .site-footer, main { width: 100%; max-width: var(--frame); margin: 0 auto; }\n.site-header { padding: 40px var(--gutter) 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }\nmain { flex: 1; padding: 72px var(--gutter) 80px; }\nmain:focus { outline: none; }\n\n.site-mark { box-sizing: content-box; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--text); display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 0.75rem; font-weight: 600; flex: none; }\n.site-mark:hover { text-decoration: none; }\n.site-mark img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }\n\n/* Header menu at the top, with one level of sub-items in a drop-down. */\n.menu-desktop > ul { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 0.875rem; color: var(--muted); }\n.menu-desktop a[aria-current] { color: var(--text); }\n.menu-desktop .has-children { position: relative; }\n.menu-desktop .has-children > ul { display: none; position: absolute; top: 100%; left: -14px; z-index: 5; min-width: 180px; margin-top: 8px; padding: 10px 14px; flex-direction: column; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }\n/* A transparent bridge keeps the drop-down open while the pointer crosses the gap above it. */\n.menu-desktop .has-children > ul::before { content: \"\"; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }\n.menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: flex; }\n\n/* Phone menu: a <details> whose open panel covers the page. */\n.menu-phone { display: none; }\n.menu-phone > summary { list-style: none; min-height: 44px; display: inline-flex; align-items: center; font-size: 0.875rem; color: var(--text); cursor: pointer; }\n.menu-phone > summary::-webkit-details-marker { display: none; }\n.menu-open, .menu-close { display: inline-flex; align-items: center; gap: 8px; }\n.menu-close, .menu-phone[open] .menu-open { display: none; }\n.menu-phone[open] .menu-close { display: inline-flex; }\n.menu-phone-panel { position: fixed; inset: 0; z-index: -1; overflow-y: auto; padding: 104px 20px 40px; background: var(--bg); }\n.menu-phone-list { border-top: 1px solid var(--line); }\n.menu-phone-list a { display: flex; align-items: center; min-height: 57px; border-bottom: 1px solid var(--line); font-size: 1.5rem; font-weight: 500; }\n.menu-phone-list ul a { padding-left: 20px; font-size: 1.125rem; min-height: 48px; }\n.menu-phone-extra { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: calc(32px - (44px - 1.5em) / 2); font-size: 0.875rem; color: var(--muted); }\n.menu-phone-extra a { display: inline-flex; align-items: center; min-height: 44px; }\n\n/* Footer: footer menu, feed and social links on one line, the credit line beside them. */\n.site-footer { padding: 24px var(--gutter) 40px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 0.8125rem; color: var(--muted); }\n.site-footer nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }\n.footer-menu, .footer-extra { display: flex; flex-wrap: wrap; gap: 6px 18px; }\n.footer-menu:empty { display: none; }\n\n/* Shared type. */\n.stack { display: flex; flex-direction: column; gap: 64px; }\n.label { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }\n.more-link { align-self: flex-start; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }\n.list-head { display: flex; flex-direction: column; gap: 8px; }\n.list-title { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }\n.list-subtitle { font-size: 1rem; color: var(--muted); }\n\n/* Home. */\n.intro { display: flex; flex-direction: column; gap: 4px; }\n.intro-name { font-size: 1rem; font-weight: 600; }\n.intro-tagline { font-size: 1rem; color: var(--muted); }\n.intro-text { max-width: 520px; font-size: 1.0625rem; line-height: 1.6; }\n:is(.intro-name, .intro-tagline) + .intro-text { margin-top: 20px; }\n.intro-text + .intro-text { margin-top: 12px; }\n.home-block { display: flex; flex-direction: column; gap: 28px; }\n.home-block:has(.project-rows) { gap: 16px; }\n\n/* List by year. */\n.year-list { display: flex; flex-direction: column; gap: 36px; }\n.home-block .year-list { gap: 28px; }\n.year-group { display: flex; flex-direction: column; gap: 10px; }\n.year { font-size: 0.9375rem; font-weight: 600; }\n.dated-list { display: flex; flex-direction: column; }\n.dated-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0; }\n.dated-row.no-date { grid-template-columns: minmax(0, 1fr); }\n.dated-row time { color: var(--muted); font-variant-numeric: tabular-nums; }\n.dated-list-long .dated-row { grid-template-columns: 112px minmax(0, 1fr); }\n\n/* Cards: covers at the theme's 3:2 shape; a post without one keeps a bordered text card. */\n.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; }\n.cards-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n.card, .tile { display: flex; flex-direction: column; gap: 10px; }\n.card:hover, .tile:hover { text-decoration: none; }\n.card:hover .card-title, .tile:hover .tile-title { text-decoration: underline; text-underline-offset: 3px; }\n.card-image { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); background: var(--slot); }\n.card-text { padding: 20px 18px 20px 20px; border: 1px solid var(--line); border-radius: max(var(--radius), 6px); }\n.card-date { font-size: 0.8125rem; color: var(--muted); }\n.card-title { font-size: 1.125rem; line-height: 1.35; font-weight: 600; }\n.card-excerpt { color: var(--muted); }\n\n/* Masonry: photos keep their own shape. */\n.masonry { column-count: 3; column-gap: 24px; }\n.masonry > li { break-inside: avoid; margin: 0 0 24px; }\n.tile { gap: 8px; }\n.tile-image { width: 100%; height: auto; border-radius: var(--radius); background: var(--slot); }\n.tile-title { font-size: 0.875rem; font-weight: 500; }\n.tile.card-text .tile-title { font-size: 1.125rem; font-weight: 600; line-height: 1.35; }\n\n/* Projects. */\n.project-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }\n.project-rows > li:last-child { border-bottom: 1px solid var(--line); }\n.project-name { font-weight: 500; }\n.project-status { font-size: 0.8125rem; color: var(--muted); }\n.project-line { grid-column: 1 / -1; color: var(--muted); }\n.project-group { display: flex; flex-direction: column; gap: 6px; }\n.project { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid var(--line); }\n.project.no-icon { grid-template-columns: minmax(0, 1fr) auto; }\n.project > .project-icon { grid-row: span 3; }\n.project-icon { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--slot); }\n.project-icon-empty { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.375rem; font-weight: 500; }\n.project-title { font-size: 1.0625rem; font-weight: 600; }\n.project .project-line, .project .project-links { grid-column: 2 / -1; }\n.project.no-icon .project-line, .project.no-icon .project-links { grid-column: 1 / -1; }\n.project-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.875rem; }\n.project-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }\n.project-links .more-link { align-self: auto; }\n\n/* Pages of a list. */\n.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }\n.pager ol { display: flex; gap: 4px; }\n.pager-newer { color: var(--muted); }\n.pager-older { color: var(--accent-text); font-weight: 500; }\n.pager-off { color: var(--off); }\n.pager-number, .pager-gap { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 18px; }\n.pager-number[aria-current=\"page\"] { background: var(--invert-bg); color: var(--invert-text); font-weight: 600; }\n\n/* Entries: a 960px main holds the 912px wide cover; text sits in a 680px column inside it. */\n.view-entry main { max-width: 960px; }\n.view-entry.width-full main { max-width: none; }\n.col { width: 100%; max-width: calc(680px - 2 * var(--gutter)); margin-inline: auto; }\n.width-wide .col { max-width: 912px; }\n.width-full .col { max-width: none; }\n.post, .page-entry, .project-entry { display: flex; flex-direction: column; gap: 32px; }\n.page-entry { gap: 28px; }\n.entry-head { display: flex; flex-direction: column; gap: 14px; }\n.post-meta { font-size: 0.875rem; color: var(--muted); }\n.entry-title { font-family: var(--title); font-size: 2.5rem; line-height: 1.15; letter-spacing: -0.015em; font-weight: 700; }\n.standfirst { font-family: var(--reading); font-size: 1.3125rem; line-height: 1.5; color: var(--secondary); }\n.cover-full { width: 100%; }\n.cover img { display: block; width: 100%; border-radius: var(--radius); background: var(--slot); }\n.cover-full img { aspect-ratio: 16 / 9; object-fit: cover; }\n.cover-inline img { aspect-ratio: 3 / 2; object-fit: cover; }\n.page-portrait { width: 160px; }\n.page-portrait img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; background: var(--slot); }\n.post-foot { display: flex; flex-direction: column; gap: 20px; }\n.byline { font-size: 0.875rem; color: var(--muted); }\n.tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }\n.tags a { position: relative; display: inline-block; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 14px; color: var(--secondary); }\n.post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }\n.post-nav a { display: flex; flex-direction: column; gap: 2px; }\n.post-nav-label { color: var(--muted); }\n.post-nav-title { font-weight: 500; }\n.post-nav a:hover .post-nav-title { text-decoration: underline; text-underline-offset: 3px; }\n.post-nav-newer { grid-column: 2; text-align: right; }\n.project-entry .project-icon { margin-bottom: 4px; }\n\n/* Reading text. */\n.prose > * + * { margin-top: 22px; }\n.prose > :first-child { margin-top: 0; }\n.prose p, .prose li { font-family: var(--reading); font-size: 1.1875rem; line-height: 1.7; }\n.prose h2, .prose h3, .prose h4 { font-family: var(--ui); font-weight: 600; line-height: 1.3; }\n.prose h2 { font-size: 1.375rem; margin-top: 34px; }\n.prose h3 { font-size: 1.125rem; margin-top: 30px; }\n.prose h4 { font-size: 1rem; margin-top: 26px; }\n.prose a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }\n.prose ul, .prose ol { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }\n.prose ul { list-style: disc; }\n.prose ol { list-style: decimal; }\n.prose li { line-height: 1.6; }\n.prose li > ul, .prose li > ol { margin-top: 8px; }\n.prose blockquote { margin: 30px 0 8px; padding: 0 0 0 20px; border-left: 3px solid var(--accent-text); }\n.prose blockquote + * { margin-top: 30px; }\n.prose blockquote p { font-size: 1.5rem; line-height: 1.45; font-style: italic; }\n.prose img { display: block; border-radius: var(--radius); }\n/* Pages set their headings a little looser than posts, and the policy keeps each one close to its text. */\n.page-entry .prose h2 { line-height: 1.5; }\n.prose-policy > * + * { margin-top: 10px; }\n.prose-policy h2 { margin-top: 44px; }\n.prose-policy > .policy-updated { margin-top: 32px; }\n.prose .standalone-link { font-family: var(--ui); font-size: 0.875rem; font-weight: 500; line-height: 1.5; }\n.prose .standalone-link a { text-decoration: none; }\n.prose .standalone-link a:hover { text-decoration: underline; }\n.prose p.photo-block { line-height: 0; }\n.prose figcaption { margin-top: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-align: center; }\n/* Exactly two photos in a row sit side by side; three or more keep the full column each. */\n.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) { float: left; width: calc(50% - 6px); margin-top: 30px; }\n.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block { width: calc(50% - 6px); margin: 30px 0 30px auto; }\n.prose .photo-block:has(+ .photo-block) img, .prose .photo-block + .photo-block img { width: 100%; }\n.prose .photo-block + .photo-block + * { clear: both; }\n/* Two or more photos in one paragraph sit side by side, as the post mock shows. */\n.prose p:has(> img + img) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 30px; line-height: 0; }\n.prose p:has(> img + img) img { width: 100%; height: 100%; aspect-ratio: 4 / 5; object-fit: cover; }\n.prose figure.embed iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: var(--radius); }\n.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 40px; }\n.prose code { font-family: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.875em; padding: 1px 5px; border-radius: 4px; background: var(--slot); }\n.prose pre { overflow-x: auto; padding: 16px 18px; border-radius: 6px; background: var(--slot); font-size: 0.875rem; line-height: 1.6; }\n.prose pre code { padding: 0; background: none; font-size: inherit; }\n.prose table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }\n.prose th, .prose td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }\n.prose th { font-weight: 600; }\n.prose strong { font-weight: 700; }\n\n/* 404. */\n.not-found { display: flex; flex-direction: column; gap: 14px; padding: 40px 0; }\n/* Its heading has the frame's own line height, unlike a list's title. */\n.not-found .list-title { line-height: 1.5; letter-spacing: 0; }\n.not-found-code { font-size: 0.875rem; color: var(--muted); }\n.not-found-text { max-width: 480px; font-size: 1.0625rem; color: var(--secondary); }\n.not-found-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; font-weight: 500; color: var(--accent-text); }\n\n/* Comments, the contact form and the support button, as in PostComments and MinimalContact: Charter\n   for headings and comment text, Plex for the rest, rounded fields and a pill button. */\n\n/* Comments, contact form, newsletter signup and support button: shared layout */\n.comments,.comment-form,.contact-form,.support,.newsletter{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}\n.comments{display:flex;flex-direction:column;gap:4px;color:var(--form-text)}\n.comments-title{margin:0 0 6px;font-family:var(--form-title-font);font-size:1.6em;font-weight:var(--form-title-weight,700);line-height:1.2}\n.comment-list,.comment-replies{list-style:none;margin:0;padding:0}\n.comment{display:flex;flex-direction:column;gap:6px;padding:18px 0 4px}\n.comment-list>.comment{border-top:1px solid var(--form-line)}\n.comment-replies>.comment{margin-left:28px;padding-left:16px;border-left:2px solid var(--form-line)}\n.comment-meta{margin:0;font-size:.8667em;color:var(--form-muted)}\n.comment-name{color:var(--form-text);font-weight:600}\n.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.8462em;font-weight:600;vertical-align:1px}\n.comment-body{font-family:var(--form-body-font);font-size:1.1333em;line-height:1.6;overflow-wrap:anywhere}\n.comment-body p{margin:0 0 .6em}\n.comment-body p:last-child{margin-bottom:0}\n.comment-body a{text-decoration:underline;text-underline-offset:3px}\n.comment-deleted-note{margin:0;font-size:.8667em;font-style:italic;color:var(--form-muted)}\n.comment-reply,.comment-cancel-reply{align-self:flex-start;display:inline-flex;align-items:center;min-height:32px;font-size:.8667em;font-weight:600;color:var(--form-text);cursor:pointer}\n.comment-reply:hover,.comment-cancel-reply:hover{text-decoration:underline;text-underline-offset:3px}\n.comments-closed{margin:12px 0 0;padding-top:18px;border-top:1px solid var(--form-line);font-size:.9333em;color:var(--form-muted)}\n\n/* Pill: a <details> holds the form. An open box drops its pill from view, since the form has its own\n   heading; the pill shows again on keyboard focus, so a keyboard can still close the box. */\n.comment-pill{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;border:var(--form-pill-border,1px solid var(--form-text));border-radius:var(--form-pill-radius,var(--form-button-radius,0));color:var(--form-pill-text,var(--form-text));font-size:.9333em;font-weight:500;cursor:pointer;list-style:none}\n.comment-pill::-webkit-details-marker{display:none}\n.comment-pill:hover{text-decoration:underline;text-underline-offset:3px}\n.comment-pill:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}\n.pill-narrow{display:none}\n.comment-form-box[open]>.comment-pill:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}\n/* A Reply, or a send the server refused, opens the form without the pill. Pointing at Reply first\n   renders the form at no height: only a rendered radio takes the focus that scrolls to the form. */\n@supports selector(::details-content){\n.comments:has(.comment-reply:hover) .comment-form-box:not([open])::details-content{content-visibility:visible;height:0;overflow:clip}\n.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-form-box:not([open])::details-content,.comments:has(.form-notice-error:target) .comment-form-box:not([open])::details-content{content-visibility:visible;height:auto;overflow:visible}\n.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-pill,.comments:has(.form-notice-error:target) .comment-pill{display:none}\n}\n\n.comment-form,.contact-form{display:flex;flex-direction:column;gap:var(--form-gap,14px);color:var(--form-text)}\n.comment-form{margin-top:24px;padding-top:18px;border-top:1px solid var(--form-line)}\n.comment-form-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}\n.comment-form-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}\n/* Only the checked radio's title shows; Cancel reply hides while the form is a new comment. */\n.reply-radio:not(:checked)+.reply-title{display:none}\n.reply-radio:focus-visible+.reply-title{outline:2px solid currentColor;outline-offset:3px}\n.comment-form-head:has(#reply-to-none:checked) .comment-cancel-reply{display:none}\n.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--form-gap,14px)}\n.form-field{display:flex;flex-direction:column;gap:6px}\n.field-label{font-size:.8667em;font-weight:600}\n.field-hint{font-weight:400;color:var(--form-muted)}\n.form-field input,.form-field textarea{box-sizing:border-box;width:100%;min-height:var(--form-field-height,44px);padding:10px 12px;border:1px solid var(--form-field-border);border-radius:var(--form-radius,0);background:var(--form-field-bg);color:var(--form-text);font:inherit}\n.form-field textarea{line-height:1.5;resize:vertical}\n.form-field input:focus-visible,.form-field textarea:focus-visible{outline:2px solid var(--form-text);outline-offset:1px}\n.form-turnstile{min-height:65px}\n.form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}\n.form-button{min-height:var(--form-button-height,44px);padding:0 var(--form-button-padding,22px);border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}\n.form-button:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}\n.form-note{font-size:.8667em;color:var(--form-muted)}\n/* The honeypot sits off the page rather than display:none, which some scripts check for. */\n.form-honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}\n.form-notices{display:contents}\n.form-notice{display:none;margin:0;padding:12px 14px;border:1px solid;border-left-width:4px;border-radius:var(--form-radius,0);font-size:.9333em;scroll-margin-top:24px}\n.form-notice:target{display:block}\n.form-notice-success{border-color:var(--form-success,#1F7A3A)}\n.form-notice-error{border-color:var(--form-error,#B42318)}\n.contact-email{margin:0;font-size:.9333em;color:var(--form-muted)}\n.contact-email a{color:var(--form-text);text-decoration:underline;text-underline-offset:3px}\n\n.newsletter{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:32px 0 0;padding-top:18px;border-top:1px solid var(--form-line);color:var(--form-text)}\n.newsletter-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}\n.newsletter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}\n.newsletter-row .form-field{flex:1 1 240px}\n.newsletter .form-note{margin:0}\n\n.support{margin:0}\n.support-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font-size:.8667em;font-weight:600;text-decoration:none}\n.support-link:hover{text-decoration:underline;text-underline-offset:3px}\n.support-link:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}\n\n@media (max-width:600px){\n/* A phone shows the comments once their pill is pressed, or when an address or a Reply leads to them. */\n.comments-folded:not(:has(.comment-form-box[open])):not(:has(:target)):not(:target):not(:has(.reply-radio:checked:not(#reply-to-none))) .comment-list{display:none}\n.pill-wide{display:none}\n.comments-folded .pill-narrow{display:inline}\n.form-row{grid-template-columns:1fr}\n.comment-replies>.comment{margin-left:10px;padding-left:12px}\n.comment-reply,.comment-cancel-reply{min-height:44px}\n}\n\n/* The cookie notice, as in MinimalCookies: a rounded card with two pill buttons. */\n\n/* Cookie notice and privacy policy: shared layout. The card stays under every theme's open menus. */\n.cookie-notice{position:fixed;right:24px;bottom:24px;z-index:9;box-sizing:border-box;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--cookie-border);border-radius:var(--cookie-radius,0);background:var(--cookie-bg);color:var(--cookie-text);box-shadow:var(--cookie-shadow,none);font-family:var(--cookie-font,inherit);font-size:15px;line-height:1.5;overflow-wrap:anywhere}\n.cookie-notice[hidden],.cookie-change[hidden]{display:none}\n.cookie-notice:focus{outline:none}\n.cookie-notice:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}\n.cookie-notice p{margin:0}\n.cookie-notice a{text-decoration:underline;text-underline-offset:3px}\n.cookie-actions{display:flex;gap:10px}\n/* Decline and Accept look the same, so neither answer is pushed. */\n.cookie-actions button{flex:1;min-height:44px;padding:0 16px;border:var(--cookie-button-border,0);border-radius:var(--cookie-button-radius,0);background:var(--cookie-button-bg);color:var(--cookie-button-text);font:inherit;font-weight:var(--cookie-button-weight,400);cursor:pointer}\n.cookie-actions button:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}\n.prose>.cookie-change{display:inline-block;align-self:flex-start;min-height:44px;margin-top:var(--cookie-change-gap,-12px);padding:0;border:0;background:none;color:var(--cookie-link);font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}\n.prose>.cookie-change[hidden]{display:none}\n.prose>.cookie-change:focus-visible{outline:2px solid currentColor;outline-offset:3px}\n.page-body .prose:has(>.policy-updated){max-width:680px}\n.prose>.policy-updated{font-size:.875rem;opacity:.75}\n@media (max-width:600px){.cookie-notice{right:16px;bottom:16px;left:16px;width:auto;max-width:none}}\n@media print{.cookie-notice{display:none}}\n\n.cookie-notice, .cookie-change {\n  --cookie-bg: var(--field-bg); --cookie-text: var(--text); --cookie-border: var(--chip-line); --cookie-radius: 14px; --cookie-shadow: 0 12px 32px rgba(0,0,0,.12); --cookie-font: var(--ui);\n  --cookie-button-bg: var(--invert-bg); --cookie-button-text: var(--invert-text); --cookie-button-radius: 22px; --cookie-button-weight: 500;\n  --cookie-link: var(--accent-text); --cookie-change-gap: 11px;\n}\n.comments, .comment-form, .contact-form, .support, .newsletter {\n  --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);\n  --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;\n  --form-button-bg: var(--invert-bg); --form-button-text: var(--invert-text); --form-button-radius: 22px;\n  --form-badge-bg: var(--invert-bg); --form-badge-text: var(--invert-text);\n  --form-title-font: var(--title); --form-body-font: var(--reading); --form-ui-font: var(--ui);\n}\n.contact-form { --form-gap: 16px; margin-top: 36px; }\n/* The post mock's comments: a small capital label, ruled comments and replies set in by 20px. */\n.post-comments { margin-top: 56px; }\n.comments { gap: 0; }\n/* The list carries the space above the pill, so the pill sits close to the heading while phones keep the list folded. */\n.comment-list:has(~ .comment-form-box) { margin-bottom: 15px; }\n.comment-pill { margin-top: 1px; }\n.comment-form { margin-top: 9px; }\n.comments-title { margin: 0 0 16px; font-family: var(--ui); font-size: 0.8125rem; font-weight: 600; line-height: 1.5; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }\n.comment { padding: 16px 0; }\n.comment-replies > .comment { margin-left: 20px; padding-left: 20px; border-top: 1px solid var(--line); }\n\n/* Share buttons, as in MinimalPostShareTitle, MinimalPostShareBelow and MinimalPostSharePhone: pills\n   on the field background, a little larger below the post. Copy link and Share… stay hidden until\n   Kaku's share script finds the browser can do them; Share… is for phones only. */\n.share { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }\n.share-label { font-size: 0.8125rem; color: var(--muted); }\n.share-list { display: flex; flex-wrap: wrap; gap: 8px; }\n.share-button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 18px; background: var(--field-bg); font: inherit; font-size: 0.8125rem; color: var(--text); cursor: pointer; }\n.share-button:hover { text-decoration: none; border-color: var(--muted); }\n.share-button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }\n.post-foot .share-button, .page-share .share-button { min-height: 36px; padding: 0 14px; }\n.share-status { flex-basis: 100%; margin-top: -2px; font-size: 0.8125rem; color: var(--share-ok, #1F7A3A); }\n.share-status:empty { display: none; }\n[data-mode=\"dark\"] .share-status { --share-ok: #5BC27D; }\n@media (prefers-color-scheme: dark) { [data-mode=\"auto\"] .share-status { --share-ok: #5BC27D; } }\n.share-item-native { display: none; }\n.cover-caption { margin-top: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-align: center; }\n@media (max-width: 640px) {\n  .share { flex-direction: column; align-items: flex-start; }\n  .share-list { flex-wrap: wrap; }\n  .share-button, .post-foot .share-button, .page-share .share-button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 0.875rem; }\n  .share-button svg { width: 16px; height: 16px; }\n  .share-item-native:not([hidden]) { display: list-item; }\n  /* A phone with a share sheet offers Copy link and Share… only: the sheet holds every network. */\n  .share[data-share-sheet] .share-item-network { display: none; }\n}\n\n/* Header menu on the left or right: a side column beside main on wide screens. */\n@media (min-width: 900px) {\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .frame { flex-direction: row; align-items: flex-start; gap: 48px; width: 100%; max-width: var(--wide); margin: 0 auto; padding: 40px var(--gutter) 0; }\n  [data-menu=\"right\"] .frame { flex-direction: row-reverse; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .site-header { flex: 0 0 180px; margin: 0; padding: 0; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 28px; position: sticky; top: 40px; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .menu-desktop > ul { flex-direction: column; gap: 10px; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .menu-desktop .has-children > ul { display: flex; position: static; min-width: 0; margin: 10px 0 0; padding: 0 0 0 14px; border: 0; gap: 10px; background: none; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .menu-desktop .has-children > ul::before { content: none; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) main { flex: 1 1 0; min-width: 0; max-width: 680px; margin: 0; padding: 0 0 80px; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) :is(.layout-wide, .view-entry) main { max-width: none; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .col { margin-inline: 0; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .site-footer { max-width: var(--wide); }\n}\n\n@media (max-width: 899px) {\n  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .masonry { column-count: 2; }\n}\n\n/* Phones: the header menu folds into the Menu button, and small links grow to 44px targets. */\n@media (max-width: 640px) {\n  :root { --gutter: 20px; }\n  .site-header { position: relative; z-index: 10; padding-top: 20px; flex-wrap: nowrap; }\n  .menu-desktop { display: none; }\n  .menu-phone { display: block; }\n  main { padding: 48px var(--gutter) 80px; }\n  .stack { gap: 48px; }\n  .site-mark { overflow: visible; }\n  .site-footer { padding: 24px var(--gutter) 32px; }\n  .site-mark, .project-name, .standalone-link a, .site-footer a, .tags a, .not-found-links a, .more-link, .project-link, .pager a { position: relative; }\n  .post-nav a { min-height: 44px; }\n  .dated-row a::after, .site-mark::after, .project-name::after, .standalone-link a::after, .site-footer a::after, .tags a::after, .not-found-links a::after, .more-link::after, .project-link::after, .pager a::after { content: \"\"; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }\n  .dated-row { position: relative; grid-template-columns: 64px minmax(0, 1fr); }\n  .dated-list-long .dated-row { grid-template-columns: 104px minmax(0, 1fr); }\n  .pager-number, .pager-gap { width: 44px; height: 44px; border-radius: 22px; }\n  .entry-title { font-size: 2rem; }\n  .view-entry main { padding-top: 48px; }\n}\n\n@media (max-width: 560px) {\n  .cards, .cards-2 { grid-template-columns: minmax(0, 1fr); }\n  .masonry { column-count: 1; }\n  .dated-list-long .dated-row { grid-template-columns: minmax(0, 1fr); gap: 0; }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }\n}\n\n/* Loading frames (photos.css) keep each picture's final size while it loads: covers and card images\n   take their shape from aspect-ratio, the rest from their width and height. */\n.cover .shot, .card-shot, .tile-shot { border-radius: var(--radius); }\n.page-portrait.shot, .author-photo, .author-box-photo { border-radius: 50%; }\n/* A photo in the text fills the column: a frame needs its width before the file arrives, and an\n   img only knows its own width once loaded. */\n.prose .photo-block > .shot { border-radius: var(--radius); }\n/* A masonry photo whose size is unknown keeps the theme's shape until it arrives. */\n.js .tile-shot:not(:has(img[height])):not(:has(img.loaded)) { aspect-ratio: 3 / 2; }\n\n/* Search, as in MinimalSearchOpen, MinimalSearchPhone, MinimalSearchResults and MinimalSearchEmpty. */\n.site-header:has(.search-toggle) .menu-desktop { margin-left: auto; }\n.search-toggle { flex: none; width: 36px; height: 36px; margin-left: 2px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer; }\n.search-toggle:hover { text-decoration: none; }\n.search-toggle[aria-expanded=\"true\"] { background: var(--pressed); }\n.search-box { flex: 0 0 100%; order: 1; padding-top: 16px; }\n.search-box[hidden] { display: none; }\n.site-header:has(.search-box:not([hidden])) + main { padding-top: 48px; }\n.search-box form, .search-form { display: flex; align-items: center; gap: 12px; }\n.search-box label, .search-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n.search-field { flex: 1; min-width: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--text); border-radius: 24px; color: var(--muted); }\n.search-field svg { flex: none; }\n.search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 1rem; color: var(--text); }\n.search-field input:focus-visible { outline: none; }\n/* The mocks draw no clear button inside the field; Close and the Escape key close the box. */\n.search-field input::-webkit-search-cancel-button { appearance: none; }\n.search-box button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 0.875rem; color: var(--text); cursor: pointer; }\n.search-box button:focus-visible, .search-form button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }\n.search-status { margin: 16px 0 4px; font-size: 0.8125rem; color: var(--muted); }\n.search-status:empty { margin: 0; }\n.search-live > li { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); }\n.search-live > li:last-child { border-bottom: 1px solid var(--line); }\n.search-live > li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }\n.search-live a { font-weight: 600; }\n.search-result-meta { font-size: 0.8125rem; color: var(--muted); }\n.search-live .search-result-meta { white-space: nowrap; }\n.search-result-excerpt { font-size: 0.875rem; color: var(--secondary); }\n.search-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }\n.search-all[hidden] { display: none; }\nmark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }\n.search-page { display: flex; flex-direction: column; gap: 56px; }\n.search-head { display: flex; flex-direction: column; gap: 20px; }\n.search-form { flex-wrap: wrap; }\n.search-form .search-field { flex: 1 1 260px; }\n.search-form button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: var(--invert-bg); color: var(--invert-text); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }\n.search-results { display: flex; flex-direction: column; gap: 4px; margin-top: 20px; }\n.search-results h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 400; color: var(--muted); }\n.search-results ol { border-bottom: 1px solid var(--line); }\n.search-results li { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }\n.search-results li > a { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }\n.search-results li > p { margin-top: 2px; color: var(--secondary); }\n.search-empty { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }\n.search-empty p:first-child { font-size: 1.0625rem; font-weight: 600; }\n.search-empty p + p { color: var(--secondary); }\n/* Recent posts and tags are part of the stored page, shown only beside the no-results note. */\n.search-suggestion { display: none; flex-direction: column; gap: 14px; }\n.search-page:has(.search-empty) .search-suggestion { display: flex; }\n\n/* Author pages and the author box, as in MinimalAuthor and MinimalPostAuthorBox. */\n.author-page { gap: 56px; }\n.author-head { display: flex; flex-direction: column; gap: 16px; }\n.author-photo { width: 96px; height: 96px; flex: none; }\n.author-photo img, .author-box-photo img { width: 100%; height: 100%; object-fit: cover; }\n.author-intro { display: flex; flex-direction: column; gap: 8px; }\n.author-bio { max-width: 34em; font-family: var(--reading); font-size: 1.1875rem; line-height: 1.6; color: var(--secondary); }\n.author-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.875rem; color: var(--secondary); }\n.author-links a { text-decoration: underline; text-decoration-color: var(--badge-line); text-underline-offset: 3px; }\n.author-links a:hover { text-decoration-color: currentColor; }\n.author-posts { display: flex; flex-direction: column; gap: 12px; }\n.author-posts h2 { font-weight: 400; }\n.post-author { color: var(--text); font-weight: 500; }\n.author-box { display: flex; align-items: flex-start; gap: 18px; margin-block: 12px; padding: 24px 0; border-block: 1px solid var(--line); }\n.author-box-photo { width: 64px; height: 64px; flex: none; }\n.author-box-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }\n.author-box-name { font-size: 1rem; font-weight: 600; }\n.author-box .author-bio { max-width: none; font-size: 1.0625rem; }\n.author-box + .post-nav { padding-top: 0; border-top: 0; }\n\n/* Pinned posts on the home page, as in MinimalHomePinned. */\n.pinned-cell { display: flex; align-items: center; }\n.pinned-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--badge-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); white-space: nowrap; }\n.pinned-title { display: flex; flex-direction: column; }\n.pinned-title time { font-size: 0.8125rem; }\n\n/* Tag counts, as in MinimalTagCounts and MinimalSearchEmpty. */\n.list-count { font-weight: 400; color: var(--muted); }\n.tag-counts { display: flex; flex-direction: column; gap: 14px; }\n.tag-count-list { display: flex; flex-wrap: wrap; gap: 8px 24px; }\n.tag-count-list a[aria-current] { font-weight: 600; }\n.tag-count { color: var(--muted); }\n\n/* The contents list, as in MinimalPostContentsPhone: a box above the text that folds away. */\n.post-body { display: flex; flex-direction: column; gap: 32px; }\n.contents-box { padding: 0 16px; border: 1px solid var(--chip-line); border-radius: 8px; }\n.contents-summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }\n.contents-summary::-webkit-details-marker { display: none; }\n.contents-summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }\n.contents-title { font-size: 0.9375rem; font-weight: 600; }\n.contents-count { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--muted); }\n.contents-box[open] .contents-chevron { transform: rotate(180deg); }\n.contents-list { padding-bottom: 4px; }\n.contents-list a { min-height: 44px; display: flex; align-items: center; border-top: 1px solid var(--line); font-size: 0.9375rem; line-height: 1.35; color: var(--text); }\n\n/* Galleries reach past the text column to 912px, as in MinimalPostGallery, with its Polaroid frames\n   and the full-screen view's type from MinimalLightbox. */\n.prose > .gallery { width: min(912px, 100vw - 2 * var(--gutter)); margin: 40px 0 40px 50%; translate: -50% 0; gap: 32px 28px; }\n.kaku-frame-polaroid .gallery-item { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.08); }\n.kaku-frame-polaroid :is(.gallery-item, .photo-block) figcaption { font-family: var(--reading); font-size: 0.9375rem; font-style: italic; line-height: 1.35; }\n.kaku-frame-polaroid.kaku-caption-band .gallery-item figcaption { padding: 9px 4px 24px; }\n.kaku-viewer { font-family: var(--ui); }\n.kaku-viewer-caption { font-family: var(--reading); }\n.kaku-text-justify .prose > p { hyphenate-limit-chars: 6 3 3; }\n:is([data-menu=\"left\"], [data-menu=\"right\"]) .prose > .gallery { width: auto; margin-left: 0; translate: none; }\n\n@media (min-width: 900px) {\n  .prose > .gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }\n}\n\n/* Wide screens set the contents list beside the text, as in MinimalPostContents, where the header\n   menu is at the top or off and the space to the left is free. */\n@media (min-width: 1168px) {\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .post-body { display: grid; grid-template-columns: minmax(0, 1fr); }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .post-body > * { grid-area: 1 / 1; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents { position: sticky; top: 32px; align-self: start; justify-self: start; width: 220px; margin-left: -244px; padding-top: 6px; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-box { padding: 0; border: 0; border-radius: 0; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-summary { min-height: 0; margin-bottom: 10px; cursor: default; pointer-events: none; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-title { font-size: 0.8125rem; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-count { display: none; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list { padding: 0; border-left: 1px solid var(--line); }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list a { display: block; min-height: 0; margin-left: -1px; padding: 5px 0 5px 14px; border-top: 0; border-left: 2px solid transparent; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list a:hover { color: var(--text); text-decoration: none; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list a[aria-current] { font-weight: 500; color: var(--text); border-left-color: var(--accent-text); }\n}\n/* A list folded on a narrow screen still shows beside the text once the screen is wide. */\n@supports selector(::details-content) {\n  @media (min-width: 1168px) {\n    :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-box::details-content { content-visibility: visible; height: auto; }\n  }\n}\n\n@media (max-width: 640px) {\n  .site-header:has(.search-toggle) { gap: 16px 12px; }\n  .site-header:has(.search-box:not([hidden])) { flex-wrap: wrap; }\n  .search-toggle { order: 1; width: 44px; height: 44px; margin-left: auto; }\n  .search-toggle svg, .search-field svg { width: 18px; height: 18px; }\n  .site-header:has(.search-toggle) .menu-phone { order: 2; }\n  .search-box { order: 3; padding-top: 8px; }\n  .search-box form { gap: 8px; }\n  .search-box .search-field { padding: 0 16px; gap: 8px; }\n  .search-status { margin: 14px 0 4px; }\n  .search-live > li > span:first-child { flex-direction: column; align-items: flex-start; gap: 2px; }\n  .search-live .search-result-meta { white-space: normal; }\n  .author-page { gap: 40px; }\n  .author-page .list-title { font-size: 1.625rem; }\n  .author-photo { width: 80px; height: 80px; }\n  .author-box { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px 14px; }\n  .author-box:not(:has(.author-box-photo)) { grid-template-columns: minmax(0, 1fr); }\n  .author-box-photo { width: 56px; height: 56px; }\n  .author-box-text { display: contents; }\n  .author-box-text > :not(.author-box-name) { grid-column: 1 / -1; }\n  .pinned-row { grid-template-columns: 72px minmax(0, 1fr); }\n  .tag-count-list a, .author-links a { position: relative; }\n  .tag-count-list a::after, .author-links a::after { content: \"\"; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }\n}\n\n/* Notes, as in MinimalNotes, MinimalNote and MinimalHomeNotes: Charter text, a quote with its source\n   under it, and a code snippet whose Copy button the copy script shows. */\n.notes-page { display: flex; flex-direction: column; gap: 40px; }\n.note-cards { display: flex; flex-direction: column; gap: 16px; }\n.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 10px; }\n.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\n.note-date { font-size: 0.875rem; color: var(--muted); }\n.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--chip-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); }\n.nt { display: flex; flex-direction: column; gap: 14px; }\n.nt p { font-family: var(--reading); font-size: 1.125rem; line-height: 1.6; }\n.nt a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }\n.nt strong { font-weight: 700; }\n.nt code { font-family: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.875em; }\n.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }\n.nt blockquote { padding: 0 0 0 18px; border-left: 3px solid var(--accent-text); }\n.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; }\n.nt figure.quote figcaption { padding-left: 21px; font-size: 0.875rem; color: var(--muted); }\n.snip { display: flex; flex-direction: column; border-radius: 8px; background: var(--slot); }\n.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }\n.snip pre code { font-size: inherit; }\n.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 16px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }\n.copy:hover { border-color: var(--text); }\n.copy[hidden] { display: none; }\n.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }\n.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }\n.notes-pager-older { margin-left: auto; }\n.note-entry { display: flex; flex-direction: column; gap: 28px; }\n.note-entry .nt p { font-size: 1.25rem; }\n.note-entry .nt blockquote p { font-size: 1.5rem; }\n.home-notes { gap: 16px; }\n.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }\n.note-row:last-child { border-bottom: 1px solid var(--line); }\n.note-row-date { color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.6; }\n.note-row .nt p { font-size: 1rem; }\n.note-row .nt blockquote p { font-size: 1.0625rem; }\n\n/* Photo posts, as in MinimalPhotoPost and MinimalHomePhotoPost: a small heading, then each photo\n   large in its own row inside the frame Appearance › Style picks, and in lists the first photo. */\n.photo-post { gap: 36px; }\n.photo-post-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }\n.photo-post-title { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; }\n.photo-post-photos > * + * { margin-top: 56px; }\n.photo-post-photos .gallery { display: flex; flex-direction: column; gap: 56px; }\n.photo-post-photos img { display: block; width: 100%; height: auto; }\n.photo-post-photos figcaption { margin-top: 10px; font-family: var(--reading); font-style: italic; font-size: 0.9375rem; line-height: 1.35; color: var(--secondary); text-align: center; }\n.photo-row { display: flex; flex-direction: column; gap: 8px; width: min(100%, 360px); }\n.photo-row-shot { aspect-ratio: 3 / 2; border-radius: 6px; background: var(--slot); }\n.photo-row-shot img { width: 100%; height: 100%; object-fit: cover; }\n.photo-row-count { color: var(--muted); }\n.dated-row:has(.photo-row) { padding: 10px 0 14px; }\n\n/* A project's details and photos, as in MinimalProjectPortfolio. */\n.project-details { margin-top: 6px; padding: 14px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }\n.project-details div { display: flex; flex-direction: column; gap: 2px; }\n.project-details dt { font-size: 0.8125rem; color: var(--muted); }\n.project-details dd { margin: 0; font-size: 0.875rem; }\n.project-photos { width: 100%; }\n.project-photos .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px; }\n.post-nav-next { grid-column: 2; text-align: right; }\n\n@media (max-width: 640px) {\n  .notes-page { gap: 32px; }\n  .note-card { padding: 16px 18px; }\n  .note-card .nt p { font-size: 1.0625rem; }\n  .note-card .nt blockquote p { font-size: 1.1875rem; }\n  .photo-post { gap: 28px; }\n  .project-details { grid-template-columns: repeat(2, auto); }\n  .project-photos .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .note-row-date, .note-date { position: relative; }\n}\n",
+  "css": "/*\n * Photos in posts, shared by every theme: the loading frame, galleries, the frames Appearance › Style\n * draws (AppearanceStylePhotos mockup), justified text and the full-screen view (photo-viewer.js).\n * It reads the variables in the site's generated style.css (src/render/document.ts, styleVariables)\n * and the body classes Kaku adds (styleClasses). A theme may set --surface, --line and --muted to\n * match its own colours; each has a neutral fallback. A theme folder carries a copy of this file\n * among its stylesheets (themes/minimal/assets/photos.css; a test keeps the copy in step).\n */\n\n/* Loading frames: a sheen and a spinner until the picture arrives (src/lib/image-frames-script.ts).\n   The full-screen view's frame (photo-viewer.js) shares them; it exists only when scripts run. */\n.shot { position: relative; display: block; overflow: hidden; background: var(--surface, #EEF0F2); }\n.shot img { display: block; height: auto; }\n:where(:not(.photo-block)) > .shot img { width: 100%; }\n/* A photo in the text keeps its own width up to the column. The frame shrink-wraps the picture, whose\n   width and height attributes give it its size and shape before the file arrives, so a small picture\n   is never stretched. Without those attributes there is nothing to size by, and it fills the column. */\n.photo-block > .shot { width: fit-content; max-width: 100%; margin-inline: auto; }\n.photo-block > .shot img { max-width: 100%; }\n.photo-block > .shot:not(:has(img[width][height])) { width: auto; }\n.photo-block > .shot:not(:has(img[width][height])) img { width: 100%; }\n:is(.js .shot, .kaku-viewer-frame) img { transition: opacity 0.3s ease-out; }\n:is(.js .shot, .kaku-viewer-frame) img:not(.loaded) { opacity: 0; color: transparent; }\n:is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded)) { background: linear-gradient(100deg, var(--surface, #EEF0F2) 30%, var(--line, #D1D1D6) 50%, var(--surface, #EEF0F2) 70%) 0 0 / 300% 100%; animation: shot-sheen 1.4s ease-in-out infinite; }\n:is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded))::after { content: \"\"; position: absolute; pointer-events: none; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; box-sizing: border-box; border: 3px solid var(--line, #D1D1D6); border-top-color: var(--accent); border-radius: 50%; animation: shot-spin 0.8s linear infinite; }\n:is(.js .shot, .kaku-viewer-frame)[data-failed]:not(:has(img.loaded)) { background: var(--surface, #EEF0F2); animation: none; }\n:is(.js .shot, .kaku-viewer-frame)[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 24px; border: 0; border-radius: 0; display: grid; place-items: center; text-align: center; color: var(--muted, #6E6E73); animation: none; }\n@keyframes shot-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }\n@keyframes shot-spin { to { transform: rotate(1turn); } }\n\n/* Galleries. Grid crops to squares in three columns, two columns keeps each photo's shape, and\n   feature sets one tall photo beside two small ones, repeating for every three. */\n.gallery { display: grid; gap: 18px 10px; margin: 2em 0; }\n.gallery-item { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }\n.gallery-item figcaption { font-size: 0.8em; line-height: 1.4; text-align: center; color: var(--muted, #6E6E73); }\n.gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n.gallery-grid .shot { aspect-ratio: 1 / 1; }\n.gallery-grid .shot img, .gallery-feature .shot img { height: 100%; object-fit: cover; }\n.gallery-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }\n.gallery-feature { grid-template-columns: 2fr 1fr; grid-auto-rows: minmax(0, 1fr); }\n.gallery-feature .gallery-item:nth-child(3n + 1) { grid-row: span 2; }\n.gallery-feature .gallery-item .shot { flex: 1; aspect-ratio: 1 / 1; }\n.gallery-feature .gallery-item:nth-child(3n + 1) .shot { aspect-ratio: auto; }\n@media (max-width: 640px) {\n  .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n}\n[data-rounded] .gallery .shot { border-radius: 8px; }\n\n/* Frames around photos in the text and in galleries. Covers are never framed. */\n:is(.kaku-frame-thin, .kaku-frame-wide) :is(.photo-block > .shot, .gallery-item .shot) { box-sizing: border-box; border: var(--photo-frame-side) solid var(--photo-frame-colour); }\n.kaku-frame-wide :is(.photo-block > .shot, .gallery-item .shot) { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }\n.kaku-frame-polaroid :is(.photo-block, .gallery-item) { box-sizing: border-box; padding: var(--photo-frame-side) var(--photo-frame-side) var(--photo-frame-bottom); background: var(--photo-frame-colour); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14); }\n/* With the caption in the band, the band holds it; otherwise it sits under the frame like any caption. */\n.kaku-frame-polaroid.kaku-caption-band :is(figure.photo-block, figure.gallery-item):has(figcaption) { padding-bottom: 0; }\n.kaku-frame-polaroid.kaku-caption-band :is(.photo-block, .gallery-item) figcaption { display: flex; align-items: center; justify-content: center; min-height: var(--photo-frame-bottom); margin: 0; color: #3A3A3C; }\n.kaku-frame-polaroid:not(.kaku-caption-band) :is(.photo-block, .gallery-item) figcaption { margin: calc(var(--photo-frame-bottom) + 8px) calc(var(--photo-frame-side) * -1) calc(var(--photo-frame-bottom) * -1); }\n\n/* Text alignment: justified only from the width style.css sets, with hyphenation. Headings,\n   captions, lists and quotes stay left aligned, since they only hold paragraphs' own text. */\n:is(.prose, .kaku-prose) > p { text-align: var(--text-align, left); hyphens: var(--text-hyphens, manual); -webkit-hyphens: var(--text-hyphens, manual); }\n\n/* The full-screen view (MinimalLightbox mockup): black, with the photo at full size and no frame. */\n.kaku-viewer-opens { cursor: zoom-in; }\n.kaku-viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 20px 24px 32px; box-sizing: border-box; border: 0; background: #000000; color: #FFFFFF; font-family: var(--font-body, system-ui, sans-serif); }\n.kaku-viewer[open] { display: grid; grid-template: \"count count close\" auto \"previous figure next\" minmax(0, 1fr) / 48px minmax(0, 1fr) 48px; align-items: center; gap: 16px 32px; animation: kaku-viewer-in 0.2s ease-out; }\n.kaku-viewer.kaku-viewer-still[open] { animation: none; }\n.kaku-viewer::backdrop { background: #000000; }\n.kaku-viewer-count { grid-area: count; margin: 0; padding-left: 8px; font-size: 14px; color: #D1D1D6; }\n.kaku-viewer-button[aria-label=\"Close full-screen view\"] { grid-area: close; }\n.kaku-viewer-button[aria-label=\"Previous photo\"] { grid-area: previous; }\n.kaku-viewer-button[aria-label=\"Next photo\"] { grid-area: next; }\n.kaku-viewer-figure { grid-area: figure; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 0; height: 100%; }\n/* The frame takes the picture's shape from the width and height photo-viewer.js copies from the page,\n   in the view's own dark tones; a picture of unknown size gets a 3:2 frame until it arrives. */\n.kaku-viewer { --surface: #1C1C1E; --line: #3A3A3C; --muted: #D1D1D6; --kaku-viewer-room: calc(100dvh - 180px); }\n.kaku-viewer-frame { position: relative; display: block; width: var(--kaku-viewer-fit, auto); max-width: 100%; min-height: 0; overflow: hidden; }\n.kaku-viewer-frame:not(:has(img[width][height])):not(:has(img.loaded)) { width: min(100%, 720px); aspect-ratio: 3 / 2; }\n.kaku-viewer-image { display: block; width: 100%; max-width: 100%; max-height: var(--kaku-viewer-room); height: auto; object-fit: contain; border-radius: 0; }\n.kaku-viewer-caption { font-size: 18px; font-style: italic; line-height: 1.4; color: #F2F2F7; text-align: center; }\n.kaku-viewer-button { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; cursor: pointer; }\n.kaku-viewer-button:hover { background: rgba(255, 255, 255, 0.24); }\n.kaku-viewer-button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }\n.kaku-viewer-button[hidden] { display: none; }\n@keyframes kaku-viewer-in { from { opacity: 0; } to { opacity: 1; } }\n@media (max-width: 640px) {\n  .kaku-viewer { padding: 12px 12px 28px; }\n  .kaku-viewer[open] { grid-template: \". . close\" auto \"figure figure figure\" minmax(0, 1fr) \"previous count next\" auto / 48px minmax(0, 1fr) 48px; gap: 12px; }\n  .kaku-viewer-count { padding: 0; text-align: center; }\n  .kaku-viewer-frame { max-width: calc(100% + 24px); margin: 0 -12px; }\n  .kaku-viewer-caption { font-size: 17px; padding: 0 8px; }\n}\n@media (prefers-reduced-motion: reduce) {\n  :is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded)), :is(.js .shot, .kaku-viewer-frame):not(:has(img.loaded))::after { animation: none; }\n  :is(.js .shot, .kaku-viewer-frame) img { transition: none; }\n  .kaku-viewer[open] { animation: none; }\n}\n\n/* Minimal's stylesheet. Colours are variables so light, dark and the visitor's own setting share\n   every rule; --accent, --font-heading and --font-body come from Style settings. Sizes are in rem so\n   the text size setting scales the whole page. Measurements follow the Minimal mocks.\n   The rules for the parts Kaku draws (comments, forms, newsletter, cookie notice) keep the layout\n   every bundled theme shares; Minimal sets the variables they read. photos.css, loaded before this\n   file, is the shared copy of the photo rules (loading frames, galleries, frames, full-screen view). */\n\n@font-face { font-family: \"IBM Plex Sans\"; font-style: normal; font-weight: 400; font-display: swap; src: asset(fonts/ibm-plex-sans-latin-400-normal.woff2) format(\"woff2\"); }\n@font-face { font-family: \"IBM Plex Sans\"; font-style: normal; font-weight: 500; font-display: swap; src: asset(fonts/ibm-plex-sans-latin-500-normal.woff2) format(\"woff2\"); }\n@font-face { font-family: \"IBM Plex Sans\"; font-style: normal; font-weight: 600; font-display: swap; src: asset(fonts/ibm-plex-sans-latin-600-normal.woff2) format(\"woff2\"); }\n\n:root {\n  color-scheme: light;\n  --bg: #FFFFFF;\n  --text: #1D1D1F;\n  --muted: #6E6E73;\n  --secondary: #48484A;\n  --line: #E5E5EA;\n  --chip-line: #D2D2D7;\n  --slot: #EEF0F2;\n  --off: #D2D2D7;\n  --invert-bg: #1D1D1F;\n  --invert-text: #FFFFFF;\n  --accent-text: var(--accent, #C2410C);\n  --field-line: #8E8E93;\n  --field-bg: #FFFFFF;\n  --pressed: #F2F2F4;\n  --badge-line: #C7C7CC;\n  --mark: #FFF0B3;\n  --surface: var(--slot);\n  --ui: \"IBM Plex Sans\", -apple-system, system-ui, sans-serif;\n  --reading: var(--font-body, Charter), Charter, \"Iowan Old Style\", Georgia, serif;\n  --title: var(--font-heading, Charter), Charter, \"Iowan Old Style\", Georgia, serif;\n  --radius: 0px;\n  --frame: 680px;\n  --wide: 1040px;\n  --gutter: 24px;\n}\n[data-mode=\"dark\"] {\n  color-scheme: dark;\n  --bg: #121214;\n  --text: #F2F2F4;\n  --muted: #A1A1A6;\n  --secondary: #C7C7CC;\n  --line: #2C2C2E;\n  --chip-line: #3A3A3C;\n  --slot: #1E1E21;\n  --off: #48484A;\n  --invert-bg: #F2F2F4;\n  --invert-text: #121214;\n  --field-line: #636366;\n  --field-bg: #1E1E21;\n  --pressed: #2C2C2E;\n  --badge-line: #48484A;\n  --mark: #5C4A00;\n  /* An accent picked for white pages can be too dark on #121214. The manifest names the dark tone of\n     some accents; mixing in white keeps the others legible. */\n  --accent-text: var(--accent-on-dark, color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF));\n }\n@media (prefers-color-scheme: dark) {\n  [data-mode=\"auto\"] {\n  color-scheme: dark;\n  --bg: #121214;\n  --text: #F2F2F4;\n  --muted: #A1A1A6;\n  --secondary: #C7C7CC;\n  --line: #2C2C2E;\n  --chip-line: #3A3A3C;\n  --slot: #1E1E21;\n  --off: #48484A;\n  --invert-bg: #F2F2F4;\n  --invert-text: #121214;\n  --field-line: #636366;\n  --field-bg: #1E1E21;\n  --pressed: #2C2C2E;\n  --badge-line: #48484A;\n  --mark: #5C4A00;\n  /* An accent picked for white pages can be too dark on #121214. The manifest names the dark tone of\n     some accents; mixing in white keeps the others legible. */\n  --accent-text: var(--accent-on-dark, color-mix(in oklab, var(--accent, #C2410C) 70%, #FFFFFF));\n }\n}\n[data-rounded] { --radius: 6px; }\n\nhtml { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }\n[data-text-size=\"small\"] { font-size: 93.75%; }\n[data-text-size=\"large\"] { font-size: 112.5%; }\n\n*, *::before, *::after { box-sizing: border-box; }\nbody { margin: 0; background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 0.9375rem; line-height: 1.5; }\na { color: inherit; text-decoration: none; }\na:hover { text-decoration: underline; text-underline-offset: 3px; }\na:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }\nul, ol { list-style: none; margin: 0; padding: 0; }\nimg { max-width: 100%; height: auto; }\nh1, h2, h3, p, figure { margin: 0; }\n\n.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }\n.skip-link { position: absolute; left: 12px; top: -100px; z-index: 20; padding: 10px 16px; border-radius: 22px; background: var(--invert-bg); color: var(--invert-text); font-weight: 600; }\n.skip-link:focus { top: 12px; }\n\n/* Frame: header, main and footer share one centred column. */\n.page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }\n.frame { flex: 1; display: flex; flex-direction: column; }\n.layout-wide { --frame: var(--wide); }\n.site-header, .site-footer, main { width: 100%; max-width: var(--frame); margin: 0 auto; }\n.site-header { padding: 40px var(--gutter) 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }\nmain { flex: 1; padding: 72px var(--gutter) 80px; }\nmain:focus { outline: none; }\n\n.site-mark { box-sizing: content-box; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--text); display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 0.75rem; font-weight: 600; flex: none; }\n.site-mark:hover { text-decoration: none; }\n.site-mark img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }\n\n/* Header menu at the top, with one level of sub-items in a drop-down. */\n.menu-desktop > ul { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 0.875rem; color: var(--muted); }\n.menu-desktop a[aria-current] { color: var(--text); }\n.menu-desktop .has-children { position: relative; }\n.menu-desktop .has-children > ul { display: none; position: absolute; top: 100%; left: -14px; z-index: 5; min-width: 180px; margin-top: 8px; padding: 10px 14px; flex-direction: column; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }\n/* A transparent bridge keeps the drop-down open while the pointer crosses the gap above it. */\n.menu-desktop .has-children > ul::before { content: \"\"; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }\n.menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: flex; }\n\n/* Phone menu: a <details> whose open panel covers the page. */\n.menu-phone { display: none; }\n.menu-phone > summary { list-style: none; min-height: 44px; display: inline-flex; align-items: center; font-size: 0.875rem; color: var(--text); cursor: pointer; }\n.menu-phone > summary::-webkit-details-marker { display: none; }\n.menu-open, .menu-close { display: inline-flex; align-items: center; gap: 8px; }\n.menu-close, .menu-phone[open] .menu-open { display: none; }\n.menu-phone[open] .menu-close { display: inline-flex; }\n.menu-phone-panel { position: fixed; inset: 0; z-index: -1; overflow-y: auto; padding: 104px 20px 40px; background: var(--bg); }\n.menu-phone-list { border-top: 1px solid var(--line); }\n.menu-phone-list a { display: flex; align-items: center; min-height: 57px; border-bottom: 1px solid var(--line); font-size: 1.5rem; font-weight: 500; }\n.menu-phone-list ul a { padding-left: 20px; font-size: 1.125rem; min-height: 48px; }\n.menu-phone-extra { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: calc(32px - (44px - 1.5em) / 2); font-size: 0.875rem; color: var(--muted); }\n.menu-phone-extra a { display: inline-flex; align-items: center; min-height: 44px; }\n\n/* Footer: footer menu, feed and social links on one line, the credit line beside them. */\n.site-footer { padding: 24px var(--gutter) 40px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 0.8125rem; color: var(--muted); }\n.site-footer nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }\n.footer-menu, .footer-extra { display: flex; flex-wrap: wrap; gap: 6px 18px; }\n.footer-menu:empty { display: none; }\n\n/* Shared type. */\n.stack { display: flex; flex-direction: column; gap: 64px; }\n.label { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }\n.more-link { align-self: flex-start; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }\n.list-head { display: flex; flex-direction: column; gap: 8px; }\n.list-title { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }\n.list-subtitle { font-size: 1rem; color: var(--muted); }\n\n/* Home. */\n.intro { display: flex; flex-direction: column; gap: 4px; }\n.intro-name { font-size: 1rem; font-weight: 600; }\n.intro-tagline { font-size: 1rem; color: var(--muted); }\n.intro-text { max-width: 520px; font-size: 1.0625rem; line-height: 1.6; }\n:is(.intro-name, .intro-tagline) + .intro-text { margin-top: 20px; }\n.intro-text + .intro-text { margin-top: 12px; }\n.home-block { display: flex; flex-direction: column; gap: 28px; }\n.home-block:has(.project-rows) { gap: 16px; }\n\n/* List by year. */\n.year-list { display: flex; flex-direction: column; gap: 36px; }\n.home-block .year-list { gap: 28px; }\n.year-group { display: flex; flex-direction: column; gap: 10px; }\n.year { font-size: 0.9375rem; font-weight: 600; }\n.dated-list { display: flex; flex-direction: column; }\n.dated-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0; }\n.dated-row.no-date { grid-template-columns: minmax(0, 1fr); }\n.dated-row time { color: var(--muted); font-variant-numeric: tabular-nums; }\n.dated-list-long .dated-row { grid-template-columns: 112px minmax(0, 1fr); }\n\n/* Cards: covers at the theme's 3:2 shape; a post without one keeps a bordered text card. */\n.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; }\n.cards-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n.card, .tile { display: flex; flex-direction: column; gap: 10px; }\n.card:hover, .tile:hover { text-decoration: none; }\n.card:hover .card-title, .tile:hover .tile-title { text-decoration: underline; text-underline-offset: 3px; }\n.card-image { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); background: var(--slot); }\n.card-text { padding: 20px 18px 20px 20px; border: 1px solid var(--line); border-radius: max(var(--radius), 6px); }\n.card-date { font-size: 0.8125rem; color: var(--muted); }\n.card-title { font-size: 1.125rem; line-height: 1.35; font-weight: 600; }\n.card-excerpt { color: var(--muted); }\n\n/* Masonry: photos keep their own shape. */\n.masonry { column-count: 3; column-gap: 24px; }\n.masonry > li { break-inside: avoid; margin: 0 0 24px; }\n.tile { gap: 8px; }\n.tile-image { width: 100%; height: auto; border-radius: var(--radius); background: var(--slot); }\n.tile-title { font-size: 0.875rem; font-weight: 500; }\n.tile.card-text .tile-title { font-size: 1.125rem; font-weight: 600; line-height: 1.35; }\n\n/* Projects. */\n.project-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }\n.project-rows > li:last-child { border-bottom: 1px solid var(--line); }\n.project-name { font-weight: 500; }\n.project-status { font-size: 0.8125rem; color: var(--muted); }\n.project-line { grid-column: 1 / -1; color: var(--muted); }\n.project-group { display: flex; flex-direction: column; gap: 6px; }\n.project { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid var(--line); }\n.project.no-icon { grid-template-columns: minmax(0, 1fr) auto; }\n.project > .project-icon { grid-row: span 3; }\n.project-icon { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--slot); }\n.project-icon-empty { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.375rem; font-weight: 500; }\n.project-title { font-size: 1.0625rem; font-weight: 600; }\n.project .project-line, .project .project-links { grid-column: 2 / -1; }\n.project.no-icon .project-line, .project.no-icon .project-links { grid-column: 1 / -1; }\n.project-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.875rem; }\n.project-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }\n.project-links .more-link { align-self: auto; }\n\n/* Pages of a list. */\n.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }\n.pager ol { display: flex; gap: 4px; }\n.pager-newer { color: var(--muted); }\n.pager-older { color: var(--accent-text); font-weight: 500; }\n.pager-off { color: var(--off); }\n.pager-number, .pager-gap { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 18px; }\n.pager-number[aria-current=\"page\"] { background: var(--invert-bg); color: var(--invert-text); font-weight: 600; }\n\n/* Entries: a 960px main holds the 912px wide cover; text sits in a 680px column inside it. */\n.view-entry main { max-width: 960px; }\n.view-entry.width-full main { max-width: none; }\n.col { width: 100%; max-width: calc(680px - 2 * var(--gutter)); margin-inline: auto; }\n.width-wide .col { max-width: 912px; }\n.width-full .col { max-width: none; }\n.post, .page-entry, .project-entry { display: flex; flex-direction: column; gap: 32px; }\n.page-entry { gap: 28px; }\n.entry-head { display: flex; flex-direction: column; gap: 14px; }\n.post-meta { font-size: 0.875rem; color: var(--muted); }\n.entry-title { font-family: var(--title); font-size: 2.5rem; line-height: 1.15; letter-spacing: -0.015em; font-weight: 700; }\n.standfirst { font-family: var(--reading); font-size: 1.3125rem; line-height: 1.5; color: var(--secondary); }\n.cover-full { width: 100%; }\n.cover img { display: block; width: 100%; border-radius: var(--radius); background: var(--slot); }\n.cover-full img { aspect-ratio: 16 / 9; object-fit: cover; }\n.cover-inline img { aspect-ratio: 3 / 2; object-fit: cover; }\n.page-portrait { width: 160px; }\n.page-portrait img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; background: var(--slot); }\n.post-foot { display: flex; flex-direction: column; gap: 20px; }\n.tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }\n.tags a { position: relative; display: inline-block; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 14px; color: var(--secondary); }\n.post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }\n.post-nav a { display: flex; flex-direction: column; gap: 2px; }\n.post-nav-label { color: var(--muted); }\n.post-nav-title { font-weight: 500; }\n.post-nav a:hover .post-nav-title { text-decoration: underline; text-underline-offset: 3px; }\n.post-nav-newer { grid-column: 2; text-align: right; }\n.project-entry .project-icon { margin-bottom: 4px; }\n\n/* Reading text. */\n.prose > * + * { margin-top: 22px; }\n.prose > :first-child { margin-top: 0; }\n.prose p, .prose li { font-family: var(--reading); font-size: 1.1875rem; line-height: 1.7; }\n.prose h2, .prose h3, .prose h4 { font-family: var(--ui); font-weight: 600; line-height: 1.3; }\n.prose h2 { font-size: 1.375rem; margin-top: 34px; }\n.prose h3 { font-size: 1.125rem; margin-top: 30px; }\n.prose h4 { font-size: 1rem; margin-top: 26px; }\n.prose a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }\n.prose ul, .prose ol { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }\n.prose ul { list-style: disc; }\n.prose ol { list-style: decimal; }\n.prose li { line-height: 1.6; }\n.prose li > ul, .prose li > ol { margin-top: 8px; }\n.prose blockquote { margin: 30px 0 8px; padding: 0 0 0 20px; border-left: 3px solid var(--accent-text); }\n.prose blockquote + * { margin-top: 30px; }\n.prose blockquote p { font-size: 1.5rem; line-height: 1.45; font-style: italic; }\n.prose img { display: block; border-radius: var(--radius); }\n/* Pages set their headings a little looser than posts, and the policy keeps each one close to its text. */\n.page-entry .prose h2 { line-height: 1.5; }\n.prose-policy > * + * { margin-top: 10px; }\n.prose-policy h2 { margin-top: 44px; }\n.prose-policy > .policy-updated { margin-top: 32px; }\n.prose .standalone-link { font-family: var(--ui); font-size: 0.875rem; font-weight: 500; line-height: 1.5; }\n.prose .standalone-link a { text-decoration: none; }\n.prose .standalone-link a:hover { text-decoration: underline; }\n.prose p.photo-block { line-height: 0; }\n.prose figcaption { margin-top: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-align: center; }\n/* Exactly two photos in a row sit side by side; three or more keep the full column each. */\n.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) { float: left; width: calc(50% - 6px); margin-top: 30px; }\n.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block { width: calc(50% - 6px); margin: 30px 0 30px auto; }\n.prose .photo-block:has(+ .photo-block) img, .prose .photo-block + .photo-block img { width: 100%; }\n.prose .photo-block:has(+ .photo-block) > .shot, .prose .photo-block + .photo-block > .shot { width: auto; }\n.prose .photo-block + .photo-block + * { clear: both; }\n/* Two or more photos in one paragraph sit side by side, as the post mock shows. */\n.prose p:has(> img + img) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 30px; line-height: 0; }\n.prose p:has(> img + img) img { width: 100%; height: 100%; aspect-ratio: 4 / 5; object-fit: cover; }\n.prose figure.embed iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: var(--radius); }\n.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 40px; }\n.prose code { font-family: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.875em; padding: 1px 5px; border-radius: 4px; background: var(--slot); }\n.prose pre { overflow-x: auto; padding: 16px 18px; border-radius: 6px; background: var(--slot); font-size: 0.875rem; line-height: 1.6; }\n.prose pre code { padding: 0; background: none; font-size: inherit; }\n.prose table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }\n.prose th, .prose td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }\n.prose th { font-weight: 600; }\n.prose strong { font-weight: 700; }\n\n/* 404. */\n.not-found { display: flex; flex-direction: column; gap: 14px; padding: 40px 0; }\n/* Its heading has the frame's own line height, unlike a list's title. */\n.not-found .list-title { line-height: 1.5; letter-spacing: 0; }\n.not-found-code { font-size: 0.875rem; color: var(--muted); }\n.not-found-text { max-width: 480px; font-size: 1.0625rem; color: var(--secondary); }\n.not-found-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; font-weight: 500; color: var(--accent-text); }\n\n/* Comments, the contact form and the support button, as in PostComments and MinimalContact: Charter\n   for headings and comment text, Plex for the rest, rounded fields and a pill button. */\n\n/* Comments, contact form, newsletter signup and support button: shared layout */\n.comments,.comment-form,.contact-form,.support,.newsletter{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}\n.comments{display:flex;flex-direction:column;gap:4px;color:var(--form-text)}\n.comments-title{margin:0 0 6px;font-family:var(--form-title-font);font-size:1.6em;font-weight:var(--form-title-weight,700);line-height:1.2}\n.comment-list,.comment-replies{list-style:none;margin:0;padding:0}\n.comment{display:flex;flex-direction:column;gap:6px;padding:18px 0 4px}\n.comment-list>.comment{border-top:1px solid var(--form-line)}\n.comment-replies>.comment{margin-left:28px;padding-left:16px;border-left:2px solid var(--form-line)}\n.comment-meta{margin:0;font-size:.8667em;color:var(--form-muted)}\n.comment-name{color:var(--form-text);font-weight:600}\n.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.8462em;font-weight:600;vertical-align:1px}\n.comment-body{font-family:var(--form-body-font);font-size:1.1333em;line-height:1.6;overflow-wrap:anywhere}\n.comment-body p{margin:0 0 .6em}\n.comment-body p:last-child{margin-bottom:0}\n.comment-body a{text-decoration:underline;text-underline-offset:3px}\n.comment-deleted-note{margin:0;font-size:.8667em;font-style:italic;color:var(--form-muted)}\n.comment-reply,.comment-cancel-reply{align-self:flex-start;display:inline-flex;align-items:center;min-height:32px;font-size:.8667em;font-weight:600;color:var(--form-text);cursor:pointer}\n.comment-reply:hover,.comment-cancel-reply:hover{text-decoration:underline;text-underline-offset:3px}\n.comments-closed{margin:12px 0 0;padding-top:18px;border-top:1px solid var(--form-line);font-size:.9333em;color:var(--form-muted)}\n\n/* Pill: a <details> holds the form. An open box drops its pill from view, since the form has its own\n   heading; the pill shows again on keyboard focus, so a keyboard can still close the box. */\n.comment-pill{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;border:var(--form-pill-border,1px solid var(--form-text));border-radius:var(--form-pill-radius,var(--form-button-radius,0));color:var(--form-pill-text,var(--form-text));font-size:.9333em;font-weight:500;cursor:pointer;list-style:none}\n.comment-pill::-webkit-details-marker{display:none}\n.comment-pill:hover{text-decoration:underline;text-underline-offset:3px}\n.comment-pill:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}\n.pill-narrow{display:none}\n.comment-form-box[open]>.comment-pill:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}\n/* A Reply, or a send the server refused, opens the form without the pill. Pointing at Reply first\n   renders the form at no height: only a rendered radio takes the focus that scrolls to the form. */\n@supports selector(::details-content){\n.comments:has(.comment-reply:hover) .comment-form-box:not([open])::details-content{content-visibility:visible;height:0;overflow:clip}\n.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-form-box:not([open])::details-content,.comments:has(.form-notice-error:target) .comment-form-box:not([open])::details-content{content-visibility:visible;height:auto;overflow:visible}\n.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-pill,.comments:has(.form-notice-error:target) .comment-pill{display:none}\n}\n\n.comment-form,.contact-form{display:flex;flex-direction:column;gap:var(--form-gap,14px);color:var(--form-text)}\n.comment-form{margin-top:24px;padding-top:18px;border-top:1px solid var(--form-line)}\n.comment-form-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}\n.comment-form-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}\n/* Only the checked radio's title shows; Cancel reply hides while the form is a new comment. */\n.reply-radio:not(:checked)+.reply-title{display:none}\n.reply-radio:focus-visible+.reply-title{outline:2px solid currentColor;outline-offset:3px}\n.comment-form-head:has(#reply-to-none:checked) .comment-cancel-reply{display:none}\n.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--form-gap,14px)}\n.form-field{display:flex;flex-direction:column;gap:6px}\n.field-label{font-size:.8667em;font-weight:600}\n.field-hint{font-weight:400;color:var(--form-muted)}\n.form-field input,.form-field textarea{box-sizing:border-box;width:100%;min-height:var(--form-field-height,44px);padding:10px 12px;border:1px solid var(--form-field-border);border-radius:var(--form-radius,0);background:var(--form-field-bg);color:var(--form-text);font:inherit}\n.form-field textarea{line-height:1.5;resize:vertical}\n.form-field input:focus-visible,.form-field textarea:focus-visible{outline:2px solid var(--form-text);outline-offset:1px}\n.form-turnstile{min-height:65px}\n.form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}\n.form-button{min-height:var(--form-button-height,44px);padding:0 var(--form-button-padding,22px);border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}\n.form-button:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}\n.form-note{font-size:.8667em;color:var(--form-muted)}\n/* The honeypot sits off the page rather than display:none, which some scripts check for. */\n.form-honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}\n.form-notices{display:contents}\n.form-notice{display:none;margin:0;padding:12px 14px;border:1px solid;border-left-width:4px;border-radius:var(--form-radius,0);font-size:.9333em;scroll-margin-top:24px}\n.form-notice:target{display:block}\n.form-notice-success{border-color:var(--form-success,#1F7A3A)}\n.form-notice-error{border-color:var(--form-error,#B42318)}\n.contact-email{margin:0;font-size:.9333em;color:var(--form-muted)}\n.contact-email a{color:var(--form-text);text-decoration:underline;text-underline-offset:3px}\n\n.newsletter{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:32px 0 0;padding-top:18px;border-top:1px solid var(--form-line);color:var(--form-text)}\n.newsletter-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}\n.newsletter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}\n.newsletter-row .form-field{flex:1 1 240px}\n.newsletter .form-note{margin:0}\n\n.support{margin:0}\n.support-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font-size:.8667em;font-weight:600;text-decoration:none}\n.support-link:hover{text-decoration:underline;text-underline-offset:3px}\n.support-link:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}\n\n@media (max-width:600px){\n/* A phone shows the comments once their pill is pressed, or when an address or a Reply leads to them. */\n.comments-folded:not(:has(.comment-form-box[open])):not(:has(:target)):not(:target):not(:has(.reply-radio:checked:not(#reply-to-none))) .comment-list{display:none}\n.pill-wide{display:none}\n.comments-folded .pill-narrow{display:inline}\n.form-row{grid-template-columns:1fr}\n.comment-replies>.comment{margin-left:10px;padding-left:12px}\n.comment-reply,.comment-cancel-reply{min-height:44px}\n}\n\n/* The cookie notice, as in MinimalCookies: a rounded card with two pill buttons. */\n\n/* Cookie notice and privacy policy: shared layout. The card stays under every theme's open menus. */\n.cookie-notice{position:fixed;right:24px;bottom:24px;z-index:9;box-sizing:border-box;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--cookie-border);border-radius:var(--cookie-radius,0);background:var(--cookie-bg);color:var(--cookie-text);box-shadow:var(--cookie-shadow,none);font-family:var(--cookie-font,inherit);font-size:15px;line-height:1.5;overflow-wrap:anywhere}\n.cookie-notice[hidden],.cookie-change[hidden]{display:none}\n.cookie-notice:focus{outline:none}\n.cookie-notice:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}\n.cookie-notice p{margin:0}\n.cookie-notice a{text-decoration:underline;text-underline-offset:3px}\n.cookie-actions{display:flex;gap:10px}\n/* Decline and Accept look the same, so neither answer is pushed. */\n.cookie-actions button{flex:1;min-height:44px;padding:0 16px;border:var(--cookie-button-border,0);border-radius:var(--cookie-button-radius,0);background:var(--cookie-button-bg);color:var(--cookie-button-text);font:inherit;font-weight:var(--cookie-button-weight,400);cursor:pointer}\n.cookie-actions button:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}\n.prose>.cookie-change{display:inline-block;align-self:flex-start;min-height:44px;margin-top:var(--cookie-change-gap,-12px);padding:0;border:0;background:none;color:var(--cookie-link);font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}\n.prose>.cookie-change[hidden]{display:none}\n.prose>.cookie-change:focus-visible{outline:2px solid currentColor;outline-offset:3px}\n.page-body .prose:has(>.policy-updated){max-width:680px}\n.prose>.policy-updated{font-size:.875rem;opacity:.75}\n@media (max-width:600px){.cookie-notice{right:16px;bottom:16px;left:16px;width:auto;max-width:none}}\n@media print{.cookie-notice{display:none}}\n\n.cookie-notice, .cookie-change {\n  --cookie-bg: var(--field-bg); --cookie-text: var(--text); --cookie-border: var(--chip-line); --cookie-radius: 14px; --cookie-shadow: 0 12px 32px rgba(0,0,0,.12); --cookie-font: var(--ui);\n  --cookie-button-bg: var(--invert-bg); --cookie-button-text: var(--invert-text); --cookie-button-radius: 22px; --cookie-button-weight: 500;\n  --cookie-link: var(--accent-text); --cookie-change-gap: 11px;\n}\n.comments, .comment-form, .contact-form, .support, .newsletter {\n  --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);\n  --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;\n  --form-button-bg: var(--invert-bg); --form-button-text: var(--invert-text); --form-button-radius: 22px;\n  --form-badge-bg: var(--invert-bg); --form-badge-text: var(--invert-text);\n  --form-title-font: var(--title); --form-body-font: var(--reading); --form-ui-font: var(--ui);\n}\n.contact-form { --form-gap: 16px; margin-top: 36px; }\n/* The post mock's comments: a small capital label, ruled comments and replies set in by 20px. */\n.post-comments { margin-top: 56px; }\n.comments { gap: 0; }\n/* The list carries the space above the pill, so the pill sits close to the heading while phones keep the list folded. */\n.comment-list:has(~ .comment-form-box) { margin-bottom: 15px; }\n.comment-pill { margin-top: 1px; }\n.comment-form { margin-top: 9px; }\n.comments-title { margin: 0 0 16px; font-family: var(--ui); font-size: 0.8125rem; font-weight: 600; line-height: 1.5; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }\n.comment { padding: 16px 0; }\n.comment-replies > .comment { margin-left: 20px; padding-left: 20px; border-top: 1px solid var(--line); }\n\n/* Share buttons, as in MinimalPostShareTitle, MinimalPostShareBelow and MinimalPostSharePhone: pills\n   on the field background, a little larger below the post. Copy link and Share… stay hidden until\n   Kaku's share script finds the browser can do them; Share… is for phones only. */\n.share { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }\n.share-label { font-size: 0.8125rem; color: var(--muted); }\n.share-list { display: flex; flex-wrap: wrap; gap: 8px; }\n.share-button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 18px; background: var(--field-bg); font: inherit; font-size: 0.8125rem; color: var(--text); cursor: pointer; }\n.share-button:hover { text-decoration: none; border-color: var(--muted); }\n.share-button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }\n.post-foot .share-button, .page-share .share-button { min-height: 36px; padding: 0 14px; }\n.share-status { flex-basis: 100%; margin-top: -2px; font-size: 0.8125rem; color: var(--share-ok, #1F7A3A); }\n.share-status:empty { display: none; }\n[data-mode=\"dark\"] .share-status { --share-ok: #5BC27D; }\n@media (prefers-color-scheme: dark) { [data-mode=\"auto\"] .share-status { --share-ok: #5BC27D; } }\n.share-item-native { display: none; }\n.cover-caption { margin-top: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-align: center; }\n@media (max-width: 640px) {\n  .share { flex-direction: column; align-items: flex-start; }\n  .share-list { flex-wrap: wrap; }\n  .share-button, .post-foot .share-button, .page-share .share-button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 0.875rem; }\n  .share-button svg { width: 16px; height: 16px; }\n  .share-item-native:not([hidden]) { display: list-item; }\n  /* A phone with a share sheet offers Copy link and Share… only: the sheet holds every network. */\n  .share[data-share-sheet] .share-item-network { display: none; }\n}\n\n/* Header menu on the left or right: a side column beside main on wide screens. */\n@media (min-width: 900px) {\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .frame { flex-direction: row; align-items: flex-start; gap: 48px; width: 100%; max-width: var(--wide); margin: 0 auto; padding: 40px var(--gutter) 0; }\n  [data-menu=\"right\"] .frame { flex-direction: row-reverse; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .site-header { flex: 0 0 180px; margin: 0; padding: 0; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 28px; position: sticky; top: 40px; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .menu-desktop > ul { flex-direction: column; gap: 10px; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .menu-desktop .has-children > ul { display: flex; position: static; min-width: 0; margin: 10px 0 0; padding: 0 0 0 14px; border: 0; gap: 10px; background: none; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .menu-desktop .has-children > ul::before { content: none; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) main { flex: 1 1 0; min-width: 0; max-width: 680px; margin: 0; padding: 0 0 80px; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) :is(.layout-wide, .view-entry) main { max-width: none; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .col { margin-inline: 0; }\n  :is([data-menu=\"left\"], [data-menu=\"right\"]) .site-footer { max-width: var(--wide); }\n}\n\n@media (max-width: 899px) {\n  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .masonry { column-count: 2; }\n}\n\n/* Phones: the header menu folds into the Menu button, and small links grow to 44px targets. */\n@media (max-width: 640px) {\n  :root { --gutter: 20px; }\n  .site-header { position: relative; z-index: 10; padding-top: 20px; flex-wrap: nowrap; }\n  .menu-desktop { display: none; }\n  .menu-phone { display: block; }\n  main { padding: 48px var(--gutter) 80px; }\n  .stack { gap: 48px; }\n  .site-mark { overflow: visible; }\n  .site-footer { padding: 24px var(--gutter) 32px; }\n  .site-mark, .project-name, .standalone-link a, .site-footer a, .tags a, .not-found-links a, .more-link, .project-link, .pager a { position: relative; }\n  .post-nav a { min-height: 44px; }\n  .dated-row a::after, .site-mark::after, .project-name::after, .standalone-link a::after, .site-footer a::after, .tags a::after, .not-found-links a::after, .more-link::after, .project-link::after, .pager a::after { content: \"\"; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }\n  .dated-row { position: relative; grid-template-columns: 64px minmax(0, 1fr); }\n  .dated-list-long .dated-row { grid-template-columns: 104px minmax(0, 1fr); }\n  .pager-number, .pager-gap { width: 44px; height: 44px; border-radius: 22px; }\n  .entry-title { font-size: 2rem; }\n  .view-entry main { padding-top: 48px; }\n}\n\n@media (max-width: 560px) {\n  .cards, .cards-2 { grid-template-columns: minmax(0, 1fr); }\n  .masonry { column-count: 1; }\n  .dated-list-long .dated-row { grid-template-columns: minmax(0, 1fr); gap: 0; }\n  /* The author page keeps its dates beside the titles on a phone (MinimalAuthorPhone). */\n  .author-posts .dated-list-long .dated-row { grid-template-columns: 100px minmax(0, 1fr); gap: 16px; }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }\n}\n\n/* Loading frames (photos.css) keep each picture's final size while it loads: covers and card images\n   take their shape from aspect-ratio, the rest from their width and height. */\n.cover .shot, .card-shot, .tile-shot { border-radius: var(--radius); }\n.page-portrait.shot, .author-photo, .author-box-photo { border-radius: 50%; }\n/* A photo in the text keeps its own width up to the column (photos.css sizes its frame). */\n.prose .photo-block > .shot { border-radius: var(--radius); }\n/* A masonry photo whose size is unknown keeps the theme's shape until it arrives. */\n.js .tile-shot:not(:has(img[height])):not(:has(img.loaded)) { aspect-ratio: 3 / 2; }\n\n/* Search, as in MinimalSearchOpen, MinimalSearchPhone, MinimalSearchResults and MinimalSearchEmpty. */\n.site-header:has(.search-toggle) .menu-desktop { margin-left: auto; }\n.search-toggle { flex: none; width: 36px; height: 36px; margin-left: 2px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer; }\n.search-toggle:hover { text-decoration: none; }\n.search-toggle[aria-expanded=\"true\"] { background: var(--pressed); }\n.search-box { flex: 0 0 100%; order: 1; padding-top: 16px; }\n.search-box[hidden] { display: none; }\n.site-header:has(.search-box:not([hidden])) + main { padding-top: 48px; }\n.search-box form, .search-form { display: flex; align-items: center; gap: 12px; }\n.search-box label, .search-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n.search-field { flex: 1; min-width: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--text); border-radius: 24px; color: var(--muted); }\n.search-field svg { flex: none; }\n.search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 1rem; color: var(--text); }\n.search-field input:focus-visible { outline: none; }\n/* The mocks draw no clear button inside the field; Close and the Escape key close the box. */\n.search-field input::-webkit-search-cancel-button { appearance: none; }\n.search-box button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 0.875rem; color: var(--text); cursor: pointer; }\n.search-box button:focus-visible, .search-form button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }\n.search-status { margin: 16px 0 4px; font-size: 0.8125rem; color: var(--muted); }\n.search-status:empty { margin: 0; }\n.search-live > li { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); }\n.search-live > li:last-child { border-bottom: 1px solid var(--line); }\n.search-live > li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }\n.search-live a { font-weight: 600; }\n.search-result-meta { font-size: 0.8125rem; color: var(--muted); }\n.search-live .search-result-meta { white-space: nowrap; }\n.search-result-excerpt { font-size: 0.875rem; color: var(--secondary); }\n.search-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }\n.search-all[hidden] { display: none; }\nmark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }\n.search-page { display: flex; flex-direction: column; gap: 56px; }\n.search-head { display: flex; flex-direction: column; gap: 20px; }\n.search-form { flex-wrap: wrap; }\n.search-form .search-field { flex: 1 1 260px; }\n.search-form button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: var(--invert-bg); color: var(--invert-text); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }\n.search-results { display: flex; flex-direction: column; gap: 4px; margin-top: 20px; }\n.search-results h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 400; color: var(--muted); }\n.search-results ol { border-bottom: 1px solid var(--line); }\n.search-results li { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }\n.search-results li > a { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }\n.search-results li > p { margin-top: 2px; color: var(--secondary); }\n.search-empty { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }\n.search-empty p:first-child { font-size: 1.0625rem; font-weight: 600; }\n.search-empty p + p { color: var(--secondary); }\n/* Recent posts and tags are part of the stored page, shown only beside the no-results note. */\n.search-suggestion { display: none; flex-direction: column; gap: 14px; }\n.search-page:has(.search-empty) .search-suggestion { display: flex; }\n\n/* Author pages and the author box, as in MinimalAuthor and MinimalPostAuthorBox. */\n.author-page { gap: 56px; }\n.author-head { display: flex; flex-direction: column; gap: 16px; }\n.author-photo { width: 96px; height: 96px; flex: none; }\n.author-photo img, .author-box-photo img { width: 100%; height: 100%; object-fit: cover; }\n.author-intro { display: flex; flex-direction: column; gap: 8px; }\n.author-bio { max-width: 34em; font-family: var(--reading); font-size: 1.1875rem; line-height: 1.6; color: var(--secondary); }\n.author-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.875rem; color: var(--secondary); }\n.author-links a { text-decoration: underline; text-decoration-color: var(--badge-line); text-underline-offset: 3px; }\n.author-links a:hover { text-decoration-color: currentColor; }\n.author-posts { display: flex; flex-direction: column; gap: 12px; }\n.author-posts h2 { font-weight: 400; }\n.post-author { color: var(--text); font-weight: 500; }\n.author-box { display: flex; align-items: flex-start; gap: 18px; margin-block: 12px; padding: 24px 0; border-block: 1px solid var(--line); }\n.author-box-photo { width: 64px; height: 64px; flex: none; }\n.author-box-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }\n.author-box-name { font-size: 1rem; font-weight: 600; }\n.author-box .author-bio { max-width: none; font-size: 1.0625rem; }\n.author-box + .post-nav { padding-top: 0; border-top: 0; }\n\n/* Pinned posts on the home page and in lists by year, as in MinimalHomePinned; cards and tiles carry the same badge. */\n.pinned-cell { display: flex; align-items: center; }\n.pinned-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--badge-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); white-space: nowrap; }\n.card > .pinned-badge, .tile > .pinned-badge { align-self: flex-start; }\n.pinned-title { display: flex; flex-direction: column; }\n.pinned-title time { font-size: 0.8125rem; }\n\n/* Tag counts, as in MinimalTagCounts and MinimalSearchEmpty. */\n.list-count { font-weight: 400; color: var(--muted); }\n.tag-counts { display: flex; flex-direction: column; gap: 14px; }\n.tag-count-list { display: flex; flex-wrap: wrap; gap: 8px 24px; }\n.tag-count-list a[aria-current] { font-weight: 600; }\n.tag-count { color: var(--muted); }\n\n/* The contents list, as in MinimalPostContentsPhone: a box above the text that folds away. */\n.post-body { display: flex; flex-direction: column; gap: 32px; }\n.contents-box { padding: 0 16px; border: 1px solid var(--chip-line); border-radius: 8px; }\n.contents-summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }\n.contents-summary::-webkit-details-marker { display: none; }\n.contents-summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }\n.contents-title { font-size: 0.9375rem; font-weight: 600; }\n.contents-count { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--muted); }\n.contents-box[open] .contents-chevron { transform: rotate(180deg); }\n.contents-list { padding-bottom: 4px; }\n.contents-list a { min-height: 44px; display: flex; align-items: center; border-top: 1px solid var(--line); font-size: 0.9375rem; line-height: 1.35; color: var(--text); }\n\n/* Galleries reach past the text column to 912px, as in MinimalPostGallery, with its Polaroid frames\n   and the full-screen view's type from MinimalLightbox. */\n.prose > .gallery { width: min(912px, 100vw - 2 * var(--gutter)); margin: 40px 0 40px 50%; translate: -50% 0; gap: 32px 28px; }\n.kaku-frame-polaroid .gallery-item { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.08); }\n.kaku-frame-polaroid :is(.gallery-item, .photo-block) figcaption { font-family: var(--reading); font-size: 0.9375rem; font-style: italic; line-height: 1.35; }\n.kaku-frame-polaroid.kaku-caption-band .gallery-item figcaption { padding: 9px 4px 24px; }\n.kaku-viewer { font-family: var(--ui); }\n.kaku-viewer-caption { font-family: var(--reading); }\n.kaku-text-justify .prose > p { hyphenate-limit-chars: 6 3 3; }\n:is([data-menu=\"left\"], [data-menu=\"right\"]) .prose > .gallery { width: auto; margin-left: 0; translate: none; }\n\n@media (min-width: 900px) {\n  .prose > .gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }\n}\n\n/* Wide screens set the contents list beside the text, as in MinimalPostContents, where the header\n   menu is at the top or off and the space to the left is free. */\n@media (min-width: 1168px) {\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .post-body { display: grid; grid-template-columns: minmax(0, 1fr); }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .post-body > * { grid-area: 1 / 1; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents { position: sticky; top: 32px; align-self: start; justify-self: start; width: 220px; margin-left: -244px; padding-top: 6px; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-box { padding: 0; border: 0; border-radius: 0; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-summary { min-height: 0; margin-bottom: 10px; cursor: default; pointer-events: none; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-title { font-size: 0.8125rem; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-count { display: none; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list { padding: 0; border-left: 1px solid var(--line); }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list a { display: block; min-height: 0; margin-left: -1px; padding: 5px 0 5px 14px; border-top: 0; border-left: 2px solid transparent; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list a:hover { color: var(--text); text-decoration: none; }\n  :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-list a[aria-current] { font-weight: 500; color: var(--text); border-left-color: var(--accent-text); }\n}\n/* A list folded on a narrow screen still shows beside the text once the screen is wide. */\n@supports selector(::details-content) {\n  @media (min-width: 1168px) {\n    :is([data-menu=\"top\"], [data-menu=\"off\"]) .contents-box::details-content { content-visibility: visible; height: auto; }\n  }\n}\n\n@media (max-width: 640px) {\n  .site-header:has(.search-toggle) { gap: 16px 12px; }\n  .site-header:has(.search-box:not([hidden])) { flex-wrap: wrap; }\n  .search-toggle { order: 1; width: 44px; height: 44px; margin-left: auto; }\n  .search-toggle svg, .search-field svg { width: 18px; height: 18px; }\n  .site-header:has(.search-toggle) .menu-phone { order: 2; }\n  .search-box { order: 3; padding-top: 8px; }\n  .search-box form { gap: 8px; }\n  .search-box .search-field { padding: 0 16px; gap: 8px; }\n  .search-status { margin: 14px 0 4px; }\n  .search-live > li > span:first-child { flex-direction: column; align-items: flex-start; gap: 2px; }\n  .search-live .search-result-meta { white-space: normal; }\n  .author-page { gap: 40px; }\n  .author-page .list-title { font-size: 1.625rem; }\n  .author-photo { width: 80px; height: 80px; }\n  .author-box { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px 14px; }\n  .author-box:not(:has(.author-box-photo)) { grid-template-columns: minmax(0, 1fr); }\n  .author-box-photo { width: 56px; height: 56px; }\n  .author-box-text { display: contents; }\n  .author-box-text > :not(.author-box-name) { grid-column: 1 / -1; }\n  .pinned-row { grid-template-columns: 72px minmax(0, 1fr); }\n  .tag-count-list a, .author-links a { position: relative; }\n  .tag-count-list a::after, .author-links a::after { content: \"\"; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }\n}\n\n/* Notes, as in MinimalNotes, MinimalNote and MinimalHomeNotes: Charter text, a quote with its source\n   under it, and a code snippet whose Copy button the copy script shows. */\n.notes-page { display: flex; flex-direction: column; gap: 40px; }\n.note-cards { display: flex; flex-direction: column; gap: 16px; }\n.note-card { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 10px; }\n.note-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\n.note-date { font-size: 0.875rem; color: var(--muted); }\n.pinned-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--chip-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); }\n.nt { display: flex; flex-direction: column; gap: 14px; }\n.nt p { font-family: var(--reading); font-size: 1.125rem; line-height: 1.6; }\n.nt a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }\n.nt strong { font-weight: 700; }\n.nt code { font-family: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.875em; }\n.nt figure.quote { margin: 2px 0; display: flex; flex-direction: column; gap: 6px; }\n.nt blockquote { padding: 0 0 0 18px; border-left: 3px solid var(--accent-text); }\n.nt blockquote p { font-size: 1.25rem; line-height: 1.45; font-style: italic; }\n.nt figure.quote figcaption { padding-left: 21px; font-size: 0.875rem; color: var(--muted); }\n.snip { display: flex; flex-direction: column; border-radius: 8px; background: var(--slot); }\n.snip pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: ui-monospace, \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.875rem; line-height: 1.6; white-space: pre; user-select: text; }\n.snip pre code { font-size: inherit; }\n.copy { align-self: flex-end; order: -1; min-height: 32px; margin: 8px 8px -10px 0; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 16px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }\n.copy:hover { border-color: var(--text); }\n.copy[hidden] { display: none; }\n.notes-pager { display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }\n.notes-pager a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }\n.notes-pager-older { margin-left: auto; }\n.note-entry { display: flex; flex-direction: column; gap: 28px; }\n.note-entry .nt p { font-size: 1.25rem; }\n.note-entry .nt blockquote p { font-size: 1.5rem; }\n.home-notes { gap: 16px; }\n.note-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }\n.note-row:last-child { border-bottom: 1px solid var(--line); }\n.note-row-date { color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.6; }\n.note-row .nt p { font-size: 1rem; }\n.note-row .nt blockquote p { font-size: 1.0625rem; }\n\n/* Photo posts, as in MinimalPhotoPost and MinimalHomePhotoPost: a small heading, then each photo\n   large in its own row inside the frame Appearance › Style picks, and in lists the first photo. */\n.photo-post { gap: 36px; }\n.photo-post-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }\n.photo-post-title { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; }\n.photo-post-photos > * + * { margin-top: 56px; }\n.photo-post-photos .gallery { display: flex; flex-direction: column; gap: 56px; margin: 0; }\n/* Each photo keeps its own shape here, not the gallery layout's square crop, and a portrait photo\n   sits centred at most 560px wide. Photos in the text size themselves in photos.css. */\n.photo-post-photos .gallery .gallery-item .shot { flex: none; aspect-ratio: auto; }\n.photo-post-photos .gallery .gallery-item .shot img { height: auto; object-fit: fill; }\n.photo-post-photos .photo-tall { width: min(100%, 560px); margin-inline: auto; }\n.photo-post-photos figcaption { margin-top: 10px; font-family: var(--reading); font-style: italic; font-size: 0.9375rem; line-height: 1.35; color: var(--secondary); text-align: center; }\n.photo-row { display: flex; flex-direction: column; gap: 8px; width: min(100%, 360px); }\n.photo-row-shot { aspect-ratio: 3 / 2; border-radius: 6px; background: var(--slot); }\n.photo-row-shot img { width: 100%; height: 100%; object-fit: cover; }\n.photo-row-count { color: var(--muted); }\n.dated-row:has(.photo-row) { padding: 10px 0 14px; }\n\n/* A project's details and photos, as in MinimalProjectPortfolio. */\n.project-details { margin-top: 6px; padding: 14px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }\n.project-details div { display: flex; flex-direction: column; gap: 2px; }\n.project-details dt { font-size: 0.8125rem; color: var(--muted); }\n.project-details dd { margin: 0; font-size: 0.875rem; }\n.project-photos { width: 100%; margin-block: 8px; }\n.project-photos .gallery { margin: 0; }\n.project-photos .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px; }\n.entry-crumb { text-decoration: underline; text-underline-offset: 3px; }\n/* The first link is the project's main action, drawn as an outlined button; any others follow as plain links. */\n.project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 0.875rem; }\n.project-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--text); border-radius: 22px; font-weight: 500; }\n.post-nav-next { grid-column: 2; text-align: right; }\n\n@media (max-width: 640px) {\n  .notes-page { gap: 32px; }\n  .note-card { padding: 16px 18px; }\n  .note-card .nt p { font-size: 1.0625rem; }\n  .note-card .nt blockquote p { font-size: 1.1875rem; }\n  .photo-post { gap: 28px; }\n  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .project-photos .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }\n  .note-row-date, .note-date { position: relative; }\n}\n",
   "assets": {
    "fonts/ibm-plex-sans-latin-400-normal.woff2": {
     "source": "/_kaku/themes/minimal/fonts/ibm-plex-sans-latin-400-normal.woff2",

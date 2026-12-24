@@ -48,7 +48,7 @@ const image = (about: string) =>
     true,
   );
 
-const link = (about: string, label: string, address: string) => group(about, { label: text("The link's text.", label), url: url("Its address.", address) });
+const link = (about: string, label: string, address: string, optional = false) => group(about, { label: text("The link's text.", label), url: url("Its address.", address) }, optional);
 
 /** An author's public profile, on an entry and on their author page (Your account › Profile). */
 function authorFields(): Record<string, FieldSchema> {
@@ -118,6 +118,7 @@ function entryGroup(about: string, optional: boolean): ObjectSchema {
           links: list("Its links.", link("One link.", "Source", "https://example.com/source")),
           ownPage: yesNo("True when the project has a page of its own.", "true"),
           url: url("Its own page, or its section's list when it has none.", "/notes-tool"),
+          list: link("The projects list it belongs to, for a link back from its page; empty when no section lists projects.", "Projects", "/projects", true),
           year: text("The year the owner gave it; empty when none.", "2026"),
           kind: text("What kind of work it is; empty when none.", "Furniture"),
           kindYear: text("Kind and year together, as a card shows them; empty when both are.", "Furniture, 2026"),
@@ -161,7 +162,8 @@ const entries = (about: string) => list(about, entrySchema("One entry."));
 
 const listSchema = group("The entries on this page of the list.", {
   entries: entries("The entries, in the list's order."),
-  years: list("The same entries under their years.", group("One year.", { year: text("The year, in the site's time zone.", "2026"), entries: entries("Its entries.") })),
+  pinned: entries("The pinned entries a section list or the notes list puts first, to draw as their own group before the years. Empty on other lists."),
+  years: list("The entries under their years, without the ones in pinned.", group("One year.", { year: text("The year, in the site's time zone.", "2026"), entries: entries("Its entries.") })),
   groups: list("The same entries under their project groups; posts form one group with no name.", group("One group.", { name: text("The group's name; empty for entries with no group.", "Making now"), number: number("Its place among the groups, counting from 0.", "0"), entries: entries("Its entries.") })),
   total: number("Entries in the whole list, across every page.", "14"),
   pagination: group("Where this page sits in the list.", {
@@ -272,7 +274,7 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
       return group("An author's page: their profile and their posts, one page of them. Without author.html, list.html draws it with the author's name as the section name.", { ...common, author: group("The author.", authorFields()), list: listSchema });
     case "search":
       return group(
-        "The search page. Kaku draws it once per site version and writes the form and the results of each query into it. Without search.html, page.html (or post.html) draws it.",
+        "The search page. Kaku draws it once per site version and writes the form and the results of each query into it. Without search.html, list.html draws it as a list named Search with no entries, with the form and results in place of {{> kaku/pagination}}.",
         {
           ...common,
           search: group("The search page's parts.", {

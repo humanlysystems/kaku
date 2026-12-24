@@ -4,8 +4,10 @@
 // between tags, the footer year and the stylesheet's content hash (Minimal's stylesheet has grown
 // the share and caption rules since). Since the capture, pages also name their section and tag
 // feeds, carry the photo frame classes on <body>, the header search box with its script, loading
-// frames around pictures with the image-frames script, and tag counts on tag pages; those were added
-// to the capture by a script that applies only those changes.
+// frames around pictures with the image-frames script, and tag counts on tag pages; posts no longer
+// end with a byline row, and project pages have MinimalProjectPortfolio's link back to the projects
+// list and links below the text, and the image-frames script keeps a failed picture's shape (a new
+// file name). Those were added to the capture by a script that applies only those changes.
 
 import { describe, expect, it } from "vitest";
 import { renderSite } from "../src/render/site";
@@ -17,7 +19,7 @@ import { GOLDEN_SITES } from "./theme-golden-sites";
 type SampleName = "full" | "plain" | "us";
 const GOLDEN: Record<SampleName, Record<string, string>> = { full, plain, us };
 const SAMPLE_NAMES: SampleName[] = ["full", "plain", "us"];
-const PAGES_ADDED_SINCE = ["/search"];
+const PAGES_ADDED_SINCE = ["/search", "/notes"];
 
 const normalise = (page: string): string =>
   page
@@ -39,7 +41,7 @@ describe("Minimal templates against the TypeScript Minimal", () => {
   for (const name of SAMPLE_NAMES) {
     it(`draws every page of the ${name} sample site the same`, async () => {
       const pages = await pagesOf(name);
-      // The search page came after the TypeScript Minimal, so it is the one page not in the capture.
+      // The search page and the notes list came after the TypeScript Minimal, so they are the pages not in the capture.
       expect(Object.keys(pages).sort()).toEqual([...Object.keys(GOLDEN[name]), ...PAGES_ADDED_SINCE].sort());
       for (const [path, golden] of Object.entries(GOLDEN[name])) expect(normalise(pages[path] ?? ""), `${name} ${path}`).toBe(normalise(golden));
     });

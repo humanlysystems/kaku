@@ -4,6 +4,7 @@
 // entry page with the same code (renderEntryPreview).
 
 import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, NOTES_PATH, SEARCH_LIMITS } from "../config";
+import { plainExcerpt } from "../lib/excerpt";
 import { html, raw } from "../lib/html";
 import { isReservedPath, slugify } from "../lib/paths";
 import { sha256Hex } from "../lib/crypto";
@@ -369,7 +370,9 @@ function headDefaults(input: BuildInput): HeadDefaults {
 }
 
 function entryHead(site: SiteData, entry: PublishedEntry, defaults: HeadDefaults): HeadInfo {
-  const description = entry.seoDescription || entry.previewDescription || entry.excerpt || defaults.description || site.tagline;
+  // A note has no excerpt, so its own words describe it, cut as the search results cut a missing excerpt.
+  const noteText = entry.type === "note" ? plainExcerpt(entry.text, SEARCH_LIMITS.excerptChars) : "";
+  const description = entry.seoDescription || entry.previewDescription || entry.excerpt || noteText || defaults.description || site.tagline;
   const url = `${site.origin}${entry.path}`;
   const jsonLd =
     entry.type === "post" || entry.type === "note"
@@ -562,8 +565,9 @@ function recentForSearch(base: RenderBase): SearchShellData["recent"] {
 
 /**
  * The search page as the site version stores it, with SEARCH_MARKER where the Worker writes the form
- * and results for each query (src/publisher/search.ts): the theme's search template, or else its page
- * template with the marker as the page's text.
+ * and results for each query (src/publisher/search.ts). A template theme draws it with search.html, or
+ * list.html when it has none; a theme still in TypeScript without a search page uses its page drawing
+ * with the marker as the page's text.
  */
 function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; render: PageRender } {
   // Results pages are not indexed, as in WordPress and Ghost: they repeat what the entries say.
@@ -729,18 +733,21 @@ const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: ""
 type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
 
 /**
- * The notes list at /notes and its later pages, pinned notes first. It is drawn only while notes are
- * published and nothing else holds /notes: a section, page or post the owner put there first keeps it.
+ * The notes list at /notes and its later pages, pinned notes first. With no notes published it is one
+ * empty page, so the address answers like any list. The address checks keep entries, sections and
+ * redirects off /notes, but a section or page saved there before notes existed keeps it.
  */
 function notesPages(input: BuildInput, base: RenderBase, page: PageWriter): void {
   const { files, site, theme, entries, defaults } = base;
   const notes = notesOf(entries);
-  if (notes.length === 0 || files.has(NOTES_PATH)) return;
+  if (files.has(NOTES_PATH)) return;
   const section = notesSection(notes.length);
-  const feeds = [{ title: `Notes · ${site.title}`, href: section.feedPath }];
+  // The notes feed is written only when there are notes (feedFiles), so an empty list links none.
+  const feeds = notes.length > 0 ? [{ title: `Notes · ${site.title}`, href: section.feedPath }] : [];
   for (const { path, list } of paginate(NOTES_PATH, notes, site.reading.postsPerPage)) {
     const head = listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: NOTES_PATH }], defaults, "", feeds);
-    page(path, head, (context) => (theme.notes ? theme.notes.list(context, list) : theme.section(context, section, list)), { sectionPath: NOTES_PATH });
+    const ordered: ListData = { ...list, pinnedFirst: true };
+    page(path, head, (context) => (theme.notes ? theme.notes.list(context, ordered) : theme.section(context, section, ordered)), { sectionPath: NOTES_PATH });
   }
 }
 
@@ -770,7 +777,8 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
     for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
       const feeds = [{ title: `${section.name} · ${site.title}`, href: section.feedPath }];
-      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), (context) => theme.section(context, section, list));
+      const ordered: ListData = { ...list, pinnedFirst: section.type === "post" };
+      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), (context) => theme.section(context, section, ordered));
     }
   }
   notesPages(input, base, page);

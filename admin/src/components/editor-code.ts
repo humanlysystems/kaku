@@ -87,10 +87,13 @@ const namesLanguage = (doc: ProseNode): boolean => {
 /** Marks the block that holds the cursor and colours code that names a language. */
 export function codePlugin(): Plugin<CodeState> {
   let loading: Promise<void> | null = null;
+  // Kept outside the state: load() after a revision restore builds a new state from these plugins,
+  // and that state starts with the highlighter that is already loaded rather than without one.
+  let loadedColour: Colourer | null = null;
   return new Plugin<CodeState>({
     key: codeKey,
     state: {
-      init: (_config, state) => ({ colour: null, decorations: decorationsFor(state, null) }),
+      init: (_config, state) => ({ colour: loadedColour, decorations: decorationsFor(state, loadedColour) }),
       apply: (transaction, previous, _old, state) => {
         const colour = (transaction.getMeta(codeKey) as Colourer | undefined) ?? previous.colour;
         return transaction.docChanged || transaction.selectionSet || colour !== previous.colour ? { colour, decorations: decorationsFor(state, colour) } : previous;
@@ -102,6 +105,7 @@ export function codePlugin(): Plugin<CodeState> {
         if (loading || !namesLanguage(view.state.doc)) return;
         loading = import("../../../src/render/code")
           .then(({ codeTokens }) => {
+            loadedColour = codeTokens;
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(codeKey, codeTokens));
           })
           .catch(() => {

@@ -14,6 +14,8 @@ import { servePublic } from "./publisher/serve";
 import { serveSearch } from "./publisher/search";
 import { serveUploadedFont } from "./fonts/serve";
 import { UPLOADED_FONT_PREFIX } from "./fonts/fonts";
+import { STARTER_THEME_PATH, UPLOADED_THEME_PREFIX } from "./theme-upload/keys";
+import { serveUploadedThemeFile } from "./theme-upload/serve";
 import { SEARCH_PATH } from "./render/search";
 import { handleCommentForm } from "./forms/comment";
 import { handleContactForm } from "./forms/contact";
@@ -36,7 +38,7 @@ const FORM_HANDLERS = new Map<string, (request: Request, env: Env) => Promise<Re
  * each site version, and the draft preview links them directly, so a preview has its fonts before
  * any site version holds them.
  */
-const ASSET_PATHS = ["/_kaku/admin/", "/_kaku/fonts/", "/_kaku/themes/", "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
+const ASSET_PATHS = ["/_kaku/admin/", "/_kaku/fonts/", "/_kaku/themes/", STARTER_THEME_PATH, "/favicon.ico", "/favicon-light-32.png", "/favicon-dark-32.png", "/apple-touch-icon.png"];
 export const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
 
 const notFoundPage = () =>
@@ -65,6 +67,8 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);
   if (isUnderPath(path, "/media") && path !== "/media") return (await serveMedia(request, env, path)) ?? notFoundPage();
   if (path.startsWith(UPLOADED_FONT_PREFIX)) return (await serveUploadedFont(request, env, path)) ?? notFoundPage();
+  // The raw address, not the lowercased one: a theme's file names keep their case. fileForSource checks every character.
+  if (path.startsWith(UPLOADED_THEME_PREFIX)) return (await serveUploadedThemeFile(request, env, url.pathname)) ?? notFoundPage();
   if (path === SEARCH_PATH) return (await serveSearch(request, env, url)) ?? servePublic(request, env, path, url.pathname);
   return servePublic(request, env, path, url.pathname);
 }

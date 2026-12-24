@@ -1,0 +1,71 @@
+/* Integrations › Import (IntegrationsImport, ImportUpload, ImportPreview, ImportProgress and ImportDone
+   mockups). The cards, groups and rows come from integrations.css and settings.css; this file holds
+   what only the import screens have: the import marks, the five steps, progress bars and step marks,
+   the finished banner and the disclosure lists. */
+
+.int-mark-wordpress { background: #21759b; }
+.int-mark-ghost { background: #15171a; }
+.int-mark-tumblr { background: #001935; }
+.int-mark-medium { background: #1d1d1f; }
+.int-mark-substack { background: #b3470f; }
+.int-mark-blogger { background: #b85c00; }
+
+.imp-main { display: flex; flex-direction: column; gap: 26px; max-width: 760px; min-width: 0; }
+.imp-message:empty { display: none; }
+
+.imp-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.imp-step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-3); }
+.imp-step-done { color: var(--text-2); }
+.imp-step-current { color: var(--text); font-weight: 600; }
+.imp-step-line { width: 24px; height: 1px; background: var(--chip-line); }
+.imp-step-mark { width: 24px; height: 24px; border-radius: 12px; background: var(--muted-soft); color: var(--text-2); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.imp-step-current .imp-step-mark { background: var(--strong); color: var(--on-strong); }
+.imp-step-done .imp-step-mark { background: var(--ok-soft); color: var(--ok); }
+
+.imp-count { font-size: 14px; color: var(--text-2); flex-shrink: 0; text-align: right; overflow-wrap: anywhere; }
+.imp-file { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.imp-file-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 9px; background: var(--muted-soft); color: var(--text-2); display: flex; align-items: center; justify-content: center; }
+.imp-file-name { overflow-wrap: anywhere; }
+
+.imp-table th.imp-right, .imp-table td.imp-right, .imp-right { text-align: right; }
+.imp-table .set-select { height: 34px; }
+.imp-address { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+
+.imp-overall { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); padding: 20px 20px 18px; display: flex; flex-direction: column; gap: 10px; }
+.imp-overall-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.imp-overall-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.imp-overall-head span { font-size: 14px; color: var(--text-2); }
+.imp-bar { display: block; height: 10px; border-radius: 5px; background: var(--segment); overflow: hidden; }
+.imp-bar-small { width: 100%; height: 6px; margin-top: 6px; border-radius: 3px; }
+.imp-bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--strong); transition: width 400ms var(--spring); }
+
+.imp-step-row { justify-content: flex-start; gap: 14px; }
+.imp-grow { flex: 1; }
+.imp-waiting > span:first-child { color: var(--text-3); }
+.imp-mark { width: 24px; height: 24px; flex-shrink: 0; border-radius: 12px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.imp-mark-done { background: var(--ok-soft); color: var(--ok); }
+.imp-mark-running { border: 2.5px solid var(--line); border-top-color: var(--strong); animation: imp-spin 900ms linear infinite; }
+.imp-mark-waiting { border: 1.5px dashed var(--line-strong); }
+@keyframes imp-spin { to { transform: rotate(360deg); } }
+
+.imp-done { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); padding: 18px 20px; display: flex; align-items: flex-start; gap: 14px; }
+.imp-done-text { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.imp-done-text h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.imp-mark-big { width: 32px; height: 32px; flex-shrink: 0; border-radius: 16px; background: var(--ok-soft); color: var(--ok); display: flex; align-items: center; justify-content: center; }
+.imp-mark-big-warn { background: var(--warn-soft); color: var(--warn); }
+
+.imp-details { border-bottom: 1px solid var(--line-soft); }
+.set-card > .imp-details:last-child { border-bottom: 0; }
+.imp-details > summary { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.imp-details > summary::-webkit-details-marker { display: none; }
+.imp-details > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.imp-chev { margin-top: 3px; color: var(--text-2); display: flex; transition: transform 160ms ease; }
+.imp-details[open] .imp-chev { transform: rotate(90deg); }
+.imp-details ul { list-style: none; margin: 0; padding: 0 16px 8px 38px; }
+.imp-details li { padding: 6px 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); }
+.imp-row-top-line { border-top: 1px solid var(--line-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .imp-chev, .imp-bar-fill { transition: none; }
+  .imp-mark-running { animation: none; }
+}

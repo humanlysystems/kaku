@@ -1,10 +1,11 @@
 // The theme preview (ThemePreview mockup), for owners and editors: the site's own published pages
-// drawn by any bundled theme in a frame, with the five themes along the top to flip through, a page
+// drawn by any bundled or uploaded theme in a frame, with the themes along the top to flip through, a page
 // picker and a desktop or phone size. Nothing changes until Use <theme>, which takes the theme to the
 // Appearance draft, where Save changes lists what moves and asks as usual.
 
 import { api } from "../api";
-import { type PreviewView, themeByName, themePreviewPath, THEMES, type ThemeDefinition, type ThemeName } from "../components/appearance-themes";
+import { allThemes, type PreviewView, themePreviewPath, type ThemeDefinition, type ThemeName } from "../components/appearance-themes";
+import { loadUploadedThemes, uploadedDefinition, type UploadedVersion } from "../components/uploaded-themes";
 import { emptyState, notice, errorMessage } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
@@ -42,7 +43,7 @@ function viewFrom(query: URLSearchParams): PreviewView {
 
 /** The five themes as links; refresh keeps each link on the page and size shown and marks the active theme. */
 function themeSwitcher(current: ThemeDefinition): { element: HTMLElement; refresh: (view: PreviewView, active: ThemeName | null) => void } {
-  const items = THEMES.map((theme) => {
+  const items = allThemes().map((theme) => {
     const dot = h("span", { class: "tp-active-dot", title: "Active", hidden: true });
     const link = h("a", { class: "tp-seg-item", href: href(themePreviewPath(theme.name)), "aria-current": theme.name === current.name ? "page" : undefined }, theme.label, dot);
     return { theme, link, dot };
@@ -65,12 +66,34 @@ function deviceSwitch(phone: boolean, choose: (phone: boolean) => void): HTMLEle
   return h("span", { class: "tp-seg", role: "group", "aria-label": "Screen size" }, choice(false, "Desktop"), choice(true, "Phone"));
 }
 
+const UPLOADED_KEY = /^uploaded-[0-9a-f]{32}-([0-9a-f]{32})$/;
+
+/**
+ * The theme a preview address names: a bundled or installed uploaded theme, or an uploaded version
+ * that passed the check and waits to be installed (the check-passed screen's Preview). Null when the
+ * site has no such theme.
+ */
+async function previewTheme(name: string): Promise<{ theme: ThemeDefinition; installed: boolean } | null> {
+  const listed = () => allThemes().find((theme) => theme.name === name);
+  const versionId = UPLOADED_KEY.exec(name)?.[1];
+  if (!listed() && versionId) await loadUploadedThemes().catch(() => undefined);
+  if (listed()) return { theme: listed()!, installed: true };
+  if (!versionId) return null;
+  try {
+    const { version } = await api.get<{ version: UploadedVersion }>(`/appearance/themes/versions/${versionId}`);
+    return version.key === name ? { theme: uploadedDefinition(version), installed: false } : null;
+  } catch {
+    return null;
+  }
+}
+
 const screen: Screen = {
   bare: true,
-  render(context) {
+  async render(context) {
     if (!can("menusTheme")) return h("main", { class: "screen" }, h("div", { class: "panel" }, emptyState("Owners and editors only", "Ask an owner or editor to change the theme.")));
-    const theme = themeByName(context.params.theme ?? "");
-    if (theme.name !== context.params.theme) return h("main", { class: "screen" }, h("div", { class: "panel" }, emptyState("No such theme", "Kaku has Minimal, Night, Iki, Ma and Satori.")));
+    const found = await previewTheme(context.params.theme ?? "");
+    if (!found) return h("main", { class: "screen" }, h("div", { class: "panel" }, emptyState("No such theme", "This theme is not on the site. It may have been deleted.")));
+    const { theme, installed } = found;
     let view = viewFrom(context.query);
     let active: ThemeName | null = null;
 
@@ -130,10 +153,11 @@ const screen: Screen = {
         switcher.refresh(view, active);
         pagePicker.replaceChildren(...listed.pages.map((page) => h("option", { value: page.path }, page.label)));
         showPage(view.page);
-        actionHolder.replaceChildren(active === theme.name ? h("span", { class: ["pill", "pill-ok", "tp-active"] }, "Active") : useButton);
+        // An uploaded version that is checked but not installed has nothing to use yet.
+        actionHolder.replaceChildren(active === theme.name ? h("span", { class: ["pill", "pill-ok", "tp-active"] }, "Active") : installed ? useButton : "");
       })
       .catch((error: unknown) => {
-        actionHolder.replaceChildren(useButton);
+        if (installed) actionHolder.replaceChildren(useButton);
         messageHolder.replaceChildren(notice(errorMessage(error), "danger", "warning"));
       });
     return h("div", { class: "tp" }, bar, messageHolder, stage);

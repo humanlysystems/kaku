@@ -2,7 +2,7 @@
 // crash left behind, re-checks comments and messages no spam check could answer, emails owners about
 // waiting comments and new messages, and deletes what the design keeps only for a while.
 
-import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH } from "./config";
+import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH, THEME_UPLOAD_LIMITS } from "./config";
 import { readSettings } from "./db/settings";
 import { checkComment, checkMessage, NO_SENDER } from "./forms/checks";
 import { eraseDiscarded } from "./forms/cleanup";
@@ -11,6 +11,7 @@ import { livePointer } from "./publisher/pointer";
 import { isoBefore, nowIso } from "./lib/time";
 import { outboxCleanupStatement, redispatchStuckMail } from "./mail/outbox";
 import { purgeExpiredTrash, removeOrphanFiles } from "./media/cleanup";
+import { removeStaleCheckedVersions } from "./theme-upload/store";
 import { dispatchPublishing } from "./publisher/dispatch";
 import { maintenanceOn } from "./publisher/maintenance";
 
@@ -48,6 +49,7 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   await purgeExpiredTrash(env);
   if (!daily) return;
   await removeOrphanFiles(env, scheduledTime);
+  await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString());
 }
 
 /**

@@ -8,6 +8,7 @@
 
 import { maintenanceOn } from "../publisher/maintenance";
 import { livePointer } from "../publisher/pointer";
+import { runImportTask } from "../import/run";
 import { checkComment, checkMessage, type SenderMeta } from "./checks";
 import { notifyNewMessages } from "./notify";
 
@@ -16,7 +17,9 @@ const MAINTENANCE_RETRY_SECONDS = 600;
 export type ChecksQueueMessage =
   | { task: "check_comment"; id: string; sender: SenderMeta }
   | { task: "check_message"; id: string; sender: SenderMeta; translate: boolean }
-  | { task: "notify_messages" };
+  | { task: "notify_messages" }
+  // One unit of an import's background run (src/import/run.ts), which queues the next itself.
+  | { task: "import"; importId: string };
 
 /** Queues the tasks for one stored item. Never throws: the cron covers a failed send. */
 export async function queueChecks(env: Env, tasks: ChecksQueueMessage[]): Promise<void> {
@@ -34,6 +37,7 @@ async function runTask(env: Env, task: ChecksQueueMessage): Promise<void> {
     await checkMessage(env, task.id, task.sender, task.translate);
     return;
   }
+  if (task.task === "import") return runImportTask(env, task.importId);
   await notifyNewMessages(env, (await livePointer(env)).adminPath);
 }
 

@@ -167,4 +167,9 @@ export interface BuildInput {
   turnstileSiteKey?: string;
   /** The fonts uploaded in Appearance › Style; missing from site versions built before uploads existed. */
   fonts?: UploadedFont[];
+  /**
+   * The uploaded themes whose owner turned their scripts on, by theme id, read fresh at build time like
+   * the fonts. Missing from site versions built before uploaded themes, which carry no scripts.
+   */
+  uploadedThemeScripts?: string[];
 }

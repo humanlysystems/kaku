@@ -5,6 +5,7 @@
 import { api } from "../api";
 import { type MenuItem, type MenuRow, itemsFromRows, rowsFromItems } from "./appearance-menu-model";
 import { changesFrom } from "./settings-save";
+import { loadUploadedThemes, type UploadedTheme } from "./uploaded-themes";
 import type { SocialNetwork } from "./settings-types";
 import { anyLayout, type ColourMode, defaultLayoutOptions, MODE_LABEL, type MenuPlacement, singleModeLabel, type ThemeName, themeByName } from "./appearance-themes";
 
@@ -80,6 +81,8 @@ export class AppearanceStore {
   previewPath: string | null = null;
   /** Uploaded fonts. They are saved on upload and removal, outside the draft. */
   fonts: UploadedFont[] = [];
+  /** Uploaded themes. They change on install, roll back and delete, outside the draft. */
+  uploadedThemes: UploadedTheme[] = [];
   private listeners = new Set<() => void>();
 
   constructor(data: AppearanceResponse) {
@@ -90,9 +93,10 @@ export class AppearanceStore {
   }
 
   static async load(): Promise<AppearanceStore> {
-    const [data, uploaded] = await Promise.all([api.get<AppearanceResponse>("/appearance"), api.get<{ fonts: UploadedFont[] }>("/appearance/fonts")]);
+    const [data, uploaded, themes] = await Promise.all([api.get<AppearanceResponse>("/appearance"), api.get<{ fonts: UploadedFont[] }>("/appearance/fonts"), loadUploadedThemes()]);
     const store = new AppearanceStore(data);
     store.fonts = uploaded.fonts;
+    store.uploadedThemes = themes.themes;
     return store;
   }
 

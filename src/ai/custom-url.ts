@@ -22,10 +22,13 @@ export function validateCustomBaseUrl(raw: string): string {
   if (url.search || url.hash) throw new CustomUrlError("The address cannot have a query or a fragment.");
   // A fully qualified name ("localhost.") is the same host as without its final dot.
   const host = url.hostname.toLowerCase().replace(/\.+$/, "");
-  if (host === "localhost" || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) throw new CustomUrlError("A server only on your own machine or network can't be reached. Use an internet address, for example through Cloudflare Tunnel.");
+  if (isLocalHostname(host)) throw new CustomUrlError("A server only on your own machine or network can't be reached. Use an internet address, for example through Cloudflare Tunnel.");
   if (isNonPublicIpLiteral(host)) throw new CustomUrlError("That IP address is private or local, so Kaku can't reach it. Use a public internet address.");
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
+
+/** True for localhost and names that only resolve on the owner's own machine or network. */
+export const isLocalHostname = (host: string): boolean => host === "localhost" || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
 
 /** True for an IP-literal host that is not a public unicast address. Hostnames return false. */
 export function isNonPublicIpLiteral(host: string): boolean {

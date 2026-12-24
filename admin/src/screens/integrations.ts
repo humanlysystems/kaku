@@ -1,10 +1,10 @@
 // Integrations at /integrations (Integrations and IntegrationsNoModel mockups), for owners: support
-// links, the Site group (Cloudflare Web Analytics, Newsletter signup), spam protection and AI models
-// as cards, each with its state and a Set up or Manage link. Payments on the site itself are out of
+// links, the Site group (Cloudflare Web Analytics, Newsletter signup), Import (IntegrationsImport
+// mockup), spam protection and AI models as cards, each with its state and a Set up or Manage link. Payments on the site itself are out of
 // scope (docs/design.md).
 
 import { api } from "../api";
-import { integrationMark, type MarkName } from "../components/integration-marks";
+import { type ImportMarkName, integrationMark, type MarkName } from "../components/integration-marks";
 import { AI_PROVIDERS, type IntegrationsData, type ProviderSummary, type Region, SUPPORT_PROVIDERS, type SupportProviderInfo } from "../components/integrations-types";
 import { loadingAfterDelay } from "../components/settings-rows";
 import { emptyState, errorMessage, notice, pageHead, skeleton } from "../components/ui";
@@ -21,10 +21,11 @@ const STATE_CLASS: Record<CardState, string> = { on: "pill-ok", off: "pill-muted
 interface CardOptions {
   mark: MarkName;
   title: string;
-  state: CardState;
+  /** Import cards have no state. */
+  state?: CardState;
   description: string;
   region?: Region;
-  action?: { label: string; to: string; short?: boolean };
+  action?: { label: string; to: string; short?: boolean; ariaLabel?: string };
 }
 
 /** "Worldwide ▾": opens a small card saying who can pay, who gets paid and in which currencies. */
@@ -54,11 +55,11 @@ function card(options: CardOptions): HTMLElement {
   return h(
     "article",
     { class: "int-card" },
-    h("div", { class: "int-card-top" }, integrationMark(options.mark), h("span", { class: ["pill", "int-pill", STATE_CLASS[options.state]] }, STATE_LABEL[options.state])),
+    h("div", { class: "int-card-top" }, integrationMark(options.mark), options.state ? h("span", { class: ["pill", "int-pill", STATE_CLASS[options.state]] }, STATE_LABEL[options.state]) : null),
     h("h3", { class: "int-card-title" }, options.title),
     options.region ? regionButton(options.title, options.region) : null,
     h("p", { class: "int-card-text" }, options.description),
-    options.action ? h("a", { class: ["int-card-action", options.action.short && "int-card-action-short"], href: href(options.action.to) }, options.action.label) : null,
+    options.action ? h("a", { class: ["int-card-action", options.action.short && "int-card-action-short"], href: href(options.action.to), "aria-label": options.action.ariaLabel }, options.action.label) : null,
   );
 }
 
@@ -125,6 +126,18 @@ function siteCards(data: IntegrationsData): HTMLElement[] {
   ];
 }
 
+const IMPORT_CARDS: { mark: ImportMarkName; title: string; description: string }[] = [
+  { mark: "wordpress", title: "WordPress", description: "The WXR file from Tools › Export in WordPress." },
+  { mark: "ghost", title: "Ghost", description: "The JSON file from Export content in Ghost’s settings." },
+  { mark: "tumblr", title: "Tumblr", description: "The export file from your blog’s settings in Tumblr." },
+  { mark: "medium", title: "Medium", description: "The zip from Download your information in Medium’s settings." },
+  { mark: "substack", title: "Substack", description: "The zip from Exports in your Substack settings." },
+  { mark: "blogger", title: "Blogger", description: "The Blogger file from your Google Takeout download." },
+];
+
+const importCards = (): HTMLElement[] =>
+  IMPORT_CARDS.map((item) => card({ mark: item.mark, title: item.title, description: item.description, action: { label: "Import", to: `/integrations/import/${item.mark}`, ariaLabel: `Import from ${item.title}` } }));
+
 function draw(data: IntegrationsData): HTMLElement[] {
   return [
     cardGroup(
@@ -133,6 +146,7 @@ function draw(data: IntegrationsData): HTMLElement[] {
       { note: "These are links only: payment happens on the provider’s site, so no card data or keys touch Kaku." },
     ),
     cardGroup("Site", siteCards(data)),
+    cardGroup("Import", importCards(), { id: "import", intro: "Bring posts, pages, tags and images from another site. You see what was found before anything is added, and the old site is not changed." }),
     cardGroup("Spam protection", spamCards(data), { intro: "Turnstile, a hidden field and a rate limit always guard the comment and contact forms. These checks add to them." }),
     cardGroup("AI models", aiCards(data), {
       id: "ai-models",

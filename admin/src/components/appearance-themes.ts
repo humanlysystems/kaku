@@ -10,7 +10,9 @@ import minimalManifest from "../../../themes/minimal/theme.json";
 import nightManifest from "../../../themes/night/theme.json";
 import satoriManifest from "../../../themes/satori/theme.json";
 
-export type ThemeName = "minimal" | "night" | "iki" | "ma" | "satori";
+export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori";
+/** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
+export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
 export type MenuPlacement = "top" | "left" | "right" | "off";
 /** Photo layouts and text layouts map to each other's first layout when the theme changes. */
@@ -52,6 +54,8 @@ export interface ThemeDefinition {
   accents: ThemeAccent[];
   /** Font names exactly as theme.json lists them; the server accepts no others. */
   fonts: { heading: string[]; body: string[] };
+  /** The theme.json categories the filter row counts (THEME_CATEGORIES in src/render/types.ts). */
+  categories: string[];
   /** The first layout is the default for a new section. */
   layouts: ThemeLayout[];
   imageShape: "3:2" | "3:4" | "4:5";
@@ -64,8 +68,9 @@ export interface ThemeDefinition {
 }
 
 /** The fields of theme.json the admin reads; the full schema is ThemeManifest in src/render/types.ts. */
-interface ThemeManifestFile {
+export interface ThemeManifestFile {
   name: string;
+  categories?: string[];
   modes: ColourMode[];
   defaultMode: ColourMode;
   accents: string[];
@@ -79,7 +84,7 @@ interface ThemeManifestFile {
 }
 
 /** What the admin alone knows about a theme: its card, its preview and the drawings of its layouts. */
-interface ThemeExtras {
+export interface ThemeExtras {
   manifest: ThemeManifestFile;
   description: string;
   homePage: string;
@@ -125,7 +130,7 @@ const layoutOptions = (options: Record<string, readonly (string | number)[]> = {
     values: values.map((value) => ({ value, label: OPTION_LABELS[key]?.values[String(value)] ?? String(value) })),
   }));
 
-function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinition {
+export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinition {
   const { manifest } = extras;
   const accents = manifest.accents.map((value) => ({ value, label: ACCENT_NAMES[value.toUpperCase()] ?? value }));
   return {
@@ -137,6 +142,7 @@ function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinition {
     defaultMode: manifest.defaultMode,
     accents,
     fonts: manifest.fonts,
+    categories: manifest.categories ?? [],
     layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: extras.shapes[item.id] ?? "lines", options: layoutOptions(item.options) })),
     imageShape: manifest.imageShape,
     noImage: manifest.noImage,
@@ -190,10 +196,18 @@ export const THEMES: ThemeDefinition[] = [
 
 const FALLBACK_THEME = THEMES[0]!;
 
-export const themeByName = (name: string): ThemeDefinition => THEMES.find((theme) => theme.name === name) ?? FALLBACK_THEME;
+/** The current version of each uploaded theme, as GET /appearance/themes last listed them (src/components/uploaded-themes.ts). */
+let uploadedThemes: ThemeDefinition[] = [];
+
+export const registerUploadedThemes = (themes: ThemeDefinition[]): void => void (uploadedThemes = themes);
+
+/** Every theme a card offers: the bundled ones, then the uploaded ones. */
+export const allThemes = (): ThemeDefinition[] => [...THEMES, ...uploadedThemes];
+
+export const themeByName = (name: string): ThemeDefinition => allThemes().find((theme) => theme.name === name) ?? FALLBACK_THEME;
 
 /** A layout id from any theme, for labels and kinds of layouts the active theme does not offer. */
-export const anyLayout = (id: string): ThemeLayout | undefined => THEMES.flatMap((theme) => theme.layouts).find((item) => item.id === id);
+export const anyLayout = (id: string): ThemeLayout | undefined => allThemes().flatMap((theme) => theme.layouts).find((item) => item.id === id);
 
 export const MODE_LABEL: Record<ColourMode, string> = { light: "Light", dark: "Dark", auto: "Automatic" };
 

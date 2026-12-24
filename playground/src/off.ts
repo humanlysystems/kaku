@@ -18,7 +18,7 @@ const refuse = (message: string, ...routes: [method: string, pattern: string][])
   for (const [method, pattern] of routes) off.on(method, pattern, () => withHeaders(Response.json({ error: "playground", message }, { status: 403 }), ADMIN_HEADERS));
 };
 
-refuse(UPLOADS, ["POST", "/media"], ["POST", "/media/:id/variants/:width"]);
+refuse(UPLOADS, ["POST", "/media"], ["POST", "/media/:id/variants/:width"], ["POST", "/appearance/themes/check"], ["POST", "/imports"]);
 refuse(`${INVITES_OFF.title} ${INVITES_OFF.text}`, ["POST", "/users/invite"], ["POST", "/invites/:id/resend"]);
 refuse(PASSKEYS, ["POST", "/me/passkeys"], ["POST", "/me/passkeys/options"], ["DELETE", "/me/passkeys/:id"], ["DELETE", "/users/:id/passkeys/:passkeyId"]);
 refuse(EMAIL, ["POST", "/account/email"], ["POST", "/account/email/confirm"]);

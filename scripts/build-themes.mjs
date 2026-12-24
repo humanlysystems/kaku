@@ -3,7 +3,8 @@
 // checks an uploaded theme (src/theme-format/compile.ts), and written into themes/bundled.generated.ts,
 // which the Worker imports. A mistake in a bundled template fails the build with its file and line.
 // The theme's fonts, pictures and scripts go to public/_kaku/themes/<name>/ (see bundledAssetFolder), where the Publisher copies them
-// into each site version, and the starter theme's REFERENCE.txt is written from the theme schema.
+// into each site version, and the starter theme's REFERENCE.txt is written from the theme schema. The
+// starter theme's folder is also zipped to public/_kaku/starter-theme.zip for Download starter theme.
 //
 //   node scripts/build-themes.mjs           build
 //   node scripts/build-themes.mjs --check   fail when the generated files are out of date
@@ -23,6 +24,8 @@ const check = process.argv.includes("--check");
 const load = async (path) => (await runnerImport(join(root, path), { root, configFile: false, logLevel: "error" })).module;
 const { bundledAssetFolder, compileTheme } = await load("src/theme-format/compile.ts");
 const { referenceText } = await load("src/theme-format/reference.ts");
+const { ZipWriter } = await load("src/export/zip.ts");
+const { STARTER_THEME_PATH } = await load("src/theme-upload/keys.ts");
 
 function filesOf(folder) {
   const files = new Map();
@@ -82,4 +85,16 @@ for (const name of templateThemes) {
     cpSync(join(themesFolder, name, "assets", asset), join(target, asset));
   }
 }
+/**
+ * Download starter theme in Appearance › Themes: the starter theme's folder, REFERENCE.txt included, as
+ * one zip among Kaku's static assets. A fixed date keeps the zip the same from one build to the next.
+ */
+async function writeStarterZip() {
+  const chunks = [];
+  const zip = new ZipWriter(new WritableStream({ write: (chunk) => void chunks.push(chunk) }).getWriter());
+  for (const [path, content] of filesOf(join(themesFolder, STARTER))) await zip.add(`${STARTER}/${path}`, typeof content === "string" ? new TextEncoder().encode(content) : content, new Date(Date.UTC(2026, 0, 1)));
+  await zip.finish();
+  writeFileSync(join(root, "public", STARTER_THEME_PATH), Buffer.concat(chunks));
+}
+await writeStarterZip();
 console.log(`Built ${templateThemes.length} template theme${templateThemes.length === 1 ? "" : "s"}: ${templateThemes.join(", ")}`);

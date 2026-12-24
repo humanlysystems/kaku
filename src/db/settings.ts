@@ -4,6 +4,7 @@
 import { DEFAULT_ADMIN_PATH, DEFAULT_FEED_ITEMS, type FEED_ITEM_CHOICES } from "../config";
 import { nowIso } from "../lib/time";
 import type { SqlCondition } from "./audit";
+import type { UploadedThemeKey } from "../theme-upload/keys";
 
 export interface Section {
   /** The list's address, such as /blog. */
@@ -124,7 +125,8 @@ export interface SettingsGroups {
     translateMessages: boolean;
   };
   appearance: {
-    theme: ThemeName;
+    /** A bundled theme's name, or an uploaded theme's exact version (src/theme-upload/keys.ts). */
+    theme: ThemeKey;
     mode: "light" | "dark" | "auto";
     accent: string;
     headingFont: string;
@@ -185,6 +187,7 @@ export const SOCIAL_NETWORKS = ["github", "mastodon", "linkedin", "instagram", "
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 export const THEME_NAMES = ["minimal", "night", "iki", "ma", "satori"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
+export type ThemeKey = ThemeName | UploadedThemeKey;
 export const AI_PROVIDERS = ["workers-ai", "claude", "openai", "grok", "gemini", "ollama-cloud", "custom"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 

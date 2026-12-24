@@ -3,6 +3,8 @@
 
 import "./styles/app.css";
 import "./styles/screens/pins-feeds-redirects.css";
+import "./styles/screens/import.css";
+import "./styles/screens/theme-upload.css";
 import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
@@ -31,7 +33,11 @@ route("/messages", () => import("./screens/messages"));
 route("/appearance", () => import("./screens/appearance"));
 route("/appearance/:tab", () => import("./screens/appearance"));
 route("/appearance/preview/:theme", () => import("./screens/theme-preview"));
+route("/appearance/themes/upload", () => import("./screens/theme-upload"));
+route("/appearance/themes/:id", () => import("./screens/theme-detail"));
 route("/integrations", () => import("./screens/integrations"));
+route("/integrations/import/:source", () => import("./screens/import"));
+route("/integrations/import/:source/:id", () => import("./screens/import"));
 route("/integrations/ai/:provider", () => import("./screens/integration"));
 route("/integrations/support/:provider", () => import("./screens/integration"));
 route("/integrations/spam-ai", () => import("./screens/integration"));

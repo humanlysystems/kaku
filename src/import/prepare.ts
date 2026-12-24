@@ -1,0 +1,147 @@
+// Reads an uploaded export with its source's parser and prepares every item for the run: its body
+// becomes Kaku's editor document here, once, through the same check as a save, so what is stored for
+// the run is the document and never the HTML. WordPress shortcodes are taken out first, except the
+// caption and embed ones, which have a place in the document.
+
+import { ENTRY_LIMITS, IMPORT_LIMITS } from "../config";
+import { unzip, type UnzipResult } from "../lib/unzip";
+import { slugify } from "../lib/paths";
+import { type ImportSource, PACKED_PREFIX, type ParsedExport, type PreparedExport, type PreparedItem } from "./model";
+import { parseBlogger } from "./sources/blogger";
+import { parseGhost } from "./sources/ghost";
+import { parseMedium } from "./sources/medium";
+import { zipPath } from "./sources/packed";
+import { parseSubstack } from "./sources/substack";
+import { parseTumblr } from "./sources/tumblr";
+import { parseWordPress } from "./sources/wordpress";
+import { type ConvertedBody, type ConvertOptions, htmlToBody, htmlToText } from "./to-body";
+
+/** A file Kaku cannot import, with a message for the owner. */
+export class ImportFileError extends Error {}
+
+/** What each source's file is, for the upload screen's "WordPress export file, read and ready". */
+export const SOURCE_FILE_LABEL: Record<ImportSource, string> = {
+  wordpress: "WordPress export file",
+  ghost: "Ghost export file",
+  tumblr: "Tumblr export",
+  medium: "Medium export",
+  substack: "Substack export",
+  blogger: "Blogger export file",
+};
+
+const ZIP_SOURCES: ReadonlySet<ImportSource> = new Set(["tumblr", "medium", "substack"]);
+
+/** Files a zip export may hold: its pages, data and pictures. Anything else is left out unread. */
+const ZIP_EXTENSIONS = new Set(["html", "htm", "xml", "csv", "json", "txt", "jpg", "jpeg", "png", "gif", "webp", "avif", "zip"]);
+
+async function unzipExport(bytes: Uint8Array): Promise<UnzipResult> {
+  const limits = { archiveBytes: IMPORT_LIMITS.fileBytes, files: IMPORT_LIMITS.zipFiles, unpackedBytes: IMPORT_LIMITS.zipUnpackedBytes, ratio: IMPORT_LIMITS.zipRatio, allowedExtensions: ZIP_EXTENSIONS };
+  const result = await unzip(bytes, limits);
+  const fatal = result.problems.find((problem) => problem.kind === "size" || problem.kind === "count" || problem.kind === "unpacked" || problem.kind === "ratio" || problem.kind === "format");
+  if (fatal) throw new ImportFileError(`Kaku could not read the zip: ${fatal.reason}`);
+  // Tumblr packs its posts in a second zip, posts.zip; it is read once, under the same limits.
+  const inner = [...result.files.values()].find((file) => /(^|\/)posts\.zip$/.test(file.path));
+  if (!inner) return result;
+  const nested = await unzip(inner.bytes, { ...limits, unpackedBytes: limits.unpackedBytes - result.unpackedBytes });
+  const nestedFatal = nested.problems.find((problem) => problem.kind !== "type" && problem.kind !== "path" && problem.kind !== "duplicate");
+  if (nestedFatal) throw new ImportFileError(`Kaku could not read posts.zip inside the export: ${nestedFatal.reason}`);
+  const files = new Map(result.files);
+  for (const [path, file] of nested.files) if (!files.has(path)) files.set(path, file);
+  return { ...nested, files, unpackedBytes: result.unpackedBytes + nested.unpackedBytes };
+}
+
+/** Reads an export with its source's parser. Throws ImportFileError with a message for the owner. */
+export async function readExport(source: ImportSource, bytes: Uint8Array): Promise<ParsedExport> {
+  try {
+    if (ZIP_SOURCES.has(source)) {
+      const { files } = await unzipExport(bytes);
+      const parsed = source === "tumblr" ? parseTumblr(files) : source === "medium" ? parseMedium(files) : parseSubstack(files);
+      return { ...parsed, source };
+    }
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes).replace(/^\uFEFF/, "");
+    const parsed = source === "wordpress" ? parseWordPress(text) : source === "ghost" ? parseGhost(text) : parseBlogger(text);
+    return { ...parsed, source, packedImages: new Map() };
+  } catch (error) {
+    if (error instanceof ImportFileError || !(error instanceof Error) || error instanceof RangeError || error instanceof TypeError) throw error;
+    // Each parser's own error class carries a message written for the owner.
+    throw new ImportFileError(error.message);
+  }
+}
+
+const SHORTCODE = /\[(\/?)([a-z][a-z0-9_-]*)((?:\s[^\]]*)?)\/?\]/g;
+
+/** WordPress's caption and embed shortcodes as HTML, and every other shortcode taken out. */
+export function wordpressShortcodes(html: string): { html: string; changed: boolean } {
+  let changed = false;
+  const captioned = html
+    .replace(/\[caption[^\]]*\]([\s\S]*?)\[\/caption\]/g, (_whole, inner: string) => {
+      const image = /<img\b[^>]*>/i.exec(inner)?.[0] ?? "";
+      const caption = inner.replace(/<a\b[^>]*>\s*<img\b[^>]*>\s*<\/a>|<img\b[^>]*>/i, "").trim();
+      return `<figure>${image}<figcaption>${caption}</figcaption></figure>`;
+    })
+    .replace(/\[embed\]([\s\S]*?)\[\/embed\]/g, (_whole, address: string) => `\n\n${address.trim()}\n\n`);
+  const stripped = captioned.replace(SHORTCODE, () => {
+    changed = true;
+    return "";
+  });
+  return { html: stripped, changed };
+}
+
+/** Reads one image or link address in an item's body; null drops it. */
+function resolverFor(base: string | null, oldOrigin: string | null, packed: ReadonlyMap<string, Uint8Array>): (address: string) => string | null {
+  return (address) => {
+    const trimmed = address.trim();
+    if (!trimmed || trimmed.startsWith("data:") || trimmed.startsWith("#")) return null;
+    if (trimmed.startsWith("__GHOST_URL__")) return oldOrigin ? `${oldOrigin}${trimmed.slice("__GHOST_URL__".length)}` : trimmed;
+    if (/^(?:https?|mailto):/i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith("//")) return `https:${trimmed}`;
+    if (base?.startsWith(PACKED_PREFIX)) {
+      const path = zipPath(base.slice(PACKED_PREFIX.length), trimmed);
+      return path && packed.has(`${PACKED_PREFIX}${path}`) ? `${PACKED_PREFIX}${path}` : null;
+    }
+    const against = base ?? oldOrigin;
+    if (!against) return null;
+    try {
+      return new URL(trimmed, against).href;
+    } catch {
+      return null;
+    }
+  };
+}
+
+/** The converted body, or null when the result would not pass the save check. */
+function convertSafely(html: string, options: ConvertOptions): ConvertedBody | null {
+  try {
+    return htmlToBody(html, options);
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
+/** Every item's body as Kaku's document, with the images it uses. An item whose body cannot be read keeps an empty one. */
+export function prepareExport(parsed: ParsedExport): { prepared: Omit<PreparedExport, "packedImages">; packed: Map<string, Uint8Array> } {
+  const used = new Map<string, Uint8Array>();
+  const items: PreparedItem[] = parsed.items.slice(0, IMPORT_LIMITS.items).map(({ html, ...item }) => {
+    const shortcodes = parsed.source === "wordpress" ? wordpressShortcodes(html) : { html, changed: false };
+    const converted = convertSafely(shortcodes.html, { newlines: parsed.source === "wordpress" ? "wordpress" : "html", resolve: resolverFor(item.baseUrl, parsed.oldOrigin, parsed.packedImages) });
+    // A body too long for the editor, or one the check refuses, is left empty and reported.
+    const body = converted && converted.body.length <= ENTRY_LIMITS.bodyChars ? converted.body : "";
+    for (const image of converted?.images ?? []) {
+      const bytes = parsed.packedImages.get(image);
+      if (bytes) used.set(image, bytes);
+    }
+    return {
+      ...item,
+      title: item.title.replace(/\s+/g, " ").trim().slice(0, ENTRY_LIMITS.titleChars),
+      excerpt: htmlToText(item.excerpt).slice(0, ENTRY_LIMITS.excerptChars),
+      slug: slugify(item.slug || item.title, ENTRY_LIMITS.slugChars) || slugify(item.title, ENTRY_LIMITS.slugChars),
+      comments: item.comments.map((comment) => ({ ...comment, text: htmlToText(comment.text) })),
+      body,
+      images: body && converted ? converted.images : [],
+      changed: shortcodes.changed,
+      unreadable: !body && html.trim() !== "",
+    };
+  });
+  return { prepared: { source: parsed.source, oldOrigin: parsed.oldOrigin, items, authors: parsed.authors, categories: parsed.categories, skipped: parsed.skipped, imageBytes: parsed.imageBytes }, packed: used };
+}

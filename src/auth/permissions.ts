@@ -9,6 +9,8 @@ export type Capability =
   | "upload_media"
   | "delete_any_media"
   | "menus_theme"
+  // Uploading, rolling back and deleting a theme: owners only, since an uploaded theme's scripts run on the site's origin.
+  | "upload_themes"
   | "settings"
   | "users"
   | "export"
@@ -16,7 +18,7 @@ export type Capability =
   | "messages";
 
 const GRANTS: Record<Role, ReadonlySet<Capability>> = {
-  owner: new Set<Capability>(["write_own", "edit_others", "pages_projects", "upload_media", "delete_any_media", "menus_theme", "settings", "users", "export", "site_versions", "messages"]),
+  owner: new Set<Capability>(["write_own", "edit_others", "pages_projects", "upload_media", "delete_any_media", "menus_theme", "upload_themes", "settings", "users", "export", "site_versions", "messages"]),
   editor: new Set<Capability>(["write_own", "edit_others", "pages_projects", "upload_media", "delete_any_media", "menus_theme", "messages"]),
   author: new Set<Capability>(["write_own", "upload_media"]),
 };

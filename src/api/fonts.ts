@@ -17,7 +17,8 @@ import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
 import { badRequest, conflict, json, notFound, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
-import { MANIFESTS, manifestFor } from "../../themes/manifests";
+import { MANIFESTS } from "../../themes/manifests";
+import { manifestForKey } from "../theme-upload/store";
 
 /** Three files and the form's own fields and boundaries. */
 const UPLOAD_BODY_BYTES = FONT_LIMITS.fileBytes * FONT_STYLES.length + 16 * 1024;
@@ -133,7 +134,7 @@ async function removeFont(context: ApiContext, params: Record<string, string>): 
   const font = await context.env.DB.prepare("SELECT id, family, styles_json, bytes FROM fonts WHERE id = ?").bind(params.id ?? "").first<FontRow>();
   if (!font) throw notFound();
   const held = await holdSettings(context.env.DB, "appearance");
-  const manifest = manifestFor(held.value.theme);
+  const manifest = await manifestForKey(context.env.DB, held.value.theme);
   const next: SettingsGroups["appearance"] = {
     ...held.value,
     headingFont: held.value.headingFont === font.family ? manifest.fonts.heading[0]! : held.value.headingFont,

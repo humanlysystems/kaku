@@ -12,6 +12,7 @@ import { PUBLISH } from "../config";
 import { CUSTOM_REDIRECT_PREFIX, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
 import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { type FontStyle, keyForFontSource, type UploadedFont } from "../fonts/fonts";
+import { loaderKeyForSource } from "../theme-upload/load";
 import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type ListedObject, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
 
 const PUBLIC_GROUPS = ["general", "reading", "seo", "appearance"] as const;
@@ -84,7 +85,7 @@ function authorProfiles(rows: ProfileRow[], entries: readonly PublicationData[])
  */
 export async function readBuildInput(env: Env): Promise<BuildInput> {
   const db = env.DB;
-  const [state, publications, media, settings, menus, comments, people, fonts] = await db.batch([
+  const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes] = await db.batch([
     db.prepare("SELECT key, value_json FROM published_state"),
     // An entry's author never changes (docs/design.md, "Data model"), so publications from before
     // author_id existed take it from the entry.
@@ -99,6 +100,8 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     // Everyone's slug is worked out together, so the build reads every profile and keeps only the authors'.
     db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users`),
     db.prepare("SELECT id, family, styles_json, bytes FROM fonts ORDER BY family"),
+    // An uploaded theme's scripts load only while its switch is on; turning it off takes them off the next build.
+    db.prepare("SELECT id FROM uploaded_themes WHERE scripts_enabled = 1 ORDER BY id"),
   ]);
   const stateRows = (state?.results ?? []) as StateRow[];
   const stateMap = new Map(stateRows.map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
@@ -133,6 +136,7 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     comments: ((comments?.results ?? []) as CommentRow[]).map(toStoredComment),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     fonts: buildFonts(stateMap.get(RESTORED_FONTS_KEY) as UploadedFont[] | undefined, (fonts?.results ?? []) as FontRow[]),
+    uploadedThemeScripts: ((scriptThemes?.results ?? []) as { id: string }[]).map((row) => row.id),
   };
 }
 
@@ -255,11 +259,11 @@ export async function readStoredInput(env: Env, versionId: string): Promise<Buil
   return object ? ((await object.json()) as BuildInput) : null;
 }
 
-/** Reads Kaku's static files (theme fonts) through the assets binding, and uploaded fonts from R2. */
+/** Reads Kaku's static files (theme fonts) through the assets binding, and uploaded fonts and themes from R2. */
 export const assetLoader =
   (env: Env): AssetLoader =>
   async (source) => {
-    const uploaded = keyForFontSource(source);
+    const uploaded = keyForFontSource(source) ?? loaderKeyForSource(source);
     if (uploaded) {
       const object = await env.MEDIA.get(uploaded);
       return object ? new Uint8Array(await object.arrayBuffer()) : null;

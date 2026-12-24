@@ -1,0 +1,119 @@
+// What the import screens share (ImportUpload, ImportPreview, ImportProgress and ImportDone
+// mockups): the answer of GET /imports/:id, the frame with "← Integrations", the title and the five
+// steps, and the rows of a card with a label, a line under it and a value on the right.
+
+import { type Child, h, uid } from "../dom";
+import { icon } from "../icons";
+import { pageHead } from "./ui";
+import { backToIntegrations } from "./integration-page";
+
+export const IMPORT_SOURCE_NAMES = { wordpress: "WordPress", ghost: "Ghost", tumblr: "Tumblr", medium: "Medium", substack: "Substack", blogger: "Blogger" } as const;
+export type ImportSourceName = keyof typeof IMPORT_SOURCE_NAMES;
+export const isImportSource = (value: string): value is ImportSourceName => Object.hasOwn(IMPORT_SOURCE_NAMES, value);
+
+export interface ImportFound {
+  fileName: string;
+  fileBytes: number;
+  fileLabel: string;
+  oldOrigin: string | null;
+  posts: { published: number; drafts: number };
+  pages: { published: number; drafts: number };
+  tags: number;
+  categories: { name: string; posts: number }[];
+  authors: { key: string; name: string; login: string; posts: number; pages: number }[];
+  images: { count: number; bytes: number | null; place: string | null };
+  comments: number;
+  skipped: { type: string; count: number; titles: { title: string; date: string }[] }[];
+  example: { from: string; to: string } | null;
+}
+
+export interface ImportReport {
+  items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number };
+  tags: number;
+  tagsTrimmed: number;
+  sections: { existing: number; created: number };
+  comments: number;
+  images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[] };
+  redirects: { items: number; categories: number; taken: number; list: { from: string; to: string }[] };
+  changed: string[];
+  unreadable: string[];
+  steps: { key: string; state: "done" | "running" | "waiting"; detail: { done: number; total: number } | null }[];
+  percent: number;
+  stepStartedAt: string | null;
+}
+
+export interface ImportView {
+  import: { id: string; source: ImportSourceName; status: "ready" | "running" | "stopping" | "stopped" | "done" | "failed"; fileName: string; fileBytes: number; step: string; error: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null };
+  found: ImportFound;
+  options: { sections: { value: string; label: string }[]; defaultSections: Record<string, string>; users: { id: string; name: string; you: boolean }[] } | null;
+  report: ImportReport | null;
+  pollMs: number;
+}
+
+const STEPS = ["Source", "Upload", "Preview", "Import", "Done"] as const;
+
+/** The five steps, with those before `current` (counted from 1) ticked. Done ticks itself too. */
+export function importSteps(current: number): HTMLElement {
+  const items: Child[] = [];
+  STEPS.forEach((label, index) => {
+    const number = index + 1;
+    const done = number < current || (number === current && number === STEPS.length);
+    if (index > 0) items.push(h("li", { class: "imp-step-line", "aria-hidden": "true" }));
+    items.push(
+      h(
+        "li",
+        { class: ["imp-step", done && "imp-step-done", number === current && "imp-step-current"], "aria-current": number === current ? "step" : undefined },
+        done ? h("span", { class: "imp-step-mark" }, icon("check", 12, 3)) : h("span", { class: "imp-step-mark", "aria-hidden": "true" }, String(number)),
+        label,
+        done ? h("span", { class: "vh" }, ", done") : null,
+      ),
+    );
+  });
+  return h("ol", { class: "imp-steps", "aria-label": "Import steps" }, items);
+}
+
+/** The page frame: back link, title with the screen's buttons, the steps, then the screen's sections. */
+export function importFrame(source: ImportSourceName, step: number, actions: Child[], main: Child[]): HTMLElement {
+  return h("div", { class: "int-stack" }, backToIntegrations("#import"), pageHead(`Import from ${IMPORT_SOURCE_NAMES[source]}`, { actions }), importSteps(step), h("div", { class: "imp-main" }, main));
+}
+
+/** A titled card, as the mockups' grey heading over a white card, with an optional note under it. */
+export function importGroup(title: Child, rows: Child[], note?: Child, options: { radiogroup?: boolean } = {}): HTMLElement {
+  const headingId = uid("imp");
+  return h(
+    "section",
+    { class: "set-group", "aria-labelledby": headingId },
+    h("h2", { class: "set-group-title", id: headingId }, title),
+    h("div", { class: "set-card", ...(options.radiogroup ? { role: "radiogroup", "aria-labelledby": headingId } : {}) }, rows),
+    note ? h("p", { class: "set-note" }, note) : null,
+  );
+}
+
+/** A row with a label, a line under it, and a value on the right. */
+export const countRow = (label: string, hint: string, value: string): HTMLElement =>
+  h("div", { class: "set-row" }, h("span", { class: "set-label" }, h("span", {}, label), hint ? h("span", { class: "set-hint" }, hint) : null), h("span", { class: "imp-count" }, value));
+
+/** "136 published, 6 drafts", leaving out a zero. */
+export function publishedAndDrafts(published: number, drafts: number): string {
+  const parts = [published > 0 || drafts === 0 ? `${published} published` : "", drafts > 0 ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : ""];
+  return parts.filter(Boolean).join(", ");
+}
+
+export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+
+/** "a, b and c". */
+export function listing(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/** A progress bar drawn through the CSSOM, as the CSP allows no style attributes. */
+export function progressBar(percent: number, label: { labelledBy?: string; label?: string }, small = false): HTMLElement {
+  const fill = h("span", { class: "imp-bar-fill" });
+  fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  return h(
+    "span",
+    { class: ["imp-bar", small && "imp-bar-small"], role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(percent), "aria-labelledby": label.labelledBy, "aria-label": label.label },
+    fill,
+  );
+}

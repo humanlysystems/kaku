@@ -13,8 +13,10 @@ import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, NOTE_LIMITS, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, THEME_NAMES, type ThemeName } from "../db/settings";
-import { fitSectionLayouts, manifestFor, themeHome } from "../../themes/manifests";
+import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
+import { fitSectionLayouts, themeHome } from "../../themes/manifests";
+import type { ThemeManifest } from "../render/types";
+import { manifestForKey, pickableManifest } from "../theme-upload/store";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, stringList, text } from "../http/validate";
@@ -259,8 +261,7 @@ async function uploadedFamilies(db: D1Database): Promise<string[]> {
 }
 
 /** The uploaded families an appearance names: its fonts that are not the theme's own. */
-function uploadedFontsChosen(value: SettingsGroups["appearance"]): string[] {
-  const { fonts } = manifestFor(value.theme);
+function uploadedFontsChosen(value: SettingsGroups["appearance"], { fonts }: ThemeManifest): string[] {
   return [...new Set([fonts.heading.includes(value.headingFont) ? null : value.headingFont, fonts.body.includes(value.bodyFont) ? null : value.bodyFont].filter((family) => family !== null))];
 }
 
@@ -278,9 +279,13 @@ const uploadedFontsStillThere = (families: string[]): SqlCondition => ({
  * or for fonts one the owner uploaded; Appearance shows nothing else, so anything outside them is a
  * stale or hand-made request.
  */
-function appearance(body: Body, uploaded: readonly string[]): SettingsGroups["appearance"] {
-  const theme = oneOf(body, "theme", THEME_NAMES);
-  const manifest = manifestFor(theme);
+async function appearance(body: Body, uploaded: readonly string[], db: D1Database): Promise<SettingsGroups["appearance"]> {
+  const theme = text(body, "theme", { max: 100 }) as ThemeKey;
+  // Bundled themes, or an installed uploaded theme at its current version; the theme cards offer nothing else.
+  // The theme already saved stays allowed: making an older site version live brings back the theme
+  // version it was built with, and the rest of Appearance must still save under it.
+  const manifest = (await pickableManifest(db, theme)) ?? ((await readSettings(db, "appearance")).theme === theme ? await manifestForKey(db, theme) : null);
+  if (!manifest) throw badRequest("That theme is not installed, or a newer version of it is. Reload Appearance and choose it again.", { field: "theme" });
   const accent = text(body, "accent", { max: 7 });
   if (!HEX_COLOUR.test(accent) || !manifest.accents.some((offered) => offered.toLowerCase() === accent.toLowerCase())) throw badRequest(`${manifest.name} offers the accents ${manifest.accents.join(", ")}.`, { field: "accent" });
   return {
@@ -387,7 +392,8 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
     for (const item of parsed.sections) if (await policyHolds(context.env.DB, item.path)) throw badRequest(`${item.path} is the privacy policy’s address.`, { field: "sections" });
-    value = { ...parsed, sections: fitSectionLayouts(parsed.sections, (await readSettings(context.env.DB, "appearance")).theme) };
+    const { theme } = await readSettings(context.env.DB, "appearance");
+    value = { ...parsed, sections: fitSectionLayouts(parsed.sections, theme, await manifestForKey(context.env.DB, theme)) };
   }
   else if (group === "seo") value = seo(body);
   else if (group === "email") value = await emailGroup(body, context.env.DB);
@@ -397,7 +403,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     if (taken) throw badRequest(taken, { field: "policy" });
     value = next;
   }
-  else if (group === "appearance") value = appearance(body, await uploadedFamilies(context.env.DB));
+  else if (group === "appearance") value = await appearance(body, await uploadedFamilies(context.env.DB), context.env.DB);
   else if (group === "security") {
     const { user } = requireRecentSignIn(context);
     const current = before as SettingsGroups["security"];
@@ -462,16 +468,17 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   const held = await holdSettings(context.env.DB, "appearance");
-  const value = appearance(overStored(sent, held.value), await uploadedFamilies(context.env.DB));
+  const value = await appearance(overStored(sent, held.value), await uploadedFamilies(context.env.DB), context.env.DB);
+  const manifest = await manifestForKey(context.env.DB, value.theme);
   // A theme switch moves each section to the nearest layout the new theme offers, and sets the home
   // page out the way the new theme does, in the same save. Kaku lists both before the save.
   const heldReading = await holdSettings(context.env.DB, "reading");
   const reading = heldReading.value;
   const switched = held.value.theme !== value.theme;
-  const nextReading = { ...reading, sections: fitSectionLayouts(reading.sections, value.theme), home: switched ? themeHome(manifestFor(value.theme), reading.sections, reading.home) : reading.home };
+  const nextReading = { ...reading, sections: fitSectionLayouts(reading.sections, value.theme, manifest), home: switched ? themeHome(manifest, reading.sections, reading.home) : reading.home };
   const readingChanged = JSON.stringify(nextReading) !== JSON.stringify(reading);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
-  const chosenUploads = uploadedFontsChosen(value);
+  const chosenUploads = uploadedFontsChosen(value, manifest);
   try {
     await context.env.DB.batch([
       replaceSettingsStatement(context.env.DB, "appearance", held.stored, value, session.user.id, uploadedFontsStillThere(chosenUploads)),
@@ -511,7 +518,8 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
     const update = updates.get(item.path);
     return update ? { ...item, layout: update.layout, layoutOptions: update.layoutOptions, showCovers: update.showCovers, showExcerpts: update.showExcerpts, showDates: update.showDates, perPage: update.perPage } : item;
   });
-  const fitted = fitSectionLayouts(sections, (await readSettings(context.env.DB, "appearance")).theme);
+  const { theme } = await readSettings(context.env.DB, "appearance");
+  const fitted = fitSectionLayouts(sections, theme, await manifestForKey(context.env.DB, theme));
   const change = await settingsChange(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id);
   await context.env.DB.batch([
     replaceSettingsStatement(context.env.DB, "reading", held.stored, { ...current, sections: fitted }, session.user.id),

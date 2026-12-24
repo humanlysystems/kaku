@@ -6,8 +6,8 @@ import { layoutsTab } from "../components/appearance-layouts-tab";
 import { menusTab } from "../components/appearance-menus-tab";
 import { styleTab } from "../components/appearance-style-tab";
 import { themesTab } from "../components/appearance-themes-tab";
-import { THEMES } from "../components/appearance-themes";
-import { busy, button, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
+import { allThemes } from "../components/appearance-themes";
+import { busy, button, linkButton, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { adminPath, href, render, type Screen } from "../router";
 import { can, session } from "../session";
@@ -26,7 +26,11 @@ const SKELETON_CARDS = 3;
 /** The draft lives as long as the person stays on Appearance, so switching tabs keeps their changes. */
 let store: AppearanceStore | null = null;
 
-const isAppearancePath = (path: string): boolean => path === "/appearance" || path.startsWith("/appearance/");
+/**
+ * The four tabs and the theme preview, which share the draft. The uploaded theme screens under
+ * /appearance/themes/ are separate screens: they change the uploaded themes, so Appearance loads again after them.
+ */
+const isAppearancePath = (path: string): boolean => path === "/appearance" || (path.startsWith("/appearance/") && !path.startsWith("/appearance/themes/"));
 
 const tabNav = (current: TabKey) => tabs("Appearance sections", TABS.map((tab) => ({ label: tab.label, to: tab.path, current: tab.key === current })));
 
@@ -69,7 +73,9 @@ async function save(control: HTMLButtonElement, current: AppearanceStore): Promi
 function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[number]): void {
   current.clearListeners();
   const saveButton = button("Save changes", () => void save(saveButton, current));
-  replace(holder, pageHead("Appearance", { actions: [saveButton] }), tabNav(tab.key), tab.draw(current));
+  // Upload theme sits beside Save changes on Themes, for owners (Appearance mockup).
+  const upload = tab.key === "themes" && can("uploadThemes") ? linkButton("Upload theme", "/appearance/themes/upload", { kind: "btn2" }) : null;
+  replace(holder, pageHead("Appearance", { actions: upload ? [upload, saveButton] : [saveButton] }), tabNav(tab.key), tab.draw(current));
 }
 
 /**
@@ -77,7 +83,7 @@ function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[
  * like Use this theme on its card, and the address drops the question so a reload does not repeat it.
  */
 function takeThemeFromPreview(current: AppearanceStore, query: URLSearchParams, tab: (typeof TABS)[number]): void {
-  const chosen = THEMES.find((theme) => theme.name === query.get("use"));
+  const chosen = allThemes().find((theme) => theme.name === query.get("use"));
   if (!chosen) return;
   if (current.appearance.theme !== chosen.name) current.switchTheme(chosen.name);
   history.replaceState(null, "", href(tab.path));

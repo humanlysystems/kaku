@@ -1,0 +1,66 @@
+/* Uploaded themes: the Themes tab's filter row, My themes and the upload panel (Appearance,
+   AppearanceThemesMine and AppearanceThemesFilter mockups), the upload screen (ThemeUploadCheckFailed,
+   ThemeUploadCheckPassed) and an uploaded theme's page (ThemeUploadedDetail). */
+
+.ap-section-body { display: flex; flex-direction: column; gap: 10px; }
+.ap-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
+.ap-filter-divider { width: 1px; height: 22px; align-self: center; margin: 0 4px; background: var(--chip-line); }
+.ap-subhead { margin: 8px 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.ap-theme-name .pill { margin-left: 6px; vertical-align: 2px; }
+.ap-details-link { margin-left: auto; font-size: 13px; color: var(--accent); }
+.ap-link { color: var(--accent); }
+.ap-upload { max-width: 640px; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel), 0 0 0 1px var(--line); }
+
+/* A theme's screenshot fills the tile's place. While it loads the frame shimmers with a spinner;
+   a file that fails shows the alt text, never the broken-image icon. */
+.ap-shot { position: relative; display: block; aspect-ratio: 3 / 2; overflow: hidden; background: var(--ground); }
+.ap-theme .ap-shot { aspect-ratio: auto; height: 150px; }
+.ap-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; color: transparent; transition: opacity 0.3s ease-out; }
+.ap-shot img.loaded { opacity: 1; }
+.ap-shot:not(:has(img.loaded)) { background: linear-gradient(100deg, var(--ground) 30%, var(--line) 50%, var(--ground) 70%) 0 0 / 300% 100%; animation: ap-shot-sheen 1.4s ease-in-out infinite; }
+.ap-shot:not(:has(img.loaded))::after { content: ""; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; box-sizing: border-box; animation: ap-shot-spin 0.8s linear infinite; }
+.ap-shot[data-failed]:not(:has(img.loaded)) { background: var(--ground); animation: none; }
+.ap-shot[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 16px; border: 0; border-radius: 0; display: grid; place-items: center; text-align: center; font-size: 12px; color: var(--text-3); animation: none; }
+.ap-shot[data-failed] img { visibility: hidden; }
+@keyframes ap-shot-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ap-shot-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .ap-shot:not(:has(img.loaded)), .ap-shot:not(:has(img.loaded))::after { animation: none; }
+  .ap-shot img { transition: none; }
+}
+
+.tu-stack { display: flex; flex-direction: column; gap: 18px; }
+.tu-columns { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 26px; }
+.tu-main { flex: 2 1 460px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px; }
+.tu-aside { flex: 1 1 300px; min-width: 0; max-width: 400px; display: flex; flex-direction: column; gap: 8px; }
+.tu-list { list-style: none; margin: 0; padding: 0; }
+.tu-check { align-items: flex-start; }
+.tu-check-text { display: flex; gap: 10px; min-width: 0; }
+.tu-mark { flex-shrink: 0; margin-top: 2px; }
+.tu-mark-ok { color: var(--ok); }
+.tu-mark-failed { color: var(--danger-text); }
+.tu-mark-skipped { color: var(--text-3); }
+.tu-result { padding: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
+.tu-result strong { font-size: 15px; font-weight: 600; }
+.tu-result span { color: var(--text-2); }
+.tu-caption { padding: 14px 16px 4px; text-align: left; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.tu-table td { vertical-align: top; font-size: 14px; }
+.tu-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; overflow-wrap: anywhere; }
+.tu-where { white-space: nowrap; color: var(--text-2); }
+.tu-action { text-align: right; white-space: nowrap; }
+.tu-warnings { list-style: none; margin: 0; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
+.tu-warnings li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); }
+.tu-manifest { padding: 16px; display: grid; grid-template-columns: minmax(0, 220px) 1fr; gap: 16px; align-items: start; }
+.tu-manifest > .ap-shot { border-radius: 10px; }
+.tu-facts { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.tu-facts-card { padding: 16px; }
+.tu-fact { display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
+.tu-fact-term { color: var(--text-3); }
+.tu-swatches { display: inline-flex; gap: 6px; }
+.tu-swatch { width: 18px; height: 18px; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px var(--line); }
+.tu-preview > .ap-shot { border-radius: var(--radius-panel) var(--radius-panel) 0 0; max-height: 260px; }
+.tu-pills { display: flex; gap: 6px; }
+.tu-sub { font-size: 14px; color: var(--text-2); }
+@media (max-width: 640px) {
+  .tu-manifest { grid-template-columns: 1fr; }
+}

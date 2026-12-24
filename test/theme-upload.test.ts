@@ -1,0 +1,270 @@
+/// <reference types="vite/client" />
+// Uploading a theme (docs/design.md, "Uploading a theme"; ThemeUpload* and ThemeUploadedDetail
+// mockups): the zip reader's limits and refusals, the check, and the owner-only API that installs,
+// uses, rolls back and deletes uploaded themes, with the site drawn by the uploaded templates.
+
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { THEME_UPLOAD_LIMITS } from "../src/config";
+import { unzip, type UnzipLimits } from "../src/lib/unzip";
+import { checkThemeZip } from "../src/theme-upload/check";
+import { fileForSource, parseUploadedThemeKey } from "../src/theme-upload/keys";
+import { loaderKeyForSource } from "../src/theme-upload/load";
+import { call, settleSite, signedInAs } from "./helpers";
+import { buildZip, type ZipEntryInput } from "./zip-builder";
+import { woff2 } from "./woff2";
+
+const minimalText = import.meta.glob("../themes/minimal/**/*.{html,json,css,txt}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+/** A WOFF2 stub the font check accepts: the signature and a header whose length field matches. */
+
+/** Minimal's folder as a theme called `name`, with `changes` laid over it, wrapped in one top folder as zipping a folder does. */
+function themeEntries(name: string, changes: Record<string, string | Uint8Array | null> = {}, version = "1.0.0"): ZipEntryInput[] {
+  const files = new Map<string, string | Uint8Array>();
+  for (const [path, text] of Object.entries(minimalText)) files.set(path.replace("../themes/minimal/", ""), text);
+  const manifest = JSON.parse(files.get("theme.json") as string) as Record<string, unknown>;
+  files.set("theme.json", JSON.stringify({ ...manifest, name, version, author: "Sam Lee", modes: ["light"], defaultMode: "light" }));
+  for (const font of ["400", "500", "600"]) files.set(`assets/fonts/ibm-plex-sans-latin-${font}-normal.woff2`, woff2());
+  for (const [path, content] of Object.entries(changes)) (content === null ? files.delete(path) : files.set(path, content));
+  return [...files].map(([path, data]) => ({ name: `field-notes/${path}`, data }));
+}
+
+const LIMITS: UnzipLimits = { archiveBytes: 1024 * 1024, files: 10, unpackedBytes: 64 * 1024, ratio: 100, allowedExtensions: new Set(["txt", "png"]) };
+
+describe("the zip reader", () => {
+  it("unpacks stored and deflated files", async () => {
+    const result = await unzip(await buildZip([{ name: "a.txt", data: "hello" }, { name: "b/c.txt", data: "world", deflate: false }]), LIMITS);
+    expect(result.problems).toEqual([]);
+    expect(new TextDecoder().decode(result.files.get("b/c.txt")?.bytes)).toBe("world");
+    expect(result.unpackedBytes).toBe(10);
+  });
+
+  it("refuses escaping, absolute, hidden and backslashed paths, links and duplicate names", async () => {
+    const zip = await buildZip([
+      { name: "../up.txt", data: "x" },
+      { name: "/root.txt", data: "x" },
+      { name: "C:/drive.txt", data: "x" },
+      { name: "a/./b.txt", data: "x" },
+      { name: ".hidden.txt", data: "x" },
+      { name: "__MACOSX/.x.txt", data: "x" },
+      { name: "back\\slash.txt", data: "x" },
+      { name: "link.txt", data: "/etc/passwd", unixMode: 0o120777 },
+      { name: "Same.txt", data: "x" },
+      { name: "same.txt", data: "y" },
+    ]);
+    const result = await unzip(zip, LIMITS);
+    expect([...result.files.keys()]).toEqual(["Same.txt"]);
+    expect(result.problems.map((problem) => problem.kind)).toEqual(["path", "path", "path", "path", "path", "path", "path", "path", "duplicate"]);
+  });
+
+  it("refuses file types outside the list, SVG included", async () => {
+    const result = await unzip(await buildZip([{ name: "logo.svg", data: "<svg onload=alert(1)>" }, { name: "noext", data: "x" }]), LIMITS);
+    expect(result.files.size).toBe(0);
+    expect(result.problems.map((problem) => [problem.kind, problem.reason])).toEqual([["type", ".svg files are not allowed."], ["type", "has no file extension, so its type is not allowed."]]);
+  });
+
+  it("stops at the archive size, the file count and the declared unpacked size before inflating anything", async () => {
+    expect((await unzip(new Uint8Array(LIMITS.archiveBytes + 1), LIMITS)).problems[0]?.kind).toBe("size");
+    const many = await buildZip(Array.from({ length: 11 }, (_, index) => ({ name: `${index}.txt`, data: "x" })));
+    expect((await unzip(many, LIMITS)).problems).toEqual([{ kind: "count", path: null, reason: "The zip file holds more than 10 files." }]);
+    const big = await buildZip([{ name: "a.txt", data: "x", declaredSize: LIMITS.unpackedBytes + 1, deflate: false }]);
+    expect((await unzip(big, LIMITS)).problems[0]?.kind).toBe("unpacked");
+  });
+
+  it("refuses a file over 100 times its packed size, and one that inflates past what its header claims", async () => {
+    const zeros = new Uint8Array(60 * 1024);
+    const honest = await unzip(await buildZip([{ name: "bomb.txt", data: zeros }]), LIMITS);
+    expect(honest.problems.map((problem) => problem.kind)).toEqual(["ratio"]);
+    const lying = await unzip(await buildZip([{ name: "bomb.txt", data: zeros, declaredSize: 10 }]), LIMITS);
+    expect(lying.files.size).toBe(0);
+    expect(lying.problems[0]?.reason).toBe("unpacks to more than its header says.");
+  });
+
+  it("reports a damaged archive instead of throwing", async () => {
+    expect((await unzip(new TextEncoder().encode("not a zip at all"), LIMITS)).problems[0]?.kind).toBe("format");
+  });
+});
+
+describe("the theme check", () => {
+  it("passes Minimal's folder under a new name, with a warning for its missing dark mode", async () => {
+    const { check, bundle } = await checkThemeZip(await buildZip(themeEntries("Field Notes")), "field-notes.zip");
+    expect(check.problems).toEqual([]);
+    expect(check.passed).toBe(true);
+    expect(bundle?.manifest.name).toBe("Field Notes");
+    expect(check.rows.map((row) => [row.label, row.state])).toEqual([["Size", "passed"], ["Number of files", "passed"], ["File types", "passed"], ["Paths", "passed"], ["Required templates", "passed"], ["Placeholders", "passed"], ["theme.json", "passed"]]);
+    expect(check.warnings).toEqual([{ file: "theme.json", text: "No dark mode. Style shows Light only while Field Notes is the theme." }]);
+  });
+
+  it("lists every problem with its file and line, as the failed check shows them", async () => {
+    const entries = themeEntries("Harbour", {
+      "templates/post.html": "<article>\n{{auther}}\n</article>",
+      "templates/not-found.html": null,
+      "assets/contact.php": "<?php ?>",
+      "assets/images/logo.png": "not a picture",
+    });
+    const { check, bundle } = await checkThemeZip(await buildZip(entries), "harbour.zip");
+    expect(bundle).toBeNull();
+    expect(check.problems).toContainEqual({ file: "field-notes/assets/contact.php", line: null, reason: ".php files are not allowed." });
+    expect(check.problems).toContainEqual({ file: "assets/images/logo.png", line: null, reason: "is not a PNG file, whatever its name says." });
+    const rows = Object.fromEntries(check.rows.map((row) => [row.key, row]));
+    expect(rows.types).toMatchObject({ state: "failed", detail: "2 file types are not allowed" });
+    // The template reader reports the missing template before it checks placeholders.
+    expect(rows.templates).toMatchObject({ state: "failed", detail: "1 of 5 is missing" });
+    const placeholder = await checkThemeZip(await buildZip(themeEntries("Harbour", { "templates/post.html": "<article>\n{{entry.titel}}\n</article>" })), "harbour.zip");
+    expect(placeholder.check.problems).toEqual([{ file: "templates/post.html", line: 2, reason: 'Unknown placeholder "entry.titel". Did you mean "entry.title"?' }]);
+  });
+
+  it("checks a partial that no template places, and refuses one that fails", async () => {
+    const { check } = await checkThemeZip(await buildZip(themeEntries("Harbour", { "templates/partials/unused.html": "<p>{{nothing.here}}</p>" })), "harbour.zip");
+    expect(check.passed).toBe(false);
+    expect(check.problems[0]).toMatchObject({ file: "templates/partials/unused.html", line: 1 });
+  });
+
+  it("refuses a stylesheet that loads a file from outside the theme", async () => {
+    const { check } = await checkThemeZip(await buildZip(themeEntries("Harbour", { "assets/extra.css": "body { background: url(https://tracker.example/x.png); }" })), "harbour.zip");
+    expect(check.passed).toBe(false);
+    expect(check.rows.find((row) => row.key === "paths")?.state).toBe("failed");
+  });
+
+  it("lists the theme's scripts as warnings", async () => {
+    const { check } = await checkThemeZip(await buildZip(themeEntries("Harbour", { "assets/scripts/menu.js": "document.body.dataset.menu = 'on';" })), "harbour.zip");
+    expect(check.passed).toBe(true);
+    expect(check.scripts).toEqual([{ path: "scripts/menu.js", bytes: 34 }]);
+    expect(check.warnings[0]?.file).toBe("assets/scripts/menu.js");
+  });
+});
+
+describe("theme file addresses", () => {
+  const themeId = "a".repeat(32);
+  const versionId = "b".repeat(32);
+  it("serves only pictures, fonts and the screenshot, and loads bundles and scripts only for builds", () => {
+    expect(fileForSource(`/_kaku/uploaded-themes/${themeId}/${versionId}/assets/fonts/Body.woff2`)?.path).toBe("assets/fonts/Body.woff2");
+    expect(fileForSource(`/_kaku/uploaded-themes/${themeId}/${versionId}/bundle.json`)).toBeNull();
+    expect(fileForSource(`/_kaku/uploaded-themes/${themeId}/${versionId}/theme.zip`)).toBeNull();
+    expect(fileForSource(`/_kaku/uploaded-themes/${themeId}/${versionId}/assets/../theme.zip`)).toBeNull();
+    expect(loaderKeyForSource(`/_kaku/uploaded-themes/${themeId}/${versionId}/bundle.json`)).toBe(`themes/${themeId}/${versionId}/bundle.json`);
+    expect(loaderKeyForSource(`/_kaku/uploaded-themes/${themeId}/${versionId}/assets/scripts/menu.js`)).toBe(`themes/${themeId}/${versionId}/files/assets/scripts/menu.js`);
+  });
+});
+
+const checkZip = async (cookie: string, zip: Uint8Array, filename = "field-notes.zip") => call(`/ctrl/api/appearance/themes/check?filename=${encodeURIComponent(filename)}`, { method: "POST", cookie, raw: zip, contentType: "application/zip" });
+
+interface CheckBody {
+  check: { passed: boolean };
+  version: { id: string; key: string; version: string } | null;
+  newVersionOf: { id: string; name: string; version: string } | null;
+}
+
+interface ThemesBody {
+  themes: { id: string; name: string; scriptsEnabled: boolean; current: { id: string; key: string; version: string }; versions: { id: string; version: string }[] }[];
+}
+
+async function uploadAndInstall(cookie: string, name: string, version = "1.0.0", changes: Record<string, string | Uint8Array | null> = {}): Promise<{ check: CheckBody; themes: ThemesBody }> {
+  const response = await checkZip(cookie, await buildZip(themeEntries(name, changes, version)));
+  expect(response.status).toBe(200);
+  const check = (await response.json()) as CheckBody;
+  expect(check.check.passed).toBe(true);
+  const installed = await call(`/ctrl/api/appearance/themes/versions/${check.version!.id}/install`, { method: "POST", cookie });
+  expect(installed.status).toBe(200);
+  return { check, themes: (await installed.json()) as ThemesBody };
+}
+
+const ageSignIn = (email: string) => env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(new Date(Date.now() - 3600_000).toISOString(), email).run();
+
+async function useTheme(cookie: string, key: string): Promise<Response> {
+  const { appearance } = (await (await call("/ctrl/api/appearance", { cookie })).json()) as { appearance: Record<string, unknown> };
+  return call("/ctrl/api/appearance", { method: "PUT", cookie, body: { ...appearance, theme: key, mode: "light" } });
+}
+
+describe("uploading themes through the API", () => {
+  it("is for owners with a sign-in in the last 10 minutes", async () => {
+    const editor = await signedInAs("theme-editor@site.example", "editor");
+    expect((await call("/ctrl/api/appearance/themes/upload-ready", { method: "POST", cookie: editor })).status).toBe(403);
+    expect((await checkZip(editor, await buildZip(themeEntries("Editor Theme")))).status).toBe(403);
+    expect((await call("/ctrl/api/appearance/themes", { cookie: editor })).status).toBe(200);
+    const owner = await signedInAs("theme-stale@site.example", "owner");
+    await ageSignIn("theme-stale@site.example");
+    const stale = await call("/ctrl/api/appearance/themes/upload-ready", { method: "POST", cookie: owner });
+    expect(stale.status).toBe(403);
+    expect(((await stale.json()) as { error: string }).error).toBe("recent_sign_in");
+  });
+
+  it("refuses a zip over 10 MB while it streams in, and keeps nothing from a zip that fails the check", async () => {
+    const owner = await signedInAs("theme-size@site.example", "owner");
+    expect((await checkZip(owner, new Uint8Array(THEME_UPLOAD_LIMITS.zipBytes + 1))).status).toBe(400);
+    const failed = (await (await checkZip(owner, await buildZip(themeEntries("Broken", { "templates/home.html": null })))).json()) as CheckBody;
+    expect(failed.check.passed).toBe(false);
+    expect(failed.version).toBeNull();
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM uploaded_theme_versions WHERE name = 'Broken'").first("n")).toBe(0);
+  });
+
+  it("installs a theme, draws the site with its templates, and serves its fonts", async () => {
+    const owner = await signedInAs("theme-install@site.example", "owner");
+    const { themes, check } = await uploadAndInstall(owner, "Lantern", "1.0.0", { "templates/not-found.html": "<p class=\"lantern-404\">Lantern has no page here.</p>" });
+    const theme = themes.themes.find((item) => item.name === "Lantern")!;
+    expect(theme.current.key).toBe(check.version!.key);
+    expect(theme.scriptsEnabled).toBe(false);
+    expect((await useTheme(owner, theme.current.key)).status).toBe(200);
+    await settleSite();
+    const missing = await call("/no-such-page-here");
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain("Lantern has no page here.");
+    const ref = parseUploadedThemeKey(theme.current.key)!;
+    const font = await call(`/_kaku/uploaded-themes/${ref.themeId}/${ref.versionId}/assets/fonts/ibm-plex-sans-latin-400-normal.woff2`);
+    expect(font.status).toBe(200);
+    expect(font.headers.get("Content-Type")).toBe("font/woff2");
+    expect((await call(`/_kaku/uploaded-themes/${ref.themeId}/${ref.versionId}/bundle.json`)).status).toBe(404);
+    // A theme in use cannot be deleted.
+    expect((await call(`/ctrl/api/appearance/themes/${theme.id}`, { method: "DELETE", cookie: owner })).status).toBe(409);
+    expect((await useTheme(owner, "minimal")).status).toBe(200);
+    await settleSite();
+  });
+
+  it("adds a zip with the same name as a new version, rolls back, and deletes every version", async () => {
+    const owner = await signedInAs("theme-versions@site.example", "owner");
+    const first = await uploadAndInstall(owner, "Tidewater", "1.0.0");
+    const second = await checkZip(owner, await buildZip(themeEntries("Tidewater", {}, "1.1.0")));
+    const secondBody = (await second.json()) as CheckBody;
+    expect(secondBody.newVersionOf).toMatchObject({ name: "Tidewater", version: "1.0.0" });
+    const installed = (await (await call(`/ctrl/api/appearance/themes/versions/${secondBody.version!.id}/install`, { method: "POST", cookie: owner })).json()) as ThemesBody;
+    const theme = installed.themes.find((item) => item.name === "Tidewater")!;
+    expect(theme.current.version).toBe("1.1.0");
+    expect(theme.versions.map((version) => version.version)).toEqual(["1.1.0", "1.0.0"]);
+    // The same version twice is refused.
+    const again = (await (await checkZip(owner, await buildZip(themeEntries("Tidewater", {}, "1.1.0")))).json()) as CheckBody;
+    expect((await call(`/ctrl/api/appearance/themes/versions/${again.version!.id}/install`, { method: "POST", cookie: owner })).status).toBe(409);
+    // Using the theme, then rolling back, moves the appearance setting to the older version.
+    expect((await useTheme(owner, theme.current.key)).status).toBe(200);
+    const firstVersion = first.themes.themes.find((item) => item.name === "Tidewater")!.current;
+    expect((await call(`/ctrl/api/appearance/themes/${theme.id}/rollback`, { cookie: owner, body: { versionId: firstVersion.id } })).status).toBe(200);
+    const { appearance } = (await (await call("/ctrl/api/appearance", { cookie: owner })).json()) as { appearance: { theme: string } };
+    expect(appearance.theme).toBe(firstVersion.key);
+    // An older version is not offered as a choice once it is not current.
+    expect((await useTheme(owner, theme.current.key)).status).toBe(400);
+    expect((await useTheme(owner, "minimal")).status).toBe(200);
+    expect((await call(`/ctrl/api/appearance/themes/${theme.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM uploaded_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(0);
+    expect((await env.MEDIA.list({ prefix: `themes/${theme.id}/` })).objects).toEqual([]);
+    await settleSite();
+  });
+
+  it("keeps an uploaded theme's scripts out of its bundle until the owner turns them on", async () => {
+    const { loadUploadedTheme } = await import("../src/theme-upload/load");
+    const { assetLoader } = await import("../src/publisher/build");
+    const owner = await signedInAs("theme-scripts@site.example", "owner");
+    const { themes } = await uploadAndInstall(owner, "Signal", "1.0.0", { "assets/scripts/menu.js": "document.body.dataset.menu = 'on';" });
+    const theme = themes.themes.find((item) => item.name === "Signal")!;
+    const load = assetLoader(env);
+    const off = await loadUploadedTheme(theme.current.key, load, []);
+    expect(off?.scripts ?? []).toEqual([]);
+    // A script that is off is not copied into the site version either.
+    expect(Object.keys(off?.assets ?? {})).not.toContain("scripts/menu.js");
+    const on = await loadUploadedTheme(theme.current.key, load, [theme.id]);
+    expect(on?.scripts).toEqual(["scripts/menu.js"]);
+    expect(Object.keys(on?.assets ?? {})).toContain("scripts/menu.js");
+    const switched = (await (await call(`/ctrl/api/appearance/themes/${theme.id}/scripts`, { method: "PUT", cookie: owner, body: { enabled: true } })).json()) as ThemesBody;
+    expect(switched.themes.find((item) => item.id === theme.id)?.scriptsEnabled).toBe(true);
+    const { readBuildInput } = await import("../src/publisher/build");
+    expect((await readBuildInput(env)).uploadedThemeScripts).toContain(theme.id);
+  });
+});

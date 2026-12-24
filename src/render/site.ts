@@ -32,6 +32,7 @@ import { projectIconId } from "../content/entries";
 import { socialLabel, socialUrl } from "./social";
 import type { SocialNetwork } from "../db/settings";
 import { themeFor } from "../../themes/index";
+import { loadUploadedTheme } from "../theme-upload/load";
 import { DEFAULT_FEED_ITEMS } from "../config";
 import { authorPath, type SocialHandles, type StoredProfile, websiteUrl } from "../content/profiles";
 import { fontSource } from "../fonts/fonts";
@@ -452,8 +453,8 @@ async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files
  * when no site version holds the content-named copies yet. The name is the content hash, so a page
  * drawn under one theme never picks up a stylesheet rendered for another.
  */
-export async function previewStylesheets(input: BuildInput, prefix: string): Promise<Map<string, string>> {
-  const theme = themeFor(input.settings.appearance.theme);
+export async function previewStylesheets(input: BuildInput, prefix: string, loadAsset: AssetLoader = noAssets): Promise<Map<string, string>> {
+  const theme = await themeOf(input, loadAsset);
   const assetUrls = new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source]));
   const sheets = new Map<string, string>();
   // The preview links uploaded fonts where Kaku serves them, as it links the theme's fonts.
@@ -465,6 +466,19 @@ export async function previewStylesheets(input: BuildInput, prefix: string): Pro
 
 /** Reads one of Kaku's static files; null when it is missing. */
 export type AssetLoader = (source: string) => Promise<Uint8Array | null>;
+
+/** A loader with no files, for renders that never meet an uploaded theme, such as tests of bundled themes. */
+const noAssets: AssetLoader = async () => null;
+
+/**
+ * The theme a render draws with: an uploaded theme's version, read through `loadAsset` from the
+ * site's own bucket, or a bundled theme. An uploaded version whose files are gone falls back the way
+ * an unknown name does in themeFor.
+ */
+async function themeOf(input: BuildInput, loadAsset: AssetLoader): Promise<Theme> {
+  const name = input.settings.appearance.theme;
+  return (await loadUploadedTheme(name, loadAsset, input.uploadedThemeScripts ?? [])) ?? themeFor(name);
+}
 
 /** What every page of one render shares: the site, its theme files and the entries as themes see them. */
 interface RenderBase {
@@ -480,7 +494,7 @@ interface RenderBase {
 }
 
 /** Where a render's theme files come from: stored with the site version, or served for the preview. */
-type ThemeSource = { kind: "build"; loadAsset: AssetLoader } | { kind: "preview"; prefix: string };
+type ThemeSource = { kind: "build"; loadAsset: AssetLoader } | { kind: "preview"; prefix: string; loadAsset: AssetLoader };
 
 /** The data every template receives: the site, its published entries and its sections with their totals. */
 export function renderData(input: BuildInput): Pick<RenderBase, "site" | "entries" | "sections"> {
@@ -495,11 +509,11 @@ export function renderData(input: BuildInput): Pick<RenderBase, "site" | "entrie
 async function renderBase(input: BuildInput, source: ThemeSource): Promise<RenderBase> {
   const files = new Map<string, RenderedFile>();
   const { site, entries, sections } = renderData(input);
-  const theme = themeFor(input.settings.appearance.theme);
+  const theme = await themeOf(input, source.loadAsset);
   const { stylesheets, assetUrls } =
     source.kind === "build"
       ? await themeFiles(theme, input, site, files, source.loadAsset)
-      : { stylesheets: [...(await previewStylesheets(input, source.prefix)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
+      : { stylesheets: [...(await previewStylesheets(input, source.prefix, source.loadAsset)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
   const formatDate = dateFormatter(site);
   return {
     files,
@@ -593,9 +607,9 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // Pages that ask not to be indexed, such as /search, stay out of the sitemap.
   const unindexed = new Set<string>();
   const pageAssets = await kakuPageAssets(files);
-  // Deferred: the owner's switch for an uploaded theme's scripts belongs to theme upload (agent U) and
-  // is not stored, so false keeps every uploaded theme's scripts off. Bundled themes' scripts load.
-  const themeScripts = themeScriptNames(theme, false).flatMap((name) => contextFor("/").asset(name) || []);
+  // loadUploadedTheme already leaves out the scripts of an uploaded theme whose owner has not turned
+  // them on, so whatever scripts the theme still carries here are allowed to load.
+  const themeScripts = themeScriptNames(theme, true).flatMap((name) => contextFor("/").asset(name) || []);
   const scriptsFor = (rendered: ReturnType<PageRender>, scripts: readonly string[] = []) => ({
     scripts: [...scripts, ...(rendered.shareScript && shareScript ? [shareScript] : []), ...(rendered.searchScript && searchScript ? [searchScript] : []), ...(rendered.contentsScript ? [pageAssets.contents] : []), ...themeScripts],
     headScripts: rendered.imageFrames ? [pageAssets.imageFrames] : [],
@@ -637,8 +651,8 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
 
 /**
  * The theme scripts a page loads, by their name in the theme's assets. A bundled theme's always load;
- * an uploaded theme's load only while the owner has turned them on (docs/design.md, "Scripts"). Theme
- * upload passes the owner's switch as `uploadedScriptsOn`.
+ * an uploaded theme's load only while the owner has turned them on (docs/design.md, "Scripts"), which
+ * `uploadedScriptsOn` says.
  */
 export const themeScriptNames = (theme: Pick<Theme, "scripts" | "uploaded">, uploadedScriptsOn: boolean): string[] => (theme.uploaded && !uploadedScriptsOn ? [] : (theme.scripts ?? []));
 
@@ -795,8 +809,8 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
  * Only the page asked for is drawn; the others are only marked, so the privacy policy still knows
  * whether the site has a contact page. Like the draft preview it posts nothing and counts no visit.
  */
-export async function renderPagePreview(input: BuildInput, path: string, stylesheetPrefix: string): Promise<{ body: string; found: boolean }> {
-  const base = await renderBase(input, { kind: "preview", prefix: stylesheetPrefix });
+export async function renderPagePreview(input: BuildInput, path: string, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets): Promise<{ body: string; found: boolean }> {
+  const base = await renderBase(input, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
   const draw = (pagePath: string, head: HeadInfo, render: PageRender, sectionPath: string | null = null) => {
     const context = withoutVisitorServices(base.contextFor(pagePath, sectionPath));
     // No structured data: the page is never indexed, and the sandboxed frame logs each data block as a blocked script.
@@ -817,9 +831,9 @@ export async function renderPagePreview(input: BuildInput, path: string, stylesh
  * as renderSite; its stylesheet links point under `stylesheetPrefix`, where previewStylesheets
  * answers them, so they never depend on what the live site version stored.
  */
-export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string): Promise<RenderedFile> {
+export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets): Promise<RenderedFile> {
   const substituted: BuildInput = { ...input, entries: [...input.entries.filter((publication) => publication.entryId !== working.entryId), working] };
-  const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix });
+  const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
   if (!entry) throw new Error("The previewed entry is missing from its own build input.");
   const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), true);

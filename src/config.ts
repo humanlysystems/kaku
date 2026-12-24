@@ -112,6 +112,22 @@ export const FONT_LIMITS = {
   familyNameChars: 60,
 } as const;
 
+/**
+ * A theme zip an owner uploads (docs/design.md, "Uploading a theme"). Each limit is checked on the
+ * server while the zip streams in or while it unpacks (src/lib/unzip.ts), never after.
+ */
+export const THEME_UPLOAD_LIMITS = {
+  zipBytes: 10 * 1024 * 1024,
+  files: 500,
+  unpackedBytes: 40 * 1024 * 1024,
+  /** How many times its packed size one file may unpack to. */
+  ratio: 100,
+  /** SVG is left out on purpose: an SVG file can carry script. */
+  extensions: ["html", "css", "js", "json", "woff2", "png", "jpg", "jpeg", "webp", "avif", "txt"],
+  /** A version checked but never installed is removed after this long. */
+  pendingKeepMs: DAY_MS,
+} as const;
+
 /** Site search: the /search page and the index built into each site version. */
 export const SEARCH_LIMITS = {
   queryChars: 100,
@@ -251,4 +267,36 @@ export const REDIRECT_LIMITS = {
   /** Redirects followed when checking a new one for a loop. */
   maxHops: 20,
   urlChars: 2000,
+} as const;
+
+/**
+ * Integrations › Import (ImportUpload to ImportDone mockups). An export file is hostile input: each
+ * limit is checked on the server while the file streams in or while it is read, never after.
+ */
+export const IMPORT_LIMITS = {
+  /** The export file (WXR, JSON, Atom or zip), counted while the upload streams in. */
+  fileBytes: 25 * 1024 * 1024,
+  /** Bytes a zip export may unpack to, files it may hold, and how far one file may grow when unpacked. */
+  zipUnpackedBytes: 50 * 1024 * 1024,
+  zipFiles: 5000,
+  zipRatio: 100,
+  /** Elements an XML export may nest, and hold in all. */
+  xmlDepth: 64,
+  xmlElements: 1_000_000,
+  /** Elements one item's HTML may nest before deeper ones are read as plain text. */
+  htmlDepth: 64,
+  /** Posts and pages one import adds, comments it adds, and images it copies. */
+  items: 5000,
+  comments: 20_000,
+  images: 2000,
+  /** One copied image: the media upload limit, and how long the old site has to answer. */
+  imageBytes: 10 * 1024 * 1024,
+  imageTimeoutMs: 30_000,
+  /** Work done per queue message, so each stays far inside a Worker's CPU, subrequest and D1 limits. */
+  itemsPerTask: 10,
+  imagesPerTask: 4,
+  redirectsPerTask: 25,
+  publishPerTask: 10,
+  /** How long the progress screen waits between polls. */
+  pollMs: 2000,
 } as const;

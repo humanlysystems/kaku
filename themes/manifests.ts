@@ -1,7 +1,7 @@
 // The themes' theme.json files on their own, for code that checks settings without loading any
 // template: the admin API validates modes, accents, fonts and layouts against these.
 
-import type { HomeBlock, Section, SettingsGroups, ThemeName } from "../src/db/settings";
+import type { HomeBlock, Section, SettingsGroups, ThemeKey, ThemeName } from "../src/db/settings";
 import type { ThemeLayout, ThemeManifest } from "../src/render/types";
 import iki from "./iki/theme.json";
 import ma from "./ma/theme.json";
@@ -11,7 +11,12 @@ import satori from "./satori/theme.json";
 
 export const MANIFESTS = { minimal, night, iki, ma, satori } as unknown as Record<ThemeName, ThemeManifest>;
 
-export const manifestFor = (name: ThemeName): ThemeManifest => MANIFESTS[name] ?? MANIFESTS.minimal;
+/**
+ * A bundled theme's manifest; any other name, an uploaded theme's included, reads Minimal's. Code that
+ * can meet an uploaded theme reads its manifest first (src/theme-upload/store.ts, manifestForKey) and
+ * passes it to the functions below.
+ */
+export const manifestFor = (name: string): ThemeManifest => MANIFESTS[name as ThemeName] ?? MANIFESTS.minimal;
 
 /** Every font any bundled theme offers. */
 export const ALL_FONTS: readonly string[] = [...new Set(Object.values(MANIFESTS).flatMap((manifest) => [...manifest.fonts.heading, ...manifest.fonts.body]))];
@@ -61,8 +66,7 @@ export function themeHome(manifest: ThemeManifest, sections: Section[], current:
  * does not takes the theme's first (its default colour mode). The admin's AppearanceStore.switchTheme
  * makes the same choices for the draft it saves.
  */
-export function switchedAppearance(appearance: SettingsGroups["appearance"], theme: ThemeName): SettingsGroups["appearance"] {
-  const manifest = manifestFor(theme);
+export function switchedAppearance(appearance: SettingsGroups["appearance"], theme: ThemeKey, manifest: ThemeManifest = manifestFor(theme)): SettingsGroups["appearance"] {
   const offers = (list: readonly string[], value: string) => list.some((item) => item.toLowerCase() === value.toLowerCase());
   return {
     ...appearance,
@@ -75,8 +79,7 @@ export function switchedAppearance(appearance: SettingsGroups["appearance"], the
 }
 
 /** Each section on the nearest layout the theme offers, keeping only options that layout declares. */
-export function fitSectionLayouts(sections: Section[], theme: ThemeName): Section[] {
-  const manifest = manifestFor(theme);
+export function fitSectionLayouts(sections: Section[], theme: ThemeKey, manifest: ThemeManifest = manifestFor(theme)): Section[] {
   return sections.map((item) => {
     const layout = nearestLayout(manifest, item.layout);
     return { ...item, layout, layoutOptions: validLayoutOptions(manifest, layout, item.layoutOptions) };
@@ -84,10 +87,10 @@ export function fitSectionLayouts(sections: Section[], theme: ThemeName): Sectio
 }
 
 /** The settings a switch to `theme` saves: style, section layouts and the theme's home page. */
-export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "reading">>(settings: T, theme: ThemeName): T {
+export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "reading">>(settings: T, theme: ThemeKey, manifest: ThemeManifest = manifestFor(theme)): T {
   if (settings.appearance.theme === theme) return settings;
   const { reading } = settings;
-  return { ...settings, appearance: switchedAppearance(settings.appearance, theme), reading: { ...reading, sections: fitSectionLayouts(reading.sections, theme), home: themeHome(manifestFor(theme), reading.sections, reading.home) } };
+  return { ...settings, appearance: switchedAppearance(settings.appearance, theme, manifest), reading: { ...reading, sections: fitSectionLayouts(reading.sections, theme, manifest), home: themeHome(manifest, reading.sections, reading.home) } };
 }
 
 /** Keeps only the options the layout declares, with values from its fixed set. */

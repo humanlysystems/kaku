@@ -50,6 +50,7 @@ const CAPABILITIES: Record<string, Role[]> = {
   editOthers: ["owner", "editor"],
   pagesProjects: ["owner", "editor"],
   menusTheme: ["owner", "editor"],
+  uploadThemes: ["owner"],
   messages: ["owner", "editor"],
   settings: ["owner"],
   users: ["owner"],

@@ -173,16 +173,20 @@ async function restoreMedia(context: ApiContext, params: Record<string, string>)
   // restore writes the references now, for every working copy and publication that names the file. The
   // match is on the key without its extension, which also covers sized copies; holding one entry too many
   // only delays a purge, while holding one too few would let a file in use be trashed.
+  // Every statement after the first runs only while the row is there and out of the trash, so a restore
+  // that loses to the purge writes nothing and answers 404.
   const stem = media.r2_key.replace(/\.[a-z0-9]+$/, "");
-  await context.env.DB.batch([
-    context.env.DB.prepare("UPDATE media SET trashed_at = NULL WHERE id = ?").bind(media.id),
+  const live = "EXISTS (SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL)";
+  const [restored] = await context.env.DB.batch([
+    context.env.DB.prepare("UPDATE media SET trashed_at = NULL WHERE id = ? RETURNING id").bind(media.id),
     context.env.DB.prepare(
       `INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT ?, 'working', id FROM entries
-       WHERE deleted_at IS NULL AND (cover_media_id = ? OR instr(fields_json, ?) > 0 OR instr(body_json, ?) > 0 OR instr(fields_json, ?) > 0) ON CONFLICT DO NOTHING`,
-    ).bind(media.id, media.id, media.id, stem, stem),
-    context.env.DB.prepare("INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT ?, 'publication', id FROM entry_publications WHERE instr(data_json, ?) > 0 OR instr(data_json, ?) > 0 ON CONFLICT DO NOTHING").bind(media.id, media.id, stem),
-    auditFor(context, { action: "media_restored", target: media.id, outcome: "done" }),
+       WHERE deleted_at IS NULL AND (cover_media_id = ? OR instr(fields_json, ?) > 0 OR instr(body_json, ?) > 0 OR instr(fields_json, ?) > 0) AND ${live} ON CONFLICT DO NOTHING`,
+    ).bind(media.id, media.id, media.id, stem, stem, media.id),
+    context.env.DB.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT ?, 'publication', id FROM entry_publications WHERE (instr(data_json, ?) > 0 OR instr(data_json, ?) > 0) AND ${live} ON CONFLICT DO NOTHING`).bind(media.id, media.id, stem, media.id),
+    auditFor(context, { action: "media_restored", target: media.id, outcome: "done" }, { sql: live, bindings: [media.id] }),
   ]);
+  if (!restored?.results.length) throw notFound();
   return json({ ok: true });
 }
 

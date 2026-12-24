@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { DAY_MS } from "../src/config";
 import { deleteDraft, type EntryRow } from "../src/content/entries";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
+import { runCron } from "../src/cron";
 import { removeOrphanFiles } from "../src/media/cleanup";
 import { forgetPointer } from "../src/publisher/pointer";
 import { forgetLists } from "../src/publisher/serve";
@@ -79,6 +80,20 @@ describe("media clean-up and references", () => {
     const removed = await removeOrphanFiles({ ...env, MEDIA: media as unknown as R2Bucket }, Date.now() + DAY_MS);
     expect(deleted).toEqual([stray]);
     expect(removed).toBe(1);
+  });
+
+  it("runs the daily clean-up even when earlier work in the tick fails", async () => {
+    const swept: string[] = [];
+    // Bindings keep private state, so every method is called on the real object.
+    const bound = <T extends object>(target: T, name: string | symbol) => {
+      const value = Reflect.get(target, name, target) as unknown;
+      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    };
+    const db = new Proxy(env.DB, { get: (target, name) => (name === "batch" ? () => Promise.reject(new Error("d1 down")) : bound(target, name)) });
+    const media = new Proxy(env.MEDIA, { get: (target, name) => (name === "get" ? (key: string) => (swept.push(key), target.get(key)) : bound(target, name)) });
+    const dailyTick = Date.UTC(2026, 0, 2, 3, 1);
+    await expect(runCron({ ...env, DB: db, MEDIA: media } as Env, dailyTick)).rejects.toThrow("d1 down");
+    expect(swept).toContain("sweep/media-position");
   });
 
   it("starts the next sweep where the last one stopped, and from the top after the end", async () => {

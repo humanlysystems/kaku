@@ -30,27 +30,35 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   // Erasing comes before the Publisher is woken, so the site versions it rules out go in the same run.
   // A failure must not stop publishing; the next day's run erases what this one missed.
   if (daily) await eraseDiscarded(env).catch((error: unknown) => console.error(JSON.stringify({ event: "erase_discarded_failed", error: error instanceof Error ? error.message : "unknown" })));
-  await dispatchPublishing(env, daily);
-  await redispatchStalledImports(env).catch((error: unknown) => console.error(JSON.stringify({ event: "import_redispatch_failed", error: error instanceof Error ? error.message : "unknown" })));
-  await DB.batch([
-    DB.prepare("DELETE FROM sign_in_codes WHERE (used_at IS NOT NULL OR expires_at < ?) AND created_at < ?").bind(now, isoBefore(KEEP.usedCodesDays * DAY_MS)),
-    DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(now),
-    DB.prepare("DELETE FROM sessions WHERE (ended_at IS NOT NULL AND ended_at < ?) OR expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS), isoBefore(KEEP.endedSessionsDays * DAY_MS)),
-    DB.prepare("DELETE FROM invites WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
-    DB.prepare("DELETE FROM email_changes WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
-    DB.prepare("DELETE FROM audit_log WHERE at < ?").bind(isoBefore(KEEP.auditDays * DAY_MS)),
-    outboxCleanupStatement(DB),
-  ]);
-  await redispatchStuckMail(env, MAIL_REDISPATCH_AFTER_MS, PUBLISH.cronBatch);
-  await recheckUnchecked(env);
-  // A mail failure must not stop the clean-up below; the next run tries again. New messages are
-  // also announced from the checks queue; this covers a queue send that failed.
-  const { adminPath } = await livePointer(env);
-  await notifyWaitingComments(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
-  await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
-  await purgeExpiredTrash(env);
-  if (!daily) return;
-  // Each clean-up step runs even when an earlier one fails; the next daily run tries a failed one again.
+  // The daily clean-up runs once a day, so a failure in this tick's other work must not skip it; the
+  // error still ends the run after it, and the next tick tries that work again.
+  try {
+    await dispatchPublishing(env, daily);
+    await redispatchStalledImports(env).catch((error: unknown) => console.error(JSON.stringify({ event: "import_redispatch_failed", error: error instanceof Error ? error.message : "unknown" })));
+    await DB.batch([
+      DB.prepare("DELETE FROM sign_in_codes WHERE (used_at IS NOT NULL OR expires_at < ?) AND created_at < ?").bind(now, isoBefore(KEEP.usedCodesDays * DAY_MS)),
+      DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(now),
+      DB.prepare("DELETE FROM sessions WHERE (ended_at IS NOT NULL AND ended_at < ?) OR expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS), isoBefore(KEEP.endedSessionsDays * DAY_MS)),
+      DB.prepare("DELETE FROM invites WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
+      DB.prepare("DELETE FROM email_changes WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
+      DB.prepare("DELETE FROM audit_log WHERE at < ?").bind(isoBefore(KEEP.auditDays * DAY_MS)),
+      outboxCleanupStatement(DB),
+    ]);
+    await redispatchStuckMail(env, MAIL_REDISPATCH_AFTER_MS, PUBLISH.cronBatch);
+    await recheckUnchecked(env);
+    // A mail failure must not stop the clean-up below; the next run tries again. New messages are
+    // also announced from the checks queue; this covers a queue send that failed.
+    const { adminPath } = await livePointer(env);
+    await notifyWaitingComments(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
+    await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
+    await purgeExpiredTrash(env);
+  } finally {
+    if (daily) await runDailyCleanup(env, scheduledTime);
+  }
+}
+
+/** Each clean-up step runs even when an earlier one fails; the next daily run tries a failed one again. */
+async function runDailyCleanup(env: Env, scheduledTime: number): Promise<void> {
   const logged = (event: string) => (error: unknown) => console.error(JSON.stringify({ event, error: error instanceof Error ? error.message : "unknown" }));
   await removeOrphanFiles(env, scheduledTime).catch(logged("orphan_sweep_failed"));
   await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString()).catch(logged("checked_versions_cleanup_failed"));

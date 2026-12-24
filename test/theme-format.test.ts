@@ -369,6 +369,12 @@ describe("Stylesheets", () => {
     expect(errors("a{background:cross-fade(url(images/b.png) --f())}").join(" ")).toContain("may list only url()");
     expect(errors('a{background-image:image-set(url(images/b.png) 1x type("image/png"), url(images/b.png) 2.5dppx)}')).toEqual([]);
     expect(errors('div{--q:#url(images/b.png?/*) " */ ) "/*"; background-image: image-set("http://x" 1x); /* */}').length).toBeGreaterThan(0);
+    for (const sheet of [`a{b:url(${" ".repeat(100_000)}x`, `a{b:${"image-set(".repeat(20_000)}`, `a{b:image-set(${"url(images/b.png) 1x, ".repeat(10_000)}x)}`]) {
+      const begun = Date.now();
+      expect(errors(sheet).length, sheet.slice(0, 30)).toBeGreaterThan(0);
+      expect(Date.now() - begun, sheet.slice(0, 30)).toBeLessThan(2000);
+    }
+    expect(errors(`a{color:red}${" ".repeat(600 * 1024)}`)[0]).toContain("the limit is");
     const started = Date.now();
     expect(errors(`a{background-image:image-set(url(images/b.png) ${"1".repeat(100_000)}!)}`).length).toBeGreaterThan(0);
     expect(Date.now() - started).toBeLessThan(2000);

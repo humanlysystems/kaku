@@ -3,12 +3,15 @@
 // file's content-named address in the site version. Anything else is refused, as is @import.
 
 import { LineMap, TemplateError } from "./errors";
+import { MAX_STYLESHEET_CHARS } from "./limits";
 
 // CSS whitespace is only space, tab, newline, carriage return and form feed: JavaScript's \s also takes
 // U+00A0 and others, which a browser reads as part of a bad url token, not as space.
 // An unquoted address may hold no *: no asset path needs one, and refusing it keeps a /* inside the
 // url, which browsers read as a comment after #url( or éurl(, from ever reaching the output.
-const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)\s"'(\\*]*))[ \t\n\r\f]*\)/gi;
+// Space after the address belongs to the branch that read one, so a run of spaces can match only one
+// way and a long one cannot make the check slow.
+const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"\\\n]*)"[ \t\n\r\f]*|'([^'\\\n]*)'[ \t\n\r\f]*|([^)\s"'(\\*]+)[ \t\n\r\f]*|)\)/gi;
 const IMPORT = /@import\b/gi;
 const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(|\bimage\(|\bcross-fade\(/gi;
 // image-set() and src() also load a quoted string, or a var() holding one, without url(); image() and
@@ -176,10 +179,15 @@ function candidateProblem(name: string, candidate: string): string | null {
 /** Errors for every image-set(), -webkit-image-set() and src() whose list holds anything but url() candidates. */
 function listLoaderErrors(file: string, scanned: string, lines: LineMap): TemplateError[] {
   const errors: TemplateError[] = [];
+  // A list inside another list is already refused as a candidate that is not a url(), so it is not read
+  // again; reading each nested list to its own end would make a deep nest slow to check.
+  let checkedTo = -1;
   for (const match of scanned.matchAll(LIST_LOADER)) {
+    if (match.index < checkedTo) continue;
     const open = match.index + match[0].length - 1;
     const close = closingParen(scanned, open);
     const name = match[1]!.toLowerCase();
+    checkedTo = close === -1 ? scanned.length : close;
     // A list still open at the end of the file would run on into the next joined stylesheet.
     if (close === -1) {
       errors.push(new TemplateError(file, lines.at(match.index), `${name}( is never closed with ); close it, since Kaku joins the theme's stylesheets.`));
@@ -213,6 +221,7 @@ function resolveInAssets(file: string, reference: string): string | null {
 export function readStylesheet(file: string, source: string, assets: ReadonlySet<string>): { css: string; errors: TemplateError[] } {
   // Browsers turn CR, CRLF and form feed into a newline before reading CSS; doing the same first
   // keeps strings and comments ending where they end for the browser.
+  if (source.length > MAX_STYLESHEET_CHARS) return { css: source, errors: [new TemplateError(file, null, `The stylesheet is ${source.length} characters long; the limit is ${MAX_STYLESHEET_CHARS}.`)] };
   const css = source.replace(/\r\n?|\f/g, "\n");
   const lines = new LineMap(css);
   const errors: TemplateError[] = [];

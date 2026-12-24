@@ -5,6 +5,9 @@
 /** Characters in one template file. Minimal's largest template is under 4 000. */
 export const MAX_TEMPLATE_CHARS = 128 * 1024;
 
+/** Characters in one stylesheet. The largest bundled stylesheet is under 70 000. */
+export const MAX_STYLESHEET_CHARS = 512 * 1024;
+
 /** Blocks ({{#if}}, {{#unless}}, {{#each}}) open inside one another in one file. */
 export const MAX_NESTING_DEPTH = 24;
 

@@ -65,7 +65,7 @@ export function languageFromClasses(classes: string): CodeLanguage | "" {
 
 /**
  * How much code one body has coloured. Some grammars take time that grows with the square of a block's
- * length on hostile input (about 115 ms for 4,000 characters of one repeated letter as INI or Java,
+ * length on hostile input (up to about 140 ms for 4,000 characters of one repeated letter as INI or Java,
  * against about 1 ms for 1,000 characters of real code), and a site version build colours every post,
  * so each block and each body has a cap. Code past either cap is shown in one colour.
  */

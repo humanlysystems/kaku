@@ -74,8 +74,7 @@ function resolve(path: PathReference, scope: Scope, suggest: boolean): Resolved 
     const fields = fieldsOf(scope.scopes[depth]);
     if (first !== undefined && fields?.[first]) return follow(scope.scopes[depth] as ObjectSchema, path.segments, [], suggest);
   }
-  const known = scope.scopes.flatMap((field) => Object.keys(fieldsOf(field) ?? {}));
-  const nearest = first && suggest ? nearestName(first, known) : null;
+  const nearest = first && suggest ? nearestName(first, scope.scopes.flatMap((field) => Object.keys(fieldsOf(field) ?? {}))) : null;
   return { ok: false, reason: `Unknown placeholder "${pathText(path)}".${nearest ? ` Did you mean "${[nearest, ...path.segments.slice(1)].join(".")}"?` : ""}` };
 }
 

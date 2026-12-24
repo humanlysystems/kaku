@@ -29,10 +29,17 @@ export interface HtmlSnapshot {
   attributeKind: AttributeKind;
   /** True while nothing has been written in the current attribute value. */
   valueStart: boolean;
-  literal: string;
-  /** True once `literal` holds ":", "/", "?" or "#": text after it can no longer change the scheme. */
+  /** Literal characters written in the current attribute value. */
+  written: number;
+  /** True once the value holds ":", "/", "?" or "#": text after it can no longer change the scheme. */
   settled: boolean;
-  /** Which attribute value `literal` belongs to, so a branch that opens a new value is told apart. */
+  /** True once the value holds "/", "?" or "#", after which a character reference cannot spell a scheme. */
+  pathStarted: boolean;
+  /** True when a "&" came before any "/", "?" or "#": a character reference could spell the scheme. */
+  referenceInScheme: boolean;
+  /** The value's first SCHEME_HEAD_LENGTH characters without whitespace and control characters. */
+  schemeHead: string;
+  /** Which attribute value this is, so a branch that opens a new value is told apart. */
   value: number;
   /**
    * True right after a block tag inside a start tag. The next character must then end the attribute
@@ -65,16 +72,24 @@ const isSpace = (character: string): boolean => character === " " || character =
 const isLetter = (character: string): boolean => /[A-Za-z]/.test(character);
 
 /**
- * A character reference before a link's first "/", "?" or "#" could spell a scheme, as in
- * &#106;avascript: or javascript&colon;, so it is refused there; references in a path or query are fine.
+ * What decides a link's scheme, kept as the value is read. A character reference before a link's first
+ * "/", "?" or "#" could spell a scheme, as in &#106;avascript: or javascript&colon;, so it is refused
+ * there; references in a path or query are fine.
  */
-const REFERENCE_IN_SCHEME = /^[^/?#]*&/;
+type LinkStart = Pick<HtmlSnapshot, "written" | "settled" | "pathStarted" | "referenceInScheme" | "schemeHead">;
+
+const EMPTY_LINK_START: LinkStart = { written: 0, settled: false, pathStarted: false, referenceInScheme: false, schemeHead: "" };
+
+const linkStartOf = ({ written, settled, pathStarted, referenceInScheme, schemeHead }: LinkStart): LinkStart => ({ written, settled, pathStarted, referenceInScheme, schemeHead });
+
+/** Characters of a scheme SCRIPT_SCHEME needs to see: "javascript:" is its longest. */
+const SCHEME_HEAD_LENGTH = "javascript:".length;
 
 /** Characters that end a link's scheme, or show it has none. */
 const SCHEME_END = new Set([":", "/", "?", "#"]);
 
 export class HtmlContext {
-  private snapshotValue: HtmlSnapshot = { state: "data", attributeKind: "plain", valueStart: false, literal: "", settled: false, value: 0 };
+  private snapshotValue: HtmlSnapshot = { state: "data", attributeKind: "plain", valueStart: false, ...EMPTY_LINK_START, value: 0 };
   /** Attribute values started so far; kept outside the snapshot so a restored branch never reuses a number. */
   private valuesStarted = 0;
   private name = "";
@@ -241,8 +256,7 @@ export class HtmlContext {
       case "before-value":
         if (isSpace(character)) return;
         current.valueStart = true;
-        current.literal = "";
-        current.settled = false;
+        Object.assign(current, EMPTY_LINK_START);
         current.value = ++this.valuesStarted;
         if (character === '"') current.state = "value-double";
         else if (character === "'") current.state = "value-single";
@@ -266,9 +280,15 @@ export class HtmlContext {
   }
 
   private addLiteral(character: string): void {
-    this.snapshotValue.literal += character;
-    this.snapshotValue.valueStart = false;
-    if (!this.snapshotValue.settled && SCHEME_END.has(character)) this.snapshotValue.settled = true;
+    // What decides a link's scheme is kept as each character is read, so no check reads the value again.
+    const current = this.snapshotValue;
+    current.written += 1;
+    current.valueStart = false;
+    if (!current.settled && SCHEME_END.has(character)) current.settled = true;
+    if (character === "&" && !current.pathStarted) current.referenceInScheme = true;
+    if (character === "/" || character === "?" || character === "#") current.pathStarted = true;
+    // Browsers drop whitespace and control characters inside a scheme, so they are left out here too.
+    if (current.schemeHead.length < SCHEME_HEAD_LENGTH && character > " ") current.schemeHead += character;
   }
 
   private endTagName(offset: number, next: HtmlState): void {
@@ -286,7 +306,7 @@ export class HtmlContext {
   }
 
   private endValue(offset: number, next: HtmlState): void {
-    if (this.snapshotValue.attributeKind === "url") checkScheme(offset, this.snapshotValue.literal);
+    if (this.snapshotValue.attributeKind === "url") checkScheme(offset, this.snapshotValue);
     this.snapshotValue.state = next;
     this.snapshotValue.attributeKind = "plain";
   }
@@ -306,35 +326,33 @@ export class HtmlContext {
    */
   endBranch(offset: number, start: HtmlSnapshot): void {
     if (!this.inLinkValue()) return;
-    const { literal, settled, value } = this.snapshotValue;
-    if (literal === start.literal) return;
+    const { written, settled, value } = this.snapshotValue;
+    // Within one value, text is only ever added, so the same count in the same value means none was.
+    if (written === start.written && value === start.value) return;
     // The same value, already past its scheme at the block's start, keeps that scheme whatever the
     // branch adds, and the value's end checks it; reading the whole value at every block close would
     // make a long link slow. A branch that closed the value and opened another is checked here, since
     // an {{else}} drops its snapshot and the value's end never sees it.
     if (start.settled && value === start.value) return;
-    checkScheme(offset, literal);
+    checkScheme(offset, this.snapshotValue);
     if (!settled) throw new HtmlRefusal(offset, "Write the start of a link outside {{#if}} blocks: text in a block here would join the text around it into the link's scheme.");
   }
 
   /**
-   * The literal a link value carries on after a block. A branch that left the scheme unsettled added no
+   * The link start a value carries on with after a block. A branch that left the scheme unsettled added no
    * text (endBranch refuses the rest), so its literal is the block's start; the text after the block
    * is checked against that one, since a settled branch cannot be joined into a scheme any more.
    */
-  linkAfterBlock(branchEnds: readonly HtmlSnapshot[]): Pick<HtmlSnapshot, "literal" | "settled"> {
-    const { literal, settled } = this.snapshotValue;
-    if (!this.inLinkValue()) return { literal, settled };
+  linkAfterBlock(branchEnds: readonly HtmlSnapshot[]): LinkStart {
+    const current = linkStartOf(this.snapshotValue);
+    if (!this.inLinkValue()) return current;
     const unsettled = branchEnds.find((end) => !end.settled);
-    return unsettled ? { literal: unsettled.literal, settled: false } : { literal, settled };
+    return unsettled ? linkStartOf(unsettled) : current;
   }
 }
 
 /** Refuses a link start that is, or spells with character references, a script scheme. */
-function checkScheme(offset: number, literal: string): void {
-  // Browsers drop whitespace and control characters inside a scheme, so they are dropped here too.
-  // eslint-disable-next-line no-control-regex
-  const scheme = literal.replace(/[\u0000-\u0020]/g, "");
-  if (REFERENCE_IN_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot spell their scheme with character references such as &#106;; write the address plainly.");
-  if (SCRIPT_SCHEME.test(scheme)) throw new HtmlRefusal(offset, "Links in templates cannot use javascript:, vbscript: or data: addresses.");
+function checkScheme(offset: number, start: LinkStart): void {
+  if (start.referenceInScheme) throw new HtmlRefusal(offset, "Links in templates cannot spell their scheme with character references such as &#106;; write the address plainly.");
+  if (SCRIPT_SCHEME.test(start.schemeHead)) throw new HtmlRefusal(offset, "Links in templates cannot use javascript:, vbscript: or data: addresses.");
 }

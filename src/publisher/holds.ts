@@ -43,6 +43,16 @@ export const GROUP_IN_PROGRESS_SQL = "SELECT 1 FROM publish_holds WHERE released
 /** Drops released holds whose whole group is applied: binds (applied). */
 export const APPLIED_GROUPS_SQL = "DELETE FROM publish_holds WHERE released_through IS NOT NULL AND released_through <= ?";
 
-/** Places the import's hold at the next operation number. A second call keeps the first hold. */
+/**
+ * Places the import's hold at the next operation number. A second call during the same run keeps the
+ * first hold. A Try again run may find the row its earlier run released and the Publisher has not yet
+ * cleared: it holds again from that row's from_seq, so the earlier group and the new operations stay
+ * one group, with a fresh time limit and no released_through until this run ends.
+ */
 export const holdPublishingStatement = (db: D1Database, importId: string): D1PreparedStatement =>
-  db.prepare("INSERT INTO publish_holds (import_id, from_seq, created_at) SELECT ?, COALESCE(MAX(seq), 0) + 1, ? FROM site_ops WHERE true ON CONFLICT (import_id) DO NOTHING").bind(importId, nowIso());
+  db
+    .prepare(
+      `INSERT INTO publish_holds (import_id, from_seq, created_at) SELECT ?, COALESCE(MAX(seq), 0) + 1, ? FROM site_ops WHERE true
+       ON CONFLICT (import_id) DO UPDATE SET created_at = CASE WHEN publish_holds.released_through IS NULL THEN publish_holds.created_at ELSE excluded.created_at END, released_through = NULL`,
+    )
+    .bind(importId, nowIso());

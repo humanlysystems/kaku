@@ -186,7 +186,11 @@ export class Publisher extends DurableObject<Env> {
     const inGroup = (await this.env.DB.prepare(GROUP_IN_PROGRESS_SQL).bind(applied, applied).first()) !== null;
     const shortRuns = more ? (this.ctx.storage.kv.get<number>(SHORT_RUNS_KEY) ?? 0) + 1 : 0;
     const defer = inGroup || (more && shortRuns < MAX_SHORT_RUNS_BEFORE_BUILD);
-    if (!inGroup) await this.env.DB.prepare(APPLIED_GROUPS_SQL).bind(applied).run();
+    if (!inGroup) {
+      // A runner that lost its lease (or met a restore) meanwhile must not clear groups by its old watermark.
+      this.check(runnerId);
+      await this.env.DB.prepare(APPLIED_GROUPS_SQL).bind(applied).run();
+    }
     this.ctx.storage.kv.put<number>(SHORT_RUNS_KEY, defer ? shortRuns : 0);
     const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
     try {
@@ -200,7 +204,8 @@ export class Publisher extends DurableObject<Env> {
     // Jobs that arrived while this run was building get their own run straight away.
     // Jobs of held operations wait for the hold's release, which sends a job of its own.
     const later = await this.env.DB.prepare(`SELECT 1 FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq < ${HELD_FROM_SQL} LIMIT 1`).first();
-    if (later) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    // A group stopped short of its end by a newer hold waits for that hold's release job, not a timer.
+    if (later && !(inGroup && !more)) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
   /**

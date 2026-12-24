@@ -6,7 +6,7 @@ import { LineMap, TemplateError } from "./errors";
 
 // CSS whitespace is only space, tab, newline, carriage return and form feed: JavaScript's \s also takes
 // U+00A0 and others, which a browser reads as part of a bad url token, not as space.
-const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^)\s"'(]*))[ \t\n\r\f]*\)/gi;
+const URL_FUNCTION = /(?<![\w-])url\([ \t\n\r\f]*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)\s"'(\\]*))[ \t\n\r\f]*\)/gi;
 const IMPORT = /@import\b/gi;
 const FETCHING = /url\(|@import\b|image-set\(|\bsrc\(/gi;
 // image-set() and src() also load a quoted string, or a var() holding one, without url(); Kaku lets
@@ -31,6 +31,7 @@ function stringEnd(css: string, start: number): number {
  * reads escapes and strings as a browser does: `\/*` is an escaped slash and `"/*"` a string, so
  * neither opens a comment that could hide the rule after it from the scans below.
  */
+/** A comment or string still open at the end of a stylesheet: joined to the next file, it would run on into it. */
 class UnclosedComment extends Error {}
 
 function withoutComments(css: string): string {
@@ -49,6 +50,7 @@ function withoutComments(css: string): string {
       index = end;
     } else if (char === '"' || char === "'") {
       const end = stringEnd(css, index);
+      if (end > css.length) throw new UnclosedComment();
       out += css.slice(index, end);
       index = end;
     } else if (char === "/" && css[index + 1] === "*") {
@@ -165,7 +167,10 @@ function resolveInAssets(file: string, reference: string): string | null {
  * One stylesheet at `file` (such as assets/style.css) with each url() rewritten to asset(<path>).
  * `assets` holds the theme's files under assets/, by their path there.
  */
-export function readStylesheet(file: string, css: string, assets: ReadonlySet<string>): { css: string; errors: TemplateError[] } {
+export function readStylesheet(file: string, source: string, assets: ReadonlySet<string>): { css: string; errors: TemplateError[] } {
+  // Browsers turn CR, CRLF and form feed into a newline before reading CSS; doing the same first
+  // keeps strings and comments ending where they end for the browser.
+  const css = source.replace(/\r\n?|\f/g, "\n");
   const lines = new LineMap(css);
   const errors: TemplateError[] = [];
   // Every scan reads the CSS a browser reads: a comment between tokens, as in image-set(/**/"https://x"), hides nothing.
@@ -174,7 +179,7 @@ export function readStylesheet(file: string, css: string, assets: ReadonlySet<st
     scanned = withoutComments(css);
   } catch (error) {
     if (!(error instanceof UnclosedComment)) throw error;
-    return { css, errors: [new TemplateError(file, null, "A /* comment is never closed with */; close every comment, since Kaku joins the theme's stylesheets.")] };
+    return { css, errors: [new TemplateError(file, null, "A /* comment or a quoted string is never closed; close each one, since Kaku joins the theme's stylesheets.")] };
   }
   for (const match of scanned.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
   errors.push(...listLoaderErrors(file, scanned, lines));

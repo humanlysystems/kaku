@@ -349,6 +349,14 @@ describe("Stylesheets", () => {
     expect(errors('.a{content:"url(images/b.png?")} .b{content:"x"} /* " ; } .c{background:image-set("/admin/x" 1x)} */').length).toBeGreaterThan(0);
     // A comment left open would run on into the next stylesheet once they are joined.
     expect(errors(".a{color:red}/*")[0]).toContain("never closed");
+    expect(errors('p{content:"abc\\')[0]).toContain("never closed");
+    // An escaped ) or quote, or a newline, ends no url() for the browser, so such a url( is refused.
+    expect(errors('@x url(images/b.png?\\)")/*";@import url(https://evil.example/x.css);*/').length).toBeGreaterThan(0);
+    expect(errors('a{b:url("images/b.png?\\")";/*x*/}').length).toBeGreaterThan(0);
+    // CR, CRLF and form feed end lines, and so strings, as they do for browsers.
+    expect(errors('p{content:"a\r"/*"}a{background:url(https://evil.example/x)}*/').join(" ")).toContain("points outside");
+    expect(errors('p{content:"a\f"/*"}a{background:url(https://evil.example/x)}*/').join(" ")).toContain("points outside");
+    expect(errors('p{content:"a\\\r\n/*"}a{background:url(https://evil.example/x)}*/').join(" ")).toContain("points outside");
     // A /* inside an unquoted url() is part of the address, as browsers read it, not a comment.
     expect(errors('.x{background:image-set(url(images/b.png?/*) 1x,"https://evil.example/t.png" 2x)}/**/')[0]).toContain("image-set() with a quoted address");
     // Neither an escaped slash nor a string opens a comment that hides the next rule.

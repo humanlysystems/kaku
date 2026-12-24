@@ -77,4 +77,40 @@ describe("the import hold", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);
     await settleSite();
   });
+
+  it("makes a Try again run's hold one group with the released one it finds, with a fresh time limit", async () => {
+    const id = await runningImport("holds-retry@example.com");
+    await holdPublishingStatement(env.DB, id).run();
+    const fromSeq = Number(await env.DB.prepare("SELECT from_seq FROM publish_holds WHERE import_id = ?").bind(id).first("from_seq"));
+    await endImport(id);
+    const stale = new Date(Date.now() - (HOLD_LIMIT_MINUTES + 5) * 60_000).toISOString();
+    await env.DB.prepare("UPDATE publish_holds SET created_at = ? WHERE import_id = ?").bind(stale, id).run();
+    await env.DB.prepare("UPDATE imports SET status = 'running', step = 'images' WHERE id = ?").bind(id).run();
+    await holdPublishingStatement(env.DB, id).run();
+    const row = await env.DB.prepare("SELECT from_seq, created_at, released_through FROM publish_holds WHERE import_id = ?").bind(id).first<{ from_seq: number; created_at: string; released_through: number | null }>();
+    expect(row).toMatchObject({ from_seq: fromSeq, released_through: null });
+    expect(row!.created_at > stale).toBe(true);
+    expect(await heldFrom()).toBe(fromSeq);
+    await endImport(id);
+    await settleSite();
+  });
+
+  it("builds nothing in the middle of a released group past the run ceiling, then cleans it up", { timeout: 180_000 }, async () => {
+    await settleSite();
+    const id = await runningImport("holds-ceiling@example.com");
+    await holdPublishingStatement(env.DB, id).run();
+    const fromSeq = Number(await env.DB.prepare("SELECT from_seq FROM publish_holds WHERE import_id = ?").bind(id).first("from_seq"));
+    // More than MAX_SHORT_RUNS_BEFORE_BUILD (20) runs of OPS_PER_RUN (200) operations.
+    for (let start = 0; start < 4300; start += 500) {
+      const recorded = Array.from({ length: Math.min(500, 4300 - start) }, (_, index) => recordOp(env.DB, { kind: "redirect", from: `/ceiling-${start + index}`, to: "/" }, `holds-ceiling:${id}:${start + index}`, null));
+      await env.DB.batch(recorded.flatMap((op) => op.statements));
+    }
+    const lastSeq = Number(await env.DB.prepare("SELECT MAX(seq) AS seq FROM site_ops").first("seq"));
+    await endImport(id);
+    // settleSite() drives ten Publisher runs at most; the group needs more than twenty.
+    for (let pass = 0; pass < 3; pass++) await settleSite();
+    const versions = await env.DB.prepare("SELECT applied_seq FROM site_versions WHERE applied_seq >= ? AND status != 'failed'").bind(fromSeq).all<{ applied_seq: number }>();
+    expect(versions.results.map((version) => version.applied_seq)).toEqual([lastSeq]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_holds WHERE import_id = ?").bind(id).first("n")).toBe(0);
+  });
 });

@@ -7,11 +7,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** The packages Kaku's code imports at run time. Their dependencies are followed from their package.json. */
-const BUNDLED_PACKAGES = ["highlight.js", "prosemirror-model", "prosemirror-view", "prosemirror-state", "prosemirror-commands", "prosemirror-keymap", "prosemirror-history", "prosemirror-schema-list", "prosemirror-inputrules", "prosemirror-gapcursor", "prosemirror-dropcursor", "prosemirror-transform", "@noble/post-quantum"];
-
-/** The Fontsource families copied into public/_kaku/fonts (scripts/copy-fonts.mjs) and the admin. */
-const BUNDLED_FONTS = ["ibm-plex-sans", "ibm-plex-mono", "bodoni-moda", "playfair-display", "jost", "lora", "courier-prime"];
+/**
+ * What Kaku serves, read from package.json by the same rule test/third-party-notices.test.ts uses:
+ * every dependency, plus the editor's ProseMirror modules and the Fontsource fonts, which are
+ * devDependencies because Vite bundles them. Their own dependencies are followed from their package.json.
+ */
+const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
+const served = [...Object.keys(manifest.dependencies), ...Object.keys(manifest.devDependencies).filter((name) => name.startsWith("prosemirror-") || name.startsWith("@fontsource/"))];
+const FONTSOURCE = "@fontsource/";
+const BUNDLED_PACKAGES = served.filter((name) => !name.startsWith(FONTSOURCE));
+const BUNDLED_FONTS = served.filter((name) => name.startsWith(FONTSOURCE)).map((name) => name.slice(FONTSOURCE.length));
 
 const OUTPUT = "THIRD_PARTY_NOTICES.txt";
 const RULE = "-".repeat(72);
@@ -42,8 +47,8 @@ function servedPackages() {
   return [...found].sort(([, a], [, b]) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
 
-/** The holder line of an OFL file: its first copyright line without the per-file list that follows it. */
-const copyrightHolder = (text) => text.split("\n").find((line) => /copyright|©/i.test(line)).trim().replace(/\s+\S+\.(?:ttf|otf):.*$/, "");
+/** The holder lines of an OFL file: each copyright line above the licence text, without the per-file list that follows it. */
+const copyrightHolders = (text) => [...new Set(text.slice(0, text.indexOf(OFL_START)).split("\n").filter((line) => /copyright|©/i.test(line)).map((line) => line.trim().replace(/\s+\S+\.(?:ttf|otf):.*$/, "")))];
 
 function packageSections() {
   const groups = new Map();
@@ -70,7 +75,7 @@ function fontSection() {
     const dir = path.join("node_modules/@fontsource", family);
     const text = readText(path.join(dir, "LICENSE"));
     if (!addOfl(text)) throw new Error(`@fontsource/${family} is not under the SIL Open Font License`);
-    lines.push(`@fontsource/${family} ${JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version}: ${copyrightHolder(text)}`);
+    lines.push(`@fontsource/${family} ${JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version}: ${copyrightHolders(text).join(" ")}`);
   }
   const themeHolders = new Map();
   for (const theme of fs.readdirSync("themes").sort()) {
@@ -79,8 +84,8 @@ function fontSection() {
     for (const file of fs.readdirSync(fonts).filter((name) => name.endsWith(".txt")).sort()) {
       const text = readText(path.join(fonts, file));
       if (!addOfl(text)) throw new Error(`${fonts}/${file} is not an SIL Open Font License file`);
-      const holder = copyrightHolder(text);
-      themeHolders.set(holder, [...(themeHolders.get(holder) ?? []), theme]);
+      if (copyrightHolders(text).length === 0) throw new Error(`${fonts}/${file} names no copyright holder`);
+      for (const holder of copyrightHolders(text)) themeHolders.set(holder, [...(themeHolders.get(holder) ?? []), theme]);
     }
   }
   for (const [holder, themes] of [...themeHolders].sort(([a], [b]) => a.localeCompare(b))) lines.push(`${holder} (theme fonts: ${[...new Set(themes)].join(", ")})`);

@@ -375,6 +375,10 @@ describe("Stylesheets", () => {
       expect(Date.now() - begun, sheet.slice(0, 30)).toBeLessThan(2000);
     }
     expect(errors(`a{color:red}${" ".repeat(600 * 1024)}`)[0]).toContain("the limit is");
+    // A list name inside a string is text, so it cannot cover a real list after it and hide that one.
+    expect(errors('p{content:"image-set("} a{b:image-set(url(images/b.png) 1x type(") a{b:image-set(\'https://e.example/x\' 1x)} q{c:")}').length).toBeGreaterThan(0);
+    expect(errors('p{content:"image-set(" } a{b:image-set("https://e.example/x" 1x)}').join(" ")).toContain("quoted address");
+    expect(errors('p::before{content:"image-set(\'https://e.example/x\')"}')).toEqual([]);
     const many = errors("url(".repeat(100_000));
     expect(many.length).toBe(101);
     expect(many[100]).toContain("more problems like these");

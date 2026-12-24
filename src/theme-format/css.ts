@@ -178,6 +178,36 @@ function candidateProblem(name: string, candidate: string): string | null {
 }
 
 /**
+ * The comment-free CSS with what each quoted string holds turned into spaces, keeping the quotes and
+ * every offset. A function name written inside a string, as in content:"image-set(", is text to a
+ * browser, so the list check reads this copy and sees only real functions.
+ */
+function withoutStringContents(scanned: string): string {
+  let out = "";
+  let index = 0;
+  while (index < scanned.length) {
+    const char = scanned[index]!;
+    if (char === "\\") {
+      out += scanned.slice(index, index + 2);
+      index += 2;
+    } else if (startsUnquotedUrl(scanned, index) && !/[\w-]/.test(scanned[index - 1] ?? "")) {
+      const end = unquotedUrlEnd(scanned, index);
+      out += scanned.slice(index, end);
+      index = end;
+    } else if (char === '"' || char === "'") {
+      const end = Math.min(stringEnd(scanned, index), scanned.length);
+      const inside = scanned.slice(index + 1, end - 1).replace(/[^\n]/g, " ");
+      out += char + inside + (end - 1 > index ? scanned[end - 1] : "");
+      index = end;
+    } else {
+      out += char;
+      index += 1;
+    }
+  }
+  return out;
+}
+
+/**
  * A stylesheet's errors, at most MAX_STYLESHEET_ERRORS of them and then one line saying how many more:
  * a sheet of nothing but url( would otherwise build an error per match and fill the Worker's memory.
  */
@@ -196,7 +226,8 @@ class StylesheetErrors {
 
 /** Errors for every image-set(), -webkit-image-set() and src() whose list holds anything but url() candidates. */
 function listLoaderErrors(scanned: string, lines: LineMap, errors: StylesheetErrors): void {
-  // A list inside another list is already refused as a candidate that is not a url(), so it is not read
+  // `scanned` has its strings blanked, so every match is a real function. A list inside another is
+  // already refused, as a candidate that is not a url() or as an unreadable url(), so it is not read
   // again; reading each nested list to its own end would make a deep nest slow to check.
   let checkedTo = -1;
   for (const match of scanned.matchAll(LIST_LOADER)) {
@@ -252,7 +283,7 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
     return { css, errors: [new TemplateError(file, null, "A /* comment or a quoted string is never closed; close each one, since Kaku joins the theme's stylesheets.")] };
   }
   for (const match of scanned.matchAll(IMPORT)) errors.add(lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order.");
-  listLoaderErrors(scanned, lines, errors);
+  listLoaderErrors(withoutStringContents(scanned), lines, errors);
   if ((unescaped(scanned).match(FETCHING) ?? []).length > (scanned.match(FETCHING) ?? []).length) errors.add(null, "The stylesheet spells url() or @import with backslash escapes; write them plainly.");
   // The rewrite reads the comment-free copy too, so url("x"/**/) is one url() to it as to a browser;
   // a url( the pattern cannot read (a comment or stray text inside) is refused rather than left as written.

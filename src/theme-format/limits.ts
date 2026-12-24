@@ -8,6 +8,9 @@ export const MAX_TEMPLATE_CHARS = 128 * 1024;
 /** Characters in one stylesheet. The largest bundled stylesheet is under 70 000. */
 export const MAX_STYLESHEET_CHARS = 512 * 1024;
 
+/** Errors one stylesheet reports before the rest are counted, not built. */
+export const MAX_STYLESHEET_ERRORS = 100;
+
 /** Blocks ({{#if}}, {{#unless}}, {{#each}}) open inside one another in one file. */
 export const MAX_NESTING_DEPTH = 24;
 

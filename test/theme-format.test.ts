@@ -375,6 +375,9 @@ describe("Stylesheets", () => {
       expect(Date.now() - begun, sheet.slice(0, 30)).toBeLessThan(2000);
     }
     expect(errors(`a{color:red}${" ".repeat(600 * 1024)}`)[0]).toContain("the limit is");
+    const many = errors("url(".repeat(100_000));
+    expect(many.length).toBe(101);
+    expect(many[100]).toContain("more problems like these");
     const started = Date.now();
     expect(errors(`a{background-image:image-set(url(images/b.png) ${"1".repeat(100_000)}!)}`).length).toBeGreaterThan(0);
     expect(Date.now() - started).toBeLessThan(2000);

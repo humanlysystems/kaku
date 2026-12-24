@@ -3,7 +3,8 @@
 // file's content-named address in the site version. Anything else is refused, as is @import.
 
 import { LineMap, TemplateError } from "./errors";
-import { MAX_STYLESHEET_CHARS } from "./limits";
+import type { SourcePosition } from "./types";
+import { MAX_STYLESHEET_CHARS, MAX_STYLESHEET_ERRORS } from "./limits";
 
 // CSS whitespace is only space, tab, newline, carriage return and form feed: JavaScript's \s also takes
 // U+00A0 and others, which a browser reads as part of a bad url token, not as space.
@@ -176,9 +177,25 @@ function candidateProblem(name: string, candidate: string): string | null {
   return null;
 }
 
+/**
+ * A stylesheet's errors, at most MAX_STYLESHEET_ERRORS of them and then one line saying how many more:
+ * a sheet of nothing but url( would otherwise build an error per match and fill the Worker's memory.
+ */
+class StylesheetErrors {
+  private readonly list: TemplateError[] = [];
+  private more = 0;
+  constructor(private readonly file: string) {}
+  add(at: SourcePosition | null, message: string): void {
+    if (this.list.length < MAX_STYLESHEET_ERRORS) this.list.push(new TemplateError(this.file, at, message));
+    else this.more += 1;
+  }
+  done(): TemplateError[] {
+    return this.more === 0 ? this.list : [...this.list, new TemplateError(this.file, null, `and ${this.more} more problems like these.`)];
+  }
+}
+
 /** Errors for every image-set(), -webkit-image-set() and src() whose list holds anything but url() candidates. */
-function listLoaderErrors(file: string, scanned: string, lines: LineMap): TemplateError[] {
-  const errors: TemplateError[] = [];
+function listLoaderErrors(scanned: string, lines: LineMap, errors: StylesheetErrors): void {
   // A list inside another list is already refused as a candidate that is not a url(), so it is not read
   // again; reading each nested list to its own end would make a deep nest slow to check.
   let checkedTo = -1;
@@ -190,14 +207,13 @@ function listLoaderErrors(file: string, scanned: string, lines: LineMap): Templa
     checkedTo = close === -1 ? scanned.length : close;
     // A list still open at the end of the file would run on into the next joined stylesheet.
     if (close === -1) {
-      errors.push(new TemplateError(file, lines.at(match.index), `${name}( is never closed with ); close it, since Kaku joins the theme's stylesheets.`));
+      errors.add(lines.at(match.index), `${name}( is never closed with ); close it, since Kaku joins the theme's stylesheets.`);
       continue;
     }
     const problems = listCandidates(scanned.slice(open + 1, close)).map((candidate) => candidateProblem(name, candidate));
     const problem = problems.find((item) => item !== null);
-    if (problem) errors.push(new TemplateError(file, lines.at(match.index), problem));
+    if (problem) errors.add(lines.at(match.index), problem);
   }
-  return errors;
 }
 
 /** A path inside assets/, from a url() written in the stylesheet at `file`; null when it leaves the folder. */
@@ -224,7 +240,7 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
   if (source.length > MAX_STYLESHEET_CHARS) return { css: source, errors: [new TemplateError(file, null, `The stylesheet is ${source.length} characters long; the limit is ${MAX_STYLESHEET_CHARS}.`)] };
   const css = source.replace(/\r\n?|\f/g, "\n");
   const lines = new LineMap(css);
-  const errors: TemplateError[] = [];
+  const errors = new StylesheetErrors(file);
   // Every scan reads the CSS a browser reads: a comment between tokens, as in image-set(/**/"https://x"), hides nothing.
   let scanned: string;
   try {
@@ -235,13 +251,13 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
     if (!(error instanceof UnclosedComment)) throw error;
     return { css, errors: [new TemplateError(file, null, "A /* comment or a quoted string is never closed; close each one, since Kaku joins the theme's stylesheets.")] };
   }
-  for (const match of scanned.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
-  errors.push(...listLoaderErrors(file, scanned, lines));
-  if ((unescaped(scanned).match(FETCHING) ?? []).length > (scanned.match(FETCHING) ?? []).length) errors.push(new TemplateError(file, null, "The stylesheet spells url() or @import with backslash escapes; write them plainly."));
+  for (const match of scanned.matchAll(IMPORT)) errors.add(lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order.");
+  listLoaderErrors(scanned, lines, errors);
+  if ((unescaped(scanned).match(FETCHING) ?? []).length > (scanned.match(FETCHING) ?? []).length) errors.add(null, "The stylesheet spells url() or @import with backslash escapes; write them plainly.");
   // The rewrite reads the comment-free copy too, so url("x"/**/) is one url() to it as to a browser;
   // a url( the pattern cannot read (a comment or stray text inside) is refused rather than left as written.
   const readable = new Set(Array.from(scanned.matchAll(URL_FUNCTION), (match) => match.index));
-  for (const match of scanned.matchAll(/(?<![\w-])url\(/gi)) if (!readable.has(match.index)) errors.push(new TemplateError(file, lines.at(match.index), "Write each url() as one address with nothing else inside its brackets."));
+  for (const match of scanned.matchAll(/(?<![\w-])url\(/gi)) if (!readable.has(match.index)) errors.add(lines.at(match.index), "Write each url() as one address with nothing else inside its brackets.");
   // Each url() is found in the blanked copy, whose offsets match the file, and replaced at that span
   // of the file itself, so the written CSS keeps its comments while url("x"/**/) is still rewritten.
   let rewritten = "";
@@ -255,7 +271,7 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
     copiedTo = match.index + match[0].length;
   }
   rewritten += css.slice(copiedTo);
-  return { css: rewritten, errors };
+  return { css: rewritten, errors: errors.done() };
 
   function assetPathFor(raw: string): string | null {
     const reference = raw.trim();
@@ -265,7 +281,7 @@ export function readStylesheet(file: string, source: string, assets: ReadonlySet
   function checkUrlAt(raw: string, offset: number): void {
     const reference = raw.trim();
     const path = assetPathFor(raw);
-    if (!path) errors.push(new TemplateError(file, lines.at(offset), `url(${reference}) points outside the theme; a stylesheet loads only files in the theme's assets folder.`));
-    else if (!assets.has(path)) errors.push(new TemplateError(file, lines.at(offset), `url(${reference}) names assets/${path}, which is not in the theme.`));
+    if (!path) errors.add(lines.at(offset), `url(${reference}) points outside the theme; a stylesheet loads only files in the theme's assets folder.`);
+    else if (!assets.has(path)) errors.add(lines.at(offset), `url(${reference}) names assets/${path}, which is not in the theme.`);
   }
 }

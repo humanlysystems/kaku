@@ -147,8 +147,8 @@ describe("Minimal's author pages and author box", () => {
   it("links the byline to the author page and draws the author box when the author shows it", async () => {
     const post = await pageOf(buildInput(), "/mornings");
     expect(post).toContain('<p class="post-meta">By <a class="post-author" href="/author/sam-lee">Sam Lee</a> · <time');
-    // MinimalPost and MinimalPostAuthorBox have no "By … · Updated …" row under the text.
-    expect(post).not.toContain('class="byline"');
+    // The spec asks every post to name its author and last update in the text, so the row stays.
+    expect(post).toContain('<p class="byline">By <a href="/author/sam-lee">Sam Lee</a> · Updated <time');
     expect(post).toContain('<aside class="author-box" aria-label="About the author"><span class="shot author-box-photo">');
     // The box sits after the tags and before the older and newer links, as in MinimalPostAuthorBox.
     expect(post.indexOf('class="tags"')).toBeLessThan(post.indexOf('class="author-box"'));
@@ -159,7 +159,7 @@ describe("Minimal's author pages and author box", () => {
     const post = await pageOf(buildInput({ showBox: false }), "/mornings");
     expect(post).not.toContain("author-box");
     expect(post).not.toContain("post-author");
-    expect(post).not.toContain('class="byline"');
+    expect(post).toContain('<p class="byline">By <a href="/author/sam-lee">Sam Lee</a> · Updated');
   });
 });
 

@@ -237,6 +237,7 @@ main:focus { outline: none; }
 .page-portrait { width: 160px; }
 .page-portrait img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; background: var(--slot); }
 .post-foot { display: flex; flex-direction: column; gap: 20px; }
+.byline { font-size: 0.875rem; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }
 .tags a { position: relative; display: inline-block; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 14px; color: var(--secondary); }
 .post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }

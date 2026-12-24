@@ -75,8 +75,9 @@ const DEFAULT_LATEST_COUNT = 5;
 /**
  * The home page a theme sets out, from its homeDefault, on the site's own sections: "latest:<name>"
  * takes the post section at /<name>, else the first post section; "projects:<name>" the same for
- * projects. A block with no section to show is left out. Pages the owner placed on the home page stay,
- * after the theme's blocks, and a latest block keeps the count the owner gave that section.
+ * projects. A block with no section to show is left out. Pages and the Notes block the owner placed on
+ * the home page stay, after the theme's blocks, since notes are not a section a theme can name; a
+ * latest block keeps the count the owner gave that section.
  */
 export function themeHome(manifest: ThemeManifest, sections: Section[], current: HomeBlock[]): HomeBlock[] {
   const sectionFor = (type: Section["type"], name: string) => sections.find((item) => item.type === type && item.path === `/${name}`) ?? sections.find((item) => item.type === type);
@@ -89,7 +90,7 @@ export function themeHome(manifest: ThemeManifest, sections: Section[], current:
     const count = current.find((block) => block.kind === "latest" && block.section === found.path);
     return [{ kind: "latest", section: found.path, count: count?.kind === "latest" ? count.count : DEFAULT_LATEST_COUNT }];
   });
-  return [...blocks, ...current.filter((block) => block.kind === "page")];
+  return [...blocks, ...current.filter((block) => block.kind === "page" || block.kind === "notes")];
 }
 
 /**

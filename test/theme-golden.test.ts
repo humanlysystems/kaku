@@ -4,8 +4,7 @@
 // between tags, the footer year and the stylesheet's content hash (Minimal's stylesheet has grown
 // the share and caption rules since). Since the capture, pages also name their section and tag
 // feeds, carry the photo frame classes on <body>, the header search box with its script, loading
-// frames around pictures with the image-frames script, and tag counts on tag pages; posts no longer
-// end with a byline row, and project pages have MinimalProjectPortfolio's link back to the projects
+// frames around pictures with the image-frames script, and tag counts on tag pages, and project pages have MinimalProjectPortfolio's link back to the projects
 // list and links below the text, and the image-frames script keeps a failed picture's shape (a new
 // file name). Those were added to the capture by a script that applies only those changes.
 

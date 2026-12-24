@@ -6,7 +6,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { type EntryRow, getEntry, saveWorkingCopy, entryLabels } from "../src/content/entries";
-import { unpublish } from "../src/content/publish";
+import { publishNow, unpublish } from "../src/content/publish";
 import { redispatchStalledImports, resolveSections, runImportTask } from "../src/import/run";
 import { forgetReadyImport } from "../src/import/store";
 import { call, settleSite, signedInAs } from "./helpers";
@@ -218,6 +218,32 @@ describe("an import's run", () => {
     const done = await json<View>(await call(`/ctrl/api/imports/${id}`, { cookie: owner }));
     expect(done.report?.comments).toBe(2);
     expect(done.report?.commentsSkipped).toEqual([{ reason: "skipped_type", type: "recipe", count: 1 }]);
+    await settleSite();
+  });
+
+  it("dates an imported post's update on its original day only while nobody edited it, and never publishes a live item twice", async () => {
+    const owner = await signedInAs("import-dates@example.com", "owner");
+    const twoPosts = exportFor("ud", (wxr) => wxr.replace("<title>About</title>", "<title>Second</title>").replace("<wp:post_type>page</wp:post_type>", "<wp:post_type>post</wp:post_type>"));
+    const { id, view, me } = await uploaded(owner, twoPosts);
+    await start(owner, id, view, me);
+    let row = await step(id);
+    while (row.step !== "publish") row = await step(id);
+    // Before the import publishes: the owner edits one post, and publishes the other themselves.
+    const edited = await entryBySlug("ud-notes");
+    expect((await saveWorkingCopy(env.DB, edited, { ...edited, title: "Notes, edited" }, await entryLabels(env.DB, edited.id), edited.version, { userId: me, ipPrefix: "", userAgent: "test", action: "entry_saved" })).ok).toBe(true);
+    const own = await entryBySlug("ud-about");
+    expect((await publishNow(env.DB, own, own.version, actor(me))).ok).toBe(true);
+    expect(await drain(id)).toBe("done");
+    const updatedTime = async (slug: string) => {
+      const entry = await entryBySlug(slug);
+      const data = await env.DB.prepare("SELECT data_json FROM entry_publications WHERE id = ?").bind(entry.published_publication_id).first<{ data_json: string }>();
+      return (JSON.parse(data!.data_json) as { updated_at: string }).updated_at;
+    };
+    // The edited post went live with the edit, so it takes the real time, not 18 March 2024.
+    expect(await updatedTime("ud-notes")).not.toBe("2024-03-18T07:30:00.000Z");
+    // The post already live was left alone: one publication, the owner's.
+    const publications = await env.DB.prepare("SELECT COUNT(*) AS n FROM entry_publications WHERE entry_id = ?").bind(own.id).first<{ n: number }>();
+    expect(publications?.n).toBe(1);
     await settleSite();
   });
 });

@@ -118,6 +118,15 @@ const actorFor = async (db: D1Database, run: RunRow, entry: EntryRow) => ({
   userAgent: "Kaku import",
 });
 
+/**
+ * The updated time for an imported item going live for the first time: its original date, as for a first
+ * publish with a past date, while nobody has edited it since the import saved it. An edited item, or one
+ * dated in the future, takes the real time.
+ */
+function unchangedSince(entry: EntryRow, savedVersion: number | null): string | null {
+  return entry.version === savedVersion && entry.published_at !== null && entry.published_at <= nowIso() ? entry.published_at : null;
+}
+
 const saveMeta = (run: RunRow) => ({ userId: run.created_by, ipPrefix: "", userAgent: "Kaku import", action: "entry_imported" });
 
 /** A free slug for an imported item, kept clear of the paths new sections will take. */
@@ -167,7 +176,7 @@ async function addItem(context: RunContext, item: PreparedItem, seq: number): Pr
   if (!saved.ok) throw new Error("An imported item could not be saved.");
   const live = item.status === "published" && choices.status === "keep";
   const statements = [
-    db.prepare("UPDATE import_items SET live = ?, added = 1 WHERE import_id = ? AND seq = ?").bind(live ? 1 : 0, run.id, seq),
+    db.prepare("UPDATE import_items SET live = ?, added = 1, saved_version = ? WHERE import_id = ? AND seq = ?").bind(live ? 1 : 0, saved.version, run.id, seq),
     // The original date stays with the entry, so its publication, now or later, carries it.
     ...(item.status === "published" ? [db.prepare("UPDATE entries SET published_at = ? WHERE id = ? AND published_publication_id IS NULL").bind(item.date, entryId)] : []),
   ];
@@ -314,7 +323,12 @@ async function settleEntryImages(context: RunContext, entryId: string, copies: R
   const entry = await getEntry(env.DB, entryId);
   if (!entry) return;
   const body = settleImages(entry.body_json, copies);
-  if (body !== null) await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, saveMeta(run));
+  if (body !== null) {
+    const saved = await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, saveMeta(run));
+    // The import's own save leaves the item untouched by people, so its version moves with this save; an
+    // item someone already edited keeps the older version and so counts as edited.
+    if (saved.ok) await env.DB.prepare("UPDATE import_items SET saved_version = ? WHERE import_id = ? AND entry_id = ? AND saved_version = ?").bind(saved.version, run.id, entry.id, entry.version).run();
+  }
   if (!progress.retry) return;
   // Progress written before retryBy existed falls back to the starter, as Try again did then.
   const republished = await republishImages(env.DB, entry, copies, progress.retryBy ?? run.created_by);
@@ -432,13 +446,12 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
   // Try again publishes nothing new: its rewrite step republished what was already live.
   const { results: items } = progress.retry
     ? { results: [] }
-    : await env.DB.prepare("SELECT seq, entry_id FROM import_items WHERE import_id = ? AND live = 1 AND published = 0 AND added = 1 ORDER BY seq LIMIT ?").bind(run.id, IMPORT_LIMITS.publishPerTask).all<{ seq: number; entry_id: string }>();
+    : await env.DB.prepare("SELECT seq, entry_id, saved_version FROM import_items WHERE import_id = ? AND live = 1 AND published = 0 AND added = 1 ORDER BY seq LIMIT ?").bind(run.id, IMPORT_LIMITS.publishPerTask).all<{ seq: number; entry_id: string; saved_version: number | null }>();
   for (const item of items) {
     const entry = await getEntry(env.DB, item.entry_id);
-    // An item going live for the first time has not been edited since its original date, so that date is
-    // its updated time too, as for a first publish with a past date: no "Updated" line on a years-old post.
-    const firstTime = entry && entry.published_publication_id === null ? entry.published_at : null;
-    const outcome = entry ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, firstTime) : null;
+    // Already live: an earlier try published it and stopped before marking it, or someone published it.
+    // Publishing again would only move its updated time to now.
+    const outcome = entry && entry.published_publication_id === null ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, unchangedSince(entry, item.saved_version)) : null;
     if (outcome?.ok) progress.jobId = outcome.jobId ?? progress.jobId;
     // An entry someone has since deleted or edited is left as it is; it counts as done either way.
     await env.DB.prepare("UPDATE import_items SET published = 1 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();

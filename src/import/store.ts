@@ -56,3 +56,17 @@ export async function deletePrepared(env: Env, id: string): Promise<void> {
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
 }
+
+/**
+ * Deletes an import that never started, with what it stored. Returns false when Start won the race:
+ * the guarded delete then removed nothing, and the stored file stays for the run that needs it.
+ */
+export async function forgetReadyImport(env: Env, id: string): Promise<boolean> {
+  const [, removed] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM import_items WHERE import_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND status = 'ready')").bind(id, id),
+    env.DB.prepare("DELETE FROM imports WHERE id = ? AND status = 'ready'").bind(id),
+  ]);
+  if (!removed?.meta.changes) return false;
+  await deletePrepared(env, id);
+  return true;
+}

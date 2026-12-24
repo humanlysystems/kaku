@@ -18,8 +18,8 @@ import { IMPORT_SOURCES, type ImportSource } from "../import/model";
 import { defaultSections, foundIn, type ImportChoices, type ImportFound, NEW_SECTION, sectionOptions } from "../import/plan";
 import { ImportFileError, prepareExport, readExport, SOURCE_FILE_LABEL } from "../import/prepare";
 import { importReport, type ImportRow, redirectsCsv } from "../import/report";
-import { initialProgress, queueImport, resolveSections } from "../import/run";
-import { deletePrepared, storePrepared } from "../import/store";
+import { claimSectionStatements, initialProgress, queueImport, resolveSections, sectionClaimOwner, STALLED_AFTER_MS } from "../import/run";
+import { forgetReadyImport, storePrepared } from "../import/store";
 
 const ROW_COLUMNS = "id, source, file_name, file_bytes, status, found_json, choices_json, step, progress_json, error, created_at, started_at, finished_at";
 const ACTIVE = "('ready', 'running', 'stopping')";
@@ -36,12 +36,6 @@ async function activeImport(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
   const row = await context.env.DB.prepare(`SELECT id, source, status FROM imports WHERE status IN ${ACTIVE} ORDER BY created_at DESC LIMIT 1`).first<{ id: string; source: string; status: string }>();
   return json({ import: row ?? null });
-}
-
-/** Deletes an import that never started, with what it stored. */
-async function forgetReady(env: Env, id: string): Promise<void> {
-  await env.DB.batch([env.DB.prepare("DELETE FROM import_items WHERE import_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND status = 'ready')").bind(id, id), env.DB.prepare("DELETE FROM imports WHERE id = ? AND status = 'ready'").bind(id)]);
-  await deletePrepared(env, id);
 }
 
 /** Receives an export file, reads it and keeps what will be imported. The file itself is not kept. */
@@ -82,11 +76,11 @@ async function upload(context: ApiContext): Promise<Response> {
   const db = context.env.DB;
   // A file uploaded and never started is replaced by the next one.
   const { results: replaced } = await db.prepare("SELECT id FROM imports WHERE status = 'ready'").all<{ id: string }>();
-  for (const old of replaced) await forgetReady(context.env, old.id);
+  for (const old of replaced) await forgetReadyImport(context.env, old.id);
   const statements = [
     db.prepare("INSERT INTO imports (id, source, file_name, file_bytes, status, found_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'ready', ?, ?, ?, ?)").bind(id, source, fileName, bytes.byteLength, JSON.stringify(found), session.user.id, now, now),
     ...prepared.items.map((item, seq) =>
-      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0),
+      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null),
     ),
     auditFor(context, { action: "import_uploaded", target: id, outcome: "done" }),
   ];
@@ -151,12 +145,25 @@ async function startImport(context: ApiContext, params: Record<string, string>):
   const adminPath = (await readSettings(context.env.DB, "security")).adminPath;
   const { sectionPaths, newSections } = await resolveSections(context.env.DB, adminPath, choices);
   const now = nowIso();
-  const started = await context.env.DB.prepare(
-    "UPDATE imports SET status = 'running', choices_json = ?, step = 'items', progress_json = ?, started_at = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND NOT EXISTS (SELECT 1 FROM imports WHERE status IN ('running', 'stopping'))",
-  )
-    .bind(JSON.stringify(choices), JSON.stringify(initialProgress(sectionPaths, newSections)), now, now, row.id)
-    .run();
-  if (started.meta.changes === 0) throw conflict("Another import is running. Wait until it finishes, then start this one.");
+  const db = context.env.DB;
+  // The new sections' paths are claimed in the same batch, so no entry or redirect takes one while the
+  // import runs; the claims go when the sections are committed or the import ends.
+  const [started] = await db.batch([
+    db
+      .prepare("UPDATE imports SET status = 'running', choices_json = ?, step = 'items', progress_json = ?, started_at = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND NOT EXISTS (SELECT 1 FROM imports WHERE status IN ('running', 'stopping'))")
+      .bind(JSON.stringify(choices), JSON.stringify(initialProgress(sectionPaths, newSections)), now, now, row.id),
+    ...claimSectionStatements(db, row.id, newSections),
+  ]);
+  if (!started?.meta.changes) throw conflict("Another import is running. Wait until it finishes, then start this one.");
+  const claimed = await db.prepare("SELECT COUNT(*) AS n FROM path_owners WHERE owner_kind = 'section' AND owner_id = ?").bind(sectionClaimOwner(row.id)).first<{ n: number }>();
+  if ((claimed?.n ?? 0) < newSections.length) {
+    // Another owner took a new section's address between reading and claiming it: back to ready, so Start can work out free paths again.
+    await db.batch([
+      db.prepare("DELETE FROM path_owners WHERE owner_kind = 'section' AND owner_id = ?").bind(sectionClaimOwner(row.id)),
+      db.prepare("UPDATE imports SET status = 'ready', choices_json = NULL, started_at = NULL, updated_at = ? WHERE id = ? AND status = 'running' AND lease_id IS NULL").bind(nowIso(), row.id),
+    ]);
+    throw conflict("An address a new section needs was taken just now. Choose Start import again.");
+  }
   await auditFor(context, { action: "import_started", target: row.id, outcome: "done", userId: session.user.id }).run();
   await queueImport(context.env, row.id);
   return json({ ok: true });
@@ -177,8 +184,7 @@ async function stopImport(context: ApiContext, params: Record<string, string>): 
 async function cancelImport(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "settings");
   const row = await importRow(context, params.id);
-  if (row.status !== "ready") throw conflict("This import has already started. Stop it instead.");
-  await forgetReady(context.env, row.id);
+  if (row.status !== "ready" || !(await forgetReadyImport(context.env, row.id))) throw conflict("This import has already started. Stop it instead.");
   return json({ ok: true });
 }
 
@@ -189,7 +195,7 @@ async function pollImport(context: ApiContext, params: Record<string, string>): 
   if (!row) throw notFound("That import is gone.");
   const quietMs = Date.now() - Date.parse(row.updated_at);
   const leaseOver = !row.lease_until || Date.parse(row.lease_until) < Date.now();
-  if ((row.status === "running" || row.status === "stopping") && leaseOver && quietMs > 60_000) await queueImport(context.env, row.id);
+  if ((row.status === "running" || row.status === "stopping") && leaseOver && quietMs > STALLED_AFTER_MS) await queueImport(context.env, row.id);
   return showImport(context, params);
 }
 

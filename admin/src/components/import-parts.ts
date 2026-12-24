@@ -23,7 +23,7 @@ export interface ImportFound {
   authors: { key: string; name: string; login: string; posts: number; pages: number }[];
   images: { count: number; bytes: number | null; place: string | null };
   comments: number;
-  skipped: { type: string; count: number; titles: { title: string; date: string }[] }[];
+  skipped: { type: string; count: number; titles: { title: string; date: string }[]; comments?: number }[];
   example: { from: string; to: string } | null;
 }
 
@@ -31,12 +31,16 @@ export interface ImportReport {
   items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number };
   tags: number;
   tagsTrimmed: number;
-  sections: { existing: number; created: number };
+  /** Section names: those that existed and took imported posts, then those the import made. */
+  sections: { existing: string[]; created: string[] };
   comments: number;
+  commentsSkipped: ({ reason: "skipped_type"; type: string; count: number } | { reason: "empty" | "over_limit"; count: number; limit?: number })[];
   images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[] };
   redirects: { items: number; categories: number; taken: number; list: { from: string; to: string }[] };
   changed: string[];
   unreadable: string[];
+  /** Items published on the old site that came in as drafts: password-protected, or for members only. */
+  drafted: { title: string; reason: "password" | "members" }[];
   steps: { key: string; state: "done" | "running" | "waiting"; detail: { done: number; total: number } | null }[];
   percent: number;
   stepStartedAt: string | null;
@@ -116,4 +120,26 @@ export function progressBar(percent: number, label: { labelledBy?: string; label
     { class: ["imp-bar", small && "imp-bar-small"], role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(percent), "aria-labelledby": label.labelledBy, "aria-label": label.label },
     fill,
   );
+}
+
+/** "the new section Making", or "the new sections Making and Travel". */
+export const newSectionsText = (names: string[]): string => `the new ${names.length === 1 ? "section" : "sections"} ${listing(names)}`;
+
+/** "Blog, Notes and the new section Making": the sections imported posts went to. */
+export const sectionsText = (sections: ImportReport["sections"]): string =>
+  listing([...sections.existing, ...(sections.created.length ? [newSectionsText(sections.created)] : [])]);
+
+/**
+ * Why comments were not added, one clause per reason: "7 were on the skipped recipes" on the done
+ * screen, "7 were on the recipe posts" while the import runs, as the two mockups word it.
+ */
+export function commentsSkippedText(skipped: ImportReport["commentsSkipped"], wording: "done" | "progress"): string {
+  const were = (count: number) => `${count} ${count === 1 ? "was" : "were"}`;
+  return skipped
+    .map((skip) => {
+      if (skip.reason === "skipped_type") return `${were(skip.count)} on the ${wording === "done" ? `skipped ${skip.type}s` : `${skip.type} posts`}`;
+      if (skip.reason === "empty") return `${were(skip.count)} empty`;
+      return `${were(skip.count)} past the ${(skip.limit ?? 0).toLocaleString("en-GB")} comments one import adds`;
+    })
+    .join("; ");
 }

@@ -41,6 +41,9 @@ function toItem(item: XmlElement, type: "post" | "page", now: string): ImportedI
   // alone, so such a post gets no redirect.
   const linkPath = link && !link.includes("?") ? pathOf(link) : null;
   const status = childText(item, "wp:status");
+  // WordPress shows a password-protected post to those who know its password only; Kaku has no
+  // passwords, so the post stays a draft rather than becoming public.
+  const passwordProtected = status === "publish" && childText(item, "wp:post_password") !== "";
   const date = isoDate(childText(item, "wp:post_date_gmt"), isoDate(childText(item, "wp:post_date"), now));
   return {
     key: childText(item, "wp:post_id"),
@@ -49,7 +52,8 @@ function toItem(item: XmlElement, type: "post" | "page", now: string): ImportedI
     html: textOf(firstChild(item, "content:encoded")),
     excerpt: textOf(firstChild(item, "excerpt:encoded")).trim(),
     slug: decodeURIComponentSafe(childText(item, "wp:post_name")),
-    status: status === "publish" ? "published" : "draft",
+    status: status === "publish" && !passwordProtected ? "published" : "draft",
+    ...(passwordProtected ? { drafted: "password" as const } : {}),
     date,
     oldPaths: linkPath && linkPath !== "/" ? [linkPath] : [],
     categories: labels(item, "category"),
@@ -90,8 +94,9 @@ export function parseWordPress(source: string): Omit<ParsedExport, "source" | "p
     if (status === "trash" || status === "auto-draft" || status === "inherit") continue;
     if (type === "post" || type === "page") items.push(toItem(item, type, now));
     else if (!SILENT_TYPES.has(type) && status === "publish") {
-      const group = skipped.get(type) ?? { type, titles: [] };
+      const group = skipped.get(type) ?? { type, titles: [], comments: 0 };
       group.titles.push({ title: textOf(firstChild(item, "title")).trim(), date: isoDate(childText(item, "wp:post_date_gmt"), now) });
+      group.comments = (group.comments ?? 0) + comments(item).length;
       skipped.set(type, group);
     }
   }

@@ -36,7 +36,14 @@ export interface ImportedItem {
   comments: ImportedComment[];
   /** The item's own address on the old site, for reading relative image addresses in its body. */
   baseUrl: string | null;
+  /**
+   * Why an item published on the old site comes in as a draft: it was password-protected (WordPress)
+   * or shown to members only (Ghost), so making it public here would show what its author kept back.
+   */
+  drafted?: DraftedReason;
 }
+
+export type DraftedReason = "password" | "members";
 
 export interface ImportedAuthor {
   key: string;
@@ -55,6 +62,8 @@ export interface ImportedCategory {
 export interface SkippedGroup {
   type: string;
   titles: { title: string; date: string }[];
+  /** Approved comments on these items, which are not imported either. */
+  comments?: number;
 }
 
 export interface ParsedExport {
@@ -88,6 +97,9 @@ export interface PreparedExport extends Omit<ParsedExport, "items" | "packedImag
   /** Packed images saved beside the prepared export, by address (zip:<path>) to their R2 key. */
   packedImages: Record<string, string>;
 }
+
+/** Ghost's stand-in for its own address in the addresses its export writes. */
+export const GHOST_PLACEHOLDER = "__GHOST_URL__";
 
 /** The prefix bodies use for an image that came inside a zip export. */
 export const PACKED_PREFIX = "zip:";

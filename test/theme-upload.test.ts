@@ -248,8 +248,34 @@ describe("uploading themes through the API", () => {
     expect((await useTheme(owner, "minimal")).status).toBe(200);
     expect((await call(`/ctrl/api/appearance/themes/${theme.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM uploaded_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(0);
-    expect((await env.MEDIA.list({ prefix: `themes/${theme.id}/` })).objects).toEqual([]);
+    // The zips and the version never installed go at once; the installed versions wait for the Publisher's clean-up.
+    const left = (await env.MEDIA.list({ prefix: `themes/${theme.id}/` })).objects.map((object) => object.key);
+    expect(left.filter((key) => key.endsWith("/theme.zip") || key.includes(`/${again.version!.id}/`))).toEqual([]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM removed_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(2);
+    // No site version was built with Tidewater, so the next run's clean-up removes the rest.
     await settleSite();
+    expect((await env.MEDIA.list({ prefix: `themes/${theme.id}/` })).objects).toEqual([]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM removed_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(0);
+  });
+
+  it("keeps a deleted theme's files while a kept site version uses them, and leaves the list at once", { timeout: 30_000 }, async () => {
+    const owner = await signedInAs("theme-retained@site.example", "owner");
+    const { themes } = await uploadAndInstall(owner, "Keepsake");
+    const theme = themes.themes.find((item) => item.name === "Keepsake")!;
+    expect((await useTheme(owner, theme.current.key)).status).toBe(200);
+    await settleSite();
+    expect((await useTheme(owner, "minimal")).status).toBe(200);
+    await settleSite();
+    const deleted = await call(`/ctrl/api/appearance/themes/${theme.id}`, { method: "DELETE", cookie: owner });
+    expect(((await deleted.json()) as ThemesBody).themes.map((item) => item.name)).not.toContain("Keepsake");
+    // Another run: the site version built with Keepsake is still kept, so Make live can go back to it.
+    const { appearance } = (await (await call("/ctrl/api/appearance", { cookie: owner })).json()) as { appearance: Record<string, unknown> };
+    expect((await call("/ctrl/api/appearance", { method: "PUT", cookie: owner, body: { ...appearance, mode: "dark" } })).status).toBe(200);
+    await settleSite();
+    const ref = parseUploadedThemeKey(theme.current.key)!;
+    expect(await env.MEDIA.head(`themes/${ref.themeId}/${ref.versionId}/bundle.json`)).not.toBeNull();
+    expect(await env.MEDIA.head(`themes/${ref.themeId}/${ref.versionId}/theme.zip`)).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 AS kept FROM removed_theme_versions WHERE id = ?").bind(ref.versionId).first("kept")).toBe(1);
   });
 
   it("keeps an uploaded theme's scripts out of its bundle until the owner turns them on", async () => {
@@ -270,5 +296,75 @@ describe("uploading themes through the API", () => {
     expect(switched.themes.find((item) => item.id === theme.id)?.scriptsEnabled).toBe(true);
     const { readBuildInput } = await import("../src/publisher/build");
     expect((await readBuildInput(env)).uploadedThemeScripts).toContain(theme.id);
+  });
+});
+
+describe("a failed or returning theme check", () => {
+  it("checks every template that is present when one is missing, and keeps the theme's name and scripts", async () => {
+    const entries = themeEntries("Driftwood", { "templates/home.html": null, "templates/post.html": "<article>\n{{entry.titel}}\n</article>", "assets/scripts/menu.js": "document.body.dataset.menu = 'on';" });
+    const { check } = await checkThemeZip(await buildZip(entries), "driftwood.zip");
+    expect(check.passed).toBe(false);
+    expect(check.problems).toContainEqual({ file: "templates/post.html", line: 2, reason: 'Unknown placeholder "entry.titel". Did you mean "entry.title"?' });
+    const rows = Object.fromEntries(check.rows.map((row) => [row.key, row]));
+    expect(rows.templates).toMatchObject({ state: "failed", detail: "1 of 5 is missing" });
+    expect(rows.placeholders).toMatchObject({ state: "failed", detail: "1 problem in 1 template" });
+    expect(check.manifest?.name).toBe("Driftwood");
+    expect(check.scripts).toEqual([{ path: "scripts/menu.js", bytes: 34 }]);
+    expect(check.warnings.map((warning) => warning.file)).toContain("assets/scripts/menu.js");
+  });
+
+  it("shows the placeholder check as not run when theme.json cannot be read, and still lists missing templates", async () => {
+    const { check } = await checkThemeZip(await buildZip(themeEntries("Driftwood", { "theme.json": "{ not json", "templates/list.html": null })), "driftwood.zip");
+    const rows = Object.fromEntries(check.rows.map((row) => [row.key, row]));
+    expect(rows.placeholders).toMatchObject({ state: "skipped", detail: "Not run: theme.json could not be read" });
+    expect(rows.templates).toMatchObject({ state: "failed", detail: "1 of 5 is missing" });
+    expect(check.manifest).toBeNull();
+  });
+
+  it("warns that a script shares the admin's address and could act for a signed-in owner", async () => {
+    const { check } = await checkThemeZip(await buildZip(themeEntries("Driftwood", { "assets/scripts/menu.js": "1;" })), "driftwood.zip");
+    expect(check.warnings[0]?.text).toContain("shares its address with the admin, so it could act for a signed-in owner");
+  });
+
+  it("gives the check back for a version waiting to be installed, so returning to the upload screen offers Install", async () => {
+    const owner = await signedInAs("theme-return@site.example", "owner");
+    const checked = (await (await checkZip(owner, await buildZip(themeEntries("Returning")), "returning-theme.zip")).json()) as CheckBody;
+    const again = await call(`/ctrl/api/appearance/themes/versions/${checked.version!.id}/check`, { cookie: owner });
+    expect(again.status).toBe(200);
+    const body = (await again.json()) as CheckBody & { zipName: string };
+    expect(body).toMatchObject({ zipName: "returning-theme.zip", version: { id: checked.version!.id }, check: { passed: true, manifest: { name: "Returning" } } });
+    expect((await call(`/ctrl/api/appearance/themes/versions/${checked.version!.id}/install`, { method: "POST", cookie: owner })).status).toBe(200);
+    expect((await call(`/ctrl/api/appearance/themes/versions/${checked.version!.id}/check`, { cookie: owner })).status).toBe(404);
+    const editor = await signedInAs("theme-return-editor@site.example", "editor");
+    expect((await call(`/ctrl/api/appearance/themes/versions/${checked.version!.id}/check`, { cookie: editor })).status).toBe(403);
+  });
+});
+
+describe("theme files left behind", () => {
+  const listed = async () => (await env.MEDIA.list({ prefix: "themes/" })).objects.map((object) => object.key).sort();
+
+  it("are deleted when an R2 write fails part way through storing a version", async () => {
+    const { storeCheckedVersion } = await import("../src/theme-upload/store");
+    const zip = await buildZip(themeEntries("Half Stored"));
+    const checked = await checkThemeZip(zip, "half.zip");
+    const before = await listed();
+    let puts = 0;
+    const failSecondPut = (target: R2Bucket) => (...args: Parameters<R2Bucket["put"]>) => (++puts === 2 ? Promise.reject(new Error("R2 refused the write")) : target.put(...args));
+    const media = new Proxy(env.MEDIA, { get: (target, property) => (property === "put" ? failSecondPut(target) : (Reflect.get(target, property) as (...args: unknown[]) => unknown).bind(target)) });
+    await expect(storeCheckedVersion({ ...env, MEDIA: media }, { ...checked, bundle: checked.bundle! }, zip, "half.zip", "user")).rejects.toThrow("R2 refused the write");
+    expect(await listed()).toEqual(before);
+  });
+
+  it("are swept daily when no version row names them, and only once they are a day old", async () => {
+    const { removeOrphanThemeFiles } = await import("../src/theme-upload/store");
+    const owner = await signedInAs("theme-orphans@site.example", "owner");
+    const checked = (await (await checkZip(owner, await buildZip(themeEntries("Still Here")))).json()) as CheckBody;
+    const orphan = `themes/${"c".repeat(32)}/${"d".repeat(32)}/bundle.json`;
+    await env.MEDIA.put(orphan, "{}");
+    expect(await removeOrphanThemeFiles(env, Date.now() - 86_400_000)).toBe(0);
+    expect(await removeOrphanThemeFiles(env, Date.now() + 1000)).toBe(1);
+    expect(await env.MEDIA.head(orphan)).toBeNull();
+    const kept = parseUploadedThemeKey(checked.version!.key)!;
+    expect(await env.MEDIA.head(`themes/${kept.themeId}/${kept.versionId}/bundle.json`)).not.toBeNull();
   });
 });

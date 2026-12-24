@@ -25,7 +25,6 @@ export const isUploadedThemeKey = (value: string): value is UploadedThemeKey => 
 
 /** The R2 folder that holds one version: themes/<theme>/<version>/, as docs/design.md names it. */
 export const versionFolder = (ref: UploadedThemeRef): string => `themes/${ref.themeId}/${ref.versionId}/`;
-export const themeFolder = (themeId: string): string => `themes/${themeId}/`;
 
 /** The compiled bundle, read when a page is drawn; the templates are never parsed again. */
 export const bundleKey = (ref: UploadedThemeRef): string => `${versionFolder(ref)}bundle.json`;

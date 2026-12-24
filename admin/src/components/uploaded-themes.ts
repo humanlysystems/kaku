@@ -58,6 +58,9 @@ export const CATEGORY_LABELS: Record<string, string> = {
   "art-and-comic": "Art and comic",
 };
 
+/** "Photography" from one of theme.json's categories. */
+export const categoryLabel = (category: string): string => CATEGORY_LABELS[category] ?? category;
+
 /** "Editorial, Photography" from a theme.json's categories. */
 export const kindText = (categories: readonly string[] = []): string => categories.map((category) => CATEGORY_LABELS[category] ?? category).join(", ");
 

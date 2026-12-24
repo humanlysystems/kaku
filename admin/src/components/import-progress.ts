@@ -5,7 +5,7 @@ import { api } from "../api";
 import { type Child, h, uid } from "../dom";
 import { icon } from "../icons";
 import { clockTime } from "./format";
-import { type ImportReport, type ImportView, importFrame, importGroup, plural, progressBar } from "./import-parts";
+import { commentsSkippedText, type ImportReport, type ImportView, importFrame, importGroup, newSectionsText, plural, progressBar } from "./import-parts";
 import { busy, button, errorMessage, toast } from "./ui";
 
 const STEP_TITLE: Record<string, string> = {
@@ -39,16 +39,19 @@ function timeLeft(report: ImportReport): string {
 function stepDetail(view: ImportView, step: ImportReport["steps"][number]): string {
   const { report, found } = view;
   if (!report) return "";
-  const notImported = found.skipped.map((group) => `${group.count} ${group.type} ${group.count === 1 ? "item" : "items"} not imported`);
+  const notImported = found.skipped.map((group) => `${group.count} ${group.type} ${group.count === 1 ? "post" : "posts"} not imported`);
   switch (step.key) {
     case "items":
       return [`${step.detail?.done ?? 0} of ${step.detail?.total ?? 0} added`, ...notImported].join("; ");
     case "tags": {
       const created = report.sections.created;
-      return created > 0 ? `${plural(report.tags, "tag")}, and ${plural(created, "new section")}` : plural(report.tags, "tag");
+      return created.length > 0 ? `${plural(report.tags, "tag")}, and ${newSectionsText(created)}` : plural(report.tags, "tag");
     }
-    case "comments":
-      return step.state === "waiting" ? "Waiting" : `${report.comments} of ${found.comments} added`;
+    case "comments": {
+      if (step.state === "waiting") return "Waiting";
+      const why = commentsSkippedText(report.commentsSkipped, "progress");
+      return `${report.comments} of ${found.comments} added${why ? `; ${why}` : ""}`;
+    }
     case "images": {
       if (step.state === "waiting") return "Waiting";
       const missing = report.images.failed.filter((image) => image.reason === "not_found").length;

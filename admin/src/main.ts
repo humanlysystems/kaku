@@ -34,6 +34,7 @@ route("/appearance", () => import("./screens/appearance"));
 route("/appearance/:tab", () => import("./screens/appearance"));
 route("/appearance/preview/:theme", () => import("./screens/theme-preview"));
 route("/appearance/themes/upload", () => import("./screens/theme-upload"));
+route("/appearance/themes/upload/:version", () => import("./screens/theme-upload"));
 route("/appearance/themes/:id", () => import("./screens/theme-detail"));
 route("/integrations", () => import("./screens/integrations"));
 route("/integrations/import/:source", () => import("./screens/import"));

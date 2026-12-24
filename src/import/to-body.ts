@@ -16,7 +16,7 @@ export interface ConvertOptions {
   /** WordPress keeps paragraphs as blank lines and line breaks as newlines, outside any <p>. */
   newlines: "wordpress" | "html";
   /** Reads a relative image or link address; returns null to drop it. */
-  resolve: (address: string) => string | null;
+  resolve: (address: string, kind: "image" | "link") => string | null;
 }
 
 export interface ConvertedBody {
@@ -42,7 +42,7 @@ class Converter {
   constructor(private readonly options: ConvertOptions) {}
 
   private image(element: HtmlElement, caption = ""): Node | null {
-    const src = this.options.resolve(element.attributes.src ?? element.attributes["data-src"] ?? "");
+    const src = this.options.resolve(element.attributes.src ?? element.attributes["data-src"] ?? "", "image");
     if (!src) return null;
     if (!this.images.includes(src)) this.images.push(src);
     return nodes.image.create({ src, alt: (element.attributes.alt ?? "").trim().slice(0, 500), caption: caption.trim().slice(0, 500) });
@@ -77,7 +77,7 @@ class Converter {
         else if (tag === "em" || tag === "i") next = marks.em.create().addToSet(active);
         else if (tag === "code" || tag === "kbd" || tag === "tt") next = marks.code.create().addToSet(active);
         else if (tag === "a") {
-          const href = this.options.resolve(child.attributes.href ?? "");
+          const href = this.options.resolve(child.attributes.href ?? "", "link");
           if (href && safeUrl(href)) next = marks.link.create({ href }).addToSet(active);
         }
         this.inline(child.children, next, out, blocks, preserve);

@@ -3,8 +3,11 @@
 // THEME_UPLOAD_LIMITS by src/lib/unzip.ts, every picture and font is checked from its own bytes, and
 // the folder goes through the same template reader as the bundled themes (src/theme-format/compile.ts).
 // On top of that, every partial is checked, including one no template places, so no template file in
-// the theme is left unchecked. The result lists each problem with its file and line, the warnings
-// (scripts, no dark mode) and one row per check the mockups show.
+// the theme is left unchecked. The template reader stops before placeholders when a required template
+// is missing or a file is refused; every template that is there is then still checked on its own, so
+// one upload lists every problem. The result lists each problem with its file and line, the warnings
+// (scripts, no dark mode), the manifest and scripts whenever theme.json could be read, and one row per
+// check the mockups show, with "not run" for a check an earlier problem kept from running.
 
 import { THEME_UPLOAD_LIMITS } from "../config";
 import { checkWoff2, FontError } from "../fonts/fonts";
@@ -13,8 +16,10 @@ import { unzip, type ZipProblem } from "../lib/unzip";
 import type { ThemeManifest } from "../render/types";
 import { checkTemplate, mergedSchema } from "../theme-format/check";
 import { compileTheme, type ThemeBundle, type ThemeFiles } from "../theme-format/compile";
-import type { TemplateError } from "../theme-format/errors";
-import { REQUIRED_TEMPLATES, TEMPLATE_NAMES, templateSchema } from "../theme-format/schema";
+import { TemplateError } from "../theme-format/errors";
+import { readManifest } from "../theme-format/manifest";
+import { parseTemplate } from "../theme-format/parser";
+import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, TEMPLATE_NAMES, templateSchema, type TemplateName } from "../theme-format/schema";
 import type { ParsedTemplate, TemplateNode } from "../theme-format/types";
 
 export type CheckRowKey = "size" | "files" | "types" | "paths" | "templates" | "placeholders" | "manifest";
@@ -23,7 +28,7 @@ export interface CheckRow {
   key: CheckRowKey;
   label: string;
   detail: string;
-  /** "skipped" when an earlier problem with the whole zip stopped the check before this one. */
+  /** "skipped" (shown as not run) when an earlier problem kept this check from running. */
   state: "passed" | "failed" | "skipped";
 }
 
@@ -141,7 +146,7 @@ function placedPartials(nodes: readonly TemplateNode[], found: Set<string>): voi
  * checks a partial only where a template places it; one that is never placed is never drawn, but it is
  * still a file of the theme, and every file of an uploaded theme is checked.
  */
-function checkUnplacedPartials(bundle: ThemeBundle): TemplateError[] {
+function checkUnplacedPartials(bundle: Pick<ThemeBundle, "manifest" | "templates" | "partials" | "assets">): TemplateError[] {
   const reached = new Set<string>();
   const queue: ParsedTemplate[] = Object.values(bundle.templates);
   while (queue.length > 0) {
@@ -160,6 +165,56 @@ function checkUnplacedPartials(bundle: ThemeBundle): TemplateError[] {
 }
 
 const fromTemplateError = (error: TemplateError): CheckProblem => ({ file: error.file, line: error.at?.line ?? null, reason: error.reason });
+
+/** The asset names templates may point at with asset(): fonts, pictures and scripts under assets/, as the template reader lists them. */
+const ASSET_EXTENSIONS = new Set(["woff2", "png", "jpg", "jpeg", "webp", "avif", "js"]);
+
+/**
+ * Every template and partial that is present, each read and checked on its own: a template against
+ * the pages it draws itself and those that fall back to it among the templates present. Used when
+ * the template reader stopped before its placeholder check, so a missing template or a refused file
+ * does not hide the placeholder problems of the rest. Where the reader did reach its check, this
+ * finds the same problems, which the caller drops as duplicates.
+ */
+function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>, manifest: ThemeManifest): TemplateError[] {
+  const errors: TemplateError[] = [];
+  const templates: Partial<Record<TemplateName, ParsedTemplate>> = {};
+  const partials: Record<string, ParsedTemplate> = {};
+  for (const [path, source] of folder) {
+    if (typeof source !== "string") continue;
+    const partial = /^templates\/partials\/(.+)\.html$/.exec(path)?.[1];
+    const template = /^templates\/([a-z-]+)\.html$/.exec(path)?.[1] as TemplateName | undefined;
+    if (!partial && !(template && TEMPLATE_NAMES.includes(template))) continue;
+    try {
+      if (partial) partials[partial] = parseTemplate(source, path);
+      else templates[template!] = parseTemplate(source, path);
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      errors.push(error);
+    }
+  }
+  const assets = new Set([...folder.keys()].filter((path) => path.startsWith("assets/") && ASSET_EXTENSIONS.has(extensionOf(path))).map((path) => path.slice("assets/".length)));
+  const context = { partials, assets };
+  for (const [name, template] of Object.entries(templates) as [TemplateName, ParsedTemplate][]) {
+    const served = TEMPLATE_NAMES.filter((other) => other === name || standsInFor(templates, other) === name);
+    errors.push(...checkTemplate(template, mergedSchema(served.map((page) => templateSchema(page, manifest))), context));
+  }
+  // A partial no present template places may belong to a missing one, whose page data it uses, so
+  // partials are checked on their own only when every required template is there.
+  const complete = REQUIRED_TEMPLATES.every((name) => templates[name]);
+  if (complete) errors.push(...checkUnplacedPartials({ manifest, templates: templates as ThemeBundle["templates"], partials, assets: Object.fromEntries([...assets].map((path) => [path, { source: "", contentType: "" }])) }));
+  return errors;
+}
+
+/** The template among those present that draws `page` when the page has no file of its own; null when none does. */
+function standsInFor(templates: Partial<Record<TemplateName, ParsedTemplate>>, page: TemplateName): TemplateName | null {
+  if (templates[page]) return null;
+  let current = TEMPLATE_FALLBACK[page];
+  while (current && !templates[current]) current = TEMPLATE_FALLBACK[current];
+  return current ?? null;
+}
+
+const problemKey = (problem: CheckProblem): string => `${problem.file}\n${problem.line ?? ""}\n${problem.reason}`;
 const fromZipProblem = (problem: ZipProblem, zipName: string): CheckProblem => ({ file: problem.path ?? zipName, line: null, reason: problem.reason });
 const isMissingTemplate = (problem: CheckProblem): boolean => problem.line === null && REQUIRED_TEMPLATES.some((name) => problem.file === `templates/${name}.html`) && problem.reason.startsWith("is missing");
 
@@ -175,6 +230,10 @@ interface RowInput {
   zipBytes: number;
   fileCount: number;
   stopped: ZipProblem | null;
+  /** False when theme.json could not be read, which the placeholder check needs. */
+  manifestRead: boolean;
+  /** Required templates the folder does not hold. */
+  missingTemplates: number;
   zipProblems: ZipProblem[];
   fileProblems: CheckProblem[];
   readerProblems: CheckProblem[];
@@ -184,12 +243,12 @@ function checkRows(input: RowInput): CheckRow[] {
   const { stopped, zipProblems, fileProblems, readerProblems } = input;
   const limits = THEME_UPLOAD_LIMITS;
   const of = (key: CheckRowKey) => readerProblems.filter((problem) => rowOf(problem) === key);
-  const skipped = (key: CheckRowKey, label: string): CheckRow => ({ key, label, detail: "Not checked: the zip could not be read", state: "skipped" });
+  const skipped = (key: CheckRowKey, label: string, why = "the zip could not be read"): CheckRow => ({ key, label, detail: `Not run: ${why}`, state: "skipped" });
   const row = (key: CheckRowKey, label: string, failed: boolean, passed: string, failedDetail: string): CheckRow => (stopped && !["size", "files"].includes(key) ? skipped(key, label) : { key, label, detail: failed ? failedDetail : passed, state: failed ? "failed" : "passed" });
   const typeProblems = zipProblems.filter((problem) => problem.kind === "type" || problem.kind === "ratio");
   const badTypes = new Set([...typeProblems.map((problem) => extensionOf(problem.path ?? "")), ...fileProblems.map((problem) => extensionOf(problem.file))]);
   const pathProblems = [...zipProblems.filter((problem) => problem.kind === "path" || problem.kind === "duplicate" || problem.kind === "format"), ...of("paths")];
-  const missing = of("templates").length;
+  const missing = input.missingTemplates;
   const placeholders = of("placeholders");
   const manifest = of("manifest");
   return [
@@ -198,18 +257,30 @@ function checkRows(input: RowInput): CheckRow[] {
     row("types", "File types", badTypes.size > 0, "All allowed", badTypes.size === 1 ? "1 file type is not allowed" : `${badTypes.size} file types are not allowed`),
     row("paths", "Paths", pathProblems.length > 0, "Every file is inside the theme folder", `${plural(pathProblems.length, "file is", "files are")} refused`),
     row("templates", "Required templates", missing > 0, `All ${REQUIRED_TEMPLATES.length} present`, `${missing} of ${REQUIRED_TEMPLATES.length} ${missing === 1 ? "is" : "are"} missing`),
-    row("placeholders", "Placeholders", placeholders.length > 0, "All valid", `${plural(placeholders.length, "problem", "problems")} in ${plural(new Set(placeholders.map((problem) => problem.file)).size, "template", "templates")}`),
+    !stopped && !input.manifestRead ? skipped("placeholders", "Placeholders", "theme.json could not be read") : row("placeholders", "Placeholders", placeholders.length > 0, "All valid", `${plural(placeholders.length, "problem", "problems")} in ${plural(new Set(placeholders.map((problem) => problem.file)).size, "template", "templates")}`),
     row("manifest", "theme.json", manifest.length > 0, "Name, version and the rest are filled in", manifest.some((problem) => problem.reason === "is missing.") ? "Missing" : plural(manifest.length, "problem", "problems")),
   ];
 }
 
 function warningsFor(manifest: ThemeManifest, scripts: ThemeScript[]): CheckWarning[] {
   const kilobytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const warnings = scripts.map((script) => ({ file: `assets/${script.path}`, text: `The theme ships a script (${kilobytes(script.bytes)}). It runs on every page of your site, so only install themes whose scripts you trust. Its scripts stay off until you turn them on in its Details.` }));
+  // docs/design.md, "Scripts": the public site and the admin share one address, so the warning says
+  // what that means for a signed-in owner, not only that the script runs.
+  const warnings = scripts.map((script) => ({ file: `assets/${script.path}`, text: `The theme ships a script (${kilobytes(script.bytes)}). It runs on every page of your site, which shares its address with the admin, so it could act for a signed-in owner. Only install themes whose scripts you trust. Its scripts stay off until you turn them on in its details.` }));
   const modes = manifest.modes as readonly string[];
   if (!modes.includes("dark") && !modes.includes("auto")) warnings.push({ file: "theme.json", text: `No dark mode. Style shows Light only while ${manifest.name} is the theme.` });
   return warnings;
 }
+
+/** The manifest theme.json holds, or null when it is missing or does not pass. */
+function manifestIn(folder: ReadonlyMap<string, string | Uint8Array>): ThemeManifest | null {
+  const text = folder.get("theme.json");
+  return typeof text === "string" ? readManifest(text).manifest : null;
+}
+
+/** The theme's scripts, read from the folder itself, so a failed check lists them too. */
+const scriptsIn = (files: ReadonlyMap<string, Uint8Array>): ThemeScript[] =>
+  [...files].filter(([path]) => path.startsWith("assets/scripts/") && extensionOf(path) === "js").map(([path, bytes]) => ({ path: path.slice("assets/".length), bytes: bytes.byteLength })).sort((left, right) => left.path.localeCompare(right.path));
 
 /** Checks one uploaded zip. Nothing is stored here; the caller stores the files only when the check passed. */
 export async function checkThemeZip(zip: Uint8Array, zipName: string): Promise<CheckedTheme> {
@@ -220,19 +291,24 @@ export async function checkThemeZip(zip: Uint8Array, zipName: string): Promise<C
   const files = stopped ? new Map<string, Uint8Array>() : themeFolderFiles(unzipped.files);
   const { folder, problems: fileProblems } = readFolder(files);
   const compiled = stopped ? null : compileTheme("uploaded", folder as ThemeFiles);
+  const manifest = compiled?.bundle?.manifest ?? (stopped ? null : manifestIn(folder));
+  const missingTemplates = stopped ? [] : REQUIRED_TEMPLATES.filter((name) => !folder.has(`templates/${name}.html`));
+  const ownChecks = compiled && !compiled.bundle && manifest ? checkPresentTemplates(folder, manifest) : [];
   const unplaced = compiled?.bundle ? checkUnplacedPartials(compiled.bundle) : [];
-  const readerProblems = [...(compiled?.errors ?? []), ...unplaced].map(fromTemplateError);
+  // Without a manifest the reader stops at theme.json, so the missing templates are listed here.
+  const missingProblems = manifest ? [] : missingTemplates.map((name) => new TemplateError(`templates/${name}.html`, null, "is missing; every theme needs base, home, post, list and not-found."));
+  const seen = new Set<string>();
+  const readerProblems = [...(compiled?.errors ?? []), ...missingProblems, ...ownChecks, ...unplaced].map(fromTemplateError).filter((problem) => !seen.has(problemKey(problem)) && seen.add(problemKey(problem)));
   const problems = [...unzipped.problems.map((problem) => fromZipProblem(problem, zipName)), ...fileProblems, ...readerProblems];
   const bundle = compiled?.bundle && problems.length === 0 ? compiled.bundle : null;
-  const scripts = (compiled?.bundle?.scripts ?? []).map((path) => ({ path, bytes: files.get(`assets/${path}`)?.byteLength ?? 0 }));
-  const manifest = compiled?.bundle?.manifest ?? null;
+  const scripts = scriptsIn(files);
   return {
     check: {
       passed: bundle !== null,
       zipBytes: zip.byteLength,
       fileCount: unzipped.entryCount,
       unpackedBytes: unzipped.unpackedBytes,
-      rows: checkRows({ zipBytes: zip.byteLength, fileCount: unzipped.entryCount, stopped, zipProblems, fileProblems, readerProblems }),
+      rows: checkRows({ zipBytes: zip.byteLength, fileCount: unzipped.entryCount, stopped, manifestRead: manifest !== null, missingTemplates: missingTemplates.length, zipProblems, fileProblems, readerProblems }),
       problems,
       warnings: manifest ? warningsFor(manifest, scripts) : [],
       manifest,
@@ -241,5 +317,26 @@ export async function checkThemeZip(zip: Uint8Array, zipName: string): Promise<C
     },
     bundle,
     files,
+  };
+}
+
+/**
+ * The result of a check a stored version passed, made again from what was kept: a version is stored
+ * only after a check with no problems, so every row passed and only the warnings depend on the theme.
+ * The upload screen shows it when the owner comes back to a checked version.
+ */
+export function passedCheck(stored: { manifest: ThemeManifest; scripts: ThemeScript[]; zipBytes: number; fileCount: number; unpackedBytes: number; hasScreenshot: boolean }): ThemeCheck {
+  const { manifest, scripts, zipBytes, fileCount } = stored;
+  return {
+    passed: true,
+    zipBytes,
+    fileCount,
+    unpackedBytes: stored.unpackedBytes,
+    rows: checkRows({ zipBytes, fileCount, stopped: null, manifestRead: true, missingTemplates: 0, zipProblems: [], fileProblems: [], readerProblems: [] }),
+    problems: [],
+    warnings: warningsFor(manifest, scripts),
+    manifest,
+    scripts,
+    hasScreenshot: stored.hasScreenshot,
   };
 }

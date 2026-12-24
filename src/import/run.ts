@@ -7,22 +7,28 @@
 // the copies), redirects from old addresses, and publishing. Items go in through the same functions
 // as the editor (createDraft, saveWorkingCopy, publishNow), so an import obeys every rule a save and a
 // publish obey. Nothing is published, and no redirect or new section reaches visitors, until the
-// publish step, which records all of them together and sends one job at the end.
+// publish step. That step first holds the Publisher (src/publisher/holds.ts), so no wake or cron run
+// makes part of the import live early, and the hold is released with the run's last write.
 
 import { FORMS, IMPORT_LIMITS } from "../config";
 import { createDraft, entryLabels, type EntryRow, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { checkSlug } from "../content/paths";
 import { publishNow } from "../content/publish";
+import type { SqlCondition } from "../db/audit";
 import { holdSettings, readSettings, replaceSettingsStatement, type Section } from "../db/settings";
 import { emailHash, nameHash } from "../forms/common";
 import { randomId, sha256Hex } from "../lib/crypto";
 import { isReservedPath, isUnderPath, normalizePath, PathError } from "../lib/paths";
 import { nowIso } from "../lib/time";
+import { holdPublishingStatement } from "../publisher/holds";
 import { recordOp, sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
+import { PRIVACY_PATH } from "../render/privacy";
+import { settleImages } from "./images";
 import { copyImage, imageFileName, storeImage } from "./media";
-import { PACKED_PREFIX, type PreparedItem } from "./model";
-import { firstCategory, type ImportChoices, NEW_SECTION, newSectionPath } from "./plan";
+import { GHOST_PLACEHOLDER, PACKED_PREFIX, type PreparedItem } from "./model";
+import { firstCategory, type ImportChoices, NEW_SECTION, newSectionPath, sectionBasePath } from "./plan";
+import { republishImages } from "./republish";
 import { deletePrepared, type ImportMeta, readChunk, readMeta, readPacked } from "./store";
 
 export const IMPORT_STEPS = ["items", "comments", "images", "redirects", "publish"] as const;
@@ -36,7 +42,11 @@ export interface ImportProgress {
   newSections: { name: string; path: string }[];
   /** Posts that had more than five tags and kept their first five. */
   tagsTrimmed: number;
+  /** Comments stored, counted from the comment rows on the imported entries. */
   commentsAdded: number;
+  /** Comments left out because their text was empty, or because the import already held IMPORT_LIMITS.comments. */
+  commentsEmpty: number;
+  commentsOverLimit: number;
   imagePhase: "copy" | "rewrite";
   /** The next item, by seq, for the rewrite, redirect and publish passes. */
   nextSeq: number;
@@ -52,7 +62,7 @@ export interface ImportProgress {
 }
 
 export const initialProgress = (sectionPaths: Record<string, string>, newSections: ImportProgress["newSections"]): ImportProgress => ({
-  chunk: 0, sectionPaths, newSections, tagsTrimmed: 0, commentsAdded: 0, imagePhase: "copy", nextSeq: 0, categoriesRedirected: false, sectionsPublished: false, redirectOpsDone: 0, jobId: null, retry: false, failures: 0, stepStartedAt: nowIso(),
+  chunk: 0, sectionPaths, newSections, tagsTrimmed: 0, commentsAdded: 0, commentsEmpty: 0, commentsOverLimit: 0, imagePhase: "copy", nextSeq: 0, categoriesRedirected: false, sectionsPublished: false, redirectOpsDone: 0, jobId: null, retry: false, failures: 0, stepStartedAt: nowIso(),
 });
 
 export interface ImportTaskMessage {
@@ -80,10 +90,15 @@ interface RunContext {
 }
 
 const LEASE_MS = 5 * 60_000;
+/** A running import no message has touched for this long, with no lease, lost its queue message. */
+export const STALLED_AFTER_MS = 60_000;
 const MAX_FAILURES = 5;
 const RETRY_DELAY_SECONDS = 30;
 
-/** Queues the next unit of an import. A failed send is picked up by the progress screen's next poll. */
+/**
+ * Queues the next unit of an import. A failed send is logged and loses nothing: the cron's
+ * redispatchStalledImports, or the progress screen's next poll, queues the import again.
+ */
 export async function queueImport(env: Env, importId: string, delaySeconds = 0): Promise<void> {
   try {
     await env.CHECKS_QUEUE.send({ task: "import", importId } satisfies ImportTaskMessage, delaySeconds ? { delaySeconds } : undefined);
@@ -142,7 +157,9 @@ async function addItem(context: RunContext, item: PreparedItem, seq: number): Pr
   const slug = await freeSlug(context, item.slug, entryId, seq);
   const { tags, trimmed } = item.kind === "post" ? tagsFor(item) : { tags: [], trimmed: false };
   if (trimmed) progress.tagsTrimmed++;
-  const copy: WorkingCopy = { ...entry, title: item.title, excerpt: item.excerpt, body_json: item.body, slug, section };
+  // Without copying, no image can point at Media, and the public site shows no picture from elsewhere.
+  const body = choices.copyImages ? item.body : (settleImages(item.body, new Map()) ?? item.body);
+  const copy: WorkingCopy = { ...entry, title: item.title, excerpt: item.excerpt, body_json: body, slug, section };
   const saved = await saveWorkingCopy(db, entry, copy, { tags, category: null }, entry.version, saveMeta(run));
   if (!saved.ok) throw new Error("An imported item could not be saved.");
   const live = item.status === "published" && choices.status === "keep";
@@ -186,7 +203,15 @@ async function addComments(context: RunContext, item: PreparedItem, entryId: str
   const ordered = [...item.comments].sort((left, right) => left.date.localeCompare(right.date));
   for (const comment of ordered) {
     const text = comment.text.slice(0, FORMS.bodyChars).trim();
-    if (!text || progress.commentsAdded >= IMPORT_LIMITS.comments) continue;
+    if (!text) {
+      progress.commentsEmpty++;
+      continue;
+    }
+    // Statements not yet sent count against the limit too; only stored rows count towards commentsAdded.
+    if (progress.commentsAdded + statements.length >= IMPORT_LIMITS.comments) {
+      progress.commentsOverLimit++;
+      continue;
+    }
     const id = await commentId(run.id, item.key, comment.key);
     // A reply deeper than the site's threading allows hangs under the deepest comment it may.
     let parent = comment.parentKey ? placed.get(comment.parentKey) : undefined;
@@ -211,9 +236,13 @@ async function addComments(context: RunContext, item: PreparedItem, entryId: str
         comment.date,
       ),
     );
-    progress.commentsAdded++;
   }
-  if (statements.length > 0) await env.DB.batch(statements);
+  if (statements.length === 0) return;
+  await env.DB.batch(statements);
+  // Counted from the stored rows, not from what this message tried: a comment a repeated message already
+  // stored is not inserted twice, and one stored by a message that failed before saving its progress
+  // still counts. The imported entries are drafts until the publish step, so only the import comments on them.
+  progress.commentsAdded = (await env.DB.prepare("SELECT COUNT(*) AS n FROM comments WHERE entry_id IN (SELECT entry_id FROM import_items WHERE import_id = ? AND entry_id IS NOT NULL)").bind(run.id).first<{ n: number }>())?.n ?? 0;
 }
 
 async function commentsStep(context: RunContext): Promise<ImportStep> {
@@ -237,7 +266,8 @@ async function commentsStep(context: RunContext): Promise<ImportStep> {
 async function copyOne(context: RunContext, url: string): Promise<void> {
   const { env, run, meta } = context;
   let result;
-  if (url.startsWith(PACKED_PREFIX)) {
+  if (url.startsWith(GHOST_PLACEHOLDER)) result = { ok: false, reason: "no_origin" } as const;
+  else if (url.startsWith(PACKED_PREFIX)) {
     const key = meta?.packedImages[url];
     const bytes = key ? await readPacked(env, key) : null;
     result = bytes ? await storeImage(env, bytes, imageFileName(url), run.created_by) : ({ ok: false, reason: "not_found" } as const);
@@ -245,22 +275,6 @@ async function copyOne(context: RunContext, url: string): Promise<void> {
   await env.DB.prepare("UPDATE import_images SET state = ?, media_url = ?, bytes = ? WHERE import_id = ? AND url = ?")
     .bind(result.ok ? "copied" : result.reason, result.ok ? `/${result.media.r2_key}` : null, result.ok ? result.media.bytes : 0, run.id, url)
     .run();
-}
-
-/** Points image blocks at their copies in Media; returns the new body, or null when nothing changed. */
-export function rewriteImages(body: string, copies: ReadonlyMap<string, string>): string | null {
-  if (!body) return null;
-  let changed = false;
-  const walk = (node: { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }): void => {
-    if (node.type === "image" && typeof node.attrs?.src === "string" && copies.has(node.attrs.src)) {
-      node.attrs.src = copies.get(node.attrs.src);
-      changed = true;
-    }
-    for (const child of node.content ?? []) walk(child as typeof node);
-  };
-  const document = JSON.parse(body) as Parameters<typeof walk>[0];
-  walk(document);
-  return changed ? JSON.stringify(document) : null;
 }
 
 async function imagesStep(context: RunContext): Promise<ImportStep> {
@@ -273,23 +287,34 @@ async function imagesStep(context: RunContext): Promise<ImportStep> {
     progress.imagePhase = "rewrite";
     progress.nextSeq = 0;
   }
+  // Try again may republish entries, so it holds the Publisher before it records anything.
+  if (progress.retry) await holdPublishingStatement(env.DB, run.id).run();
   const { results: copied } = await env.DB.prepare("SELECT url, media_url FROM import_images WHERE import_id = ? AND state = 'copied'").bind(run.id).all<{ url: string; media_url: string }>();
   const copies = new Map(copied.map((row) => [row.url, row.media_url]));
   const { results: items } = await env.DB.prepare("SELECT seq, entry_id FROM import_items WHERE import_id = ? AND added = 1 AND seq >= ? ORDER BY seq LIMIT ?").bind(run.id, progress.nextSeq, IMPORT_LIMITS.itemsPerTask).all<{ seq: number; entry_id: string }>();
-  for (const item of items) {
-    const entry = await getEntry(env.DB, item.entry_id);
-    const body = entry ? rewriteImages(entry.body_json, copies) : null;
-    if (!entry || body === null) continue;
-    const saved = await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, saveMeta(run));
-    // Someone may be editing the imported draft already; their text wins and keeps the old addresses.
-    if (saved.ok) await env.DB.prepare("UPDATE import_items SET published = 0 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();
-  }
+  for (const item of items) await settleEntryImages(context, item.entry_id, copies);
   if (items.length > 0) {
     progress.nextSeq = items.at(-1)!.seq + 1;
     return "images";
   }
   progress.nextSeq = 0;
   return progress.retry ? "publish" : "redirects";
+}
+
+/**
+ * Settles one imported entry's images: its working copy is saved with them, keeping whatever else it
+ * holds, and on Try again its live copy is republished with them where it is still published.
+ * Someone editing the entry at the same moment wins: their save keeps the old addresses.
+ */
+async function settleEntryImages(context: RunContext, entryId: string, copies: ReadonlyMap<string, string>): Promise<void> {
+  const { env, run, progress } = context;
+  const entry = await getEntry(env.DB, entryId);
+  if (!entry) return;
+  const body = settleImages(entry.body_json, copies);
+  if (body !== null) await saveWorkingCopy(env.DB, entry, { ...entry, body_json: body }, await entryLabels(env.DB, entry.id), entry.version, saveMeta(run));
+  if (!progress.retry) return;
+  const republished = await republishImages(env.DB, entry, copies, run.created_by);
+  progress.jobId = republished.jobId ?? progress.jobId;
 }
 
 /** Why an old address cannot redirect, or null when it may. Mirrors the checks of Settings › Reading › Redirects. */
@@ -348,7 +373,22 @@ async function redirectsStep(context: RunContext): Promise<ImportStep> {
   return "publish";
 }
 
-/** Adds the new sections to Settings › Reading, published with the rest. */
+/** The owner id under which an import claims its new sections' addresses in path_owners from Start import on. */
+export const sectionClaimOwner = (importId: string): string => `import:${importId}`;
+
+/** Gives back the addresses the import claimed for new sections. */
+const releaseClaimsStatement = (db: D1Database, importId: string): D1PreparedStatement => db.prepare("DELETE FROM path_owners WHERE owner_kind = 'section' AND owner_id = ?").bind(sectionClaimOwner(importId));
+
+/**
+ * The condition the new sections are committed under: each address is still claimed by this import,
+ * so no entry, redirect or other owner took it since Start import. A refused commit throws (the
+ * settings row takes no NULL) and the step is tried again, then the import stops with an error.
+ */
+function claimsHeld(importId: string, paths: readonly string[]): SqlCondition {
+  return { sql: `(SELECT COUNT(*) FROM path_owners WHERE owner_kind = 'section' AND owner_id = ? AND path IN (${paths.map(() => "?").join(", ")})) = ?`, bindings: [sectionClaimOwner(importId), ...paths, paths.length] };
+}
+
+/** Adds the new sections to Settings › Reading, published with the rest, and gives back their claims in the same batch. */
 async function publishSections(context: RunContext): Promise<void> {
   const { env, run, progress } = context;
   const held = await holdSettings(env.DB, "reading");
@@ -357,14 +397,19 @@ async function publishSections(context: RunContext): Promise<void> {
     .filter((fresh) => !held.value.sections.some((section) => section.path === fresh.path))
     .map((fresh) => ({ path: fresh.path, name: fresh.name, type: "post", layout: template?.layout ?? "year-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true }));
   if (added.length === 0) return;
+  // The address rules that live in code rather than in path_owners are checked again here, since the
+  // admin address or the privacy page may have changed since Start import.
+  const blocked = added.find((section) => isTakenSectionPath(section.path, context.adminPath, held.value.sections.map((existing) => existing.path)));
+  if (blocked) throw new Error(`The new section address ${blocked.path} is no longer free.`);
   const next = { ...held.value, sections: [...held.value.sections, ...added] };
   const change = await settingsChange(env.DB, "reading", next, run.created_by);
-  await env.DB.batch([replaceSettingsStatement(env.DB, "reading", held.stored, next, run.created_by), ...change.statements]);
+  await env.DB.batch([replaceSettingsStatement(env.DB, "reading", held.stored, next, run.created_by, claimsHeld(run.id, added.map((section) => section.path))), ...change.statements, releaseClaimsStatement(env.DB, run.id)]);
   progress.jobId = change.jobId ?? progress.jobId;
 }
 
 async function publishStep(context: RunContext): Promise<ImportStep> {
   const { env, run, progress } = context;
+  await holdPublishingStatement(env.DB, run.id).run();
   if (!progress.sectionsPublished) {
     await publishSections(context);
     progress.sectionsPublished = true;
@@ -380,7 +425,10 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
       return "publish";
     }
   }
-  const { results: items } = await env.DB.prepare("SELECT seq, entry_id FROM import_items WHERE import_id = ? AND live = 1 AND published = 0 AND added = 1 ORDER BY seq LIMIT ?").bind(run.id, IMPORT_LIMITS.publishPerTask).all<{ seq: number; entry_id: string }>();
+  // Try again publishes nothing new: its rewrite step republished what was already live.
+  const { results: items } = progress.retry
+    ? { results: [] }
+    : await env.DB.prepare("SELECT seq, entry_id FROM import_items WHERE import_id = ? AND live = 1 AND published = 0 AND added = 1 ORDER BY seq LIMIT ?").bind(run.id, IMPORT_LIMITS.publishPerTask).all<{ seq: number; entry_id: string }>();
   for (const item of items) {
     const entry = await getEntry(env.DB, item.entry_id);
     const outcome = entry ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry)) : null;
@@ -389,7 +437,6 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
     await env.DB.prepare("UPDATE import_items SET published = 1 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();
   }
   if (items.length > 0) return "publish";
-  await sendJob(env, progress.jobId);
   return "finished";
 }
 
@@ -401,9 +448,20 @@ const STEP_RUNNERS: Record<(typeof IMPORT_STEPS)[number], (context: RunContext) 
   publish: publishStep,
 };
 
+/**
+ * Ends the run. The Publisher's hold and any unused section claims go in the same batch as the status,
+ * and the job is sent after it, so everything the import recorded goes live together, in one build.
+ */
 async function finish(env: Env, id: string, leaseId: string, status: "done" | "stopped" | "failed", progress: ImportProgress, error: string | null = null): Promise<void> {
   const now = nowIso();
-  await env.DB.prepare("UPDATE imports SET status = ?, step = 'finished', progress_json = ?, error = ?, finished_at = ?, updated_at = ?, lease_id = NULL, lease_until = NULL WHERE id = ? AND lease_id = ?").bind(status, JSON.stringify(progress), error, now, now, id, leaseId).run();
+  const db = env.DB;
+  const [ended] = await db.batch([
+    db.prepare("UPDATE imports SET status = ?, step = 'finished', progress_json = ?, error = ?, finished_at = ?, updated_at = ?, lease_id = NULL, lease_until = NULL WHERE id = ? AND lease_id = ?").bind(status, JSON.stringify(progress), error, now, now, id, leaseId),
+    db.prepare(`DELETE FROM publish_holds WHERE import_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')`).bind(id, id),
+    db.prepare("DELETE FROM path_owners WHERE owner_kind = 'section' AND owner_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')").bind(sectionClaimOwner(id), id),
+  ]);
+  if (!ended?.meta.changes) return;
+  await sendJob(env, progress.jobId);
   await deletePrepared(env, id);
 }
 
@@ -426,10 +484,11 @@ export async function runImportTask(env: Env, importId: string): Promise<void> {
   try {
     next = await STEP_RUNNERS[run.step](context);
   } catch (error) {
-    progress.failures++;
-    console.error(JSON.stringify({ event: "import_task_failed", importId, step: run.step, failures: progress.failures, error: error instanceof Error ? error.message : "unknown" }));
-    if (progress.failures >= MAX_FAILURES) return finish(env, importId, leaseId, "failed", progress, "The import stopped after repeated errors. What was imported is kept.");
-    await env.DB.prepare("UPDATE imports SET progress_json = ?, lease_id = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND lease_id = ?").bind(JSON.stringify(progress), nowIso(), importId, leaseId).run();
+    // What the failed unit counted is dropped with it: the next message does the unit again and counts it then.
+    const kept = { ...(JSON.parse(run.progress_json) as ImportProgress), failures: progress.failures + 1 };
+    console.error(JSON.stringify({ event: "import_task_failed", importId, step: run.step, failures: kept.failures, error: error instanceof Error ? error.message : "unknown" }));
+    if (kept.failures >= MAX_FAILURES) return finish(env, importId, leaseId, "failed", kept, "The import stopped after repeated errors. What was imported is kept.");
+    await env.DB.prepare("UPDATE imports SET progress_json = ?, lease_id = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND lease_id = ?").bind(JSON.stringify(kept), nowIso(), importId, leaseId).run();
     return queueImport(env, importId, RETRY_DELAY_SECONDS);
   }
   if (next === "finished") return finish(env, importId, leaseId, "done", progress);
@@ -439,7 +498,16 @@ export async function runImportTask(env: Env, importId: string): Promise<void> {
   await queueImport(env, importId);
 }
 
-/** The sections a run starts with: each category's chosen section, with new sections given free paths. */
+/** True when a new section may not take `path`: a reserved or generated address, the privacy page, or an existing section. */
+function isTakenSectionPath(path: string, adminPath: string, sectionPaths: readonly string[]): boolean {
+  return isReservedPath(path, adminPath) || path === PRIVACY_PATH || sectionPaths.some((existing) => existing === path);
+}
+
+/**
+ * The sections a run starts with: each category's chosen section, with new sections given free paths.
+ * A path is free when no section, entry, redirect or other owner in path_owners has it, it is not
+ * reserved, and it is not the privacy page. Start import then claims each new path in path_owners.
+ */
 export async function resolveSections(db: D1Database, adminPath: string, choices: ImportChoices): Promise<{ sectionPaths: Record<string, string>; newSections: ImportProgress["newSections"] }> {
   const sections = (await readSettings(db, "reading")).sections;
   const newSections: ImportProgress["newSections"] = [];
@@ -455,10 +523,29 @@ export async function resolveSections(db: D1Database, adminPath: string, choices
       sectionPaths[category] = already.path;
       continue;
     }
-    const owned = new Set((await db.prepare("SELECT path FROM path_owners WHERE path LIKE ?").bind(`/${name.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 20)}%`).all<{ path: string }>()).results.map((row) => row.path));
-    const path = newSectionPath(name, (candidate) => owned.has(candidate) || isReservedPath(candidate, adminPath) || sections.some((section) => section.path === candidate) || newSections.some((section) => section.path === candidate));
+    // The same base path newSectionPath starts from, so every candidate it tries is in this set.
+    const owned = new Set((await db.prepare("SELECT path FROM path_owners WHERE path = ?1 OR path LIKE ?1 || '-%'").bind(sectionBasePath(name)).all<{ path: string }>()).results.map((row) => row.path));
+    const taken = (candidate: string) => owned.has(candidate) || isTakenSectionPath(candidate, adminPath, sections.map((section) => section.path)) || newSections.some((section) => section.path === candidate);
+    const path = newSectionPath(name, taken);
     newSections.push({ name, path });
     sectionPaths[category] = path;
   }
   return { sectionPaths, newSections };
+}
+
+/** Statements that claim the new sections' paths for the import, while it runs. */
+export const claimSectionStatements = (db: D1Database, importId: string, newSections: ImportProgress["newSections"]): D1PreparedStatement[] =>
+  newSections.map((section) => db.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) SELECT ?, 'exact', 'section', ? WHERE EXISTS (SELECT 1 FROM imports WHERE id = ? AND status = 'running') ON CONFLICT (path) DO NOTHING").bind(section.path, sectionClaimOwner(importId), importId));
+
+/**
+ * Queues every running import that no message is working on and that has not moved for a while: its
+ * queue message was lost or its send failed. Run by the cron, so an import never waits for someone to
+ * open its progress screen.
+ */
+export async function redispatchStalledImports(env: Env, now = Date.now()): Promise<number> {
+  const { results } = await env.DB.prepare("SELECT id FROM imports WHERE status IN ('running', 'stopping') AND (lease_until IS NULL OR lease_until < ?) AND updated_at < ?")
+    .bind(new Date(now).toISOString(), new Date(now - STALLED_AFTER_MS).toISOString())
+    .all<{ id: string }>();
+  for (const { id } of results) await queueImport(env, id);
+  return results.length;
 }

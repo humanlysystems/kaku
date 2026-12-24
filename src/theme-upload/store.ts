@@ -9,7 +9,7 @@ import type { ThemeBundle } from "../theme-format/compile";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import type { CheckedTheme, ThemeScript } from "./check";
-import { bundleKey, fileKey, fileSource, parseUploadedThemeKey, themeFolder, type UploadedThemeKey, type UploadedThemeRef, uploadedThemeKey, versionFolder, zipKey } from "./keys";
+import { bundleKey, fileKey, fileSource, parseUploadedThemeKey, type UploadedThemeKey, type UploadedThemeRef, uploadedThemeKey, versionFolder, zipKey } from "./keys";
 
 export interface ThemeRow {
   id: string;
@@ -101,17 +101,16 @@ const keptFiles = (files: ReadonlyMap<string, Uint8Array>): [string, Uint8Array]
 /**
  * Stores a version whose check passed. The theme is the uploaded theme with the same name, or a new
  * one; the theme row itself is written only on Install. The files go to R2 first, then the row, as
- * media uploads do, and are removed again if the row is refused.
+ * media uploads do. Every write sits inside the clean-up, so an R2 or D1 failure part way removes
+ * what was written; should that clean-up fail too, removeOrphanThemeFiles finds the files a day later.
+ * The zip keeps the name it was uploaded as, so the check screen can show it again.
  */
-export async function storeCheckedVersion(env: Env, checked: CheckedTheme & { bundle: ThemeBundle }, zip: Uint8Array, userId: string): Promise<VersionRow> {
+export async function storeCheckedVersion(env: Env, checked: CheckedTheme & { bundle: ThemeBundle }, zip: Uint8Array, zipName: string, userId: string): Promise<VersionRow> {
   const { check, bundle, files } = checked;
   const existing = await themeByName(env.DB, bundle.manifest.name);
   const ref: UploadedThemeRef = { themeId: existing?.id ?? randomId(), versionId: randomId() };
   const kept = keptFiles(files);
   const keys = [zipKey(ref), bundleKey(ref), ...kept.map(([path]) => fileKey(ref, path))];
-  await env.MEDIA.put(zipKey(ref), zip, { httpMetadata: { contentType: "application/zip" } });
-  await env.MEDIA.put(bundleKey(ref), JSON.stringify(servedBundle(bundle, ref)), { httpMetadata: { contentType: "application/json" } });
-  for (const [path, bytes] of kept) await env.MEDIA.put(fileKey(ref, path), bytes);
   const row: VersionRow = {
     id: ref.versionId,
     theme_id: ref.themeId,
@@ -127,6 +126,9 @@ export async function storeCheckedVersion(env: Env, checked: CheckedTheme & { bu
     uploaded_at: nowIso(),
   };
   try {
+    await env.MEDIA.put(zipKey(ref), zip, { httpMetadata: { contentType: "application/zip" }, customMetadata: { [ZIP_NAME_METADATA]: zipName } });
+    await env.MEDIA.put(bundleKey(ref), JSON.stringify(servedBundle(bundle, ref)), { httpMetadata: { contentType: "application/json" } });
+    for (const [path, bytes] of kept) await env.MEDIA.put(fileKey(ref, path), bytes);
     await env.DB.prepare(`INSERT INTO uploaded_theme_versions (${VERSION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(row.id, row.theme_id, row.name, row.version, row.manifest_json, row.scripts_json, row.has_screenshot, row.file_count, row.bytes, row.status, row.uploaded_by, row.uploaded_at)
       .run();
@@ -136,6 +138,9 @@ export async function storeCheckedVersion(env: Env, checked: CheckedTheme & { bu
   }
   return row;
 }
+
+/** The R2 custom metadata field that holds the zip's file name as it was uploaded. */
+export const ZIP_NAME_METADATA = "fileName";
 
 /** Deletes every R2 object under a prefix, a page at a time. */
 export async function deletePrefix(env: Env, prefix: string): Promise<void> {
@@ -147,7 +152,6 @@ export async function deletePrefix(env: Env, prefix: string): Promise<void> {
   } while (cursor);
 }
 
-export const deleteThemeFiles = (env: Env, themeId: string): Promise<void> => deletePrefix(env, themeFolder(themeId));
 
 /**
  * Removes versions that passed the check but were never installed, with their files. Run by the daily
@@ -160,4 +164,38 @@ export async function removeStaleCheckedVersions(env: Env, olderThan: string): P
     await env.DB.prepare("DELETE FROM uploaded_theme_versions WHERE id = ? AND status = 'checked'").bind(row.id).run();
   }
   return results.length;
+}
+
+/** Objects the daily sweep deletes at most, so one run stays within a Worker's subrequests. */
+const ORPHAN_DELETES_PER_RUN = 500;
+const VERSION_FOLDER = /^themes\/([0-9a-f]{32})\/([0-9a-f]{32})\//;
+
+/**
+ * Deletes theme files older than `before` (milliseconds) whose version has no row: neither a checked
+ * or installed version, nor a removed one that a kept site version still uses. They are left by a
+ * store whose clean-up failed. Run by the daily clean-up; the day's margin keeps the files of an
+ * upload that is being stored right now.
+ */
+export async function removeOrphanThemeFiles(env: Env, before: number): Promise<number> {
+  const candidates = new Map<string, string[]>();
+  let cursor: string | undefined;
+  do {
+    const page = await env.MEDIA.list({ prefix: "themes/", ...(cursor ? { cursor } : {}) });
+    for (const object of page.objects) {
+      const versionId = VERSION_FOLDER.exec(object.key)?.[2];
+      if (!versionId || object.uploaded.getTime() >= before) continue;
+      candidates.set(versionId, [...(candidates.get(versionId) ?? []), object.key]);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  if (candidates.size === 0) return 0;
+  const ids = [...candidates.keys()];
+  const { results } = await env.DB.prepare("SELECT id FROM uploaded_theme_versions WHERE id IN (SELECT value FROM json_each(?1)) UNION SELECT id FROM removed_theme_versions WHERE id IN (SELECT value FROM json_each(?1))")
+    .bind(JSON.stringify(ids))
+    .all<{ id: string }>();
+  const known = new Set(results.map((row) => row.id));
+  const orphans = ids.filter((id) => !known.has(id)).flatMap((id) => candidates.get(id)!).slice(0, ORPHAN_DELETES_PER_RUN);
+  // R2 deletes up to 1,000 keys in one call.
+  for (let start = 0; start < orphans.length; start += 1000) await env.MEDIA.delete(orphans.slice(start, start + 1000));
+  return orphans.length;
 }

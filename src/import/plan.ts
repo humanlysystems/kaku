@@ -21,7 +21,7 @@ export interface ImportFound {
   images: { count: number; bytes: number | null; place: string | null };
   comments: number;
   /** Published items of types Kaku does not import, with up to SKIPPED_TITLES titles each for the done screen. */
-  skipped: { type: string; count: number; titles: { title: string; date: string }[] }[];
+  skipped: { type: string; count: number; titles: { title: string; date: string }[]; comments?: number }[];
   /** One old address and where it leads, for the Old addresses panel. */
   example: { from: string; to: string } | null;
 }
@@ -77,8 +77,9 @@ export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { 
     categories: [...categories].map(([name, total]) => ({ name, posts: total })).sort((left, right) => right.posts - left.posts || left.name.localeCompare(right.name)),
     authors: prepared.authors.map((author) => ({ ...author, posts: posts.filter((item) => item.authorKey === author.key).length, pages: prepared.items.filter((item) => item.kind === "page" && item.authorKey === author.key).length })),
     images: { count: images.length, bytes: knownBytes.length > 0 ? knownBytes.reduce((sum, bytes) => sum + bytes, 0) : null, place: commonPlace(images) },
-    comments: posts.reduce((sum, post) => sum + post.comments.length, 0),
-    skipped: prepared.skipped.map((group) => ({ type: group.type, count: group.titles.length, titles: group.titles.slice(0, SKIPPED_TITLES) })),
+    // Comments on skipped items count as found, so the done screen can say why they were not imported.
+    comments: posts.reduce((sum, post) => sum + post.comments.length, 0) + prepared.skipped.reduce((sum, group) => sum + (group.comments ?? 0), 0),
+    skipped: prepared.skipped.map((group) => ({ type: group.type, count: group.titles.length, titles: group.titles.slice(0, SKIPPED_TITLES), comments: group.comments ?? 0 })),
     example: withPath ? { from: withPath.oldPaths[0]!, to: `/${withPath.slug}` } : null,
   };
 }
@@ -97,9 +98,12 @@ export function defaultSections(found: ImportFound, sections: readonly Section[]
   return Object.fromEntries(found.categories.map((category) => [category.name, postSections.find((section) => section.name.toLowerCase() === category.name.toLowerCase())?.path ?? postSections[0]?.path ?? `${NEW_SECTION}${category.name}`]));
 }
 
+/** The path a new section named `name` tries first, such as /my-cat for "My Cat"; later tries add -2, -3 and on. */
+export const sectionBasePath = (name: string): string => `/${slugify(name, 60) || "section"}`;
+
 /** A free path for a new section named `name`, avoiding `taken`. */
 export function newSectionPath(name: string, taken: (path: string) => boolean): string {
-  const base = `/${slugify(name, 60) || "section"}`;
+  const base = sectionBasePath(name);
   for (let suffix = 1; suffix < 100; suffix++) {
     const path = suffix === 1 ? base : `${base}-${suffix}`;
     if (!taken(path)) return path;

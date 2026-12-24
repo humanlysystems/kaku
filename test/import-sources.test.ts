@@ -26,7 +26,7 @@ describe("WordPress", () => {
   });
 
   it("lists published items of other types as skipped and reads image sizes from attachments", () => {
-    expect(parsed.skipped).toEqual([{ type: "recipe", titles: [{ title: "Winter soup", date: "2025-01-09T09:00:00.000Z" }] }]);
+    expect(parsed.skipped).toEqual([{ type: "recipe", titles: [{ title: "Winter soup", date: "2025-01-09T09:00:00.000Z" }], comments: 0 }]);
     expect(parsed.imageBytes[`${OLD_ORIGIN}/wp-content/uploads/2024/03/window.jpg`]).toBe(123456);
     expect(parsed.categories).toEqual([{ name: "Travel", oldPath: "/category/travel" }]);
   });

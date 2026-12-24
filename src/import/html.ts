@@ -53,6 +53,11 @@ export function parseHtml(source: string): HtmlNode[] {
     const at = stack.map((element) => element.tag).lastIndexOf(tag);
     if (at > 0) stack.length = at;
   };
+  const closeOpenItem = () => {
+    const tags = stack.map((element) => element.tag);
+    const item = tags.lastIndexOf("li");
+    if (item > 0 && item > Math.max(tags.lastIndexOf("ul"), tags.lastIndexOf("ol"))) stack.length = item;
+  };
   const lower = source.toLowerCase();
   let index = 0;
   while (index < source.length) {
@@ -90,9 +95,10 @@ export function parseHtml(source: string): HtmlNode[] {
       index = end === -1 ? source.length : source.indexOf(">", end) + 1 || source.length;
       continue;
     }
-    // A block inside an open paragraph ends the paragraph, and a list item ends the one before it.
+    // A block inside an open paragraph ends the paragraph, and a list item ends the one before it in
+    // the same list only: an <li> of a nested list leaves the outer item open, so the nesting stays.
     if (BLOCKS.has(tag) && stack.some((element) => element.tag === "p")) closeTo("p");
-    if (tag === "li") closeTo("li");
+    if (tag === "li") closeOpenItem();
     const element: HtmlElement = { tag, attributes: readAttributes(match[3] ?? ""), children: [] };
     top().children.push(element);
     if (!VOID.has(tag) && !match[3]?.trimEnd().endsWith("/") && stack.length <= IMPORT_LIMITS.htmlDepth) stack.push(element);

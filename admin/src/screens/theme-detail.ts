@@ -1,14 +1,14 @@
-// An uploaded theme's page (ThemeUploadedDetail mockup): its preview, every kept version with Roll
-// back, what it declares, its scripts switch and Delete theme. Owners and editors can open it; only
+// An uploaded theme's page (ThemeUploadedDetail mockup): its preview and every kept version with Roll
+// back in the main column, what it declares and Delete theme on the right, and its scripts switch. Owners and editors can open it; only
 // owners change anything, and each change asks for a sign-in in the last 10 minutes.
 
 import { api, apiConfig } from "../api";
-import { type Child, h } from "../dom";
+import { type Child, h, uid } from "../dom";
 import { themePreviewPath } from "../components/appearance-themes";
 import { withRecentSignIn } from "../components/reauth";
 import { group, rowButton, switchRow } from "../components/settings-rows";
-import { colourText, fontText, themeFrame } from "../components/theme-upload-parts";
-import { kindText, sizeText, themeShot, type ThemesResponse, type UploadedTheme, type UploadedVersion, useUploadedThemes } from "../components/uploaded-themes";
+import { categoryPills, colourText, factRow, fontText, themeFrame } from "../components/theme-upload-parts";
+import { sizeText, themeShot, type ThemesResponse, type UploadedTheme, type UploadedVersion, useUploadedThemes } from "../components/uploaded-themes";
 import { busy, confirmDialog, emptyState, errorMessage, linkButton, notice, skeleton, toast } from "../components/ui";
 import { navigate, type Screen, type ScreenContext } from "../router";
 import { can } from "../session";
@@ -20,8 +20,6 @@ const uploadedText = (iso: string): string => {
   const date = new Date(iso);
   return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, ${date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 };
-
-const fact = (term: string, value: Child): HTMLElement => h("div", { class: "tu-fact" }, h("span", { class: "tu-fact-term" }, term), h("span", { class: "tu-fact-value" }, value));
 
 interface DetailState {
   theme: UploadedTheme;
@@ -38,7 +36,7 @@ function previewGroup({ theme }: DetailState): HTMLElement {
       "div",
       { class: "tu-preview" },
       current.screenshot ? themeShot(current.screenshot, theme.name, true) : null,
-      h("div", { class: "set-row" }, h("span", { class: "set-label" }, h("span", {}, `Your published pages drawn by ${theme.name} ${current.version}`)), linkButton("Open preview", themePreviewPath(current.key), { kind: "btn2", extraClass: "ap-small-button" })),
+      h("div", { class: "set-row" }, h("span", { class: "set-hint" }, `Your published pages drawn by ${theme.name} ${current.version}`), linkButton("Open preview", themePreviewPath(current.key), { kind: "btn2", extraClass: "ap-small-button" })),
     ),
   ]);
 }
@@ -47,15 +45,15 @@ function versionsGroup(state: DetailState): HTMLElement {
   const { theme } = state;
   const row = (version: UploadedVersion) => {
     const action = version.id === theme.current.id
-      ? h("span", { class: "set-hint" }, "Current")
+      ? h("span", { class: ["pill", "pill-strong"] }, "Current")
       : state.owner
         ? rowButton("Roll back", (event) => void busy(event.currentTarget as HTMLButtonElement, () => state.change(() => api.post<ThemesResponse>(`${API}/${theme.id}/rollback`, { versionId: version.id }), "Rolling back a theme", `${theme.name} is back to version ${version.version}.`)), { ariaLabel: `Roll back to ${version.version}` })
         : null;
-    return h("tr", {}, h("td", {}, version.version), h("td", {}, uploadedText(version.uploadedAt)), h("td", {}, version.uploadedBy), h("td", { class: "tu-action" }, action));
+    return h("tr", {}, h("td", {}, h("strong", {}, version.version)), h("td", {}, uploadedText(version.uploadedAt)), h("td", {}, version.uploadedBy), h("td", { class: "tu-action" }, action));
   };
   return group(
     "Versions",
-    [h("div", { class: "panel-scroll" }, h("table", { class: ["tbl", "tu-table"] }, h("caption", { class: "vh" }, `Versions of ${theme.name}`), h("thead", {}, h("tr", {}, ["Version", "Uploaded", "By", "Action"].map((heading) => h("th", { scope: "col", class: heading === "Action" ? "tu-action" : undefined }, heading)))), h("tbody", {}, theme.versions.map(row))))],
+    [h("div", { class: "panel-scroll" }, h("table", { class: ["tbl", "tu-table"] }, h("caption", { class: "vh" }, `Versions of ${theme.name}`), h("thead", {}, h("tr", {}, ["Version", "Uploaded", "By"].map((heading) => h("th", { scope: "col" }, heading)), h("th", { scope: "col" }, h("span", { class: "vh" }, "Action")))), h("tbody", {}, theme.versions.map(row))))],
     "Kaku keeps every version until you delete the theme. Roll back makes that version current and rebuilds every page, as a theme change does; earlier site versions keep the theme files they were built with.",
   );
 }
@@ -63,27 +61,24 @@ function versionsGroup(state: DetailState): HTMLElement {
 function aboutGroup({ theme }: DetailState): HTMLElement {
   const { manifest } = theme.current;
   return group("About this theme", [
-    h(
-      "div",
-      { class: "tu-facts tu-facts-card" },
-      fact("Kind", kindText(manifest.categories)),
-      fact("Colour", colourText(manifest.modes)),
-      fact("List layouts", manifest.layouts.map((item) => item.label).join(", ")),
-      fact("Fonts", fontText(manifest.fonts)),
-      fact("Size", `${sizeText(theme.current.bytes)}, ${theme.current.fileCount} files`),
-    ),
+    factRow("Kind", categoryPills(manifest.categories)),
+    factRow("Colour", colourText(manifest.modes)),
+    factRow("List layouts", manifest.layouts.map((item) => item.label).join(", ")),
+    factRow("Fonts", fontText(manifest.fonts)),
+    factRow("Size", `${sizeText(theme.current.bytes)}, ${theme.current.fileCount} files`),
   ]);
 }
 
 /**
- * The scripts switch. Kaku keeps an uploaded theme's scripts off until an owner turns them on here
- * (docs/design.md, "Uploading a theme"); the mockup has no row for it, so it follows the Settings rows.
+ * The scripts switch. Kaku keeps an uploaded theme's scripts off until an owner turns them on here,
+ * with a switch that says plainly what that allows (docs/design.md, "Scripts"). The mockup has no row
+ * for it, so it follows the Settings rows under Versions.
  */
 function scriptsGroup(state: DetailState): HTMLElement | null {
   const { theme } = state;
   if (!theme.current.scripts.length) return null;
   const files = theme.current.scripts.map((script) => `${script.path} (${sizeText(script.bytes)})`).join(", ");
-  const toggle = switchRow("Run this theme’s scripts", `${files}. They run on every page of your site, so turn them on only for a theme whose scripts you trust.`, theme.scriptsEnabled);
+  const toggle = switchRow("Run this theme’s scripts", `${files}. They run on every page of your site. The public site and the admin share one address, so this theme’s scripts could act for a signed-in owner. Turn them on only for a theme whose scripts you trust.`, theme.scriptsEnabled);
   toggle.input.disabled = !state.owner;
   toggle.input.addEventListener("change", () => {
     const enabled = toggle.input.checked;
@@ -108,8 +103,10 @@ function deleteGroup(state: DetailState): HTMLElement | null {
   };
   const deleteButton = rowButton("Delete", (event) => void busy(event.currentTarget as HTMLButtonElement, () => remove().catch((error: unknown) => toast(errorMessage(error), "error"))), { danger: true });
   deleteButton.disabled = active;
+  const textId = uid("delete-why");
+  deleteButton.setAttribute("aria-describedby", textId);
   const text = active ? `${theme.name} is the active theme, so it can’t be deleted. Switch to another theme in Themes first.` : `Delete ${theme.name} and every version of it.`;
-  return group("Delete theme", [h("div", { class: "set-row" }, h("span", { class: "set-label" }, h("span", {}, text)), deleteButton)], "Deleting removes every version from this site. Earlier site versions keep the files they were built with.");
+  return group("Delete theme", [h("div", { class: ["set-row", "tu-delete"] }, h("span", { class: "tu-delete-text", id: textId }, text), deleteButton)], "Deleting removes every version from this site. Earlier site versions keep the files they were built with.");
 }
 
 function page(state: DetailState): HTMLElement {
@@ -117,8 +114,10 @@ function page(state: DetailState): HTMLElement {
   const active = state.activeKey.startsWith(`uploaded-${theme.id}-`);
   const actions: Child[] = [];
   if (state.owner) actions.push(h("a", { class: "btn2", href: `${apiConfig.base}${API}/versions/${theme.current.id}/download`, download: "" }, "Download"), linkButton("Upload new version", "/appearance/themes/upload"));
-  const pills = h("span", { class: "tu-pills" }, h("span", { class: ["pill", "pill-muted"] }, "Uploaded"), active ? h("span", { class: ["pill", "pill-ok"] }, "Active") : null);
-  const frame = themeFrame(theme.name, actions, [h("div", { class: "tu-main" }, previewGroup(state), versionsGroup(state), aboutGroup(state), scriptsGroup(state), deleteGroup(state))]);
+  const pills = h("span", { class: "tu-pills" }, h("span", { class: ["pill", "pill-info"] }, "Uploaded"), active ? h("span", { class: ["pill", "pill-ok"] }, "Active") : null);
+  const main = h("div", { class: "tu-main" }, previewGroup(state), versionsGroup(state), scriptsGroup(state));
+  const aside = h("aside", { class: ["tu-aside", "tu-aside-groups"] }, aboutGroup(state), deleteGroup(state));
+  const frame = themeFrame(theme.name, actions, [h("div", { class: "tu-columns" }, main, aside)]);
   // The pills sit above the title and the version line under it, as in the mockup.
   const head = frame.querySelector(".page-head-text");
   head?.querySelector(".page-kicker")?.replaceWith(pills);

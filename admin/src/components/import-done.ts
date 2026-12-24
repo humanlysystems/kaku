@@ -6,7 +6,7 @@ import { type Child, h, uid } from "../dom";
 import { icon } from "../icons";
 import { href, navigate } from "../router";
 import { fileSize, formatDate } from "./format";
-import { countRow, type ImportView, importFrame, importGroup, listing, plural, publishedAndDrafts } from "./import-parts";
+import { commentsSkippedText, countRow, type ImportView, importFrame, importGroup, listing, plural, publishedAndDrafts, sectionsText } from "./import-parts";
 import { withRecentSignIn } from "./reauth";
 import { busy, errorMessage, linkButton, notice, toast } from "./ui";
 
@@ -19,6 +19,13 @@ const IMAGE_REASON: Record<string, string> = {
   too_large: "Larger than 10 MB, the most Kaku copies.",
   not_image: "The file is not an image Kaku can show.",
   over_limit: "Past the 2,000 images Kaku copies from one import.",
+  no_origin: "The export does not say the old site’s address, so Kaku could not fetch it.",
+};
+
+/** Why a published item came in as a draft, by the reason the server stored. */
+const DRAFTED_REASON: Record<string, string> = {
+  password: "They had a password on the old site, so they came in as drafts. Publish each one when it may be public.",
+  members: "They were for members or paid subscribers on the old site, so they came in as drafts. Publish each one when it may be public.",
 };
 
 /** Reasons Try again can change; the others give the same answer every time. */
@@ -72,9 +79,9 @@ function importedGroup(view: ImportView): HTMLElement {
     countRow("Posts", publishedAndDrafts(report.items.livePosts, report.items.posts - report.items.livePosts), `${report.items.posts} of ${postsFound}`),
     pagesFound > 0 ? countRow("Pages", publishedAndDrafts(report.items.livePages, report.items.pages - report.items.livePages), `${report.items.pages} of ${pagesFound}`) : null,
     countRow("Tags", report.tagsTrimmed > 0 ? `${plural(report.tagsTrimmed, "post")} had more than 5 and kept their first 5` : "", String(report.tags)),
-    countRow("Sections", report.sections.created > 0 ? `Including ${plural(report.sections.created, "new section")}` : "", String(report.sections.existing + report.sections.created)),
+    countRow("Sections", sectionsText(report.sections), String(report.sections.existing.length + report.sections.created.length)),
     report.images.total > 0 ? countRow("Images in Media", report.images.bytes > 0 ? fileSize(report.images.bytes) : "", `${report.images.copied} of ${report.images.total}`) : null,
-    found.comments > 0 ? countRow("Comments", "", `${report.comments} of ${found.comments}`) : null,
+    found.comments > 0 ? countRow("Comments", commentsSkippedText(report.commentsSkipped, "done"), `${report.comments} of ${found.comments}`) : null,
     countRow("Redirects", listing(redirectParts), String(report.redirects.items + report.redirects.categories)),
   ]);
 }
@@ -120,16 +127,21 @@ function skippedGroup(view: ImportView): HTMLElement | null {
   }
   if (rows.length === 0) return null;
   const total = view.found.skipped.reduce((sum, group) => sum + group.count, 0) + report.images.failed.length;
-  return importGroup(`Skipped, ${plural(total, "item")}`, rows, report.images.failed.length > 0 ? "Skipped images are left as links to the old site, so the posts still show them while it is online. Upload them in Media and swap them in the editor to keep them." : undefined);
+  return importGroup(`Skipped, ${plural(total, "item")}`, rows, report.images.failed.length > 0 ? "Each skipped image is now a line with its description, linked to the picture on the old site. Try again puts back each one it copies. To keep the others, upload them in Media and add them in the editor." : undefined);
 }
 
 function changedGroup(view: ImportView): HTMLElement | null {
-  const { changed, unreadable } = view.report!;
+  const { changed, unreadable, drafted } = view.report!;
+  const draftedRows = Object.entries(DRAFTED_REASON).map(([reason, hint]) => {
+    const titles = drafted.filter((item) => item.reason === reason).map((item) => item.title);
+    return titles.length > 0 ? disclosure(plural(titles.length, "post"), hint, titles) : null;
+  });
   const rows = [
+    ...draftedRows,
     changed.length > 0 ? disclosure(plural(changed.length, "post"), "Plugin shortcodes such as [contact-form] were removed, because Kaku cannot run them. The rest of each post is as it was.", changed) : null,
     unreadable.length > 0 ? disclosure(plural(unreadable.length, "post"), "Their text could not be read, or is longer than the editor takes, so they came in empty. Copy the text over from the old site.", unreadable) : null,
   ];
-  const total = changed.length + unreadable.length;
+  const total = changed.length + unreadable.length + drafted.length;
   return total > 0 ? importGroup(`Changed, ${plural(total, "post")}`, rows) : null;
 }
 

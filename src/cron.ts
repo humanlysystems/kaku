@@ -1,5 +1,5 @@
 // The Cron Trigger, every 5 minutes: publishes due schedules, re-sends publish jobs a lost message or
-// crash left behind, re-checks comments and messages no spam check could answer, emails owners about
+// crash left behind, queues again imports whose queue message was lost, re-checks comments and messages no spam check could answer, emails owners about
 // waiting comments and new messages, and deletes what the design keeps only for a while.
 
 import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH, THEME_UPLOAD_LIMITS } from "./config";
@@ -11,7 +11,8 @@ import { livePointer } from "./publisher/pointer";
 import { isoBefore, nowIso } from "./lib/time";
 import { outboxCleanupStatement, redispatchStuckMail } from "./mail/outbox";
 import { purgeExpiredTrash, removeOrphanFiles } from "./media/cleanup";
-import { removeStaleCheckedVersions } from "./theme-upload/store";
+import { redispatchStalledImports } from "./import/run";
+import { removeOrphanThemeFiles, removeStaleCheckedVersions } from "./theme-upload/store";
 import { dispatchPublishing } from "./publisher/dispatch";
 import { maintenanceOn } from "./publisher/maintenance";
 
@@ -30,6 +31,7 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   // A failure must not stop publishing; the next day's run erases what this one missed.
   if (daily) await eraseDiscarded(env).catch((error: unknown) => console.error(JSON.stringify({ event: "erase_discarded_failed", error: error instanceof Error ? error.message : "unknown" })));
   await dispatchPublishing(env, daily);
+  await redispatchStalledImports(env).catch((error: unknown) => console.error(JSON.stringify({ event: "import_redispatch_failed", error: error instanceof Error ? error.message : "unknown" })));
   await DB.batch([
     DB.prepare("DELETE FROM sign_in_codes WHERE (used_at IS NOT NULL OR expires_at < ?) AND created_at < ?").bind(now, isoBefore(KEEP.usedCodesDays * DAY_MS)),
     DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(now),
@@ -50,6 +52,7 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   if (!daily) return;
   await removeOrphanFiles(env, scheduledTime);
   await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString());
+  await removeOrphanThemeFiles(env, scheduledTime - DAY_MS);
 }
 
 /**

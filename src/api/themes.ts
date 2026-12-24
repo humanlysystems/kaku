@@ -20,9 +20,9 @@ import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http
 import type { Router } from "../http/router";
 import { asBody, bool, text } from "../http/validate";
 import { fitSectionLayouts, switchedAppearance } from "../../themes/manifests";
-import { checkThemeZip, type ThemeCheck } from "../theme-upload/check";
-import { fileSource, parseUploadedThemeKey, uploadedThemeKey, type UploadedThemeRef, zipKey } from "../theme-upload/keys";
-import { deleteThemeFiles, manifestOf, refOf, scriptsOf, storeCheckedVersion, themeById, type ThemeRow, VERSION_COLUMNS, versionById, type VersionRow } from "../theme-upload/store";
+import { checkThemeZip, passedCheck, type ThemeCheck } from "../theme-upload/check";
+import { fileSource, parseUploadedThemeKey, uploadedThemeKey, type UploadedThemeRef, versionFolder, zipKey } from "../theme-upload/keys";
+import { deletePrefix, manifestOf, refOf, scriptsOf, storeCheckedVersion, themeById, type ThemeRow, VERSION_COLUMNS, versionById, type VersionRow, ZIP_NAME_METADATA } from "../theme-upload/store";
 
 /** A version as the admin shows it. */
 interface VersionView {
@@ -139,19 +139,42 @@ async function checkUpload(context: ApiContext): Promise<Response> {
   const checked = await checkThemeZip(zip, name);
   if (!checked.bundle) {
     await auditFor(context, { action: "theme_checked", target: name.slice(0, 100), outcome: "refused" }).run();
-    return json({ check: checked.check, version: null, newVersionOf: null } satisfies CheckResponse);
+    return json({ check: checked.check, zipName: name, version: null, newVersionOf: null } satisfies CheckResponse);
   }
-  const row = await storeCheckedVersion(context.env, { ...checked, bundle: checked.bundle }, zip, user.id);
-  const theme = await themeById(context.env.DB, row.theme_id);
-  const current = theme ? await versionById(context.env.DB, theme.current_version_id) : null;
+  const row = await storeCheckedVersion(context.env, { ...checked, bundle: checked.bundle }, zip, name, user.id);
   await auditFor(context, { action: "theme_checked", target: row.id, outcome: "done" }).run();
-  return json({ check: checked.check, version: versionView(row, new Map([[user.id, user.name]])), newVersionOf: theme && current ? { id: theme.id, name: theme.name, version: current.version } : null } satisfies CheckResponse);
+  return json({ check: checked.check, zipName: name, version: versionView(row, new Map([[user.id, user.name]])), newVersionOf: await newVersionOf(context.env.DB, row) } satisfies CheckResponse);
 }
 
 interface CheckResponse {
   check: ThemeCheck;
+  /** The zip's name as uploaded, for the Theme zip row. */
+  zipName: string;
   version: VersionView | null;
   newVersionOf: { id: string; name: string; version: string } | null;
+}
+
+/** The installed theme a checked version would become the new version of, with its current version. */
+async function newVersionOf(db: D1Database, row: VersionRow): Promise<CheckResponse["newVersionOf"]> {
+  const theme = await themeById(db, row.theme_id);
+  const current = theme ? await versionById(db, theme.current_version_id) : null;
+  return theme && current ? { id: theme.id, name: theme.name, version: current.version } : null;
+}
+
+/**
+ * The check screen again for a version that passed and waits to be installed, so coming back to the
+ * upload screen (from Preview, or by its address) still offers Install. Rows and warnings are made
+ * again from what was stored (passedCheck); the zip's size and name come from the stored zip.
+ */
+async function checkedVersion(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const { user } = requireThemeOwner(context);
+  const version = await versionById(context.env.DB, params.id ?? "");
+  if (!version || version.status !== "checked") throw notFound("This upload is no longer waiting to be installed. Upload the zip again.");
+  const zip = await context.env.MEDIA.head(zipKey(refOf(version)));
+  if (!zip) throw notFound("This upload is no longer waiting to be installed. Upload the zip again.");
+  const check = passedCheck({ manifest: manifestOf(version), scripts: scriptsOf(version), zipBytes: zip.size, fileCount: version.file_count, unpackedBytes: version.bytes, hasScreenshot: version.has_screenshot === 1 });
+  const people = await peopleNames(context.env.DB, [version.uploaded_by, user.id]);
+  return json({ check, zipName: zip.customMetadata?.[ZIP_NAME_METADATA] ?? "theme.zip", version: versionView(version, people), newVersionOf: await newVersionOf(context.env.DB, version) } satisfies CheckResponse);
 }
 
 /**
@@ -247,7 +270,13 @@ async function setScripts(context: ApiContext, params: Record<string, string>): 
   return json({ themes: await themeViews(db) });
 }
 
-/** Deletes a theme and every version of it. The theme in use cannot be deleted; earlier site versions keep their own copies. */
+/**
+ * Deletes a theme: it leaves the Themes list at once, with every version. The theme in use cannot be
+ * deleted. A kept site version may have been built with one of its installed versions, and Make live
+ * on it draws pages with that version's bundle and assets again, so those files stay: each installed
+ * version waits in removed_theme_versions, and the Publisher's clean-up deletes its files once no kept
+ * site version uses it, as it does for removed fonts. The zips, and versions never installed, go now.
+ */
 async function deleteTheme(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { user } = requireThemeOwner(context);
   const db = context.env.DB;
@@ -255,13 +284,19 @@ async function deleteTheme(context: ApiContext, params: Record<string, string>):
   const appearance = await holdSettings(db, "appearance");
   if (parseUploadedThemeKey(appearance.value.theme)?.themeId === theme.id) throw conflict(`${theme.name} is the active theme, so it can’t be deleted. Switch to another theme in Themes first.`);
   // The appearance row must still be the one read above, so a switch to this theme at the same moment refuses the delete.
+  const { results: versions } = await db.prepare("SELECT id, theme_id, status FROM uploaded_theme_versions WHERE theme_id = ?").bind(theme.id).all<Pick<VersionRow, "id" | "theme_id" | "status">>();
   await db.batch([
     replaceSettingsStatement(db, "appearance", appearance.stored, appearance.value, user.id),
+    db.prepare("INSERT INTO removed_theme_versions (id, theme_id, removed_at) SELECT id, theme_id, ? FROM uploaded_theme_versions WHERE theme_id = ? AND status = 'installed' ON CONFLICT DO NOTHING").bind(nowIso(), theme.id),
     db.prepare("DELETE FROM uploaded_theme_versions WHERE theme_id = ?").bind(theme.id),
     db.prepare("DELETE FROM uploaded_themes WHERE id = ?").bind(theme.id),
     auditFor(context, { action: "theme_deleted", target: theme.id, outcome: "done" }),
   ]);
-  await deleteThemeFiles(context.env, theme.id);
+  // A failed delete here leaves files with no row, which the daily removeOrphanThemeFiles finds.
+  for (const version of versions) {
+    if (version.status === "installed") await context.env.MEDIA.delete(zipKey(refOf(version)));
+    else await deletePrefix(context.env, versionFolder(refOf(version)));
+  }
   return json({ themes: await themeViews(db) });
 }
 
@@ -291,6 +326,7 @@ export function themeRoutes(router: Router<ApiContext>): void {
   router.post("/appearance/themes/versions/:id/install", installVersion);
   router.get("/appearance/themes/versions/:id", getVersion);
   router.get("/appearance/themes/versions/:id/download", downloadVersion);
+  router.get("/appearance/themes/versions/:id/check", checkedVersion);
   router.post("/appearance/themes/:id/rollback", rollBack);
   router.put("/appearance/themes/:id/scripts", setScripts);
   router.delete("/appearance/themes/:id", deleteTheme);

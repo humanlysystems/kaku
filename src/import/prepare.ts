@@ -6,7 +6,7 @@
 import { ENTRY_LIMITS, IMPORT_LIMITS } from "../config";
 import { unzip, type UnzipResult } from "../lib/unzip";
 import { slugify } from "../lib/paths";
-import { type ImportSource, PACKED_PREFIX, type ParsedExport, type PreparedExport, type PreparedItem } from "./model";
+import { GHOST_PLACEHOLDER, type ImportSource, PACKED_PREFIX, type ParsedExport, type PreparedExport, type PreparedItem } from "./model";
 import { parseBlogger } from "./sources/blogger";
 import { parseGhost } from "./sources/ghost";
 import { parseMedium } from "./sources/medium";
@@ -87,12 +87,21 @@ export function wordpressShortcodes(html: string): { html: string; changed: bool
   return { html: stripped, changed };
 }
 
-/** Reads one image or link address in an item's body; null drops it. */
-function resolverFor(base: string | null, oldOrigin: string | null, packed: ReadonlyMap<string, Uint8Array>): (address: string) => string | null {
-  return (address) => {
+/**
+ * Reads one image or link address in an item's body; null drops it. Ghost's __GHOST_URL__ stands for
+ * the old site's address. When the export does not name it, a link keeps its path, which the import's
+ * redirects or the same page here answer, and an image keeps the placeholder so the run reports it as
+ * not found (GHOST_PLACEHOLDER in ./model.ts) and the body shows its description instead.
+ */
+function resolverFor(base: string | null, oldOrigin: string | null, packed: ReadonlyMap<string, Uint8Array>): ConvertOptions["resolve"] {
+  return (address, kind) => {
     const trimmed = address.trim();
     if (!trimmed || trimmed.startsWith("data:") || trimmed.startsWith("#")) return null;
-    if (trimmed.startsWith("__GHOST_URL__")) return oldOrigin ? `${oldOrigin}${trimmed.slice("__GHOST_URL__".length)}` : trimmed;
+    if (trimmed.startsWith(GHOST_PLACEHOLDER)) {
+      const rest = trimmed.slice(GHOST_PLACEHOLDER.length);
+      if (oldOrigin) return `${oldOrigin}${rest}`;
+      return kind === "image" ? trimmed : rest.startsWith("/") ? rest : `/${rest}`;
+    }
     if (/^(?:https?|mailto):/i.test(trimmed)) return trimmed;
     if (trimmed.startsWith("//")) return `https:${trimmed}`;
     if (base?.startsWith(PACKED_PREFIX)) {

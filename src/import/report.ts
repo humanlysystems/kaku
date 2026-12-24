@@ -2,6 +2,9 @@
 // import's own tables. The run keeps no counters of its own beyond its progress JSON, so what the
 // screens show is always what the tables hold.
 
+import { readSettings } from "../db/settings";
+import { IMPORT_LIMITS } from "../config";
+import type { DraftedReason } from "./model";
 import type { ImportChoices, ImportFound } from "./plan";
 import type { ImportProgress, ImportStep } from "./run";
 
@@ -27,17 +30,25 @@ export interface ImportReport {
   items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number };
   tags: number;
   tagsTrimmed: number;
-  sections: { existing: number; created: number };
+  /** The names of the sections imported posts went to: existing ones, then the ones the import made. */
+  sections: { existing: string[]; created: string[] };
   comments: number;
+  /** Why comments in the file were not imported, each with how many. */
+  commentsSkipped: CommentSkip[];
   images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[] };
   redirects: { items: number; categories: number; taken: number; list: { from: string; to: string }[] };
   changed: string[];
   unreadable: string[];
+  /** Items published on the old site that came in as drafts, and why. */
+  drafted: { title: string; reason: DraftedReason }[];
   steps: { key: string; state: StepState; detail: { done: number; total: number } | null }[];
   /** How far into the current step, 0 to 100, and its start, for "about N minutes left". */
   percent: number;
   stepStartedAt: string | null;
 }
+
+/** comments on items of a type Kaku does not import; empty text; past the most one import adds. */
+export type CommentSkip = { reason: "skipped_type"; type: string; count: number } | { reason: "empty" | "over_limit"; count: number; limit?: number };
 
 const REDIRECTS_SHOWN = 4;
 const FAILED_IMAGES_SHOWN = 200;
@@ -61,7 +72,7 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
     db.prepare(`SELECT url, used_in, state FROM import_images WHERE import_id = ? AND state NOT IN ('copied', 'waiting') ORDER BY state, url LIMIT ${FAILED_IMAGES_SHOWN}`).bind(row.id),
     db.prepare("SELECT SUM(kind = 'item' AND state = 'added') AS items, SUM(kind = 'category' AND state = 'added') AS categories, SUM(state = 'taken') AS taken FROM import_redirects WHERE import_id = ?").bind(row.id),
     db.prepare(`SELECT from_written, to_path FROM import_redirects WHERE import_id = ? AND state = 'added' ORDER BY kind DESC, from_path LIMIT ${REDIRECTS_SHOWN}`).bind(row.id),
-    db.prepare("SELECT title, changed, unreadable FROM import_items WHERE import_id = ? AND (changed = 1 OR unreadable = 1) ORDER BY seq").bind(row.id),
+    db.prepare("SELECT title, changed, unreadable, drafted FROM import_items WHERE import_id = ? AND (changed = 1 OR unreadable = 1 OR drafted IS NOT NULL) ORDER BY seq").bind(row.id),
     db.prepare("SELECT COUNT(DISTINCT t.id) AS n FROM import_items i JOIN entry_terms et ON et.entry_id = i.entry_id JOIN terms t ON t.id = et.term_id AND t.kind = 'tag' WHERE i.import_id = ?").bind(row.id),
   ]);
   const one = (result: D1Result<Record<string, unknown>> | undefined, field: string): number => Number(result?.results[0]?.[field] ?? 0);
@@ -76,13 +87,22 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
     publish: { done: one(items, "published"), total: one(items, "live") },
   };
   const current = stepDetail[step];
+  const sectionNames = new Map((await readSettings(db, "reading")).sections.map((section) => [section.path, section.name]));
+  const created = progress.newSections ?? [];
+  const existing = [...new Set(Object.values(progress.sectionPaths ?? {}))].filter((path) => !created.some((section) => section.path === path)).map((path) => sectionNames.get(path) ?? path);
+  const commentsSkipped: CommentSkip[] = [
+    ...found.skipped.filter((group) => (group.comments ?? 0) > 0).map((group) => ({ reason: "skipped_type" as const, type: group.type, count: group.comments ?? 0 })),
+    ...(progress.commentsEmpty ? [{ reason: "empty" as const, count: progress.commentsEmpty }] : []),
+    ...(progress.commentsOverLimit ? [{ reason: "over_limit" as const, count: progress.commentsOverLimit, limit: IMPORT_LIMITS.comments }] : []),
+  ];
   const keys = ["items", "tags", ...(choices?.importComments ? ["comments"] : []), ...(choices?.copyImages ? ["images"] : []), "redirects", "publish"];
   return {
     items: { posts: one(items, "posts"), pages: one(items, "pages"), total, added: one(items, "added"), live: one(items, "live"), livePosts: one(items, "live_posts"), livePages: one(items, "live_pages") },
     tags: one(tags, "n"),
     tagsTrimmed: progress.tagsTrimmed ?? 0,
-    sections: { existing: new Set(Object.values(progress.sectionPaths ?? {})).size - (progress.newSections?.length ?? 0), created: progress.newSections?.length ?? 0 },
+    sections: { existing, created: created.map((section) => section.name) },
     comments: progress.commentsAdded ?? 0,
+    commentsSkipped,
     images: { total: one(images, "total"), copied: one(images, "copied"), bytes: one(images, "bytes"), waiting: one(images, "waiting"), failed: (failed?.results ?? []).map((image) => ({ url: String(image.url), usedIn: String(image.used_in), reason: String(image.state) })) },
     redirects: {
       items: one(redirects, "items"),
@@ -92,6 +112,7 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
     },
     changed: (changed?.results ?? []).filter((item) => item.changed).map((item) => String(item.title)),
     unreadable: (changed?.results ?? []).filter((item) => item.unreadable).map((item) => String(item.title)),
+    drafted: (changed?.results ?? []).filter((item) => item.drafted).map((item) => ({ title: String(item.title), reason: item.drafted as DraftedReason })),
     steps: keys.map((key) => ({ key, state: key === "tags" ? stepState(step, "items", finished) : stepState(step, key as ImportStep, finished), detail: key === "tags" ? null : (stepDetail[key] ?? null) })),
     percent: current && current.total > 0 ? Math.min(100, Math.round((current.done / current.total) * 100)) : 0,
     stepStartedAt: progress.stepStartedAt ?? null,

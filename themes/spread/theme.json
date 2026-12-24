@@ -1,0 +1,18 @@
+{
+  "name": "Spread",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["magazine"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#007A5C", "#B8255F", "#3A47B0", "#241B3A"],
+  "fonts": { "heading": ["Hanken Grotesk"], "body": ["Spectral"] },
+  "layouts": [{ "id": "story-cards", "label": "Story cards", "kind": "photo" }],
+  "imageShape": "4:3",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Facet",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["editorial", "portfolio"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#3A3FBF", "#B03A48", "#2F6B57", "#22242A"],
+  "fonts": { "heading": ["Lexend Exa"], "body": ["Newsreader"] },
+  "layouts": [{ "id": "ruled-sheet", "label": "Ruled sheet", "kind": "photo" }],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Byline",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["editorial", "minimal"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#0E6E6A", "#3E55C4", "#A23B5C", "#1B2330"],
+  "fonts": { "heading": ["Red Hat Display"], "body": ["Red Hat Text"] },
+  "layouts": [{ "id": "story-list", "label": "Stories with photos", "kind": "photo" }],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

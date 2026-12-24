@@ -1,0 +1,9 @@
+<div class="index-page">
+<div class="list-head"><h1 class="list-title">{{section.name}}</h1><p class="list-subtitle">{{#if section.description}}{{section.description}} {{/if}}{{#if section.isProjects}}{{plural section.total "project" "projects"}}.{{else}}{{plural section.total "entry" "entries"}}.{{/if}}</p></div>
+{{#if section.isProjects}}
+{{#each list.groups}}<section class="index-block"{{#if name}} aria-labelledby="project-group-{{number}}"{{/if}}>{{#if name}}<h2 class="index-year" id="project-group-{{number}}">{{name}}</h2>{{/if}}<ol class="index-list">{{#each entries}}<li><a class="index-row" href="{{project.url}}"><span class="index-title">{{title}}{{#if section.showExcerpts}}{{#if project.line}}<span class="index-line">{{project.line}}</span>{{/if}}{{/if}}</span><span class="index-section">{{project.group}}</span><span class="index-status">{{project.status}}</span></a></li>{{/each}}</ol></section>{{/each}}
+{{else}}
+{{#each list.years}}<section class="index-block" aria-labelledby="year-{{year}}"><h2 class="index-year" id="year-{{year}}">{{year}}</h2><ol class="index-list">{{#each entries}}<li><a class="index-row" href="{{url}}"><span class="index-title">{{title}}{{#if section.showExcerpts}}{{#if excerpt}}<span class="index-line">{{excerpt}}</span>{{/if}}{{/if}}</span><span class="index-section">{{#if category}}{{category.name}}{{/if}}</span>{{#if section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}</a></li>{{/each}}</ol></section>{{/each}}
+{{/if}}
+{{> kaku/pagination}}
+</div>

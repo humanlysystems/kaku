@@ -1,0 +1,18 @@
+{
+  "name": "Totem",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["magazine", "fashion"],
+  "modes": ["dark"],
+  "defaultMode": "dark",
+  "accents": ["#FFB088", "#A9B8FF", "#8FD6B4", "#F2ECF4"],
+  "fonts": { "heading": ["Big Shoulders Display"], "body": ["Figtree"] },
+  "layouts": [{ "id": "spine", "label": "Spine and feed", "kind": "photo" }],
+  "imageShape": "1:1",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

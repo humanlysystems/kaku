@@ -1,0 +1,18 @@
+<div class="entry-main">
+<article class="post">
+<header class="entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+{{#if entry.coverFull}}
+<figure class="cover cover-full"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1040px) 784px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>
+{{/if}}
+{{#if entry.contents}}
+<div class="post-body">{{> kaku/contents}}<div class="prose">{{> post-text}}</div></div>
+{{else}}
+<div class="prose">{{> post-text}}</div>
+{{/if}}
+<footer class="post-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}</footer>
+</article>
+{{#if comments}}
+<div class="post-comments" id="comments">{{> kaku/comments}}</div>
+{{/if}}
+</div>
+<aside class="entry-meta" aria-label="About this entry"><dl>{{#if entry.authorProfile.showBox}}<dt>By</dt><dd><a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a></dd>{{/if}}<dt>Published</dt><dd><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></dd>{{#if site.showReadingTime}}<dt>Reading time</dt><dd>{{plural entry.readingMinutes "minute" "minutes"}}</dd>{{/if}}{{#if entry.tags}}<dt>Tags</dt><dd>{{#each entry.tags}}{{#unless @first}}, {{/unless}}<a href="{{url}}">{{label}}</a>{{/each}}</dd>{{/if}}{{#if comments}}<dt>Comments</dt><dd><a href="#comments">{{comments.count}}</a></dd>{{/if}}</dl></aside>

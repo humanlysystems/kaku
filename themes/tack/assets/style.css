@@ -1,0 +1,192 @@
+/* Tack: white text cards on a cool grey board. A pinned post is the card that hangs at a slight
+   angle with a round tack at its top edge. Measurements follow TackHome, TackPost and
+   TackHomePhone. shared.css (loaded before this file) holds the rules every theme shares. */
+
+@font-face { font-family: "Onest"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/onest-latin-wght-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light;
+  --bg: #ECEEF1;
+  --card: #FFFFFF;
+  --text: #1E2229;
+  --muted: #5D6470;
+  --secondary: #4A515C;
+  --line: #E6E9ED;
+  --edge: #D9DDE3;
+  --chip-line: #CBD0D8;
+  --slot: #DFE3E8;
+  --off: #B4BAC3;
+  --invert-bg: #1E2229;
+  --invert-text: #FFFFFF;
+  --accent-text: var(--accent, #C8372D);
+  --field-line: #A9AFB8;
+  --field-bg: #FFFFFF;
+  --pressed: #DFE3E8;
+  --badge-line: #CBD0D8;
+  --mark: #FBE3E1;
+  --surface: var(--slot);
+  --ui: var(--font-body, "Onest"), "Onest", system-ui, sans-serif;
+  --reading: var(--ui);
+  --title: var(--font-heading, "Onest"), "Onest", system-ui, sans-serif;
+  --radius: 16px;
+  --gutter: 32px;
+}
+
+body { line-height: 1.5; }
+a:focus-visible, summary:focus-visible { outline-color: var(--text); border-radius: 16px; }
+.page { min-height: 100vh; display: flex; flex-direction: column; }
+.site-header, main, .site-footer { width: 100%; max-width: 1080px; margin: 0 auto; padding-inline: var(--gutter); }
+.site-header { padding-top: 36px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.site-name { display: inline-flex; align-items: center; gap: 10px; font-size: 1.0625rem; font-weight: 600; }
+.site-icon { border-radius: 50%; }
+.menu-desktop { margin-left: auto; }
+.menu-desktop > ul { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.875rem; color: var(--secondary); }
+.menu-desktop a { display: inline-block; padding: 7px 14px; border-radius: 999px; }
+.menu-desktop a:hover { text-decoration: none; background: var(--card); }
+.menu-desktop a[aria-current] { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--edge); }
+.menu-desktop .has-children { position: relative; }
+.menu-desktop .has-children > ul { display: none; position: absolute; top: 100%; left: 0; z-index: 5; min-width: 180px; margin-top: 6px; padding: 6px; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; }
+.menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: block; }
+main { flex: 1; padding-top: 88px; padding-bottom: 96px; }
+.site-footer { padding-bottom: 44px; }
+.site-footer > * { font-size: 0.8125rem; color: var(--muted); }
+.site-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.site-footer::before { content: ""; flex-basis: 100%; border-top: 1px solid var(--edge); margin-bottom: 16px; }
+.footer-menu { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+
+/* Cards. */
+.stack { display: flex; flex-direction: column; gap: 88px; }
+/* A list of posts right before the projects shares their row, its cards in one column, as the home
+   mock sets the notes beside the work. */
+.view-home .stack { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 48px; }
+.view-home .stack > * { grid-column: 1 / -1; }
+.view-home .home-latest:has(+ .home-projects) { grid-column: 1; }
+.view-home .home-latest:has(+ .home-projects) + .home-projects { grid-column: 2; }
+.home-latest:has(+ .home-projects) .cards { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.home-latest:has(+ .home-projects) .card { padding: 18px 20px; gap: 8px; }
+.home-latest:has(+ .home-projects) .card-title { font-size: 1rem; line-height: 1.55; font-weight: 400; }
+.home-latest:has(+ .home-projects) + .home-projects .cards-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.intro { max-width: 720px; }
+.intro-text { font-size: 2.5rem; line-height: 1.2; font-weight: 500; letter-spacing: -0.02em; }
+.home-block { display: flex; flex-direction: column; gap: 28px; }
+.pinned-label { font-size: 0.9375rem; font-weight: 600; color: var(--secondary); }
+.block-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.block-title, .list-title { font-size: 1.75rem; line-height: 1.2; font-weight: 500; letter-spacing: -0.015em; }
+.block-text, .list-subtitle { margin-top: 6px; font-size: 0.9375rem; color: var(--muted); }
+.more-link { font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.cards-projects { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.card { position: relative; display: flex; flex-direction: column; gap: 14px; height: 100%; padding: 24px 24px 20px; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; }
+.card:hover { text-decoration: none; }
+.card:hover .card-title, .card:hover .post-nav-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.cards-projects .card { padding: 8px 8px 16px; gap: 8px; }
+.cards-projects .card > :not(.card-shot) { padding-inline: 8px; }
+.card-shot { aspect-ratio: 4 / 3; border-radius: 10px; }
+.card-shot img { width: 100%; height: 100%; object-fit: cover; }
+.pill { align-self: flex-start; display: inline-block; padding: 3px 11px; border: 1px solid var(--chip-line); border-radius: 999px; font-size: 0.8125rem; color: var(--secondary); }
+.card-title { font-size: 1.25rem; line-height: 1.3; font-weight: 500; }
+.cards-projects .card-title { font-size: 0.9375rem; font-weight: 600; }
+.card-excerpt { color: var(--secondary); line-height: 1.6; }
+.cards-projects .card-excerpt { font-size: 0.8125rem; line-height: 1.5; }
+.card-meta { margin-top: auto; display: flex; justify-content: space-between; gap: 12px; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-meta:empty { display: none; }
+/* The pinned card: tilted, lifted, with the tack at its top edge. */
+.pinned-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; padding: 0 24px; }
+.pinned-cards > li:nth-child(odd) { transform: rotate(-1.4deg); }
+.pinned-cards > li:nth-child(even) { transform: rotate(1deg); margin-top: 18px; }
+.card-pinned { padding: 32px 32px 26px; gap: 16px; box-shadow: 0 18px 30px -18px rgba(30, 34, 41, 0.35); }
+.pinned-cards .card-title { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.015em; }
+.pinned-cards .card-excerpt { font-size: 1rem; }
+.tack { position: absolute; top: -9px; right: 34px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 32%, rgba(255, 255, 255, 0.75) 0 3px, transparent 4px), var(--accent-text); box-shadow: 3px 5px 0 -1px rgba(30, 34, 41, 0.18); }
+.pinned-cards > li:nth-child(even) .tack { right: auto; left: 40px; }
+.cards .card-pinned { transform: rotate(-1deg); }
+.list-head { display: block; }
+
+/* The post: one white sheet, the tack on a pinned one, then cards for older and newer. */
+.view-entry main { max-width: 880px; padding-top: 72px; }
+.view-entry main > * + * { margin-top: 36px; }
+.sheet, .page-entry, .project-entry { position: relative; display: flex; flex-direction: column; gap: 36px; padding: 64px 72px 56px; background: var(--card); border: 1px solid var(--edge); border-radius: 20px; box-shadow: 0 24px 40px -28px rgba(30, 34, 41, 0.35); }
+.home-block .sheet { padding: 32px 40px; gap: 0; }
+.sheet > .tack { top: -10px; right: auto; left: calc(50% - 11px); }
+.col { max-width: 640px; margin-inline: 0; }
+.entry-head { display: flex; flex-direction: column; gap: 16px; }
+.post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 0.875rem; color: var(--muted); }
+.post-meta:empty { display: none; }
+.entry-title { font-size: 3rem; line-height: 1.1; font-weight: 500; letter-spacing: -0.025em; }
+.standfirst { font-family: var(--ui); font-size: 1.3125rem; line-height: 1.45; color: var(--secondary); }
+.post-date { margin-top: 4px; font-size: 0.875rem; color: var(--muted); }
+.post-author { color: var(--text); }
+.cover-full { margin: 0 -40px; }
+.cover img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.cover .shot { border-radius: 12px; }
+.cover-caption { margin: 12px 40px 0; font-size: 0.875rem; color: var(--muted); text-align: left; }
+.prose { max-width: 640px; }
+.prose > * + * { margin-top: 22px; }
+.prose p, .prose li { font-size: 1rem; line-height: 1.7; }
+.prose h2, .prose h3 { font-weight: 500; letter-spacing: -0.01em; }
+.prose h2 { font-size: 1.5rem; margin-top: 36px; }
+.prose a { color: var(--accent-text); }
+.prose blockquote { margin: 32px 0; padding: 24px 28px; background: #F4F5F7; border: 0; border-radius: 14px; }
+.prose blockquote p { font-size: 1.375rem; line-height: 1.45; font-weight: 500; font-style: normal; letter-spacing: -0.01em; }
+.prose img, .prose .photo-block > .shot { border-radius: 12px; }
+.prose figcaption { text-align: left; }
+.post-foot { display: flex; flex-direction: column; gap: 20px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 28px; border-top: 1px solid var(--line); }
+.tags a.pill { padding: 3px 11px; border-radius: 999px; border-color: var(--chip-line); }
+.author-box { border-block-color: var(--line); }
+.post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 0; border: 0; }
+.post-nav .card { gap: 4px; }
+.post-nav-label { font-size: 0.8125rem; color: var(--muted); }
+.post-nav-title { font-size: 1.125rem; font-weight: 500; }
+.post-nav-newer { grid-column: 2; text-align: right; }
+.post-comments.sheet { padding: 36px 40px; gap: 8px; }
+.comments, .comment-form, .contact-form, .support, .newsletter {
+  --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
+  --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 10px;
+  --form-button-bg: var(--invert-bg); --form-button-text: var(--invert-text); --form-button-radius: 999px;
+  --form-badge-bg: transparent; --form-badge-text: var(--secondary);
+  --form-title-font: var(--ui); --form-body-font: var(--ui); --form-ui-font: var(--ui); --form-title-weight: 500;
+}
+.comments-title { margin: 0 0 8px; font-size: 1.25rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text); }
+.comment-badge { border: 1px solid var(--chip-line); }
+.comment-replies > .comment { margin-left: 20px; padding-left: 20px; border-left: 2px solid var(--line); }
+.comment-body { font-size: 1.0667em; }
+.comment-pill { border: 0; background: var(--invert-bg); color: var(--invert-text); border-radius: 999px; }
+.cookie-notice, .cookie-change {
+  --cookie-bg: var(--card); --cookie-text: var(--text); --cookie-border: var(--edge); --cookie-radius: 16px; --cookie-shadow: 0 18px 30px -18px rgba(30, 34, 41, 0.35); --cookie-font: var(--ui);
+  --cookie-button-bg: var(--invert-bg); --cookie-button-text: var(--invert-text); --cookie-button-radius: 999px; --cookie-button-weight: 500;
+  --cookie-link: var(--accent-text); --cookie-change-gap: 11px;
+}
+.share-button { border-color: var(--chip-line); border-radius: 999px; background: var(--card); }
+.search-toggle { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
+.search-toggle:hover, .search-toggle[aria-expanded="true"] { background: var(--card); }
+.search-box { flex: 0 0 100%; order: 5; }
+.search-field { background: var(--card); border: 1px solid var(--edge); border-radius: 999px; }
+.search-page, .author-page, .not-found { padding: 40px 48px; background: var(--card); border: 1px solid var(--edge); border-radius: 20px; }
+.contents-box { border-color: var(--edge); border-radius: 14px; }
+
+@media (max-width: 900px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Phones: the Menu button is a white pill, cards stack, the sheet loses its wide padding. */
+@media (max-width: 640px) {
+  :root { --gutter: 20px; }
+  .view-home .stack { display: flex; }
+  .site-header { padding-top: 24px; }
+  .site-name { font-size: 1.375rem; }
+  .menu-phone > summary { min-height: 56px; padding: 0 22px; border-radius: 999px; background: var(--card); font-size: 1rem; box-shadow: 0 6px 14px -10px rgba(30, 34, 41, 0.35); }
+  .menu-phone-panel { background: var(--bg); }
+  main { padding-top: 56px; padding-bottom: 64px; }
+  .stack { gap: 56px; }
+  .intro-text { font-size: 2rem; }
+  .cards, .pinned-cards { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .pinned-cards > li:nth-child(even) { margin-top: 0; }
+  .sheet, .page-entry, .project-entry { padding: 40px 24px 32px; border-radius: 18px; }
+  .cover-full { margin: 0 -12px; }
+  .cover-caption { margin-inline: 12px; }
+  .entry-title { font-size: 2.125rem; }
+  .post-nav { grid-template-columns: minmax(0, 1fr); }
+  .post-nav-newer { grid-column: 1; }
+  .search-page, .author-page, .not-found { padding: 28px 20px; }
+}

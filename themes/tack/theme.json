@@ -1,0 +1,18 @@
+{
+  "name": "Tack",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["minimal"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#C8372D", "#2F55C8", "#1F7A4D", "#1E2229"],
+  "fonts": { "heading": ["Onest"], "body": ["Onest"] },
+  "layouts": [{ "id": "text-cards", "label": "Text cards", "kind": "text" }, { "id": "photo-cards", "label": "Photo cards", "kind": "photo" }],
+  "imageShape": "3:2",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

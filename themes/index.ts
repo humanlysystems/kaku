@@ -22,8 +22,28 @@ const reference = templateTheme(BUNDLED_THEMES["reference"]);
 const initial = templateTheme(BUNDLED_THEMES["initial"]);
 const rail = templateTheme(BUNDLED_THEMES["rail"]);
 const folio = templateTheme(BUNDLED_THEMES["folio"]);
+const quireTheme = templateTheme(BUNDLED_THEMES["quire"]);
+const mountTheme = templateTheme(BUNDLED_THEMES["mount"]);
+const folderTheme = templateTheme(BUNDLED_THEMES["folder"]);
+const trailTheme = templateTheme(BUNDLED_THEMES["trail"]);
+const postcardTheme = templateTheme(BUNDLED_THEMES["postcard"]);
+const silverTheme = templateTheme(BUNDLED_THEMES["silver"]);
+const leafTheme = templateTheme(BUNDLED_THEMES["leaf"]);
+const patchTheme = templateTheme(BUNDLED_THEMES["patch"]);
+const paneTheme = templateTheme(BUNDLED_THEMES["pane"]);
+const totemTheme = templateTheme(BUNDLED_THEMES["totem"]);
+const spreadTheme = templateTheme(BUNDLED_THEMES["spread"]);
+const marginTheme = templateTheme(BUNDLED_THEMES["margin"]);
+const deskTheme = templateTheme(BUNDLED_THEMES["desk"]);
+const duskTheme = templateTheme(BUNDLED_THEMES["dusk"]);
+const facetTheme = templateTheme(BUNDLED_THEMES["facet"]);
+const bylineTheme = templateTheme(BUNDLED_THEMES["byline"]);
+const squareTheme = templateTheme(BUNDLED_THEMES["square"]);
+const graphiteTheme = templateTheme(BUNDLED_THEMES["graphite"]);
+const tackTheme = templateTheme(BUNDLED_THEMES["tack"]);
+const indexTheme = templateTheme(BUNDLED_THEMES["index"]);
 
-export const THEMES: Record<ThemeName, Theme> = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio };
+export const THEMES: Record<ThemeName, Theme> = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme };
 
 /** The theme for a setting value; an unknown name falls back to Minimal rather than failing a build. */
 export const themeFor = (name: string): Theme => THEMES[name as ThemeName] ?? minimal;

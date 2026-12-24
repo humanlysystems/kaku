@@ -19,8 +19,28 @@ import reference from "./reference/theme.json";
 import initial from "./initial/theme.json";
 import rail from "./rail/theme.json";
 import folio from "./folio/theme.json";
+import quireTheme from "./quire/theme.json";
+import mountTheme from "./mount/theme.json";
+import folderTheme from "./folder/theme.json";
+import trailTheme from "./trail/theme.json";
+import postcardTheme from "./postcard/theme.json";
+import silverTheme from "./silver/theme.json";
+import leafTheme from "./leaf/theme.json";
+import patchTheme from "./patch/theme.json";
+import paneTheme from "./pane/theme.json";
+import totemTheme from "./totem/theme.json";
+import spreadTheme from "./spread/theme.json";
+import marginTheme from "./margin/theme.json";
+import deskTheme from "./desk/theme.json";
+import duskTheme from "./dusk/theme.json";
+import facetTheme from "./facet/theme.json";
+import bylineTheme from "./byline/theme.json";
+import squareTheme from "./square/theme.json";
+import graphiteTheme from "./graphite/theme.json";
+import tackTheme from "./tack/theme.json";
+import indexTheme from "./index/theme.json";
 
-export const MANIFESTS = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio } as unknown as Record<ThemeName, ThemeManifest>;
+export const MANIFESTS = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme } as unknown as Record<ThemeName, ThemeManifest>;
 
 /**
  * A bundled theme's manifest; any other name, an uploaded theme's included, reads Minimal's. Code that

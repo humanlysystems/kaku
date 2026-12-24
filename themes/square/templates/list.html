@@ -1,0 +1,9 @@
+<div class="stack">
+<div class="intro list-head"><h1 class="intro-title">{{section.name}}</h1><p class="intro-text">{{#if section.description}}{{section.description}} {{/if}}{{#if section.isProjects}}{{plural section.total "project" "projects"}}.{{else}}{{plural section.total "post" "posts"}}.{{/if}}</p></div>
+{{#if section.isProjects}}
+{{#each list.groups}}<section class="home-block"{{#if name}} aria-labelledby="project-group-{{number}}"{{/if}}>{{#if name}}<div class="block-head"><h2 class="block-title" id="project-group-{{number}}">{{name}}</h2></div>{{/if}}<ul class="tiles">{{#each entries}}{{> project-tile}}{{/each}}</ul></section>{{/each}}
+{{else}}
+<ul class="tiles">{{#each list.entries}}{{> tile}}{{/each}}</ul>
+{{/if}}
+{{> kaku/pagination}}
+</div>

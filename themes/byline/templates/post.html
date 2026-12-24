@@ -1,0 +1,16 @@
+<div class="post-grid">
+<aside class="post-side post-side-left" aria-label="On this page">{{> kaku/contents}}</aside>
+<article class="post">
+<header class="entry-head">{{#if entry.category}}<p class="lead-kicker">{{entry.category.name}}</p>{{/if}}<h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}<div class="by by-large">{{> avatar}}<span class="by-text"><span class="by-name">{{#if entry.authorProfile}}<a href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}</span><span><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt "short"}}</time>{{#if site.showReadingTime}}, {{entry.readingMinutes}} min read{{/if}}</span></span></div>{{#if entry.tags}}<ul class="chips" aria-label="Tags">{{#each entry.tags}}<li><a class="chip" href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}</header>
+{{#if comments}}<div class="action-bar">{{#if comments}}<a class="act" href="#comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>{{plural comments.count "comment" "comments"}}</a>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div>{{else}}{{#if share.underTitle}}<div class="action-bar">{{> kaku/share}}</div>{{/if}}{{/if}}
+{{#if entry.coverFull}}
+<figure class="cover"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1200px) 680px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>
+{{/if}}
+<div class="prose">{{> post-text}}</div>
+<footer class="post-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{#if share.belowPost}}<div class="action-bar">{{#if comments}}<a class="act" href="#comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>{{plural comments.count "comment" "comments"}}</a>{{/if}}{{> kaku/share}}</div>{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> kaku/newsletter}}</footer>
+{{#if comments}}
+<div class="post-comments" id="comments">{{> kaku/comments}}</div>
+{{/if}}
+</article>
+<aside class="post-side post-side-right" aria-label="Read next">{{#if related.latest}}<h2 class="side-title" id="read-next">Read next</h2><ul class="read-next">{{#each related.latest}}<li><a href="{{url}}"><span class="item-title">{{title}}</span><span class="by">{{date publishedAt "short"}}{{#if site.showReadingTime}}, {{readingMinutes}} min read{{/if}}</span></a></li>{{/each}}</ul>{{else}}{{#if related.older}}<h2 class="side-title" id="read-next">Read next</h2><ul class="read-next"><li><a href="{{related.older.url}}"><span class="item-title">{{related.older.title}}</span><span class="by">{{date related.older.publishedAt "short"}}</span></a></li></ul>{{/if}}{{/if}}</aside>
+</div>

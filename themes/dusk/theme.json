@@ -1,0 +1,18 @@
+{
+  "name": "Dusk",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["editorial"],
+  "modes": ["dark"],
+  "defaultMode": "dark",
+  "accents": ["#F0C9A0", "#9FD3B8", "#C9B8F0", "#EEF2EC"],
+  "fonts": { "heading": ["Schibsted Grotesk"], "body": ["Source Serif 4"] },
+  "layouts": [{ "id": "long-reads", "label": "Long reads", "kind": "photo" }],
+  "imageShape": "4:3",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "projects:work"],
+  "socialLinks": "footer"
+}

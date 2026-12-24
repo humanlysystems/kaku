@@ -1,0 +1,18 @@
+{
+  "name": "Pane",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["editorial", "magazine"],
+  "modes": ["dark"],
+  "defaultMode": "dark",
+  "accents": ["#8FE3C4", "#B9A8FF", "#FFC58F", "#ECEBF7"],
+  "fonts": { "heading": ["Red Hat Display"], "body": ["Red Hat Text"] },
+  "layouts": [{ "id": "window", "label": "One window", "kind": "photo" }],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "projects:work"],
+  "socialLinks": "footer"
+}

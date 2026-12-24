@@ -1,0 +1,18 @@
+{
+  "name": "Trail",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["travel"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#C4442E", "#2F6FA8", "#2E7D4F", "#2C3A44"],
+  "fonts": { "heading": ["Zilla Slab"], "body": ["Karla"] },
+  "layouts": [{ "id": "route", "label": "Sections as stops", "kind": "photo" }],
+  "imageShape": "4:3",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

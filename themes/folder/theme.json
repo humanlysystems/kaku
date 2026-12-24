@@ -1,0 +1,18 @@
+{
+  "name": "Folder",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["art-and-comic"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#FF6A5C", "#FFC531", "#3DD6A3", "#FF8BC4"],
+  "fonts": { "heading": ["Gluten"], "body": ["Figtree"] },
+  "layouts": [{ "id": "folders", "label": "Coloured folders", "kind": "photo" }],
+  "imageShape": "4:3",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "latest:notes", "projects:work"],
+  "socialLinks": "footer"
+}

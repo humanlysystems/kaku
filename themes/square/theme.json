@@ -1,0 +1,18 @@
+{
+  "name": "Square",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["minimal", "portfolio"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#2B45C2", "#B04A2F", "#2F6E4F", "#1A1C20"],
+  "fonts": { "heading": ["Funnel Display"], "body": ["Funnel Sans"] },
+  "layouts": [{ "id": "squares", "label": "Squares", "kind": "photo" }],
+  "imageShape": "3:2",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "projects:work"],
+  "socialLinks": "footer"
+}

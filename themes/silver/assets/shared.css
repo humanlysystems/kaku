@@ -1,0 +1,535 @@
+/* The shared rules of the themes built on Minimal's templates: the reset, the phone menu, lists,
+   entries and reading text, and the parts Kaku draws (comments, forms, newsletter, cookie notice,
+   share buttons, search, author pages, pinned posts, tag counts, contents list, pager). Every rule
+   reads the theme's own variables (--bg, --text, --muted, --line, --ui, --reading, --title and the
+   rest, named as in Minimal), so a theme's style.css, loaded after this file, sets the variables and
+   draws its own frame, header and footer. This file is the source; each theme carries an identical
+   copy as assets/shared.css, which loads after photos.css (stylesheets load in name order), since a
+   theme folder holds every file it loads. */
+
+
+html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+[data-text-size="small"] { font-size: 93.75%; }
+[data-text-size="large"] { font-size: 112.5%; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 0.9375rem; line-height: 1.5; }
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+img { max-width: 100%; height: auto; }
+h1, h2, h3, p, figure { margin: 0; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 12px; top: -100px; z-index: 20; padding: 10px 16px; border-radius: 22px; background: var(--invert-bg); color: var(--invert-text); font-weight: 600; }
+.skip-link:focus { top: 12px; }
+
+/* Phone menu: a <details> whose open panel covers the page. */
+.menu-phone { display: none; }
+.menu-phone > summary { list-style: none; min-height: 44px; display: inline-flex; align-items: center; font-size: 0.875rem; color: var(--text); cursor: pointer; }
+.menu-phone > summary::-webkit-details-marker { display: none; }
+.menu-open, .menu-close { display: inline-flex; align-items: center; gap: 8px; }
+.menu-close, .menu-phone[open] .menu-open { display: none; }
+.menu-phone[open] .menu-close { display: inline-flex; }
+.menu-phone-panel { position: fixed; inset: 0; z-index: -1; overflow-y: auto; padding: 104px 20px 40px; background: var(--bg); }
+.menu-phone-list { border-top: 1px solid var(--line); }
+.menu-phone-list a { display: flex; align-items: center; min-height: 57px; border-bottom: 1px solid var(--line); font-size: 1.5rem; font-weight: 500; }
+.menu-phone-list ul a { padding-left: 20px; font-size: 1.125rem; min-height: 48px; }
+.menu-phone-extra { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: calc(32px - (44px - 1.5em) / 2); font-size: 0.875rem; color: var(--muted); }
+.menu-phone-extra a { display: inline-flex; align-items: center; min-height: 44px; }
+
+
+/* Shared type. */
+.stack { display: flex; flex-direction: column; gap: 64px; }
+.label { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.more-link { align-self: flex-start; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }
+.list-head { display: flex; flex-direction: column; gap: 8px; }
+.list-title { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
+.list-subtitle { font-size: 1rem; color: var(--muted); }
+
+/* Home. */
+.intro { display: flex; flex-direction: column; gap: 4px; }
+.intro-name { font-size: 1rem; font-weight: 600; }
+.intro-tagline { font-size: 1rem; color: var(--muted); }
+.intro-text { max-width: 520px; font-size: 1.0625rem; line-height: 1.6; }
+:is(.intro-name, .intro-tagline) + .intro-text { margin-top: 20px; }
+.intro-text + .intro-text { margin-top: 12px; }
+.home-block { display: flex; flex-direction: column; gap: 28px; }
+.home-block:has(.project-rows) { gap: 16px; }
+
+/* List by year. */
+.year-list { display: flex; flex-direction: column; gap: 36px; }
+.home-block .year-list { gap: 28px; }
+.year-group { display: flex; flex-direction: column; gap: 10px; }
+.year { font-size: 0.9375rem; font-weight: 600; }
+.dated-list { display: flex; flex-direction: column; }
+.dated-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; padding: 6px 0; }
+.dated-row.no-date { grid-template-columns: minmax(0, 1fr); }
+.dated-row time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dated-list-long .dated-row { grid-template-columns: 112px minmax(0, 1fr); }
+
+/* Cards: covers at the theme's 3:2 shape; a post without one keeps a bordered text card. */
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; }
+.cards-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card, .tile { display: flex; flex-direction: column; gap: 10px; }
+.card:hover, .tile:hover { text-decoration: none; }
+.card:hover .card-title, .tile:hover .tile-title { text-decoration: underline; text-underline-offset: 3px; }
+.card-image { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); background: var(--slot); }
+.card-text { padding: 20px 18px 20px 20px; border: 1px solid var(--line); border-radius: max(var(--radius), 6px); }
+.card-date { font-size: 0.8125rem; color: var(--muted); }
+.card-title { font-size: 1.125rem; line-height: 1.35; font-weight: 600; }
+.card-excerpt { color: var(--muted); }
+
+/* Masonry: photos keep their own shape. */
+.masonry { column-count: 3; column-gap: 24px; }
+.masonry > li { break-inside: avoid; margin: 0 0 24px; }
+.tile { gap: 8px; }
+.tile-image { width: 100%; height: auto; border-radius: var(--radius); background: var(--slot); }
+.tile-title { font-size: 0.875rem; font-weight: 500; }
+.tile.card-text .tile-title { font-size: 1.125rem; font-weight: 600; line-height: 1.35; }
+
+/* Projects. */
+.project-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.project-rows > li:last-child { border-bottom: 1px solid var(--line); }
+.project-name { font-weight: 500; }
+.project-status { font-size: 0.8125rem; color: var(--muted); }
+.project-line { grid-column: 1 / -1; color: var(--muted); }
+.project-group { display: flex; flex-direction: column; gap: 6px; }
+.project { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; padding: 18px 0; border-top: 1px solid var(--line); }
+.project.no-icon { grid-template-columns: minmax(0, 1fr) auto; }
+.project > .project-icon { grid-row: span 3; }
+.project-icon { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--slot); }
+.project-icon-empty { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.375rem; font-weight: 500; }
+.project-title { font-size: 1.0625rem; font-weight: 600; }
+.project .project-line, .project .project-links { grid-column: 2 / -1; }
+.project.no-icon .project-line, .project.no-icon .project-links { grid-column: 1 / -1; }
+.project-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.875rem; }
+.project-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.project-links .more-link { align-self: auto; }
+
+/* Pages of a list. */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }
+.pager ol { display: flex; gap: 4px; }
+.pager-newer { color: var(--muted); }
+.pager-older { color: var(--accent-text); font-weight: 500; }
+.pager-off { color: var(--off); }
+.pager-number, .pager-gap { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 18px; }
+.pager-number[aria-current="page"] { background: var(--invert-bg); color: var(--invert-text); font-weight: 600; }
+
+/* Entries: text sits in a 680px column; a theme sets how wide main is. */
+.col { width: 100%; max-width: calc(680px - 2 * var(--gutter)); margin-inline: auto; }
+.width-wide .col { max-width: 912px; }
+.width-full .col { max-width: none; }
+.post, .page-entry, .project-entry { display: flex; flex-direction: column; gap: 32px; }
+.page-entry { gap: 28px; }
+.entry-head { display: flex; flex-direction: column; gap: 14px; }
+.post-meta { font-size: 0.875rem; color: var(--muted); }
+.entry-title { font-family: var(--title); font-size: 2.5rem; line-height: 1.15; letter-spacing: -0.015em; font-weight: 700; }
+.standfirst { font-family: var(--reading); font-size: 1.3125rem; line-height: 1.5; color: var(--secondary); }
+.cover-full { width: 100%; }
+.cover img { display: block; width: 100%; border-radius: var(--radius); background: var(--slot); }
+.cover-full img { aspect-ratio: 16 / 9; object-fit: cover; }
+.cover-inline img { aspect-ratio: 3 / 2; object-fit: cover; }
+.page-portrait { width: 160px; }
+.page-portrait img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; background: var(--slot); }
+.post-foot { display: flex; flex-direction: column; gap: 20px; }
+.byline { font-size: 0.875rem; color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8125rem; }
+.tags a { position: relative; display: inline-block; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 14px; color: var(--secondary); }
+.post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.875rem; }
+.post-nav a { display: flex; flex-direction: column; gap: 2px; }
+.post-nav-label { color: var(--muted); }
+.post-nav-title { font-weight: 500; }
+.post-nav a:hover .post-nav-title { text-decoration: underline; text-underline-offset: 3px; }
+.post-nav-newer { grid-column: 2; text-align: right; }
+.project-entry .project-icon { margin-bottom: 4px; }
+
+/* Reading text. */
+.prose > * + * { margin-top: 22px; }
+.prose > :first-child { margin-top: 0; }
+.prose p, .prose li { font-family: var(--reading); font-size: 1.1875rem; line-height: 1.7; }
+.prose h2, .prose h3, .prose h4 { font-family: var(--ui); font-weight: 600; line-height: 1.3; }
+.prose h2 { font-size: 1.375rem; margin-top: 34px; }
+.prose h3 { font-size: 1.125rem; margin-top: 30px; }
+.prose h4 { font-size: 1rem; margin-top: 26px; }
+.prose a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.prose ul, .prose ol { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li { line-height: 1.6; }
+.prose li > ul, .prose li > ol { margin-top: 8px; }
+.prose blockquote { margin: 30px 0 8px; padding: 0 0 0 20px; border-left: 3px solid var(--accent-text); }
+.prose blockquote + * { margin-top: 30px; }
+.prose blockquote p { font-size: 1.5rem; line-height: 1.45; font-style: italic; }
+.prose img { display: block; border-radius: var(--radius); }
+/* Pages set their headings a little looser than posts, and the policy keeps each one close to its text. */
+.page-entry .prose h2 { line-height: 1.5; }
+.prose-policy > * + * { margin-top: 10px; }
+.prose-policy h2 { margin-top: 44px; }
+.prose-policy > .policy-updated { margin-top: 32px; }
+.prose .standalone-link { font-family: var(--ui); font-size: 0.875rem; font-weight: 500; line-height: 1.5; }
+.prose .standalone-link a { text-decoration: none; }
+.prose .standalone-link a:hover { text-decoration: underline; }
+.prose p.photo-block { line-height: 0; }
+.prose figcaption { margin-top: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-align: center; }
+/* Exactly two photos in a row sit side by side; three or more keep the full column each. */
+.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) { float: left; width: calc(50% - 6px); margin-top: 30px; }
+.prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block { width: calc(50% - 6px); margin: 30px 0 30px auto; }
+.prose .photo-block:has(+ .photo-block) img, .prose .photo-block + .photo-block img { width: 100%; }
+.prose .photo-block + .photo-block + * { clear: both; }
+/* Two or more photos in one paragraph sit side by side, as the post mock shows. */
+.prose p:has(> img + img) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 30px; line-height: 0; }
+.prose p:has(> img + img) img { width: 100%; height: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.prose figure.embed iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: var(--radius); }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 40px; }
+.prose code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; padding: 1px 5px; border-radius: 4px; background: var(--slot); }
+.prose pre { overflow-x: auto; padding: 16px 18px; border-radius: 6px; background: var(--slot); font-size: 0.875rem; line-height: 1.6; }
+.prose pre code { padding: 0; background: none; font-size: inherit; }
+.prose table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+.prose th, .prose td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.prose th { font-weight: 600; }
+.prose strong { font-weight: 700; }
+
+/* 404. */
+.not-found { display: flex; flex-direction: column; gap: 14px; padding: 40px 0; }
+/* Its heading has the frame's own line height, unlike a list's title. */
+.not-found .list-title { line-height: 1.5; letter-spacing: 0; }
+.not-found-code { font-size: 0.875rem; color: var(--muted); }
+.not-found-text { max-width: 480px; font-size: 1.0625rem; color: var(--secondary); }
+.not-found-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; font-weight: 500; color: var(--accent-text); }
+
+/* Comments, the contact form and the support button, as in PostComments and MinimalContact: Charter
+   for headings and comment text, Plex for the rest, rounded fields and a pill button. */
+
+/* Comments, contact form, newsletter signup and support button: shared layout */
+.comments,.comment-form,.contact-form,.support,.newsletter{font-family:var(--form-ui-font);font-size:var(--form-size,.9375rem)}
+.comments{display:flex;flex-direction:column;gap:4px;color:var(--form-text)}
+.comments-title{margin:0 0 6px;font-family:var(--form-title-font);font-size:1.6em;font-weight:var(--form-title-weight,700);line-height:1.2}
+.comment-list,.comment-replies{list-style:none;margin:0;padding:0}
+.comment{display:flex;flex-direction:column;gap:6px;padding:18px 0 4px}
+.comment-list>.comment{border-top:1px solid var(--form-line)}
+.comment-replies>.comment{margin-left:28px;padding-left:16px;border-left:2px solid var(--form-line)}
+.comment-meta{margin:0;font-size:.8667em;color:var(--form-muted)}
+.comment-name{color:var(--form-text);font-weight:600}
+.comment-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--form-badge-bg);color:var(--form-badge-text);font-size:.8462em;font-weight:600;vertical-align:1px}
+.comment-body{font-family:var(--form-body-font);font-size:1.1333em;line-height:1.6;overflow-wrap:anywhere}
+.comment-body p{margin:0 0 .6em}
+.comment-body p:last-child{margin-bottom:0}
+.comment-body a{text-decoration:underline;text-underline-offset:3px}
+.comment-deleted-note{margin:0;font-size:.8667em;font-style:italic;color:var(--form-muted)}
+.comment-reply,.comment-cancel-reply{align-self:flex-start;display:inline-flex;align-items:center;min-height:32px;font-size:.8667em;font-weight:600;color:var(--form-text);cursor:pointer}
+.comment-reply:hover,.comment-cancel-reply:hover{text-decoration:underline;text-underline-offset:3px}
+.comments-closed{margin:12px 0 0;padding-top:18px;border-top:1px solid var(--form-line);font-size:.9333em;color:var(--form-muted)}
+
+/* Pill: a <details> holds the form. An open box drops its pill from view, since the form has its own
+   heading; the pill shows again on keyboard focus, so a keyboard can still close the box. */
+.comment-pill{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;border:var(--form-pill-border,1px solid var(--form-text));border-radius:var(--form-pill-radius,var(--form-button-radius,0));color:var(--form-pill-text,var(--form-text));font-size:.9333em;font-weight:500;cursor:pointer;list-style:none}
+.comment-pill::-webkit-details-marker{display:none}
+.comment-pill:hover{text-decoration:underline;text-underline-offset:3px}
+.comment-pill:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.pill-narrow{display:none}
+.comment-form-box[open]>.comment-pill:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+/* A Reply, or a send the server refused, opens the form without the pill. Pointing at Reply first
+   renders the form at no height: only a rendered radio takes the focus that scrolls to the form. */
+@supports selector(::details-content){
+.comments:has(.comment-reply:hover) .comment-form-box:not([open])::details-content{content-visibility:visible;height:0;overflow:clip}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-form-box:not([open])::details-content,.comments:has(.form-notice-error:target) .comment-form-box:not([open])::details-content{content-visibility:visible;height:auto;overflow:visible}
+.comments:has(.reply-radio:checked:not(#reply-to-none)) .comment-pill,.comments:has(.form-notice-error:target) .comment-pill{display:none}
+}
+
+.comment-form,.contact-form{display:flex;flex-direction:column;gap:var(--form-gap,14px);color:var(--form-text)}
+.comment-form{margin-top:24px;padding-top:18px;border-top:1px solid var(--form-line)}
+.comment-form-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.comment-form-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+/* Only the checked radio's title shows; Cancel reply hides while the form is a new comment. */
+.reply-radio:not(:checked)+.reply-title{display:none}
+.reply-radio:focus-visible+.reply-title{outline:2px solid currentColor;outline-offset:3px}
+.comment-form-head:has(#reply-to-none:checked) .comment-cancel-reply{display:none}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--form-gap,14px)}
+.form-field{display:flex;flex-direction:column;gap:6px}
+.field-label{font-size:.8667em;font-weight:600}
+.field-hint{font-weight:400;color:var(--form-muted)}
+.form-field input,.form-field textarea{box-sizing:border-box;width:100%;min-height:var(--form-field-height,44px);padding:10px 12px;border:1px solid var(--form-field-border);border-radius:var(--form-radius,0);background:var(--form-field-bg);color:var(--form-text);font:inherit}
+.form-field textarea{line-height:1.5;resize:vertical}
+.form-field input:focus-visible,.form-field textarea:focus-visible{outline:2px solid var(--form-text);outline-offset:1px}
+.form-turnstile{min-height:65px}
+.form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.form-button{min-height:var(--form-button-height,44px);padding:0 var(--form-button-padding,22px);border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font:inherit;font-weight:600;cursor:pointer}
+.form-button:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+.form-note{font-size:.8667em;color:var(--form-muted)}
+/* The honeypot sits off the page rather than display:none, which some scripts check for. */
+.form-honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.form-notices{display:contents}
+.form-notice{display:none;margin:0;padding:12px 14px;border:1px solid;border-left-width:4px;border-radius:var(--form-radius,0);font-size:.9333em;scroll-margin-top:24px}
+.form-notice:target{display:block}
+.form-notice-success{border-color:var(--form-success,#1F7A3A)}
+.form-notice-error{border-color:var(--form-error,#B42318)}
+.contact-email{margin:0;font-size:.9333em;color:var(--form-muted)}
+.contact-email a{color:var(--form-text);text-decoration:underline;text-underline-offset:3px}
+
+.newsletter{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:32px 0 0;padding-top:18px;border-top:1px solid var(--form-line);color:var(--form-text)}
+.newsletter-title{margin:0;font-family:var(--form-title-font);font-size:1.3333em;font-weight:var(--form-title-weight,700);line-height:1.3}
+.newsletter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.newsletter-row .form-field{flex:1 1 240px}
+.newsletter .form-note{margin:0}
+
+.support{margin:0}
+.support-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:var(--form-button-border,0);border-radius:var(--form-button-radius,0);background:var(--form-button-bg);color:var(--form-button-text);font-size:.8667em;font-weight:600;text-decoration:none}
+.support-link:hover{text-decoration:underline;text-underline-offset:3px}
+.support-link:focus-visible{outline:2px solid var(--form-text);outline-offset:3px}
+
+@media (max-width:600px){
+/* A phone shows the comments once their pill is pressed, or when an address or a Reply leads to them. */
+.comments-folded:not(:has(.comment-form-box[open])):not(:has(:target)):not(:target):not(:has(.reply-radio:checked:not(#reply-to-none))) .comment-list{display:none}
+.pill-wide{display:none}
+.comments-folded .pill-narrow{display:inline}
+.form-row{grid-template-columns:1fr}
+.comment-replies>.comment{margin-left:10px;padding-left:12px}
+.comment-reply,.comment-cancel-reply{min-height:44px}
+}
+
+/* The cookie notice, as in MinimalCookies: a rounded card with two pill buttons. */
+
+/* Cookie notice and privacy policy: shared layout. The card stays under every theme's open menus. */
+.cookie-notice{position:fixed;right:24px;bottom:24px;z-index:9;box-sizing:border-box;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--cookie-border);border-radius:var(--cookie-radius,0);background:var(--cookie-bg);color:var(--cookie-text);box-shadow:var(--cookie-shadow,none);font-family:var(--cookie-font,inherit);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.cookie-notice[hidden],.cookie-change[hidden]{display:none}
+.cookie-notice:focus{outline:none}
+.cookie-notice:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}
+.cookie-notice p{margin:0}
+.cookie-notice a{text-decoration:underline;text-underline-offset:3px}
+.cookie-actions{display:flex;gap:10px}
+/* Decline and Accept look the same, so neither answer is pushed. */
+.cookie-actions button{flex:1;min-height:44px;padding:0 16px;border:var(--cookie-button-border,0);border-radius:var(--cookie-button-radius,0);background:var(--cookie-button-bg);color:var(--cookie-button-text);font:inherit;font-weight:var(--cookie-button-weight,400);cursor:pointer}
+.cookie-actions button:focus-visible{outline:2px solid var(--cookie-text);outline-offset:3px}
+.prose>.cookie-change{display:inline-block;align-self:flex-start;min-height:44px;margin-top:var(--cookie-change-gap,-12px);padding:0;border:0;background:none;color:var(--cookie-link);font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.prose>.cookie-change[hidden]{display:none}
+.prose>.cookie-change:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.page-body .prose:has(>.policy-updated){max-width:680px}
+.prose>.policy-updated{font-size:.875rem;opacity:.75}
+@media (max-width:600px){.cookie-notice{right:16px;bottom:16px;left:16px;width:auto;max-width:none}}
+@media print{.cookie-notice{display:none}}
+
+.cookie-notice, .cookie-change {
+  --cookie-bg: var(--field-bg); --cookie-text: var(--text); --cookie-border: var(--chip-line); --cookie-radius: 14px; --cookie-shadow: 0 12px 32px rgba(0,0,0,.12); --cookie-font: var(--ui);
+  --cookie-button-bg: var(--invert-bg); --cookie-button-text: var(--invert-text); --cookie-button-radius: 22px; --cookie-button-weight: 500;
+  --cookie-link: var(--accent-text); --cookie-change-gap: 11px;
+}
+.comments, .comment-form, .contact-form, .support, .newsletter {
+  --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
+  --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;
+  --form-button-bg: var(--invert-bg); --form-button-text: var(--invert-text); --form-button-radius: 22px;
+  --form-badge-bg: var(--invert-bg); --form-badge-text: var(--invert-text);
+  --form-title-font: var(--title); --form-body-font: var(--reading); --form-ui-font: var(--ui);
+}
+.contact-form { --form-gap: 16px; margin-top: 36px; }
+/* The post mock's comments: a small capital label, ruled comments and replies set in by 20px. */
+.post-comments { margin-top: 56px; }
+.comments { gap: 0; }
+/* The list carries the space above the pill, so the pill sits close to the heading while phones keep the list folded. */
+.comment-list:has(~ .comment-form-box) { margin-bottom: 15px; }
+.comment-pill { margin-top: 1px; }
+.comment-form { margin-top: 9px; }
+.comments-title { margin: 0 0 16px; font-family: var(--ui); font-size: 0.8125rem; font-weight: 600; line-height: 1.5; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.comment { padding: 16px 0; }
+.comment-replies > .comment { margin-left: 20px; padding-left: 20px; border-top: 1px solid var(--line); }
+
+/* Share buttons, as in MinimalPostShareTitle, MinimalPostShareBelow and MinimalPostSharePhone: pills
+   on the field background, a little larger below the post. Copy link and Share… stay hidden until
+   Kaku's share script finds the browser can do them; Share… is for phones only. */
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.share-label { font-size: 0.8125rem; color: var(--muted); }
+.share-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 18px; background: var(--field-bg); font: inherit; font-size: 0.8125rem; color: var(--text); cursor: pointer; }
+.share-button:hover { text-decoration: none; border-color: var(--muted); }
+.share-button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.post-foot .share-button, .page-share .share-button { min-height: 36px; padding: 0 14px; }
+.share-status { flex-basis: 100%; margin-top: -2px; font-size: 0.8125rem; color: var(--share-ok, #1F7A3A); }
+.share-status:empty { display: none; }
+[data-mode="dark"] .share-status { --share-ok: #5BC27D; }
+@media (prefers-color-scheme: dark) { [data-mode="auto"] .share-status { --share-ok: #5BC27D; } }
+.share-item-native { display: none; }
+.cover-caption { margin-top: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-align: center; }
+@media (max-width: 640px) {
+  .share { flex-direction: column; align-items: flex-start; }
+  .share-list { flex-wrap: wrap; }
+  .share-button, .post-foot .share-button, .page-share .share-button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 0.875rem; }
+  .share-button svg { width: 16px; height: 16px; }
+  .share-item-native:not([hidden]) { display: list-item; }
+  /* A phone with a share sheet offers Copy link and Share… only: the sheet holds every network. */
+  .share[data-share-sheet] .share-item-network { display: none; }
+}
+
+@media (max-width: 899px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .masonry { column-count: 2; }
+}
+
+@media (max-width: 640px) {
+  :root { --gutter: 20px; }
+  /* The open menu panel sits under the header, which stays above the page. */
+  .site-header { position: relative; z-index: 10; }
+  .menu-desktop { display: none; }
+  .menu-phone { display: block; }
+  .stack { gap: 48px; }
+  .project-name, .standalone-link a, .site-footer a, .tags a, .not-found-links a, .more-link, .project-link, .pager a { position: relative; }
+  .post-nav a { min-height: 44px; }
+  .dated-row a::after, .project-name::after, .standalone-link a::after, .site-footer a::after, .tags a::after, .not-found-links a::after, .more-link::after, .project-link::after, .pager a::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+  .dated-row { position: relative; grid-template-columns: 64px minmax(0, 1fr); }
+  .dated-list-long .dated-row { grid-template-columns: 104px minmax(0, 1fr); }
+  .pager-number, .pager-gap { width: 44px; height: 44px; border-radius: 22px; }
+  .entry-title { font-size: 2rem; }
+}
+
+@media (max-width: 560px) {
+  .cards, .cards-2 { grid-template-columns: minmax(0, 1fr); }
+  .masonry { column-count: 1; }
+  .dated-list-long .dated-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* Loading frames (photos.css) keep each picture's final size while it loads: covers and card images
+   take their shape from aspect-ratio, the rest from their width and height. */
+.cover .shot, .card-shot, .tile-shot { border-radius: var(--radius); }
+.page-portrait.shot, .author-photo, .author-box-photo { border-radius: 50%; }
+/* A photo in the text fills the column: a frame needs its width before the file arrives, and an
+   img only knows its own width once loaded. */
+.prose .photo-block > .shot { border-radius: var(--radius); }
+/* A masonry photo whose size is unknown keeps the theme's shape until it arrives. */
+.js .tile-shot:not(:has(img[height])):not(:has(img.loaded)) { aspect-ratio: 3 / 2; }
+
+/* Search, as in MinimalSearchOpen, MinimalSearchPhone, MinimalSearchResults and MinimalSearchEmpty. */
+.site-header:has(.search-toggle) .menu-desktop { margin-left: auto; }
+.search-toggle { flex: none; width: 36px; height: 36px; margin-left: 2px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer; }
+.search-toggle:hover { text-decoration: none; }
+.search-toggle[aria-expanded="true"] { background: var(--pressed); }
+.search-box { flex: 0 0 100%; order: 1; padding-top: 16px; }
+.search-box[hidden] { display: none; }
+.site-header:has(.search-box:not([hidden])) + main { padding-top: 48px; }
+.search-box form, .search-form { display: flex; align-items: center; gap: 12px; }
+.search-box label, .search-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.search-field { flex: 1; min-width: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--text); border-radius: 24px; color: var(--muted); }
+.search-field svg { flex: none; }
+.search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 1rem; color: var(--text); }
+.search-field input:focus-visible { outline: none; }
+/* The mocks draw no clear button inside the field; Close and the Escape key close the box. */
+.search-field input::-webkit-search-cancel-button { appearance: none; }
+.search-box button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 0.875rem; color: var(--text); cursor: pointer; }
+.search-box button:focus-visible, .search-form button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+.search-status { margin: 16px 0 4px; font-size: 0.8125rem; color: var(--muted); }
+.search-status:empty { margin: 0; }
+.search-live > li { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); }
+.search-live > li:last-child { border-bottom: 1px solid var(--line); }
+.search-live > li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.search-live a { font-weight: 600; }
+.search-result-meta { font-size: 0.8125rem; color: var(--muted); }
+.search-live .search-result-meta { white-space: nowrap; }
+.search-result-excerpt { font-size: 0.875rem; color: var(--secondary); }
+.search-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 0.875rem; font-weight: 500; color: var(--accent-text); }
+.search-all[hidden] { display: none; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+.search-page { display: flex; flex-direction: column; gap: 56px; }
+.search-head { display: flex; flex-direction: column; gap: 20px; }
+.search-form { flex-wrap: wrap; }
+.search-form .search-field { flex: 1 1 260px; }
+.search-form button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: var(--invert-bg); color: var(--invert-text); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+.search-results { display: flex; flex-direction: column; gap: 4px; margin-top: 20px; }
+.search-results h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 400; color: var(--muted); }
+.search-results ol { border-bottom: 1px solid var(--line); }
+.search-results li { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }
+.search-results li > a { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
+.search-results li > p { margin-top: 2px; color: var(--secondary); }
+.search-empty { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+.search-empty p:first-child { font-size: 1.0625rem; font-weight: 600; }
+.search-empty p + p { color: var(--secondary); }
+/* Recent posts and tags are part of the stored page, shown only beside the no-results note. */
+.search-suggestion { display: none; flex-direction: column; gap: 14px; }
+.search-page:has(.search-empty) .search-suggestion { display: flex; }
+
+/* Author pages and the author box, as in MinimalAuthor and MinimalPostAuthorBox. */
+.author-page { gap: 56px; }
+.author-head { display: flex; flex-direction: column; gap: 16px; }
+.author-photo { width: 96px; height: 96px; flex: none; }
+.author-photo img, .author-box-photo img { width: 100%; height: 100%; object-fit: cover; }
+.author-intro { display: flex; flex-direction: column; gap: 8px; }
+.author-bio { max-width: 34em; font-family: var(--reading); font-size: 1.1875rem; line-height: 1.6; color: var(--secondary); }
+.author-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.875rem; color: var(--secondary); }
+.author-links a { text-decoration: underline; text-decoration-color: var(--badge-line); text-underline-offset: 3px; }
+.author-links a:hover { text-decoration-color: currentColor; }
+.author-posts { display: flex; flex-direction: column; gap: 12px; }
+.author-posts h2 { font-weight: 400; }
+.post-author { color: var(--text); font-weight: 500; }
+.author-box { display: flex; align-items: flex-start; gap: 18px; margin-block: 12px; padding: 24px 0; border-block: 1px solid var(--line); }
+.author-box-photo { width: 64px; height: 64px; flex: none; }
+.author-box-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.author-box-name { font-size: 1rem; font-weight: 600; }
+.author-box .author-bio { max-width: none; font-size: 1.0625rem; }
+.author-box + .post-nav { padding-top: 0; border-top: 0; }
+
+/* Pinned posts on the home page, as in MinimalHomePinned. */
+.pinned-cell { display: flex; align-items: center; }
+.pinned-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--badge-line); border-radius: 11px; font-size: 0.75rem; font-weight: 500; color: var(--secondary); white-space: nowrap; }
+.pinned-title { display: flex; flex-direction: column; }
+.pinned-title time { font-size: 0.8125rem; }
+
+/* Tag counts, as in MinimalTagCounts and MinimalSearchEmpty. */
+.list-count { font-weight: 400; color: var(--muted); }
+.tag-counts { display: flex; flex-direction: column; gap: 14px; }
+.tag-count-list { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.tag-count-list a[aria-current] { font-weight: 600; }
+.tag-count { color: var(--muted); }
+
+/* The contents list, as in MinimalPostContentsPhone: a box above the text that folds away. */
+.post-body { display: flex; flex-direction: column; gap: 32px; }
+.contents-box { padding: 0 16px; border: 1px solid var(--chip-line); border-radius: 8px; }
+.contents-summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
+.contents-summary::-webkit-details-marker { display: none; }
+.contents-summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+.contents-title { font-size: 0.9375rem; font-weight: 600; }
+.contents-count { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--muted); }
+.contents-box[open] .contents-chevron { transform: rotate(180deg); }
+.contents-list { padding-bottom: 4px; }
+.contents-list a { min-height: 44px; display: flex; align-items: center; border-top: 1px solid var(--line); font-size: 0.9375rem; line-height: 1.35; color: var(--text); }
+
+/* Galleries reach past the text column to 912px, as in MinimalPostGallery, with its Polaroid frames
+   and the full-screen view's type from MinimalLightbox. */
+.prose > .gallery { width: min(912px, 100vw - 2 * var(--gutter)); margin: 40px 0 40px 50%; translate: -50% 0; gap: 32px 28px; }
+.kaku-frame-polaroid .gallery-item { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.08); }
+.kaku-frame-polaroid :is(.gallery-item, .photo-block) figcaption { font-family: var(--reading); font-size: 0.9375rem; font-style: italic; line-height: 1.35; }
+.kaku-frame-polaroid.kaku-caption-band .gallery-item figcaption { padding: 9px 4px 24px; }
+.kaku-viewer { font-family: var(--ui); }
+.kaku-viewer-caption { font-family: var(--reading); }
+.kaku-text-justify .prose > p { hyphenate-limit-chars: 6 3 3; }
+
+@media (min-width: 900px) {
+  .prose > .gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+
+@media (max-width: 640px) {
+  .site-header:has(.search-toggle) { gap: 16px 12px; }
+  .site-header:has(.search-box:not([hidden])) { flex-wrap: wrap; }
+  .search-toggle { order: 1; width: 44px; height: 44px; margin-left: auto; }
+  .search-toggle svg, .search-field svg { width: 18px; height: 18px; }
+  .site-header:has(.search-toggle) .menu-phone { order: 2; }
+  .search-box { order: 3; padding-top: 8px; }
+  .search-box form { gap: 8px; }
+  .search-box .search-field { padding: 0 16px; gap: 8px; }
+  .search-status { margin: 14px 0 4px; }
+  .search-live > li > span:first-child { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .search-live .search-result-meta { white-space: normal; }
+  .author-page { gap: 40px; }
+  .author-page .list-title { font-size: 1.625rem; }
+  .author-photo { width: 80px; height: 80px; }
+  .author-box { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px 14px; }
+  .author-box:not(:has(.author-box-photo)) { grid-template-columns: minmax(0, 1fr); }
+  .author-box-photo { width: 56px; height: 56px; }
+  .author-box-text { display: contents; }
+  .author-box-text > :not(.author-box-name) { grid-column: 1 / -1; }
+  .pinned-row { grid-template-columns: 72px minmax(0, 1fr); }
+  .tag-count-list a, .author-links a { position: relative; }
+  .tag-count-list a::after, .author-links a::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+}

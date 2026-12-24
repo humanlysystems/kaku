@@ -1,0 +1,17 @@
+<article class="post">
+<header class="entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}</header>
+<dl class="entry-facts"><div><dt class="visually-hidden">Published</dt><dd><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></dd></div>{{#if entry.authorProfile.showBox}}<div><dt class="visually-hidden">Author</dt><dd><a class="post-author" href="{{entry.authorProfile.url}}"><span class="mark">{{entry.authorProfile.name}}</span></a></dd></div>{{/if}}{{#if entry.category}}<div><dt class="visually-hidden">Category</dt><dd>{{entry.category.name}}</dd></div>{{/if}}{{#if site.showReadingTime}}<div><dt class="visually-hidden">Length</dt><dd>{{entry.readingMinutes}} min read</dd></div>{{/if}}{{#if entry.tags}}<div><dt class="visually-hidden">Tags</dt><dd class="row-tags">{{#each entry.tags}}<a class="tag" href="{{url}}">{{label}}</a>{{/each}}</dd></div>{{/if}}</dl>
+{{#if share.underTitle}}{{> kaku/share}}{{/if}}
+{{#if entry.coverFull}}
+<figure class="cover cover-full"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 680px) 640px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>
+{{/if}}
+{{#if entry.contents}}
+<div class="post-body">{{> kaku/contents}}<div class="prose">{{> post-text}}</div></div>
+{{else}}
+<div class="prose">{{> post-text}}</div>
+{{/if}}
+<footer class="post-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}</footer>
+</article>
+{{#if comments}}
+<div class="post-comments">{{> kaku/comments}}</div>
+{{/if}}

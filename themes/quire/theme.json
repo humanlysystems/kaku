@@ -1,0 +1,18 @@
+{
+  "name": "Quire",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["editorial", "minimal"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#5B3F8C", "#2F6B4F", "#9B2F4E", "#1D1B24"],
+  "fonts": { "heading": ["Crimson Pro"], "body": ["Crimson Pro"] },
+  "layouts": [{ "id": "column", "label": "One calm column", "kind": "text" }],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog"],
+  "socialLinks": "footer"
+}

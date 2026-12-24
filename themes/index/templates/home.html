@@ -1,0 +1,23 @@
+<div class="index-page">
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{#each home.blocks}}
+{{#if intro}}
+<section class="index-intro" aria-label="Introduction">{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
+{{/if}}
+{{#if latest}}
+<section class="index-block" aria-labelledby="home-block-{{number}}"><h2 class="index-label" id="home-block-{{number}}">{{latest.section.name}}</h2>
+{{#if latest.pinned}}<h3 class="index-year">Pinned</h3><ol class="index-list">{{#each latest.pinned}}<li><a class="index-row" href="{{url}}"><span class="index-title">{{title}}</span><span class="index-section">{{latest.section.name}}</span>{{#if latest.section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}</a></li>{{/each}}</ol>{{/if}}
+{{#each latest.years}}<h3 class="index-year">{{year}}</h3><ol class="index-list">{{#each entries}}<li><a class="index-row" href="{{url}}"><span class="index-title">{{title}}</span><span class="index-section">{{latest.section.name}}</span>{{#if latest.section.showDates}}<time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time>{{/if}}</a></li>{{/each}}</ol>{{/each}}
+<p class="index-foot"><span>{{plural latest.section.total "entry" "entries"}}</span><a href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></p></section>
+{{/if}}
+{{#if projects}}
+<section class="index-block" aria-labelledby="home-block-{{number}}"><h2 class="index-label" id="home-block-{{number}}">{{projects.section.name}}</h2>
+<ol class="index-list">{{#each projects.entries}}<li><a class="index-row" href="{{project.url}}"><span class="index-title">{{title}}{{#if project.line}}<span class="index-line">{{project.line}}</span>{{/if}}</span><span class="index-section">{{projects.section.name}}</span><span class="index-status">{{project.status}}</span></a></li>{{/each}}</ol>
+<p class="index-foot"><span>{{plural projects.section.total "project" "projects"}}</span><a href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></p></section>
+{{/if}}
+{{#if page}}
+<section class="index-block" aria-labelledby="home-block-{{number}}"><h2 class="index-label" id="home-block-{{number}}">{{page.entry.title}}</h2><div class="prose">{{page.entry.html}}</div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

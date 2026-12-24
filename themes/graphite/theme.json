@@ -1,0 +1,18 @@
+{
+  "name": "Graphite",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["minimal", "editorial"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#2E3033", "#2D4F7C", "#5B4A3A", "#3F5E4A"],
+  "fonts": { "heading": ["Public Sans"], "body": ["Public Sans"] },
+  "layouts": [{ "id": "column", "label": "One column", "kind": "text" }],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "projects:work"],
+  "socialLinks": "footer"
+}

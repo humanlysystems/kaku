@@ -1,0 +1,1 @@
+{{#if entry.authorProfile.photo}}<span class="shot av"><img src="{{entry.authorProfile.photo.url}}" alt=""{{#if entry.authorProfile.photo.hasSize}} width="{{entry.authorProfile.photo.width}}" height="{{entry.authorProfile.photo.height}}"{{/if}} loading="lazy" decoding="async"></span>{{else}}<span class="av" aria-hidden="true">{{first-letter entry.author}}</span>{{/if}}

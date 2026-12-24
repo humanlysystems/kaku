@@ -20,8 +20,28 @@ import referenceManifest from "../../../themes/reference/theme.json";
 import initialManifest from "../../../themes/initial/theme.json";
 import railManifest from "../../../themes/rail/theme.json";
 import folioManifest from "../../../themes/folio/theme.json";
+import quireThemeManifest from "../../../themes/quire/theme.json";
+import mountThemeManifest from "../../../themes/mount/theme.json";
+import folderThemeManifest from "../../../themes/folder/theme.json";
+import trailThemeManifest from "../../../themes/trail/theme.json";
+import postcardThemeManifest from "../../../themes/postcard/theme.json";
+import silverThemeManifest from "../../../themes/silver/theme.json";
+import leafThemeManifest from "../../../themes/leaf/theme.json";
+import patchThemeManifest from "../../../themes/patch/theme.json";
+import paneThemeManifest from "../../../themes/pane/theme.json";
+import totemThemeManifest from "../../../themes/totem/theme.json";
+import spreadThemeManifest from "../../../themes/spread/theme.json";
+import marginThemeManifest from "../../../themes/margin/theme.json";
+import deskThemeManifest from "../../../themes/desk/theme.json";
+import duskThemeManifest from "../../../themes/dusk/theme.json";
+import facetThemeManifest from "../../../themes/facet/theme.json";
+import bylineThemeManifest from "../../../themes/byline/theme.json";
+import squareThemeManifest from "../../../themes/square/theme.json";
+import graphiteThemeManifest from "../../../themes/graphite/theme.json";
+import tackThemeManifest from "../../../themes/tack/theme.json";
+import indexThemeManifest from "../../../themes/index/theme.json";
 
-export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "front-page" | "gazette" | "interview" | "journal" | "panel" | "reference" | "initial" | "rail" | "folio";
+export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "front-page" | "gazette" | "interview" | "journal" | "panel" | "reference" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire";
 /** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
 export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
@@ -280,6 +300,146 @@ export const THEMES: ThemeDefinition[] = [
     homePage: "A table of contents in parts",
     preview: { background: "#EFEFEC", ink: "#1F1E1C", siteName: "YOUR SITE", sideMenu: false },
     shapes: { contents: "lines" },
+  }),
+  definition("index", {
+    manifest: indexThemeManifest as ThemeManifestFile,
+    description: "Dense index, one line each",
+    homePage: "Intro, then every entry by year",
+    preview: { background: "#FFFFFF", ink: "#202124", siteName: "Your Site", sideMenu: true },
+    shapes: { "index-list": "lines" },
+  }),
+  definition("tack", {
+    manifest: tackThemeManifest as ThemeManifestFile,
+    description: "Text cards on a grey board",
+    homePage: "Intro, pinned posts, latest as cards",
+    preview: { background: "#ECEEF1", ink: "#1E2229", siteName: "Your Site", sideMenu: false },
+    shapes: { "text-cards": "cards", "photo-cards": "cards" },
+  }),
+  definition("graphite", {
+    manifest: graphiteThemeManifest as ThemeManifestFile,
+    description: "Pencil greys, one column",
+    homePage: "Intro, then the latest posts",
+    preview: { background: "#FFFFFF", ink: "#2E3033", siteName: "Your Site", sideMenu: false },
+    shapes: { "column": "lines" },
+  }),
+  definition("square", {
+    manifest: squareThemeManifest as ThemeManifestFile,
+    description: "Everything in squares",
+    homePage: "Intro, then posts and projects as squares",
+    preview: { background: "#FFFFFF", ink: "#1A1C20", siteName: "Your Site", sideMenu: false },
+    shapes: { "squares": "grid" },
+  }),
+  definition("byline", {
+    manifest: bylineThemeManifest as ThemeManifestFile,
+    description: "The post page comes first",
+    homePage: "Latest post as a lead, then each section",
+    preview: { background: "#FFFFFF", ink: "#1B2330", siteName: "Your Site", sideMenu: false },
+    shapes: { "story-list": "thumb-list" },
+  }),
+  definition("facet", {
+    manifest: facetThemeManifest as ThemeManifestFile,
+    description: "Ruled sheet, offset frames",
+    homePage: "Intro, a framed lead, then sections side by side",
+    preview: { background: "#E8E9EC", ink: "#22242A", siteName: "Your Site", sideMenu: false },
+    shapes: { "ruled-sheet": "offset" },
+  }),
+  definition("dusk", {
+    manifest: duskThemeManifest as ThemeManifestFile,
+    description: "Long reads in bottle green",
+    homePage: "Headline, a lead post, then rows with photos",
+    preview: { background: "#13201C", ink: "#EEF2EC", siteName: "Your Site", sideMenu: false },
+    shapes: { "long-reads": "thumb-list" },
+  }),
+  definition("desk", {
+    manifest: deskThemeManifest as ThemeManifestFile,
+    description: "A reading app with a highlighter",
+    homePage: "The feed, with the other sections in a side column",
+    preview: { background: "#FFFFFF", ink: "#262626", siteName: "Your Site", sideMenu: false },
+    shapes: { "feed-side": "thumb-list" },
+  }),
+  definition("margin", {
+    manifest: marginThemeManifest as ThemeManifestFile,
+    description: "Ruled page, red margin line",
+    homePage: "Intro, then sections with dates in the margin",
+    preview: { background: "#F8F7FC", ink: "#1B1934", siteName: "Your Site", sideMenu: false },
+    shapes: { "ruled-page": "lines" },
+  }),
+  definition("spread", {
+    manifest: spreadThemeManifest as ThemeManifestFile,
+    description: "Headlines inside the photos",
+    homePage: "A lead story, then story cards",
+    preview: { background: "#FFFFFF", ink: "#241B3A", siteName: "Your Site", sideMenu: false },
+    shapes: { "story-cards": "cards" },
+  }),
+  definition("totem", {
+    manifest: totemThemeManifest as ThemeManifestFile,
+    description: "Dark, the name down the spine",
+    homePage: "The author's headline, then the feed beside the other sections",
+    preview: { background: "#1F1A23", ink: "#F2ECF4", siteName: "Your Site", sideMenu: true },
+    shapes: { "spine": "thumb-list" },
+  }),
+  definition("pane", {
+    manifest: paneThemeManifest as ThemeManifestFile,
+    description: "One window on a night backdrop",
+    homePage: "Headline, a lead beside the next posts, then panels",
+    preview: { background: "#0F0E24", ink: "#ECEBF7", siteName: "Your Site", sideMenu: false },
+    shapes: { "window": "offset" },
+  }),
+  definition("patch", {
+    manifest: patchThemeManifest as ThemeManifestFile,
+    description: "Search first, reading bars",
+    homePage: "Intro, posts with reading bars, then the other sections",
+    preview: { background: "#FFFFFF", ink: "#0E2A47", siteName: "Your Site", sideMenu: false },
+    shapes: { "reading-bars": "thumb-list" },
+  }),
+  definition("leaf", {
+    manifest: leafThemeManifest as ThemeManifestFile,
+    description: "Photos on the left, story on the right",
+    homePage: "Each post as a photo beside its story",
+    preview: { background: "#FFFFFF", ink: "#22262A", siteName: "Your Site", sideMenu: false },
+    shapes: { "photo-story": "alternating" },
+  }),
+  definition("silver", {
+    manifest: silverThemeManifest as ThemeManifestFile,
+    description: "Dark, notes on a film strip",
+    homePage: "The newest post full screen, then a film strip",
+    preview: { background: "#1B1A18", ink: "#E4E1DA", siteName: "Your Site", sideMenu: false },
+    shapes: { "film-strip": "grid" },
+  }),
+  definition("postcard", {
+    manifest: postcardThemeManifest as ThemeManifestFile,
+    description: "A table of postcards",
+    homePage: "A table of postcards in two widths",
+    preview: { background: "#FFFFFF", ink: "#1C2230", siteName: "Your Site", sideMenu: false },
+    shapes: { "postcards": "cards" },
+  }),
+  definition("trail", {
+    manifest: trailThemeManifest as ThemeManifestFile,
+    description: "Sections as stops on a route",
+    homePage: "Each section as a stop, photo and posts",
+    preview: { background: "#FFFFFF", ink: "#2C3A44", siteName: "Your Site", sideMenu: false },
+    shapes: { "route": "alternating" },
+  }),
+  definition("folder", {
+    manifest: folderThemeManifest as ThemeManifestFile,
+    description: "Coloured folders with tabs",
+    homePage: "Each section as a coloured folder with a tab",
+    preview: { background: "#3034C4", ink: "#FFFFFF", siteName: "Your Site", sideMenu: false },
+    shapes: { "folders": "cards" },
+  }),
+  definition("mount", {
+    manifest: mountThemeManifest as ThemeManifestFile,
+    description: "Work mounted on a green mat",
+    homePage: "Work first, as a mosaic of plates",
+    preview: { background: "#D3DACB", ink: "#15181A", siteName: "Your Site", sideMenu: false },
+    shapes: { "mounted": "grid" },
+  }),
+  definition("quire", {
+    manifest: quireThemeManifest as ThemeManifestFile,
+    description: "One calm column for long reading",
+    homePage: "One reading column with an author row",
+    preview: { background: "#FFFFFF", ink: "#1D1B24", siteName: "Your Site", sideMenu: false },
+    shapes: { "column": "thumb-list" },
   }),
 ];
 

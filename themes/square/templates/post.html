@@ -1,0 +1,18 @@
+<article class="post">
+<header class="entry-head{{#if entry.coverFull}} entry-head-cover{{/if}}"><div class="entry-words"><p class="post-meta">{{#if entry.category}}<span class="post-category">{{entry.category.name}}</span>, {{/if}}{{#if entry.authorProfile.showBox}}<a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>{{#if site.showReadingTime}}, {{entry.readingMinutes}} min read{{/if}}</p><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</div>
+{{#if entry.coverFull}}<figure class="cover"><span class="shot sq"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 1140px) 520px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{> cover-caption}}</figure>{{/if}}</header>
+{{#if entry.contents}}
+<div class="post-body col">{{> kaku/contents}}<div class="prose">{{> post-text}}</div></div>
+{{else}}
+<div class="prose col">{{> post-text}}</div>
+{{/if}}
+<footer class="post-foot col">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{> kaku/newsletter}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}</footer>
+{{#if comments}}
+<div class="post-comments col">{{> kaku/comments}}</div>
+{{/if}}
+</article>
+{{#if related.latest}}
+<section class="home-block more-posts" aria-labelledby="more-posts"><div class="block-head"><h2 class="block-title" id="more-posts">More to read</h2></div><ul class="tiles">{{#each related.latest}}{{> tile}}{{/each}}</ul></section>
+{{else}}
+{{#if related.older}}{{> post-nav}}{{else}}{{#if related.newer}}{{> post-nav}}{{/if}}{{/if}}
+{{/if}}

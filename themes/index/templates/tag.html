@@ -1,0 +1,6 @@
+<div class="index-page">
+<div class="list-head"><h1 class="list-title">Tagged “{{tag.name}}” <span class="list-count">{{plural tag.count "post" "posts"}}</span></h1>{{#if list.pagination.paged}}<p class="list-subtitle">Page {{list.pagination.page}} of {{list.pagination.pages}}</p>{{/if}}</div>
+{{#each list.years}}<section class="index-block" aria-labelledby="year-{{year}}"><h2 class="index-year" id="year-{{year}}">{{year}}</h2><ol class="index-list">{{#each entries}}<li><a class="index-row" href="{{url}}"><span class="index-title">{{title}}</span><span class="index-section">{{#if category}}{{category.name}}{{/if}}</span><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a></li>{{/each}}</ol></section>{{/each}}
+{{> kaku/pagination}}
+<section class="tag-counts" aria-labelledby="all-tags"><h2 class="index-year" id="all-tags">All tags</h2>{{> tag-counts}}</section>
+</div>

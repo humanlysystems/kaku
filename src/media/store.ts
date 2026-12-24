@@ -131,8 +131,14 @@ export async function storeVariant(env: Env, media: MediaRow, width: number, byt
 }
 
 /** Deletes a file and its sized copies from R2 and then its row. */
+/**
+ * Deletes a trashed file. The row goes first, and only while the file is still trashed and unused:
+ * a file restored and picked again after the purge listed it keeps its row and its stored objects.
+ * Objects left behind when the delete below fails are swept by removeOrphanFiles.
+ */
 export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key" | "variants_json">): Promise<void> {
+  const claimed = await env.DB.prepare("DELETE FROM media WHERE id = ? AND trashed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_refs WHERE media_id = media.id) RETURNING id").bind(media.id).first();
+  if (!claimed) return;
   const widths = JSON.parse(media.variants_json) as number[];
   await env.MEDIA.delete([media.r2_key, ...widths.map((width) => variantKey(media.r2_key, width))]);
-  await env.DB.prepare("DELETE FROM media WHERE id = ?").bind(media.id).run();
 }

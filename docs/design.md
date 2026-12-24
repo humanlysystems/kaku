@@ -225,7 +225,7 @@ Each site has its own R2 bucket, and inside it each kind of file has its own pre
 - **Half-finished uploads.** The file goes to R2 first, then its D1 row; if the row fails the file is deleted. A daily job removes any R2 file older than a day that has no row.
 - **Picking a file.** A cover, a project icon, the site icon and the share image must each be a file in Media that is not in the trash. The server checks a cover on every save; it checks the other three only when they change, as it does for profile photos, so a file trashed later never blocks saving the rest. The check holds inside the save itself, so a file trashed a moment before refuses the save. Restoring a revision whose cover or icon has since left Media keeps the entry's current one.
 - **Serving.** `/media/<key>` streams from R2 with a one-year immutable cache header; a replaced image gets a new key.
-- **Deleting.** A file is in use while any working copy, published copy, kept revision, kept site version, menu or setting refers to it (`media_refs`). Deleting an unused file moves it to a trash kept for 30 days; it is removed for good only if still unused then.
+- **Deleting.** A file is in use while any working copy, published copy, kept revision, kept site version, menu or setting refers to it (`media_refs`). Deleting an unused file moves it to a trash kept for 30 days; it is removed for good only if still unused and still in the trash at that moment, so a file restored while the purge runs stays.
 
 ## Sign-in and security
 

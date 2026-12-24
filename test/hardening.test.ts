@@ -6,6 +6,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { type EntryRow, saveWorkingCopy, type WorkingCopy } from "../src/content/entries";
 import { randomId } from "../src/lib/crypto";
+import { purgeMedia } from "../src/media/store";
 import { isJsonBody } from "../src/http/respond";
 import { call, signedInAs } from "./helpers";
 
@@ -78,6 +79,30 @@ describe("security review fixes", () => {
     expect((await call(`/ctrl/api/entries/${id}/revisions/${old.id}/restore`, { body: { version }, cookie })).status).toBe(200);
     ({ entry } = await json<{ entry: { version: number; fields_json: string } }>(await call(`/ctrl/api/entries/${id}`, { cookie })));
     expect(JSON.parse((entry as unknown as { fields_json: string }).fields_json).iconMediaId).toBe(second.id);
+  });
+
+  it("gives no reference to a trashed file named as an icon outside a project", async () => {
+    const cookie = await signedInAs("post-icon@site.example", "owner");
+    const media = await upload(cookie);
+    await env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ?").bind(new Date().toISOString(), media.id).run();
+    const post = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    const { entry } = await json<{ entry: { version: number } }>(await call(`/ctrl/api/entries/${post.id}`, { cookie }));
+    await call(`/ctrl/api/entries/${post.id}`, { method: "PUT", body: { version: entry.version, fields: { iconMediaId: media.id } }, cookie });
+    expect(await env.DB.prepare("SELECT 1 FROM media_refs WHERE media_id = ?").bind(media.id).first()).toBeNull();
+  });
+
+  it("leaves a file the purge listed alone when it was restored before the delete", async () => {
+    const cookie = await signedInAs("purge-race@site.example", "owner");
+    const media = await upload(cookie);
+    const row = (await env.DB.prepare("SELECT id, r2_key, variants_json FROM media WHERE id = ?").bind(media.id).first<{ id: string; r2_key: string; variants_json: string }>())!;
+    // Listed by the purge while trashed, then restored before purgeMedia runs.
+    await purgeMedia(env, row);
+    expect(await env.DB.prepare("SELECT 1 FROM media WHERE id = ?").bind(media.id).first()).not.toBeNull();
+    expect(await env.MEDIA.head(row.r2_key)).not.toBeNull();
+    await env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ?").bind(new Date().toISOString(), media.id).run();
+    await purgeMedia(env, row);
+    expect(await env.DB.prepare("SELECT 1 FROM media WHERE id = ?").bind(media.id).first()).toBeNull();
+    expect(await env.MEDIA.head(row.r2_key)).toBeNull();
   });
 
   it("refuses a save whose picked file is trashed after the check", async () => {

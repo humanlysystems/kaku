@@ -390,8 +390,13 @@ async function restoreRevision(context: ApiContext, params: Record<string, strin
     tags: TAGGED_TYPES.includes(entry.type) && Array.isArray(snapshot.tags) ? (snapshot.tags as unknown[]).filter((tag): tag is string => typeof tag === "string").slice(0, ENTRY_LIMITS.tagsPerPost) : [],
     category: entry.type === "post" && typeof snapshot.category === "string" ? snapshot.category.slice(0, 60) : null,
   };
-  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_restored", mediaInLibrary: picturesToCheck(entry, next).map((picture) => picture.id) });
-  if (!result.ok) throw conflict("Someone saved a newer version.", { code: "stale_version" });
+  const pictures = picturesToCheck(entry, next);
+  const result = await saveWorkingCopy(context.env.DB, entry, next, labels, expectedVersion, { userId: session.user.id, ...requestMeta(context), action: "entry_restored", mediaInLibrary: pictures.map((picture) => picture.id) });
+  if (!result.ok) {
+    // The batch also fails when a picked file was trashed after the check above.
+    await refuseMissingPictures(context.env.DB, pictures);
+    throw conflict("Someone saved a newer version.", { code: "stale_version" });
+  }
   return json({ version: result.version });
 }
 

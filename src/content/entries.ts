@@ -265,7 +265,9 @@ export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" 
   // A project's gallery lives in its fields, and each of its photos counts as a use like a photo in the body.
   const keys = mediaKeysIn(`${holder.body_json}\n${holder.fields_json}`);
   const statements = [
-    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE id IN (?, ?) AND ${guard.sql} ON CONFLICT DO NOTHING`).bind(ref.kind, ref.id, holder.cover_media_id ?? "", projectIconId(holder.fields_json) ?? "", ...guard.binds),
+    // A cover or icon in use cannot be trashed, so a trashed one here was never checked (an icon in a
+    // post's fields): it gets no reference, which would otherwise keep it out of the purge for good.
+    db.prepare(`INSERT INTO media_refs (media_id, ref_kind, ref_id) SELECT id, ?, ? FROM media WHERE id IN (?, ?) AND trashed_at IS NULL AND ${guard.sql} ON CONFLICT DO NOTHING`).bind(ref.kind, ref.id, holder.cover_media_id ?? "", projectIconId(holder.fields_json) ?? "", ...guard.binds),
   ];
   // The keys travel as one JSON value: D1 allows 100 bound values per statement, and a photo essay
   // can link more files than that. Every linked file gets a reference, so none can be trashed.

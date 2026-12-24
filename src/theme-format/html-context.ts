@@ -71,6 +71,8 @@ export class HtmlContext {
   private name = "";
   /** Characters read since a comment's "<!--", for the browser's early endings "<!-->" and "<!--->". */
   private commentLength = 0;
+  /** True once a space follows a block inside a tag, while the next character is still unread. */
+  private spacedAfterBlock = false;
 
   get state(): HtmlState {
     return this.snapshotValue.state;
@@ -100,7 +102,10 @@ export class HtmlContext {
    */
   beforeBlock(offset: number): void {
     const current = this.snapshotValue;
-    if (current.state === "tag-name" || current.state === "attribute-name" || current.state === "after-attribute-name" || current.state === "in-tag") current.afterBlockInTag = true;
+    if (current.state === "tag-name" || current.state === "attribute-name" || current.state === "after-attribute-name" || current.state === "in-tag") {
+      current.afterBlockInTag = true;
+      this.spacedAfterBlock = false;
+    }
     if (current.state === "tag-name") this.endTagName(offset, "in-tag");
     else if (current.state === "attribute-name" || current.state === "after-attribute-name") this.endAttributeName(offset, "in-tag");
     else if (current.state === "before-value") throw new HtmlRefusal(offset, "A block cannot stand in place of an attribute value; put it inside the quotes.");
@@ -113,7 +118,13 @@ export class HtmlContext {
     if (current.state === "data") return "html";
     if (current.state === "value-double" || current.state === "value-single") {
       if (current.attributeKind === "style") throw new HtmlRefusal(offset, "A value cannot be placed in a style attribute; themes style pages from assets/*.css.");
+      // Text before a placeholder could join the value into a scheme ("j" + "ava" + "script:"), and the
+      // url-part escape sees only the value; so a link must settle its scheme before a mid-link value.
+      if (current.attributeKind === "url" && !current.valueStart && current.literal !== "" && !/[:/?#]/.test(current.literal)) throw new HtmlRefusal(offset, "Write the start of a link before any value placed in it, such as /tag/{{name}}.");
       const escape: Escape = current.attributeKind === "url" ? (current.valueStart ? "url" : "url-part") : "attribute";
+      // A value at the start of a link is written safe ("/", "#" or an allowed scheme first), so for
+      // the scheme checks it counts as a settled start.
+      if (escape === "url") current.literal += "/";
       current.valueStart = false;
       return escape;
     }
@@ -144,8 +155,16 @@ export class HtmlContext {
     const character = text[index] ?? "";
     const current = this.snapshotValue;
     if (current.afterBlockInTag) {
-      current.afterBlockInTag = false;
-      if (current.state === "in-tag" && !isSpace(character) && character !== "/" && character !== ">") throw new HtmlRefusal(offset, "A block inside a tag must be followed by a space, / or >: text right after it would join the name before it.");
+      if (current.state === "in-tag" && isSpace(character)) this.spacedAfterBlock = true;
+      else {
+        const spaced = this.spacedAfterBlock;
+        current.afterBlockInTag = false;
+        this.spacedAfterBlock = false;
+        // Browsers keep an attribute name waiting for its "=" across spaces, so "href {{#if}}{{/if}} =" gives
+        // href the value; this reader has ended the name at the block, so an "=" here is refused.
+        if (current.state === "in-tag" && character === "=") throw new HtmlRefusal(offset, "A block inside a tag cannot be followed by =: put the block around the whole attribute.");
+        if (current.state === "in-tag" && !spaced && character !== "/" && character !== ">") throw new HtmlRefusal(offset, "A block inside a tag must be followed by a space, / or >: text right after it would join the name before it.");
+      }
     }
     switch (current.state) {
       case "data":
@@ -182,7 +201,8 @@ export class HtmlContext {
         // A comment ends at "-->", at "--!>", and, as browsers read it, at once after "<!--" with
         // ">" or "->". The two dashes of "<!--" count first, so commentLength is 0 right after them.
         const before = text.slice(Math.max(0, index - 3), index);
-        if (character === ">" && (before.endsWith("--") || before === "--!" || this.commentLength <= 1)) current.state = "data";
+        const earlyEnd = this.commentLength === 0 || (this.commentLength === 1 && text[index - 1] === "-");
+        if (character === ">" && (before.endsWith("--") || before === "--!" || earlyEnd)) current.state = "data";
         this.commentLength += 1;
         return;
       }

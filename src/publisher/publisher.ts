@@ -50,6 +50,11 @@ interface SeenVideos extends VideoServices {
   changedAt?: string;
 }
 const OPS_PER_RUN = 200;
+// Runs cut short in a row before the Publisher builds anyway. A backlog that keeps growing past one
+// run's worth (a flood of approved comments, say) must not hold every build back for good; 20 runs is
+// 4000 operations, more than any import's group.
+const MAX_SHORT_RUNS_BEFORE_BUILD = 20;
+const SHORT_RUNS_KEY = "short-runs";
 const SWITCH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = MINUTE_MS;
 const CLEANUP_DELETES_PER_RUN = 200;
@@ -178,7 +183,10 @@ export class Publisher extends DurableObject<Env> {
     // A run cut short by OPS_PER_RUN builds nothing: the next run carries on, and the build waits until
     // every operation that may be applied is. A released import's operations, often more than one
     // run's worth, so go live in one build, as the hold promised (src/publisher/holds.ts).
-    const { results: jobs } = more ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
+    const shortRuns = more ? (this.ctx.storage.kv.get<number>(SHORT_RUNS_KEY) ?? 0) + 1 : 0;
+    const defer = more && shortRuns < MAX_SHORT_RUNS_BEFORE_BUILD;
+    this.ctx.storage.kv.put<number>(SHORT_RUNS_KEY, defer ? shortRuns : 0);
+    const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
     try {
       if (jobs.length > 0) await this.buildAndSwitch(runnerId, applied);
       await this.cleanUp(runnerId);

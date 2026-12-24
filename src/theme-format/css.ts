@@ -37,6 +37,12 @@ function withoutComments(css: string): string {
     if (char === "\\") {
       out += css.slice(index, index + 2);
       index += 2;
+    } else if (UNQUOTED_URL_START.test(css.slice(index, index + 64)) && !/[\w-]/.test(css[index - 1] ?? "")) {
+      // An unquoted url( is one token up to its ), so a /* inside it is part of the address and opens
+      // no comment; reading it as one would hide the rest of the rule from the scans below.
+      const end = unquotedUrlEnd(css, index);
+      out += css.slice(index, end);
+      index = end;
     } else if (char === '"' || char === "'") {
       const end = stringEnd(css, index);
       out += css.slice(index, end);
@@ -52,6 +58,15 @@ function withoutComments(css: string): string {
     }
   }
   return out;
+}
+
+const UNQUOTED_URL_START = /^url\(\s*(?!["'\s])/i;
+
+/** The index just past the ) ending the unquoted url( at `start`, honouring escapes; the end of the CSS when it never closes. */
+function unquotedUrlEnd(css: string, start: number): number {
+  let index = css.indexOf("(", start) + 1;
+  while (index < css.length && css[index] !== ")") index += css[index] === "\\" ? 2 : 1;
+  return Math.min(index + 1, css.length);
 }
 
 /** The index of the `)` closing the parenthesis at `open`, skipping strings and nested parentheses; -1 when it never closes. */
@@ -146,19 +161,34 @@ export function readStylesheet(file: string, css: string, assets: ReadonlySet<st
   for (const match of scanned.matchAll(IMPORT)) errors.push(new TemplateError(file, lines.at(match.index), "@import is not supported: put each stylesheet in assets/, where Kaku loads them in name order."));
   errors.push(...listLoaderErrors(file, scanned, lines));
   if ((unescaped(scanned).match(FETCHING) ?? []).length > (scanned.match(FETCHING) ?? []).length) errors.push(new TemplateError(file, null, "The stylesheet spells url() or @import with backslash escapes; write them plainly."));
-  const rewritten = css.replace(URL_FUNCTION, (whole, double: string | undefined, single: string | undefined, bare: string | undefined, offset: number) => {
-    const reference = (double ?? single ?? bare ?? "").trim();
-    const outside = /^[a-z][a-z0-9+.-]*:/i.test(reference) || reference.startsWith("/") || reference.startsWith("\\");
-    const path = outside ? null : resolveInAssets(file, reference.split(/[?#]/)[0] ?? "");
-    if (!path) {
-      errors.push(new TemplateError(file, lines.at(offset), `url(${reference}) points outside the theme; a stylesheet loads only files in the theme's assets folder.`));
-      return whole;
-    }
-    if (!assets.has(path)) {
-      errors.push(new TemplateError(file, lines.at(offset), `url(${reference}) names assets/${path}, which is not in the theme.`));
-      return whole;
-    }
-    return `asset(${path})`;
-  });
+  // The rewrite reads the comment-free copy too, so url("x"/**/) is one url() to it as to a browser;
+  // a url( the pattern cannot read (a comment or stray text inside) is refused rather than left as written.
+  const readable = scanned.match(URL_FUNCTION)?.length ?? 0;
+  if ((scanned.match(/\burl\(/gi) ?? []).length > readable) errors.push(new TemplateError(file, null, "Write each url() as one address with nothing else inside its brackets."));
+  // Each url() is found in the blanked copy, whose offsets match the file, and replaced at that span
+  // of the file itself, so the written CSS keeps its comments while url("x"/**/) is still rewritten.
+  let rewritten = "";
+  let copiedTo = 0;
+  for (const match of scanned.matchAll(URL_FUNCTION)) {
+    const raw = match[1] ?? match[2] ?? match[3] ?? "";
+    checkUrlAt(raw, match.index);
+    const path = assetPathFor(raw);
+    if (!path || !assets.has(path)) continue;
+    rewritten += css.slice(copiedTo, match.index) + `asset(${path})`;
+    copiedTo = match.index + match[0].length;
+  }
+  rewritten += css.slice(copiedTo);
   return { css: rewritten, errors };
+
+  function assetPathFor(raw: string): string | null {
+    const reference = raw.trim();
+    const outside = /^[a-z][a-z0-9+.-]*:/i.test(reference) || reference.startsWith("/") || reference.startsWith("\\");
+    return outside ? null : resolveInAssets(file, reference.split(/[?#]/)[0] ?? "");
+  }
+  function checkUrlAt(raw: string, offset: number): void {
+    const reference = raw.trim();
+    const path = assetPathFor(raw);
+    if (!path) errors.push(new TemplateError(file, lines.at(offset), `url(${reference}) points outside the theme; a stylesheet loads only files in the theme's assets folder.`));
+    else if (!assets.has(path)) errors.push(new TemplateError(file, lines.at(offset), `url(${reference}) names assets/${path}, which is not in the theme.`));
+  }
 }

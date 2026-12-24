@@ -14,6 +14,7 @@ import { EditorView, type NodeView } from "prosemirror-view";
 import { bodyFromText, PASTED_STYLE, readBody, storedBody } from "../../../src/content/body";
 import { videoLink } from "../../../src/lib/video-links";
 import { bubbleFor, bubblePlugin } from "./editor-bubble";
+import { codeBlockView, codePlugin } from "./editor-code";
 import { galleryView } from "./editor-gallery";
 import { type InsertSources, insertFor, insertPlugin } from "./editor-insert";
 import { bodySchema, MARKS, NODES } from "./editor-document";
@@ -189,11 +190,11 @@ function newState(body: string, plugins: Plugin[]): EditorState {
 }
 
 export function createProseEditor(options: ProseEditorOptions): ProseEditor {
-  const plugins = [typingRules(), editorKeymap(), keymap(baseKeymap), history(), dropCursor({ class: "ed-drop", color: false }), gapCursor(), bubblePlugin(), insertPlugin(options.sources)];
+  const plugins = [typingRules(), editorKeymap(), keymap(baseKeymap), history(), dropCursor({ class: "ed-drop", color: false }), gapCursor(), bubblePlugin(), insertPlugin(options.sources), codePlugin()];
   const view: EditorView = new EditorView(options.mount, {
     state: newState(options.body, plugins),
     attributes: { class: "ed-prose", role: "textbox", "aria-multiline": "true", "aria-label": options.label, spellcheck: "true" },
-    nodeViews: { image: imageView, gallery: galleryView(options.sources) },
+    nodeViews: { image: imageView, gallery: galleryView(options.sources), code_block: codeBlockView },
     transformPastedHTML: (html) => html.replace(/<[^>]*>/g, (tag) => tag.replace(/\sstyle=/gi, ` ${PASTED_STYLE}=`)),
     clipboardTextParser: textSlice,
     dispatchTransaction(transaction) {

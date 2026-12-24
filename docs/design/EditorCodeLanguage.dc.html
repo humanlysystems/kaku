@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaku post editor, code block language</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;background:#FFFFFF;color:#1D1D1F;font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif}
+.state{max-width:700px;margin:0 auto;padding:40px 24px 8px;box-sizing:border-box}
+.state h2{margin:0 0 4px;font-size:14px;font-weight:600}
+.state p.note{margin:0 0 20px;font-size:13px;color:#6E6E73}
+.prose{font-family:Charter,"Bitstream Charter","Iowan Old Style",Georgia,serif;color:#242424;font-size:21px;line-height:1.6}
+.prose p{margin:0 0 22px}
+.code{position:relative;margin:0 0 22px}
+.code pre{margin:0;padding:16px;border-radius:8px;background:#F0F0F3;font-family:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;font-size:15px;line-height:1.5;overflow-x:auto;white-space:pre-wrap}
+.caret{display:inline-block;width:1px;height:1.1em;margin:0 -1px;vertical-align:text-bottom;background:#1D1D1F}
+/* The menu sits on the block's top edge, right side, so it never covers the first line of code. */
+.lang{position:absolute;top:-13px;right:12px;display:inline-flex;align-items:center}
+.lang select{appearance:none;-webkit-appearance:none;height:26px;padding:0 26px 0 10px;border:1px solid #C7C7CC;border-radius:13px;background:#FFFFFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233A3A3C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;font:500 12px/1 "IBM Plex Sans",-apple-system,system-ui,sans-serif;color:#3A3A3C;cursor:pointer;field-sizing:content}
+.lang select:hover{border-color:#8E8E93;color:#1D1D1F}
+.lang select:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+.k{color:color-mix(in oklab,#1D1D1F 30%,#a626a4)}.s{color:color-mix(in oklab,#1D1D1F 30%,#3d8a2a)}.t{color:color-mix(in oklab,#1D1D1F 30%,#2f6fd6)}.c{color:color-mix(in oklab,#1D1D1F 62%,transparent);font-style:italic}
+hr.sep{max-width:652px;margin:28px auto 0;border:0;border-top:1px solid #E3E3E8}
+@media (prefers-color-scheme: dark){
+  body{background:#1C1C1E;color:#ECECEE}.prose{color:#ECECEE}.state p.note{color:#A1A1A6}
+  .code pre{background:#2C2C2E}.caret{background:#ECECEE}
+  .lang select{background-color:#28282B;border-color:#48484A;color:#C7C7CC}
+}
+</style>
+</helmet>
+<div>
+<section class="state" aria-labelledby="s1">
+  <h2 id="s1">Cursor in a code block</h2>
+  <p class="note">The language menu shows on the block's top edge. The code is coloured as it is typed, with the colours the site shows.</p>
+  <div class="prose">
+    <p>The counter splits on whitespace and adds one for the closing word.</p>
+    <div class="code">
+      <pre><code><span class="c">// Count words</span>
+<span class="k">fn</span> <span class="t">count</span>(text: &amp;<span class="k">str</span>) -&gt; <span class="k">usize</span> {
+    text.<span class="t">split_whitespace</span>().<span class="t">count</span>()<span class="caret" aria-hidden="true"></span>
+}</code></pre>
+      <label class="lang"><span hidden>Code language</span>
+        <select aria-label="Code language">
+          <option value="">Plain text</option>
+          <option>C</option><option>C++</option><option>C#</option><option>CSS</option><option>Diff</option><option>Dockerfile</option><option>Go</option><option>HTML and XML</option><option>INI and TOML</option><option>Java</option><option>JavaScript</option><option>JSON</option><option>Kotlin</option><option>PHP</option><option>Python</option><option>Ruby</option><option selected>Rust</option><option>Shell</option><option>SQL</option><option>Swift</option><option>TypeScript</option><option>YAML</option>
+        </select>
+      </label>
+    </div>
+  </div>
+</section>
+
+<hr class="sep">
+
+<section class="state" aria-labelledby="s2">
+  <h2 id="s2">A new code block</h2>
+  <p class="note">A block from the + menu starts as Plain text. Pasted code keeps the language its classes name.</p>
+  <div class="prose">
+    <div class="code">
+      <pre><code><span class="caret" aria-hidden="true"></span></code></pre>
+      <label class="lang"><select aria-label="Code language"><option selected>Plain text</option><option>Rust</option></select></label>
+    </div>
+  </div>
+</section>
+
+<hr class="sep">
+
+<section class="state" aria-labelledby="s3">
+  <h2 id="s3">Cursor elsewhere</h2>
+  <p class="note">No menu. Code that names a language stays coloured.</p>
+  <div class="prose">
+    <p>The counter splits on whitespace.<span class="caret" aria-hidden="true"></span></p>
+    <div class="code"><pre><code><span class="c">// Count words</span>
+<span class="k">fn</span> <span class="t">count</span>(text: &amp;<span class="k">str</span>) -&gt; <span class="k">usize</span> {
+    text.<span class="t">split_whitespace</span>().<span class="t">count</span>()
+}</code></pre></div>
+  </div>
+</section>
+
+<hr class="sep">
+
+<section class="state" aria-labelledby="s4">
+  <h2 id="s4">On the site (Rust)</h2>
+  <p class="note">The same block after publishing, in a light theme.</p>
+  <div class="prose">
+    <div class="code"><pre><code><span class="c">// Count words</span>
+<span class="k">fn</span> <span class="t">count</span>(text: &amp;<span class="k">str</span>) -&gt; <span class="k">usize</span> {
+    text.<span class="t">split_whitespace</span>().<span class="t">count</span>()
+}</code></pre></div>
+  </div>
+</section>
+<div style="height:48px"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

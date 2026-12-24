@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { bodyFromText, bodyText, checkedBody, readBody } from "../src/content/body";
 import { codeLanguage, languageFromClasses } from "../src/content/code-languages";
 import { renderBody, renderStoredBody } from "../src/render/body";
+import { codeTokens } from "../src/render/code";
 import { type BodyNode, embed, heading, link, paragraph, photo, plain, quote, stored, support, words } from "./body";
 import { call, publishEntry, signedInAs } from "./helpers";
 
@@ -47,6 +48,13 @@ describe("drawing a body", () => {
 
   it("reads a language from pasted classes and other names for it", () => {
     expect([languageFromClasses("hljs language-rs"), languageFromClasses("lang-TSX"), languageFromClasses("language-cobol"), languageFromClasses("language-constructor"), codeLanguage("c#")]).toEqual(["rust", "typescript", "", "", "csharp"]);
+  });
+
+  it("gives the editor coloured stretches that line up with the code's characters", () => {
+    const code = 'let s = "<&>"; // done';
+    const tokens = codeTokens(code, "rust");
+    expect(tokens.map(({ from, to, className }) => [code.slice(from, to), className])).toEqual([["let", "hljs-keyword"], ["s", "hljs-variable"], ['"<&>"', "hljs-string"], ["// done", "hljs-comment"]]);
+    expect(codeTokens(code, "")).toEqual([]);
   });
 
   it("refuses a stored code block with a language Kaku does not know", () => {

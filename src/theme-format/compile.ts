@@ -4,7 +4,7 @@
 // mistake in a bundled template fails the build; an uploaded theme goes through the same function.
 
 import type { ThemeAsset, ThemeManifest } from "../render/types";
-import { checkTemplate, mergedSchema } from "./check";
+import { CheckBudget, checkTemplate, mergedSchema } from "./check";
 import { readStylesheet } from "./css";
 import { TemplateError } from "./errors";
 import { MAX_THEME_CSS_CHARS, MAX_THEME_TEMPLATE_CHARS } from "./limits";
@@ -103,7 +103,7 @@ function readAssets(name: string, files: ThemeFiles, errors: TemplateError[]): {
 }
 
 /** Checks every template under each page it draws; one that stands in for another is read as both. */
-function checkTemplates(manifest: ThemeManifest, templates: ThemeBundle["templates"], partials: Record<string, ParsedTemplate>, assets: ReadonlySet<string>): TemplateError[] {
+function checkTemplates(manifest: ThemeManifest, templates: ThemeBundle["templates"], partials: Record<string, ParsedTemplate>, assets: ReadonlySet<string>, budget: CheckBudget): TemplateError[] {
   const served = new Map<ParsedTemplate, TemplateName[]>();
   for (const name of DRAWN) {
     const file = templateFileFor(templates, name);
@@ -113,11 +113,12 @@ function checkTemplates(manifest: ThemeManifest, templates: ThemeBundle["templat
     const file = templates[name];
     if (file) served.set(file, [...(served.get(file) ?? []), name]);
   }
-  return [...served].flatMap(([file, names]) => checkTemplate(file, mergedSchema(names.map((name) => templateSchema(name, manifest))), { partials, assets }));
+  return [...served].flatMap(([file, names]) => checkTemplate(file, mergedSchema(names.map((name) => templateSchema(name, manifest))), { partials, assets, budget }));
 }
 
 /** Reads and checks a theme folder. Returns the bundle, or every mistake found with its file and line. */
-export function compileTheme(name: string, files: ThemeFiles): { bundle: ThemeBundle; errors: [] } | { bundle: null; errors: TemplateError[] } {
+/** `budget` is shared with the upload's own later checks, so one upload has one step and error limit. */
+export function compileTheme(name: string, files: ThemeFiles, budget: CheckBudget = new CheckBudget()): { bundle: ThemeBundle; errors: [] } | { bundle: null; errors: TemplateError[] } {
   const manifestText = textOf(files, "theme.json");
   if (manifestText === null) return { bundle: null, errors: [new TemplateError("theme.json", null, "is missing.")] };
   const read = readManifest(manifestText);
@@ -136,7 +137,7 @@ export function compileTheme(name: string, files: ThemeFiles): { bundle: ThemeBu
   errors.push(...sheets.flatMap((sheet) => sheet.errors));
   if (errors.length > 0) return { bundle: null, errors };
   const complete = templates as ThemeBundle["templates"];
-  const checked = checkTemplates(read.manifest, complete, partials, assetNames);
+  const checked = checkTemplates(read.manifest, complete, partials, assetNames, budget);
   if (checked.length > 0) return { bundle: null, errors: checked };
   return { bundle: { manifest: read.manifest, templates: complete, partials, css: sheets.map((sheet) => sheet.css).join("\n"), assets, scripts }, errors: [] };
 }

@@ -120,6 +120,17 @@ describe("the theme check", () => {
     expect(check.problems[0]).toMatchObject({ file: "templates/partials/unused.html", line: 1 });
   });
 
+  it("shares one step and problem limit across every template check of an upload", async () => {
+    const chain = Object.fromEntries(Array.from({ length: 7 }, (_, level) => [`templates/partials/h${level}.html`, level === 6 ? "{{zzzzzz}}{{yyyyyy}}" : `{{> h${level + 1}}}`.repeat(5)]));
+    const unplaced = Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`templates/partials/u${index}.html`, "{{> h0}}"]));
+    const started = Date.now();
+    const { check } = await checkThemeZip(await buildZip(themeEntries("Harbour", { ...chain, ...unplaced })), "harbour.zip");
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(check.passed).toBe(false);
+    expect(check.problems.length).toBeLessThanOrEqual(201);
+    expect(check.problems.some((problem) => problem.reason.includes("place partials fewer times"))).toBe(true);
+  });
+
   it("refuses a stylesheet that loads a file from outside the theme", async () => {
     const { check } = await checkThemeZip(await buildZip(themeEntries("Harbour", { "assets/extra.css": "body { background: url(https://tracker.example/x.png); }" })), "harbour.zip");
     expect(check.passed).toBe(false);

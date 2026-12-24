@@ -15,12 +15,13 @@ export const MAX_THEME_CSS_CHARS = 1024 * 1024;
 export const MAX_THEME_TEMPLATE_CHARS = 1024 * 1024;
 
 /**
- * Nodes one template's check may read, each partial counted every time it is placed. A partial that
- * places another many times over, a few levels deep, would otherwise take minutes to check.
+ * Nodes all of one theme's template checks may read together, each partial counted every time it is
+ * placed. A partial that places another many times over, a few levels deep, or hundreds of partials
+ * each checked on their own, would otherwise take minutes to check.
  */
 export const MAX_CHECK_STEPS = 200_000;
 
-/** Errors one template's check reports before the rest are counted, not built. */
+/** Errors all of one theme's template checks report together before the rest are counted, not built. */
 export const MAX_CHECK_ERRORS = 100;
 
 /** Errors one stylesheet reports before the rest are counted, not built. */

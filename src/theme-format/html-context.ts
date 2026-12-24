@@ -130,7 +130,7 @@ export class HtmlContext {
       // Text or an earlier value before a placeholder could join with it into a scheme ("j" + "ava" +
       // "script:", or an empty first value then "javascript"), and the url-part escape sees only the
       // value; so a link's written text must settle its scheme before a mid-link value.
-      if (current.attributeKind === "url" && !current.valueStart && !/[:/?#]/.test(current.literal)) throw new HtmlRefusal(offset, "Write the start of a link before any value placed in it, such as /tag/{{name}}.");
+      if (current.attributeKind === "url" && !current.valueStart && !current.settled) throw new HtmlRefusal(offset, "Write the start of a link before any value placed in it, such as /tag/{{name}}.");
       const escape: Escape = current.attributeKind === "url" ? (current.valueStart ? "url" : "url-part") : "attribute";
       current.valueStart = false;
       return escape;

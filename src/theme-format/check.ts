@@ -13,6 +13,19 @@ export interface CheckContext {
   partials: Readonly<Record<string, ParsedTemplate>>;
   /** The theme's files under assets/, by their path there, such as images/logo.png. */
   assets: ReadonlySet<string>;
+  /** Work shared with the other checks of the same theme; each check gets its own when left out. */
+  budget?: CheckBudget;
+}
+
+/**
+ * Work every template check of one theme shares, so a theme with hundreds of partials, each checked on
+ * its own, still has one step limit and one error limit.
+ */
+export class CheckBudget {
+  steps = 0;
+  errors = 0;
+  /** True once the step limit was reported, so later checks of the same theme do not repeat it. */
+  spentReported = false;
 }
 
 interface Scope {
@@ -30,7 +43,7 @@ function fieldsOf(field: FieldSchema | undefined): Record<string, FieldSchema> |
 }
 
 /** Follows segments from a schema node, or explains the first one that is not there. */
-function follow(start: FieldSchema, segments: readonly string[], shown: string[]): Resolved {
+function follow(start: FieldSchema, segments: readonly string[], shown: string[], suggest: boolean): Resolved {
   let field = start;
   for (const segment of segments) {
     if (field.type === "list" && /^\d+$/.test(segment)) {
@@ -39,7 +52,7 @@ function follow(start: FieldSchema, segments: readonly string[], shown: string[]
       const fields = fieldsOf(field);
       const next = fields?.[segment];
       if (!next) {
-        const nearest = fields ? nearestName(segment, Object.keys(fields)) : null;
+        const nearest = fields && suggest ? nearestName(segment, Object.keys(fields)) : null;
         const known = [...shown, segment].join(".");
         const hint = nearest ? ` Did you mean "${[...shown, nearest].join(".")}"?` : fields ? "" : ` ${shown.join(".")} is ${describe(field)}, which has no fields.`;
         return { ok: false, reason: `Unknown placeholder "${known}".${hint}` };
@@ -51,17 +64,18 @@ function follow(start: FieldSchema, segments: readonly string[], shown: string[]
   return { ok: true, field };
 }
 
-function resolve(path: PathReference, scope: Scope): Resolved {
+/** `suggest` is false once the error list is full, so no "Did you mean" is worked out for an error only counted. */
+function resolve(path: PathReference, scope: Scope, suggest: boolean): Resolved {
   if (path.kind === "loop") return scope.inLoop ? { ok: true, field: { type: path.variable === "index" ? "number" : "boolean", about: "", example: "" } } : { ok: false, reason: `@${path.variable} works only inside {{#each}}.` };
   const innermost = scope.scopes.at(-1);
-  if (path.kind === "this") return innermost ? follow(innermost, path.segments, ["this"]) : { ok: false, reason: "this has nothing to refer to here." };
+  if (path.kind === "this") return innermost ? follow(innermost, path.segments, ["this"], suggest) : { ok: false, reason: "this has nothing to refer to here." };
   const [first] = path.segments;
   for (let depth = scope.scopes.length - 1; depth >= 0; depth--) {
     const fields = fieldsOf(scope.scopes[depth]);
-    if (first !== undefined && fields?.[first]) return follow(scope.scopes[depth] as ObjectSchema, path.segments, []);
+    if (first !== undefined && fields?.[first]) return follow(scope.scopes[depth] as ObjectSchema, path.segments, [], suggest);
   }
   const known = scope.scopes.flatMap((field) => Object.keys(fieldsOf(field) ?? {}));
-  const nearest = first ? nearestName(first, known) : null;
+  const nearest = first && suggest ? nearestName(first, known) : null;
   return { ok: false, reason: `Unknown placeholder "${pathText(path)}".${nearest ? ` Did you mean "${[nearest, ...path.segments.slice(1)].join(".")}"?` : ""}` };
 }
 
@@ -79,18 +93,25 @@ class Checker {
   readonly errors: TemplateError[] = [];
   /** Errors past MAX_CHECK_ERRORS, counted rather than built. */
   moreErrors = 0;
-  /** Nodes read so far, partials counted each time they are placed. */
-  steps = 0;
+  readonly budget: CheckBudget;
 
-  constructor(private readonly context: CheckContext) {}
+  constructor(private readonly context: CheckContext) {
+    this.budget = context.budget ?? new CheckBudget();
+  }
 
   private fail(file: string, at: SourcePosition, reason: string): void {
-    if (this.errors.length < MAX_CHECK_ERRORS) this.errors.push(new TemplateError(file, at, reason));
+    if (this.budget.errors < MAX_CHECK_ERRORS) this.errors.push(new TemplateError(file, at, reason));
     else this.moreErrors += 1;
+    this.budget.errors += 1;
+  }
+
+  /** False once the error list is full: a suggestion for an error that is only counted is not worked out. */
+  private hasRoom(): boolean {
+    return this.budget.errors < MAX_CHECK_ERRORS;
   }
 
   private resolved(file: string, at: SourcePosition, path: PathReference, scope: Scope): FieldSchema | null {
-    const result = resolve(path, scope);
+    const result = resolve(path, scope, this.hasRoom());
     if (!result.ok) this.fail(file, at, result.reason);
     return result.ok ? result.field : null;
   }
@@ -100,7 +121,7 @@ class Checker {
   }
 
   private node(node: TemplateNode, scope: Scope, file: string, partialDepth: number): void {
-    if (++this.steps > MAX_CHECK_STEPS) throw new CheckBudgetSpent();
+    if (++this.budget.steps > MAX_CHECK_STEPS) throw new CheckBudgetSpent();
     switch (node.type) {
       case "text":
         return;
@@ -138,7 +159,7 @@ class Checker {
     }
     const partial = this.context.partials[name];
     if (!partial) {
-      const nearest = nearestName(name, Object.keys(this.context.partials));
+      const nearest = this.hasRoom() ? nearestName(name, Object.keys(this.context.partials)) : null;
       this.fail(file, at, `There is no partial "${name}" in templates/partials.${nearest ? ` Did you mean "${nearest}"?` : ""}`);
       return;
     }
@@ -174,7 +195,7 @@ class Checker {
         if (!count(1)) return;
         if (typeof values[0] !== "string") return this.fail(file, at, 'The asset helper takes a file name in quotes, as in {{asset "images/logo.png"}}.');
         if (!this.context.assets.has(values[0])) {
-          const nearest = nearestName(values[0], this.context.assets);
+          const nearest = this.hasRoom() ? nearestName(values[0], this.context.assets) : null;
           this.fail(file, at, `There is no file assets/${values[0]}.${nearest ? ` Did you mean "${nearest}"?` : ""}`);
         }
         return;
@@ -197,7 +218,9 @@ export function checkTemplate(template: ParsedTemplate, schema: ObjectSchema, co
     checker.nodes(template.nodes, { scopes: [schema], inLoop: false }, template.file, 0);
   } catch (error) {
     if (!(error instanceof CheckBudgetSpent)) throw error;
-    return [...checker.errors, new TemplateError(template.file, null, `Checking this template reads more than ${MAX_CHECK_STEPS} placeholders and blocks, counting each partial every time it is placed; place partials fewer times.`)];
+    if (checker.budget.spentReported) return checker.errors;
+    checker.budget.spentReported = true;
+    return [...checker.errors, new TemplateError(template.file, null, `Checking the theme's templates reads more than ${MAX_CHECK_STEPS} placeholders and blocks, counting each partial every time it is placed; place partials fewer times.`)];
   }
   return checker.moreErrors === 0 ? checker.errors : [...checker.errors, new TemplateError(template.file, null, `and ${checker.moreErrors} more problems like these.`)];
 }

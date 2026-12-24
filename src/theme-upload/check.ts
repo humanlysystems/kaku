@@ -14,7 +14,7 @@ import { checkWoff2, FontError } from "../fonts/fonts";
 import { MediaError, sniffMedia } from "../media/sniff";
 import { unzip, type ZipProblem } from "../lib/unzip";
 import type { ThemeManifest } from "../render/types";
-import { checkTemplate, mergedSchema } from "../theme-format/check";
+import { CheckBudget, checkTemplate, mergedSchema } from "../theme-format/check";
 import { compileTheme, type ThemeBundle, type ThemeFiles } from "../theme-format/compile";
 import { TemplateError } from "../theme-format/errors";
 import { MAX_THEME_TEMPLATE_CHARS } from "../theme-format/limits";
@@ -147,7 +147,7 @@ function placedPartials(nodes: readonly TemplateNode[], found: Set<string>): voi
  * checks a partial only where a template places it; one that is never placed is never drawn, but it is
  * still a file of the theme, and every file of an uploaded theme is checked.
  */
-function checkUnplacedPartials(bundle: Pick<ThemeBundle, "manifest" | "templates" | "partials" | "assets">): TemplateError[] {
+function checkUnplacedPartials(bundle: Pick<ThemeBundle, "manifest" | "templates" | "partials" | "assets">, budget: CheckBudget): TemplateError[] {
   const reached = new Set<string>();
   const queue: ParsedTemplate[] = Object.values(bundle.templates);
   while (queue.length > 0) {
@@ -162,7 +162,13 @@ function checkUnplacedPartials(bundle: Pick<ThemeBundle, "manifest" | "templates
   const everyPage = mergedSchema(TEMPLATE_NAMES.map((name) => templateSchema(name, bundle.manifest)));
   return Object.entries(bundle.partials)
     .filter(([name]) => !reached.has(name))
-    .flatMap(([, partial]) => checkTemplate(partial, everyPage, { partials: bundle.partials, assets: new Set(Object.keys(bundle.assets)) }));
+    .flatMap(([, partial]) => checkTemplate(partial, everyPage, { partials: bundle.partials, assets: new Set(Object.keys(bundle.assets)), budget }));
+}
+
+/** The first problems of an upload, then one line counting the rest, so a theme of many broken files gets a short answer. */
+function capProblems(problems: CheckProblem[]): CheckProblem[] {
+  const limit = THEME_UPLOAD_LIMITS.problems;
+  return problems.length <= limit ? problems : [...problems.slice(0, limit), { file: "", line: null, reason: `and ${problems.length - limit} more problems.` }];
 }
 
 const fromTemplateError = (error: TemplateError): CheckProblem => ({ file: error.file, line: error.at?.line ?? null, reason: error.reason });
@@ -177,7 +183,7 @@ const ASSET_EXTENSIONS = new Set(["woff2", "png", "jpg", "jpeg", "webp", "avif",
  * does not hide the placeholder problems of the rest. Where the reader did reach its check, this
  * finds the same problems, which the caller drops as duplicates.
  */
-function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>, manifest: ThemeManifest): TemplateError[] {
+function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>, manifest: ThemeManifest, budget: CheckBudget): TemplateError[] {
   const errors: TemplateError[] = [];
   const templates: Partial<Record<TemplateName, ParsedTemplate>> = {};
   const partials: Record<string, ParsedTemplate> = {};
@@ -198,7 +204,7 @@ function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>,
     }
   }
   const assets = new Set([...folder.keys()].filter((path) => path.startsWith("assets/") && ASSET_EXTENSIONS.has(extensionOf(path))).map((path) => path.slice("assets/".length)));
-  const context = { partials, assets };
+  const context = { partials, assets, budget };
   for (const [name, template] of Object.entries(templates) as [TemplateName, ParsedTemplate][]) {
     const served = TEMPLATE_NAMES.filter((other) => other === name || standsInFor(templates, other) === name);
     errors.push(...checkTemplate(template, mergedSchema(served.map((page) => templateSchema(page, manifest))), context));
@@ -206,7 +212,7 @@ function checkPresentTemplates(folder: ReadonlyMap<string, string | Uint8Array>,
   // A partial no present template places may belong to a missing one, whose page data it uses, so
   // partials are checked on their own only when every required template is there.
   const complete = REQUIRED_TEMPLATES.every((name) => templates[name]);
-  if (complete) errors.push(...checkUnplacedPartials({ manifest, templates: templates as ThemeBundle["templates"], partials, assets: Object.fromEntries([...assets].map((path) => [path, { source: "", contentType: "" }])) }));
+  if (complete) errors.push(...checkUnplacedPartials({ manifest, templates: templates as ThemeBundle["templates"], partials, assets: Object.fromEntries([...assets].map((path) => [path, { source: "", contentType: "" }])) }, budget));
   return errors;
 }
 
@@ -294,16 +300,17 @@ export async function checkThemeZip(zip: Uint8Array, zipName: string): Promise<C
   const zipProblems = unzipped.problems.filter((problem) => problem.path !== null);
   const files = stopped ? new Map<string, Uint8Array>() : themeFolderFiles(unzipped.files);
   const { folder, problems: fileProblems } = readFolder(files);
-  const compiled = stopped ? null : compileTheme("uploaded", folder as ThemeFiles);
+  const budget = new CheckBudget();
+  const compiled = stopped ? null : compileTheme("uploaded", folder as ThemeFiles, budget);
   const manifest = compiled?.bundle?.manifest ?? (stopped ? null : manifestIn(folder));
   const missingTemplates = stopped ? [] : REQUIRED_TEMPLATES.filter((name) => !folder.has(`templates/${name}.html`));
-  const ownChecks = compiled && !compiled.bundle && manifest ? checkPresentTemplates(folder, manifest) : [];
-  const unplaced = compiled?.bundle ? checkUnplacedPartials(compiled.bundle) : [];
+  const ownChecks = compiled && !compiled.bundle && manifest ? checkPresentTemplates(folder, manifest, budget) : [];
+  const unplaced = compiled?.bundle ? checkUnplacedPartials(compiled.bundle, budget) : [];
   // Without a manifest the reader stops at theme.json, so the missing templates are listed here.
   const missingProblems = manifest ? [] : missingTemplates.map((name) => new TemplateError(`templates/${name}.html`, null, "is missing; every theme needs base, home, post, list and not-found."));
   const seen = new Set<string>();
   const readerProblems = [...(compiled?.errors ?? []), ...missingProblems, ...ownChecks, ...unplaced].map(fromTemplateError).filter((problem) => !seen.has(problemKey(problem)) && seen.add(problemKey(problem)));
-  const problems = [...unzipped.problems.map((problem) => fromZipProblem(problem, zipName)), ...fileProblems, ...readerProblems];
+  const problems = capProblems([...unzipped.problems.map((problem) => fromZipProblem(problem, zipName)), ...fileProblems, ...readerProblems]);
   const bundle = compiled?.bundle && problems.length === 0 ? compiled.bundle : null;
   const scripts = scriptsIn(files);
   return {

@@ -280,6 +280,7 @@ describe("Limits", () => {
     const sources = [
       `${" ".repeat(MAX_TEMPLATE_CHARS - 40)}x\n{{#if a}}\n{{/if}}\n`,
       `<a href="${" ".repeat(60_000)}/${blocks.repeat(Math.floor((MAX_TEMPLATE_CHARS - 60_100) / blocks.length))}">x</a>`,
+      `<a href="${" ".repeat(60_000)}/${"{{site.title}}".repeat(4000)}">x</a>`,
       `<a href="/${" ".repeat(60_000)}${blocks.repeat(Math.floor((MAX_TEMPLATE_CHARS - 60_100) / blocks.length))}">x</a>`,
     ];
     for (const source of sources) {
@@ -452,6 +453,12 @@ describe("Theme folders", () => {
     expect(Date.now() - begun).toBeLessThan(5000);
     expect(spread.some((message) => message.includes("place partials fewer times"))).toBe(true);
     expect(spread.length).toBeLessThanOrEqual(102);
+    // Suggestions for long missing names stay cheap, and none are worked out past the error limit.
+    const names = Array.from({ length: 400 }, (_, index) => `partials/${"n".repeat(60)}${index}`);
+    const missing = `{{> ${"m".repeat(5000)}}}`.repeat(20);
+    const quick = Date.now();
+    compileTheme("test", folder({ ...required, ...Object.fromEntries(names.map((name) => [name, "<i></i>"])), "not-found": missing }));
+    expect(Date.now() - quick).toBeLessThan(5000);
     const big = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`partials/p${index}`, " ".repeat(120 * 1024)]));
     expect(compileTheme("test", folder({ ...required, ...big })).errors.map((error) => error.message)).toEqual([expect.stringContaining("the limit is")]);
     const sheets = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [`assets/s${index}.css`, `a{}${" ".repeat(400 * 1024)}`]));

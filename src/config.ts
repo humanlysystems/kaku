@@ -130,6 +130,8 @@ export const THEME_UPLOAD_LIMITS = {
   ratio: 100,
   /** SVG is left out on purpose: an SVG file can carry script. */
   extensions: ["html", "css", "js", "json", "woff2", "png", "jpg", "jpeg", "webp", "avif", "txt"],
+  /** Problems one check lists before the rest are counted in one line. */
+  problems: 200,
   /** A version checked but never installed is removed after this long. */
   pendingKeepMs: DAY_MS,
 } as const;

@@ -41,6 +41,9 @@ export class LineMap {
   }
 }
 
+/** Longest name a "Did you mean" suggestion is worked out for. */
+const MAX_SUGGESTED_NAME = 64;
+
 /** Edit distance between two names, for "Did you mean" suggestions. */
 function distance(left: string, right: string): number {
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
@@ -57,9 +60,13 @@ function distance(left: string, right: string): number {
 
 /** The known name closest to `name`, or null when none is close enough to be what the author meant. */
 export function nearestName(name: string, known: Iterable<string>): string | null {
+  // A suggestion costs name length times candidate length, so long names get none, and a candidate whose
+  // length alone puts it past the limit is skipped before the distance is worked out.
+  if (name.length > MAX_SUGGESTED_NAME) return null;
   const limit = Math.max(2, Math.floor(name.length / 3));
   let best: { name: string; distance: number } | null = null;
   for (const candidate of known) {
+    if (Math.abs(candidate.length - name.length) > limit) continue;
     const score = distance(name.toLowerCase(), candidate.toLowerCase());
     if (score <= limit && (!best || score < best.distance)) best = { name: candidate, distance: score };
   }

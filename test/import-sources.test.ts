@@ -31,6 +31,16 @@ describe("WordPress", () => {
     expect(parsed.categories).toEqual([{ name: "Travel", oldPath: "/category/travel" }]);
   });
 
+  it("reads the menu with the most links as the main menu, nesting a child under its parent", () => {
+    // A link that shows the page's own title has an empty title in the export. A link to a category,
+    // a menu item still in draft and the smaller menu are left out.
+    expect(parsed.menu).toEqual([
+      { label: "Home", itemSeq: null, url: "/", children: [] },
+      { label: "About", itemSeq: 2, url: null, children: [{ label: "Shop", itemSeq: null, url: "https://elsewhere.example/shop", children: [] }] },
+      { label: "Draft link", itemSeq: 1, url: null, children: [{ label: "Notes", itemSeq: null, url: "/notes/?view=all#latest", children: [] }] },
+    ]);
+  });
+
   it("refuses a file that is not a WordPress export", () => expect(() => parseWordPress("<rss><channel/></rss>")).toThrow(/not a WordPress export/));
 });
 

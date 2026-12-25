@@ -274,6 +274,14 @@ export const REDIRECT_LIMITS = {
   urlChars: 2000,
 } as const;
 
+/** Appearance › Menus: the same limits hold for a menu an import brings in. */
+export const MENU_LIMITS = {
+  /** Links in one menu, nested ones included. */
+  links: 40,
+  labelChars: 60,
+  urlChars: 500,
+} as const;
+
 /**
  * Integrations › Import (ImportUpload to ImportDone mockups). An export file is hostile input: each
  * limit is checked on the server while the file streams in or while it is read, never after.

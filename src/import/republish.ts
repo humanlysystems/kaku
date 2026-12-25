@@ -9,19 +9,19 @@ import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { type Guard, recordOp } from "../publisher/ops";
 import type { PublicationData } from "../render/input";
-import { settleImages } from "./images";
+import { type SettleOptions, settleImages } from "./images";
 
 /**
  * Publishes the entry's live copy again with its images settled against `copies`. Returns the job to
  * send, or null when the entry is not published or its live copy has no image to change. The entry's
  * version is left alone, so an editor open on it can still save.
  */
-export async function republishImages(db: D1Database, entry: EntryRow, copies: ReadonlyMap<string, string>, userId: string): Promise<{ changed: boolean; jobId: string | null }> {
+export async function republishImages(db: D1Database, entry: EntryRow, copies: ReadonlyMap<string, string>, userId: string, options: SettleOptions = {}): Promise<{ changed: boolean; jobId: string | null }> {
   const live = entry.published_publication_id;
   if (!live) return { changed: false, jobId: null };
   const row = await db.prepare("SELECT data_json FROM entry_publications WHERE id = ?").bind(live).first<{ data_json: string }>();
   const data = row ? (JSON.parse(row.data_json) as PublicationData) : null;
-  const body = data ? settleImages(data.body_json, copies) : null;
+  const body = data ? settleImages(data.body_json, copies, options) : null;
   if (!data || body === null) return { changed: false, jobId: null };
   const republished: PublicationData = { ...data, body_json: body };
   const publicationId = randomId();

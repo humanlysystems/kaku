@@ -41,6 +41,11 @@ export interface ImportedItem {
    * or shown to members only (Ghost), so making it public here would show what its author kept back.
    */
   drafted?: DraftedReason;
+  /**
+   * True for a page a WordPress page builder made as a photo wall or slider: once its photos are in
+   * Media, the import gathers each run of them into a gallery (see gatherGalleries in ../images.ts).
+   */
+  photoWall?: boolean;
 }
 
 export type DraftedReason = "password" | "members";
@@ -66,6 +71,16 @@ export interface SkippedGroup {
   comments?: number;
 }
 
+/** A link in the old site's main menu: to an imported item, or to an address. */
+export interface ImportedMenuLink {
+  label: string;
+  /** The item's place in `items`, which is also its seq in the run; null for an address. */
+  itemSeq: number | null;
+  /** A path on this site for a link the old site made to itself, or an address elsewhere; null for an item. */
+  url: string | null;
+  children: ImportedMenuLink[];
+}
+
 export interface ParsedExport {
   source: ImportSource;
   /** The old site's address (scheme and host), when the file names it. */
@@ -74,6 +89,8 @@ export interface ParsedExport {
   authors: ImportedAuthor[];
   categories: ImportedCategory[];
   skipped: SkippedGroup[];
+  /** The old site's main menu, in order; only exports that hold menus have one. */
+  menu?: ImportedMenuLink[];
   /** Bytes of images the export lists, by address, where it says. */
   imageBytes: Record<string, number>;
   /** Images packed in a zip export, by the address the bodies use for them (zip:<path>). */

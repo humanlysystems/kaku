@@ -81,7 +81,7 @@ async function upload(context: ApiContext): Promise<Response> {
   const statements = [
     db.prepare("INSERT INTO imports (id, source, file_name, file_bytes, status, found_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'ready', ?, ?, ?, ?)").bind(id, source, fileName, bytes.byteLength, JSON.stringify(found), session.user.id, now, now),
     ...prepared.items.map((item, seq) =>
-      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null),
+      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted, photo_wall) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null, item.photoWall ? 1 : 0),
     ),
     auditFor(context, { action: "import_uploaded", target: id, outcome: "done" }),
   ];

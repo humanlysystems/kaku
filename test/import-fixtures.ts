@@ -69,6 +69,78 @@ Then the window. [contact-form id="3"]
     <wp:attachment_url>${OLD_ORIGIN}/wp-content/uploads/2024/03/window.jpg</wp:attachment_url>
     <wp:postmeta><wp:meta_key>_wp_attachment_metadata</wp:meta_key><wp:meta_value><![CDATA[a:2:{s:5:"width";i:800;s:8:"filesize";i:123456;}]]></wp:meta_value></wp:postmeta>
   </item>
+  <item>
+    <title></title>
+    <wp:post_id>41</wp:post_id>
+    <wp:menu_order>2</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[post_type]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[5]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[page]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Home</title>
+    <wp:post_id>42</wp:post_id>
+    <wp:menu_order>1</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[${OLD_ORIGIN}/]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Draft link</title>
+    <wp:post_id>43</wp:post_id>
+    <wp:menu_order>3</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[post_type]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[300]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[post]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Shop</title>
+    <wp:post_id>44</wp:post_id>
+    <wp:menu_order>4</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[41]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[https://elsewhere.example/shop]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Travel</title>
+    <wp:post_id>45</wp:post_id>
+    <wp:menu_order>5</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[taxonomy]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[7]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[category]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Old link</title>
+    <wp:post_id>46</wp:post_id>
+    <wp:menu_order>6</wp:menu_order>
+    <wp:status>draft</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[${OLD_ORIGIN}/old/]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Privacy</title>
+    <wp:post_id>47</wp:post_id>
+    <wp:menu_order>1</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="footer-links"><![CDATA[footer-links]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[${OLD_ORIGIN}/privacy/]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Notes</title>
+    <wp:post_id>48</wp:post_id>
+    <wp:menu_order>7</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[43]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[${OLD_ORIGIN}/notes/?view=all#latest]]></wp:meta_value></wp:postmeta>
+  </item>
 </channel>
 </rss>`;
 

@@ -10,23 +10,25 @@
 // publish step. That step first holds the Publisher (src/publisher/holds.ts), so no wake or cron run
 // makes part of the import live early, and the hold is released with the run's last write.
 
-import { FORMS, IMPORT_LIMITS } from "../config";
+import { FORMS, IMPORT_LIMITS, MENU_LIMITS } from "../config";
 import { createDraft, entryLabels, type EntryRow, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { checkSlug } from "../content/paths";
 import { publishNow } from "../content/publish";
 import type { SqlCondition } from "../db/audit";
-import { holdSettings, readSettings, replaceSettingsStatement, type Section } from "../db/settings";
+import { holdSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section } from "../db/settings";
 import { emailHash, nameHash } from "../forms/common";
 import { randomId, sha256Hex } from "../lib/crypto";
+import { safeUrl } from "../lib/html";
 import { isReservedPath, isUnderPath, normalizePath, PathError } from "../lib/paths";
 import { nowIso } from "../lib/time";
 import { holdPublishingStatement, RELEASE_HOLD_SQL } from "../publisher/holds";
 import { recordOp, sendJob } from "../publisher/ops";
-import { settingsChange } from "../publisher/site-changes";
+import { menusChange, settingsChange } from "../publisher/site-changes";
 import { PRIVACY_PATH } from "../render/privacy";
+import type { MenuLink } from "../render/types";
 import { settleImages } from "./images";
 import { copyImage, imageFileName, storeImage } from "./media";
-import { GHOST_PLACEHOLDER, PACKED_PREFIX, type PreparedItem } from "./model";
+import { GHOST_PLACEHOLDER, type ImportedMenuLink, PACKED_PREFIX, type PreparedItem } from "./model";
 import { firstCategory, type ImportChoices, NEW_SECTION, newSectionPath, sectionBasePath } from "./plan";
 import { republishImages } from "./republish";
 import { deletePrepared, type ImportMeta, readChunk, readMeta, readPacked } from "./store";
@@ -53,6 +55,8 @@ export interface ImportProgress {
   nextSeq: number;
   categoriesRedirected: boolean;
   sectionsPublished: boolean;
+  /** Missing on runs that started before menus were imported: those count it as not yet done. */
+  menuPublished?: boolean;
   redirectOpsDone: number;
   /** A job id to nudge the Publisher with once everything is recorded. */
   jobId: string | null;
@@ -65,7 +69,7 @@ export interface ImportProgress {
 }
 
 export const initialProgress = (sectionPaths: Record<string, string>, newSections: ImportProgress["newSections"]): ImportProgress => ({
-  chunk: 0, sectionPaths, newSections, tagsTrimmed: 0, commentsAdded: 0, commentsEmpty: 0, commentsOverLimit: 0, imagePhase: "copy", nextSeq: 0, categoriesRedirected: false, sectionsPublished: false, redirectOpsDone: 0, jobId: null, retry: false, failures: 0, stepStartedAt: nowIso(),
+  chunk: 0, sectionPaths, newSections, tagsTrimmed: 0, commentsAdded: 0, commentsEmpty: 0, commentsOverLimit: 0, imagePhase: "copy", nextSeq: 0, categoriesRedirected: false, sectionsPublished: false, menuPublished: false, redirectOpsDone: 0, jobId: null, retry: false, failures: 0, stepStartedAt: nowIso(),
 });
 
 export interface ImportTaskMessage {
@@ -327,7 +331,9 @@ async function settleEntryImages(context: RunContext, entryId: string, copies: R
   const { env, run, progress } = context;
   const entry = await getEntry(env.DB, entryId);
   if (!entry) return;
-  const body = settleImages(entry.body_json, copies);
+  const item = await env.DB.prepare("SELECT photo_wall FROM import_items WHERE import_id = ? AND entry_id = ?").bind(run.id, entryId).first<{ photo_wall: number }>();
+  const options = { gatherGalleries: item?.photo_wall === 1 };
+  const body = settleImages(entry.body_json, copies, options);
   if (body !== null) {
     // The import's own save leaves the item untouched by people, so its recorded version moves with this
     // save, in the same batch so a stop in between cannot leave it behind; an item someone already edited
@@ -339,7 +345,7 @@ async function settleEntryImages(context: RunContext, entryId: string, copies: R
   }
   if (!progress.retry) return;
   // Progress written before retryBy existed falls back to the starter, as Try again did then.
-  const republished = await republishImages(env.DB, entry, copies, progress.retryBy ?? run.created_by);
+  const republished = await republishImages(env.DB, entry, copies, progress.retryBy ?? run.created_by, options);
   progress.jobId = republished.jobId ?? progress.jobId;
 }
 
@@ -433,6 +439,58 @@ async function publishSections(context: RunContext): Promise<void> {
   progress.jobId = change.jobId ?? progress.jobId;
 }
 
+/** A label cut to the menu's limit, counted as the settings check counts it, without splitting a character. */
+function menuLabel(label: string): string {
+  let result = "";
+  for (const character of label.replace(/\s+/g, " ").trim()) {
+    if (result.length + character.length > MENU_LIMITS.labelChars) break;
+    result += character;
+  }
+  return result;
+}
+
+/**
+ * The header menu's links for the old menu. A link to an item that is not published, or to an address the
+ * menu cannot hold, is left out; its children then stand in its place.
+ */
+async function headerLinks(context: RunContext, links: readonly ImportedMenuLink[], room: { left: number }): Promise<MenuLink[]> {
+  const result: MenuLink[] = [];
+  for (const link of links) {
+    if (room.left === 0) break;
+    let url = link.url !== null && link.url.length <= MENU_LIMITS.urlChars ? safeUrl(link.url) : null;
+    if (link.itemSeq !== null) {
+      const item = await context.env.DB.prepare("SELECT e.public_path FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ? AND i.seq = ? AND e.deleted_at IS NULL AND e.published_publication_id IS NOT NULL").bind(context.run.id, link.itemSeq).first<{ public_path: string }>();
+      url = item?.public_path ?? null;
+    }
+    const label = menuLabel(link.label);
+    if (!url || !label) {
+      result.push(...(await headerLinks(context, link.children, room)));
+      continue;
+    }
+    room.left--;
+    result.push({ label, url, children: await headerLinks(context, link.children, room) });
+  }
+  return result;
+}
+
+/**
+ * Fills the header menu with the old site's main menu, as WordPress's importer brings menus over. Kaku has one
+ * header menu, so a menu the owner already made stays as it is and the old one is not brought in.
+ */
+async function publishMenu(context: RunContext): Promise<void> {
+  const { env, run, progress } = context;
+  const links = context.meta?.menu ?? [];
+  if (links.length === 0) return;
+  const stored = (await env.DB.prepare("SELECT items_json FROM menus WHERE location = 'header'").first<{ items_json: string }>())?.items_json ?? null;
+  if (stored !== null && (JSON.parse(stored) as unknown[]).length > 0) return;
+  const items = await headerLinks(context, links, { left: MENU_LIMITS.links });
+  if (items.length === 0) return;
+  const change = await menusChange(env.DB, "header", items, run.created_by);
+  // The save holds only while the menu is still as it was read: a menu the owner saved meanwhile wins.
+  await env.DB.batch([replaceMenuStatement(env.DB, "header", stored, JSON.stringify(items), run.created_by), ...change.statements]);
+  progress.jobId = change.jobId ?? progress.jobId;
+}
+
 async function publishStep(context: RunContext): Promise<ImportStep> {
   const { env, run, progress } = context;
   await holdPublishingStatement(env.DB, run.id).run();
@@ -466,6 +524,12 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
     await env.DB.prepare("UPDATE import_items SET published = 1 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();
   }
   if (items.length > 0) return "publish";
+  // The menu comes last, once every item that goes live has, so it links only to published entries.
+  if (!progress.menuPublished && !progress.retry) {
+    await publishMenu(context);
+    progress.menuPublished = true;
+    return "publish";
+  }
   return "finished";
 }
 

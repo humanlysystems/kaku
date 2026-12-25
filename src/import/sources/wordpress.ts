@@ -1,10 +1,13 @@
 // WordPress's export file (WXR, from Tools › Export › All content): an RSS document whose channel
 // holds the authors, categories and tags, and one <item> per post, page, attachment or other type.
-// Posts and pages are imported; attachments only tell image sizes; menus, revisions and WordPress's
-// own block and template types are left out silently; any other published type is listed as skipped.
+// Posts and pages are imported; attachments tell image sizes and, for page builders, which photo an id names; the main menu's
+// links become the header menu; revisions and WordPress's own block and template types are left out silently; any other
+// published type is listed as skipped.
 
-import { type ImportedComment, type ImportedItem, type ParsedExport, isoDate, originOf, pathOf, type SkippedGroup } from "../model";
+import { type ImportedComment, type ImportedItem, type ImportedMenuLink, type ParsedExport, isoDate, originOf, pathOf, type SkippedGroup } from "../model";
 import { childText, childrenNamed, firstChild, parseXml, textOf, type XmlElement, XmlError } from "../xml";
+import { escapeHtml } from "../../lib/html";
+import { PAGE_BUILDER_META_KEYS, pageBuilderPage } from "./wordpress-page-builder";
 
 /** Types WordPress itself makes that are not content anyone wrote as a post. */
 const SILENT_TYPES = new Set(["attachment", "nav_menu_item", "revision", "custom_css", "customize_changeset", "oembed_cache", "user_request", "wp_block", "wp_template", "wp_template_part", "wp_global_styles", "wp_navigation", "wp_font_family", "wp_font_face"]);
@@ -35,7 +38,29 @@ function labels(item: XmlElement, domain: string): string[] {
 
 const unique = (names: string[]): string[] => [...new Set(names.filter(Boolean))];
 
-function toItem(item: XmlElement, type: "post" | "page", now: string): ImportedItem {
+const metaValue = (item: XmlElement, key: string): string | null => {
+  const entry = childrenNamed(item, "wp:postmeta").find((meta) => childText(meta, "wp:meta_key") === key);
+  return entry ? childText(entry, "wp:meta_value") : null;
+};
+
+/**
+ * A page's body. A page a page builder made has empty content and keeps its sections in post meta;
+ * that page's body comes from the meta instead, so its photos and text are not lost.
+ */
+function pageBody(item: XmlElement, attachments: ReadonlyMap<string, string>): { html: string; excerpt: string; photoWall?: true } {
+  const html = textOf(firstChild(item, "content:encoded"));
+  const excerpt = textOf(firstChild(item, "excerpt:encoded")).trim();
+  if (html.trim()) return { html, excerpt };
+  for (const key of PAGE_BUILDER_META_KEYS) {
+    const value = metaValue(item, key);
+    const page = value ? pageBuilderPage(value, attachments) : null;
+    // The excerpt WordPress kept wins; the builder's subtitle fills it only when it is empty.
+    if (page) return { html: page.html, excerpt: excerpt || escapeHtml(page.excerpt), ...(page.photoWall ? { photoWall: true as const } : {}) };
+  }
+  return { html, excerpt };
+}
+
+function toItem(item: XmlElement, type: "post" | "page", now: string, attachments: ReadonlyMap<string, string>): ImportedItem {
   const link = childText(item, "link");
   // A link like /?p=212 (plain permalinks) cannot be redirected: the public site answers by path
   // alone, so such a post gets no redirect.
@@ -49,8 +74,7 @@ function toItem(item: XmlElement, type: "post" | "page", now: string): ImportedI
     key: childText(item, "wp:post_id"),
     kind: type,
     title: textOf(firstChild(item, "title")).trim(),
-    html: textOf(firstChild(item, "content:encoded")),
-    excerpt: textOf(firstChild(item, "excerpt:encoded")).trim(),
+    ...pageBody(item, attachments),
     slug: decodeURIComponentSafe(childText(item, "wp:post_name")),
     status: status === "publish" && !passwordProtected ? "published" : "draft",
     ...(passwordProtected ? { drafted: "password" as const } : {}),
@@ -62,6 +86,76 @@ function toItem(item: XmlElement, type: "post" | "page", now: string): ImportedI
     comments: type === "post" ? comments(item) : [],
     baseUrl: link || null,
   };
+}
+
+/** A link the old site made to itself as a path, keeping its query and fragment, such as /about/#team. */
+function sameSitePath(address: string): string | null {
+  try {
+    const url = new URL(address);
+    return `${url.pathname || "/"}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+interface MenuRow {
+  key: string;
+  parentKey: string;
+  order: number;
+  link: ImportedMenuLink;
+}
+
+/** One menu item as a link, or null when it points at something not imported. */
+function menuRow(item: XmlElement, items: readonly ImportedItem[], seqByKey: ReadonlyMap<string, number>, oldOrigin: string | null): MenuRow | null {
+  const title = textOf(firstChild(item, "title")).trim();
+  const type = metaValue(item, "_menu_item_type");
+  let link: ImportedMenuLink | null = null;
+  if (type === "post_type") {
+    const seq = seqByKey.get(metaValue(item, "_menu_item_object_id") ?? "");
+    // WordPress leaves the title empty when the link shows the page's own title.
+    if (seq !== undefined) link = { label: title || items[seq]!.title, itemSeq: seq, url: null, children: [] };
+  } else if (type === "custom") {
+    const address = metaValue(item, "_menu_item_url")?.trim() ?? "";
+    // A link the old site made to itself keeps only its path, so it points at this site once the import is done.
+    const url = oldOrigin && originOf(address) === oldOrigin ? sameSitePath(address) : address;
+    if (title && url) link = { label: title, itemSeq: null, url, children: [] };
+  }
+  // Deferred: links to a category or tag list (_menu_item_type "taxonomy") are not imported; the menu skips them.
+  if (!link?.label) return null;
+  return { key: childText(item, "wp:post_id"), parentKey: metaValue(item, "_menu_item_menu_item_parent") ?? "0", order: Number(childText(item, "wp:menu_order")) || 0, link };
+}
+
+/**
+ * The main menu. A WordPress export names each item's menu but not which menu the theme shows, so the menu
+ * with the most published links is taken. Kaku's menus nest one level: a deeper link goes under its top link.
+ */
+function mainMenu(menuItems: readonly XmlElement[], items: readonly ImportedItem[], oldOrigin: string | null): ImportedMenuLink[] {
+  const seqByKey = new Map(items.map((item, seq) => [item.key, seq] as const));
+  const menus = new Map<string, MenuRow[]>();
+  for (const item of menuItems) {
+    const menu = childrenNamed(item, "category").find((category) => category.attributes.domain === "nav_menu")?.attributes.nicename;
+    const row = menu && childText(item, "wp:status") === "publish" ? menuRow(item, items, seqByKey, oldOrigin) : null;
+    if (menu && row) menus.set(menu, [...(menus.get(menu) ?? []), row]);
+  }
+  const rows = [...menus.values()].reduce<MenuRow[]>((most, rows) => (rows.length > most.length ? rows : most), []).sort((a, b) => a.order - b.order);
+  const byKey = new Map(rows.map((row) => [row.key, row] as const));
+  const topOf = (row: MenuRow): MenuRow => {
+    const seen = new Set<string>();
+    let top = row;
+    // A parent that was left out, or a loop, ends the walk: the link then stands at the top.
+    while (byKey.has(top.parentKey) && !seen.has(top.key)) {
+      seen.add(top.key);
+      top = byKey.get(top.parentKey)!;
+    }
+    return top;
+  };
+  const tops: ImportedMenuLink[] = [];
+  for (const row of rows) {
+    const top = topOf(row);
+    if (top === row) tops.push(row.link);
+    else top.link.children.push(row.link);
+  }
+  return tops;
 }
 
 function decodeURIComponentSafe(value: string): string {
@@ -81,18 +175,24 @@ export function parseWordPress(source: string): Omit<ParsedExport, "source" | "p
   const items: ImportedItem[] = [];
   const skipped = new Map<string, SkippedGroup>();
   const imageBytes: Record<string, number> = {};
+  // Page builders name photos by attachment id, and an attachment may come after the page that uses it.
+  const menuItems: XmlElement[] = [];
+  const attachments = new Map(childrenNamed(channel, "item").filter((item) => childText(item, "wp:post_type") === "attachment").map((item) => [childText(item, "wp:post_id"), childText(item, "wp:attachment_url")] as const).filter(([id, url]) => id && url));
   for (const item of childrenNamed(channel, "item")) {
     const type = childText(item, "wp:post_type");
     const status = childText(item, "wp:status");
     if (type === "attachment") {
       const url = childText(item, "wp:attachment_url");
-      const meta = childrenNamed(item, "wp:postmeta").find((entry) => childText(entry, "wp:meta_key") === "_wp_attachment_metadata");
-      const size = FILESIZE.exec(meta ? childText(meta, "wp:meta_value") : "");
+      const size = FILESIZE.exec(metaValue(item, "_wp_attachment_metadata") ?? "");
       if (url && size) imageBytes[url] = Number(size[1]);
       continue;
     }
+    if (type === "nav_menu_item") {
+      menuItems.push(item);
+      continue;
+    }
     if (status === "trash" || status === "auto-draft" || status === "inherit") continue;
-    if (type === "post" || type === "page") items.push(toItem(item, type, now));
+    if (type === "post" || type === "page") items.push(toItem(item, type, now, attachments));
     else if (!SILENT_TYPES.has(type) && status === "publish") {
       const group = skipped.get(type) ?? { type, titles: [], comments: 0 };
       group.titles.push({ title: textOf(firstChild(item, "title")).trim(), date: isoDate(childText(item, "wp:post_date_gmt"), now) });
@@ -107,6 +207,7 @@ export function parseWordPress(source: string): Omit<ParsedExport, "source" | "p
     authors: childrenNamed(channel, "wp:author").map((author) => ({ key: childText(author, "wp:author_login"), name: childText(author, "wp:author_display_name") || childText(author, "wp:author_login"), login: childText(author, "wp:author_login") })),
     categories: childrenNamed(channel, "wp:category").map((category) => ({ name: childText(category, "wp:cat_name"), oldPath: `/category/${childText(category, "wp:category_nicename")}` })),
     skipped: [...skipped.values()],
+    menu: mainMenu(menuItems, items, oldOrigin),
     imageBytes,
   };
 }

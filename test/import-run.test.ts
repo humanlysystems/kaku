@@ -28,6 +28,11 @@ async function upload(cookie: string, text = WXR): Promise<string> {
   return (await json<{ id: string }>(response)).id;
 }
 
+async function currentHeader(): Promise<unknown[]> {
+  const row = await env.DB.prepare("SELECT items_json FROM menus WHERE location = 'header'").first<{ items_json: string }>();
+  return row ? (JSON.parse(row.items_json) as unknown[]) : [];
+}
+
 /** Runs queue tasks until the import ends; the queue itself is not relied on in tests. */
 async function drain(id: string): Promise<string> {
   for (let round = 0; round < 200; round++) {
@@ -87,6 +92,15 @@ describe("an import", () => {
     expect(redirect).toEqual({ to_url: "/notes-on-slow-mornings", source: "import", code: 301 });
     expect(await env.DB.prepare("SELECT to_url FROM redirects WHERE from_path = '/category/travel'").first()).toEqual({ to_url: "/travel" });
 
+    // The old main menu becomes the header menu. The link to a post that stays a draft is left out, and
+    // its child takes its place.
+    const menu = await env.DB.prepare("SELECT items_json FROM menus WHERE location = 'header'").first<{ items_json: string }>();
+    expect(JSON.parse(menu!.items_json)).toEqual([
+      { label: "Home", url: "/", children: [] },
+      { label: "About", url: "/about", children: [{ label: "Shop", url: "https://elsewhere.example/shop", children: [] }] },
+      { label: "Notes", url: "/notes/?view=all#latest", children: [] },
+    ]);
+
     const done = await json<View>(await call(`/ctrl/api/imports/${id}`, { cookie: owner }));
     expect(done.report?.items).toMatchObject({ added: 3, live: 2 });
     expect(done.report?.comments).toBe(2);
@@ -105,6 +119,17 @@ describe("an import", () => {
     const moved = await call("/2024/03/18/notes-on-slow-mornings/", { origin: null });
     expect(moved.status).toBe(301);
     expect(await env.MEDIA.list({ prefix: `imports/${id}/` })).toMatchObject({ objects: [] });
+  });
+
+  it("keeps a header menu the owner already has", async () => {
+    const owner = await signedInAs("import-menu@example.com", "owner");
+    const was = await json<{ items: unknown[] }>(await call("/ctrl/api/menus/header", { cookie: owner, method: "PUT", body: { items: [{ label: "Mine", url: "/mine", children: [] }], was: { items: await currentHeader() } } }));
+    const id = await upload(owner, WXR.replaceAll("notes-on-slow-mornings", "menu-notes").replaceAll("<wp:post_name><![CDATA[about]]>", "<wp:post_name><![CDATA[about-menu]]>"));
+    const view = await json<View>(await call(`/ctrl/api/imports/${id}`, { cookie: owner }));
+    const me = view.options!.users.find((user) => user.you)!.id;
+    await call(`/ctrl/api/imports/${id}/start`, { cookie: owner, body: { sections: Object.fromEntries(view.found.categories.map((category) => [category.name, view.options!.sections[0]!.value])), authors: { alex: me }, copyImages: false, importComments: false, status: "keep" } });
+    expect(await drain(id)).toBe("done");
+    expect(await currentHeader()).toEqual(was.items);
   });
 
   it("stops when asked, keeping what is imported and publishing nothing", async () => {

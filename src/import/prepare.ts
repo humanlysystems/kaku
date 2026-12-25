@@ -6,7 +6,7 @@
 import { ENTRY_LIMITS, IMPORT_LIMITS } from "../config";
 import { unzip, type UnzipResult } from "../lib/unzip";
 import { slugify } from "../lib/paths";
-import { GHOST_PLACEHOLDER, type ImportSource, PACKED_PREFIX, type ParsedExport, type PreparedExport, type PreparedItem } from "./model";
+import { GHOST_PLACEHOLDER, type ImportedMenuLink, type ImportSource, PACKED_PREFIX, type ParsedExport, type PreparedExport, type PreparedItem } from "./model";
 import { parseBlogger } from "./sources/blogger";
 import { parseGhost } from "./sources/ghost";
 import { parseMedium } from "./sources/medium";
@@ -128,6 +128,13 @@ function convertSafely(html: string, options: ConvertOptions): ConvertedBody | n
   }
 }
 
+/** The menu without links to items past the import's item limit, which are not imported; their children take their place. */
+const menuWithin = (links: readonly ImportedMenuLink[], itemCount: number): ImportedMenuLink[] =>
+  links.flatMap((link) => {
+    const children = menuWithin(link.children, itemCount);
+    return link.itemSeq === null || link.itemSeq < itemCount ? [{ ...link, children }] : children;
+  });
+
 /** Every item's body as Kaku's document, with the images it uses. An item whose body cannot be read keeps an empty one. */
 export function prepareExport(parsed: ParsedExport): { prepared: Omit<PreparedExport, "packedImages">; packed: Map<string, Uint8Array> } {
   const used = new Map<string, Uint8Array>();
@@ -152,5 +159,5 @@ export function prepareExport(parsed: ParsedExport): { prepared: Omit<PreparedEx
       unreadable: !body && html.trim() !== "",
     };
   });
-  return { prepared: { source: parsed.source, oldOrigin: parsed.oldOrigin, items, authors: parsed.authors, categories: parsed.categories, skipped: parsed.skipped, imageBytes: parsed.imageBytes }, packed: used };
+  return { prepared: { source: parsed.source, oldOrigin: parsed.oldOrigin, items, authors: parsed.authors, categories: parsed.categories, skipped: parsed.skipped, imageBytes: parsed.imageBytes, ...(parsed.menu ? { menu: menuWithin(parsed.menu, items.length) } : {}) }, packed: used };
 }

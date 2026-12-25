@@ -10,7 +10,7 @@ import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths"
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { redirectRoutes } from "./redirects";
-import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, NOTE_LIMITS, RESERVED_PATH_PREFIXES } from "../config";
+import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
@@ -36,7 +36,6 @@ const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const MAX_SECTIONS = 12;
 /** A section's description sits under its list title and in search results, so it stays a line or two. */
 const SECTION_DESCRIPTION_MAX = 300;
-const MAX_MENU_ITEMS = 40;
 /** The site summary opens llms.txt; the spec keeps it to 300 characters. */
 const LLMS_SUMMARY_MAX = 300;
 const POLICY_OWN_TEXT_MAX = 10_000;
@@ -587,10 +586,10 @@ function menuItems(value: unknown, depth: number): MenuItem[] {
   if (!Array.isArray(value)) throw badRequest("items must be a list.", { field: "items" });
   return value.map((raw) => {
     const item = asBody(raw);
-    const url = text(item, "url", { max: 500, min: 1 });
+    const url = text(item, "url", { max: MENU_LIMITS.urlChars, min: 1 });
     if (!safeUrl(url)) throw badRequest(`${url} is not an address a menu can link to.`, { field: "items" });
     // Menus nest one level: a top item may hold a list of links.
-    return { label: text(item, "label", { max: 60, min: 1 }), url, children: depth === 0 && item.children !== undefined ? menuItems(item.children, 1) : [] };
+    return { label: text(item, "label", { max: MENU_LIMITS.labelChars, min: 1 }), url, children: depth === 0 && item.children !== undefined ? menuItems(item.children, 1) : [] };
   });
 }
 
@@ -600,7 +599,7 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
   if (location !== "header" && location !== "footer") throw badRequest("Unknown menu.");
   const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   const items = menuItems(body.items, 0);
-  if (items.reduce((count, item) => count + 1 + item.children.length, 0) > MAX_MENU_ITEMS) throw badRequest(`Menus hold at most ${MAX_MENU_ITEMS} links.`);
+  if (items.reduce((count, item) => count + 1 + item.children.length, 0) > MENU_LIMITS.links) throw badRequest(`Menus hold at most ${MENU_LIMITS.links} links.`);
   const stored = (await context.env.DB.prepare("SELECT items_json FROM menus WHERE location = ?").bind(location).first<{ items_json: string }>())?.items_json ?? null;
   overStored({ items, was: body.was }, { items: stored === null ? [] : JSON.parse(stored) });
   const change = await menusChange(context.env.DB, location, items, session.user.id);

@@ -5,7 +5,8 @@
 // when that is a web address. The paragraph carries the image's attributes in a mark only the import
 // writes, and Try again turns that paragraph, and no other, back into the image once the copy succeeds.
 
-import { checkedBody, STAND_IN_MARK, type StandInImage } from "../content/body";
+import { GALLERY_LIMITS } from "../config";
+import { checkedBody, type GalleryImage, STAND_IN_MARK, type StandInImage } from "../content/body";
 import { safeUrl } from "../lib/html";
 import { imageFileName } from "./media";
 
@@ -73,7 +74,52 @@ const isStandIn = (value: unknown): value is StandInImage => {
  * The body with every image settled: copied ones pointing at Media, the rest as stand-in paragraphs,
  * and stand-ins whose image is now copied turned back into images. Null when nothing changed.
  */
-export function settleImages(body: string, copies: ReadonlyMap<string, string>): string | null {
+export interface SettleOptions {
+  /** Gathers each run of photos in Media into a gallery, for a page that was a photo wall on the old site. */
+  gatherGalleries?: boolean;
+}
+
+const isMediaPhoto = (node: JsonNode): boolean => node.type === "image" && typeof node.attrs?.src === "string" && !isOutside(node.attrs.src);
+
+const galleryImage = (node: JsonNode): GalleryImage => ({
+  src: String(node.attrs?.src),
+  alt: String(node.attrs?.alt ?? "").slice(0, GALLERY_LIMITS.altChars),
+  caption: String(node.attrs?.caption ?? "").slice(0, GALLERY_LIMITS.captionChars),
+});
+
+/**
+ * The top-level blocks with each run of photos in Media, and any grid gallery the run touches, as
+ * galleries of at most GALLERY_LIMITS.images photos. A photo still outside Media (a stand-in) ends a run,
+ * so a Try again that copies it later adds it to the gallery beside it. A gallery someone set to another
+ * layout also ends a run and stays as it is. Null when nothing was gathered.
+ */
+function gatherGalleries(blocks: readonly JsonNode[]): JsonNode[] | null {
+  const gathered: JsonNode[] = [];
+  let run: GalleryImage[] = [];
+  // The settings of the first gallery in the run, so a gathered gallery keeps them.
+  let runAttrs: Record<string, unknown> = { layout: "grid" };
+  const flush = () => {
+    for (let start = 0; start < run.length; start += GALLERY_LIMITS.images) gathered.push({ type: "gallery", attrs: { ...runAttrs, images: run.slice(start, start + GALLERY_LIMITS.images) } });
+    run = [];
+    runAttrs = { layout: "grid" };
+  };
+  for (const block of blocks) {
+    if (isMediaPhoto(block)) {
+      run.push(galleryImage(block));
+    } else if (block.type === "gallery" && Array.isArray(block.attrs?.images) && (block.attrs.layout ?? "grid") === "grid") {
+      if (!run.length) runAttrs = { ...block.attrs };
+      run.push(...(block.attrs.images as GalleryImage[]));
+    } else {
+      flush();
+      gathered.push(block);
+    }
+  }
+  flush();
+  // Galleries already gathered come out the same, so a second pass changes nothing and saves nothing.
+  return JSON.stringify(gathered) === JSON.stringify(blocks) ? null : gathered;
+}
+
+export function settleImages(body: string, copies: ReadonlyMap<string, string>, options: SettleOptions = {}): string | null {
   if (!body) return null;
   let changed = false;
   const settle = (node: JsonNode): JsonNode => {
@@ -98,5 +144,7 @@ export function settleImages(body: string, copies: ReadonlyMap<string, string>):
     return node.content ? { ...node, content: node.content.map(settle) } : node;
   };
   const document = settle(JSON.parse(body) as JsonNode);
+  const gathered = options.gatherGalleries && document.content ? gatherGalleries(document.content) : null;
+  if (gathered) return checkedBody(JSON.stringify({ ...document, content: gathered }));
   return changed ? checkedBody(JSON.stringify(document)) : null;
 }

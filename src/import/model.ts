@@ -46,6 +46,8 @@ export interface ImportedItem {
    * Media, the import gathers each run of them into a gallery (see gatherGalleries in ../images.ts).
    */
   photoWall?: boolean;
+  /** The page's content could not be read (a page-builder page too large to read), so it is reported. */
+  unreadableSource?: true;
 }
 
 export type DraftedReason = "password" | "members";

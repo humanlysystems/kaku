@@ -44,6 +44,30 @@ describe("page-builder pages", () => {
     expect(pageBuilderPage(meta, ATTACHMENTS)?.html).toBe('<p>Before &#91;label value=&quot;&#91;/mix_box_item&#93;&quot;&#93; after</p>');
   });
 
+  it("keeps a text box's own words around a box of the same kind inside it", () => {
+    const meta = builderMeta("[mix_box][mix_box_item]Intro\n\n[mix_box_item]Deep[/mix_box_item]\n\nAfter[/mix_box_item][/mix_box]");
+    expect(pageBuilderPage(meta, ATTACHMENTS)?.html).toBe("<p>Intro</p>\n<p>Deep</p>\n<p>After</p>");
+  });
+
+  it("hides a hidden section that closes after thousands of other tags", () => {
+    const meta = builderMeta('[mix_box][mix_box_item]Shown[/mix_box_item][/mix_box][photo_wall ptsc_visible="0"][photo_wall_item image_2="14" title_2="Hidden"][/photo_wall_item]' + "[spacer]".repeat(6000) + "[/photo_wall]");
+    expect(pageBuilderPage(meta, ATTACHMENTS)?.html).toBe("<p>Shown</p>");
+  });
+
+  it("does not read a page with more tags than any builder page holds", () => {
+    expect(pageBuilderPage(builderMeta("[mix_box][mix_box_item]Shown[/mix_box_item][/mix_box]" + "[a]".repeat(60000)), ATTACHMENTS)).toEqual({ html: "", excerpt: "", photoWall: false, tooLarge: true });
+  });
+
+  it("reads a hostile page of unclosed and nested tags in one pass", () => {
+    const unclosed = builderMeta("[mix_box]" + '[mix_box_item][photo_wall ptsc_visible="0"]'.repeat(20000));
+    const started = Date.now();
+    expect(pageBuilderPage(unclosed, ATTACHMENTS)).toBeNull();
+    // Each text box shows only its own text, so deep nesting never copies the page once per tag.
+    const nested = builderMeta(`[mix_box]${"[mix_box_item]".repeat(3000)}Deep${"[/mix_box_item]".repeat(3000)}[/mix_box]`);
+    expect(pageBuilderPage(nested, ATTACHMENTS)?.html).toBe("<p>Deep</p>");
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("keeps the subtitle of a page that has nothing else", () => {
     expect(pageBuilderPage(builderMeta('[section_title title="About" subtitle="Who takes these."][/section_title]'), ATTACHMENTS)).toEqual({ html: "", excerpt: "Who takes these.", photoWall: false });
   });
@@ -72,6 +96,126 @@ describe("page-builder pages", () => {
   it("gives nothing for a value with no section it can show, or a photo whose attachment is not in the file", () => {
     expect(pageBuilderPage(builderMeta('[photo_wall_item image_2="99" title_2="Gone"][/photo_wall_item][unknown_box]'), ATTACHMENTS)).toBeNull();
     expect(pageBuilderPage("", ATTACHMENTS)).toBeNull();
+  });
+
+  it("reports a page whose photos would make it longer than the editor holds", () => {
+    const long = new Map([["7", `https://oldsite.example/${"a".repeat(1000)}.jpg`]]);
+    const item = '[photo_wall_item image_1_1="7" image_1_2="7" image_2="7"][/photo_wall_item]';
+    expect(pageBuilderPage(builderMeta(`[photo_wall]${item.repeat(600)}[/photo_wall]`), long)).toMatchObject({ html: "", tooLarge: true });
+  });
+
+  it("reads a tag with a very long attribute text in one pass, and the box inside it", () => {
+    const started = Date.now();
+    const page = pageBuilderPage(builderMeta(`[mix_box ${"a".repeat(200_000)} title="T"][mix_box_item]Kept[/mix_box_item][/mix_box]`), ATTACHMENTS);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(page?.html).toContain("<p>Kept</p>");
+  });
+
+  it("keeps a builder section whose tag has a stray quote", () => {
+    expect(pageBuilderPage(builderMeta('[mix_box title="oops][mix_box_item]Still here[/mix_box_item][/mix_box]'), ATTACHMENTS)?.html).toContain("<p>Still here</p>");
+    expect(pageBuilderPage(builderMeta('[mix_box title="x][mix_box_item]Say " ok][/mix_box_item][/mix_box]'), ATTACHMENTS)?.html).toContain("<p>Say &quot; ok&#93;</p>");
+  });
+
+  it("reports a single text far longer than the editor holds before escaping it", () => {
+    expect(pageBuilderPage(builderMeta(`[mix_box][mix_box_item]${"[".repeat(1_100_000)}[/mix_box_item][/mix_box]`), ATTACHMENTS)).toMatchObject({ tooLarge: true });
+  });
+
+  it("does not refuse a page just over the editor's length, leaving the exact check to the import", () => {
+    const text = "word ".repeat(110_000);
+    expect(pageBuilderPage(builderMeta(`[mix_box][mix_box_item]${text}[/mix_box_item][/mix_box]`), ATTACHMENTS)?.tooLarge).toBeUndefined();
+  });
+
+  it("reports builder pages that no longer fit the HTML budget of one export", async () => {
+    const url = `${OLD_ORIGIN}/${"a".repeat(2000)}.jpg`;
+    const item = '[photo_wall_item image_1_1="7" image_1_2="7" image_2="7"][/photo_wall_item]';
+    const meta = builderMeta(`[photo_wall]${item.repeat(150)}[/photo_wall]`);
+    const page = (index: number) => `<item><title>Wall ${index}</title><link>${OLD_ORIGIN}/wall-${index}/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>${100 + index}</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[wall-${index}]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type><wp:postmeta><wp:meta_key><![CDATA[_thena_meta_post_page]]></wp:meta_key><wp:meta_value><![CDATA[${meta}]]></wp:meta_value></wp:postmeta></item>`;
+    const wxr = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+${Array.from({ length: 30 }, (_, index) => page(index)).join("\n")}
+  <item><title>Photo</title><wp:post_id>7</wp:post_id><wp:status>inherit</wp:status><wp:post_type>attachment</wp:post_type><wp:attachment_url>${url}</wp:attachment_url></item>
+</channel></rss>`;
+    const parsed = await readExport("wordpress", new TextEncoder().encode(wxr));
+    const flags = parsed.items.map((item) => item.unreadableSource === true);
+    expect(flags[0]).toBe(false);
+    expect(flags.at(-1)).toBe(true);
+    // Once the budget is spent every later page is reported, and none before it.
+    expect(flags.indexOf(true)).toBeGreaterThan(20);
+    expect(flags.slice(flags.indexOf(true)).every(Boolean)).toBe(true);
+  });
+
+  it("does not split a character in two when cutting a builder subtitle", async () => {
+    const wxr = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+  <item><title>Emoji</title><link>${OLD_ORIGIN}/emoji/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>41</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[emoji]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type>
+    <wp:postmeta><wp:meta_key><![CDATA[_thena_meta_post_page]]></wp:meta_key><wp:meta_value><![CDATA[${builderMeta(`[section_title subtitle="${"a".repeat(999)}🌿 more"][/section_title]`)}]]></wp:meta_value></wp:postmeta></item>
+</channel></rss>`;
+    const [item] = (await readExport("wordpress", new TextEncoder().encode(wxr))).items;
+    expect(item?.excerpt).toBe("a".repeat(999));
+  });
+
+  it("cuts a builder subtitle to an excerpt's length", async () => {
+    const wxr = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+  <item><title>Long</title><link>${OLD_ORIGIN}/long/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>40</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[long]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type>
+    <wp:postmeta><wp:meta_key><![CDATA[_thena_meta_post_page]]></wp:meta_key><wp:meta_value><![CDATA[${builderMeta(`[section_title subtitle="${"&".repeat(300_000)}"][/section_title]`)}]]></wp:meta_value></wp:postmeta></item>
+</channel></rss>`;
+    const [item] = (await readExport("wordpress", new TextEncoder().encode(wxr))).items;
+    expect(item?.excerpt.length).toBeLessThanOrEqual(1000);
+    expect(item?.excerpt).toMatch(/^(&amp;)+$/);
+  });
+
+  it("converts a post heavy with markup whose text fits, however long its HTML", async () => {
+    const block = `<!-- wp:paragraph {"style":{"spacing":{"margin":"0"}},"className":"${"x".repeat(200)}"} --><p class="${"y".repeat(200)}">Word.</p><!-- /wp:paragraph -->`;
+    const wxr = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+  <item><title>Marked up</title><link>${OLD_ORIGIN}/marked-up/</link><content:encoded><![CDATA[${block.repeat(5000)}]]></content:encoded><wp:post_id>41</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[marked-up]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>
+</channel></rss>`;
+    const [item] = prepareExport(await readExport("wordpress", new TextEncoder().encode(wxr))).prepared.items;
+    expect(item?.unreadable).toBe(false);
+    expect(item?.body).toContain("Word.");
+  });
+
+  it("reports an item whose HTML is past the memory guard", async () => {
+    const wxr = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+  <item><title>Huge post</title><link>${OLD_ORIGIN}/huge-post/</link><content:encoded><![CDATA[<p>${"word ".repeat(2_100_000)}</p>]]></content:encoded><wp:post_id>40</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[huge-post]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>
+</channel></rss>`;
+    const [item] = prepareExport(await readExport("wordpress", new TextEncoder().encode(wxr))).prepared.items;
+    expect(item).toMatchObject({ body: "", unreadable: true });
+  });
+
+  it("keeps a page whose photo has a long address, and its photo", async () => {
+    const wxr = (url: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+  <item><title>Wall</title><link>${OLD_ORIGIN}/wall/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>40</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[wall]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type>
+    <wp:postmeta><wp:meta_key><![CDATA[_thena_meta_post_page]]></wp:meta_key><wp:meta_value><![CDATA[${builderMeta('[section_title subtitle="A wall."][/section_title][photo_wall][photo_wall_item image_2="7"][/photo_wall_item][/photo_wall]')}]]></wp:meta_value></wp:postmeta></item>
+  <item><title>Photo</title><wp:post_id>7</wp:post_id><wp:status>inherit</wp:status><wp:post_type>attachment</wp:post_type><wp:attachment_url>${url}</wp:attachment_url></item>
+</channel></rss>`;
+    const itemOf = async (url: string) => prepareExport(await readExport("wordpress", new TextEncoder().encode(wxr(url)))).prepared.items[0];
+    expect((await itemOf(`${OLD_ORIGIN}/photo.jpg`))?.images).toEqual([`${OLD_ORIGIN}/photo.jpg`]);
+    const long = await itemOf(`${OLD_ORIGIN}/${"a".repeat(2100)}.jpg`);
+    expect(long?.unreadable).toBe(false);
+    expect(long?.images).toEqual([`${OLD_ORIGIN}/${"a".repeat(2100)}.jpg`]);
+  });
+
+  it("reports a page too large to read as unreadable instead of importing it blank without a word", async () => {
+    const huge = builderMeta("[mix_box][mix_box_item]Shown[/mix_box_item][/mix_box]" + "[a]".repeat(60000));
+    const wxr = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel><title>Old site</title><link>${OLD_ORIGIN}</link><wp:wxr_version>1.2</wp:wxr_version>
+  <item><title>Huge</title><link>${OLD_ORIGIN}/huge/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>40</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[huge]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type>
+    <wp:postmeta><wp:meta_key><![CDATA[_thena_meta_post_page]]></wp:meta_key><wp:meta_value><![CDATA[${huge}]]></wp:meta_value></wp:postmeta></item>
+</channel></rss>`;
+    const [page] = prepareExport(await readExport("wordpress", new TextEncoder().encode(wxr))).prepared.items;
+    expect(page).toMatchObject({ body: "", unreadable: true });
+    expect(page).not.toHaveProperty("unreadableSource");
   });
 
   it("imports such a page from a WordPress export with its photos as images, marked as a photo wall", () => {

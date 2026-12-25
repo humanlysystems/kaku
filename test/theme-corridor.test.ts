@@ -115,4 +115,8 @@ describe("Corridor theme", () => {
     expect(main).toContain('<div class="gallery gallery-grid" data-count="2">');
     expect(corridorCss).toContain(".page-block:has(.prose > .gallery) .prose:not(.slides-on) > .gallery:not(.gallery ~ .gallery) > .gallery-item:first-child");
   });
+
+  it("ships the focus ring rule for a wall, which takes focus for its keys", () => {
+    expect(corridorCss).toContain("main:focus-visible:has(.page-entry .prose > .gallery) { outline: 2px solid var(--accent-text);");
+  });
 });

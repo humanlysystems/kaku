@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { IMPORT_LIMITS } from "../src/config";
 import { decodeHtml, parseHtml, htmlText } from "../src/import/html";
 import { ownValue, setOwn } from "../src/lib/own";
-import { wordpressShortcodes } from "../src/import/prepare";
+import { prepareExport, readExport, wordpressShortcodes } from "../src/import/prepare";
+import { OLD_ORIGIN, WXR } from "./import-fixtures";
 import { htmlToBody, htmlToText } from "../src/import/to-body";
 import { childText, decodeEntities, parseXml, textOf, XmlError } from "../src/import/xml";
 
@@ -137,5 +138,93 @@ describe("WordPress shortcodes", () => {
     expect(removed.html).toBe("Write to us.  Thanks ");
   });
 
+  it("ends a shortcode at its first bracket, quotes or not, as WordPress does", () => expect(wordpressShortcodes('Trip [gallery title="Trip [2019]" ids="1"] done').html).toBe('Trip " ids="1"] done'));
+
   it("leaves bracketed words that are not shortcodes alone", () => expect(wordpressShortcodes("See [1] and [ note ]").html).toBe("See [1] and [ note ]"));
+
+  it("reads a body full of unclosed shortcodes in one pass", () => {
+    const started = Date.now();
+    const body = '[caption]<img src="/y.jpg"> First[/caption]' + "[caption id=x]".repeat(40_000) + "[embed]".repeat(40_000) + "[gallery ids=1 ".repeat(40_000);
+    const read = wordpressShortcodes(body);
+    expect(read.html.startsWith('<figure><img src="/y.jpg"><figcaption>First</figcaption></figure>')).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("reads captions full of unclosed image tags, or with no closing bracket at all, in one pass", () => {
+    const started = Date.now();
+    expect(wordpressShortcodes(`[caption]${"<img".repeat(300_000)}[/caption]`).html.startsWith("<figure>")).toBe(true);
+    expect(wordpressShortcodes("[caption ".repeat(200_000)).html.length).toBe(1_800_000);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("reports an item holding one unclosed shortcode millions of characters long, and imports the rest", async () => {
+    const huge = `<item><title>Huge</title><link>${OLD_ORIGIN}/huge/</link><content:encoded><![CDATA[[a ${"x".repeat(9_500_000)}]]></content:encoded><wp:post_id>77</wp:post_id><wp:post_date_gmt>2024-01-05 10:00:00</wp:post_date_gmt><wp:post_name><![CDATA[huge]]></wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>`;
+    const { prepared } = prepareExport(await readExport("wordpress", new TextEncoder().encode(WXR.replace("</channel>", `${huge}</channel>`))));
+    expect(prepared.items.find((item) => item.slug === "huge")).toMatchObject({ body: "", unreadable: true });
+    expect(prepared.items.find((item) => item.slug === "notes-on-slow-mornings")?.unreadable).toBe(false);
+  });
+
+  it("reads shortcodes and captions whose tags run over several lines", () => {
+    expect(wordpressShortcodes('A [gallery ids="1,\n2"] B').html).toBe("A  B");
+    expect(wordpressShortcodes('[caption id="a"\n width="3"]<img src="/m.jpg"> M[/caption]').html).toBe('<figure><img src="/m.jpg"><figcaption>M</figcaption></figure>');
+  });
+
+  it("takes the link with its captioned image however much white space comes before the closing tag", () => {
+    expect(wordpressShortcodes(`[caption]<a href="/l"><img src="/w.jpg">${" ".repeat(200)}</A> W[/caption]`).html).toBe('<figure><img src="/w.jpg"><figcaption>W</figcaption></figure>');
+  });
+
+  it("takes a link whose quoted value holds a closing angle bracket with its captioned image", () => {
+    expect(wordpressShortcodes('[caption]<a title="a>b" href="/l"><img src="/k.jpg"></a> K[/caption]').html).toBe('<figure><img src="/k.jpg"><figcaption>K</figcaption></figure>');
+  });
+
+  it("reads an embed with attributes as its address, as WordPress does", () => expect(wordpressShortcodes('[embed width="640"]https://video.example/1[/embed]').html).toBe("\n\nhttps://video.example/1\n\n"));
+
+  it("leaves bracketed prose with a slash alone", () => expect(wordpressShortcodes("Pick [and/or] both").html).toBe("Pick [and/or] both"));
+
+  it("does not read an apostrophe in an unquoted value as a quote", () => {
+    expect(wordpressShortcodes("[caption]<img alt=Don't src=x> It's <a href=y>link</a>[/caption]").html).toBe("<figure><img alt=Don't src=x><figcaption>It's <a href=y>link</a></figcaption></figure>");
+  });
+
+  it("reads a captioned image whose quoted value holds a closing angle bracket", () => {
+    expect(wordpressShortcodes('[caption]<img alt="5 > 3" src="/a.jpg">Caption[/caption]').html).toBe('<figure><img alt="5 > 3" src="/a.jpg"><figcaption>Caption</figcaption></figure>');
+  });
+
+  it("reads a caption after text whose lowercase is longer", () => {
+    expect(wordpressShortcodes('[caption]İ <img src="a.jpg">Sun[/caption]').html).toBe('<figure><img src="a.jpg"><figcaption>İ Sun</figcaption></figure>');
+  });
+
+  it("does not let a stray quote in a shortcode swallow the text after it", () => {
+    const read = wordpressShortcodes('Before [gallery title="oops] kept text\nmore "here" [/gallery] after').html;
+    expect(read).toBe('Before  kept text\nmore "here"  after');
+    expect(wordpressShortcodes('[caption caption="a<b"]<img src="/c.jpg"> C[/caption]').html).toBe('<figure><img src="/c.jpg"><figcaption>C</figcaption></figure>');
+  });
+
+  it("ends a tag at its first bracket when a quote does not close its attribute", () => {
+    expect(wordpressShortcodes('Say [gallery ids="1] Hi "there]').html).toBe('Say  Hi "there]');
+  });
+
+  it("ends a caption's opening tag at its first bracket, as WordPress does", () => {
+    expect(wordpressShortcodes('[caption caption="Trip [2019]"]<img src="/a.jpg"> Photo[/caption]').html).toBe('<figure><img src="/a.jpg"><figcaption>"] Photo</figcaption></figure>');
+  });
+
+  it("does not let a stray quote followed by a space run a tag on", () => {
+    expect(wordpressShortcodes('Say [gallery ids="1] Hi " there] more').html).toBe('Say  Hi " there] more');
+    expect(wordpressShortcodes('[caption id="a] Hi " x]<img src="/a.jpg"> C[/caption]').html).toBe('<figure><img src="/a.jpg"><figcaption>Hi " x] C</figcaption></figure>');
+  });
+
+  it("takes a long link around a captioned image with it, and reads many unclosed links in one pass", () => {
+    const href = "/".repeat(5000);
+    expect(wordpressShortcodes(`[caption]<a href="${href}"><img src="/x.jpg"></a> X[/caption]`).html).toBe('<figure><img src="/x.jpg"><figcaption>X</figcaption></figure>');
+    const started = Date.now();
+    wordpressShortcodes(`[caption]${"<a".repeat(1000)}<img src=x>[/caption]`.repeat(5000));
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("takes the link around a captioned image with it, and keeps a link elsewhere in the caption", () => {
+    expect(wordpressShortcodes('[caption id="a"]<a href="/big.jpg"><img src="/x.jpg"></a> A <a href="/more">view</a>[/caption]').html).toBe('<figure><img src="/x.jpg"><figcaption>A <a href="/more">view</a></figcaption></figure>');
+  });
+
+  it("does not read a tag that only starts like caption as one, and still reads the caption after it", () => {
+    expect(wordpressShortcodes('[captioned] [caption]<img src="/z.jpg"> Z[/caption]').html).toBe(' <figure><img src="/z.jpg"><figcaption>Z</figcaption></figure>');
+  });
 });

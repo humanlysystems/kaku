@@ -6,6 +6,7 @@
 // with photos named by their attachment id. This file turns those sections into ordinary HTML (a
 // paragraph per text, a figure per photo), so the rest of the import reads them as it reads any page.
 
+import { ENTRY_LIMITS } from "../../config";
 import { escapeHtml } from "../../lib/html";
 import { decodeHtml } from "../html";
 
@@ -15,6 +16,10 @@ export const PAGE_BUILDER_META_KEYS = ["_thena_meta_post_page"] as const;
 /** A photo-wall item names up to three photos: two stacked in the first column, one in the second. */
 const PHOTO_WALL_SLOTS = ["1_1", "1_2", "2"] as const;
 
+/** The attachment ids of the photos a shortcode shows. */
+const photoIds = (shortcode: Shortcode): (string | undefined)[] =>
+  shortcode.name === "photo_wall_item" ? PHOTO_WALL_SLOTS.map((slot) => shortcode.attributes[`image_${slot}`]) : shortcode.name === "slider_item" ? [shortcode.attributes.item_img] : [];
+
 interface Shortcode {
   name: string;
   attributes: Record<string, string>;
@@ -22,6 +27,8 @@ interface Shortcode {
   inner: string;
   /** Inside a section the builder hides, so not shown even when it is visible itself. */
   inHidden: boolean;
+  /** Where its text starts on the page, which sets the order the page shows it in. */
+  at: number;
 }
 
 export interface PageBuilderPage {
@@ -30,6 +37,8 @@ export interface PageBuilderPage {
   excerpt: string;
   /** True when the page holds photos from a photo wall or a slider, which the import gathers into galleries. */
   photoWall: boolean;
+  /** True when the page holds more tags than any builder page does, so it was not read and is reported. */
+  tooLarge?: true;
 }
 
 /**
@@ -42,45 +51,102 @@ function shortcodeText(metaValue: string): string {
   return encoded.replace(/\\&quot;/g, '"').replace(/\\(&[#a-zA-Z0-9]+;)/g, "$1").replace(/\{\{ptsc-eol\}\}/g, "\n");
 }
 
-// A quoted value may hold "]", so the tag ends at the first "]" outside quotes.
-// An unquoted "[" ends the scan too, so hostile text with many unclosed tags stays linear per tag.
-const SHORTCODE_TAG = /\[(\/?)([a-z][a-z0-9_]*)((?:\s(?:"[^"]*"|[^\]"[])*)?)\]/g;
-const ATTRIBUTE = /([a-z0-9_]+)="([^"]*)"/g;
+// The builder writes every value in quotes, and a caption may hold brackets ("Egret [left]"), so the tag
+// ends at the first "]" outside quotes. A quoted value counts only when another attribute or the tag's
+// end follows it, so a stray quote cannot run the tag on; such a tag ends at its first "]", as WordPress
+// reads it, and its section is kept. An unquoted "[" ends the scan, so hostile text with many unclosed
+// tags stays linear.
+const SHORTCODE_TAG = /\[(\/?)([a-z][a-z0-9_]*)((?:\s(?:"[^"]*"(?=\s+[a-z0-9_]+=|\s*\/?\])|[^\]"[])*)?|\s[^\][]*)\]/g;
+// The lookbehind tries each name only from its first character: without it, a long run of name characters
+// with no "=" is rescanned from every position in it.
+const ATTRIBUTE = /(?<![a-z0-9_])([a-z0-9_]+)="([^"]*)"/g;
 /** The shortcodes whose text between the tags is shown on the page. */
 const WRAPPING = new Set(["mix_box_item"]);
 
-/**
- * Where the tag opened just before `from` closes, counting nested tags of the same name; -1 when it never
- * does. Tags are read as SHORTCODE_TAG reads them, so "[/name]" inside a quoted value does not count.
- */
-function closingIndex(text: string, name: string, from: number): number {
-  const tags = new RegExp(SHORTCODE_TAG.source, "g");
-  tags.lastIndex = from;
-  let depth = 1;
-  for (let match = tags.exec(text); match; match = tags.exec(text)) {
-    if (match[2] !== name) continue;
-    depth += match[1] ? -1 : 1;
-    if (depth === 0) return match.index;
-  }
-  return -1;
+/** More tags than any builder page holds. A page with more is not read at all, so memory stays bounded. */
+const MAX_TAGS = 50_000;
+
+interface TagPair {
+  /** Where the text inside starts, just after the opening tag. */
+  innerAt: number;
+  /** Where the closing tag starts. */
+  closeAt: number;
+  /** The spans of tags of the same name directly inside it, from opening tag start to closing tag end. */
+  sameNameSpans: [number, number][];
 }
 
-function readShortcodes(text: string): Shortcode[] {
+/**
+ * Pairs each opening tag with its closing tag in one pass, a stack per name, so nested tags of the same name
+ * close in order and "[/name]" inside a quoted value does not count. Keyed by where the opening tag starts.
+ */
+function pairTags(tags: readonly RegExpMatchArray[]): Map<number, TagPair> {
+  const pairs = new Map<number, TagPair>();
+  const open = new Map<string, { at: number; innerAt: number; sameNameSpans: [number, number][] }[]>();
+  for (const tag of tags) {
+    const at = tag.index ?? 0;
+    const stack = open.get(tag[2]!) ?? [];
+    open.set(tag[2]!, stack);
+    if (!tag[1]) {
+      stack.push({ at, innerAt: at + tag[0].length, sameNameSpans: [] });
+      continue;
+    }
+    const opener = stack.pop();
+    if (!opener) continue;
+    pairs.set(opener.at, { innerAt: opener.innerAt, closeAt: at, sameNameSpans: opener.sameNameSpans });
+    stack.at(-1)?.sameNameSpans.push([opener.at, at + tag[0].length]);
+  }
+  return pairs;
+}
+
+/**
+ * The pieces of text inside a pair around the boxes of the same name inside it, which show their own text,
+ * each with where it starts. Each character is copied for one box only, so hostile nesting cannot copy the
+ * page once per tag.
+ */
+function ownTexts(text: string, pair: TagPair): { at: number; text: string }[] {
+  const pieces: { at: number; text: string }[] = [];
+  let from = pair.innerAt;
+  for (const [start, end] of pair.sameNameSpans) {
+    pieces.push({ at: from, text: text.slice(from, start) });
+    from = end;
+  }
+  pieces.push({ at: from, text: text.slice(from, pair.closeAt) });
+  return pieces;
+}
+
+/** The page's shortcodes in the order the page shows them; null when it holds more tags than MAX_TAGS. */
+function readShortcodes(text: string): Shortcode[] | null {
+  // Counted one at a time first, so a hostile page is refused before its tags are held in memory.
+  let tagCount = 0;
+  let tags: RegExpExecArray[];
+  try {
+    for (const _tag of text.matchAll(SHORTCODE_TAG)) if (++tagCount > MAX_TAGS) return null;
+    // Every tag is paired, so a hidden section closing past the limit still hides what is read before it.
+    tags = [...text.matchAll(SHORTCODE_TAG)];
+  } catch (error) {
+    // A single tag millions of characters long runs the engine out of stack: the page is reported.
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+  const pairs = pairTags(tags);
   const found: Shortcode[] = [];
   // Where the hidden section that holds the current position closes; everything before it is hidden.
   let hiddenUntil = -1;
-  for (const match of text.matchAll(SHORTCODE_TAG)) {
-    const [whole, closing, name, attributeText] = match;
+  for (const match of tags) {
+    const [, closing, name, attributeText] = match;
     if (closing) continue;
     const attributes = Object.fromEntries([...(attributeText ?? "").matchAll(ATTRIBUTE)].map(([, key, value]) => [key!, decodeHtml(value!)]));
     const at = match.index ?? 0;
-    const start = at + whole.length;
-    const end = WRAPPING.has(name!) ? closingIndex(text, name!, start) : -1;
-    found.push({ name: name!, attributes, inner: end >= 0 ? decodeHtml(text.slice(start, end)) : "", inHidden: at < hiddenUntil });
+    const pair = pairs.get(at);
+    const inHidden = at < hiddenUntil;
+    // A text box with a box of its kind inside shows its words before, between and after the inner boxes.
+    if (pair && WRAPPING.has(name!)) for (const piece of ownTexts(text, pair)) found.push({ name: name!, attributes, inner: decodeHtml(piece.text), inHidden, at: piece.at });
+    else found.push({ name: name!, attributes, inner: "", inHidden, at });
     // A hidden tag without a closing tag hides only itself.
-    if (attributes.ptsc_visible === "0") hiddenUntil = Math.max(hiddenUntil, closingIndex(text, name!, start));
+    if (attributes.ptsc_visible === "0" && pair) hiddenUntil = Math.max(hiddenUntil, pair.closeAt);
   }
-  return found;
+  // Pieces of an outer text box start after the inner boxes they surround; the stable sort puts them in place.
+  return found.sort((first, second) => first.at - second.at);
 }
 
 /**
@@ -154,7 +220,29 @@ function sectionHtml(shortcode: Shortcode, attachments: ReadonlyMap<string, stri
  */
 export function pageBuilderPage(metaValue: string, attachments: ReadonlyMap<string, string>): PageBuilderPage | null {
   const shortcodes = readShortcodes(shortcodeText(metaValue));
-  const sections = shortcodes.map((shortcode) => sectionHtml(shortcode, attachments));
+  const tooLarge = { html: "", excerpt: "", photoWall: false, tooLarge: true } as const;
+  if (!shortcodes) return tooLarge;
+  // A guard on memory, not the editor's limit: the import checks the finished body against
+  // ENTRY_LIMITS.bodyChars exactly (prepare.ts). This bound is twice that, so no page the editor holds is
+  // refused here, and neither one huge text nor many repeated photos can grow far past it first.
+  const memoryBound = ENTRY_LIMITS.bodyChars * 2;
+  const sections: { html: string[]; photos: number }[] = [];
+  let length = 0;
+  // A box with boxes inside comes as one entry per piece, all sharing the box's attributes: count them once.
+  const countedAttributes = new Set<Readonly<Record<string, string>>>();
+  for (const shortcode of shortcodes) {
+    const attributeChars = countedAttributes.has(shortcode.attributes) ? 0 : Object.values(shortcode.attributes).reduce((sum, value) => sum + value.length, 0);
+    countedAttributes.add(shortcode.attributes);
+    // Escaping can make text several times longer, so a source text past the bound is refused before it.
+    // Photo addresses count too: each is written into the page, so a long one repeated grows it.
+    const photoUrlChars = photoIds(shortcode).reduce((sum, id) => sum + (id ? attachments.get(id)?.length ?? 0 : 0), 0);
+    const sourceLength = shortcode.inner.length + attributeChars + photoUrlChars;
+    if (sourceLength > memoryBound) return tooLarge;
+    const section = sectionHtml(shortcode, attachments);
+    length += section.html.reduce((sum, part) => sum + part.length + 1, 0);
+    if (length > memoryBound) return tooLarge;
+    sections.push(section);
+  }
   const html = sections.flatMap((section) => section.html).join("\n");
   const title = shortcodes.find((shortcode) => shortcode.name === "section_title" && !shortcode.inHidden && shortcode.attributes.ptsc_visible !== "0");
   const excerpt = (title?.attributes.subtitle ?? "").replace(/\s+/g, " ").trim();

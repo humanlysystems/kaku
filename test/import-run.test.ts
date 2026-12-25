@@ -100,6 +100,7 @@ describe("an import", () => {
       { label: "About", url: "/about", children: [{ label: "Shop", url: "https://elsewhere.example/shop", children: [] }] },
       { label: "Notes", url: "/notes/?view=all#latest", children: [] },
     ]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'menu_saved' AND target = 'header' AND user_id = (SELECT created_by FROM imports WHERE id = ?)").bind(id).first()).toEqual({ n: 1 });
 
     const done = await json<View>(await call(`/ctrl/api/imports/${id}`, { cookie: owner }));
     expect(done.report?.items).toMatchObject({ added: 3, live: 2 });
@@ -130,6 +131,7 @@ describe("an import", () => {
     await call(`/ctrl/api/imports/${id}/start`, { cookie: owner, body: { sections: Object.fromEntries(view.found.categories.map((category) => [category.name, view.options!.sections[0]!.value])), authors: { alex: me }, copyImages: false, importComments: false, status: "keep" } });
     expect(await drain(id)).toBe("done");
     expect(await currentHeader()).toEqual(was.items);
+    expect(await env.DB.prepare("SELECT 1 FROM audit_log WHERE action = 'menu_saved' AND user_id = ? AND at > (SELECT created_at FROM imports WHERE id = ?)").bind(me, id).first()).toBeNull();
   });
 
   it("stops when asked, keeping what is imported and publishing nothing", async () => {

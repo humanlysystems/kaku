@@ -14,8 +14,8 @@ import { FORMS, IMPORT_LIMITS, MENU_LIMITS } from "../config";
 import { createDraft, entryLabels, type EntryRow, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { checkSlug } from "../content/paths";
 import { publishNow } from "../content/publish";
-import type { SqlCondition } from "../db/audit";
-import { holdSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section } from "../db/settings";
+import { auditStatement, type SqlCondition } from "../db/audit";
+import { holdSettings, isSettingsConflict, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section } from "../db/settings";
 import { emailHash, nameHash } from "../forms/common";
 import { randomId, sha256Hex } from "../lib/crypto";
 import { safeUrl } from "../lib/html";
@@ -453,24 +453,31 @@ function menuLabel(label: string): string {
  * The header menu's links for the old menu. A link to an item that is not published, or to an address the
  * menu cannot hold, is left out; its children then stand in its place.
  */
-async function headerLinks(context: RunContext, links: readonly ImportedMenuLink[], room: { left: number }): Promise<MenuLink[]> {
+function headerLinks(links: readonly ImportedMenuLink[], livePaths: ReadonlyMap<number, string>, room: { left: number }): MenuLink[] {
   const result: MenuLink[] = [];
   for (const link of links) {
     if (room.left === 0) break;
-    let url = link.url !== null && link.url.length <= MENU_LIMITS.urlChars ? safeUrl(link.url) : null;
-    if (link.itemSeq !== null) {
-      const item = await context.env.DB.prepare("SELECT e.public_path FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ? AND i.seq = ? AND e.deleted_at IS NULL AND e.published_publication_id IS NOT NULL").bind(context.run.id, link.itemSeq).first<{ public_path: string }>();
-      url = item?.public_path ?? null;
-    }
+    const url = link.itemSeq !== null ? livePaths.get(link.itemSeq) ?? null : link.url !== null && link.url.length <= MENU_LIMITS.urlChars ? safeUrl(link.url) : null;
     const label = menuLabel(link.label);
     if (!url || !label) {
-      result.push(...(await headerLinks(context, link.children, room)));
+      result.push(...headerLinks(link.children, livePaths, room));
       continue;
     }
     room.left--;
-    result.push({ label, url, children: await headerLinks(context, link.children, room) });
+    result.push({ label, url, children: headerLinks(link.children, livePaths, room) });
   }
   return result;
+}
+
+/** The menu's item links by seq, each to its entry's address when that entry is live, in one query. */
+async function livePathsFor(context: RunContext, links: readonly ImportedMenuLink[]): Promise<Map<number, string>> {
+  const seqs = new Set<number>();
+  const collect = (list: readonly ImportedMenuLink[]): void => list.forEach((link) => (link.itemSeq !== null && seqs.add(link.itemSeq), collect(link.children)));
+  collect(links);
+  if (seqs.size === 0) return new Map();
+  // A menu is read from at most MENU_LIMITS.links * 10 rows, so the seqs fit in one json_each list.
+  const { results } = await context.env.DB.prepare("SELECT i.seq, e.public_path FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ? AND i.seq IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL AND e.published_publication_id IS NOT NULL").bind(context.run.id, JSON.stringify([...seqs])).all<{ seq: number; public_path: string }>();
+  return new Map(results.map((row) => [row.seq, row.public_path] as const));
 }
 
 /**
@@ -483,11 +490,22 @@ async function publishMenu(context: RunContext): Promise<void> {
   if (links.length === 0) return;
   const stored = (await env.DB.prepare("SELECT items_json FROM menus WHERE location = 'header'").first<{ items_json: string }>())?.items_json ?? null;
   if (stored !== null && (JSON.parse(stored) as unknown[]).length > 0) return;
-  const items = await headerLinks(context, links, { left: MENU_LIMITS.links });
+  const items = headerLinks(links, await livePathsFor(context, links), { left: MENU_LIMITS.links });
   if (items.length === 0) return;
   const change = await menusChange(env.DB, "header", items, run.created_by);
   // The save holds only while the menu is still as it was read: a menu the owner saved meanwhile wins.
-  await env.DB.batch([replaceMenuStatement(env.DB, "header", stored, JSON.stringify(items), run.created_by), ...change.statements]);
+  try {
+    await env.DB.batch([
+      replaceMenuStatement(env.DB, "header", stored, JSON.stringify(items), run.created_by),
+      ...change.statements,
+      // The same row a menu saved in Appearance › Menus writes, attributed to whoever started the import.
+      auditStatement(env.DB, { userId: run.created_by, action: "menu_saved", target: "header", outcome: "done" }),
+    ]);
+  } catch (error) {
+    // The owner saved a menu after it was read: theirs stays, and the import's step is done, not failed.
+    if (isSettingsConflict(error)) return;
+    throw error;
+  }
   progress.jobId = change.jobId ?? progress.jobId;
 }
 

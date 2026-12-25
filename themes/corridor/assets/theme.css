@@ -184,3 +184,5 @@ main:has(> .page-block .prose > .gallery) { padding-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   .page-block:has(.prose > .gallery) .gallery-item { transition: none; }
 }
+/* The wall takes focus so its keys work; a keyboard user sees where focus is. */
+main:focus-visible:has(.page-entry .prose > .gallery) { outline: 2px solid var(--accent-text); outline-offset: -4px; }

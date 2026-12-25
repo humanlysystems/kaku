@@ -1,7 +1,7 @@
 // Each source's parser reads its own export layout into the shared model.
 
 import { describe, expect, it } from "vitest";
-import { readExport } from "../src/import/prepare";
+import { prepareExport, readExport } from "../src/import/prepare";
 import { parseBlogger } from "../src/import/sources/blogger";
 import { parseGhost } from "../src/import/sources/ghost";
 import { zipPath } from "../src/import/sources/packed";
@@ -29,6 +29,33 @@ describe("WordPress", () => {
     expect(parsed.skipped).toEqual([{ type: "recipe", titles: [{ title: "Winter soup", date: "2025-01-09T09:00:00.000Z" }], comments: 0 }]);
     expect(parsed.imageBytes[`${OLD_ORIGIN}/wp-content/uploads/2024/03/window.jpg`]).toBe(123456);
     expect(parsed.categories).toEqual([{ name: "Travel", oldPath: "/category/travel" }]);
+  });
+
+  it("reads at most ten menus' worth of links from a menu, however many the file holds", () => {
+    const link = (index: number) => `<item><title>Link ${index}</title><wp:post_id>${9000 + index}</wp:post_id><wp:menu_order>${1000 - index}</wp:menu_order><wp:status>publish</wp:status><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[main]]></category><wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[https://elsewhere.example/${index}]]></wp:meta_value></wp:postmeta></item>`;
+    const many = WXR.replace("</channel>", `${Array.from({ length: 1000 }, (_, index) => link(index)).join("")}</channel>`);
+    const menu = parseWordPress(many).menu ?? [];
+    expect(menu.reduce((count, top) => count + 1 + top.children.length, 0)).toBe(400);
+    // The links kept are the first in menu order, not the first in the file.
+    const labels = menu.flatMap((top) => [top.label, ...top.children.map((child) => child.label)]);
+    expect(labels).toContain("Link 999");
+    expect(labels).not.toContain("Link 0");
+  });
+
+  it("keeps each menu link once when a malformed export repeats its id", () => {
+    const link = (title: string, id: number, order: number, parent: number) => `<item><title>${title}</title><wp:post_id>${id}</wp:post_id><wp:menu_order>${order}</wp:menu_order><wp:status>publish</wp:status><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[main]]></category><wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[${parent}]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[https://elsewhere.example/${title}]]></wp:meta_value></wp:postmeta></item>`;
+    const links = [link("A", 9001, 1, 0), link("B", 9002, 2, 9001), link("Again", 9002, 3, 0), link("C", 9003, 4, 0), link("D", 9004, 5, 0), link("E", 9005, 6, 0), link("F", 9006, 7, 0)];
+    const menu = parseWordPress(WXR.replace("</channel>", `${links.join("")}</channel>`)).menu ?? [];
+    const labels = menu.flatMap((top) => [top.label, ...top.children.map((child) => child.label)]);
+    expect(labels.filter((label) => label === "B" || label === "Again")).toHaveLength(1);
+    expect(menu.find((top) => top.label === "A")?.children.map((child) => child.label)).toEqual(["B"]);
+  });
+
+  it("keeps every menu link that has no id", () => {
+    const link = (title: string, order: number) => `<item><title>${title}</title><wp:menu_order>${order}</wp:menu_order><wp:status>publish</wp:status><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[main]]></category><wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[https://elsewhere.example/${title}]]></wp:meta_value></wp:postmeta></item>`;
+    const links = ["P", "Q", "R", "S", "T", "U", "V"].map((title, index) => link(title, index + 1));
+    const menu = parseWordPress(WXR.replace("</channel>", `${links.join("")}</channel>`)).menu ?? [];
+    expect(menu.map((top) => top.label)).toEqual(expect.arrayContaining(["P", "Q", "R", "S", "T", "U", "V"]));
   });
 
   it("reads the menu with the most links as the main menu, nesting a child under its parent", () => {
@@ -86,6 +113,13 @@ describe("zip exports", () => {
     const parsed = await readExport("tumblr", storedZip({ "posts/html/123.html": post, "media/1.png": PIXEL_PNG }));
     expect(parsed.items[0]).toMatchObject({ title: "Harbour", tags: ["sea"], oldPaths: ["/post/123"] });
     expect([...parsed.packedImages.keys()]).toEqual(["zip:media/1.png"]);
+  });
+
+  it("uploads no picture from a post whose body is too long to keep", async () => {
+    const post = `<html><body><h1>Long</h1><p>${"word ".repeat(120_000)}</p><img src="../../media/1.png"><div id="footer"><span id="timestamp">April 3rd, 2021 2:15pm</span></div></body></html>`;
+    const { prepared, packed } = prepareExport(await readExport("tumblr", storedZip({ "posts/html/124.html": post, "media/1.png": PIXEL_PNG })));
+    expect(prepared.items[0]).toMatchObject({ body: "", images: [], unreadable: true });
+    expect(packed.size).toBe(0);
   });
 
   it("never reads a path that climbs out of the zip", () => {

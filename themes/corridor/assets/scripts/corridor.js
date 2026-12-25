@@ -48,6 +48,8 @@
     const count = controls.querySelector(".slide-count");
     let index = 0;
     let timer = null;
+    // Stepping by hand stops the slides for the rest of the visit, so there is a way to stop them for good.
+    let steppedByHand = false;
     const show = (next) => {
       // A slide out of view is inert, so neither a screen reader nor Tab reaches its photo.
       slides[index].classList.remove("current");
@@ -61,7 +63,7 @@
     const announce = (on) => { if (count) count.setAttribute("aria-live", on ? "polite" : "off"); };
     const stop = () => { window.clearInterval(timer); timer = null; announce(true); };
     const start = () => {
-      if (reducedMotion.matches || timer || slides.length < 2 || block.matches(":hover") || block.contains(document.activeElement)) return;
+      if (steppedByHand || reducedMotion.matches || timer || slides.length < 2 || block.matches(":hover") || block.contains(document.activeElement)) return;
       timer = window.setInterval(() => show(index + 1), SLIDE_SECONDS * 1000);
       announce(false);
     };
@@ -72,6 +74,7 @@
     controls.addEventListener("click", (event) => {
       const button = event.target.closest("[data-step]");
       if (!button) return;
+      steppedByHand = true;
       stop();
       show(index + Number(button.dataset.step));
     });

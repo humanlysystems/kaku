@@ -1,6 +1,6 @@
 # Kaku theme designs
 
-These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount and Quire. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
+These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire and Corridor. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
 
 Each screen is one `.dc.html` file, and `canvas.json` places them on one design canvas. As with the admin screens, the files are design-canvas source, so opening one straight in a browser shows it only partly. The sample site belongs to Sam Lee. Photos are empty picture slots, and each screen's accent colour can be switched between the theme's own accents.
 
@@ -436,6 +436,17 @@ Editorial and minimal. A long-form reading theme: a white page, one 680px readin
 | Post | `QuirePost.dc.html` |
 | Home, phone | `QuireHomePhone.dc.html` |
 | Post, phone | `QuirePostPhone.dc.html` |
+
+## Corridor
+
+Photography and portfolio. A page whose body is a gallery becomes a wall: the title, a rule, a short standfirst and the photo count, then the photos hung in a staggered line that scrolls sideways, each with its caption turned on its side. A gallery page on the home page becomes full-screen slides with previous and next buttons and a count. A black rail holds the site's initials, the menu and the copyright; on a phone it becomes a top bar with a menu button. Archivo, condensed, for titles, Figtree for everything else. Grey blocks stand in for photos.
+
+| Screen | File |
+| --- | --- |
+| Home | `CorridorHome.dc.html` |
+| Gallery | `CorridorGallery.dc.html` |
+| Contact | `CorridorContact.dc.html` |
+| Gallery, phone | `CorridorGalleryPhone.dc.html` |
 
 ## Features shown in Minimal
 

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your Site · Gallery, phone (Corridor theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Figtree:wght@300..900&display=swap">
+<style>
+/* Corridor: a photography theme. Galleries hang along a white wall and scroll sideways. */
+
+:root {
+  --wall: #FFFFFF;
+  --rail: #17150F;
+  --ink: #1C1B18;
+  --muted: #6E6A61;
+  --line: #E7E4DD;
+  --surface: #F2F0EB;
+  --accent: #B68A3E;
+  --on-rail: #D9D5CB;
+  --rail-width: 132px;
+  --title: "Archivo", "Arial Narrow", sans-serif;
+  --text: "Figtree", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--wall); color: var(--ink); font: 400 17px/1.6 var(--text); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* The rail: logo at the top, the menu in the middle, nothing else. */
+.rail { position: fixed; inset: 0 auto 0 0; width: var(--rail-width); background: var(--rail); color: var(--on-rail); display: flex; flex-direction: column; align-items: center; padding: 28px 0; z-index: 5; }
+.rail-logo { display: grid; place-items: center; width: 56px; height: 56px; border: 1.5px solid var(--accent); color: var(--accent); font: 800 22px/1 var(--title); font-stretch: 62%; letter-spacing: 0.02em; }
+.rail nav { margin: auto 0; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; text-align: center; }
+.rail a { position: relative; display: block; padding: 2px 12px; font-size: 14px; white-space: nowrap; transition: color 0.15s ease-out; }
+.rail a:hover { color: #FFFFFF; }
+.rail a[aria-current="page"] { color: #FFFFFF; }
+.rail a[aria-current="page"]::before { content: ""; position: absolute; left: calc((var(--rail-width) - 100%) / -2); top: 2px; bottom: 2px; width: 3px; background: var(--accent); }
+.rail-foot { font-size: 11px; color: #8C877C; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 0.04em; }
+
+/* Gallery: the intro block, then the photos hang in two staggered rows and the page scrolls sideways. */
+.gallery { position: fixed; inset: 0 0 0 var(--rail-width); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.gallery::-webkit-scrollbar { display: none; }
+.gallery-track { display: flex; align-items: center; gap: 0; height: 100%; padding: 0 12vw 0 0; width: max-content; }
+.intro { width: min(460px, 34vw); margin: 0 8vw 0 9vw; flex: none; }
+.intro h1 { margin: 0; font: 800 clamp(64px, 7.4vw, 124px)/0.9 var(--title); font-stretch: 62%; letter-spacing: -0.005em; }
+.intro hr { border: 0; border-top: 1.5px solid var(--ink); margin: 28px 0 22px; width: 100%; }
+.intro p { margin: 0; color: var(--muted); max-width: 34ch; font-size: 18px; }
+.intro .count { display: block; margin-top: 26px; font-size: 13px; color: var(--muted); }
+
+/* Each column holds one photo or two stacked ones. Heights come from the viewport so the wall reads as one line. */
+.column { display: flex; flex-direction: column; gap: 6vh; flex: none; margin-right: 7vw; }
+.column.drop { padding-top: 22vh; }
+.column.lift { padding-bottom: 18vh; }
+.photo { display: flex; align-items: flex-end; gap: 14px; margin: 0; }
+.photo figcaption { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 16px; white-space: nowrap; color: var(--ink); }
+.photo .shot { height: var(--h, 40vh); aspect-ratio: var(--ratio); }
+.photo.tall .shot { --h: 78vh; }
+.photo.half .shot { --h: 37vh; }
+
+/* Progress along the wall. */
+.progress { position: fixed; left: var(--rail-width); right: 0; bottom: 0; height: 4px; background: var(--line); z-index: 4; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); transform-origin: left; }
+
+/* Loading frame, the site-wide pattern. */
+.shot { position: relative; display: block; overflow: hidden; background: var(--surface); cursor: zoom-in; }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.js .shot img { transition: opacity 0.3s ease-out; }
+.js .shot img:not(.loaded) { opacity: 0; color: transparent; }
+.js .shot:not(:has(img.loaded)) { background: linear-gradient(100deg, var(--surface) 30%, var(--line) 50%, var(--surface) 70%) 0 0 / 300% 100%; animation: shot-sheen 1.4s ease-in-out infinite; }
+.js .shot:not(:has(img.loaded))::after { content: ""; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: shot-spin 0.8s linear infinite; }
+.js .shot[data-failed]:not(:has(img.loaded)) { background: var(--surface); animation: none; }
+.js .shot[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 24px; border: 0; display: grid; place-items: center; text-align: center; color: var(--muted); animation: none; }
+@keyframes shot-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes shot-spin { to { transform: rotate(1turn); } }
+
+/* Home: one photo fills the wall at a time; its title sits on it. */
+.slides { position: fixed; inset: 0 0 0 var(--rail-width); background: var(--rail); overflow: hidden; }
+.slide { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 0.9s ease-in-out; }
+.slide.current { opacity: 1; }
+.slide .shot { position: absolute; inset: 0; cursor: default; background: var(--rail); }
+.slide figcaption { position: absolute; left: 6vw; bottom: 9vh; color: #FFFFFF; font: 800 clamp(44px, 5vw, 84px)/0.95 var(--title); font-stretch: 62%; text-shadow: 0 1px 24px rgba(0, 0, 0, 0.35); }
+.slide figcaption a { display: block; margin-top: 14px; font: 500 15px/1 var(--text); letter-spacing: 0.01em; text-shadow: none; }
+.slide figcaption a span { border-bottom: 1.5px solid var(--accent); padding-bottom: 4px; }
+.slide::after { content: ""; position: absolute; inset: 55% 0 0 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.45), transparent); pointer-events: none; }
+.slide figcaption { z-index: 1; }
+.slide-controls { position: fixed; right: 4vw; bottom: 9vh; display: flex; align-items: center; gap: 18px; color: #FFFFFF; z-index: 3; font-size: 14px; }
+.slide-controls button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.55); background: transparent; color: #FFFFFF; font-size: 18px; cursor: pointer; }
+.slide-controls button:hover { border-color: var(--accent); }
+.slide-controls output { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Contact: same intro block, address and form beside it. */
+.page { margin-left: var(--rail-width); min-height: 100%; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 7vw; align-items: center; padding: 10vh 8vw; }
+.page .intro { width: auto; margin: 0; }
+.details { display: grid; gap: 34px; }
+.details dl { margin: 0; display: grid; grid-template-columns: 120px 1fr; gap: 10px 20px; }
+.details dt { color: var(--muted); font-size: 14px; }
+.details dd { margin: 0; }
+.form { display: grid; gap: 20px; }
+.form label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+.form input, .form textarea { font: inherit; color: var(--ink); border: 0; border-bottom: 1.5px solid var(--line); padding: 8px 0; background: transparent; border-radius: 0; }
+.form input:focus, .form textarea:focus { outline: none; border-bottom-color: var(--accent); }
+.form textarea { min-height: 120px; resize: vertical; }
+.form button { justify-self: start; font: 600 15px/1 var(--text); color: #FFFFFF; background: var(--rail); border: 0; padding: 16px 28px; cursor: pointer; }
+.form button:hover { background: var(--accent); }
+
+/* Phones: the rail becomes a top bar, the wall stacks into one column. */
+.menu-button { display: none; }
+@media (max-width: 760px) {
+  :root { --rail-width: 0px; }
+  .rail { inset: 0 0 auto 0; width: auto; height: 64px; flex-direction: row; justify-content: space-between; padding: 0 16px; }
+  .rail-logo { width: 40px; height: 40px; font-size: 17px; }
+  .rail nav, .rail-foot { display: none; }
+  .rail.open nav { display: block; position: fixed; inset: 64px 0 0 0; background: var(--rail); padding: 40px 24px; margin: 0; }
+  .rail.open ul { text-align: left; gap: 18px; }
+  .rail.open a { font-size: 22px; padding: 4px 0; }
+  .rail.open a[aria-current="page"]::before { left: -24px; }
+  .menu-button { display: grid; place-items: center; width: 44px; height: 44px; background: none; border: 0; color: var(--on-rail); cursor: pointer; }
+  .gallery { position: static; overflow: visible; padding-top: 64px; }
+  .gallery-track { display: block; width: auto; height: auto; padding: 0 20px 64px; }
+  .intro { width: auto; margin: 48px 0 48px; }
+  .intro h1 { font-size: 64px; }
+  .column, .column.drop, .column.lift { margin: 0 0 40px; padding: 0; gap: 40px; }
+  .photo .shot, .photo.tall .shot, .photo.half .shot { height: auto; width: 100%; }
+  .photo figcaption { font-size: 14px; }
+  .progress { display: none; }
+  .slides { inset: 64px 0 0 0; }
+  .slide-controls { right: 20px; bottom: 32px; }
+  .slide figcaption { left: 20px; bottom: 100px; }
+  .page { grid-template-columns: 1fr; padding: 96px 20px 48px; gap: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide { transition: none; }
+  .js .shot:not(:has(img.loaded)), .js .shot:not(:has(img.loaded))::after { animation: none; }
+  .js .shot img { transition: none; }
+}
+.rail a.rail-logo{display:grid;place-items:center;padding:0;font-size:22px;font-weight:800;font-stretch:62%;line-height:1}.shot::after{display:none!important}.shot{animation:none!important}.slide:first-child{opacity:1}
+</style>
+</helmet>
+<header class="rail"><a class="rail-logo" href="#" aria-label="Your Site, home">YS</a><nav aria-label="Main"><ul><li><a href="#">Art</a></li><li><a href="#">Black and white</a></li><li><a href="#" aria-current="page">Portrait</a></li><li><a href="#">Nature</a></li><li><a href="#">Wildlife</a></li><li><a href="#">Travel</a></li><li><a href="#">Panoramas</a></li><li><a href="#">Contact</a></li></ul></nav><span class="rail-foot">© 2016–2026 Your Site</span><button class="menu-button" type="button" aria-expanded="false" aria-label="Menu"><svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M0 1h22M0 8h22M0 15h22" stroke="currentColor" stroke-width="2"/></svg></button></header>
+<main class="gallery" tabindex="0" aria-label="Portrait, scrolls sideways"><div class="gallery-track"><div class="intro"><h1>Portrait</h1><hr><p>Portraits that try to catch who someone is: their manner, their mood, the look they give the camera.</p><span class="count">8 photos</span></div><div class="column "><figure class="photo tall"><figcaption>Desert winds</figcaption><span class="shot" style="background:#CBCDC6;--ratio:1200/800"></span></figure></div><div class="column drop"><figure class="photo half"><figcaption>Windmills of the mind</figcaption><span class="shot" style="background:#D4D6D1;--ratio:1200/729"></span></figure></div><div class="column "><figure class="photo tall"><figcaption>The performer</figcaption><span class="shot" style="background:#B3B5AE;--ratio:937/1340"></span></figure></div><div class="column lift"><figure class="photo half"><figcaption>Mirror of the soul</figcaption><span class="shot" style="background:#C1C3BC;--ratio:1200/739"></span></figure><figure class="photo half"><figcaption>Eyes that do the talking</figcaption><span class="shot" style="background:#D4D6D1;--ratio:1200/794"></span></figure></div><div class="column "><figure class="photo tall"><figcaption>Pushkar</figcaption><span class="shot" style="background:#CBCDC6;--ratio:794/1200"></span></figure></div><div class="column drop"><figure class="photo half"><figcaption>Lost in thoughts</figcaption><span class="shot" style="background:#B9BBB4;--ratio:1200/836"></span></figure></div><div class="column "><figure class="photo tall"><figcaption>Expressions</figcaption><span class="shot" style="background:#C6C8C1;--ratio:756/1200"></span></figure></div></div></main><div class="progress" aria-hidden="true"><span></span></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2400}}'>
+class Component extends DCLogic {
+}
+</script>
+</body>
+</html>

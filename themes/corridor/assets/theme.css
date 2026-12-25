@@ -1,4 +1,4 @@
-/* Corridor's own layer over style.css. On screens wider
+/* Corridor's own layer over style.css; the screens are docs/design/themes/Corridor*.dc.html. On screens wider
    than 900px a black rail holds the site's initials, the menu and the copyright at the left edge, or
    at the right edge, or lies across the top, as Appearance › Menus sets the header menu. A page whose
    body holds a gallery becomes a wall: its title block, then its photos hung in a staggered line that

@@ -1,0 +1,25 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="page">
+<header class="site-rail">
+<a class="rail-name" href="/" aria-label="{{site.title}}, home">{{#if site.icon}}<img class="rail-icon" src="{{site.icon.url}}" alt="" width="56" height="56">{{else}}<span class="rail-logo" aria-hidden="true">{{site.initials}}</span>{{/if}}</a>
+{{#if menus.headerShown}}
+<nav class="rail-menu" aria-label="Main"><ul>{{> header-menu}}</ul></nav>
+{{/if}}
+<div class="rail-foot">
+<ul class="rail-links">{{#each menus.footer}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a></li>{{/each}}{{#each site.social}}<li><a href="{{url}}" rel="me">{{label}}</a></li>{{/each}}{{#if site.privacyLink}}<li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li>{{/if}}</ul>
+<p class="rail-line">{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.displayName}}{{/if}}{{#if site.showCredit}}. Built with Kaku{{/if}}</p>
+</div>
+<details class="menu-phone">
+<summary aria-label="Menu"><svg class="menu-open" width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M0 1h22M0 8h22M0 15h22" stroke="currentColor" stroke-width="2"/></svg><svg class="menu-close" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1 1l16 16M17 1L1 17" stroke="currentColor" stroke-width="2"/></svg></summary>
+<nav class="menu-phone-panel" aria-label="Main">{{#if menus.headerShown}}<ul class="menu-phone-list">{{> header-menu}}</ul>{{/if}}{{> kaku/search-box}}<ul class="menu-phone-extra">{{> extra-links}}</ul></nav>
+</details>
+</header>
+<main id="main" class="grid">{{content}}</main>
+<footer class="site-footer grid">
+<span class="footer-year">{{#unless site.footerText}}© {{site.year}}{{/unless}}</span>
+<div class="footer-bar">
+<nav aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul class="footer-menu">{{#each menus.footer}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a></li>{{/each}}</ul><ul class="footer-extra"><li class="footer-feed"><a href="{{site.feedUrl}}">Feed</a></li>{{#each site.social}}<li><a href="{{url}}" rel="me">{{label}}</a></li>{{/each}}{{#if site.privacyLink}}<li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li>{{/if}}</ul></nav>
+<p class="footer-line">{{#if site.footerText}}{{site.footerText}}{{else}}{{site.displayName}}.{{/if}}{{#if site.showCredit}} Built with Kaku.{{/if}}</p>
+</div>
+</footer>
+</div>

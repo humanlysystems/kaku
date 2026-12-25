@@ -1,0 +1,18 @@
+<article class="page-entry span page-{{entry.pageWidth}}">
+<div class="post-head span">
+<div class="rail-cell">{{#if entry.cover}}<span class="shot page-portrait"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="160px"{{/if}} fetchpriority="high" decoding="async"></span>{{/if}}</div>
+<header class="entry-head"><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{else}}{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{/if}}{{/if}}{{#if entry.photoCount}}<p class="wall-count">{{plural entry.photoCount "photo" "photos"}}</p>{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}</header>
+</div>
+<div class="post-body span">
+<div class="rail-cell"></div>
+<div class="text-col">
+<div class="prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>
+{{#if contactForm}}
+{{> kaku/contact-form}}
+{{/if}}
+{{#if share.belowPost}}
+<div class="page-share">{{> kaku/share}}</div>
+{{/if}}
+</div>
+</div>
+</article>

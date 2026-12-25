@@ -21,6 +21,7 @@ import initialManifest from "../../../themes/initial/theme.json";
 import railManifest from "../../../themes/rail/theme.json";
 import folioManifest from "../../../themes/folio/theme.json";
 import quireThemeManifest from "../../../themes/quire/theme.json";
+import corridorThemeManifest from "../../../themes/corridor/theme.json";
 import mountThemeManifest from "../../../themes/mount/theme.json";
 import folderThemeManifest from "../../../themes/folder/theme.json";
 import trailThemeManifest from "../../../themes/trail/theme.json";
@@ -41,7 +42,7 @@ import graphiteThemeManifest from "../../../themes/graphite/theme.json";
 import tackThemeManifest from "../../../themes/tack/theme.json";
 import indexThemeManifest from "../../../themes/index/theme.json";
 
-export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "gazette" | "front-page" | "interview" | "reference" | "journal" | "panel" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire";
+export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "gazette" | "front-page" | "interview" | "reference" | "journal" | "panel" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire" | "corridor";
 /** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
 export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
@@ -473,6 +474,14 @@ export const THEMES: ThemeDefinition[] = [
     homePage: "One reading column with an author row",
     preview: { background: "#FFFFFF", ink: "#1D1B24", siteName: "Your Site", sideMenu: false },
     shapes: { "column": "thumb-list" },
+  }),
+  definition("corridor", {
+    manifest: corridorThemeManifest as ThemeManifestFile,
+    description: "Photo galleries along a sideways wall",
+    cardFacts: "kind",
+    homePage: "Intro, latest posts, projects",
+    preview: { background: "#FFFFFF", ink: "#1C1B18", siteName: "Your Site", sideMenu: true },
+    shapes: { "year-list": "year-list" },
   }),
 ];
 

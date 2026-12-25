@@ -1,0 +1,45 @@
+{
+  "name": "Corridor",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": [
+    "photography",
+    "portfolio"
+  ],
+  "modes": [
+    "light"
+  ],
+  "defaultMode": "light",
+  "accents": [
+    "#B68A3E",
+    "#9E3B2C",
+    "#2F5D73",
+    "#1C1B18"
+  ],
+  "fonts": {
+    "heading": [
+      "Archivo"
+    ],
+    "body": [
+      "Figtree"
+    ]
+  },
+  "layouts": [
+    {
+      "id": "year-list",
+      "label": "List by year",
+      "kind": "text"
+    }
+  ],
+  "imageShape": "3:2",
+  "noImage": "hide-image",
+  "menuDefault": "left",
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": [
+    "intro",
+    "latest:journal",
+    "projects:work"
+  ],
+  "socialLinks": "footer"
+}

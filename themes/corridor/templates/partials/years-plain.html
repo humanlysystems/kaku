@@ -1,0 +1,1 @@
+{{#each list.years}}<section class="year-group" aria-labelledby="year-{{year}}"><div class="rail-cell"><h2 class="year" id="year-{{year}}">{{year}}</h2></div><ol class="rows">{{#each entries}}{{> row-plain}}{{/each}}</ol></section>{{/each}}

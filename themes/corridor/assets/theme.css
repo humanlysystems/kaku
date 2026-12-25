@@ -1,0 +1,186 @@
+/* Corridor's own layer over style.css. On screens wider
+   than 900px a black rail holds the site's initials, the menu and the copyright at the left edge, or
+   at the right edge, or lies across the top, as Appearance › Menus sets the header menu. A page whose
+   body holds a gallery becomes a wall: its title block, then its photos hung in a staggered line that
+   scrolls sideways, each caption set upright beside its photo. A page with the contact form sets its
+   title block beside the text and the form. On the home page, a page block holding a gallery shows its
+   photos as full-screen slides. Narrower screens get a top bar and the photos in one column. */
+
+/* What the rail takes from each edge of the window on wide screens; the wall and the slides fill the rest. */
+:root { --side-left: 0px; --side-right: 0px; --bar-top: 0px; }
+@media (min-width: 901px) {
+  :root, [data-menu="left"], [data-menu="off"] { --side-left: var(--side); }
+  [data-menu="right"] { --side-left: 0px; --side-right: var(--side); }
+  [data-menu="top"] { --side-left: 0px; --bar-top: 64px; }
+}
+
+.entry-title, .list-title { font-weight: 800; font-stretch: 62%; font-size: 4.25rem; line-height: 0.95; letter-spacing: -0.005em; }
+.wall-count { display: none; }
+
+/* The rail: the initials in a brass box at the top, the menu centred in the middle, the copyright set
+   upright at the foot. Footer menu items, social links and the privacy link, when the site has them,
+   stand upright beside the copyright. */
+.site-rail { background: var(--side-bg); color: var(--side-text); }
+.rail-name { display: block; flex: none; }
+.rail-logo { display: grid; place-items: center; width: 56px; height: 56px; border: 1.5px solid var(--accent-text); color: var(--accent-text); font-family: var(--heading); font-weight: 800; font-stretch: 62%; font-size: 1.375rem; line-height: 1; letter-spacing: 0.02em; }
+.rail-icon { display: block; width: 56px; height: 56px; object-fit: contain; }
+.rail-menu ul { display: flex; flex-direction: column; gap: 22px; text-align: center; }
+.rail-menu li { position: relative; }
+.rail-menu a { display: block; padding: 2px 12px; font-size: 0.875rem; color: var(--side-text); overflow-wrap: anywhere; transition: color 0.15s ease-out; }
+.rail-menu a:hover, .rail-menu a[aria-current] { color: #FFFFFF; }
+.rail-menu .has-children > ul { margin-top: 14px; gap: 14px; }
+.rail-menu .has-children > ul a { font-size: 0.8125rem; color: var(--side-quiet); }
+.rail-foot { display: flex; align-items: center; gap: 18px; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.6875rem; letter-spacing: 0.04em; color: var(--side-quiet); }
+.rail-links { display: flex; gap: 14px; }
+.rail-links:empty { display: none; }
+.rail-links a:hover { color: #FFFFFF; }
+.rail-line { white-space: nowrap; }
+.menu-phone { display: none; }
+
+@media (min-width: 901px) {
+  .page { padding: var(--bar-top) var(--side-right) 0 var(--side-left); }
+  .site-rail { position: fixed; inset: 0 auto 0 0; z-index: 10; width: var(--side); display: flex; flex-direction: column; align-items: center; padding: 28px 0; overflow-y: auto; scrollbar-width: none; }
+  .rail-menu { width: 100%; margin-block: auto; }
+  /* The current page's bar stands at the rail's inner edge, whatever the item's width. */
+  .rail-menu > ul > li > a[aria-current]::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; background: var(--accent-text); }
+  .rail-foot { margin-top: auto; }
+  .rail-menu + .rail-foot { margin-top: 0; }
+  main.grid { padding-top: 96px; }
+  .site-footer { display: none; }
+
+  [data-menu="right"] .site-rail { inset: 0 0 0 auto; }
+  [data-menu="right"] .rail-menu > ul > li > a[aria-current]::before { left: auto; right: 0; }
+
+  /* Top: the rail lies down as a bar, with the menu in a row and the footer back under the page. */
+  [data-menu="top"] .site-rail { inset: 0 0 auto 0; width: auto; height: var(--bar-top); flex-direction: row; gap: 40px; padding: 0 32px; overflow: visible; }
+  [data-menu="top"] .rail-logo, [data-menu="top"] .rail-icon { width: 40px; height: 40px; font-size: 1.0625rem; }
+  /* A long menu scrolls sideways inside the bar; the padding keeps the current-page bar inside the scroll box. */
+  [data-menu="top"] .rail-menu { flex: 1; min-width: 0; width: auto; margin: 0; }
+  [data-menu="top"] .rail-menu > ul { flex-direction: row; gap: 16px; overflow-x: auto; padding-block: 21px; scrollbar-width: thin; }
+  [data-menu="top"] .rail-menu a { position: relative; white-space: nowrap; }
+  /* Nested links follow their top link in the same row, in the quieter colour. */
+  [data-menu="top"] .rail-menu .has-children { display: flex; gap: 16px; }
+  [data-menu="top"] .rail-menu .has-children > ul { flex-direction: row; margin-top: 0; gap: 16px; }
+  [data-menu="top"] .rail-menu > ul > li > a[aria-current]::before { left: 12px; right: 12px; top: auto; bottom: -19px; width: auto; height: 3px; }
+  [data-menu="top"] .rail-foot { display: none; }
+  [data-menu="top"] main.grid { padding-top: 72px; }
+  [data-menu="top"] .page-block:has(.prose > .gallery) { margin-top: -72px; }
+  [data-menu="top"] .site-footer { display: grid; }
+}
+
+/* Phones and narrow windows: a 64px bar with the initials and a menu button; the open menu is the
+   rail's own black, with the links large. */
+@media (max-width: 900px) {
+  .site-rail { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; padding: 0 16px; }
+  .rail-logo, .rail-icon { width: 40px; height: 40px; font-size: 1.0625rem; }
+  .rail-menu, .rail-foot { display: none; }
+  .site-rail .menu-phone { display: block; }
+  .site-rail .menu-phone > summary { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; color: var(--side-text); }
+  .site-rail .menu-phone[open] .menu-close { display: block; color: var(--side-text); }
+  /* The panel tucks 1px under the bar, so no seam shows where the two blacks meet. */
+  .site-rail .menu-phone-panel { inset: 63px 0 0 0; z-index: 10; padding: 41px 24px 40px; background: var(--side-bg); color: var(--side-text); }
+  .site-rail .menu-phone-list { display: flex; flex-direction: column; gap: 18px; border: 0; }
+  .site-rail .menu-phone-list a { position: relative; display: block; min-height: 0; padding: 4px 0; border: 0; font-size: 1.375rem; font-weight: 400; color: var(--side-text); }
+  .site-rail .menu-phone-list a[aria-current] { color: #FFFFFF; }
+  .site-rail .menu-phone-list a[aria-current]::before { content: ""; position: absolute; left: -24px; top: 4px; bottom: 4px; width: 3px; background: var(--accent-text); }
+  .site-rail .menu-phone-extra { margin-top: 40px; color: var(--side-quiet); }
+  .site-rail .menu-phone-panel .search-toggle { margin-top: 32px; color: var(--side-text); }
+  main.grid { padding-top: 48px; }
+  .entry-title, .list-title { font-size: 4rem; }
+}
+
+/* A gallery page's title block, on every screen: the title over a rule, the text muted, the photo count. */
+.page-entry:has(.prose > .gallery) .entry-title { padding-bottom: 28px; border-bottom: 1.5px solid var(--text); margin-bottom: 22px; }
+.page-entry:has(.prose > .gallery) .standfirst { font-size: 1.125rem; font-weight: 400; line-height: 1.6; color: var(--muted); max-width: 34ch; }
+.page-entry:has(.prose > .gallery) .wall-count { display: block; margin-top: 26px; font-size: 0.8125rem; color: var(--muted); }
+
+/* The wall: a page whose body holds a gallery. The photos hang in a line that repeats every five: a
+   tall one, a short one hung low, a tall one, then two short ones stacked and hung high. */
+@media (min-width: 901px) {
+  main:has(.page-entry .prose > .gallery) { position: fixed; inset: var(--bar-top) var(--side-right) 0 var(--side-left); display: block; width: auto; max-width: none; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+  main:has(.page-entry .prose > .gallery)::-webkit-scrollbar { display: none; }
+  .page-entry:has(.prose > .gallery) { --tall: 78vh; --short: 37vh; --stack-gap: 6vh; display: flex; align-items: center; width: max-content; height: 100%; padding-right: 12vw; }
+  .page-entry:has(.prose > .gallery) .rail-cell, .page-entry:has(.prose > .gallery) .page-share { display: none; }
+  .page-entry:has(.prose > .gallery) .post-head { display: block; flex: none; width: min(460px, 34vw); margin: 0 8vw 0 9vw; }
+  .page-entry:has(.prose > .gallery) .entry-title { font-size: clamp(64px, 7.4vw, 124px); line-height: 0.9; max-width: none; }
+  .page-entry:has(.prose > .gallery) .post-body, .page-entry:has(.prose > .gallery) .text-col { display: block; flex: none; height: 100%; }
+  .page-entry:has(.prose > .gallery) .prose { display: grid; grid-template-rows: repeat(2, var(--short)); align-content: center; grid-auto-flow: column; grid-auto-columns: max-content; gap: var(--stack-gap) 7vw; height: 100%; max-width: none; margin: 0; padding: 0; }
+  /* Text in the body stands on the wall as a placard between the photos. */
+  .page-entry:has(.prose > .gallery) .prose > :not(.gallery) { grid-row: 1 / -1; align-self: center; width: 30ch; margin: 0; }
+  .page-entry:has(.prose > .gallery) .prose > .gallery { display: contents; }
+  .page-entry:has(.prose > .gallery) .gallery-item { --photo: var(--short); grid-row: span 1; flex-direction: row; align-items: flex-end; gap: 14px; margin: 0; max-width: none; }
+  .page-entry:has(.prose > .gallery) .gallery-item:is(:nth-child(5n + 1), :nth-child(5n + 3)) { --photo: var(--tall); grid-row: 1 / -1; align-self: center; }
+  .page-entry:has(.prose > .gallery) .gallery-item:nth-child(5n + 2) { grid-row: 1 / -1; align-self: center; translate: 0 11vh; }
+  .page-entry:has(.prose > .gallery) .gallery-item:is(:nth-child(5n + 4), :nth-child(5n)) { translate: 0 -9vh; }
+  .page-entry:has(.prose > .gallery) .gallery-item .shot { order: 2; height: var(--photo); width: auto; aspect-ratio: auto; flex: none; }
+  .page-entry:has(.prose > .gallery) .gallery-item .shot img { height: 100%; width: auto; max-width: none; object-fit: contain; }
+  .page-entry:has(.prose > .gallery) .gallery-item .shot:not(:has(img[width][height])) { aspect-ratio: 3 / 2; }
+  .page-entry:has(.prose > .gallery) .gallery-item figcaption { order: 1; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; max-height: var(--photo); overflow: hidden; text-overflow: ellipsis; font-size: 1rem; line-height: 1.3; text-align: start; color: var(--text); }
+  /* The wall fills the window, so with the menu at the top the footer has no place under the page. */
+  .page:has(.page-entry .prose > .gallery) .site-footer { display: none; }
+  .wall-progress { position: fixed; left: var(--side-left); right: var(--side-right); bottom: 0; z-index: 5; height: 4px; background: var(--line); }
+  .wall-progress span { display: block; height: 100%; width: 0; background: var(--accent-text); }
+}
+
+@media (max-width: 900px) {
+  .page-entry .prose > .gallery { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .page-entry .prose > .gallery .gallery-item { flex-direction: row; align-items: flex-end; gap: 12px; }
+  .page-entry .prose > .gallery .shot { order: 2; flex: 1; aspect-ratio: auto; }
+  .page-entry .prose > .gallery .shot img { height: auto; object-fit: contain; }
+  .page-entry .prose > .gallery figcaption { order: 1; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 0.875rem; text-align: start; }
+}
+
+/* A page with the contact form: the title block on the left, the text and the form on the right,
+   both centred in the window. Fields are a single underline; the button is the rail's black. */
+.page-entry:has(.contact-form) .entry-title { padding-bottom: 28px; border-bottom: 1.5px solid var(--text); margin-bottom: 22px; }
+.page-entry:has(.contact-form) .standfirst { font-size: 1.125rem; font-weight: 400; line-height: 1.6; color: var(--muted); max-width: 34ch; }
+.page-entry:has(.contact-form) .page-share { display: none; }
+.contact-form .field-label { font-size: 0.875rem; font-weight: 400; color: var(--muted); }
+.contact-form :is(input, textarea) { border: 0; border-bottom: 1.5px solid var(--line); border-radius: 0; padding: 8px 0; background: transparent; color: var(--text); font: inherit; font-size: 1.0625rem; }
+.contact-form :is(input, textarea):focus { outline: none; border-bottom-color: var(--accent-text); }
+.contact-form textarea { min-height: 120px; }
+.contact-form .form-button { border-radius: 0; padding: 16px 28px; background: var(--side-bg); color: #FFFFFF; font-weight: 600; font-size: 0.9375rem; }
+.contact-form .form-button:hover { background: var(--accent-text); }
+@media (min-width: 901px) {
+  main:has(.page-entry .contact-form) { display: block; width: auto; max-width: none; min-height: calc(100vh - var(--bar-top)); padding: 10vh 8vw; display: grid; align-items: center; }
+  .page-entry:has(.contact-form) { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 7vw; align-items: center; }
+  .page-entry:has(.contact-form) :is(.post-head, .post-body, .text-col) { display: block; grid-column: auto; }
+  .page-entry:has(.contact-form) .rail-cell { display: none; }
+  .page-entry:has(.contact-form) .entry-title { font-size: clamp(64px, 7.4vw, 124px); line-height: 0.9; max-width: none; }
+  .page-entry:has(.contact-form) .prose { max-width: none; margin: 0 0 34px; padding: 0; }
+  .page-entry:has(.contact-form) .contact-form { margin: 0; max-width: none; }
+}
+
+/* Home slides: a page block whose page holds a gallery. Without the script, the first photo shows. */
+.page-block:has(.prose > .gallery) { --slides-width: calc(100vw - var(--side-left) - var(--side-right)); grid-column: 1 / -1; position: relative; width: var(--slides-width); margin-left: calc(-1 * (var(--gap) + max(0px, (var(--slides-width) - var(--page)) / 2))); margin-top: -96px; height: calc(100vh - var(--bar-top)); height: calc(100dvh - var(--bar-top)); background: var(--side-bg); overflow: hidden; }
+/* With nothing after the slides, the home page is the slides alone and does not scroll. */
+main:has(> .page-block .prose > .gallery) { padding-bottom: 0; }
+.page-block:has(.prose > .gallery):has(~ .home-block) { margin-bottom: 64px; }
+.by-section:not(:has(li)), .home-newsletter:empty { display: none; }
+.page-block:has(.prose > .gallery) > .block-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.page-block:has(.prose > .gallery) .prose { height: 100%; max-width: none; margin: 0; }
+.page-block:has(.prose > .gallery) .prose > :not(.gallery) { display: none; }
+.page-block:has(.prose > .gallery) .gallery { display: block; position: absolute; inset: 0; margin: 0; }
+.page-block:has(.prose > .gallery) .gallery-item { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 0.9s ease-in-out; }
+/* Without the script, the first photo of the first gallery shows, whatever comes before it. */
+.page-block:has(.prose > .gallery) .prose:not(.slides-on) > .gallery:not(.gallery ~ .gallery) > .gallery-item:first-child,
+.page-block:has(.prose > .gallery) .gallery-item.current { opacity: 1; z-index: 1; }
+.page-block:has(.prose > .gallery) .gallery-item .shot { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; background: var(--side-bg); }
+.page-block:has(.prose > .gallery) .gallery-item .shot img { width: 100%; height: 100%; object-fit: cover; }
+.page-block:has(.prose > .gallery) .gallery-item::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.45), transparent); pointer-events: none; }
+.page-block:has(.prose > .gallery) .gallery-item figcaption { position: absolute; left: 6vw; bottom: 9vh; right: 30vw; z-index: 1; color: #FFFFFF; font-family: var(--heading); font-weight: 800; font-stretch: 62%; font-size: clamp(44px, 5vw, 84px); line-height: 0.95; text-align: start; text-shadow: 0 1px 24px rgba(0, 0, 0, 0.35); }
+.slide-controls { position: absolute; right: 4vw; bottom: 9vh; z-index: 2; display: flex; align-items: center; gap: 18px; color: #FFFFFF; font-size: 0.875rem; }
+.slide-controls[hidden] { display: none; }
+.slide-step { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.55); background: transparent; color: #FFFFFF; font-size: 1.125rem; cursor: pointer; }
+.slide-step:hover { border-color: var(--accent-text); }
+.slide-count { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .page-block:has(.prose > .gallery) { margin-left: -20px; margin-top: -48px; height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+  .page-block:has(.prose > .gallery) .gallery-item figcaption { left: 20px; right: 20px; bottom: 100px; }
+  .slide-controls { right: 20px; bottom: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-block:has(.prose > .gallery) .gallery-item { transition: none; }
+}

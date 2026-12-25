@@ -1,0 +1,24 @@
+<article class="post span">
+<div class="post-head span">
+<div class="rail-cell"><p class="year rail-date" aria-hidden="true">{{date entry.publishedAt "month-day"}}</p></div>
+<header class="entry-head"><p class="post-meta"><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>{{> section-link}}{{#if site.showReadingTime}}, {{entry.readingMinutes}} min read{{/if}}</p><h1 class="entry-title">{{entry.title}}</h1>{{#if entry.excerpt}}<p class="standfirst">{{entry.excerpt}}</p>{{else}}{{#if entry.subtitle}}<p class="standfirst">{{entry.subtitle}}</p>{{/if}}{{/if}}{{#if share.underTitle}}{{> kaku/share}}{{/if}}{{#if entry.coverFull}}{{> cover}}{{/if}}</header>
+</div>
+<div class="post-body span">
+<div class="rail-cell rail-contents">{{> kaku/contents}}</div>
+<div class="text-col">
+{{#if entry.coverInline}}{{> cover}}{{/if}}
+<div class="prose">{{entry.html}}</div>
+<footer class="post-foot">{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">#{{label}}</a></li>{{/each}}</ul>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}<p class="byline">By {{#if entry.authorProfile}}<a href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>{{else}}{{entry.author}}{{/if}}. Updated <time datetime="{{entry.updatedAt}}">{{date entry.updatedAt}}</time>.</p>{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> kaku/newsletter}}</footer>
+</div>
+</div>
+{{#if related.older}}
+{{> nearby}}
+{{else}}
+{{#if related.newer}}
+{{> nearby}}
+{{/if}}
+{{/if}}
+</article>
+{{#if comments}}
+<section class="post-comments span" aria-label="Comments"><p class="rail-label" aria-hidden="true">{{plural comments.count "comment" "comments"}}</p><div class="comments-col">{{> kaku/comments}}</div></section>
+{{/if}}

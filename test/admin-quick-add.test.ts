@@ -54,6 +54,17 @@ describe("the + menu", () => {
     expect(rail.classList.contains("rail-held")).toBe(false);
   });
 
+  it("listens for presses outside only while open, and closes on one", () => {
+    const { root } = openMenu("owner");
+    const page = (globalThis as unknown as { document: { documentElement: FakeElement } }).document.documentElement;
+    const outside = new FakeElement("main");
+    const press = new FakeEvent("pointerdown");
+    press.target = outside;
+    page.dispatchEvent(press);
+    expect(root.hidden).toBe(true);
+    expect((page as unknown as { listeners: Map<string, unknown[]> }).listeners.get("pointerdown") ?? []).toHaveLength(0);
+  });
+
   it("starts an entry from its letter and closes", async () => {
     const { root, button } = openMenu("owner");
     const before = visited.length;

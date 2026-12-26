@@ -173,6 +173,9 @@ export class FakeElement extends FakeNode {
   addEventListener(type: string, listener: Listener): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
   }
+  removeEventListener(type: string, listener: Listener): void {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((one) => one !== listener));
+  }
   dispatchEvent(event: FakeEvent): boolean {
     // A real Event (the admin dispatches some) has a read-only target, which stays null here.
     if (event.target == null && event instanceof FakeEvent) event.target = this;
@@ -224,6 +227,7 @@ export function installFakeDocument(): { body: FakeElement } {
     createTextNode: (text: string) => new FakeText(text),
     // Listeners on the document go to its root element, which is where dispatched events end up.
     addEventListener: (type: string, listener: Listener) => documentElement.addEventListener(type, listener),
+    removeEventListener: (type: string, listener: Listener) => documentElement.removeEventListener(type, listener),
   };
   return { body };
 }

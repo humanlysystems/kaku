@@ -106,11 +106,12 @@ export async function fetchUsageAmounts(token: string, accountId: string, now = 
   };
   const run = async (name: (typeof DATASETS)[number], body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> => across(token, accountId, name, span(name, options.from), body, options.dateTyped);
   const settled = await Promise.allSettled([
+    // Storage first: it needs one window, so a narrow month cannot spend the budget it needs.
+    // Storage is a level, not a sum: the newest reading per bucket over the last day.
+    run("r2StorageAdaptiveGroups", (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`, { from: new Date(now.getTime() - 86_400_000) }),
     run("workersInvocationsAdaptive", (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
     run("d1AnalyticsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, { dateTyped: true }),
     run("r2OperationsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
-    // Storage is a level, not a sum: the newest reading per bucket over the last day.
-    run("r2StorageAdaptiveGroups", (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`, { from: new Date(now.getTime() - 86_400_000) }),
     run("queueMessageOperationsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
   ]);
   const value = (index: number): Rows | undefined => {
@@ -120,7 +121,7 @@ export async function fetchUsageAmounts(token: string, accountId: string, now = 
     return undefined;
   };
   if (settled.every((one) => one.status === "rejected")) throw (settled[0] as PromiseRejectedResult).reason;
-  const [workers, d1, r2Ops, r2Storage, queues] = [value(0), value(1), value(2), value(3), value(4)];
+  const [r2Storage, workers, d1, r2Ops, queues] = [value(0), value(1), value(2), value(3), value(4)];
   // The newest reading per bucket by its own time: rows from several windows arrive oldest window first.
   const newestPerBucket = new Map<string, { at: number; bytes: number }>();
   for (const row of r2Storage ?? []) {

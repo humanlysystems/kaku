@@ -80,10 +80,11 @@ export const RATE_LIMITS = {
   /** Test connection, list models and Check key in Integrations, per user; each is a call to a provider. */
   integrationTest: { limit: 30, windowMs: HOUR_MS },
   /**
-   * Dashboard loads that ask Cloudflare for visits and usage, per user. Each costs about eight
-   * GraphQL queries of the token's 300 in 5 minutes, which the owner's other tools share.
+   * Uncached dashboard loads that ask Cloudflare for visits and usage, per Cloudflare account. A
+   * load sends at most about 43 GraphQL queries (two limit lookups, one for visits, at most 40
+   * usage windows), so 6 loads stay inside the token's 300 in 5 minutes.
    */
-  cloudflareDashboard: { limit: 20, windowMs: 5 * MINUTE_MS },
+  cloudflareDashboard: { limit: 6, windowMs: 5 * MINUTE_MS },
   /** Write with AI requests per signed-in user; each one is a paid call to the owner's provider. */
   aiWrite: { limit: 60, windowMs: HOUR_MS },
   upload: { limit: 60, windowMs: HOUR_MS },

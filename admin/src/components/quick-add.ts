@@ -57,11 +57,18 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
 
   const isOpen = () => !menu.hidden;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  // A press anywhere outside the rail closes the menu at once; the grace is only for a passing pointer.
+  const pressOutside = (event: Event) => {
+    if (!rail.contains(event.target as Node | null)) setOpen(false);
+  };
   const cancelLeave = () => clearTimeout(leaveTimer);
   function setOpen(open: boolean, focusFirst = false): void {
     cancelLeave();
     menu.hidden = !open;
     rail.classList.toggle("rail-held", open);
+    // Listens on the document only while open, so a rail rebuilt on every screen leaves nothing behind.
+    if (open) document.addEventListener("pointerdown", pressOutside);
+    else document.removeEventListener("pointerdown", pressOutside);
     button.setAttribute("aria-expanded", String(open));
     if (open && focusFirst) links.find((link) => !link.hasAttribute("aria-disabled"))?.focus();
   }
@@ -95,10 +102,7 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
     if (isOpen() && !menu.contains(document.activeElement)) leaveTimer = setTimeout(() => setOpen(false), LEAVE_GRACE_MS);
   });
   rail.addEventListener("mouseenter", cancelLeave);
-  // A press anywhere outside the rail closes the menu at once; the grace is only for a passing pointer.
-  document.addEventListener("pointerdown", (event) => {
-    if (isOpen() && !rail.contains(event.target as Node | null)) setOpen(false);
-  });
+
   rail.addEventListener("focusout", (event) => {
     if (!rail.contains(event.relatedTarget as Node | null)) setOpen(false);
   });

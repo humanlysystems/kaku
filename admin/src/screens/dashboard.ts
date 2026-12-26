@@ -388,6 +388,20 @@ function loading(): HTMLElement {
   return h("div", { class: "dash-sk", "aria-hidden": "true" }, bone("dash-sk-title"), h("div", { class: "dash-sk-stats" }, [1, 2, 3, 4].map(count)), h("div", { class: "dash-row" }, card(), card()), h("div", { class: "dash-row" }, card(), card()));
 }
 
+/**
+ * Two columns that stack on their own. In one column the cards alternate wide and narrow, as the
+ * rows did, by their CSS order. Tab order follows the DOM: the wide column, then the narrow one.
+ */
+function masonry(wide: (HTMLElement | null)[], narrow: (HTMLElement | null)[]): HTMLElement {
+  const place = (cards: (HTMLElement | null)[], column: number) =>
+    cards.flatMap((card, index) => {
+      if (!card) return [];
+      card.style.order = String(index * 2 + column);
+      return [card];
+    });
+  return h("div", { class: "dash-masonry" }, h("div", { class: "dash-stack" }, place(wide, 0)), h("div", { class: "dash-stack" }, place(narrow, 1)));
+}
+
 function draw(holder: HTMLElement, data: Dashboard, title: string): void {
   const maintenanceOn = Boolean(session.maintenance?.on);
   // Drafts take the talk card's place when there is no talk to show, and otherwise sit in the narrow column.
@@ -400,11 +414,9 @@ function draw(holder: HTMLElement, data: Dashboard, title: string): void {
     tiles(data),
     data.cloudflare ? cloudflareRow(data.period) : null,
     // Two columns that stack on their own, so a short card never leaves a hole beside a tall one.
-    h(
-      "div",
-      { class: "dash-masonry" },
-      h("div", { class: "dash-stack" }, publishedPanel(data), data.seo ? seoPanel(data, data.seo) : healthPanel(data), talk ?? draftsPanel(data), data.activity ? activityPanel(data.activity) : null),
-      h("div", { class: "dash-stack" }, contentPanel(data), upcomingPanel(data), data.seo ? healthPanel(data) : null, talk ? draftsPanel(data) : null),
+    masonry(
+      [publishedPanel(data), data.seo ? seoPanel(data, data.seo) : healthPanel(data), talk ?? draftsPanel(data), data.activity ? activityPanel(data.activity) : null],
+      [contentPanel(data), upcomingPanel(data), data.seo ? healthPanel(data) : null, talk ? draftsPanel(data) : null],
     ),
   );
 }

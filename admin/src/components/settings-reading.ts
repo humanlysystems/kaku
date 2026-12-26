@@ -335,8 +335,10 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     // sends it back unchanged rather than an empty choice.
     // As in WordPress, only a published page can be the home page.
     const choices = pageChoices({ ...state, pages: state.pages.filter((page) => page.status === "published") });
-    const waiting = !pagesLoaded && wantedPage && !choices.some((choice) => choice.value === wantedPage) ? [{ value: wantedPage, label: "Loading pages…" }] : [];
-    homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...waiting, ...choices].map((choice) => h("option", { value: choice.value }, choice.label)));
+    // A saved page that is no longer published keeps its option too: the server accepts it unchanged,
+    // and the home page shows the blocks until another page is chosen.
+    const missing = wantedPage && !choices.some((choice) => choice.value === wantedPage) ? [{ value: wantedPage, label: pagesLoaded ? "A page that is no longer published" : "Loading pages…" }] : [];
+    homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...missing, ...choices].map((choice) => h("option", { value: choice.value }, choice.label)));
     homePage.select.value = wantedPage;
     homeCard.replaceChildren(choiceGroup);
   }

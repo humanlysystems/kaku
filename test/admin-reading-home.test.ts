@@ -88,6 +88,18 @@ describe("your home page shows", () => {
     expect((await readSettings()).reading.homeShows).toEqual({ kind: "page", entryId: pageId });
   });
 
+  it("saves the rest of Reading while the home page's static page is unpublished", async () => {
+    let pageId = "";
+    const { save, readSettings } = await openReadingAs("reading-home-page-gone@site.example", async (cookie, settings) => {
+      pageId = await publishEntry(cookie, "page", "gone-home");
+      expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...settings.reading, homeShows: { kind: "page", entryId: pageId } } })).status).toBe(200);
+      const { entry } = (await (await call(`/ctrl/api/entries/${pageId}`, { cookie })).json()) as { entry: { version: number } };
+      expect((await call(`/ctrl/api/entries/${pageId}/unpublish`, { cookie, body: { version: entry.version } })).status).toBe(200);
+    });
+    expect(await save()).toBe(true);
+    expect((await readSettings()).reading.homeShows).toEqual({ kind: "page", entryId: pageId });
+  });
+
   it("turns Add block off once every block the site can show is on the home page", async () => {
     const { root } = await openReadingAs("reading-home-full@site.example", async (cookie, settings) => {
       const home = [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }, { kind: "notes", count: 3 }];

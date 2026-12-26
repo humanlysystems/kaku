@@ -34,6 +34,12 @@ describe("what the home page shows", () => {
     expect(page).toContain("Title about-us");
     expect(page).not.toContain("Title third-post");
 
+    // A static page unpublished later gives way to the blocks instead of an empty home page.
+    const { entry: shown } = (await (await call(`/ctrl/api/entries/${pageId}`, { cookie })).json()) as { entry: { version: number } };
+    expect((await call(`/ctrl/api/entries/${pageId}/unpublish`, { cookie, body: { version: shown.version } })).status).toBe(200);
+    expect(await homeHtml()).toContain("Title third-post");
+    expect((await readReading(cookie)).homeShows).toEqual({ kind: "page", entryId: pageId });
+
     // The blocks are kept while another choice is on, so switching back brings them back.
     const mix = await readReading(cookie);
     expect(mix.home).toEqual(reading.home);

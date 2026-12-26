@@ -776,7 +776,9 @@ function homePage(input: BuildInput, base: RenderBase, page: PageWriter): void {
     page("/", head, (context) => theme.section(context, latest, list), { forms: Boolean(site.newsletter), sectionPath: latest.path });
     return;
   }
-  const chosen: HomeBlock[] = shows.kind === "page" ? [{ kind: "page", entryId: shows.entryId }] : input.settings.reading.home;
+  // A static page that is no longer published falls back to the blocks rather than an empty home.
+  const staticPage = shows.kind === "page" && entries.some((entry) => entry.id === shows.entryId && entry.type === "page");
+  const chosen: HomeBlock[] = staticPage && shows.kind === "page" ? [{ kind: "page", entryId: shows.entryId }] : input.settings.reading.home;
   page("/", head, (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries, chosen), notesOf(entries).length), { forms: Boolean(site.newsletter) });
 }
 

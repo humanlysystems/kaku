@@ -108,7 +108,8 @@ describe("the dashboard's Cloudflare row", () => {
     expect(meter("durableObjectGbSeconds")).toMatchObject({ used: 500_000, included: 400_000, unit: "gbSeconds" });
     expect(meter("durableObjectRowsRead").used).toBe(1_000_000);
     expect(meter("durableObjectRowsWritten")).toMatchObject({ used: 52_000_000, included: 50_000_000 });
-    // The newest reading of each of this Worker's namespaces, added up; another Worker's is left out.
+    // The newest reading of each of this Worker's namespaces, added up; another Worker's is left out,
+    // and so is a reading shared with another Worker's namespace.
     expect(meter("durableObjectStorageBytes").used).toBe(3 * 1024 ** 2);
     // Over the allowances: 2M Worker requests at $0.30 a million, 1M Durable Objects requests at
     // $0.15 a million, 100,000 GB-s at $12.50 a million and 2M rows written at $1 a million.
@@ -121,6 +122,16 @@ describe("the dashboard's Cloudflare row", () => {
     const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=30d", { cookie: owner })).json()) as Row;
     expect(row.usage!.meters.map((one) => one.id)).not.toContain("queueOperations");
     expect(row.usage!.meters.map((one) => one.id)).toContain("workerRequests");
+    await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
+  });
+
+  it("drops only the Durable Objects meters when their invocations cannot be read", async () => {
+    const owner = await signedInAs(`cf-objects-${crypto.randomUUID()}@site.example`, "owner");
+    expect((await save(owner, { accountId: "4123456789abcdef0123456789abcdef", token: "cf-no-objects" })).status).toBe(200);
+    const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=30d", { cookie: owner })).json()) as Row;
+    const ids = row.usage!.meters.map((one) => one.id);
+    for (const id of ["durableObjectRequests", "durableObjectGbSeconds", "durableObjectRowsRead", "durableObjectRowsWritten", "durableObjectStorageBytes"]) expect(ids).not.toContain(id);
+    expect(ids).toEqual(expect.arrayContaining(["workerRequests", "d1StorageBytes", "queueOperations"]));
     await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
   });
 

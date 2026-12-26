@@ -169,42 +169,57 @@ export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: str
   // however narrow Cloudflare's limits are. A dataset that does not fit, or whose own range is
   // refused, fails alone and loses only its meter.
   let budget = MAX_WINDOWS;
-  const span = (name: (typeof DATASETS)[number], from = monthStart): TimeWindow[] => {
-    const needed = windows(from, now, limits[name]!, now.getTime());
-    if (needed.length > budget) throw new CloudflareApiError("Cloudflare allows only short time ranges for this account, so Kaku did not ask.");
+  type Planned = { windows: TimeWindow[] } | { error: CloudflareApiError };
+  const plan = (name: (typeof DATASETS)[number], from = monthStart): Planned => {
+    let needed: TimeWindow[];
+    try {
+      needed = windows(from, now, limits[name]!, now.getTime());
+    } catch (error) {
+      // A range Cloudflare would split into too many windows fails that dataset alone.
+      if (error instanceof CloudflareApiError) return { error };
+      throw error;
+    }
+    if (needed.length > budget) return { error: new CloudflareApiError("Cloudflare allows only short time ranges for this account, so Kaku did not ask.") };
     budget -= needed.length;
-    return needed;
+    return { windows: needed };
+  };
+  const lastDay = new Date(now.getTime() - 86_400_000);
+  // Every dataset's windows are taken from the budget here, before any query starts, storage first:
+  // a level needs one window, so a narrow month cannot spend what it needs. The Durable Objects
+  // queries that wait for the namespaces below draw on what was planned for them here.
+  const planned = {
+    r2Storage: plan("r2StorageAdaptiveGroups", lastDay),
+    d1Storage: plan("d1StorageAdaptiveGroups", lastDay),
+    objectStorage: plan("durableObjectsStorageGroups", lastDay),
+    workers: plan("workersInvocationsAdaptive"),
+    d1: plan("d1AnalyticsAdaptiveGroups"),
+    r2Ops: plan("r2OperationsAdaptiveGroups"),
+    queues: plan("queueMessageOperationsAdaptiveGroups"),
+    objectCalls: plan("durableObjectsInvocationsAdaptiveGroups"),
+    objectTime: plan("durableObjectsPeriodicGroups"),
   };
   // The values were checked by siteResources(), so JSON quoting is all they need inside a filter.
   const quoted = (value: string) => JSON.stringify(value);
   const byWorker = `scriptName: ${quoted(site.worker)}`;
-  const run = async (name: (typeof DATASETS)[number], siteFilter: string, body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> =>
-    across(caller, accountId, name, span(name, options.from), body, options.dateTyped ?? false, siteFilter);
-  const lastDay = new Date(now.getTime() - 86_400_000);
+  const run = async (name: (typeof DATASETS)[number], windowsOf: Planned, siteFilter: string, body: (filter: string) => string, dateTyped = false): Promise<Rows> => {
+    if ("error" in windowsOf) throw windowsOf.error;
+    return across(caller, accountId, name, windowsOf.windows, body, dateTyped, siteFilter);
+  };
   // Of the Durable Objects datasets only invocations can be filtered by Worker; it also names this
   // Worker's namespaces, which the periodic dataset is filtered by and storage rows are picked by.
-  const objectCalls = run("durableObjectsInvocationsAdaptiveGroups", byWorker, (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { namespaceId } }`, { dateTyped: true });
+  const objectCalls = run("durableObjectsInvocationsAdaptiveGroups", planned.objectCalls, byWorker, (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { namespaceId } }`, true);
   const namespaces = objectCalls.then((rows) => [...new Set(rows.map((row) => row.dimensions?.namespaceId).filter((id): id is string => typeof id === "string" && NAMESPACE_ID.test(id)))]);
   const settled = await Promise.allSettled([
-    // Storage first: it needs one window, so a narrow month cannot spend the budget it needs.
-    // Storage is a level, not a sum: the newest reading over the last day.
-    run("r2StorageAdaptiveGroups", `bucketName: ${quoted(site.bucket)}`, (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`, { from: lastDay }),
-    run("d1StorageAdaptiveGroups", `databaseId: ${quoted(site.databaseId)}`, (filter) => `(limit: 10000, orderBy: [date_DESC], ${filter}) { max { databaseSizeBytes } dimensions { databaseId date } }`, { from: lastDay, dateTyped: true }),
-    namespaces.then(async (ids) => {
-      if (ids.length === 0) return [];
-      // Storage cannot be filtered by namespace, only grouped by it: rows of other namespaces are dropped here.
-      const rows = await run("durableObjectsStorageGroups", "", (filter) => `(limit: 10000, orderBy: [date_DESC], ${filter}) { max { storedBytes } dimensions { namespaceIds date } }`, { from: lastDay, dateTyped: true });
-      return rows.flatMap((row) => {
-        const own = ((row.dimensions?.namespaceIds as unknown as string[] | undefined) ?? []).filter((id) => ids.includes(id));
-        return own.length > 0 ? [{ ...row, dimensions: { ...row.dimensions, namespaceIds: own.join(",") } }] : [];
-      });
-    }),
-    run("workersInvocationsAdaptive", byWorker, (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
-    run("d1AnalyticsAdaptiveGroups", `databaseId: ${quoted(site.databaseId)}`, (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, { dateTyped: true }),
-    run("r2OperationsAdaptiveGroups", `bucketName: ${quoted(site.bucket)}`, (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
-    run("queueMessageOperationsAdaptiveGroups", `queueId_in: [${site.queueIds.map(quoted).join(", ")}]`, (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
+    run("r2StorageAdaptiveGroups", planned.r2Storage, `bucketName: ${quoted(site.bucket)}`, (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`),
+    run("d1StorageAdaptiveGroups", planned.d1Storage, `databaseId: ${quoted(site.databaseId)}`, (filter) => `(limit: 10000, orderBy: [date_DESC], ${filter}) { max { databaseSizeBytes } dimensions { databaseId date } }`, true),
+    namespaces.then((ids) => objectStorageRows(ids, () => run("durableObjectsStorageGroups", planned.objectStorage, "", (filter) => `(limit: 10000, orderBy: [date_DESC], ${filter}) { max { storedBytes } dimensions { namespaceIds date } }`, true))),
+    run("workersInvocationsAdaptive", planned.workers, byWorker, (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
+    run("d1AnalyticsAdaptiveGroups", planned.d1, `databaseId: ${quoted(site.databaseId)}`, (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, true),
+    run("r2OperationsAdaptiveGroups", planned.r2Ops, `bucketName: ${quoted(site.bucket)}`, (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
+    run("queueMessageOperationsAdaptiveGroups", planned.queues, `queueId_in: [${site.queueIds.map(quoted).join(", ")}]`, (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
     objectCalls,
-    namespaces.then((ids) => (ids.length === 0 ? [] : run("durableObjectsPeriodicGroups", `namespaceId_in: [${ids.map(quoted).join(", ")}]`, (filter) => `(limit: 10000, ${filter}) { sum { duration rowsRead rowsWritten } }`, { dateTyped: true }))),
+    // No call this month means no active time or rows to bill.
+    namespaces.then((ids) => (ids.length === 0 ? [] : run("durableObjectsPeriodicGroups", planned.objectTime, `namespaceId_in: [${ids.map(quoted).join(", ")}]`, (filter) => `(limit: 10000, ${filter}) { sum { duration rowsRead rowsWritten } }`, true))),
   ]);
   const value = (index: number): Rows | undefined => {
     const one = settled[index]!;
@@ -233,6 +248,22 @@ export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: str
     durableObjectRowsWritten: objectTime && total(objectTime, "rowsWritten"),
     durableObjectStorageBytes: objectStorage && newestLevel(objectStorage, "namespaceIds", "date", (row) => row.max?.storedBytes ?? 0),
   };
+}
+
+/**
+ * This Worker's Durable Objects storage rows. Storage cannot be filtered by namespace, only grouped
+ * by its list of namespace IDs, so a row counts only when every ID in its list is this Worker's, and
+ * the sorted list is its key. Without any call this month the namespaces are unknown, and so is the
+ * storage: the meter is left out rather than shown as 0.
+ */
+async function objectStorageRows(ids: string[], query: () => Promise<Rows>): Promise<Rows> {
+  if (ids.length === 0) throw new CloudflareApiError("No Durable Objects call this month names this site's namespaces yet.");
+  const rows = await query();
+  return rows.flatMap((row) => {
+    const listed: unknown = row.dimensions?.namespaceIds;
+    const own = Array.isArray(listed) && listed.length > 0 && listed.every((id) => typeof id === "string" && ids.includes(id));
+    return own ? [{ ...row, dimensions: { ...row.dimensions, namespaceIds: [...(listed as string[])].sort().join(",") } }] : [];
+  });
 }
 
 /**

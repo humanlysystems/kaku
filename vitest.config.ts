@@ -76,16 +76,16 @@ const SITE_FILTERS: Record<string, string> = {
  * Cloudflare's GraphQL Analytics API. "cf-good-token" reads account "0123456789abcdef0123456789abcdef"
  * and gets fixed figures per dataset; "cf-no-queues" gets an error for the Queues dataset only;
  * "cf-narrow-d1" reports a one-hour D1 window; "cf-budget" reads like the good token on its own
- * account; any
+ * account; "cf-no-objects" gets an error for Durable Objects invocations only; any
  * other token is refused as Cloudflare refuses it, with a 200 and an errors list.
  */
 async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
   const { query, variables } = (await request.json()) as { query: string; variables: Record<string, string> };
   const refused = Response.json({ data: null, errors: [{ message: "not authorized for that account" }] });
-  if (token !== "cf-good-token" && token !== "cf-no-queues" && token !== "cf-narrow-d1" && token !== "cf-budget") return refused;
+  if (!["cf-good-token", "cf-no-queues", "cf-narrow-d1", "cf-budget", "cf-no-objects"].includes(token ?? "")) return refused;
   // Each test token has its own account, so one test's cached usage never answers another's.
-  if (variables.accountTag !== ({ "cf-no-queues": "1123456789abcdef0123456789abcdef", "cf-narrow-d1": "2123456789abcdef0123456789abcdef", "cf-budget": "3123456789abcdef0123456789abcdef" }[token] ?? "0123456789abcdef0123456789abcdef")) return Response.json({ data: { viewer: { accounts: [] } } });
+  if (variables.accountTag !== ({ "cf-no-queues": "1123456789abcdef0123456789abcdef", "cf-narrow-d1": "2123456789abcdef0123456789abcdef", "cf-budget": "3123456789abcdef0123456789abcdef", "cf-no-objects": "4123456789abcdef0123456789abcdef" }[token] ?? "0123456789abcdef0123456789abcdef")) return Response.json({ data: { viewer: { accounts: [] } } });
   // "cf-narrow-d1" says D1 can be asked an hour at a time, which a month cannot fit in the window budget.
   if (query.includes("settings")) return Response.json({ data: { viewer: { accounts: [{ settings: token === "cf-narrow-d1" ? { d1AnalyticsAdaptiveGroups: { maxDuration: 3600, notOlderThan: 2_678_400 } } : {} }] } } });
   const nodes: Record<string, unknown[]> = {};
@@ -111,7 +111,8 @@ async function fakeCloudflareGraphql(request: Request): Promise<Response> {
 nodes.rows = [{ max: { payloadSize: 1, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-25T00:00:00Z" } }, { max: { payloadSize: 2 * 1024 ** 3, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-26T00:00:00Z" } }];
   if (query.includes("d1StorageAdaptiveGroups")) nodes.rows = [{ max: { databaseSizeBytes: 300 * 1024 ** 2 }, dimensions: { databaseId: "00000000-0000-4000-8000-000000000001", date: "2026-12-26" } }];
   // Storage cannot be filtered by namespace: another Worker's namespace comes back too and must be dropped.
-  if (query.includes("durableObjectsStorageGroups")) nodes.rows = [{ max: { storedBytes: 1024 ** 2 }, dimensions: { namespaceIds: ["c".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 2 * 1024 ** 2 }, dimensions: { namespaceIds: ["d".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 9 * 1024 ** 3 }, dimensions: { namespaceIds: ["e".repeat(32)], date: "2026-12-26" } }];
+  if (query.includes("durableObjectsStorageGroups")) nodes.rows = [{ max: { storedBytes: 1024 ** 2 }, dimensions: { namespaceIds: ["c".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 2 * 1024 ** 2 }, dimensions: { namespaceIds: ["d".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 9 * 1024 ** 3 }, dimensions: { namespaceIds: ["e".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 5 * 1024 ** 3 }, dimensions: { namespaceIds: ["c".repeat(32), "e".repeat(32)], date: "2026-12-26" } }];
+  if (query.includes("durableObjectsInvocationsAdaptiveGroups") && token === "cf-no-objects") return Response.json({ data: null, errors: [{ message: "unknown field" }] });
   if (query.includes("durableObjectsInvocationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 1_500_000 }, dimensions: { namespaceId: "c".repeat(32) } }, { sum: { requests: 500_000 }, dimensions: { namespaceId: "d".repeat(32) } }];
   if (query.includes("durableObjectsPeriodicGroups")) nodes.rows = [{ sum: { duration: 500_000, rowsRead: 1_000_000, rowsWritten: 52_000_000 } }];
   if (query.includes("queueMessageOperationsAdaptiveGroups")) {

@@ -7,6 +7,7 @@ import { h } from "../dom";
 import { navigate } from "../router";
 import type { IntegrationsData } from "./integrations-types";
 import { group, inputRow, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { withRecentSignIn } from "./reauth";
 import { saveSettings } from "./settings-save";
 import type { SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
@@ -118,7 +119,12 @@ export function privacyTab(data: SettingsData, integrations: IntegrationsData): 
         // An emptied notice text comes back as the default one.
         cookieText.input.value = stored.cookieText;
         // One at a time: several services share the integrations settings, and each save holds them.
-        for (const row of serviceRows) if (row.changed()) await row.apply();
+        // The integrations endpoints need a sign-in within 10 minutes, as on each service's own page;
+        // after the first confirmation the rest go through. A repeat after a confirmation is harmless:
+        // each change sets a state rather than toggling one.
+        for (const row of serviceRows) {
+          if (row.changed() && !(await withRecentSignIn(row.apply, "Turning a service on or off"))) return false;
+        }
         toast("Settings saved.");
         return true;
       } catch (error) {

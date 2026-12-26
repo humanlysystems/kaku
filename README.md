@@ -25,7 +25,7 @@ Cloudflare copies Kaku into your GitHub or GitLab account, creates the database,
 - **`TURNSTILE_SITE_KEY`** and **`TURNSTILE_SECRET`**, the two keys of your Turnstile widget.
 - **`OWNER_EMAIL`**, your own address. It is saved in your copy's `wrangler.jsonc`, so tick **Create private Git repository**.
 
-The build makes your owner account. Open the admin at `/ctrl`, type your address, enter the code Kaku emails you and add a passkey. A workers.dev site with `MAIL_DOMAIN` empty cannot send that code, so its build log ends with a one-time owner link instead, which works for 24 hours; if it runs out, retry the build for a new one.
+The build makes your owner account. Open the admin at `/ctrl`, type your address, enter the code Kaku emails you and add a passkey. When that code cannot reach you yet, because Email Sending is off for the mail domain, `MAIL_DOMAIN` is empty on a workers.dev site, or the Turnstile secret is missing, the build log ends with a one-time owner link instead, which works for 24 hours; if it runs out, retry the build for a new one.
 
 If a setting is wrong, the build stops and names it. Change it under `"vars"` in `wrangler.jsonc` in your copy and commit; Cloudflare deploys again. If connecting GitHub leaves you on a "Select a repository" page, open the button again.
 

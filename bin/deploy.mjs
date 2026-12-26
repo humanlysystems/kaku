@@ -52,9 +52,27 @@ function hasPeople(config) {
   throw new Error(`The database could not be read:\n${stderr || stdout}`);
 }
 
+/** The names of the secrets on the Worker. */
+const workerSecrets = (config) => secretNames(askWrangler("secret", "list", "--format", "json", "--config", config));
+
+/** Whether Email Sending is on for the domain; false when the build's token cannot say. */
+function emailSendingOn(domain) {
+  const listed = askWrangler("email", "sending", "list", domain);
+  return listed.ok && listed.stdout.includes(domain);
+}
+
+/**
+ * Whether the owner can get a sign-in code by email: mail goes out from a domain with Email Sending
+ * on, and the Turnstile secret is set, since the sign-in form needs it before it mails a code.
+ */
+function signInCodesWork(settings) {
+  const sendingDomain = settings.customDomain ? settings.host.replace(/^www\./, "") : settings.mailDomain;
+  return Boolean(sendingDomain) && emailSendingOn(sendingDomain) && workerSecrets(BUTTON_CONFIG).has("TURNSTILE_SECRET");
+}
+
 /** Deploys, adding HASH_SECRET when the Worker has none. Secrets already on the Worker stay. */
 function deployWithSecrets(config) {
-  const listSecrets = () => secretNames(askWrangler("secret", "list", "--format", "json", "--config", config));
+  const listSecrets = () => workerSecrets(config);
   if (listSecrets().has("HASH_SECRET")) wrangler("deploy", "--config", config);
   else {
     // The file is readable only by this user and removed even when the deploy fails.
@@ -83,10 +101,10 @@ async function deployFromButton() {
   console.log(`\nKaku runs at https://${settings.host}.`);
   console.log(mailNote(settings));
   if (hasOwner) return;
-  // With mail, the owner's account is made here and they sign in with an emailed code. A workers.dev
-  // site with no MAIL_DOMAIN cannot send that code, so its owner gets the printed invite instead.
-  const canMail = settings.customDomain || settings.mailDomain !== "";
-  run(process.execPath, ["bin/kaku.mjs", canMail ? "create-owner" : "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG]);
+  // When a sign-in code can reach the owner, their account is made here. Otherwise, for example while
+  // Email Sending is still off for the mail domain, they get the printed invite instead: an account
+  // made now would end the first-run step, and no code could reach them.
+  run(process.execPath, ["bin/kaku.mjs", signInCodesWork(settings) ? "create-owner" : "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG]);
 }
 
 function deployFromTerminal() {

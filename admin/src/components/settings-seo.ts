@@ -85,7 +85,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
           [llmsTxt.element, summary.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", h("span", { class: ["set-value", "set-value-short"] }, "Always on"))],
           "All of this is rebuilt on every publish, so AI tools never read an old copy.",
         ),
-        group("Verification", [google.element, bing.element]),
+        group("Verification", [google.element, bing.element], "Optional. Proves to Google or Bing that the site is yours. Not needed if you verify by DNS."),
       ],
       [
         asideCard("Search result", h("div", { class: "set-search" }, h("span", { class: "set-search-host" }, siteHost()), resultTitle, resultText)),

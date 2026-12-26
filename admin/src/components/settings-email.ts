@@ -15,9 +15,13 @@ type EmailSettings = SettingsGroups["email"];
 interface Person {
   id: string;
   email: string;
+  name: string;
   role: string;
   disabled_at: string | null;
 }
+
+/** "Name (email)", or the address alone for someone who has not set a name. */
+const personLabel = (person: Person): string => (person.name.trim() ? `${person.name.trim()} (${person.email})` : person.email);
 
 /** Owners and editors who can sign in; they are the ones who read Messages. */
 async function messageReaders(): Promise<Person[]> {
@@ -46,7 +50,8 @@ export function emailTab(data: SettingsData): SettingsTab {
   const contactForm = switchRow("Contact form on /contact", undefined, initial.contactForm);
   // Until the list arrives, the menu holds the saved choice (or the signed-in owner) only.
   const fallbackId = initial.notifyUserId ?? session.me?.id ?? "";
-  const recipient = selectRow("Send new messages to", "Owners and editors", fallbackId, [{ value: fallbackId, label: session.me?.id === fallbackId ? session.me.email : "…" }]);
+  // The person who receives each new message, not the sender: mail always comes from mailFrom.
+  const recipient = selectRow("Deliver messages to", `Your inbox. Mail comes from ${data.mailFrom}.`, fallbackId, [{ value: fallbackId, label: session.me?.id === fallbackId ? session.me.email : "…" }]);
   // The menu names the signed-in owner while nobody is chosen and every owner gets the messages, so
   // only a choice made here is saved.
   let chosenRecipient = initial.notifyUserId;
@@ -58,7 +63,7 @@ export function emailTab(data: SettingsData): SettingsTab {
     // goes to the owners instead and the server refuses to keep them.
     if (!people.some((person) => person.id === chosenRecipient)) chosenRecipient = null;
     const current = chosenRecipient ?? people.find((person) => person.id === session.me?.id)?.id ?? people.find((person) => person.role === "owner")?.id ?? "";
-    recipient.select.replaceChildren(...people.map((person) => h("option", { value: person.id, selected: person.id === current }, person.email)));
+    recipient.select.replaceChildren(...people.map((person) => h("option", { value: person.id, selected: person.id === current }, personLabel(person))));
   });
 
   const form = h(

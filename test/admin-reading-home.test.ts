@@ -22,14 +22,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function openReadingAs(email: string, before?: (cookie: string, settings: SettingsGroups) => Promise<void>) {
+async function openReadingAs(email: string, before?: (cookie: string, settings: SettingsGroups) => Promise<void>, waitForLookups = true) {
   const cookie = await signedInAs(email, "owner");
   apiModule.apiConfig.base = "/ctrl/api";
   vi.stubGlobal("fetch", (path: string, init: { method: string; body?: string }) => call(path, { method: init.method, cookie, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}) }));
   const readSettings = async () => ((await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups }).settings;
   if (before) await before(cookie, await readSettings());
   const tab = reading.readingTab(await readSettings());
-  await settle();
+  if (waitForLookups) await settle();
   const root = tab.element as unknown as FakeElement;
   const save = () => tab.save!(new FakeElement("button") as unknown as never);
   return { root, save, readSettings };
@@ -57,6 +57,36 @@ describe("your home page shows", () => {
     press(handles[1]!, " ");
     expect(await save()).toBe(true);
     expect((await readSettings()).reading.home.map((block) => block.kind)).toEqual(["latest", "intro"]);
+  });
+
+  it("keeps a row moved from the keyboard in place when another row is picked up", async () => {
+    const { root, save, readSettings } = await openReadingAs("reading-home-two-picks@site.example", async (cookie, settings) => {
+      const home = [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }, { kind: "notes", count: 3 }];
+      expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...settings.reading, home } })).status).toBe(200);
+    });
+    const handles = root.querySelectorAll("button.sort-handle");
+    press(handles[2]!, " ");
+    press(handles[2]!, "ArrowUp");
+    // Picking up another row settles the first where it now is.
+    press(handles[0]!, " ");
+    press(handles[0]!, " ");
+    expect(await save()).toBe(true);
+    expect((await readSettings()).reading.home.map((block) => block.kind)).toEqual(["intro", "notes", "latest"]);
+  });
+
+  it("saves a static page home unchanged before the list of pages has loaded", async () => {
+    let pageId = "";
+    const { save, readSettings } = await openReadingAs(
+      "reading-home-page-early@site.example",
+      async (cookie, settings) => {
+        const created = (await (await call("/ctrl/api/entries", { method: "POST", cookie, body: { type: "page" } })).json()) as { id: string };
+        pageId = created.id;
+        expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...settings.reading, homeShows: { kind: "page", entryId: pageId } } })).status).toBe(200);
+      },
+      false,
+    );
+    expect(await save()).toBe(true);
+    expect((await readSettings()).reading.homeShows).toEqual({ kind: "page", entryId: pageId });
   });
 
   it("turns Add block off once every block the site can show is on the home page", async () => {

@@ -60,6 +60,8 @@ export function sortableList(options: SortableOptions): SortableList {
   function startDrag(row: HTMLElement, event: PointerEvent): void {
     if (event.button !== 0) return;
     event.preventDefault();
+    // A drag first settles a row still held from the keyboard.
+    dropPicked();
     const from = rows().indexOf(row);
     const grabOffset = event.clientY - row.getBoundingClientRect().top;
     const listTop = () => list.getBoundingClientRect().top;
@@ -88,17 +90,23 @@ export function sortableList(options: SortableOptions): SortableList {
 
   let picked: { row: HTMLElement; from: number } | null = null;
 
+  /** Drops a row picked up from the keyboard where it now is, so its move is never lost. */
+  function dropPicked(): void {
+    if (!picked) return;
+    const { row, from } = picked;
+    picked = null;
+    row.classList.remove("sort-picked");
+    settle(row, from);
+  }
+
   function onKey(row: HTMLElement, handle: HTMLElement, event: KeyboardEvent): void {
     if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
       if (picked?.row === row) {
-        const { from } = picked;
-        picked = null;
-        row.classList.remove("sort-picked");
+        dropPicked();
         say(`${nameOf(row)} dropped at block ${rows().indexOf(row) + 1} of ${rows().length}.`);
-        settle(row, from);
       } else {
-        if (picked) picked.row.classList.remove("sort-picked");
+        dropPicked();
         picked = { row, from: rows().indexOf(row) };
         row.classList.add("sort-picked");
         say(`${nameOf(row)} picked up. Use the arrow keys, then Space to drop.`);

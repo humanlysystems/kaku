@@ -268,6 +268,8 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   const startShows: HomeShows = initial.homeShows ?? { kind: "mix" };
 
   const homeCard = h("div", { class: "set-card" });
+  /** False until loadLookups has filled state.pages. */
+  let pagesLoaded = false;
   const sectionsCard = h("div", { class: "set-card" });
   const sectionsNote = h("p", { class: "set-note" });
   const addBlock = addButton("+ Add block", () => void addNewBlock());
@@ -328,7 +330,11 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     allUsed.hidden = canAdd;
     // The page picker fills in once the pages have loaded; the choice saved before stays selected.
     const wantedPage = homePage.select.value || (startShows.kind === "page" ? startShows.entryId : "");
-    homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...pageChoices(state)].map((choice) => h("option", { value: choice.value }, choice.label)));
+    // Until the pages arrive, the saved page keeps an option of its own, so a save in the meantime
+    // sends it back unchanged rather than an empty choice.
+    const choices = pageChoices(state);
+    const waiting = !pagesLoaded && wantedPage && !choices.some((choice) => choice.value === wantedPage) ? [{ value: wantedPage, label: "Loading pages…" }] : [];
+    homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...waiting, ...choices].map((choice) => h("option", { value: choice.value }, choice.label)));
     homePage.select.value = wantedPage;
     homeCard.replaceChildren(choiceGroup);
   }
@@ -432,6 +438,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   drawHome();
   drawSections();
   void loadLookups(state).then(() => {
+    pagesLoaded = true;
     drawHome();
     drawSections();
   });

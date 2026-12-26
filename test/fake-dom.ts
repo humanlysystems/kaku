@@ -98,7 +98,10 @@ export class FakeElement extends FakeNode {
     return (options.find((option) => option.hasAttribute("selected")) ?? options[0])?.value ?? "";
   }
   set value(next: string) {
-    this.ownValue = String(next);
+    // As in a browser, a select set to a value none of its options has reads as empty.
+    const wanted = String(next);
+    const options = this.tagName === "select" ? this.querySelectorAll("option") : [];
+    this.ownValue = options.length && !options.some((option) => option.value === wanted) ? "" : wanted;
   }
 
   get children(): FakeElement[] {

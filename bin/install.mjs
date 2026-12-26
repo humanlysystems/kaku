@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { EMAIL, HOSTNAME, nameConfig, resourceNames, secretNames, setConfigValue, TEST_TURNSTILE_SITE_KEYS, WORKER_NAME } from "./deploy-config.mjs";
+import { siteResourcesArgs } from "./site-resources.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const ANSWERS_FILE = ".kaku-install.json";
@@ -174,13 +175,14 @@ function deploy(secrets) {
   step("Build, migrate and deploy");
   npm(["run", "build"]);
   wrangler(["d1", "migrations", "apply", "DB", "--remote", "--force"]);
-  if (Object.keys(secrets).length === 0) return wrangler(["deploy"]);
+  const resources = DRY_RUN ? [] : siteResourcesArgs("wrangler.jsonc");
+  if (Object.keys(secrets).length === 0) return wrangler(["deploy", ...resources]);
   // The file is readable only by this user and removed even when the deploy fails.
   const folder = mkdtempSync(join(tmpdir(), "kaku-"));
   const file = join(folder, "secrets.json");
   try {
     if (!DRY_RUN) writeFileSync(file, JSON.stringify(secrets), { mode: 0o600 });
-    wrangler(["deploy", "--secrets-file", file]);
+    wrangler(["deploy", "--secrets-file", file, ...resources]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

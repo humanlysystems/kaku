@@ -31,7 +31,7 @@ export interface UsageMeter {
   label: string;
   used: number;
   included: number;
-  unit: "count" | "ms" | "bytes";
+  unit: "count" | "ms" | "bytes" | "gbSeconds";
 }
 
 export interface Usage {
@@ -120,11 +120,19 @@ function count(value: number): string {
 
 function amount(value: number, unit: UsageMeter["unit"]): string {
   if (unit === "bytes") return value >= 1024 ** 3 ? `${+(value / 1024 ** 3).toFixed(1)} GB` : `${+(value / 1024 ** 2).toFixed(1)} MB`;
+  if (unit === "gbSeconds") return `${count(value)} GB-s`;
   return unit === "ms" ? `${count(value)} ms` : count(value);
 }
 
+/** The month's last day, for "Expected by 31 Dec". */
+const lastDayOfMonth = (key: string): Date => {
+  const day = dayOf(key);
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0));
+};
+
 function usagePanel(usage: Usage | null, error: string | null): HTMLElement {
-  const range = usage ? `${dayMonth.format(dayOf(usage.from))}–${dayMonth.format(dayOf(usage.to))}` : "";
+  // As the mock writes it: "1–26 Dec". The range never leaves one month, since billing starts on the 1st.
+  const range = usage ? `${dayOf(usage.from).getUTCDate()}–${dayMonth.format(dayOf(usage.to))}` : "";
   const section = h("section", { class: ["panel", "dash-card"], "aria-labelledby": "dash-cost" }, head("dash-cost", "Cloudflare this month", range));
   if (!usage) {
     section.append(h("p", { class: "dash-sub" }, error ?? "No usage yet."));
@@ -133,7 +141,7 @@ function usagePanel(usage: Usage | null, error: string | null): HTMLElement {
   const over = usage.estimate > 5;
   section.append(
     h("div", { class: "dash-cost" }, h("b", {}, money(usage.estimate)), h("span", { class: "dash-sub" }, over ? "estimated so far: the Workers Paid plan and what went over it" : "estimated so far: the Workers Paid plan, nothing over what it includes")),
-    h("div", { class: "dash-proj" }, `Expected by the end of the month: `, h("b", {}, money(usage.projected))),
+    h("div", { class: "dash-proj" }, `Expected by ${dayMonth.format(lastDayOfMonth(usage.to))}: `, h("b", {}, money(usage.projected))),
     h(
       "div",
       { class: "dash-meters" },
@@ -141,7 +149,7 @@ function usagePanel(usage: Usage | null, error: string | null): HTMLElement {
         h("div", { class: "dash-mt" }, h("div", { class: "dash-ml" }, h("span", {}, one.label), h("b", {}, amount(one.used, one.unit), " ", h("em", {}, `of ${amount(one.included, one.unit)}`))), meter(one.included ? one.used / one.included : 0, one.used > one.included ? "dash-meter-over" : undefined)),
       ),
     ),
-    h("span", { class: ["dash-sub", "dash-cost-foot"] }, "From your Cloudflare account’s usage and Cloudflare’s published prices. Other Workers on the account count too, as they share the plan; your invoice may differ."),
+    h("span", { class: ["dash-sub", "dash-cost-foot"] }, "From Cloudflare’s usage for this site and its published prices. Your invoice may differ: other Workers on the account share the plan."),
   );
   return section;
 }

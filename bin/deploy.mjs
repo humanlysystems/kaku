@@ -13,6 +13,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { siteResourcesArgs } from "./site-resources.mjs";
 import { buttonConfig, buttonSettings, isCloudflareBuild, mailNote, parseJsonc, secretNames } from "./deploy-config.mjs";
 
 const BUTTON_CONFIG = "wrangler.button.jsonc";
@@ -71,16 +72,17 @@ function signInCodesWork(settings) {
 }
 
 /** Deploys, adding HASH_SECRET when the Worker has none. Secrets already on the Worker stay. */
-function deployWithSecrets(config) {
+function deployWithSecrets(config, workerName) {
   const listSecrets = () => workerSecrets(config);
-  if (listSecrets().has("HASH_SECRET")) wrangler("deploy", "--config", config);
+  const resources = siteResourcesArgs(config, workerName);
+  if (listSecrets().has("HASH_SECRET")) wrangler("deploy", "--config", config, ...resources);
   else {
     // The file is readable only by this user and removed even when the deploy fails.
     const folder = mkdtempSync(join(tmpdir(), "kaku-"));
     const file = join(folder, "secrets.json");
     try {
       writeFileSync(file, JSON.stringify({ HASH_SECRET: randomBytes(32).toString("base64url") }), { mode: 0o600 });
-      wrangler("deploy", "--config", config, "--secrets-file", file);
+      wrangler("deploy", "--config", config, "--secrets-file", file, ...resources);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -97,7 +99,7 @@ async function deployFromButton() {
   writeFileSync(BUTTON_CONFIG, `${JSON.stringify(buttonConfig(config, settings), null, 2)}\n`);
   if (!existsSync("public/_kaku")) run("npm", ["run", "build"]);
   wrangler("d1", "migrations", "apply", "DB", "--remote", "--force", "--config", BUTTON_CONFIG);
-  deployWithSecrets(BUTTON_CONFIG);
+  deployWithSecrets(BUTTON_CONFIG, config.name);
   console.log(`\nKaku runs at https://${settings.host}.`);
   console.log(mailNote(settings));
   if (hasOwner) return;
@@ -110,7 +112,7 @@ async function deployFromButton() {
 function deployFromTerminal() {
   run("npm", ["run", "build"]);
   wrangler("d1", "migrations", "apply", "DB", "--remote", "--force");
-  wrangler("deploy");
+  wrangler("deploy", ...siteResourcesArgs("wrangler.jsonc"));
 }
 
 try {

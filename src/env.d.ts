@@ -17,9 +17,18 @@ interface KakuSiteCopy {
   SITE_COPY?: string;
 }
 
-interface Env extends KakuSecrets, KakuSiteCopy {}
+/**
+ * This site's Worker name, D1 database ID, R2 bucket and queue IDs as base64url JSON, which `npm run deploy` and
+ * the installer pass with --var (bin/site-resources.mjs). The Dashboard's Cloudflare usage is filtered
+ * to them (src/lib/cloudflare-usage.ts).
+ */
+interface KakuDeployVars {
+  KAKU_RESOURCES?: string;
+}
+
+interface Env extends KakuSecrets, KakuSiteCopy, KakuDeployVars {}
 
 declare namespace Cloudflare {
-  interface Env extends KakuSecrets, KakuSiteCopy {}
+  interface Env extends KakuSecrets, KakuSiteCopy, KakuDeployVars {}
 }
 

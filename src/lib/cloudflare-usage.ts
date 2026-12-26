@@ -1,14 +1,15 @@
-// The Dashboard's "Cloudflare this month" panel: what the account used since the 1st (UTC, as
+// The Dashboard's "Cloudflare this month" panel: what this site used since the 1st (UTC, as
 // Cloudflare bills) against what the Workers Paid plan includes, and a cost worked out from the
-// published prices. Usage is account-wide, because that is what the invoice counts: every Worker on
-// the account shares the plan's allowances. Each dataset is its own request, so one Cloudflare renames
-// drops only its own meter.
+// published prices. Usage is filtered to this site's own Worker, D1 database, R2 bucket and queues
+// (SiteResources), so other Workers on the account are left out; the panel's footnote says the
+// invoice may differ because they share the plan. Each dataset is its own request, so one Cloudflare
+// renames drops only its own meter.
 
 import { CloudflareApiError, type CloudflareCaller, datasetLimits, graphql, isoDay, MAX_WINDOWS, type TimeWindow, windows } from "./cloudflare-analytics";
 
 /**
- * Workers Paid prices and allowances, from Cloudflare's pricing pages for Workers, D1, R2 and Queues,
- * checked on 26 December 2026. R2 Standard storage is $0.015 per GB-month for accounts that started
+ * Workers Paid prices and allowances, from Cloudflare's pricing pages for Workers, D1, R2, Queues and
+ * Durable Objects, checked on 26 December 2026. R2 Standard storage is $0.015 per GB-month for accounts that started
  * before 1 January 2027 ($0.0185 after); the older price is used, as existing installs keep it until
  * 15 March 2027.
  */
@@ -19,10 +20,16 @@ export const PRICES = {
   cpuMs: { included: 30_000_000, perMillion: 0.02 },
   d1RowsRead: { included: 25_000_000_000, perMillion: 0.001 },
   d1RowsWritten: { included: 50_000_000, perMillion: 1 },
+  d1StorageBytes: { included: 5 * GB, perGbMonth: 0.75 },
   r2StorageBytes: { included: 10 * GB, perGbMonth: 0.015 },
   r2ClassA: { included: 1_000_000, perMillion: 4.5 },
   r2ClassB: { included: 10_000_000, perMillion: 0.36 },
   queueOperations: { included: 1_000_000, perMillion: 0.4 },
+  durableObjectRequests: { included: 1_000_000, perMillion: 0.15 },
+  /** Wall-clock time an object is active, billed at 128 MB whatever it uses: GB-seconds. */
+  durableObjectGbSeconds: { included: 400_000, perMillion: 12.5 },
+  /** SQLite-backed objects' stored data. */
+  durableObjectStorageBytes: { included: 5 * GB, perGbMonth: 0.2 },
   /** Email Sending on Workers Paid (docs/design.md, "Email delivery"); no price is added for it. */
   emails: { included: 3_000 },
 } as const;
@@ -31,14 +38,68 @@ export const PRICES = {
 const R2_CLASS_A = new Set(["ListBuckets", "PutBucket", "ListObjects", "PutObject", "CopyObject", "CompleteMultipartUpload", "CreateMultipartUpload", "LifecycleStorageTierTransition", "ListMultipartUploads", "UploadPart", "UploadPartCopy", "ListParts", "PutBucketEncryption", "PutBucketCors", "PutBucketLifecycleConfiguration"]);
 const R2_CLASS_B = new Set(["HeadBucket", "HeadObject", "GetObject", "UsageSummary", "GetBucketEncryption", "GetBucketLocation", "GetBucketCors", "GetBucketLifecycleConfiguration"]);
 
-const DATASETS = ["workersInvocationsAdaptive", "d1AnalyticsAdaptiveGroups", "r2OperationsAdaptiveGroups", "r2StorageAdaptiveGroups", "queueMessageOperationsAdaptiveGroups"] as const;
+const DATASETS = [
+  "workersInvocationsAdaptive",
+  "d1AnalyticsAdaptiveGroups",
+  "d1StorageAdaptiveGroups",
+  "r2OperationsAdaptiveGroups",
+  "r2StorageAdaptiveGroups",
+  "queueMessageOperationsAdaptiveGroups",
+  "durableObjectsInvocationsAdaptiveGroups",
+  "durableObjectsPeriodicGroups",
+  "durableObjectsStorageGroups",
+] as const;
+
+/** An object's memory as Durable Objects duration bills it, in GB: 128 MB. */
+const DURABLE_OBJECT_GB = 128 / 1024;
+
+/**
+ * This site's own resources on the account, which the usage is filtered to. `npm run deploy` and the
+ * installer read them from the Wrangler configuration (queue IDs from Wrangler) and pass them to the
+ * Worker as the KAKU_RESOURCES variable, since bindings do not expose names or IDs.
+ */
+export interface SiteResources {
+  worker: string;
+  databaseId: string;
+  bucket: string;
+  queueIds: string[];
+}
+
+const WORKER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// A bucket in a jurisdiction is named with the jurisdiction first, as R2's analytics name it: eu_media.
+const BUCKET_NAME = /^(?:[a-z]+_)?[a-z0-9][a-z0-9-]{1,62}$/;
+const QUEUE_ID = /^[0-9a-f]{32}$/;
+
+/**
+ * Reads KAKU_RESOURCES (base64url JSON), or null when it is missing or malformed. The values go into GraphQL filters,
+ * so each is held to the shape Cloudflare gives it and nothing else gets through.
+ */
+export function siteResources(raw: string | undefined): SiteResources | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    // base64url of the JSON (bin/site-resources.mjs), so no shell on the way can change it.
+    parsed = JSON.parse(atob(raw.replace(/-/g, "+").replace(/_/g, "/")));
+  } catch {
+    return null;
+  }
+  const value = parsed as Partial<SiteResources> | null;
+  if (!value || typeof value !== "object") return null;
+  const { worker, databaseId, bucket, queueIds } = value;
+  if (typeof worker !== "string" || !WORKER_NAME.test(worker)) return null;
+  if (typeof databaseId !== "string" || !UUID.test(databaseId)) return null;
+  if (typeof bucket !== "string" || !BUCKET_NAME.test(bucket)) return null;
+  if (!Array.isArray(queueIds) || queueIds.length === 0 || queueIds.length > 10 || !queueIds.every((id) => typeof id === "string" && QUEUE_ID.test(id))) return null;
+  return { worker, databaseId, bucket, queueIds };
+}
 
 export interface UsageMeter {
   id: keyof typeof PRICES;
   label: string;
   used: number;
   included: number;
-  unit: "count" | "ms" | "bytes";
+  unit: "count" | "ms" | "bytes" | "gbSeconds";
 }
 
 export interface Usage {
@@ -55,10 +116,14 @@ export interface UsageAmounts {
   cpuMs?: number;
   d1RowsRead?: number;
   d1RowsWritten?: number;
+  d1StorageBytes?: number;
   r2StorageBytes?: number;
   r2ClassA?: number;
   r2ClassB?: number;
   queueOperations?: number;
+  durableObjectRequests?: number;
+  durableObjectGbSeconds?: number;
+  durableObjectStorageBytes?: number;
   emails?: number;
 }
 
@@ -68,7 +133,7 @@ type Node = { viewer: { accounts: Record<string, Rows>[] } };
 const total = (rows: Rows, field: string): number => rows.reduce((sum, row) => sum + (row.sum?.[field] ?? 0), 0);
 
 /** Runs one dataset's query over every window it needs, adding the rows together. */
-async function across(caller: CloudflareCaller, accountId: string, node: string, windowsOf: { start: Date; end: Date }[], body: (filter: string) => string, dateTyped = false): Promise<Rows> {
+async function across(caller: CloudflareCaller, accountId: string, node: string, windowsOf: { start: Date; end: Date }[], body: (filter: string) => string, dateTyped: boolean, siteFilter: string): Promise<Rows> {
   const rows: Rows = [];
   // Date filters are inclusive at both ends, so a later window starts the day after the one before ends.
   let lastDay = "";
@@ -76,7 +141,7 @@ async function across(caller: CloudflareCaller, accountId: string, node: string,
     const firstDay = dateTyped && lastDay && isoDay(window.start) <= lastDay ? isoDay(new Date(Date.parse(`${lastDay}T00:00:00Z`) + 86_400_000)) : isoDay(window.start);
     if (dateTyped && firstDay > isoDay(window.end)) continue;
     lastDay = isoDay(window.end);
-    const filter = dateTyped ? "filter: { date_geq: $start, date_leq: $end }" : "filter: { datetime_geq: $start, datetime_leq: $end }";
+    const filter = dateTyped ? `filter: { date_geq: $start, date_leq: $end, ${siteFilter} }` : `filter: { datetime_geq: $start, datetime_leq: $end, ${siteFilter} }`;
     const type = dateTyped ? "Date!" : "Time!";
     const data = await graphql<Node>(caller, `query($accountTag: string!, $start: ${type}, $end: ${type}) { viewer { accounts(filter: { accountTag: $accountTag }) { rows: ${node}${body(filter)} } } }`, {
       accountTag: accountId,
@@ -94,7 +159,7 @@ async function across(caller: CloudflareCaller, accountId: string, node: string,
 export const MAX_USAGE_QUERIES = 1 + MAX_WINDOWS;
 
 /** Each dataset on its own; a failure is logged by the GraphQL helper and leaves that amount out. */
-export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: string, now = new Date()): Promise<UsageAmounts> {
+export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: string, site: SiteResources, now = new Date()): Promise<UsageAmounts> {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const limits = await datasetLimits(caller, accountId, DATASETS);
   // One budget of windows for the whole panel, so a load sends at most MAX_WINDOWS usage queries
@@ -107,15 +172,24 @@ export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: str
     budget -= needed.length;
     return needed;
   };
-  const run = async (name: (typeof DATASETS)[number], body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> => across(caller, accountId, name, span(name, options.from), body, options.dateTyped);
+  // The values were checked by siteResources(), so JSON quoting is all they need inside a filter.
+  const quoted = (value: string) => JSON.stringify(value);
+  const byWorker = `scriptName: ${quoted(site.worker)}`;
+  const run = async (name: (typeof DATASETS)[number], siteFilter: string, body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> =>
+    across(caller, accountId, name, span(name, options.from), body, options.dateTyped ?? false, siteFilter);
+  const lastDay = new Date(now.getTime() - 86_400_000);
   const settled = await Promise.allSettled([
     // Storage first: it needs one window, so a narrow month cannot spend the budget it needs.
-    // Storage is a level, not a sum: the newest reading per bucket over the last day.
-    run("r2StorageAdaptiveGroups", (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`, { from: new Date(now.getTime() - 86_400_000) }),
-    run("workersInvocationsAdaptive", (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
-    run("d1AnalyticsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, { dateTyped: true }),
-    run("r2OperationsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
-    run("queueMessageOperationsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
+    // Storage is a level, not a sum: the newest reading over the last day.
+    run("r2StorageAdaptiveGroups", `bucketName: ${quoted(site.bucket)}`, (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`, { from: lastDay }),
+    run("d1StorageAdaptiveGroups", `databaseId: ${quoted(site.databaseId)}`, (filter) => `(limit: 10000, orderBy: [date_DESC], ${filter}) { max { databaseSizeBytes } dimensions { databaseId date } }`, { from: lastDay, dateTyped: true }),
+    run("durableObjectsStorageGroups", byWorker, (filter) => `(limit: 10000, orderBy: [date_DESC], ${filter}) { max { storedBytes } dimensions { namespaceId date } }`, { from: lastDay, dateTyped: true }),
+    run("workersInvocationsAdaptive", byWorker, (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
+    run("d1AnalyticsAdaptiveGroups", `databaseId: ${quoted(site.databaseId)}`, (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, { dateTyped: true }),
+    run("r2OperationsAdaptiveGroups", `bucketName: ${quoted(site.bucket)}`, (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
+    run("queueMessageOperationsAdaptiveGroups", `queueId_in: [${site.queueIds.map(quoted).join(", ")}]`, (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
+    run("durableObjectsInvocationsAdaptiveGroups", byWorker, (filter) => `(limit: 10000, ${filter}) { sum { requests } }`, { dateTyped: true }),
+    run("durableObjectsPeriodicGroups", byWorker, (filter) => `(limit: 10000, ${filter}) { sum { activeTime } }`, { dateTyped: true }),
   ]);
   const value = (index: number): Rows | undefined => {
     const one = settled[index]!;
@@ -124,14 +198,7 @@ export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: str
     return undefined;
   };
   if (settled.every((one) => one.status === "rejected")) throw (settled[0] as PromiseRejectedResult).reason;
-  const [r2Storage, workers, d1, r2Ops, queues] = [value(0), value(1), value(2), value(3), value(4)];
-  // The newest reading per bucket by its own time: rows from several windows arrive oldest window first.
-  const newestPerBucket = new Map<string, { at: number; bytes: number }>();
-  for (const row of r2Storage ?? []) {
-    const bucket = row.dimensions?.bucketName ?? "";
-    const at = Date.parse(row.dimensions?.datetime ?? "") || 0;
-    if ((newestPerBucket.get(bucket)?.at ?? -1) < at) newestPerBucket.set(bucket, { at, bytes: (row.max?.payloadSize ?? 0) + (row.max?.metadataSize ?? 0) });
-  }
+  const [r2Storage, d1Storage, objectStorage, workers, d1, r2Ops, queues, objectCalls, objectTime] = settled.map((_, index) => value(index));
   const byClass = (names: Set<string>) => (r2Ops ?? []).filter((row) => names.has(row.dimensions?.actionType ?? "")).reduce((sum, row) => sum + (row.sum?.requests ?? 0), 0);
   return {
     workerRequests: workers && total(workers, "requests"),
@@ -139,21 +206,44 @@ export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: str
     cpuMs: workers && Math.round(total(workers, "cpuTimeUs") / 1000),
     d1RowsRead: d1 && total(d1, "rowsRead"),
     d1RowsWritten: d1 && total(d1, "rowsWritten"),
-    r2StorageBytes: r2Storage && [...newestPerBucket.values()].reduce((sum, reading) => sum + reading.bytes, 0),
+    d1StorageBytes: d1Storage && newestLevel(d1Storage, "databaseId", "date", (row) => row.max?.databaseSizeBytes ?? 0),
+    r2StorageBytes: r2Storage && newestLevel(r2Storage, "bucketName", "datetime", (row) => (row.max?.payloadSize ?? 0) + (row.max?.metadataSize ?? 0)),
     r2ClassA: r2Ops && byClass(R2_CLASS_A),
     r2ClassB: r2Ops && byClass(R2_CLASS_B),
     queueOperations: queues && total(queues, "billableOperations"),
+    durableObjectRequests: objectCalls && total(objectCalls, "requests"),
+    // Cloudflare reports active time in microseconds; duration bills seconds at 128 MB.
+    durableObjectGbSeconds: objectTime && Math.round((total(objectTime, "activeTime") / 1_000_000) * DURABLE_OBJECT_GB),
+    durableObjectStorageBytes: objectStorage && newestLevel(objectStorage, "namespaceId", "date", (row) => row.max?.storedBytes ?? 0),
   };
+}
+
+/**
+ * Adds up the newest reading of each thing a storage dataset measures (a bucket, a database, a
+ * namespace), by the reading's own time: rows from several windows arrive oldest window first.
+ */
+function newestLevel(rows: Rows, key: string, time: string, bytes: (row: Rows[number]) => number): number {
+  const newest = new Map<string, { at: number; bytes: number }>();
+  for (const row of rows) {
+    const id = row.dimensions?.[key] ?? "";
+    const at = Date.parse(row.dimensions?.[time] ?? "") || 0;
+    if ((newest.get(id)?.at ?? -1) < at) newest.set(id, { at, bytes: bytes(row) });
+  }
+  return [...newest.values()].reduce((sum, reading) => sum + reading.bytes, 0);
 }
 
 const over = (used: number | undefined, included: number): number => Math.max(0, (used ?? 0) - included);
 
 /** The bill for these amounts: the plan, plus each amount over its allowance at its price. */
+const PER_MILLION = ["workerRequests", "cpuMs", "d1RowsRead", "d1RowsWritten", "r2ClassA", "r2ClassB", "queueOperations", "durableObjectRequests", "durableObjectGbSeconds"] as const;
+const PER_GB_MONTH = ["d1StorageBytes", "r2StorageBytes", "durableObjectStorageBytes"] as const;
+/** Amounts that are a level (how much is stored now), not a count that grows through the month. */
+const LEVELS = new Set<keyof UsageAmounts>(PER_GB_MONTH);
+
 export function costOf(amounts: UsageAmounts): number {
-  const perMillion = (key: "workerRequests" | "cpuMs" | "d1RowsRead" | "d1RowsWritten" | "r2ClassA" | "r2ClassB" | "queueOperations") => (over(amounts[key], PRICES[key].included) / 1_000_000) * PRICES[key].perMillion;
-  const storage = (over(amounts.r2StorageBytes, PRICES.r2StorageBytes.included) / GB) * PRICES.r2StorageBytes.perGbMonth;
-  const extra = perMillion("workerRequests") + perMillion("cpuMs") + perMillion("d1RowsRead") + perMillion("d1RowsWritten") + perMillion("r2ClassA") + perMillion("r2ClassB") + perMillion("queueOperations") + storage;
-  return Math.round((PLAN_BASE_USD + extra) * 100) / 100;
+  const counted = PER_MILLION.reduce((sum, key) => sum + (over(amounts[key], PRICES[key].included) / 1_000_000) * PRICES[key].perMillion, 0);
+  const stored = PER_GB_MONTH.reduce((sum, key) => sum + (over(amounts[key], PRICES[key].included) / GB) * PRICES[key].perGbMonth, 0);
+  return Math.round((PLAN_BASE_USD + counted + stored) * 100) / 100;
 }
 
 /** Counted amounts grown to the whole month at the pace so far; storage is a level and stays as it is. */
@@ -162,7 +252,7 @@ export function projectedAmounts(amounts: UsageAmounts, now: Date): UsageAmounts
   const elapsed = (now.getTime() - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) / 86_400_000;
   const scale = elapsed > 0 ? daysInMonth / Math.max(elapsed, 1) : 1;
   const grow = (value: number | undefined) => (value === undefined ? undefined : Math.round(value * scale));
-  return { ...Object.fromEntries(Object.entries(amounts).map(([key, value]) => [key, grow(value)])), r2StorageBytes: amounts.r2StorageBytes };
+  return Object.fromEntries(Object.entries(amounts).map(([key, value]) => [key, LEVELS.has(key as keyof UsageAmounts) ? value : grow(value)]));
 }
 
 const METERS: { id: UsageMeter["id"]; label: string; unit: UsageMeter["unit"] }[] = [
@@ -170,10 +260,14 @@ const METERS: { id: UsageMeter["id"]; label: string; unit: UsageMeter["unit"] }[
   { id: "cpuMs", label: "CPU time", unit: "ms" },
   { id: "d1RowsRead", label: "D1 rows read", unit: "count" },
   { id: "d1RowsWritten", label: "D1 rows written", unit: "count" },
+  { id: "d1StorageBytes", label: "D1 storage", unit: "bytes" },
   { id: "r2StorageBytes", label: "R2 storage", unit: "bytes" },
   { id: "r2ClassB", label: "R2 reads", unit: "count" },
   { id: "r2ClassA", label: "R2 writes", unit: "count" },
   { id: "queueOperations", label: "Queue operations", unit: "count" },
+  { id: "durableObjectRequests", label: "Durable Objects requests", unit: "count" },
+  { id: "durableObjectGbSeconds", label: "Durable Objects active time", unit: "gbSeconds" },
+  { id: "durableObjectStorageBytes", label: "Durable Objects storage", unit: "bytes" },
   { id: "emails", label: "Emails sent", unit: "count" },
 ];
 

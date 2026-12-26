@@ -8,7 +8,7 @@ import { readSettings } from "../db/settings";
 import { HttpError, json, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
 import { CloudflareApiError, type CloudflareCaller, readCloudflareToken } from "../lib/cloudflare-analytics";
-import { fetchUsageAmounts, MAX_USAGE_QUERIES, type Usage, usageSummary } from "../lib/cloudflare-usage";
+import { fetchUsageAmounts, MAX_USAGE_QUERIES, siteResources, type Usage, usageSummary } from "../lib/cloudflare-usage";
 import { fetchVisitors, VISITORS_QUERIES, type Visitors, type VisitorsPeriod } from "../lib/cloudflare-visitors";
 import { monthKey } from "../lib/month";
 import { refundLimit, reserveLimit } from "../limiter";
@@ -68,7 +68,10 @@ async function visitorsPart(context: ApiContext, caller: CloudflareCaller, accou
 
 async function usagePart(context: ApiContext, caller: CloudflareCaller, accountId: string, now: Date): Promise<UsagePart> {
   try {
-    const amounts = await fetchUsageAmounts(caller, accountId, now);
+    const site = siteResources(context.env.KAKU_RESOURCES);
+    // Without them the usage cannot be told apart from other Workers' on the account, so nothing is shown.
+    if (!site) return { usage: null, usageError: "Deploy Kaku again with npm run deploy so this panel can count this site's usage." };
+    const amounts = await fetchUsageAmounts(caller, accountId, site, now);
     return { usage: usageSummary({ ...amounts, emails: await emailsThisMonth(context.env.DB) }, now), usageError: null };
   } catch (error) {
     return { usage: null, usageError: failure(error) };

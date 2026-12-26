@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { readIntegrationKey } from "../src/ai/keys";
 import { readSettings, writeSettingsStatement } from "../src/db/settings";
-import { costOf, PLAN_BASE_USD, projectedAmounts } from "../src/lib/cloudflare-usage";
+import { costOf, PLAN_BASE_USD, projectedAmounts, siteResources } from "../src/lib/cloudflare-usage";
 import { periodBuckets, sourceName } from "../src/lib/cloudflare-visitors";
 import { CloudflareApiError, windows } from "../src/lib/cloudflare-analytics";
 import { countHit, refundLimit, reserveLimit } from "../src/limiter";
@@ -103,8 +103,14 @@ describe("the dashboard's Cloudflare row", () => {
     expect(meter("r2StorageBytes").used).toBe(2 * 1024 ** 3);
     expect(meter("r2ClassB").used).toBe(1_100_000);
     expect(meter("emails")).toMatchObject({ included: 3_000 });
-    // 2M requests over the 10M included, at $0.30 a million.
-    expect(row.usage!.estimate).toBe(5.6);
+    expect(meter("d1StorageBytes")).toMatchObject({ used: 300 * 1024 ** 2, included: 5 * 1024 ** 3 });
+    expect(meter("durableObjectRequests")).toMatchObject({ used: 2_000_000, included: 1_000_000 });
+    expect(meter("durableObjectGbSeconds")).toMatchObject({ used: 500_000, included: 400_000, unit: "gbSeconds" });
+    // The newest reading of each namespace, added up.
+    expect(meter("durableObjectStorageBytes").used).toBe(3 * 1024 ** 2);
+    // Over the allowances: 2M Worker requests at $0.30 a million, 1M Durable Objects requests at
+    // $0.15 a million and 100,000 GB-s at $12.50 a million.
+    expect(row.usage!.estimate).toBe(5 + 0.6 + 0.15 + 1.25);
   });
 
   it("shows the other meters when one dataset fails", async () => {
@@ -135,13 +141,29 @@ describe("the cost and the buckets", () => {
     expect(costOf({ workerRequests: 10_000_000, d1RowsWritten: 50_000_000 })).toBe(5);
     expect(costOf({ d1RowsWritten: 52_000_000, r2ClassA: 2_000_000 })).toBe(5 + 2 + 4.5);
     expect(costOf({ r2StorageBytes: 20 * 1024 ** 3 })).toBe(5.15);
+    expect(costOf({ d1StorageBytes: 7 * 1024 ** 3, durableObjectStorageBytes: 10 * 1024 ** 3 })).toBe(5 + 1.5 + 1);
+    expect(costOf({ durableObjectRequests: 3_000_000, durableObjectGbSeconds: 1_400_000 })).toBe(5 + 0.3 + 12.5);
+  });
+
+  it("reads this site's resources only in the shape Cloudflare gives them", () => {
+    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const good = { worker: "my-site", databaseId: "00000000-0000-4000-8000-000000000001", bucket: "eu_my-media", queueIds: ["a".repeat(32)] };
+    expect(siteResources(encode(good))).toEqual(good);
+    expect(siteResources(undefined)).toBeNull();
+    expect(siteResources("not base64 json")).toBeNull();
+    // Each value goes into a GraphQL filter, so a quote or brace never gets through.
+    expect(siteResources(encode({ ...good, worker: 'x" } }) { secret' }))).toBeNull();
+    expect(siteResources(encode({ ...good, databaseId: "db" }))).toBeNull();
+    expect(siteResources(encode({ ...good, queueIds: [] }))).toBeNull();
+    expect(siteResources(encode({ ...good, queueIds: ["A".repeat(32)] }))).toBeNull();
   });
 
   it("grows counted usage to the whole month but keeps storage as it is", () => {
     const now = new Date("2026-12-16T00:00:00Z");
-    const projected = projectedAmounts({ workerRequests: 1_000, r2StorageBytes: 5_000 }, now);
+    const projected = projectedAmounts({ workerRequests: 1_000, r2StorageBytes: 5_000, d1StorageBytes: 6_000, durableObjectStorageBytes: 7_000, durableObjectGbSeconds: 300 }, now);
     expect(projected.workerRequests).toBe(Math.round(1_000 * (31 / 15)));
-    expect(projected.r2StorageBytes).toBe(5_000);
+    expect(projected.durableObjectGbSeconds).toBe(Math.round(300 * (31 / 15)));
+    expect(projected).toMatchObject({ r2StorageBytes: 5_000, d1StorageBytes: 6_000, durableObjectStorageBytes: 7_000 });
   });
 
   it("names sources and builds buckets for each period", () => {

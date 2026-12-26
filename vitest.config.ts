@@ -58,6 +58,20 @@ async function fakeButtondown(request: Request): Promise<Response> {
   return Response.json({ id: "subscriber-test", email_address: body.email_address }, { status: 201 });
 }
 
+/** This test site's resources, base64url JSON as bin/site-resources.mjs passes them: the fake below refuses usage queries not filtered to them. */
+const SITE_RESOURCES = Buffer.from(JSON.stringify({ worker: "kaku-test", databaseId: "00000000-0000-4000-8000-000000000001", bucket: "kaku-media", queueIds: ["a".repeat(32), "b".repeat(32)] })).toString("base64url");
+const SITE_FILTERS: Record<string, string> = {
+  workersInvocationsAdaptive: 'scriptName: "kaku-test"',
+  durableObjectsInvocationsAdaptiveGroups: 'scriptName: "kaku-test"',
+  durableObjectsPeriodicGroups: 'scriptName: "kaku-test"',
+  durableObjectsStorageGroups: 'scriptName: "kaku-test"',
+  d1AnalyticsAdaptiveGroups: 'databaseId: "00000000-0000-4000-8000-000000000001"',
+  d1StorageAdaptiveGroups: 'databaseId: "00000000-0000-4000-8000-000000000001"',
+  r2OperationsAdaptiveGroups: 'bucketName: "kaku-media"',
+  r2StorageAdaptiveGroups: 'bucketName: "kaku-media"',
+  queueMessageOperationsAdaptiveGroups: `queueId_in: ["${"a".repeat(32)}", "${"b".repeat(32)}"]`,
+};
+
 /**
  * Cloudflare's GraphQL Analytics API. "cf-good-token" reads account "0123456789abcdef0123456789abcdef"
  * and gets fixed figures per dataset; "cf-no-queues" gets an error for the Queues dataset only;
@@ -75,6 +89,9 @@ async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   // "cf-narrow-d1" says D1 can be asked an hour at a time, which a month cannot fit in the window budget.
   if (query.includes("settings")) return Response.json({ data: { viewer: { accounts: [{ settings: token === "cf-narrow-d1" ? { d1AnalyticsAdaptiveGroups: { maxDuration: 3600, notOlderThan: 2_678_400 } } : {} }] } } });
   const nodes: Record<string, unknown[]> = {};
+  // A usage query must be filtered to this site; one that is not would count other Workers too.
+  const unfiltered = Object.entries(SITE_FILTERS).find(([dataset, filter]) => query.includes(`: ${dataset}(`) && !query.includes(filter));
+  if (unfiltered) return Response.json({ data: null, errors: [{ message: `${unfiltered[0]} was not filtered to this site` }] });
   if (query.includes("rumPageloadEventsAdaptiveGroups")) {
     for (const [, alias] of query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)) {
       const start = variables[`${alias!.replace(/(days|paths|refs|total)$/, "")}s`]!;
@@ -89,6 +106,11 @@ async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   if (query.includes("r2OperationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 1_100_000 }, dimensions: { actionType: "GetObject" } }, { sum: { requests: 2_000 }, dimensions: { actionType: "PutObject" } }, { sum: { requests: 50 }, dimensions: { actionType: "DeleteObject" } }];
   if (query.includes("r2StorageAdaptiveGroups")) // Oldest first, as rows from several windows arrive: the newest reading must win.
 nodes.rows = [{ max: { payloadSize: 1, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-25T00:00:00Z" } }, { max: { payloadSize: 2 * 1024 ** 3, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-26T00:00:00Z" } }];
+  if (query.includes("d1StorageAdaptiveGroups")) nodes.rows = [{ max: { databaseSizeBytes: 300 * 1024 ** 2 }, dimensions: { databaseId: "00000000-0000-4000-8000-000000000001", date: "2026-12-26" } }];
+  if (query.includes("durableObjectsStorageGroups")) nodes.rows = [{ max: { storedBytes: 1024 ** 2 }, dimensions: { namespaceId: "publisher", date: "2026-12-26" } }, { max: { storedBytes: 2 * 1024 ** 2 }, dimensions: { namespaceId: "limiter", date: "2026-12-26" } }];
+  if (query.includes("durableObjectsInvocationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 2_000_000 } }];
+  // 500,000 GB-s at 128 MB is 4,000,000 seconds of active time, in microseconds.
+  if (query.includes("durableObjectsPeriodicGroups")) nodes.rows = [{ sum: { activeTime: 4_000_000_000_000 } }];
   if (query.includes("queueMessageOperationsAdaptiveGroups")) {
     if (token === "cf-no-queues") return Response.json({ data: null, errors: [{ message: "unknown field" }] });
     nodes.rows = [{ sum: { billableOperations: 14_000 } }];
@@ -132,7 +154,7 @@ export default defineConfig(async () => {
             if (host === "redirect.example.com") return new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } });
             return new Response("No network in tests", { status: 502 });
           },
-          bindings: { TEST_MIGRATIONS: migrations, TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", HASH_SECRET: "test-hash-secret-that-is-long-enough-0123456789" } },
+          bindings: { TEST_MIGRATIONS: migrations, KAKU_RESOURCES: SITE_RESOURCES, TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", HASH_SECRET: "test-hash-secret-that-is-long-enough-0123456789" } },
       }),
     ],
     // The playground has its own Worker and its own tests (playground/vitest.config.ts).

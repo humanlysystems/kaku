@@ -62,6 +62,8 @@ describe("this month on Settings › Email", () => {
       .bind(now, now, lastYear)
       .run();
     const before = (await (await call("/ctrl/api/email/this-month", { cookie: owner })).json()) as { codesSent: number };
+    const utcCount = () => env.DB.prepare("SELECT count FROM monthly_counts WHERE month = ? AND name = 'mail_sent_utc'").bind(monthKey("UTC")).first<{ count: number }>().then((row) => row?.count ?? 0);
+    const utcBefore = await utcCount();
 
     // A sent sign-in code adds one to this month's count, after the row is marked sent.
     const mail = outboxInsert(env.DB, { kind: "sign_in_code", to: "someone@x.example", subject: "Your sign-in code is 123456", text: "123456" });
@@ -78,6 +80,8 @@ describe("this month on Settings › Email", () => {
     expect(counts.messages).toBe(2);
     expect(counts.spam).toBe(1);
     expect(counts.codesSent).toBe(before.codesSent + 1);
+    // The same mail counts once more by UTC month, which is how Cloudflare bills Email Sending.
+    expect(await utcCount()).toBe(utcBefore + 1);
     expect((await call("/ctrl/api/email/this-month", { cookie: await signedInAs("month-editor@site.example", "editor") })).status).toBe(403);
   });
 });

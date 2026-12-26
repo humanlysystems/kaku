@@ -19,7 +19,7 @@ import { defaultModel, modelLabel } from "../ai/models";
 import { MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
 import { BUTTONDOWN_KEY_NAME, readButtondownKey } from "../forms/buttondown";
-import { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_TOKEN_KEY_NAME, CloudflareApiError, checkCloudflareAccess, readCloudflareToken } from "../lib/cloudflare-analytics";
+import { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_TOKEN_KEY_NAME, CloudflareAccountNotVisible, CloudflareApiError, checkCloudflareAccess, readCloudflareToken } from "../lib/cloudflare-analytics";
 import { MEASUREMENT_ID, WEB_ANALYTICS_TOKEN } from "../render/input";
 import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
@@ -463,7 +463,8 @@ async function putCloudflareUsage(context: ApiContext): Promise<Response> {
     await checkCloudflareAccess(token, accountId);
   } catch (error) {
     if (!(error instanceof CloudflareApiError)) throw error;
-    throw badRequest(error.message, { field: newToken ? "token" : "accountId" });
+    // A token that works but cannot see the account points at the account ID; any other refusal at the pasted token.
+    throw badRequest(error.message, { field: newToken && !(error instanceof CloudflareAccountNotVisible) ? "token" : "accountId" });
   }
   const options = newToken ? { alongside: [await saveIntegrationKeyStatement(context.env, CLOUDFLARE_TOKEN_KEY_NAME, newToken)] } : { onlyIf: stored?.unchanged };
   await saveIntegrations(context, userId, held, { ...held.value, cloudflareAccountId: accountId }, { action: "cloudflare_usage_saved", target: "cloudflareUsage" }, options);

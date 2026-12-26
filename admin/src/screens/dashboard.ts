@@ -447,7 +447,9 @@ function load(holder: HTMLElement): void {
   const title = name ? `${greeting()}, ${name}` : greeting();
   api
     .get<Dashboard>(`/dashboard?period=${period}`)
-    .then((data) => draw(holder, data, title))
+    // An answer that arrives after the person moved on (another period, another screen) is dropped,
+    // so it neither draws over nothing nor takes the live dashboard's breakpoint arrangement.
+    .then((data) => (holder.isConnected ? draw(holder, data, title) : undefined))
     .catch((error: unknown) => replace(holder, pageHead(title, { kicker: formatLongDay() }), notice(errorMessage(error), "danger", "warning"), h("div", {}, button("Retry", () => load(holder), { kind: "btn2" }))))
     .finally(() => holder.removeAttribute("aria-busy"));
 }

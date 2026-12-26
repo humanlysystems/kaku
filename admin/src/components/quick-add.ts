@@ -57,9 +57,9 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
 
   const isOpen = () => !menu.hidden;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
-  // The rail and its menu are one control, wherever the shell places the menu.
+  // The shell puts the menu inside the rail; presses and focus in either count as inside the control.
   const inside = (node: EventTarget | null) => rail.contains(node as Node | null) || menu.contains(node as Node | null);
-  // A press anywhere outside the rail closes the menu at once; the grace is only for a passing pointer.
+  // A press outside the rail and menu closes the menu at once; the grace is only for a passing pointer.
   const pressOutside = (event: Event) => {
     if (!inside(event.target)) setOpen(false);
   };

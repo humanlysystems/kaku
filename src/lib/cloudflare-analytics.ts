@@ -25,6 +25,8 @@ export const readCloudflareToken = (env: Env): Promise<string | null> => readInt
 
 /** A failure that is safe to show the owner: never the token, never Cloudflare's raw reply. */
 export class CloudflareApiError extends Error {}
+/** The token works but cannot see the account asked for: the account ID, or the token's scope, is wrong. */
+export class CloudflareAccountNotVisible extends CloudflareApiError {}
 
 /**
  * The token for one dashboard load, with the GraphQL requests it has sent so far, so the load can
@@ -63,7 +65,7 @@ export async function graphql<T>(caller: CloudflareCaller, query: string, variab
     throw new CloudflareApiError(denied ? "Cloudflare refused the token for this account. Check the account ID and that the token has Account Analytics: Read." : "Cloudflare could not answer this question.");
   }
   // No account in the answer means the token lost access to it: an error to fix in Integrations, not zero visits.
-  if (((parsed.data as { viewer?: { accounts?: unknown[] } }).viewer?.accounts ?? []).length === 0) throw new CloudflareApiError("This token can't see that account. Check the account ID and that the token has Account Analytics: Read.");
+  if (((parsed.data as { viewer?: { accounts?: unknown[] } }).viewer?.accounts ?? []).length === 0) throw new CloudflareAccountNotVisible("This token can't see that account. Check the account ID and that the token has Account Analytics: Read.");
   return parsed.data;
 }
 

@@ -97,6 +97,11 @@ export async function deliverOutboxMail(env: Env, outboxId: string): Promise<voi
 
 /** The monthly_counts name under which sent mail of one kind is counted. */
 export const sentMailCountName = (kind: MailKind): string => `mail_sent:${kind}`;
+/**
+ * All sent mail by UTC month, which is how Cloudflare bills Email Sending; the per-kind counts follow
+ * the site's time zone, as Settings › Email shows them.
+ */
+export const SENT_MAIL_UTC_COUNT = "mail_sent_utc";
 
 /**
  * Adds one to this month's count of sent mail of this kind (Settings › Email, "This month"). It runs
@@ -106,7 +111,8 @@ export const sentMailCountName = (kind: MailKind): string => `mail_sent:${kind}`
 async function countSentMail(env: Env, kind: MailKind): Promise<void> {
   try {
     const { timeZone } = await readSettings(env.DB, "general");
-    await env.DB.prepare("INSERT INTO monthly_counts (month, name, count) VALUES (?, ?, 1) ON CONFLICT (month, name) DO UPDATE SET count = count + 1").bind(monthKey(timeZone), sentMailCountName(kind)).run();
+    const bump = "INSERT INTO monthly_counts (month, name, count) VALUES (?, ?, 1) ON CONFLICT (month, name) DO UPDATE SET count = count + 1";
+    await env.DB.batch([env.DB.prepare(bump).bind(monthKey(timeZone), sentMailCountName(kind)), env.DB.prepare(bump).bind(monthKey("UTC"), SENT_MAIL_UTC_COUNT)]);
   } catch (error) {
     console.error(JSON.stringify({ event: "mail_count_failed", kind, message: error instanceof Error ? error.message : String(error) }));
   }

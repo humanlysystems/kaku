@@ -47,6 +47,10 @@ describe("Integrations › Cloudflare usage", () => {
     const refused = await save(cookie, { accountId: ACCOUNT, token: "cf-wrong-token" });
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({ field: "token", message: expect.stringContaining("Account Analytics: Read") });
+    // A working token pasted with an account it cannot see is the account ID's fault.
+    const elsewhere = await save(cookie, { accountId: "9123456789abcdef0123456789abcdef", token: GOOD_TOKEN });
+    expect(elsewhere.status).toBe(400);
+    expect(await elsewhere.json()).toMatchObject({ field: "accountId", message: expect.stringContaining("can't see that account") });
     const unseen = await save(cookie, { accountId: "f".repeat(32), token: GOOD_TOKEN });
     expect(unseen.status).toBe(400);
     expect(await readIntegrationKey(env, "cloudflare-usage")).toBeNull();
@@ -193,7 +197,11 @@ describe("the cost and the buckets", () => {
     expect(filler.allowed).toBe(true);
     expect((await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).status).toBe(429);
     await refundLimit(env, "cloudflareQueries", subject, 270, filler.at);
-    expect((await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).status).toBe(200);
+    // Emails count by UTC month, Cloudflare's billing month.
+    await env.DB.prepare("INSERT INTO monthly_counts (month, name, count) VALUES (?, 'mail_sent_utc', 7) ON CONFLICT (month, name) DO UPDATE SET count = 7").bind(new Date().toISOString().slice(0, 7)).run();
+    const answer = await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner });
+    expect(answer.status).toBe(200);
+    expect(((await answer.json()) as Row).usage!.meters.find((one) => one.id === "emails")!.used).toBe(7);
     // That load reserved its worst case and returned the unused part, so most of the window is free again.
     expect((await reserveLimit(env, "cloudflareQueries", subject, 265)).allowed).toBe(true);
     await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });

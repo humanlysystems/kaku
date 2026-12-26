@@ -12,6 +12,7 @@ import { fetchUsageAmounts, MAX_USAGE_QUERIES, type Usage, usageSummary } from "
 import { fetchVisitors, VISITORS_QUERIES, type Visitors, type VisitorsPeriod } from "../lib/cloudflare-visitors";
 import { monthKey } from "../lib/month";
 import { refundLimit, reserveLimit } from "../limiter";
+import { SENT_MAIL_UTC_COUNT } from "../mail/outbox";
 import { siteKey } from "../publisher/pointer";
 import { type ApiContext, requireCapability } from "./context";
 import { DASHBOARD_PERIODS } from "./dashboard-insights";
@@ -39,10 +40,13 @@ async function withTitles(db: D1Database, pages: Visitors["topPages"]): Promise<
   return pages.map((page) => ({ ...page, title: page.path === "/" ? "Home" : (titles.get(page.path) ?? null) }));
 }
 
-/** Mail Kaku sent this month, from its own counts (Cloudflare's analytics have no Email Sending dataset). */
-async function emailsThisMonth(db: D1Database, timeZone: string): Promise<number> {
-  const row = await db.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM monthly_counts WHERE month = ? AND name LIKE 'mail_sent:%'").bind(monthKey(timeZone)).first<{ n: number }>();
-  return row?.n ?? 0;
+/**
+ * Mail Kaku sent this UTC month, Cloudflare's billing month, from its own count (Cloudflare's
+ * analytics have no Email Sending dataset).
+ */
+async function emailsThisMonth(db: D1Database): Promise<number> {
+  const row = await db.prepare("SELECT count FROM monthly_counts WHERE month = ? AND name = ?").bind(monthKey("UTC"), SENT_MAIL_UTC_COUNT).first<{ count: number }>();
+  return row?.count ?? 0;
 }
 
 const failure = (error: unknown): string => {
@@ -65,8 +69,7 @@ async function visitorsPart(context: ApiContext, caller: CloudflareCaller, accou
 async function usagePart(context: ApiContext, caller: CloudflareCaller, accountId: string, now: Date): Promise<UsagePart> {
   try {
     const amounts = await fetchUsageAmounts(caller, accountId, now);
-    const { timeZone } = await readSettings(context.env.DB, "general");
-    return { usage: usageSummary({ ...amounts, emails: await emailsThisMonth(context.env.DB, timeZone) }, now), usageError: null };
+    return { usage: usageSummary({ ...amounts, emails: await emailsThisMonth(context.env.DB) }, now), usageError: null };
   } catch (error) {
     return { usage: null, usageError: failure(error) };
   }

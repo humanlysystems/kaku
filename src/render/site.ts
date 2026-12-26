@@ -901,6 +901,3 @@ function resolveRedirects(input: BuildInput, entries: PublishedEntry[], files: M
   return redirects;
 }
 
-/** A minimal page for a site with nothing published yet. */
-export const EMPTY_SITE_PAGE = html`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nothing here yet</title><p>Nothing is published here yet.</p></html>`.toString();
-

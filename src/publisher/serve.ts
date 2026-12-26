@@ -6,6 +6,7 @@
 
 import { PUBLISH } from "../config";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
+import { recordOp, sendJob } from "./ops";
 import { livePointer, siteKey } from "./pointer";
 import { readRouteFile, readStoredList } from "./build";
 import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type ListedRedirect, type RouteFile, type StoredVersionList } from "./version";
@@ -167,11 +168,30 @@ async function retainedThemeFile(request: Request, env: Env, path: string): Prom
   return body ? new Response(request.method === "HEAD" ? null : body.body, { status: 200, headers }) : null;
 }
 
-const emptySite = () =>
-  new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Nothing here yet</title><p>Nothing is published here yet.</p></html>", {
-    status: 404,
-    headers: { ...NO_CACHE, "Content-Type": "text/html; charset=utf-8" },
-  });
+/** The idempotency key of the build that makes a new install's first site version. */
+const FIRST_BUILD_KEY = "first-site-version";
+
+/** Seconds the setting-up page waits before it reloads: a first build of an empty site takes a few. */
+const FIRST_BUILD_RELOAD_SECONDS = 5;
+
+/**
+ * A new install has no site version until something is published or saved. The first visit asks for
+ * one build of the site as it stands, so from then on visitors get the theme's own home page and 404
+ * page. The fixed idempotency key makes every later visit before it is done a no-op.
+ */
+async function requestFirstBuild(env: Env): Promise<void> {
+  const { statements, jobId } = recordOp(env.DB, { kind: "rebuild" }, FIRST_BUILD_KEY, null);
+  const results = await env.DB.batch(statements);
+  // Only the visit that wrote the job nudges the Publisher; the Cron Trigger re-sends it if that send is lost.
+  if (results.at(-1)?.meta.changes) await sendJob(env, jobId);
+}
+
+/** What a visitor sees for the few seconds the first build takes; it reloads itself. */
+const settingUpPage = () =>
+  new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="${FIRST_BUILD_RELOAD_SECONDS}"><title>Setting up</title><p>This site is being set up. The page reloads in a few seconds.</p></html>`,
+    { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/html; charset=utf-8", "Retry-After": String(FIRST_BUILD_RELOAD_SECONDS) } },
+  );
 
 /** Answers a public request: page, then an old address kept as a redirect, then the 404 page. */
 export async function servePublic(request: Request, env: Env, path: string, rawPath: string): Promise<Response> {
@@ -179,8 +199,13 @@ export async function servePublic(request: Request, env: Env, path: string, rawP
   // A trailing slash goes to the address without one, so each page has one address.
   if (rawPath.length > 1 && rawPath.endsWith("/")) return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: path } });
   const { versionId } = await livePointer(env);
-  const match = versionId ? await matchPath(env, versionId, path) : null;
-  if (!match) return emptySite();
+  if (!versionId) {
+    await requestFirstBuild(env);
+    return settingUpPage();
+  }
+  const match = await matchPath(env, versionId, path);
+  // The live version's list could not be read: say so rather than answer that the page is missing.
+  if (!match) return new Response("This page is unavailable right now.", { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" } });
   const { object, redirect } = match;
   if (object) return serveObject(request, env, object, 200);
   if (redirect) return new Response(null, { status: redirect.code, headers: { ...NO_CACHE, Location: redirect.to } });

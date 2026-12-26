@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { settleSite } from "./helpers";
 import { randomDigits, base64UrlDecode, base64UrlEncode, constantTimeEqual, randomId } from "../src/lib/crypto";
 import { html, jsonForScript, raw, safeUrl } from "../src/lib/html";
 import { isReservedPath, normalizePath, PathError, slugify } from "../src/lib/paths";
@@ -136,6 +137,9 @@ describe("worker", () => {
     expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
   });
   it("sends the public headers on a missing page", async () => {
+    // A new install's first visit asks for its first site version; the theme's 404 page comes from it.
+    await exports.default.fetch("http://localhost/");
+    await settleSite();
     const response = await exports.default.fetch("http://localhost/nope");
     expect(response.status).toBe(404);
     expect(response.headers.get("Content-Security-Policy")).toContain("youtube-nocookie");

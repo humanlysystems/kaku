@@ -88,31 +88,34 @@ export async function fetchVisitors(token: string, accountId: string, siteHost: 
   const limits = (await datasetLimits(token, accountId, [DATASET]))[DATASET]!;
   const { keys, start, previousStart } = periodBuckets(period, now);
   const current = windows(start, now, limits, now.getTime());
-  const previous = previousStart ? windows(previousStart, start, limits, now.getTime()) : [];
+  // The earlier period ends a second before this one starts, as both ends of a filter are included.
+  const previous = previousStart ? windows(previousStart, new Date(start.getTime() - 1000), limits, now.getTime()) : [];
   // Nothing kept for the earlier period means no comparison, not a fall from zero.
   const comparable = previousStart !== null && previous.length > 0 && previous[0]!.start.getTime() === previousStart.getTime();
   const { query, variables } = visitorsQuery(current, comparable ? previous : []);
   const data = await graphql<{ viewer: { accounts: Record<string, Group[]>[] } }>(token, query, { accountTag: accountId, host: siteHost, ...variables });
-  const nodes = data.viewer.accounts[0] ?? {};
+  const answered = data.viewer.accounts[0] ?? {};
+  // A node that is not a list breaks Cloudflare's own schema; it counts as no rows rather than a crash.
+  const node = (name: string): Group[] => (Array.isArray(answered[name]) ? answered[name] : []);
 
   const visitsByKey = new Map(keys.map((key) => [key, 0]));
   const viewsByKey = new Map(keys.map((key) => [key, 0]));
   const paths = new Map<string, number>();
   const sources = new Map<string, number>();
   current.forEach((_, index) => {
-    for (const group of nodes[`w${index}days`] ?? []) {
+    for (const group of node(`w${index}days`)) {
       const key = period === "12m" ? (group.dimensions?.date ?? "").slice(0, 7) : (group.dimensions?.date ?? "");
       if (!visitsByKey.has(key)) continue;
       visitsByKey.set(key, visitsByKey.get(key)! + (group.sum?.visits ?? 0));
       viewsByKey.set(key, viewsByKey.get(key)! + (group.count ?? 0));
     }
-    for (const group of nodes[`w${index}paths`] ?? []) paths.set(group.dimensions?.requestPath || "/", (paths.get(group.dimensions?.requestPath || "/") ?? 0) + (group.count ?? 0));
-    for (const group of nodes[`w${index}refs`] ?? []) {
+    for (const group of node(`w${index}paths`)) paths.set(group.dimensions?.requestPath || "/", (paths.get(group.dimensions?.requestPath || "/") ?? 0) + (group.count ?? 0));
+    for (const group of node(`w${index}refs`)) {
       const name = sourceName(group.dimensions?.refererHost ?? "", siteHost);
-      if ((group.sum?.visits ?? 0)) sources.set(name, (sources.get(name) ?? 0) + (group.sum?.visits ?? 0));
+      if (group.sum?.visits) sources.set(name, (sources.get(name) ?? 0) + (group.sum?.visits ?? 0));
     }
   });
-  const sumOf = (prefix: string, count: number, pick: (group: Group) => number) => Array.from({ length: count }, (_, index) => (nodes[`${prefix}${index}total`] ?? []).reduce((total, group) => total + pick(group), 0)).reduce((a, b) => a + b, 0);
+  const sumOf = (prefix: string, count: number, pick: (group: Group) => number) => Array.from({ length: count }, (_, index) => node(`${prefix}${index}total`).reduce((total, group) => total + pick(group), 0)).reduce((a, b) => a + b, 0);
   const visitsSeries = keys.map((key) => visitsByKey.get(key)!);
   const pageViewsSeries = keys.map((key) => viewsByKey.get(key)!);
   return {

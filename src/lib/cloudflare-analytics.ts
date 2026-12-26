@@ -89,7 +89,8 @@ export interface TimeWindow {
 
 /** Splits [start, end] into windows no wider than the dataset allows, starting no earlier than it keeps. */
 export function windows(start: Date, end: Date, limits: DatasetLimits, now: number = Date.now()): TimeWindow[] {
-  const earliest = Math.max(start.getTime(), now - limits.keptSeconds * 1000 + 60_000);
+  // Whole seconds, as Cloudflare's times are: a fractional start would leave a second between windows.
+  const earliest = Math.ceil(Math.max(start.getTime(), now - limits.keptSeconds * 1000 + 60_000) / 1000) * 1000;
   const step = Math.max(MIN_WINDOW_SECONDS, limits.maxSeconds) * 1000 - 1000;
   if ((end.getTime() - earliest) / step > MAX_WINDOWS) throw new CloudflareApiError("Cloudflare allows only short time ranges for this account, so Kaku did not ask.");
   // Cloudflare's filters include both ends, and its times are whole seconds, so each window starts a

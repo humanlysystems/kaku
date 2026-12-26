@@ -4,7 +4,7 @@
 // the account shares the plan's allowances. Each dataset is its own request, so one Cloudflare renames
 // drops only its own meter.
 
-import { CloudflareApiError, datasetLimits, graphql, isoDay, windows } from "./cloudflare-analytics";
+import { CloudflareApiError, datasetLimits, graphql, isoDay, MAX_WINDOWS, type TimeWindow, windows } from "./cloudflare-analytics";
 
 /**
  * Workers Paid prices and allowances, from Cloudflare's pricing pages for Workers, D1, R2 and Queues,
@@ -83,7 +83,9 @@ async function across(token: string, accountId: string, node: string, windowsOf:
       start: dateTyped ? firstDay : window.start.toISOString(),
       end: dateTyped ? isoDay(window.end) : window.end.toISOString(),
     });
-    rows.push(...(data.viewer.accounts[0]?.rows ?? []));
+    // A node that is not a list breaks Cloudflare's own schema; it counts as no rows rather than a crash.
+    const got: unknown = data.viewer.accounts[0]?.rows;
+    if (Array.isArray(got)) rows.push(...(got as Rows));
   }
   return rows;
 }
@@ -92,14 +94,24 @@ async function across(token: string, accountId: string, node: string, windowsOf:
 export async function fetchUsageAmounts(token: string, accountId: string, now = new Date()): Promise<UsageAmounts> {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const limits = await datasetLimits(token, accountId, DATASETS);
-  const span = (name: (typeof DATASETS)[number], from = monthStart) => windows(from, now, limits[name]!, now.getTime());
+  // One budget of windows for the whole panel, so a load sends at most MAX_WINDOWS usage queries
+  // however narrow Cloudflare's limits are. A dataset that does not fit, or whose own range is
+  // refused, fails alone and loses only its meter.
+  let budget = MAX_WINDOWS;
+  const span = (name: (typeof DATASETS)[number], from = monthStart): TimeWindow[] => {
+    const needed = windows(from, now, limits[name]!, now.getTime());
+    if (needed.length > budget) throw new CloudflareApiError("Cloudflare allows only short time ranges for this account, so Kaku did not ask.");
+    budget -= needed.length;
+    return needed;
+  };
+  const run = async (name: (typeof DATASETS)[number], body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> => across(token, accountId, name, span(name, options.from), body, options.dateTyped);
   const settled = await Promise.allSettled([
-    across(token, accountId, "workersInvocationsAdaptive", span("workersInvocationsAdaptive"), (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
-    across(token, accountId, "d1AnalyticsAdaptiveGroups", span("d1AnalyticsAdaptiveGroups"), (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, true),
-    across(token, accountId, "r2OperationsAdaptiveGroups", span("r2OperationsAdaptiveGroups"), (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
+    run("workersInvocationsAdaptive", (filter) => `(limit: 10000, ${filter}) { sum { requests cpuTimeUs } }`),
+    run("d1AnalyticsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { rowsRead rowsWritten } }`, { dateTyped: true }),
+    run("r2OperationsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { requests } dimensions { actionType } }`),
     // Storage is a level, not a sum: the newest reading per bucket over the last day.
-    across(token, accountId, "r2StorageAdaptiveGroups", span("r2StorageAdaptiveGroups", new Date(now.getTime() - 86_400_000)), (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`),
-    across(token, accountId, "queueMessageOperationsAdaptiveGroups", span("queueMessageOperationsAdaptiveGroups"), (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
+    run("r2StorageAdaptiveGroups", (filter) => `(limit: 10000, orderBy: [datetime_DESC], ${filter}) { max { payloadSize metadataSize } dimensions { bucketName datetime } }`, { from: new Date(now.getTime() - 86_400_000) }),
+    run("queueMessageOperationsAdaptiveGroups", (filter) => `(limit: 10000, ${filter}) { sum { billableOperations } }`),
   ]);
   const value = (index: number): Rows | undefined => {
     const one = settled[index]!;
@@ -109,10 +121,12 @@ export async function fetchUsageAmounts(token: string, accountId: string, now = 
   };
   if (settled.every((one) => one.status === "rejected")) throw (settled[0] as PromiseRejectedResult).reason;
   const [workers, d1, r2Ops, r2Storage, queues] = [value(0), value(1), value(2), value(3), value(4)];
-  const newestPerBucket = new Map<string, number>();
+  // The newest reading per bucket by its own time: rows from several windows arrive oldest window first.
+  const newestPerBucket = new Map<string, { at: number; bytes: number }>();
   for (const row of r2Storage ?? []) {
     const bucket = row.dimensions?.bucketName ?? "";
-    if (!newestPerBucket.has(bucket)) newestPerBucket.set(bucket, (row.max?.payloadSize ?? 0) + (row.max?.metadataSize ?? 0));
+    const at = Date.parse(row.dimensions?.datetime ?? "") || 0;
+    if ((newestPerBucket.get(bucket)?.at ?? -1) < at) newestPerBucket.set(bucket, { at, bytes: (row.max?.payloadSize ?? 0) + (row.max?.metadataSize ?? 0) });
   }
   const byClass = (names: Set<string>) => (r2Ops ?? []).filter((row) => names.has(row.dimensions?.actionType ?? "")).reduce((sum, row) => sum + (row.sum?.requests ?? 0), 0);
   return {
@@ -121,7 +135,7 @@ export async function fetchUsageAmounts(token: string, accountId: string, now = 
     cpuMs: workers && Math.round(total(workers, "cpuTimeUs") / 1000),
     d1RowsRead: d1 && total(d1, "rowsRead"),
     d1RowsWritten: d1 && total(d1, "rowsWritten"),
-    r2StorageBytes: r2Storage && [...newestPerBucket.values()].reduce((a, b) => a + b, 0),
+    r2StorageBytes: r2Storage && [...newestPerBucket.values()].reduce((sum, reading) => sum + reading.bytes, 0),
     r2ClassA: r2Ops && byClass(R2_CLASS_A),
     r2ClassB: r2Ops && byClass(R2_CLASS_B),
     queueOperations: queues && total(queues, "billableOperations"),

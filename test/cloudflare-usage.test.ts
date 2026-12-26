@@ -110,6 +110,19 @@ describe("the dashboard's Cloudflare row", () => {
     expect(row.usage!.meters.map((one) => one.id)).toContain("workerRequests");
     await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
   });
+
+  it("drops only the meters of a dataset Cloudflare allows too short a range for", async () => {
+    const owner = await signedInAs(`cf-narrow-${crypto.randomUUID()}@site.example`, "owner");
+    expect((await save(owner, { accountId: ACCOUNT, token: "cf-narrow-d1" })).status).toBe(200);
+    // 12 months: the other tests' answers for 7 and 30 days sit in the five-minute cache.
+    const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).json()) as Row;
+    const ids = row.usage!.meters.map((one) => one.id);
+    // Early in a month an hour-wide D1 window still fits the budget; only past day one does it not.
+    if (new Date().getUTCDate() > 2) expect(ids).not.toContain("d1RowsRead");
+    expect(ids).toContain("workerRequests");
+    expect(ids).toContain("queueOperations");
+    await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
+  });
 });
 
 describe("the cost and the buckets", () => {

@@ -60,16 +60,18 @@ async function fakeButtondown(request: Request): Promise<Response> {
 
 /**
  * Cloudflare's GraphQL Analytics API. "cf-good-token" reads account "0123456789abcdef0123456789abcdef"
- * and gets fixed figures per dataset; "cf-no-queues" gets an error for the Queues dataset only; any
+ * and gets fixed figures per dataset; "cf-no-queues" gets an error for the Queues dataset only;
+ * "cf-narrow-d1" reports a one-hour D1 window; any
  * other token is refused as Cloudflare refuses it, with a 200 and an errors list.
  */
 async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
   const { query, variables } = (await request.json()) as { query: string; variables: Record<string, string> };
   const refused = Response.json({ data: null, errors: [{ message: "not authorized for that account" }] });
-  if (token !== "cf-good-token" && token !== "cf-no-queues") return refused;
+  if (token !== "cf-good-token" && token !== "cf-no-queues" && token !== "cf-narrow-d1") return refused;
   if (variables.accountTag !== "0123456789abcdef0123456789abcdef") return Response.json({ data: { viewer: { accounts: [] } } });
-  if (query.includes("settings")) return Response.json({ data: { viewer: { accounts: [{ settings: {} }] } } });
+  // "cf-narrow-d1" says D1 can be asked an hour at a time, which a month cannot fit in the window budget.
+  if (query.includes("settings")) return Response.json({ data: { viewer: { accounts: [{ settings: token === "cf-narrow-d1" ? { d1AnalyticsAdaptiveGroups: { maxDuration: 3600, notOlderThan: 2_678_400 } } : {} }] } } });
   const nodes: Record<string, unknown[]> = {};
   if (query.includes("rumPageloadEventsAdaptiveGroups")) {
     for (const [, alias] of query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)) {
@@ -83,7 +85,8 @@ async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   if (query.includes("workersInvocationsAdaptive")) nodes.rows = [{ sum: { requests: 12_000_000, cpuTimeUs: 2_000_000_000 } }];
   if (query.includes("d1AnalyticsAdaptiveGroups")) nodes.rows = [{ sum: { rowsRead: 48_000_000, rowsWritten: 86_000 } }];
   if (query.includes("r2OperationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 1_100_000 }, dimensions: { actionType: "GetObject" } }, { sum: { requests: 2_000 }, dimensions: { actionType: "PutObject" } }, { sum: { requests: 50 }, dimensions: { actionType: "DeleteObject" } }];
-  if (query.includes("r2StorageAdaptiveGroups")) nodes.rows = [{ max: { payloadSize: 2 * 1024 ** 3, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "now" } }, { max: { payloadSize: 1, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "earlier" } }];
+  if (query.includes("r2StorageAdaptiveGroups")) // Oldest first, as rows from several windows arrive: the newest reading must win.
+nodes.rows = [{ max: { payloadSize: 1, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-25T00:00:00Z" } }, { max: { payloadSize: 2 * 1024 ** 3, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-26T00:00:00Z" } }];
   if (query.includes("queueMessageOperationsAdaptiveGroups")) {
     if (token === "cf-no-queues") return Response.json({ data: null, errors: [{ message: "unknown field" }] });
     nodes.rows = [{ sum: { billableOperations: 14_000 } }];

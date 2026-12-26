@@ -4,7 +4,7 @@
 import { api, ApiError } from "../api";
 import { signInCard } from "../components/signin-card";
 import { forgetPendingCode, onCodeExpired, pendingCode, rememberPendingCode } from "../components/pending-code";
-import { errorMessage, notice } from "../components/ui";
+import { errorMessage, notice, setBusy } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
 import { navigate, type Screen } from "../router";
@@ -53,13 +53,13 @@ const screen: Screen = {
         class: ["btn", "btn-big"],
         onclick: async () => {
           autofill.abort();
-          passkeyButton.disabled = true;
+          setBusy(passkeyButton, true, "spinner");
           try {
             await passkeySignIn(query);
           } catch (error) {
             status.replaceChildren(notice(errorMessage(error), "danger"));
           } finally {
-            passkeyButton.disabled = false;
+            setBusy(passkeyButton, false, "spinner");
           }
         },
       },
@@ -79,7 +79,7 @@ const screen: Screen = {
           if (!email.reportValidity()) return;
           const token = widget?.token() ?? "";
           if (!token) return void status.replaceChildren(notice("Wait a moment for the check below to finish, then try again.", "warn"));
-          codeButton.disabled = true;
+          setBusy(codeButton, true, "spinner");
           try {
             let paused: string | null = null;
             await api.post("/auth/code", { email: address, turnstileToken: token }).catch((error: unknown) => {
@@ -93,7 +93,7 @@ const screen: Screen = {
             widget?.reset();
             status.replaceChildren(notice(errorMessage(error), "danger"));
           } finally {
-            codeButton.disabled = false;
+            setBusy(codeButton, false, "spinner");
           }
         },
       },

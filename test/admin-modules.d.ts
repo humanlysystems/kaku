@@ -110,6 +110,7 @@ declare module "*/deploy-config.mjs" {
   export function buttonConfig(config: WranglerConfig, settings: ButtonSettings): WranglerConfig;
   export function mailNote(settings: Pick<ButtonSettings, "customDomain" | "mailDomain">): string;
   export function secretNames(result: { ok: boolean; stdout: string; stderr: string }): Set<string>;
+  export function firstOwnerSql(values: { userId: string; email: string; auditId: string; now: string }): string;
 }
 
 // Review fixes to the publish step, the note dates and the entry links, drawn with test/fake-dom.ts.

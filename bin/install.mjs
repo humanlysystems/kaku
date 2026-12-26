@@ -75,7 +75,7 @@ async function gatherAnswers() {
   const saved = readAnswers();
   const worker = await ask("Worker name in Cloudflare. The database, bucket and queues are named after it", { current: saved.worker ?? DEFAULT_WORKER_NAME, validate: (value) => WORKER_NAME.test(value), hint: "Use up to 55 small letters, digits and hyphens, starting with a letter." });
   const host = (await ask("Site address, without https:// (for example example.com)", { current: saved.host, validate: (value) => HOSTNAME.test(value.toLowerCase()), hint: "Give a domain name such as example.com or blog.example.com." })).toLowerCase();
-  const ownerEmail = (await ask("Your email address, for the owner invite and sign-in codes", { current: saved.ownerEmail, validate: (value) => EMAIL.test(value), hint: "Give an email address." })).toLowerCase();
+  const ownerEmail = (await ask("Your email address, for the owner account and sign-in codes", { current: saved.ownerEmail, validate: (value) => EMAIL.test(value), hint: "Give an email address." })).toLowerCase();
   console.log("\nKaku uses Turnstile on its sign-in and public forms. Add a widget for this hostname at");
   console.log("https://dash.cloudflare.com/?to=/:account/turnstile and paste its site key here. The secret key is asked for separately.");
   const turnstileSiteKey = await ask("Turnstile site key", { current: saved.turnstileSiteKey, validate: (value) => /^0x[A-Za-z0-9_-]{10,64}$/.test(value), hint: "Site keys start with 0x." });
@@ -117,15 +117,19 @@ function ensureNamed(title, args) {
 /** The domain mail is sent from: the site's own, without "www.". src/mail/outbox.ts derives the same one. */
 const mailDomain = (host) => host.replace(/^www\./, "");
 
+/** Turns on Email Sending for the domain and returns whether it is on. */
 function ensureEmailSending(host) {
   step(`Email Sending for ${host}`);
   // Only sending is turned on. Inbound Email Routing stays off, so existing MX records are untouched.
   const listed = wrangler(["email", "sending", "list", host], { allowFailure: true, quiet: true });
-  if (listed.ok && listed.stdout.includes(host)) return console.log("  already on");
-  const enabled = wrangler(["email", "sending", "enable", host], { allowFailure: true });
-  if (!enabled.ok && !alreadyExists(`${enabled.stdout}${enabled.stderr}`)) {
-    console.log(`  Email Sending could not be turned on for ${host}. Sign-in codes and invites need it; turn it on in the dashboard under Email Service, then run the installer again.`);
+  if (listed.ok && listed.stdout.includes(host)) {
+    console.log("  already on");
+    return true;
   }
+  const enabled = wrangler(["email", "sending", "enable", host], { allowFailure: true });
+  if (enabled.ok || alreadyExists(`${enabled.stdout}${enabled.stderr}`)) return true;
+  console.log(`  Email Sending could not be turned on for ${host}. Sign-in codes and invites need it; turn it on in the dashboard under Email Service, then run the installer again.`);
+  return false;
 }
 
 // --- configuration -----------------------------------------------------------------------------
@@ -182,10 +186,15 @@ function deploy(secrets) {
   }
 }
 
-function printInvite(ownerEmail) {
-  step("Owner invite");
-  if (DRY_RUN) return console.log(`  would run: node bin/kaku.mjs reset-owner --email ${ownerEmail}`);
-  execFileSync(process.execPath, ["bin/kaku.mjs", "reset-owner", "--email", ownerEmail], { stdio: "inherit" });
+/**
+ * Makes the owner's account, who then signs in with an emailed code. When Email Sending could not be
+ * turned on, no code can arrive, so the owner gets a printed one-time invite instead.
+ */
+function makeOwner(ownerEmail, mailWorks) {
+  step("Owner account");
+  const command = mailWorks ? "create-owner" : "reset-owner";
+  if (DRY_RUN) return console.log(`  would run: node bin/kaku.mjs ${command} --email ${ownerEmail}`);
+  execFileSync(process.execPath, ["bin/kaku.mjs", command, "--email", ownerEmail], { stdio: "inherit" });
 }
 
 async function main() {
@@ -198,11 +207,11 @@ async function main() {
   const databaseId = ensureDatabase(names.database);
   ensureNamed(`R2 bucket ${names.bucket}`, ["r2", "bucket", "create", names.bucket]);
   for (const queue of names.queues) ensureNamed(`Queue ${queue}`, ["queues", "create", queue]);
-  ensureEmailSending(mailDomain(answers.host));
+  const mailWorks = ensureEmailSending(mailDomain(answers.host));
   writeConfig(answers, names, databaseId);
   deploy(await missingSecrets());
-  printInvite(answers.ownerEmail);
-  console.log(`\nDone. The admin is at https://${answers.host}/ctrl. Open the invite above within 24 hours and add a passkey.`);
+  makeOwner(answers.ownerEmail, mailWorks);
+  console.log(`\nDone. The admin is at https://${answers.host}/ctrl.`);
 }
 
 await main().catch((error) => fail(error instanceof Error ? error.message : String(error)));

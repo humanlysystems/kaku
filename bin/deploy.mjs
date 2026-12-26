@@ -3,9 +3,10 @@
 //
 // In the build Cloudflare runs for a copy made by the Deploy to Cloudflare button, nothing can be
 // asked and Cloudflare has already created the database, bucket and queues. There this script reads
-// the form's answers from wrangler.jsonc, checks them, makes HASH_SECRET on the first run, and prints
-// the owner invite in the build log while the site has no people. That log is readable only by
-// people with access to the Cloudflare account.
+// the form's answers from wrangler.jsonc, checks them, makes HASH_SECRET on the first run, and makes
+// the owner's account while the site has no people. The owner then signs in with an emailed code.
+// A site that cannot send email gets a one-time owner invite in the build log instead, which only
+// people with access to the Cloudflare account can read.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -81,7 +82,11 @@ async function deployFromButton() {
   deployWithSecrets(BUTTON_CONFIG);
   console.log(`\nKaku runs at https://${settings.host}.`);
   console.log(mailNote(settings));
-  if (!hasOwner) run(process.execPath, ["bin/kaku.mjs", "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG]);
+  if (hasOwner) return;
+  // With mail, the owner's account is made here and they sign in with an emailed code. A workers.dev
+  // site with no MAIL_DOMAIN cannot send that code, so its owner gets the printed invite instead.
+  const canMail = settings.customDomain || settings.mailDomain !== "";
+  run(process.execPath, ["bin/kaku.mjs", canMail ? "create-owner" : "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG]);
 }
 
 function deployFromTerminal() {

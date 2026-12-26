@@ -1,6 +1,8 @@
 // Client-side routing under the admin address. Each route loads its screen module on demand, so
 // the editor's ProseMirror code is fetched only when the editor opens.
 
+import { confirmDialog } from "./components/ui";
+
 export interface ScreenContext {
   params: Record<string, string>;
   query: URLSearchParams;
@@ -53,15 +55,19 @@ export const adminPath = (): string => location.pathname.slice(router.base.lengt
 /** The full address of an admin path. */
 export const href = (path: string): string => `${router.base}${path === "/" ? "" : path}`;
 
-/** Asks before unsaved work is lost; true when there is none or the person goes ahead. */
-export function mayLeave(): boolean {
+/**
+ * Asks before unsaved work is lost, in the admin's own dialog rather than the browser's; true when
+ * there is none or the person goes ahead. Closing or reloading the tab still gets the browser's
+ * question, the only one a page may show then.
+ */
+export async function mayLeave(): Promise<boolean> {
   const warning = router.current?.leaveWarning?.();
-  return !warning || window.confirm(warning);
+  return !warning || (await confirmDialog({ title: "Unsaved changes", text: warning, confirm: "Leave", danger: true }));
 }
 
 /** With `leave`, goes without asking: the person was asked already, or has logged out. */
 export async function navigate(path: string, options: { replace?: boolean; leave?: boolean } = {}): Promise<void> {
-  if (!options.leave && !mayLeave()) return;
+  if (!options.leave && !(await mayLeave())) return;
   if (options.replace) history.replaceState(null, "", href(path));
   else history.pushState(null, "", href(path));
   await render();
@@ -85,6 +91,7 @@ function closeDialogs(): void {
 }
 
 export async function render(): Promise<void> {
+  shownAddress = location.pathname + location.search;
   const turn = ++router.opened;
   const isCurrent = () => turn === router.opened;
   for (const cleanup of router.cleanups.splice(0)) cleanup();
@@ -107,6 +114,24 @@ export async function render(): Promise<void> {
   await router.notFound({ params: {}, query, onLeave, isCurrent });
 }
 
+/** The address the open screen was drawn for, so Back or Forward can be undone while the person decides. */
+// Set by every render; empty until the first one, which runs before any Back or Forward can.
+let shownAddress = "";
+
+/**
+ * Back and Forward have already changed the address when the page hears of them, so with unsaved
+ * work the old address is put back first and the person is asked; going ahead moves to the new one.
+ */
+async function leaveByHistory(): Promise<void> {
+  const wanted = location.pathname + location.search;
+  if (router.current?.leaveWarning?.()) {
+    history.pushState(null, "", shownAddress);
+    if (!(await mayLeave())) return;
+    history.pushState(null, "", wanted);
+  }
+  await render();
+}
+
 /** Makes in-admin links navigate without a page load. */
 export function interceptLinks(root: HTMLElement): void {
   root.addEventListener("click", (event) => {
@@ -117,7 +142,7 @@ export function interceptLinks(root: HTMLElement): void {
     event.preventDefault();
     void navigate(url.pathname.slice(router.base.length) + url.search || "/");
   });
-  window.addEventListener("popstate", () => void render());
+  window.addEventListener("popstate", () => void leaveByHistory());
   window.addEventListener("beforeunload", (event) => {
     if (router.current?.leaveWarning?.()) event.preventDefault();
   });

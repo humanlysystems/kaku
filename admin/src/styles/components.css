@@ -15,6 +15,14 @@
 .btn-quiet:hover { background: var(--muted-soft); color: var(--text); }
 .btn:active, .btn2:active, .btn-danger:active, .btn-quiet:active { transform: scale(0.97); }
 .btn[disabled], .btn2[disabled], .btn-danger[disabled] { opacity: 0.5; cursor: default; transform: none; }
+/* A button whose action is under way (setBusy in components/ui.ts). Saving keeps the label and turns the
+   accent orange; a sign-in step shows a spinner in place of its icon. */
+.btn[data-busy="saving"][disabled] { opacity: 1; background: var(--accent); color: var(--on-strong); cursor: progress; }
+.btn[data-busy="spinner"][disabled], .btn2[data-busy="spinner"][disabled] { opacity: 0.75; cursor: progress; }
+[data-busy="spinner"] > svg { display: none; }
+[data-busy="spinner"]::before { content: ""; flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin 0.7s linear infinite; }
+@keyframes btn-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { [data-busy="spinner"]::before { animation-duration: 2.4s; } }
 .btn-big { gap: 10px; min-height: 48px; border-radius: 12px; font-size: 15px; width: 100%; }
 .btn2.btn-big { min-height: 44px; }
 .btn-wide { width: 100%; }

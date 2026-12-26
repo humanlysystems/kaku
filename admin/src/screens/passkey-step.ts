@@ -7,7 +7,7 @@ import { ApiError } from "../api";
 import { registerPasskey } from "../components/add-passkey";
 import { loadMaintenance } from "../components/maintenance";
 import { signInCard } from "../components/signin-card";
-import { errorMessage, notice } from "../components/ui";
+import { errorMessage, notice, setBusy } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
 import type { Screen } from "../router";
@@ -37,7 +37,7 @@ const screen: Screen = {
         type: "button",
         class: ["btn", "btn-big"],
         onclick: async () => {
-          add.disabled = true;
+          setBusy(add, true, "spinner");
           status.replaceChildren();
           let problem = "No passkey was added. Try again when you’re ready.";
           try {
@@ -52,7 +52,7 @@ const screen: Screen = {
           }
           status.replaceChildren(notice(problem, "danger"));
           label.textContent = "Try again";
-          add.disabled = false;
+          setBusy(add, false, "spinner");
         },
       },
       icon("passkey", 20, 1.8),

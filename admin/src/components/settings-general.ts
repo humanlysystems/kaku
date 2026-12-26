@@ -3,7 +3,7 @@
 
 import { api } from "../api";
 import { h } from "../dom";
-import { session } from "../session";
+import { session, showTabIcon } from "../session";
 import { refreshRail } from "../shell";
 import { saveSettings } from "./settings-save";
 import { asideCard, factsCard, group, inputRow, rowButton, selectRow, twoColumns, valueRow } from "./settings-rows";
@@ -165,6 +165,7 @@ export function generalTab(initial: General): SettingsTab {
       try {
         const settings = await saveSettings("general", initial, wanted);
         if (session.config) Object.assign(session.config, { siteTitle: settings.title, iconUrl });
+        showTabIcon(iconUrl);
         await refreshRail();
         toast("Settings saved.");
         return true;

@@ -156,16 +156,33 @@ export function confirmDialog(options: { title: string; text: Child; confirm: st
   });
 }
 
-/** Runs an action from a button: disables it meanwhile and shows any error as a toast. */
+/**
+ * Shows that a button's action is under way: the button is disabled, so a second press does nothing,
+ * and marked busy for screen readers. "saving" turns a primary button the accent orange (Save and
+ * other actions run through busy); "spinner" draws a spinner in it, for sign-in steps that wait on
+ * the network or a passkey prompt.
+ */
+export function setBusy(control: HTMLButtonElement, on: boolean, look: "saving" | "spinner"): void {
+  control.disabled = on;
+  if (on) {
+    control.setAttribute("aria-busy", "true");
+    control.dataset.busy = look;
+  } else {
+    control.removeAttribute("aria-busy");
+    delete control.dataset.busy;
+  }
+}
+
+/** Runs an action from a button: shows it busy meanwhile and shows any error as a toast. */
 export async function busy<T>(control: HTMLButtonElement | null, action: () => Promise<T>): Promise<T | undefined> {
-  if (control) control.disabled = true;
+  if (control) setBusy(control, true, "saving");
   try {
     return await action();
   } catch (error) {
     toast(errorMessage(error), "error");
     return undefined;
   } finally {
-    if (control) control.disabled = false;
+    if (control) setBusy(control, false, "saving");
   }
 }
 

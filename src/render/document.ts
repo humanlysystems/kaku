@@ -58,8 +58,9 @@ ${site.seo.googleVerification ? html`<meta name="google-site-verification" conte
 ${site.seo.bingVerification ? html`<meta name="msvalidate.01" content="${site.seo.bingVerification}">` : ""}
 <link rel="alternate" type="application/atom+xml" title="${site.title}" href="/feed.xml">
 ${(head.feeds ?? []).map((feed) => html`<link rel="alternate" type="application/atom+xml" title="${feed.title}" href="${feed.href}">`)}
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+${site.icon ? html`<link rel="icon" href="${site.icon.url}" type="${site.icon.mime}">
+<link rel="apple-touch-icon" href="${site.icon.url}">` : html`<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">`}
 ${(head.jsonLd ?? []).map((data) => html`<script type="application/ld+json">${jsonForScript(data)}</script>`)}`;
 }
 

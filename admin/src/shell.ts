@@ -124,7 +124,7 @@ export const SESSION_CHANNEL = "kaku-session";
  * stays where they are and is told, rather than believing a shared computer is signed out.
  */
 export async function logOut(): Promise<void> {
-  if (!mayLeave()) return;
+  if (!(await mayLeave())) return;
   try {
     await api.post("/auth/logout");
   } catch (error) {

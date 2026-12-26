@@ -4,7 +4,7 @@
 import { api, ApiError } from "../api";
 import { forgetPendingCode, onCodeExpired, pendingCode } from "../components/pending-code";
 import { signInCard } from "../components/signin-card";
-import { errorMessage } from "../components/ui";
+import { errorMessage, setBusy } from "../components/ui";
 import { h, replace } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { session } from "../session";
@@ -49,7 +49,7 @@ const screen: Screen = {
           event.preventDefault();
           const code = input.value.replace(/\D/g, "");
           if (code.length !== 6) return void (hint.textContent = "Enter the 6 digits from the email.");
-          submit.disabled = true;
+          setBusy(submit, true, "spinner");
           try {
             await api.post("/auth/code/verify", { email: address, code });
             await finishSignIn(query);
@@ -62,7 +62,7 @@ const screen: Screen = {
               input.select();
             } else hint.textContent = errorMessage(error);
           } finally {
-            submit.disabled = false;
+            setBusy(submit, false, "spinner");
           }
         },
       },

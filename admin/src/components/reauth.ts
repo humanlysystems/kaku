@@ -8,7 +8,7 @@ import { h, uid } from "../dom";
 import { adminPath, href, navigate, screenGuard } from "../router";
 import { loadMe, session } from "../session";
 import { getPasskey } from "../webauthn";
-import { button, errorMessage, notice, showDialog } from "./ui";
+import { button, errorMessage, notice, setBusy, showDialog } from "./ui";
 
 const MINUTE_MS = 60_000;
 
@@ -74,7 +74,7 @@ async function confirmItsYou(reason: string): Promise<boolean> {
     const usePasskey = button(
       "Use your passkey",
       () => {
-        usePasskey.disabled = true;
+        setBusy(usePasskey, true, "spinner");
         status.replaceChildren();
         passkeyAgain()
           .then((who) => {
@@ -86,7 +86,7 @@ async function confirmItsYou(reason: string): Promise<boolean> {
           })
           .catch((error: unknown) => {
             status.replaceChildren(notice(errorMessage(error), "danger"));
-            usePasskey.disabled = false;
+            setBusy(usePasskey, false, "spinner");
           });
       },
       { extraClass: "reauth-btn" },

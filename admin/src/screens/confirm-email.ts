@@ -5,7 +5,7 @@
 
 import { api } from "../api";
 import { signInCard } from "../components/signin-card";
-import { errorMessage, notice, toast } from "../components/ui";
+import { errorMessage, notice, setBusy, toast } from "../components/ui";
 import { h } from "../dom";
 import { href, navigate, type Screen } from "../router";
 import { loadMe } from "../session";
@@ -28,7 +28,7 @@ const screen: Screen = {
         class: "signin-form",
         onsubmit: async (event: SubmitEvent) => {
           event.preventDefault();
-          submit.disabled = true;
+          setBusy(submit, true, "spinner");
           try {
             const result = await api.post<{ email: string; signedIn: boolean }>("/account/email/confirm", { token });
             if (result.signedIn) {
@@ -39,7 +39,7 @@ const screen: Screen = {
             form.replaceWith(notice(`Your sign-in email is now ${result.email}. Other devices were signed out.`, "ok"), h("a", { class: "link", href: href("/login") }, "Sign in"));
           } catch (error) {
             status.replaceChildren(notice(errorMessage(error), "danger"));
-            submit.disabled = false;
+            setBusy(submit, false, "spinner");
           }
         },
       },

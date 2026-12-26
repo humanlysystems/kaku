@@ -61,8 +61,15 @@ const CAPABILITIES: Record<string, Role[]> = {
 /** Mirrors the server's role table for showing and hiding controls; the server still checks. */
 export const can = (capability: keyof typeof CAPABILITIES): boolean => Boolean(session.me && CAPABILITIES[capability]?.includes(session.me.role));
 
+/** The admin's tab icon: the site icon from Settings › General, or Kaku's own when none is set. */
+export function showTabIcon(iconUrl: string | null): void {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (link) link.href = iconUrl ?? "/favicon.ico";
+}
+
 export async function loadConfig(): Promise<SiteConfig> {
   session.config = await api.get<SiteConfig>("/auth/config");
+  showTabIcon(session.config.iconUrl);
   return session.config;
 }
 

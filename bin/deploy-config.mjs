@@ -32,6 +32,22 @@ export function parseJsonc(source) {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
 }
 
+const GENERATED_ID = /^[0-9a-f]{32}$/;
+const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
+
+/**
+ * The SQL that makes a site's first account: an owner with the address given at install. It adds
+ * nobody once the site has any account, so a second run, or a run against a restored backup, never
+ * adds another owner. The owner signs in at the admin with a code mailed to that address, as anyone
+ * without a passkey does, and then adds a passkey. The audit row is written only when the account is.
+ */
+export function firstOwnerSql({ userId, email, auditId, now }) {
+  // Every value goes into the SQL as a literal, so each one is checked against a pattern that has no quotes.
+  if (!EMAIL.test(email) || !GENERATED_ID.test(userId) || !GENERATED_ID.test(auditId) || !ISO_TIME.test(now)) throw new Error("firstOwnerSql: a value is not in the expected form.");
+  return `INSERT INTO users (id, email, name, role, created_at) SELECT '${userId}', '${email.toLowerCase()}', '', 'owner', '${now}' WHERE NOT EXISTS (SELECT 1 FROM users);
+INSERT INTO audit_log (id, user_id, action, target, outcome, at) SELECT '${auditId}', NULL, 'create_owner', '${userId}', 'done', '${now}' WHERE EXISTS (SELECT 1 FROM users WHERE id = '${userId}');`;
+}
+
 /** Everything a Worker of this name owns, so two Kaku sites fit in one account. */
 export const resourceNames = (worker) => ({ worker, database: `${worker}-db`, bucket: `${worker}-media`, queues: Object.keys(QUEUE_BINDINGS).map((job) => `${worker}-${job}`) });
 

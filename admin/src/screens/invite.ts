@@ -3,7 +3,7 @@
 
 import { api } from "../api";
 import { signInCard } from "../components/signin-card";
-import { errorMessage, notice } from "../components/ui";
+import { errorMessage, notice, setBusy } from "../components/ui";
 import { h } from "../dom";
 import { href, type Screen } from "../router";
 import { ADD_PASSKEY_PATH } from "../session";
@@ -30,13 +30,13 @@ const screen: Screen = {
           onsubmit: async (event: SubmitEvent) => {
             event.preventDefault();
             if (!name.reportValidity()) return;
-            submit.disabled = true;
+            setBusy(submit, true, "spinner");
             try {
               await api.post("/auth/invite", { token, name: name.value.trim() });
               await finishSignIn(new URLSearchParams({ next: ADD_PASSKEY_PATH }));
             } catch (error) {
               status.replaceChildren(notice(errorMessage(error), "danger"));
-              submit.disabled = false;
+              setBusy(submit, false, "spinner");
             }
           },
         },

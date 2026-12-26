@@ -1,16 +1,18 @@
 #!/usr/bin/env node
-// Kaku's command-line tool. `kaku reset-owner --email <address>` prints a one-time owner invite: it
-// signs in a new owner on a fresh install, or recovers an owner who lost every passkey.
+// Kaku's command-line tool. `kaku create-owner --email <address>` makes a fresh site's first
+// account, an owner who signs in with an emailed code; the installer and the Deploy button run it.
+// `kaku reset-owner --email <address>` prints a one-time owner invite, which recovers an owner who
+// lost every passkey, or starts a site that cannot send email yet.
 // `kaku end-sessions` signs everyone out, for example after restoring the database from a backup
-// whose sessions table brings back sessions that had ended. Both run `wrangler d1 execute` against
-// the database in wrangler.jsonc, so they work only for someone who can already reach the
+// whose sessions table brings back sessions that had ended. All of them run `wrangler d1 execute`
+// against the database in wrangler.jsonc, so they work only for someone who can already reach the
 // Cloudflare account. --local uses the local development database; --dry-run prints the command
-// and changes nothing. reset-owner reads another config with --config <file>.
+// and changes nothing. create-owner and reset-owner read another config with --config <file>.
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { EMAIL, parseJsonc } from "./deploy-config.mjs";
+import { EMAIL, firstOwnerSql, parseJsonc } from "./deploy-config.mjs";
 
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -81,7 +83,27 @@ function resetOwner(args) {
   console.log(`One-time owner invite for ${email}, valid for 24 hours:\n\n  ${origin}${adminPath}/invite#${token}\n\nOpen it, then add a passkey.`);
 }
 
+/**
+ * Makes the site's first account, an owner, during install or the Deploy button's first build. No
+ * link changes hands: the owner opens the admin, types the address and gets a sign-in code by email.
+ * A site that already has an account is left alone; an owner who lost every passkey uses reset-owner.
+ */
+function createOwner(args) {
+  const email = (option(args, "--email") ?? "").trim().toLowerCase();
+  if (!EMAIL.test(email)) fail("give the owner's address: kaku create-owner --email you@example.com");
+  const local = args.includes("--local");
+  const configFile = option(args, "--config") ?? "wrangler.jsonc";
+  const origin = parseJsonc(readFileSync(configFile, "utf8")).vars?.SITE_ORIGIN;
+  if (!origin) fail(`${configFile} has no SITE_ORIGIN`);
+  const userId = randomUUID().replace(/-/g, "");
+  d1(firstOwnerSql({ userId, email, auditId: randomUUID().replace(/-/g, ""), now: new Date().toISOString() }), local, { configFile });
+  const created = d1(`SELECT 1 AS made FROM users WHERE id = '${userId}'`, local, { configFile })[0]?.results?.[0];
+  if (!created) return console.log("The site already has an account, so no owner was added. An owner who lost every passkey runs: kaku reset-owner --email <address>");
+  console.log(`Owner account made for ${email}.\n\nSign in at ${origin}/ctrl: type that address and Kaku emails a sign-in code. Then add a passkey.`);
+}
+
 const [command, ...rest] = process.argv.slice(2);
-if (command === "reset-owner") resetOwner(rest);
+if (command === "create-owner") createOwner(rest);
+else if (command === "reset-owner") resetOwner(rest);
 else if (command === "end-sessions") endSessions(rest);
-else fail("commands: reset-owner --email <address> [--local] [--config <file>] | end-sessions [--local] [--dry-run]");
+else fail("commands: create-owner --email <address> [--local] [--config <file>] | reset-owner --email <address> [--local] [--config <file>] | end-sessions [--local] [--dry-run]");

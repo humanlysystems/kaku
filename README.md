@@ -25,7 +25,7 @@ Cloudflare copies Kaku into your GitHub or GitLab account, creates the database,
 - **`TURNSTILE_SITE_KEY`** and **`TURNSTILE_SECRET`**, the two keys of your Turnstile widget.
 - **`OWNER_EMAIL`**, your own address. It is saved in your copy's `wrangler.jsonc`, so tick **Create private Git repository**.
 
-The end of the build log has a one-time link that makes you the site's owner. It works for 24 hours. Open it and add a passkey. If it runs out, retry the build for a new one.
+The build makes your owner account. Open the admin at `/ctrl`, type your address, enter the code Kaku emails you and add a passkey. A workers.dev site with `MAIL_DOMAIN` empty cannot send that code, so its build log ends with a one-time owner link instead, which works for 24 hours; if it runs out, retry the build for a new one.
 
 If a setting is wrong, the build stops and names it. Change it under `"vars"` in `wrangler.jsonc` in your copy and commit; Cloudflare deploys again. If connecting GitHub leaves you on a "Select a repository" page, open the button again.
 
@@ -54,7 +54,7 @@ On Windows:
 .\install.ps1
 ```
 
-The installer asks for the Worker's name, the site's domain, your email address and a Turnstile site and secret key. It creates the D1 database, the R2 bucket and the queues, named after the Worker, turns on Email Sending for the domain (inbound Email Routing stays off, so your MX records are untouched), writes the values into `wrangler.jsonc`, applies the migrations, deploys and prints a one-time owner invite that works for 24 hours. Open it and add a passkey.
+The installer asks for the Worker's name, the site's domain, your email address and a Turnstile site and secret key. It creates the D1 database, the R2 bucket and the queues, named after the Worker, turns on Email Sending for the domain (inbound Email Routing stays off, so your MX records are untouched), writes the values into `wrangler.jsonc`, applies the migrations, deploys and makes your owner account. Open the admin at `/ctrl`, type your email address, enter the code Kaku emails you and add a passkey. If Email Sending could not be turned on, the installer prints a one-time owner invite instead.
 
 Each step checks for what it would create, so running the installer again picks up where it stopped. `./install.sh --dry-run` prints every step without changing anything. If your login can see more than one account, set `CLOUDFLARE_ACCOUNT_ID` first.
 

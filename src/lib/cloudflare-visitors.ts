@@ -25,8 +25,8 @@ export interface Visitors {
 }
 
 interface Group {
-  count: number;
-  sum: { visits: number };
+  count?: number;
+  sum?: { visits?: number };
   dimensions?: { date?: string; requestPath?: string; refererHost?: string };
 }
 
@@ -103,13 +103,13 @@ export async function fetchVisitors(token: string, accountId: string, siteHost: 
     for (const group of nodes[`w${index}days`] ?? []) {
       const key = period === "12m" ? (group.dimensions?.date ?? "").slice(0, 7) : (group.dimensions?.date ?? "");
       if (!visitsByKey.has(key)) continue;
-      visitsByKey.set(key, visitsByKey.get(key)! + group.sum.visits);
-      viewsByKey.set(key, viewsByKey.get(key)! + group.count);
+      visitsByKey.set(key, visitsByKey.get(key)! + (group.sum?.visits ?? 0));
+      viewsByKey.set(key, viewsByKey.get(key)! + (group.count ?? 0));
     }
-    for (const group of nodes[`w${index}paths`] ?? []) paths.set(group.dimensions?.requestPath || "/", (paths.get(group.dimensions?.requestPath || "/") ?? 0) + group.count);
+    for (const group of nodes[`w${index}paths`] ?? []) paths.set(group.dimensions?.requestPath || "/", (paths.get(group.dimensions?.requestPath || "/") ?? 0) + (group.count ?? 0));
     for (const group of nodes[`w${index}refs`] ?? []) {
       const name = sourceName(group.dimensions?.refererHost ?? "", siteHost);
-      if (group.sum.visits) sources.set(name, (sources.get(name) ?? 0) + group.sum.visits);
+      if ((group.sum?.visits ?? 0)) sources.set(name, (sources.get(name) ?? 0) + (group.sum?.visits ?? 0));
     }
   });
   const sumOf = (prefix: string, count: number, pick: (group: Group) => number) => Array.from({ length: count }, (_, index) => (nodes[`${prefix}${index}total`] ?? []).reduce((total, group) => total + pick(group), 0)).reduce((a, b) => a + b, 0);
@@ -118,8 +118,8 @@ export async function fetchVisitors(token: string, accountId: string, siteHost: 
   return {
     visits: visitsSeries.reduce((a, b) => a + b, 0),
     pageViews: pageViewsSeries.reduce((a, b) => a + b, 0),
-    visitsBefore: comparable ? sumOf("p", previous.length, (group) => group.sum.visits) : null,
-    pageViewsBefore: comparable ? sumOf("p", previous.length, (group) => group.count) : null,
+    visitsBefore: comparable ? sumOf("p", previous.length, (group) => (group.sum?.visits ?? 0)) : null,
+    pageViewsBefore: comparable ? sumOf("p", previous.length, (group) => (group.count ?? 0)) : null,
     keys,
     visitsSeries,
     pageViewsSeries,

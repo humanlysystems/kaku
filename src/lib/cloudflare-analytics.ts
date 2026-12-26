@@ -13,6 +13,13 @@ export const CLOUDFLARE_ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
 /** Adaptive datasets keep at least 31 days on every plan; used when the settings node does not answer for one. */
 const FALLBACK_MAX_SECONDS = 31 * 86_400;
+/** A window narrower than an hour would split a month into hundreds of requests; such an answer is not trusted. */
+const MIN_WINDOW_SECONDS = 3_600;
+/** Bounds what one dashboard load may ask: past this many windows the question is refused, not sent. */
+export const MAX_WINDOWS = 40;
+
+/** A limit from Cloudflare's settings node, or the 31-day floor when it is missing or outside sane bounds. */
+const saneSeconds = (value: unknown, floor: number): number => (typeof value === "number" && Number.isFinite(value) && value >= floor ? value : FALLBACK_MAX_SECONDS);
 
 export const readCloudflareToken = (env: Env): Promise<string | null> => readIntegrationKey(env, CLOUDFLARE_TOKEN_KEY_NAME);
 
@@ -38,7 +45,7 @@ export async function graphql<T>(token: string, query: string, variables: Record
   } catch {
     throw new CloudflareApiError("Cloudflare sent an answer Kaku could not read.");
   }
-  if (parsed.errors?.length || !parsed.data) {
+  if (parsed.errors?.length || !parsed.data || !Array.isArray((parsed.data as { viewer?: { accounts?: unknown } }).viewer?.accounts)) {
     // Logged for the owner's Workers Logs, without the token; the admin gets a plain sentence.
     console.error(JSON.stringify({ event: "cloudflare_graphql_failed", errors: (parsed.errors ?? []).map((one) => String(one.message ?? "").slice(0, 200)) }));
     const denied = (parsed.errors ?? []).some((one) => /auth|permission|not authorized|access/i.test(one.message ?? ""));
@@ -67,7 +74,7 @@ export async function datasetLimits(token: string, accountId: string, datasets: 
   try {
     const data = await graphql<{ viewer: { accounts: { settings: Record<string, { maxDuration?: number; notOlderThan?: number } | null> }[] } }>(token, `query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { ${fields} } } } }`, { accountTag: accountId });
     const settings = data.viewer.accounts[0]?.settings ?? {};
-    return Object.fromEntries(datasets.map((name) => [name, { maxSeconds: settings[name]?.maxDuration || FALLBACK_MAX_SECONDS, keptSeconds: settings[name]?.notOlderThan || FALLBACK_MAX_SECONDS }]));
+    return Object.fromEntries(datasets.map((name) => [name, { maxSeconds: saneSeconds(settings[name]?.maxDuration, MIN_WINDOW_SECONDS), keptSeconds: saneSeconds(settings[name]?.notOlderThan, MIN_WINDOW_SECONDS) }]));
   } catch (error) {
     // A settings node Cloudflare renamed or dropped should not take the panels down; the 31-day floor holds for adaptive datasets.
     if (!(error instanceof CloudflareApiError)) throw error;
@@ -83,9 +90,16 @@ export interface TimeWindow {
 /** Splits [start, end] into windows no wider than the dataset allows, starting no earlier than it keeps. */
 export function windows(start: Date, end: Date, limits: DatasetLimits, now: number = Date.now()): TimeWindow[] {
   const earliest = Math.max(start.getTime(), now - limits.keptSeconds * 1000 + 60_000);
-  const step = limits.maxSeconds * 1000 - 1000;
+  const step = Math.max(MIN_WINDOW_SECONDS, limits.maxSeconds) * 1000 - 1000;
+  if ((end.getTime() - earliest) / step > MAX_WINDOWS) throw new CloudflareApiError("Cloudflare allows only short time ranges for this account, so Kaku did not ask.");
+  // Cloudflare's filters include both ends, and its times are whole seconds, so each window starts a
+  // second after the one before ends: nothing on a boundary is counted twice.
   const out: TimeWindow[] = [];
-  for (let from = earliest; from < end.getTime(); from += step) out.push({ start: new Date(from), end: new Date(Math.min(end.getTime(), from + step)) });
+  for (let from = earliest; from < end.getTime(); ) {
+    const until = Math.min(end.getTime(), from + step);
+    out.push({ start: new Date(from), end: new Date(until) });
+    from = until + 1000;
+  }
   return out;
 }
 

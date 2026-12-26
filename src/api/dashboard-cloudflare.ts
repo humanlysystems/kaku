@@ -5,12 +5,14 @@
 // where the Cache API does nothing, every load asks Cloudflare.
 
 import { readSettings } from "../db/settings";
-import { HttpError, json } from "../http/respond";
+import { HttpError, json, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
 import { CloudflareApiError, readCloudflareToken } from "../lib/cloudflare-analytics";
 import { fetchUsageAmounts, type Usage, usageSummary } from "../lib/cloudflare-usage";
 import { fetchVisitors, type Visitors, type VisitorsPeriod } from "../lib/cloudflare-visitors";
 import { monthKey } from "../lib/month";
+import { rateLimit } from "../limiter";
+import { siteKey } from "../publisher/pointer";
 import { type ApiContext, requireCapability } from "./context";
 import { DASHBOARD_PERIODS } from "./dashboard-insights";
 
@@ -62,14 +64,16 @@ async function buildRow(context: ApiContext, token: string, accountId: string, p
 }
 
 async function cloudflareRow(context: ApiContext): Promise<Response> {
-  requireCapability(context, "settings");
+  const session = requireCapability(context, "settings");
   const asked = new URL(context.request.url).searchParams.get("period");
   const period: VisitorsPeriod = (DASHBOARD_PERIODS as readonly string[]).includes(asked ?? "") ? (asked as VisitorsPeriod) : "12m";
   const [{ cloudflareAccountId }, token] = await Promise.all([readSettings(context.env.DB, "integrations"), readCloudflareToken(context.env)]);
   if (!cloudflareAccountId || !token) throw new HttpError(404, "not_set_up", "Add a Cloudflare API token under Integrations › Cloudflare usage.");
-  const cacheKey = new Request(`${CACHE_ORIGIN}/${cloudflareAccountId}/${encodeURIComponent(context.env.SITE_HOST)}/${period}`);
+  // The site copy is part of the key: the playground runs many sites under one host, each with its own titles.
+  const cacheKey = new Request(`${CACHE_ORIGIN}/${cloudflareAccountId}/${encodeURIComponent(context.env.SITE_HOST)}/${encodeURIComponent(siteKey(context.env) || "-")}/${period}`);
   const cached = await caches.default.match(cacheKey);
   if (cached) return json(await cached.json());
+  if (!(await rateLimit(context.env, "cloudflareDashboard", [{ user: session.user.id }]))) throw tooMany("The dashboard asked Cloudflare too often. Wait a few minutes and reload.");
   const row = await buildRow(context, token, cloudflareAccountId, period);
   // Only full answers are kept, so a passing Cloudflare hiccup is not shown for five minutes.
   if (!row.visitorsError && !row.usageError) context.ctx.waitUntil(caches.default.put(cacheKey, new Response(JSON.stringify(row), { headers: { "cache-control": `max-age=${CACHE_SECONDS}` } })));

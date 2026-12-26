@@ -259,11 +259,14 @@ async function activity(db: D1Database) {
   );
 }
 
-/** How long the newest live site version took, and whether the latest sign-in mail went out. */
-async function healthFacts(db: D1Database) {
+/**
+ * How long the newest live site version took, and, for owners, whether the latest sign-in mail went
+ * out: the state of the site's mail is an owner's concern, so other roles get null.
+ */
+async function healthFacts(db: D1Database, seesMail: boolean) {
   const [build, mail] = await Promise.all([
     db.prepare("SELECT started_at, live_at FROM site_versions WHERE status = 'live' ORDER BY generation DESC LIMIT 1").first<{ started_at: string; live_at: string | null }>(),
-    db.prepare("SELECT status FROM mail_outbox WHERE kind = 'sign_in_code' ORDER BY created_at DESC LIMIT 1").first<{ status: "queued" | "sent" | "failed" }>(),
+    seesMail ? db.prepare("SELECT status FROM mail_outbox WHERE kind = 'sign_in_code' ORDER BY created_at DESC LIMIT 1").first<{ status: "queued" | "sent" | "failed" }>() : null,
   ]);
   const seconds = build?.live_at ? Math.max(0, Math.round((Date.parse(build.live_at) - Date.parse(build.started_at)) / 1000)) : null;
   return { lastBuildSeconds: seconds, signInMail: mail?.status ?? null };
@@ -291,7 +294,7 @@ export async function dashboardInsights(db: D1Database, viewer: Viewer, input: I
     upcoming(db, viewer),
     draftsToFinish(db, viewer),
     viewer.seesActivity ? activity(db) : Promise.resolve(null),
-    healthFacts(db),
+    healthFacts(db, viewer.seesActivity),
   ]);
   return { period: input.period, today: dayKey(input.timeZone, now), counts, monthly, content, seo, upcoming: scheduled, drafts, activity: recent, health };
 }

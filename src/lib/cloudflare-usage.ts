@@ -70,12 +70,17 @@ const total = (rows: Rows, field: string): number => rows.reduce((sum, row) => s
 /** Runs one dataset's query over every window it needs, adding the rows together. */
 async function across(token: string, accountId: string, node: string, windowsOf: { start: Date; end: Date }[], body: (filter: string) => string, dateTyped = false): Promise<Rows> {
   const rows: Rows = [];
+  // Date filters are inclusive at both ends, so a later window starts the day after the one before ends.
+  let lastDay = "";
   for (const window of windowsOf) {
+    const firstDay = dateTyped && lastDay && isoDay(window.start) <= lastDay ? isoDay(new Date(Date.parse(`${lastDay}T00:00:00Z`) + 86_400_000)) : isoDay(window.start);
+    if (dateTyped && firstDay > isoDay(window.end)) continue;
+    lastDay = isoDay(window.end);
     const filter = dateTyped ? "filter: { date_geq: $start, date_leq: $end }" : "filter: { datetime_geq: $start, datetime_leq: $end }";
     const type = dateTyped ? "Date!" : "Time!";
     const data = await graphql<Node>(token, `query($accountTag: string!, $start: ${type}, $end: ${type}) { viewer { accounts(filter: { accountTag: $accountTag }) { rows: ${node}${body(filter)} } } }`, {
       accountTag: accountId,
-      start: dateTyped ? isoDay(window.start) : window.start.toISOString(),
+      start: dateTyped ? firstDay : window.start.toISOString(),
       end: dateTyped ? isoDay(window.end) : window.end.toISOString(),
     });
     rows.push(...(data.viewer.accounts[0]?.rows ?? []));
@@ -149,6 +154,7 @@ const METERS: { id: UsageMeter["id"]; label: string; unit: UsageMeter["unit"] }[
   { id: "d1RowsWritten", label: "D1 rows written", unit: "count" },
   { id: "r2StorageBytes", label: "R2 storage", unit: "bytes" },
   { id: "r2ClassB", label: "R2 reads", unit: "count" },
+  { id: "r2ClassA", label: "R2 writes", unit: "count" },
   { id: "queueOperations", label: "Queue operations", unit: "count" },
   { id: "emails", label: "Emails sent", unit: "count" },
 ];

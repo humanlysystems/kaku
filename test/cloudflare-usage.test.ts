@@ -4,7 +4,7 @@ import { readIntegrationKey } from "../src/ai/keys";
 import { readSettings } from "../src/db/settings";
 import { costOf, PLAN_BASE_USD, projectedAmounts } from "../src/lib/cloudflare-usage";
 import { periodBuckets, sourceName } from "../src/lib/cloudflare-visitors";
-import { windows } from "../src/lib/cloudflare-analytics";
+import { CloudflareApiError, windows } from "../src/lib/cloudflare-analytics";
 import { call, publishEntry, signedInAs } from "./helpers";
 
 // The fake Cloudflare API in vitest.config.ts accepts these and nothing else.
@@ -65,6 +65,13 @@ describe("the dashboard's Cloudflare row", () => {
     const author = await signedInAs(`cf-author-${crypto.randomUUID()}@site.example`, "author");
     expect(((await (await call("/ctrl/api/dashboard", { cookie: author })).json()) as { cloudflare: boolean }).cloudflare).toBe(false);
     expect((await call("/ctrl/api/dashboard/cloudflare", { cookie: author })).status).toBe(403);
+  });
+
+  it("tells only owners whether the latest sign-in mail went out", async () => {
+    await env.DB.prepare("INSERT INTO mail_outbox (id, kind, to_address, subject, body_text, status, created_at) VALUES (?, 'sign_in_code', 'x@site.example', 's', 'b', 'failed', ?)").bind(crypto.randomUUID(), new Date().toISOString()).run();
+    const health = async (role: "owner" | "author") => ((await (await call("/ctrl/api/dashboard", { cookie: await signedInAs(`cf-mail-${role}-${crypto.randomUUID()}@site.example`, role) })).json()) as { health: { signInMail: string | null } }).health.signInMail;
+    expect(await health("author")).toBeNull();
+    expect(await health("owner")).not.toBeNull();
   });
 
   it("shows visits by day with titles and grouped sources, and the month's usage against the plan", async () => {
@@ -140,5 +147,13 @@ describe("the cost and the buckets", () => {
     expect(split[0]!.start.getTime()).toBeGreaterThan(now - 183 * 86_400_000);
     expect(split.every((window) => window.end.getTime() - window.start.getTime() <= 31 * 86_400_000)).toBe(true);
     expect(split.at(-1)!.end.getTime()).toBe(now);
+    // Windows never share a moment, as Cloudflare's filters include both ends.
+    split.slice(1).forEach((window, index) => expect(window.start.getTime()).toBe(split[index]!.end.getTime() + 1000));
+  });
+
+  it("refuses a range Cloudflare would split into too many windows instead of looping or sending them", () => {
+    const now = Date.parse("2026-12-26T00:00:00Z");
+    expect(() => windows(new Date("2026-12-01T00:00:00Z"), new Date(now), { maxSeconds: 1, keptSeconds: 183 * 86_400 }, now)).toThrow(CloudflareApiError);
+    expect(windows(new Date("2026-12-25T00:00:00Z"), new Date(now), { maxSeconds: 1, keptSeconds: 183 * 86_400 }, now).length).toBe(24);
   });
 });

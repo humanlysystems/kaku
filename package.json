@@ -59,7 +59,10 @@
   "cloudflare": {
     "bindings": {
       "SITE_HOST": {
-        "description": "Your site's address without `https://`, such as `example.com`. The domain must be on this Cloudflare account. Leave `localhost` to run on a free workers.dev address, which cannot send email. Passkeys belong to this address, so choose the one you mean to keep."
+        "description": "Your site's address without `https://`, such as `example.com`. The domain must be on this Cloudflare account. Leave `localhost` to run on a free workers.dev address, which sends email only when `MAIL_DOMAIN` is set. Passkeys belong to this address, so choose the one you mean to keep."
+      },
+      "MAIL_DOMAIN": {
+        "description": "Leave it empty when `SITE_HOST` is your domain. On a workers.dev address, give a domain on this account with Email Sending turned on, such as `example.com`, and mail comes from `noreply@` that domain."
       },
       "SITE_ORIGIN": {
         "description": "Leave it as it is. The deploy sets it from `SITE_HOST`."

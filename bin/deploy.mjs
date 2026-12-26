@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buttonConfig, buttonSettings, isCloudflareBuild, parseJsonc, secretNames } from "./deploy-config.mjs";
+import { buttonConfig, buttonSettings, isCloudflareBuild, mailNote, parseJsonc, secretNames } from "./deploy-config.mjs";
 
 const BUTTON_CONFIG = "wrangler.button.jsonc";
 const API = "https://api.cloudflare.com/client/v4";
@@ -80,9 +80,7 @@ async function deployFromButton() {
   wrangler("d1", "migrations", "apply", "DB", "--remote", "--force", "--config", BUTTON_CONFIG);
   deployWithSecrets(BUTTON_CONFIG);
   console.log(`\nKaku runs at https://${settings.host}.`);
-  console.log(settings.customDomain
-    ? "Invites and sign-in codes are emailed from this domain. Turn on Email Sending for it in the Cloudflare dashboard if it is off."
-    : "A workers.dev address cannot send email, so sign in with a passkey. Invites and sign-in codes need your own domain.");
+  console.log(mailNote(settings));
   if (!hasOwner) run(process.execPath, ["bin/kaku.mjs", "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG]);
 }
 

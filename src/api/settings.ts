@@ -364,7 +364,7 @@ async function readAll(context: ApiContext): Promise<Response> {
   const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInBody(bodyFromText(settings.privacy.ownText)));
   const facts = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
   const policyCovers = { ...facts, videos: videos.youtube || videos.vimeo };
-  return json({ settings, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST) });
+  return json({ settings, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST, context.env.MAIL_DOMAIN) });
 }
 
 /**

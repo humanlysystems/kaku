@@ -185,6 +185,9 @@ describe("settings groups for the admin tabs", () => {
     const data = await json<{ settings: { email: Record<string, unknown>; seo: Record<string, unknown> }; mailFrom: string }>(await call("/ctrl/api/settings", { cookie }));
     expect(data.mailFrom).toBe(`noreply@${env.SITE_HOST}`);
     expect(senderAddress("www.site.example")).toBe("noreply@site.example");
+    expect(senderAddress("kaku.someone.workers.dev", "site.example")).toBe("noreply@site.example");
+    expect(senderAddress("kaku.someone.workers.dev")).toBe("noreply@kaku.someone.workers.dev");
+    expect(senderAddress("www.own.example", "site.example")).toBe("noreply@own.example");
     expect(data.settings.email).toEqual({ contactForm: true, notifyUserId: null, translateMessages: true });
     const editorId = await addUser("inbox@site.example", "editor");
     const authorId = await addUser("writer@site.example", "author");

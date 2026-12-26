@@ -92,6 +92,7 @@ declare module "*/deploy-config.mjs" {
     host: string;
     turnstileSiteKey: string;
     ownerEmail: string;
+    mailDomain: string;
     customDomain: boolean;
   }
   interface ResourceNames {
@@ -107,6 +108,7 @@ declare module "*/deploy-config.mjs" {
   export function isCloudflareBuild(env: Record<string, string>): boolean;
   export function buttonSettings(vars: Record<string, string>, context: { workersDevHost: string | null; hasOwner: boolean }): ButtonSettings;
   export function buttonConfig(config: WranglerConfig, settings: ButtonSettings): WranglerConfig;
+  export function mailNote(settings: Pick<ButtonSettings, "customDomain" | "mailDomain">): string;
   export function secretNames(result: { ok: boolean; stdout: string; stderr: string }): Set<string>;
 }
 

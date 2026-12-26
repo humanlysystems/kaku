@@ -70,17 +70,26 @@ export function buttonSettings(vars, { workersDevHost, hasOwner }) {
   if (!/^0x[A-Za-z0-9_-]{10,64}$/.test(turnstileSiteKey)) {
     problems.push(TEST_TURNSTILE_SITE_KEYS.test(turnstileSiteKey) ? "TURNSTILE_SITE_KEY: your own widget's site key. This one is Cloudflare's test key, which lets every bot through." : "TURNSTILE_SITE_KEY: your Turnstile widget's site key, which starts with 0x.");
   }
+  const mailDomain = hostFrom(vars.MAIL_DOMAIN);
+  if (mailDomain && !HOSTNAME.test(mailDomain)) problems.push("MAIL_DOMAIN: empty, or a domain with Email Sending turned on, such as example.com.");
   const ownerEmail = String(vars.OWNER_EMAIL ?? "").trim().toLowerCase();
   if (!hasOwner && !EMAIL.test(ownerEmail)) problems.push("OWNER_EMAIL: the email address of the site's owner.");
   if (problems.length > 0) throw new Error(`Change these under "vars" in wrangler.jsonc in your copy of Kaku and commit. Cloudflare then deploys again.\n- ${problems.join("\n- ")}`);
-  return { host, turnstileSiteKey, ownerEmail, customDomain: !host.endsWith(".workers.dev") };
+  return { host, turnstileSiteKey, mailDomain, ownerEmail, customDomain: !host.endsWith(".workers.dev") };
+}
+
+/** What the build log says about email: where it comes from, or why there is none. */
+export function mailNote({ customDomain, mailDomain = "" }) {
+  if (customDomain) return "Invites and sign-in codes are emailed from this domain. Turn on Email Sending for it in the Cloudflare dashboard if it is off.";
+  if (mailDomain) return `Invites and sign-in codes are emailed from noreply@${mailDomain}. Turn on Email Sending for ${mailDomain} in the Cloudflare dashboard if it is off.`;
+  return "A workers.dev address cannot send email, so sign in with a passkey. Set MAIL_DOMAIN, or move to your own domain, for invites and sign-in codes.";
 }
 
 /**
  * The config the button's build deploys: the copy's own, with the checked answers in place. Its
  * resource names and ids stay as Cloudflare wrote them.
  */
-export function buttonConfig(config, { host, turnstileSiteKey, customDomain }) {
+export function buttonConfig(config, { host, turnstileSiteKey, mailDomain = "", customDomain }) {
   // The owner's address is for the build alone, so the running Worker never holds it.
   const { OWNER_EMAIL: _buildOnly, ...vars } = config.vars;
   const producers = config.queues.producers;
@@ -98,7 +107,7 @@ export function buttonConfig(config, { host, turnstileSiteKey, customDomain }) {
     ...rest,
     ...(customDomain ? { routes: [{ pattern: host, custom_domain: true }] } : {}),
     queues: { producers, consumers },
-    vars: { ...vars, SITE_HOST: host, SITE_ORIGIN: `https://${host}`, TURNSTILE_SITE_KEY: turnstileSiteKey },
+    vars: { ...vars, SITE_HOST: host, SITE_ORIGIN: `https://${host}`, TURNSTILE_SITE_KEY: turnstileSiteKey, MAIL_DOMAIN: mailDomain },
   };
 }
 

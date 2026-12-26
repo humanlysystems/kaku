@@ -21,7 +21,7 @@ Kaku needs a Cloudflare account on the Workers Paid plan with R2 turned on, and 
 Cloudflare copies Kaku into your GitHub or GitLab account, creates the database, the bucket and the queues, and deploys. Its form asks for:
 
 - **The Worker's name**, and names for the database, bucket and queues. Give each site its own names.
-- **`SITE_HOST`**, your site's address, such as `example.com`. The domain must be on the same Cloudflare account. Leave `localhost` to run on a free workers.dev address, which cannot send email.
+- **`SITE_HOST`**, your site's address, such as `example.com`. The domain must be on the same Cloudflare account. Leave `localhost` to run on a free workers.dev address. Cloudflare cannot send email from workers.dev, so set `MAIL_DOMAIN` under `"vars"` to a domain on your account with Email Sending turned on, and mail comes from `noreply@` that domain.
 - **`TURNSTILE_SITE_KEY`** and **`TURNSTILE_SECRET`**, the two keys of your Turnstile widget.
 - **`OWNER_EMAIL`**, your own address. It is saved in your copy's `wrangler.jsonc`, so tick **Create private Git repository**.
 

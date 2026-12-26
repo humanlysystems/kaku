@@ -65,9 +65,12 @@ interface OutboxRow {
 /**
  * The address every mail comes from: noreply@ the site's own domain, without "www.". It follows from
  * SITE_HOST, so nobody has to choose it and it cannot disagree with the site. The installer turns
- * Email Sending on for the same domain.
+ * Email Sending on for the same domain. MAIL_DOMAIN applies only while the site is on its
+ * workers.dev address, because Cloudflare cannot send from workers.dev; once SITE_HOST is the
+ * owner's domain, mail follows it even if MAIL_DOMAIN was left set.
  */
-export const senderAddress = (siteHost: string): string => `noreply@${siteHost.replace(/^www\./, "")}`;
+export const senderAddress = (siteHost: string, mailDomain = ""): string =>
+  `noreply@${(siteHost.endsWith(".workers.dev") && mailDomain.trim()) || siteHost.replace(/^www\./, "")}`;
 
 /**
  * Blanks what a finished mail said. A sign-in code is in its subject too, so phones show it in the
@@ -80,7 +83,7 @@ export async function deliverOutboxMail(env: Env, outboxId: string): Promise<voi
   const row = await env.DB.prepare("SELECT id, kind, to_address, subject, body_text, status, related_id FROM mail_outbox WHERE id = ?").bind(outboxId).first<OutboxRow>();
   if (!row || row.status !== "queued") return;
   try {
-    await env.EMAIL.send({ from: { email: senderAddress(env.SITE_HOST), name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
+    await env.EMAIL.send({ from: { email: senderAddress(env.SITE_HOST, env.MAIL_DOMAIN), name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : "Send failed";
     await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ? WHERE id = ?").bind(message, row.id).run();

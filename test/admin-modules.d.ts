@@ -175,3 +175,10 @@ declare module "#admin/components/appearance-themes" {
 declare module "#admin/components/appearance-themes-tab" {
   export function factRows(theme: unknown, byCategory: boolean): [string, unknown][];
 }
+
+declare module "#admin/router" {
+  export const router: { current: { render: () => object; leaveWarning?: () => string | null } | null };
+  export function render(): Promise<void>;
+  export function pushAddress(url: string): void;
+  export function leaveByHistory(event: { state: unknown }, ask?: () => Promise<boolean>): Promise<void>;
+}

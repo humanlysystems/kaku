@@ -79,7 +79,7 @@ node bin/kaku.mjs reset-owner --email you@example.com
 
 ## Export and backups
 
-Settings › Site versions › Export everything downloads a zip with every entry as an HTML file, the settings and menus as JSON, and every media file. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
+Tools › Export › Export everything downloads a zip with every entry as an HTML file, the settings and menus as JSON, and every media file. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
 
 To restore the database:
 

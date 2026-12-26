@@ -37,6 +37,11 @@ route("/appearance/themes/upload", () => import("./screens/theme-upload"));
 route("/appearance/themes/upload/:version", () => import("./screens/theme-upload"));
 route("/appearance/themes/:id", () => import("./screens/theme-detail"));
 route("/integrations", () => import("./screens/integrations"));
+route("/tools", () => import("./screens/tools"));
+route("/tools/:tab", () => import("./screens/tools"));
+route("/tools/import/:source", () => import("./screens/import"));
+route("/tools/import/:source/:id", () => import("./screens/import"));
+// Import's earlier address under Integrations, kept so a bookmarked import still opens.
 route("/integrations/import/:source", () => import("./screens/import"));
 route("/integrations/import/:source/:id", () => import("./screens/import"));
 route("/integrations/ai/:provider", () => import("./screens/integration"));

@@ -2,7 +2,7 @@
 // the same view (docs/design.md, "Admin at /ctrl"). Values equal to their default are left out.
 
 import { query } from "../api";
-import { adminPath, href } from "../router";
+import { adminPath, href, pushAddress, replaceAddress } from "../router";
 
 export type QueryValues = Record<string, string | number | undefined>;
 
@@ -19,8 +19,8 @@ export function listPath(values: QueryValues, defaults: QueryValues = {}): strin
  */
 export function writeListQuery(values: QueryValues, defaults: QueryValues, mode: "push" | "replace"): void {
   const target = href(listPath(values, defaults));
-  if (mode === "push") history.pushState(null, "", target);
-  else history.replaceState(null, "", target);
+  if (mode === "push") pushAddress(target);
+  else replaceAddress(target);
 }
 
 /** A whole number from the query, or the fallback when missing or not one of `allowed`. */

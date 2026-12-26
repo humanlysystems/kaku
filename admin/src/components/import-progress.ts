@@ -125,7 +125,7 @@ export function progressScreen(view: ImportView): HTMLElement {
     importGroup(
       "Steps",
       steps,
-      "The import runs on your Cloudflare account, so it keeps going if you close this page. Integrations › Import shows where it is when you come back. Nothing goes live until every step is done. Stop keeps what is already imported and lists it.",
+      "The import runs on your Cloudflare account, so it keeps going if you close this page. Tools › Import shows where it is when you come back. Nothing goes live until every step is done. Stop keeps what is already imported and lists it.",
     ),
   ]);
 }

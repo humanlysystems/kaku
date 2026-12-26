@@ -65,11 +65,23 @@ export async function mayLeave(): Promise<boolean> {
   return !warning || (await confirmDialog({ title: "Unsaved changes", text: warning, confirm: "Leave", danger: true }));
 }
 
+/**
+ * Each history entry the admin makes carries its position, so Back and Forward know how far they
+ * moved. Entries from before the admin loaded have none and count as position 0.
+ */
+const positionOf = (state: unknown): number => (typeof (state as { position?: unknown } | null)?.position === "number" ? (state as { position: number }).position : 0);
+
+/** Adds a history entry for an admin address. Every push in the admin goes through here. */
+export const pushAddress = (url: string): void => history.pushState({ position: positionOf(history.state) + 1 }, "", url);
+
+/** Changes the current history entry's address and keeps its position. */
+export const replaceAddress = (url: string): void => history.replaceState({ position: positionOf(history.state) }, "", url);
+
 /** With `leave`, goes without asking: the person was asked already, or has logged out. */
 export async function navigate(path: string, options: { replace?: boolean; leave?: boolean } = {}): Promise<void> {
   if (!options.leave && !(await mayLeave())) return;
-  if (options.replace) history.replaceState(null, "", href(path));
-  else history.pushState(null, "", href(path));
+  if (options.replace) replaceAddress(href(path));
+  else pushAddress(href(path));
   await render();
 }
 
@@ -91,7 +103,7 @@ function closeDialogs(): void {
 }
 
 export async function render(): Promise<void> {
-  shownAddress = location.pathname + location.search;
+  shownPosition = positionOf(history.state);
   const turn = ++router.opened;
   const isCurrent = () => turn === router.opened;
   for (const cleanup of router.cleanups.splice(0)) cleanup();
@@ -114,20 +126,34 @@ export async function render(): Promise<void> {
   await router.notFound({ params: {}, query, onLeave, isCurrent });
 }
 
-/** The address the open screen was drawn for, so Back or Forward can be undone while the person decides. */
-// Set by every render; empty until the first one, which runs before any Back or Forward can.
-let shownAddress = "";
+/** The history position the open screen was drawn for; set by every render. */
+let shownPosition = 0;
 
 /**
- * Back and Forward have already changed the address when the page hears of them, so with unsaved
- * work the old address is put back first and the person is asked; going ahead moves to the new one.
+ * Where a Back or Forward is in its handling. Undoing: the step back to the open screen while the
+ * person decides, which draws nothing. Confirmed: the step to where they asked to go, after Leave.
  */
-async function leaveByHistory(): Promise<void> {
-  const wanted = location.pathname + location.search;
-  if (router.current?.leaveWarning?.()) {
-    history.pushState(null, "", shownAddress);
-    if (!(await mayLeave())) return;
-    history.pushState(null, "", wanted);
+let historyStep: "none" | "undoing" | "confirmed" = "none";
+
+/**
+ * Back and Forward have already moved when the page hears of them. With unsaved work the move is
+ * undone by going the same distance the other way, so no entry is added or lost, and the person is
+ * asked; going ahead repeats the move.
+ */
+export async function leaveByHistory(event: Pick<PopStateEvent, "state">, ask: () => Promise<boolean> = mayLeave): Promise<void> {
+  if (historyStep === "undoing") return void (historyStep = "none");
+  if (historyStep === "confirmed") {
+    historyStep = "none";
+    return render();
+  }
+  const distance = positionOf(event.state) - shownPosition;
+  if (distance !== 0 && router.current?.leaveWarning?.()) {
+    historyStep = "undoing";
+    history.go(-distance);
+    if (!(await ask())) return;
+    historyStep = "confirmed";
+    history.go(distance);
+    return;
   }
   await render();
 }
@@ -142,7 +168,7 @@ export function interceptLinks(root: HTMLElement): void {
     event.preventDefault();
     void navigate(url.pathname.slice(router.base.length) + url.search || "/");
   });
-  window.addEventListener("popstate", () => void leaveByHistory());
+  window.addEventListener("popstate", (event) => void leaveByHistory(event));
   window.addEventListener("beforeunload", (event) => {
     if (router.current?.leaveWarning?.()) event.preventDefault();
   });

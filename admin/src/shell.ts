@@ -21,16 +21,17 @@ interface RailItem {
 const ITEMS: RailItem[] = [
   { key: "dashboard", label: "Dashboard", description: "Overview and recent activity", to: "/", icon: "dashboard", visible: () => true },
   { key: "posts", label: "Posts", description: "Write and edit your posts", to: "/posts", icon: "posts", count: "posts", visible: () => true },
+  { key: "projects", label: "Projects", description: "Your work and apps", to: "/projects", icon: "projects", count: "projects", visible: () => can("pagesProjects") },
   { key: "notes", label: "Notes", description: "Quick thoughts and snippets", to: "/notes", icon: "notes", count: "notes", visible: () => true },
   { key: "pages", label: "Pages", description: "About, contact and other pages", to: "/pages", icon: "pages", count: "pages", visible: () => can("pagesProjects") },
   { key: "media", label: "Media", description: "Images and files", to: "/media", icon: "media", count: "media", visible: () => true },
-  { key: "projects", label: "Projects", description: "Your work and apps", to: "/projects", icon: "projects", count: "projects", visible: () => can("pagesProjects") },
   { key: "messages", label: "Messages", description: "Contact form and comments", to: "/messages", icon: "messages", count: "messages", visible: () => can("messages") },
 ];
 
 const SETTINGS_ITEMS: RailItem[] = [
   { key: "appearance", label: "Appearance", description: "Theme, menus, home page", to: "/appearance", icon: "appearance", visible: () => can("menusTheme") },
   { key: "integrations", label: "Integrations", description: "Payments, analytics, embeds", to: "/integrations", icon: "integrations", visible: () => can("settings") },
+  { key: "tools", label: "Tools", description: "Import and export", to: "/tools", icon: "tools", visible: () => can("settings") },
   { key: "settings", label: "Settings", description: "Site, SEO, email, security", to: "/settings", icon: "settings", visible: () => can("settings") },
   { key: "users", label: "Users", description: "Who can sign in", to: "/users", icon: "users", visible: () => can("users") },
 ];

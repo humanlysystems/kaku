@@ -11,7 +11,7 @@ import type { Message, MessageStatus } from "../components/messages-format";
 import { type Folder as MessageFolder, reader, type ReaderActions } from "../components/messages-reader";
 import { busy, chips, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, toast } from "../components/ui";
 import { h, replace } from "../dom";
-import { href, type Screen } from "../router";
+import { href, pushAddress, replaceAddress, type Screen } from "../router";
 import { can } from "../session";
 import { refreshRail } from "../shell";
 
@@ -91,7 +91,7 @@ function render(params: URLSearchParams): HTMLElement {
   let data: MessagePage | null = null;
   let commentCounts: CommentPage["counts"] | null = null;
 
-  const setAddress = (push: boolean) => (push ? history.pushState : history.replaceState).call(history, null, "", href(addressFor(state)));
+  const setAddress = (push: boolean) => (push ? pushAddress : replaceAddress)(href(addressFor(state)));
 
   function drawChips(): void {
     const counts = data?.counts ?? {};

@@ -9,7 +9,7 @@ import { themesTab } from "../components/appearance-themes-tab";
 import { allThemes } from "../components/appearance-themes";
 import { busy, button, linkButton, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
 import { h, replace } from "../dom";
-import { adminPath, href, render, type Screen } from "../router";
+import { adminPath, href, pushAddress, render, replaceAddress, type Screen } from "../router";
 import { can, session } from "../session";
 
 type TabKey = "themes" | "style" | "menus" | "layouts";
@@ -44,7 +44,7 @@ function keepDraftOnAppearanceLinks(event: MouseEvent): void {
   const url = new URL(link.href, location.href);
   if (url.origin !== location.origin || !isAppearancePath(url.pathname.slice(href("/").length) || "/")) return;
   event.preventDefault();
-  history.pushState(null, "", url.pathname);
+  pushAddress(url.pathname);
   void render();
 }
 
@@ -86,7 +86,7 @@ function takeThemeFromPreview(current: AppearanceStore, query: URLSearchParams, 
   const chosen = allThemes().find((theme) => theme.name === query.get("use"));
   if (!chosen) return;
   if (current.appearance.theme !== chosen.name) current.switchTheme(chosen.name);
-  history.replaceState(null, "", href(tab.path));
+  replaceAddress(href(tab.path));
 }
 
 function loading(tab: TabKey): HTMLElement[] {

@@ -9,7 +9,7 @@ import { loadUploadedThemes, uploadedDefinition, type UploadedVersion } from "..
 import { emptyState, notice, errorMessage } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
-import { href, navigate, router, type Screen } from "../router";
+import { href, navigate, replaceAddress, router, type Screen } from "../router";
 import { can } from "../session";
 
 interface PreviewPage {
@@ -104,7 +104,7 @@ const screen: Screen = {
     pagePicker.value = view.page;
     const switcher = themeSwitcher(theme);
     const keepInAddress = () => {
-      history.replaceState(null, "", href(themePreviewPath(theme.name, view)));
+      replaceAddress(href(themePreviewPath(theme.name, view)));
       switcher.refresh(view, active);
     };
     switcher.refresh(view, active);

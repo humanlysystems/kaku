@@ -43,16 +43,16 @@ export function uploadScreen(source: ImportSourceName, initial: UploadState | nu
   const picker = h("input", { type: "file", class: "vh", accept: ACCEPT[source], tabindex: "-1", "aria-hidden": "true" });
   const message = h("div", { class: "imp-message" });
   const panelHolder = h("div", {});
-  const continueButton = button("Continue", () => state && void navigate(`/integrations/import/${source}/${state.id}`), { disabled: !state });
+  const continueButton = button("Continue", () => state && void navigate(`/tools/import/${source}/${state.id}`), { disabled: !state });
 
   const cancel = h("a", {
     class: "btn2",
-    href: href("/integrations#import"),
+    href: href("/tools"),
     onclick: (event: MouseEvent) => {
       if (!state) return;
       event.preventDefault();
       // The file was read and kept for the preview; Cancel forgets it.
-      void api.delete(`/imports/${state.id}`).catch(() => undefined).finally(() => void navigate("/integrations#import"));
+      void api.delete(`/imports/${state.id}`).catch(() => undefined).finally(() => void navigate("/tools"));
     },
   }, "Cancel");
 

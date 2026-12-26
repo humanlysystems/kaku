@@ -115,7 +115,7 @@ function skippedGroup(view: ImportView): HTMLElement | null {
             try {
               const retried = await withRecentSignIn(() => api.post(`/imports/${view.import.id}/retry-images`), "Copying images");
               if (!retried) return;
-              await navigate(`/integrations/import/${view.import.source}/${view.import.id}`, { replace: true });
+              await navigate(`/tools/import/${view.import.source}/${view.import.id}`, { replace: true });
             } catch (error) {
               toast(errorMessage(error), "error");
             }
@@ -169,6 +169,6 @@ function redirectsGroup(view: ImportView): HTMLElement | null {
 
 export function doneScreen(view: ImportView): HTMLElement {
   if (!view.report) return importFrame(view.import.source, 5, [], [notice("This import has no report.", "info")]);
-  const actions = [linkButton("Import another file", `/integrations/import/${view.import.source}`, { kind: "btn2" }), linkButton("View posts", "/posts")];
+  const actions = [linkButton("Import another file", `/tools/import/${view.import.source}`, { kind: "btn2" }), linkButton("View posts", "/posts")];
   return importFrame(view.import.source, 5, actions, [...headline(view), importedGroup(view), skippedGroup(view), changedGroup(view), redirectsGroup(view)]);
 }

@@ -12,7 +12,7 @@ import { type CheckResponse, checkList, checkStatus, manifestFacts, problemsTabl
 import { themePreviewPath } from "../components/appearance-themes";
 import { sizeText, type UploadLimits, useUploadedThemes, type ThemesResponse } from "../components/uploaded-themes";
 import { busy, button, emptyState, errorMessage, linkButton, notice, toast } from "../components/ui";
-import { href, navigate, type Screen, type ScreenContext } from "../router";
+import { href, navigate, replaceAddress, type Screen, type ScreenContext } from "../router";
 import { can } from "../session";
 
 const UPLOAD_PATH = "/appearance/themes/upload";
@@ -96,7 +96,7 @@ function uploadScreen(limits: UploadLimits, restored: CheckResponse | null, cont
         if (!checked || !context.isCurrent()) return;
         result = checked.value;
         // Only a passed check is kept on the server, so only it gets an address of its own.
-        history.replaceState(null, "", href(result.check.passed && result.version ? `${UPLOAD_PATH}/${result.version.id}` : UPLOAD_PATH));
+        replaceAddress(href(result.check.passed && result.version ? `${UPLOAD_PATH}/${result.version.id}` : UPLOAD_PATH));
         draw();
       } catch (error) {
         message.replaceChildren(notice(errorMessage(error), "danger", "warning"));
@@ -118,7 +118,7 @@ async function restoredCheck(context: ScreenContext): Promise<CheckResponse | nu
   try {
     return await api.get<CheckResponse>(`/appearance/themes/versions/${encodeURIComponent(versionId)}/check`);
   } catch (error) {
-    history.replaceState(null, "", href(UPLOAD_PATH));
+    replaceAddress(href(UPLOAD_PATH));
     toast(errorMessage(error), "error");
     return null;
   }

@@ -5,7 +5,7 @@ import { api } from "../api";
 import { signInCard } from "../components/signin-card";
 import { errorMessage, notice, setBusy } from "../components/ui";
 import { h } from "../dom";
-import { href, type Screen } from "../router";
+import { href, replaceAddress, type Screen } from "../router";
 import { ADD_PASSKEY_PATH } from "../session";
 import { finishSignIn } from "./signin";
 
@@ -13,7 +13,7 @@ const screen: Screen = {
   bare: true,
   render() {
     const token = location.hash.slice(1);
-    history.replaceState(null, "", location.pathname);
+    replaceAddress(location.pathname);
     if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
       return signInCard("This invite link is not complete", "Open the link from the email again, or ask the person who invited you for a new one.", h("a", { class: "link", href: href("/login") }, "Back to sign in"));
     }

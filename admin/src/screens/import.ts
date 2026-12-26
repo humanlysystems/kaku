@@ -1,7 +1,7 @@
-// Integrations › Import: /integrations/import/:source is the upload step, and
-// /integrations/import/:source/:id shows an import by its state: the preview before it starts, the
+// Tools › Import: /tools/import/:source is the upload step, and
+// /tools/import/:source/:id shows an import by its state: the preview before it starts, the
 // progress while it runs (asking the server again every few seconds), and the report once it ends.
-// Owners only, like every integration.
+// Owners only.
 
 import { api } from "../api";
 import { h } from "../dom";
@@ -29,7 +29,7 @@ function upload(source: keyof typeof IMPORT_SOURCE_NAMES): HTMLElement {
   api
     .get<{ import: { id: string; source: string; status: string } | null }>("/imports/active")
     .then(async ({ import: active }) => {
-      if (active && RUNNING.has(active.status)) return navigate(`/integrations/import/${active.source}/${active.id}`, { replace: true });
+      if (active && RUNNING.has(active.status)) return navigate(`/tools/import/${active.source}/${active.id}`, { replace: true });
       const ready = active && active.source === source ? await api.get<{ found: ImportFound }>(`/imports/${active.id}`) : null;
       stop();
       holder.replaceChildren(uploadScreen(source, ready && active ? { id: active.id, found: ready.found } : null));
@@ -76,7 +76,7 @@ function importPage(id: string, context: ScreenContext): HTMLElement {
 }
 
 const screen: Screen = {
-  rail: "integrations",
+  rail: "tools",
   render(context) {
     const source = context.params.source ?? "";
     if (!isImportSource(source)) return notFoundPage("Import");

@@ -1,11 +1,11 @@
 // What the import screens share (ImportUpload, ImportPreview, ImportProgress and ImportDone
-// mockups): the answer of GET /imports/:id, the frame with "← Integrations", the title and the five
+// mockups): the answer of GET /imports/:id, the frame with "← Tools", the title and the five
 // steps, and the rows of a card with a label, a line under it and a value on the right.
 
 import { type Child, h, uid } from "../dom";
 import { icon } from "../icons";
 import { pageHead } from "./ui";
-import { backToIntegrations } from "./integration-page";
+import { href } from "../router";
 
 export const IMPORT_SOURCE_NAMES = { wordpress: "WordPress", ghost: "Ghost", tumblr: "Tumblr", medium: "Medium", substack: "Substack", blogger: "Blogger" } as const;
 export type ImportSourceName = keyof typeof IMPORT_SOURCE_NAMES;
@@ -78,7 +78,7 @@ export function importSteps(current: number): HTMLElement {
 
 /** The page frame: back link, title with the screen's buttons, the steps, then the screen's sections. */
 export function importFrame(source: ImportSourceName, step: number, actions: Child[], main: Child[]): HTMLElement {
-  return h("div", { class: "int-stack" }, backToIntegrations("#import"), pageHead(`Import from ${IMPORT_SOURCE_NAMES[source]}`, { actions }), importSteps(step), h("div", { class: "imp-main" }, main));
+  return h("div", { class: "int-stack" }, h("a", { class: "int-back", href: href("/tools") }, "← Tools"), pageHead(`Import from ${IMPORT_SOURCE_NAMES[source]}`, { actions }), importSteps(step), h("div", { class: "imp-main" }, main));
 }
 
 /** A titled card, as the mockups' grey heading over a white card, with an optional note under it. */

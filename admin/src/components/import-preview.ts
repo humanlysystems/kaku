@@ -97,7 +97,7 @@ export function previewScreen(view: ImportView): HTMLElement {
       try {
         const started = await withRecentSignIn(() => api.post(`/imports/${view.import.id}/start`, body), "Importing");
         if (!started) return;
-        await navigate(`/integrations/import/${source}/${view.import.id}`, { replace: true });
+        await navigate(`/tools/import/${source}/${view.import.id}`, { replace: true });
       } catch (error) {
         message.replaceChildren(notice(errorMessage(error), "danger", "warning"));
       }
@@ -105,13 +105,13 @@ export function previewScreen(view: ImportView): HTMLElement {
   });
   const cancel = h("a", {
     class: "btn2",
-    href: href("/integrations#import"),
+    href: href("/tools"),
     onclick: (event: MouseEvent) => {
       event.preventDefault();
       void api
         .delete(`/imports/${view.import.id}`)
         .catch((error: unknown) => toast(errorMessage(error), "error"))
-        .finally(() => void navigate("/integrations#import"));
+        .finally(() => void navigate("/tools"));
     },
   }, "Cancel");
 

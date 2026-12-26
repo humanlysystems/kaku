@@ -1,7 +1,7 @@
 // Settings › Site versions (SettingsVersions and VersionsMakeLive mockups): the frozen copies of the
 // public site, Make live for an earlier one, and the backups that exist outside Kaku.
 
-import { api, apiConfig, ApiError, type ApiErrorBody } from "../api";
+import { api, ApiError } from "../api";
 import { h, uid } from "../dom";
 import { formatDate, formatDateTime } from "./format";
 import type { MaintenanceState } from "./maintenance";
@@ -242,59 +242,8 @@ async function makeLive(version: SiteVersion, scheduled: Scheduled[], reload: ()
   }
 }
 
-const EXPORT_FALLBACK_NAME = "site-export.zip";
-
-/** Reads the export; a refusal comes back as JSON in the API's error shape, so it throws an ApiError. */
-async function fetchExport(): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(`${apiConfig.base}/export`, { credentials: "same-origin", cache: "no-store" });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({ error: "bad_response", message: "The export could not be made. Try again." }))) as ApiErrorBody;
-    throw new ApiError(response.status, body);
-  }
-  const disposition = response.headers.get("Content-Disposition") ?? "";
-  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? EXPORT_FALLBACK_NAME;
-  return { blob: await response.blob(), filename };
-}
-
-/** Saves a downloaded file through a temporary object address, as the export is fetched, not followed. */
-function saveFile(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = h("a", { href: url, download: filename, class: "vh" });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url));
-}
-
-/**
- * Download zip. It is a link to the export, but a click fetches it instead, so a request for a fresh
- * sign-in can show the "Confirm it's you" dialog and then start the download.
- */
-function exportLink(): HTMLElement {
-  const link = h("a", { class: "set-row-btn", href: `${apiConfig.base}/export`, download: EXPORT_FALLBACK_NAME }, "Download zip");
-  let running = false;
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    if (running) return;
-    running = true;
-    link.setAttribute("aria-disabled", "true");
-    toast("Preparing the export…");
-    withRecentSignIn(fetchExport, "Exporting everything")
-      .then((result) => result && saveFile(result.value.blob, result.value.filename))
-      .catch((error: unknown) => toast(errorMessage(error), "error"))
-      .finally(() => {
-        running = false;
-        link.removeAttribute("aria-disabled");
-      });
-  });
-  return link;
-}
-
-function exportGroup(): HTMLElement {
-  return group("Export and backups", [
-    valueRow("Export everything", "Every post, page and project as an HTML file, plus all media. Asks you to confirm it’s you if your sign-in is older than 10 minutes.", exportLink()),
-    valueRow("Database backups", "Cloudflare D1 Time Travel", "Any minute in the last 30 days"),
-  ]);
+function backupsGroup(): HTMLElement {
+  return group("Backups", [valueRow("Database backups", "Cloudflare D1 Time Travel", "Any minute in the last 30 days")], "Export everything is in Tools › Export.");
 }
 
 /** Runs a maintenance change behind a fresh sign-in, then redraws the panel and the frame's notice. */
@@ -380,7 +329,7 @@ function recoveryGroup(): HTMLElement {
 }
 
 function backups(): HTMLElement {
-  return h("div", { class: ["set-wide", "set-split"] }, h("div", { class: "set-split-part" }, exportGroup()), h("div", { class: "set-split-part" }, recoveryGroup()));
+  return h("div", { class: ["set-wide", "set-split"] }, h("div", { class: "set-split-part" }, backupsGroup()), h("div", { class: "set-split-part" }, recoveryGroup()));
 }
 
 const noVersions = () => h("section", { class: ["panel", "set-wide"] }, emptyState("No site versions yet", "Each publish makes a site version, and they are listed here."));

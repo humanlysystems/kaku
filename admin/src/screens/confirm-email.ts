@@ -7,7 +7,7 @@ import { api } from "../api";
 import { signInCard } from "../components/signin-card";
 import { errorMessage, notice, setBusy, toast } from "../components/ui";
 import { h } from "../dom";
-import { href, navigate, type Screen } from "../router";
+import { href, navigate, replaceAddress, type Screen } from "../router";
 import { loadMe } from "../session";
 
 const TOKEN = /^[A-Za-z0-9_-]{20,100}$/;
@@ -16,7 +16,7 @@ const screen: Screen = {
   bare: true,
   render() {
     const token = location.hash.slice(1);
-    history.replaceState(null, "", location.pathname);
+    replaceAddress(location.pathname);
     if (!TOKEN.test(token)) {
       return signInCard("This link is not complete", "Open the link from the email again, or ask for a new one from Your account.", h("a", { class: "link", href: href("/login") }, "Back to sign in"));
     }

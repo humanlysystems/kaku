@@ -11,6 +11,8 @@ export const CLOUDFLARE_TOKEN_KEY_NAME = "cloudflare-usage";
 /** Cloudflare account IDs are 32 lowercase hex characters. */
 export const CLOUDFLARE_ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
+// Cloudflare's schema names its string scalar `string`, in lower case, as every query in its docs
+// declares it (`$accountTag: string!`); `String!` is not its type for account and zone tags.
 /** Adaptive datasets keep at least 31 days on every plan; used when the settings node does not answer for one. */
 const FALLBACK_MAX_SECONDS = 31 * 86_400;
 /** A window narrower than an hour would split a month into hundreds of requests; such an answer is not trusted. */

@@ -1,4 +1,4 @@
-// Maintenance mode (MainMaintenance mockup and the Recovery panel of SettingsVersions): the notice
+// Maintenance mode (the Recovery panel of the SettingsVersions mockup): the notice
 // every signed-in person sees while the database is being restored, and the owner's controls.
 
 import { api } from "../api";

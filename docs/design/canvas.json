@@ -18,15 +18,6 @@
    "title": "01 · Sign in (/ctrl)",
    "expand": "fill"
   },
-  "Main.dc.html": {
-   "x": 1520,
-   "y": 40,
-   "w": 1440,
-   "h": 1040,
-   "title": "02 · Dashboard",
-   "expand": "fill",
-   "is_interactive": true
-  },
   "Posts.dc.html": {
    "x": 3040,
    "y": 40,
@@ -213,39 +204,12 @@
    "expand": "fill",
    "is_interactive": true
   },
-  "MainDark.dc.html": {
-   "x": 1520,
-   "y": -1160,
-   "w": 1440,
-   "h": 1040,
-   "title": "01b · Dashboard, dark",
-   "expand": "fill",
-   "is_interactive": true
-  },
   "LoginCode.dc.html": {
    "x": 0,
    "y": 7620,
    "w": 1440,
    "h": 960,
    "title": "01b · Sign in, enter the code",
-   "expand": "fill",
-   "is_interactive": true
-  },
-  "MainFailed.dc.html": {
-   "x": 1520,
-   "y": 7620,
-   "w": 1440,
-   "h": 1180,
-   "title": "02c · Dashboard, publish failed",
-   "expand": "fill",
-   "is_interactive": true
-  },
-  "MainMaintenance.dc.html": {
-   "x": 3040,
-   "y": 7620,
-   "w": 1440,
-   "h": 1180,
-   "title": "02d · Dashboard, maintenance mode",
    "expand": "fill",
    "is_interactive": true
   },
@@ -336,15 +300,6 @@
    "w": 1440,
    "h": 1120,
    "title": "12b · Site versions, Make live",
-   "expand": "fill",
-   "is_interactive": true
-  },
-  "LoadingDashboard.dc.html": {
-   "x": 0,
-   "y": 12800,
-   "w": 1440,
-   "h": 960,
-   "title": "Skeleton · Dashboard",
    "expand": "fill",
    "is_interactive": true
   },
@@ -919,10 +874,6 @@
  "order": [
   "Login.dc.html",
   "LoginCode.dc.html",
-  "Main.dc.html",
-  "MainDark.dc.html",
-  "MainFailed.dc.html",
-  "MainMaintenance.dc.html",
   "Posts.dc.html",
   "PostsPaged.dc.html",
   "Editor.dc.html",
@@ -961,7 +912,6 @@
   "Users.dc.html",
   "UserManage.dc.html",
   "Account.dc.html",
-  "LoadingDashboard.dc.html",
   "LoadingList.dc.html",
   "LoadingEditor.dc.html",
   "LoadingMedia.dc.html",

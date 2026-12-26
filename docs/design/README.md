@@ -13,10 +13,7 @@ Sign-in and dashboard
 | Sign in | `Login.dc.html` |
 | Sign in, enter the code | `LoginCode.dc.html` |
 | Add your passkey, where everyone must use one | `PasskeyRequired.dc.html` |
-| Dashboard | `Main.dc.html` |
-| Dashboard, dark | `MainDark.dc.html` |
-| Dashboard, publish failed | `MainFailed.dc.html` |
-| Dashboard, maintenance mode | `MainMaintenance.dc.html` |
+| Dashboard, light and dark | `Dashboard.dc.html` |
 | Rail closed, the default | `RailClosed.dc.html` |
 | Rail open on hover or keyboard focus | `Sidebar.dc.html` |
 
@@ -135,7 +132,6 @@ Loading and missing pages
 
 | Screen | File |
 | --- | --- |
-| Dashboard loading | `LoadingDashboard.dc.html` |
 | Lists loading | `LoadingList.dc.html` |
 | Editor loading | `LoadingEditor.dc.html` |
 | Media loading | `LoadingMedia.dc.html` |

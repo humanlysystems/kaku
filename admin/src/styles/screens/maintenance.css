@@ -1,4 +1,4 @@
-/* Maintenance mode (MainMaintenance mockup): the amber notice, the paused New post button, and the
+/* Maintenance mode: the amber notice, the paused New post button, and the
    two halves under Site versions (Export and backups beside Recovery). */
 
 .maint-holder:empty { display: none; }

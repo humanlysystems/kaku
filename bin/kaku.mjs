@@ -58,6 +58,12 @@ function endSessions(args) {
   console.log(dryRun ? "Dry run: nothing changed." : "Everyone is signed out. Each person signs in again with a passkey or an emailed code.");
 }
 
+/** The admin's address as Settings › Security stores it; /ctrl until someone changes it. */
+function storedAdminPath(local, configFile) {
+  const settings = d1("SELECT value_json FROM settings WHERE key = 'security'", local, { configFile })[0]?.results?.[0];
+  return settings ? (JSON.parse(settings.value_json).adminPath ?? "/ctrl") : "/ctrl";
+}
+
 function resetOwner(args) {
   const email = (option(args, "--email") ?? "").trim().toLowerCase();
   if (!EMAIL.test(email)) fail("give the owner's address: kaku reset-owner --email you@example.com");
@@ -65,8 +71,7 @@ function resetOwner(args) {
   const configFile = option(args, "--config") ?? "wrangler.jsonc";
   const origin = parseJsonc(readFileSync(configFile, "utf8")).vars?.SITE_ORIGIN;
   if (!origin) fail(`${configFile} has no SITE_ORIGIN`);
-  const settings = d1("SELECT value_json FROM settings WHERE key = 'security'", local, { configFile })[0]?.results?.[0];
-  const adminPath = settings ? JSON.parse(settings.value_json).adminPath ?? "/ctrl" : "/ctrl";
+  const adminPath = storedAdminPath(local, configFile);
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const id = randomUUID().replace(/-/g, "");
@@ -99,7 +104,7 @@ function createOwner(args) {
   d1(firstOwnerSql({ userId, email, auditId: randomUUID().replace(/-/g, ""), now: new Date().toISOString() }), local, { configFile });
   const created = d1(`SELECT 1 AS made FROM users WHERE id = '${userId}'`, local, { configFile })[0]?.results?.[0];
   if (!created) return console.log("The site already has an account, so no owner was added. An owner who lost every passkey runs: kaku reset-owner --email <address>");
-  console.log(`Owner account made for ${email}.\n\nSign in at ${origin}/ctrl: type that address and Kaku emails a sign-in code. Then add a passkey.`);
+  console.log(`Owner account made for ${email}.\n\nSign in at ${origin}${storedAdminPath(local, configFile)}: type that address and Kaku emails a sign-in code. Then add a passkey.`);
 }
 
 const [command, ...rest] = process.argv.slice(2);

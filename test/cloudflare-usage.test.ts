@@ -106,11 +106,13 @@ describe("the dashboard's Cloudflare row", () => {
     expect(meter("d1StorageBytes")).toMatchObject({ used: 300 * 1024 ** 2, included: 5 * 1024 ** 3 });
     expect(meter("durableObjectRequests")).toMatchObject({ used: 2_000_000, included: 1_000_000 });
     expect(meter("durableObjectGbSeconds")).toMatchObject({ used: 500_000, included: 400_000, unit: "gbSeconds" });
-    // The newest reading of each namespace, added up.
+    expect(meter("durableObjectRowsRead").used).toBe(1_000_000);
+    expect(meter("durableObjectRowsWritten")).toMatchObject({ used: 52_000_000, included: 50_000_000 });
+    // The newest reading of each of this Worker's namespaces, added up; another Worker's is left out.
     expect(meter("durableObjectStorageBytes").used).toBe(3 * 1024 ** 2);
     // Over the allowances: 2M Worker requests at $0.30 a million, 1M Durable Objects requests at
-    // $0.15 a million and 100,000 GB-s at $12.50 a million.
-    expect(row.usage!.estimate).toBe(5 + 0.6 + 0.15 + 1.25);
+    // $0.15 a million, 100,000 GB-s at $12.50 a million and 2M rows written at $1 a million.
+    expect(row.usage!.estimate).toBe(5 + 0.6 + 0.15 + 1.25 + 2);
   });
 
   it("shows the other meters when one dataset fails", async () => {

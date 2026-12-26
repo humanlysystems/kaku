@@ -146,10 +146,10 @@ function usagePanel(usage: Usage | null, error: string | null): HTMLElement {
       "div",
       { class: "dash-meters" },
       usage.meters.map((one) =>
-        h("div", { class: "dash-mt" }, h("div", { class: "dash-ml" }, h("span", {}, one.label), h("b", {}, amount(one.used, one.unit), " ", h("em", {}, `of ${amount(one.included, one.unit)}`))), meter(one.included ? one.used / one.included : 0, one.used > one.included ? "dash-meter-over" : undefined)),
+        h("div", { class: "dash-mt" }, h("div", { class: "dash-ml" }, h("span", {}, one.label), h("b", {}, amount(one.used, one.unit), " ", h("em", {}, `of ${one.unit === "ms" ? count(one.included) : amount(one.included, one.unit)}`))), meter(one.included ? one.used / one.included : 0, one.used > one.included ? "dash-meter-over" : undefined)),
       ),
     ),
-    h("span", { class: ["dash-sub", "dash-cost-foot"] }, "From Cloudflare’s usage for this site and its published prices. Your invoice may differ: other Workers on the account share the plan."),
+    h("span", { class: ["dash-sub", "dash-cost-foot"] }, "From Cloudflare's usage for this site and its published prices. Your invoice may differ: other Workers on the account share the plan."),
   );
   return section;
 }

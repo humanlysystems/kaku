@@ -16,6 +16,9 @@ function queueId(name, configPath) {
   return status === 0 ? (QUEUE_ID.exec(stdout ?? "")?.[1] ?? null) : null;
 }
 
+/** R2's analytics name a bucket in a jurisdiction with the jurisdiction first: eu_media. */
+const bucketName = (bucket) => (bucket?.bucket_name ? (bucket.jurisdiction ? `${bucket.jurisdiction}_${bucket.bucket_name}` : bucket.bucket_name) : undefined);
+
 /**
  * The deploy arguments that set KAKU_RESOURCES, or none when a resource cannot be read. Without them
  * the panel asks for a deploy through `npm run deploy` rather than counting other Workers' usage.
@@ -26,7 +29,7 @@ export function siteResourcesArgs(configPath, workerName) {
   const bucket = (config.r2_buckets ?? []).find((one) => one.binding === "MEDIA");
   const queueNames = [...new Set((config.queues?.producers ?? []).map((one) => one.queue))];
   const queueIds = queueNames.map((name) => queueId(name, configPath));
-  const resources = { worker: workerName ?? config.name, databaseId: database?.database_id, bucket: bucket?.bucket_name, queueIds };
+  const resources = { worker: workerName ?? config.name, databaseId: database?.database_id, bucket: bucketName(bucket), queueIds };
   if (!resources.worker || !resources.databaseId || !resources.bucket || queueIds.length === 0 || queueIds.includes(null)) {
     console.warn("\nThe Dashboard's Cloudflare usage panel stays off: this site's database, bucket or queue IDs could not be read.");
     return [];

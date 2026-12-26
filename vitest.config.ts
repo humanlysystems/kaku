@@ -63,8 +63,8 @@ const SITE_RESOURCES = Buffer.from(JSON.stringify({ worker: "kaku-test", databas
 const SITE_FILTERS: Record<string, string> = {
   workersInvocationsAdaptive: 'scriptName: "kaku-test"',
   durableObjectsInvocationsAdaptiveGroups: 'scriptName: "kaku-test"',
-  durableObjectsPeriodicGroups: 'scriptName: "kaku-test"',
-  durableObjectsStorageGroups: 'scriptName: "kaku-test"',
+  // The periodic dataset has no scriptName; it is filtered by the namespaces invocations name.
+  durableObjectsPeriodicGroups: `namespaceId_in: ["${"c".repeat(32)}", "${"d".repeat(32)}"]`,
   d1AnalyticsAdaptiveGroups: 'databaseId: "00000000-0000-4000-8000-000000000001"',
   d1StorageAdaptiveGroups: 'databaseId: "00000000-0000-4000-8000-000000000001"',
   r2OperationsAdaptiveGroups: 'bucketName: "kaku-media"',
@@ -92,6 +92,9 @@ async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   // A usage query must be filtered to this site; one that is not would count other Workers too.
   const unfiltered = Object.entries(SITE_FILTERS).find(([dataset, filter]) => query.includes(`: ${dataset}(`) && !query.includes(filter));
   if (unfiltered) return Response.json({ data: null, errors: [{ message: `${unfiltered[0]} was not filtered to this site` }] });
+  // D1 and Durable Objects datasets take dates; the others take times, as Cloudflare's schema types them.
+  const dated = /: (d1AnalyticsAdaptiveGroups|d1StorageAdaptiveGroups|durableObjects\w+)\(/.test(query);
+  if (/rows: \w+\(/.test(query) && !query.includes(dated ? "$start: Date!" : "$start: Time!")) return Response.json({ data: null, errors: [{ message: "wrong type for $start" }] });
   if (query.includes("rumPageloadEventsAdaptiveGroups")) {
     for (const [, alias] of query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)) {
       const start = variables[`${alias!.replace(/(days|paths|refs|total)$/, "")}s`]!;
@@ -107,10 +110,10 @@ async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   if (query.includes("r2StorageAdaptiveGroups")) // Oldest first, as rows from several windows arrive: the newest reading must win.
 nodes.rows = [{ max: { payloadSize: 1, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-25T00:00:00Z" } }, { max: { payloadSize: 2 * 1024 ** 3, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "2026-12-26T00:00:00Z" } }];
   if (query.includes("d1StorageAdaptiveGroups")) nodes.rows = [{ max: { databaseSizeBytes: 300 * 1024 ** 2 }, dimensions: { databaseId: "00000000-0000-4000-8000-000000000001", date: "2026-12-26" } }];
-  if (query.includes("durableObjectsStorageGroups")) nodes.rows = [{ max: { storedBytes: 1024 ** 2 }, dimensions: { namespaceId: "publisher", date: "2026-12-26" } }, { max: { storedBytes: 2 * 1024 ** 2 }, dimensions: { namespaceId: "limiter", date: "2026-12-26" } }];
-  if (query.includes("durableObjectsInvocationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 2_000_000 } }];
-  // 500,000 GB-s at 128 MB is 4,000,000 seconds of active time, in microseconds.
-  if (query.includes("durableObjectsPeriodicGroups")) nodes.rows = [{ sum: { activeTime: 4_000_000_000_000 } }];
+  // Storage cannot be filtered by namespace: another Worker's namespace comes back too and must be dropped.
+  if (query.includes("durableObjectsStorageGroups")) nodes.rows = [{ max: { storedBytes: 1024 ** 2 }, dimensions: { namespaceIds: ["c".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 2 * 1024 ** 2 }, dimensions: { namespaceIds: ["d".repeat(32)], date: "2026-12-26" } }, { max: { storedBytes: 9 * 1024 ** 3 }, dimensions: { namespaceIds: ["e".repeat(32)], date: "2026-12-26" } }];
+  if (query.includes("durableObjectsInvocationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 1_500_000 }, dimensions: { namespaceId: "c".repeat(32) } }, { sum: { requests: 500_000 }, dimensions: { namespaceId: "d".repeat(32) } }];
+  if (query.includes("durableObjectsPeriodicGroups")) nodes.rows = [{ sum: { duration: 500_000, rowsRead: 1_000_000, rowsWritten: 52_000_000 } }];
   if (query.includes("queueMessageOperationsAdaptiveGroups")) {
     if (token === "cf-no-queues") return Response.json({ data: null, errors: [{ message: "unknown field" }] });
     nodes.rows = [{ sum: { billableOperations: 14_000 } }];

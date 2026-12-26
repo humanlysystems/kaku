@@ -58,6 +58,39 @@ async function fakeButtondown(request: Request): Promise<Response> {
   return Response.json({ id: "subscriber-test", email_address: body.email_address }, { status: 201 });
 }
 
+/**
+ * Cloudflare's GraphQL Analytics API. "cf-good-token" reads account "0123456789abcdef0123456789abcdef"
+ * and gets fixed figures per dataset; "cf-no-queues" gets an error for the Queues dataset only; any
+ * other token is refused as Cloudflare refuses it, with a 200 and an errors list.
+ */
+async function fakeCloudflareGraphql(request: Request): Promise<Response> {
+  const token = request.headers.get("authorization")?.replace("Bearer ", "");
+  const { query, variables } = (await request.json()) as { query: string; variables: Record<string, string> };
+  const refused = Response.json({ data: null, errors: [{ message: "not authorized for that account" }] });
+  if (token !== "cf-good-token" && token !== "cf-no-queues") return refused;
+  if (variables.accountTag !== "0123456789abcdef0123456789abcdef") return Response.json({ data: { viewer: { accounts: [] } } });
+  if (query.includes("settings")) return Response.json({ data: { viewer: { accounts: [{ settings: {} }] } } });
+  const nodes: Record<string, unknown[]> = {};
+  if (query.includes("rumPageloadEventsAdaptiveGroups")) {
+    for (const [, alias] of query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)) {
+      const start = variables[`${alias!.replace(/(days|paths|refs|total)$/, "")}s`]!;
+      if (alias!.endsWith("days")) nodes[alias!] = [{ count: 30, sum: { visits: 12 }, dimensions: { date: start.slice(0, 10) } }];
+      if (alias!.endsWith("paths")) nodes[alias!] = [{ count: 20, sum: { visits: 8 }, dimensions: { requestPath: "/" } }, { count: 10, sum: { visits: 4 }, dimensions: { requestPath: "/cf-top-post" } }];
+      if (alias!.endsWith("refs")) nodes[alias!] = [{ count: 9, sum: { visits: 7 }, dimensions: { refererHost: "www.google.com" } }, { count: 6, sum: { visits: 5 }, dimensions: { refererHost: "" } }, { count: 2, sum: { visits: 2 }, dimensions: { refererHost: "news.example.com" } }];
+      if (alias!.endsWith("total")) nodes[alias!] = [{ count: 15, sum: { visits: 6 } }];
+    }
+  }
+  if (query.includes("workersInvocationsAdaptive")) nodes.rows = [{ sum: { requests: 12_000_000, cpuTimeUs: 2_000_000_000 } }];
+  if (query.includes("d1AnalyticsAdaptiveGroups")) nodes.rows = [{ sum: { rowsRead: 48_000_000, rowsWritten: 86_000 } }];
+  if (query.includes("r2OperationsAdaptiveGroups")) nodes.rows = [{ sum: { requests: 1_100_000 }, dimensions: { actionType: "GetObject" } }, { sum: { requests: 2_000 }, dimensions: { actionType: "PutObject" } }, { sum: { requests: 50 }, dimensions: { actionType: "DeleteObject" } }];
+  if (query.includes("r2StorageAdaptiveGroups")) nodes.rows = [{ max: { payloadSize: 2 * 1024 ** 3, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "now" } }, { max: { payloadSize: 1, metadataSize: 0 }, dimensions: { bucketName: "kaku-media", datetime: "earlier" } }];
+  if (query.includes("queueMessageOperationsAdaptiveGroups")) {
+    if (token === "cf-no-queues") return Response.json({ data: null, errors: [{ message: "unknown field" }] });
+    nodes.rows = [{ sum: { billableOperations: 14_000 } }];
+  }
+  return Response.json({ data: { viewer: { accounts: [nodes] } } });
+}
+
 /** Turnstile always passes, except for two tokens that stand for an answer that is not JSON and an unreachable service. */
 async function fakeTurnstile(request: Request): Promise<Response> {
   const token = (await request.formData()).get("response");
@@ -90,6 +123,7 @@ export default defineConfig(async () => {
             if (host === "keyed.example.com" || host === "keyed-two.example.com") return Response.json({ data: [{ id: `saw-${request.headers.get("authorization")?.replace("Bearer ", "") ?? "no-key"}` }] });
             if (host === "rest.akismet.com") return fakeAkismet(request);
             if (host === "api.buttondown.com") return fakeButtondown(request);
+            if (host === "api.cloudflare.com") return fakeCloudflareGraphql(request);
             if (host === "redirect.example.com") return new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } });
             return new Response("No network in tests", { status: 502 });
           },

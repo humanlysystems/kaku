@@ -1,4 +1,4 @@
-// The Site group's pages: Cloudflare Web Analytics, Google Analytics and the newsletter signup with Buttondown. They use
+// The Site group's pages: Cloudflare Web Analytics, Google Analytics, Cloudflare usage and the newsletter signup with Buttondown. They use
 // the same frame as the Akismet page (IntegrationAkismet mockup): a card of rows, notes under it, Save
 // changes in the header and Remove integration at the bottom.
 
@@ -72,6 +72,29 @@ export function googleAnalyticsPage(data: IntegrationsData): HTMLElement {
 
   const remove = removeIntegration("Google Analytics", "Removing takes Google Analytics off every page and out of the privacy policy.", "/integrations/google-analytics");
   return integrationPage({ title: "Google Analytics", save, main: [site, current ? remove : null] });
+}
+
+export function cloudflareUsagePage(data: IntegrationsData): HTMLElement {
+  const { cloudflareUsage } = data;
+  const accountId = h("input", { type: "text", class: ["inp", "set-input"], value: cloudflareUsage.accountId, autocomplete: "off", spellcheck: "false", maxlength: 64, placeholder: "32 letters and digits" });
+  const token = keyInput(cloudflareUsage.hasKey, "Paste the API token");
+  const tokenRow = controlRow("API token", "My Profile › API Tokens › Create Token, with Account Analytics: Read only. Stored encrypted and never shown again", token);
+  if (cloudflareUsage.hasKey) tokenRow.querySelector(".set-hint")?.append(h("span", { class: "vh" }, ". A token is saved; paste a new one to replace it"));
+  const account = group("Account", [controlRow("Account ID", "On the Cloudflare dashboard, under your account name", accountId), tokenRow]);
+  account.append(
+    h("p", { class: "set-note" }, "The dashboard then shows visits from Cloudflare Web Analytics and what the account used this month, with a cost worked out from Cloudflare’s published prices. The token can only read analytics: it cannot change anything on your account."),
+  );
+
+  async function save(saveButton: HTMLButtonElement): Promise<void> {
+    const body: Record<string, unknown> = { accountId: accountId.value.trim() };
+    if (token.value.trim()) body.token = token.value.trim();
+    if (!(await saveWithFieldErrors(saveButton, { accountId, token }, () => api.put("/integrations/cloudflare-usage", body)))) return;
+    toast("Saved.");
+    void navigate("/integrations/cloudflare-usage", { replace: true });
+  }
+
+  const remove = removeIntegration("Cloudflare usage", "Removing deletes the token and takes visits and usage off the dashboard.", "/integrations/cloudflare-usage");
+  return integrationPage({ title: "Cloudflare usage", save, main: [account, cloudflareUsage.hasKey ? remove : null] });
 }
 
 export function newsletterPage(data: IntegrationsData): HTMLElement {

@@ -1,0 +1,92 @@
+// Calls to Cloudflare's GraphQL Analytics API with the owner's read-only token (Integrations ›
+// Cloudflare usage). Each call goes through fetchBounded, so it has a time limit, follows no
+// redirects and reads a capped number of bytes. Field names follow Cloudflare's documentation and
+// its own tools; the API is still marked beta for some datasets, so every caller expects a dataset to
+// fail on its own and shows what the others returned.
+
+import { readIntegrationKey } from "../ai/keys";
+import { fetchBounded, ProviderError } from "../ai/http";
+
+export const CLOUDFLARE_TOKEN_KEY_NAME = "cloudflare-usage";
+/** Cloudflare account IDs are 32 lowercase hex characters. */
+export const CLOUDFLARE_ACCOUNT_ID = /^[0-9a-f]{32}$/;
+const GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
+/** Adaptive datasets keep at least 31 days on every plan; used when the settings node does not answer for one. */
+const FALLBACK_MAX_SECONDS = 31 * 86_400;
+
+export const readCloudflareToken = (env: Env): Promise<string | null> => readIntegrationKey(env, CLOUDFLARE_TOKEN_KEY_NAME);
+
+/** A failure that is safe to show the owner: never the token, never Cloudflare's raw reply. */
+export class CloudflareApiError extends Error {}
+
+/** One GraphQL request. Cloudflare answers 200 with an errors list for a refused token or a bad field. */
+export async function graphql<T>(token: string, query: string, variables: Record<string, unknown>): Promise<T> {
+  let text: string;
+  try {
+    ({ text } = await fetchBounded(GRAPHQL_URL, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ query, variables }),
+    }));
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error;
+    throw new CloudflareApiError(error.status === 401 || error.status === 403 ? "Cloudflare refused the token. Check that it has Account Analytics: Read." : `Couldn't reach Cloudflare. ${error.message}`);
+  }
+  let parsed: { data?: T | null; errors?: { message?: string }[] | null };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw new CloudflareApiError("Cloudflare sent an answer Kaku could not read.");
+  }
+  if (parsed.errors?.length || !parsed.data) {
+    // Logged for the owner's Workers Logs, without the token; the admin gets a plain sentence.
+    console.error(JSON.stringify({ event: "cloudflare_graphql_failed", errors: (parsed.errors ?? []).map((one) => String(one.message ?? "").slice(0, 200)) }));
+    const denied = (parsed.errors ?? []).some((one) => /auth|permission|not authorized|access/i.test(one.message ?? ""));
+    throw new CloudflareApiError(denied ? "Cloudflare refused the token for this account. Check the account ID and that the token has Account Analytics: Read." : "Cloudflare could not answer this question.");
+  }
+  return parsed.data;
+}
+
+/** Proves the token can read analytics on that account, before Integrations saves it. */
+export async function checkCloudflareAccess(token: string, accountId: string): Promise<void> {
+  const data = await graphql<{ viewer: { accounts: unknown[] } }>(token, "query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { workersInvocationsAdaptive { enabled } } } } }", { accountTag: accountId });
+  if (!data.viewer.accounts.length) throw new CloudflareApiError("This token can't see that account. Check the account ID.");
+}
+
+export interface DatasetLimits {
+  /** The widest time range one query may cover, in seconds. */
+  maxSeconds: number;
+  /** How far back data goes, in seconds. */
+  keptSeconds: number;
+}
+
+/** Each dataset's range and retention from the settings node, which Cloudflare's docs point to instead of fixed numbers. */
+export async function datasetLimits(token: string, accountId: string, datasets: readonly string[]): Promise<Record<string, DatasetLimits>> {
+  const fields = datasets.map((name) => `${name} { maxDuration notOlderThan }`).join(" ");
+  const fallback = Object.fromEntries(datasets.map((name) => [name, { maxSeconds: FALLBACK_MAX_SECONDS, keptSeconds: FALLBACK_MAX_SECONDS }]));
+  try {
+    const data = await graphql<{ viewer: { accounts: { settings: Record<string, { maxDuration?: number; notOlderThan?: number } | null> }[] } }>(token, `query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { ${fields} } } } }`, { accountTag: accountId });
+    const settings = data.viewer.accounts[0]?.settings ?? {};
+    return Object.fromEntries(datasets.map((name) => [name, { maxSeconds: settings[name]?.maxDuration || FALLBACK_MAX_SECONDS, keptSeconds: settings[name]?.notOlderThan || FALLBACK_MAX_SECONDS }]));
+  } catch (error) {
+    // A settings node Cloudflare renamed or dropped should not take the panels down; the 31-day floor holds for adaptive datasets.
+    if (!(error instanceof CloudflareApiError)) throw error;
+    return fallback;
+  }
+}
+
+export interface TimeWindow {
+  start: Date;
+  end: Date;
+}
+
+/** Splits [start, end] into windows no wider than the dataset allows, starting no earlier than it keeps. */
+export function windows(start: Date, end: Date, limits: DatasetLimits, now: number = Date.now()): TimeWindow[] {
+  const earliest = Math.max(start.getTime(), now - limits.keptSeconds * 1000 + 60_000);
+  const step = limits.maxSeconds * 1000 - 1000;
+  const out: TimeWindow[] = [];
+  for (let from = earliest; from < end.getTime(); from += step) out.push({ start: new Date(from), end: new Date(Math.min(end.getTime(), from + step)) });
+  return out;
+}
+
+export const isoDay = (date: Date): string => date.toISOString().slice(0, 10);

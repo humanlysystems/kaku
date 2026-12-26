@@ -8,6 +8,7 @@ import { type EntryRow, getEntry } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { conflict, json, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
+import { readCloudflareToken } from "../lib/cloudflare-analytics";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
 import { sendJob } from "../publisher/ops";
@@ -69,12 +70,13 @@ async function dashboard(context: ApiContext): Promise<Response> {
   const db = context.env.DB;
   const asked = new URL(context.request.url).searchParams.get("period");
   const period: DashboardPeriod = (DASHBOARD_PERIODS as readonly string[]).includes(asked ?? "") ? (asked as DashboardPeriod) : "12m";
-  const [failed, live, media, general, seo] = await Promise.all([
+  const [failed, live, media, general, seo, integrations] = await Promise.all([
     db.prepare(`SELECT id, kind, error, updated_at, entry_id FROM publish_jobs WHERE ${STILL_FAILED} ORDER BY updated_at DESC`).all<FailedJob>(),
     db.prepare("SELECT id, generation, live_at FROM site_versions WHERE status = 'live' ORDER BY generation DESC LIMIT 1").first<{ id: string; generation: number; live_at: string }>(),
     db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes, SUM(CASE WHEN TRIM(alt) = '' AND mime LIKE 'image/%' THEN 1 ELSE 0 END) AS missing_alt FROM media WHERE trashed_at IS NULL").first<{ n: number; bytes: number; missing_alt: number | null }>(),
     readSettings(db, "general"),
     readSettings(db, "seo"),
+    readSettings(db, "integrations"),
   ]);
   const failures = failed.results;
   const viewer = { userId: session.user.id, seesAll, seesMessages: can(session.user.role, "messages"), seesActivity: can(session.user.role, "settings") };
@@ -90,6 +92,8 @@ async function dashboard(context: ApiContext): Promise<Response> {
     liveVersion: live ?? null,
     llmsTxt: seo.llmsTxt,
     shareImage: Boolean(seo.shareImageMediaId),
+    // Owners with Integrations › Cloudflare usage set up get the Visitors and Cloudflare row, which loads on its own.
+    cloudflare: viewer.seesActivity && integrations.cloudflareAccountId !== "" && Boolean(await readCloudflareToken(context.env)),
   });
 }
 

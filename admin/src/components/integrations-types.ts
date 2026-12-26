@@ -38,6 +38,8 @@ export interface IntegrationsData {
   googleAnalytics: { measurementId: string };
   /** Whether the signup form shows, and whether a Buttondown key is stored (the key itself never comes back). */
   newsletter: { enabled: boolean; hasKey: boolean };
+  /** The read-only token the dashboard uses for visits and this month's usage; the token itself never comes back. */
+  cloudflareUsage: { accountId: string; hasKey: boolean };
 }
 
 export interface AiProviderInfo {

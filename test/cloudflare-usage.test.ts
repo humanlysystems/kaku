@@ -1,0 +1,144 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { readIntegrationKey } from "../src/ai/keys";
+import { readSettings } from "../src/db/settings";
+import { costOf, PLAN_BASE_USD, projectedAmounts } from "../src/lib/cloudflare-usage";
+import { periodBuckets, sourceName } from "../src/lib/cloudflare-visitors";
+import { windows } from "../src/lib/cloudflare-analytics";
+import { call, publishEntry, signedInAs } from "./helpers";
+
+// The fake Cloudflare API in vitest.config.ts accepts these and nothing else.
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const GOOD_TOKEN = "cf-good-token";
+
+interface Row {
+  visitors: { visits: number; pageViews: number; visitsBefore: number | null; keys: string[]; topPages: { path: string; title: string | null; views: number }[]; sources: { name: string; visits: number }[] } | null;
+  visitorsError: string | null;
+  usage: { estimate: number; projected: number; meters: { id: string; used: number; included: number }[] } | null;
+  usageError: string | null;
+}
+
+const save = (cookie: string, body: Record<string, unknown>) => call("/ctrl/api/integrations/cloudflare-usage", { method: "PUT", body, cookie });
+
+describe("Integrations › Cloudflare usage", () => {
+  it("saves a token Cloudflare accepts for the account, sealed, and never returns it", async () => {
+    const cookie = await signedInAs(`cf-save-${crypto.randomUUID()}@site.example`, "owner");
+    const saved = await save(cookie, { accountId: ACCOUNT.toUpperCase(), token: GOOD_TOKEN });
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).not.toContain(GOOD_TOKEN);
+    expect((await readSettings(env.DB, "integrations")).cloudflareAccountId).toBe(ACCOUNT);
+    expect(await readIntegrationKey(env, "cloudflare-usage")).toBe(GOOD_TOKEN);
+    const overview = await (await call("/ctrl/api/integrations", { cookie })).text();
+    expect(overview).not.toContain(GOOD_TOKEN);
+    expect(JSON.parse(overview).cloudflareUsage).toEqual({ accountId: ACCOUNT, hasKey: true });
+    // Saving the ID again without a token checks and keeps the stored one.
+    expect((await save(cookie, { accountId: ACCOUNT })).status).toBe(200);
+    expect((await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie })).status).toBe(200);
+    expect(await readIntegrationKey(env, "cloudflare-usage")).toBeNull();
+    expect((await readSettings(env.DB, "integrations")).cloudflareAccountId).toBe("");
+  });
+
+  it("refuses a malformed ID, a token Cloudflare refuses, an account the token can't see, and non-owners", async () => {
+    const cookie = await signedInAs(`cf-refuse-${crypto.randomUUID()}@site.example`, "owner");
+    const malformed = await save(cookie, { accountId: "not-an-id", token: GOOD_TOKEN });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ field: "accountId" });
+    const refused = await save(cookie, { accountId: ACCOUNT, token: "cf-wrong-token" });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ field: "token", message: expect.stringContaining("Account Analytics: Read") });
+    const unseen = await save(cookie, { accountId: "f".repeat(32), token: GOOD_TOKEN });
+    expect(unseen.status).toBe(400);
+    expect(await readIntegrationKey(env, "cloudflare-usage")).toBeNull();
+    const editor = await signedInAs(`cf-editor-${crypto.randomUUID()}@site.example`, "editor");
+    expect((await save(editor, { accountId: ACCOUNT, token: GOOD_TOKEN })).status).toBe(403);
+  });
+});
+
+describe("the dashboard's Cloudflare row", () => {
+  it("is offered to owners only once a token is saved, and answers 404 before", async () => {
+    const owner = await signedInAs(`cf-row-${crypto.randomUUID()}@site.example`, "owner");
+    await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
+    expect(((await (await call("/ctrl/api/dashboard", { cookie: owner })).json()) as { cloudflare: boolean }).cloudflare).toBe(false);
+    expect((await call("/ctrl/api/dashboard/cloudflare", { cookie: owner })).status).toBe(404);
+    expect((await save(owner, { accountId: ACCOUNT, token: GOOD_TOKEN })).status).toBe(200);
+    expect(((await (await call("/ctrl/api/dashboard", { cookie: owner })).json()) as { cloudflare: boolean }).cloudflare).toBe(true);
+    const author = await signedInAs(`cf-author-${crypto.randomUUID()}@site.example`, "author");
+    expect(((await (await call("/ctrl/api/dashboard", { cookie: author })).json()) as { cloudflare: boolean }).cloudflare).toBe(false);
+    expect((await call("/ctrl/api/dashboard/cloudflare", { cookie: author })).status).toBe(403);
+  });
+
+  it("shows visits by day with titles and grouped sources, and the month's usage against the plan", async () => {
+    const owner = await signedInAs(`cf-data-${crypto.randomUUID()}@site.example`, "owner");
+    await publishEntry(owner, "post", "cf-top-post");
+    expect((await save(owner, { accountId: ACCOUNT, token: GOOD_TOKEN })).status).toBe(200);
+    const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=7d", { cookie: owner })).json()) as Row;
+    expect(row.visitorsError).toBeNull();
+    expect(row.visitors!.keys).toHaveLength(7);
+    expect(row.visitors!.visits).toBe(12);
+    expect(row.visitors!.pageViews).toBe(30);
+    expect(row.visitors!.visitsBefore).toBe(6);
+    expect(row.visitors!.topPages).toEqual([
+      { path: "/", title: "Home", views: 20 },
+      { path: "/cf-top-post", title: "Title cf-top-post", views: 10 },
+    ]);
+    expect(row.visitors!.sources.map((source) => source.name)).toEqual(["Search", "Direct", "news.example.com"]);
+
+    expect(row.usageError).toBeNull();
+    const meter = (id: string) => row.usage!.meters.find((one) => one.id === id)!;
+    expect(meter("workerRequests")).toMatchObject({ used: 12_000_000, included: 10_000_000 });
+    expect(meter("cpuMs").used).toBe(2_000_000);
+    // The newest reading per bucket, not the sum of every reading.
+    expect(meter("r2StorageBytes").used).toBe(2 * 1024 ** 3);
+    expect(meter("r2ClassB").used).toBe(1_100_000);
+    expect(meter("emails")).toMatchObject({ included: 3_000 });
+    // 2M requests over the 10M included, at $0.30 a million.
+    expect(row.usage!.estimate).toBe(5.6);
+  });
+
+  it("shows the other meters when one dataset fails", async () => {
+    const owner = await signedInAs(`cf-partial-${crypto.randomUUID()}@site.example`, "owner");
+    expect((await save(owner, { accountId: ACCOUNT, token: "cf-no-queues" })).status).toBe(200);
+    const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=30d", { cookie: owner })).json()) as Row;
+    expect(row.usage!.meters.map((one) => one.id)).not.toContain("queueOperations");
+    expect(row.usage!.meters.map((one) => one.id)).toContain("workerRequests");
+    await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
+  });
+});
+
+describe("the cost and the buckets", () => {
+  it("adds only what goes over each allowance to the plan's base", () => {
+    expect(costOf({})).toBe(PLAN_BASE_USD);
+    expect(costOf({ workerRequests: 10_000_000, d1RowsWritten: 50_000_000 })).toBe(5);
+    expect(costOf({ d1RowsWritten: 52_000_000, r2ClassA: 2_000_000 })).toBe(5 + 2 + 4.5);
+    expect(costOf({ r2StorageBytes: 20 * 1024 ** 3 })).toBe(5.15);
+  });
+
+  it("grows counted usage to the whole month but keeps storage as it is", () => {
+    const now = new Date("2026-12-16T00:00:00Z");
+    const projected = projectedAmounts({ workerRequests: 1_000, r2StorageBytes: 5_000 }, now);
+    expect(projected.workerRequests).toBe(Math.round(1_000 * (31 / 15)));
+    expect(projected.r2StorageBytes).toBe(5_000);
+  });
+
+  it("names sources and builds buckets for each period", () => {
+    expect(sourceName("", "site.example")).toBe("Direct");
+    expect(sourceName("www.site.example", "site.example")).toBe("Direct");
+    expect(sourceName("www.google.co.uk", "site.example")).toBe("Search");
+    expect(sourceName("t.co", "site.example")).toBe("Social");
+    expect(sourceName("Blog.Example.org", "site.example")).toBe("blog.example.org");
+    const now = new Date("2026-12-26T10:00:00Z");
+    expect(periodBuckets("7d", now).keys).toEqual(["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"]);
+    const year = periodBuckets("12m", now);
+    expect(year.keys[0]).toBe("2026-01");
+    expect(year.keys[11]).toBe("2026-12");
+    expect(year.previousStart).toBeNull();
+  });
+
+  it("splits a range into windows no wider than allowed and no older than kept", () => {
+    const now = Date.parse("2026-12-26T00:00:00Z");
+    const split = windows(new Date("2026-01-01T00:00:00Z"), new Date(now), { maxSeconds: 31 * 86_400, keptSeconds: 183 * 86_400 }, now);
+    expect(split[0]!.start.getTime()).toBeGreaterThan(now - 183 * 86_400_000);
+    expect(split.every((window) => window.end.getTime() - window.start.getTime() <= 31 * 86_400_000)).toBe(true);
+    expect(split.at(-1)!.end.getTime()).toBe(now);
+  });
+});

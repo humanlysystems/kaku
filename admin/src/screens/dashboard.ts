@@ -1,4 +1,4 @@
-// The dashboard (Dashboard, MainFailed and LoadingDashboard mockups): a period switch, four tiles with
+// The dashboard (Dashboard mockup): a period switch, four tiles with
 // their trend, what was published each month, what is on the site, SEO health, what is coming up,
 // messages and comments, site health, recent activity and drafts to finish.
 
@@ -6,6 +6,7 @@ import { api } from "../api";
 import { fanChart, gauge, lineChart, meter, type Series, seriesTable, sparkBars, sparkLine, stackedBars, swatch, type Tone } from "../components/dashboard-charts";
 import { maintenanceNotice } from "../components/maintenance";
 import { ago, clockTime, fileSize, formatDayMonth, formatLongDay, greeting } from "../components/format";
+import { cloudflareRow } from "../components/dashboard-cloudflare";
 import { entryEditPath, entryLinkText, type LinkedEntryType } from "../components/entry-links";
 import { bone } from "../components/lists-loading";
 import { avatar, busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
@@ -58,6 +59,8 @@ interface Dashboard {
   drafts: { id: string; type: Kind; title: string; updatedAt: string }[];
   activity: { action: string; at: string; name: string | null; entryType: Kind | null; entryTitle: string | null }[] | null;
   health: { lastBuildSeconds: number | null; signInMail: "queued" | "sent" | "failed" | null };
+  /** True for owners once Integrations › Cloudflare usage has a token: the Visitors and Cloudflare row then loads. */
+  cloudflare: boolean;
 }
 
 /** R2's included storage (docs/design.md, "Install, open source and cost"). */
@@ -346,7 +349,7 @@ function draftsPanel(data: Dashboard): HTMLElement {
   );
 }
 
-/** What the failure means for visitors, in the words of the MainFailed mockup. */
+/** What the failure means for visitors. */
 function failureText(failure: UpdateFailure, waiting: number, liveGeneration: number | undefined): string {
   const time = clockTime(failure.failedAt);
   const gaveUp = `Kaku retried it and gave up ${time.includes(":") ? `at ${time}` : time === "yesterday" ? time : `on ${time}`}.`;
@@ -378,7 +381,7 @@ function failureBanner(failure: UpdateFailure, data: Dashboard): HTMLElement {
   );
 }
 
-/** The LoadingDashboard mockup: a title, four tiles and two rows of panels as grey shapes. */
+/** While the dashboard loads: a title, four tiles and two rows of panels as grey shapes. */
 function loading(): HTMLElement {
   const count = () => h("div", { class: ["panel", "dash-sk-stat"] }, bone("lists-sk-w50p"), bone("dash-sk-value"));
   const card = () => h("section", { class: ["panel", "dash-sk-card"] }, bone("lists-sk-w60p", "dash-sk-heading"), bone("dash-sk-block"));
@@ -393,6 +396,7 @@ function draw(holder: HTMLElement, data: Dashboard, title: string): void {
     maintenanceOn ? maintenanceNotice(data.liveVersion?.generation) : null,
     data.lastFailure ? failureBanner(data.lastFailure, data) : null,
     tiles(data),
+    data.cloudflare ? cloudflareRow(data.period) : null,
     h("div", { class: "dash-row" }, publishedPanel(data), contentPanel(data)),
     h("div", { class: "dash-row" }, data.seo ? seoPanel(data, data.seo) : healthPanel(data), upcomingPanel(data)),
     h("div", { class: "dash-row" }, talkPanel(data) ?? draftsPanel(data), data.seo ? healthPanel(data) : null),

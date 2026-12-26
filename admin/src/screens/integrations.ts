@@ -57,9 +57,11 @@ function siteCards(data: IntegrationsData): HTMLElement[] {
   const analyticsOn = data.webAnalytics.token !== "";
   const googleOn = data.googleAnalytics.measurementId !== "";
   const newsletterOn = data.newsletter.hasKey && data.newsletter.enabled;
+  const cloudflareOn = data.cloudflareUsage.hasKey && data.cloudflareUsage.accountId !== "";
   return [
     card({ mark: "cloudflare", title: "Cloudflare Web Analytics", state: analyticsOn ? "on" : "off", description: "Visits and top pages, without cookies or a consent banner.", action: { label: analyticsOn ? "Manage" : "Set up", to: "/integrations/web-analytics" } }),
     card({ mark: "google-analytics", title: "Google Analytics", state: googleOn ? "on" : "off", description: "Visits and top pages in your Google Analytics account.", action: { label: googleOn ? "Manage" : "Set up", to: "/integrations/google-analytics" } }),
+    card({ mark: "cloudflare", title: "Cloudflare usage", state: cloudflareOn ? "on" : "off", description: "Visits and this month’s usage and cost on the dashboard, with a read-only API token.", action: { label: cloudflareOn ? "Manage" : "Set up", to: "/integrations/cloudflare-usage" } }),
     card({ mark: "buttondown", title: "Newsletter signup", state: newsletterOn ? "on" : "off", description: "A signup block that sends new addresses to Buttondown.", action: { label: data.newsletter.hasKey ? "Manage" : "Set up", to: "/integrations/newsletter" } }),
   ];
 }

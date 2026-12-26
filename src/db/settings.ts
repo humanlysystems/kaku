@@ -171,6 +171,8 @@ export interface SettingsGroups {
     /** Google Analytics' measurement ID, such as G-ABC123DEF4; empty when off. */
     googleAnalyticsId: string;
     newsletter: boolean;
+    /** The Cloudflare account the dashboard reads visits and usage from; empty until a token is saved. */
+    cloudflareAccountId: string;
     ai: { provider: AiProvider; model: string; baseUrl: string } | null;
     aiSpam: { comments: boolean; messages: boolean };
     akismet: { comments: boolean; messages: boolean };
@@ -266,6 +268,7 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     webAnalyticsToken: "",
     googleAnalyticsId: "",
     newsletter: false,
+    cloudflareAccountId: "",
     ai: null,
     aiSpam: { comments: false, messages: false },
     akismet: { comments: false, messages: false },

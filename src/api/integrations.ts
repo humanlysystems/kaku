@@ -1,4 +1,4 @@
-// Integrations (owners): AI models, spam protection, the support link, Cloudflare Web Analytics,
+// Integrations (owners): AI models, spam protection, the support link, Cloudflare Web Analytics, Cloudflare usage,
 // Google Analytics and the newsletter signup. Keys are write-only: a request may set or replace one, and every answer
 // says only whether one is stored (hasKey).
 //
@@ -19,6 +19,7 @@ import { defaultModel, modelLabel } from "../ai/models";
 import { MODEL_ID_PATTERN, PROVIDERS } from "../ai/providers";
 import { AKISMET_KEY_NAME, akismetVerifyKey, readAkismetKey } from "../checks/akismet";
 import { BUTTONDOWN_KEY_NAME, readButtondownKey } from "../forms/buttondown";
+import { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_TOKEN_KEY_NAME, CloudflareApiError, checkCloudflareAccess, readCloudflareToken } from "../lib/cloudflare-analytics";
 import { MEASUREMENT_ID, WEB_ANALYTICS_TOKEN } from "../render/input";
 import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
@@ -439,6 +440,44 @@ async function deleteNewsletter(context: ApiContext): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// Cloudflare usage: a read-only API token that lets the dashboard show visits and this month's usage
+
+/**
+ * Saves the account ID and, when one is pasted, the token (sealed like every other key). Before
+ * saving, Kaku asks Cloudflare with them, so a wrong ID or a token without Account Analytics: Read is
+ * refused here rather than showing as an error on the dashboard later.
+ */
+async function putCloudflareUsage(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const body = asBody(await readJson(context.request, INTEGRATIONS_BODY_BYTES));
+  const accountId = text(body, "accountId", { max: 64, min: 1 }).toLowerCase();
+  if (!CLOUDFLARE_ACCOUNT_ID.test(accountId)) throw badRequest("Enter the 32-character account ID from the Cloudflare dashboard.", { field: "accountId" });
+  const newToken = apiKeyField(body, "token");
+  const held = await holdSettings(context.env.DB, "integrations");
+  // The stored token is held, not just read, so the save is refused if it changed after this check.
+  const stored = newToken ? null : await holdIntegrationKey(context.env, CLOUDFLARE_TOKEN_KEY_NAME);
+  const token = newToken ?? stored?.value;
+  if (!token) throw badRequest("Paste an API token with Account Analytics: Read.", { field: "token" });
+  await limitProviderCall(context, userId);
+  try {
+    await checkCloudflareAccess(token, accountId);
+  } catch (error) {
+    if (!(error instanceof CloudflareApiError)) throw error;
+    throw badRequest(error.message, { field: newToken ? "token" : "accountId" });
+  }
+  const options = newToken ? { alongside: [await saveIntegrationKeyStatement(context.env, CLOUDFLARE_TOKEN_KEY_NAME, newToken)] } : { onlyIf: stored?.unchanged };
+  await saveIntegrations(context, userId, held, { ...held.value, cloudflareAccountId: accountId }, { action: "cloudflare_usage_saved", target: "cloudflareUsage" }, options);
+  return json({ cloudflareUsage: { accountId, hasKey: true } });
+}
+
+async function deleteCloudflareUsage(context: ApiContext): Promise<Response> {
+  const userId = requireIntegrationsWrite(context);
+  const held = await holdSettings(context.env.DB, "integrations");
+  await saveIntegrations(context, userId, held, { ...held.value, cloudflareAccountId: "" }, { action: "cloudflare_usage_removed", target: "cloudflareUsage" }, { alongside: [deleteIntegrationKeyStatement(context.env.DB, CLOUDFLARE_TOKEN_KEY_NAME)] });
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Overview
 
 async function listIntegrations(context: ApiContext): Promise<Response> {
@@ -460,6 +499,8 @@ async function listIntegrations(context: ApiContext): Promise<Response> {
     webAnalytics: { token: integrations.webAnalyticsToken },
     googleAnalytics: { measurementId: integrations.googleAnalyticsId },
     newsletter: { enabled: integrations.newsletter, hasKey: Boolean(await readButtondownKey(context.env)) },
+    // The account ID is not secret; the token, like every key, never leaves.
+    cloudflareUsage: { accountId: integrations.cloudflareAccountId, hasKey: Boolean(await readCloudflareToken(context.env)) },
   });
 }
 
@@ -483,4 +524,6 @@ export function integrationRoutes(router: Router<ApiContext>): void {
   router.delete("/integrations/google-analytics", deleteGoogleAnalytics);
   router.put("/integrations/newsletter", putNewsletter);
   router.delete("/integrations/newsletter", deleteNewsletter);
+  router.put("/integrations/cloudflare-usage", putCloudflareUsage);
+  router.delete("/integrations/cloudflare-usage", deleteCloudflareUsage);
 }

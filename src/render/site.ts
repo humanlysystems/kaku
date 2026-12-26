@@ -566,7 +566,14 @@ type PageRender = (context: PageContext) => ReturnType<Theme["notFound"]>;
  * One entry's page, as the site version and the draft preview both draw it. A preview shows the
  * entry's comments with the form closed and leaves the contact form out, so the page posts nothing.
  */
-function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): { head: HeadInfo; render: PageRender; forms: boolean; showsComments: boolean } {
+interface EntryView {
+  head: HeadInfo;
+  render: PageRender;
+  forms: boolean;
+  showsComments: boolean;
+}
+
+function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): EntryView {
   const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
   const { checks: formChecks, aiProvider } = input.settings.integrations ?? {};
   const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments, aiProvider);
@@ -764,7 +771,29 @@ const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: ""
  * at /, whose later pages are the section's own (/blog/page/2). A static page draws that page, and
  * your own mix draws the blocks. A latest-posts section deleted since falls back to the blocks.
  */
-function homePage(input: BuildInput, base: RenderBase, page: PageWriter): void {
+/** The published page chosen as a static home page, or null when the home page shows something else or the page is gone. */
+function staticHomeEntry(input: BuildInput, entries: readonly PublishedEntry[]): PublishedEntry | null {
+  const shows = homeShowsOf(input.settings.reading);
+  return shows.kind === "page" ? (entries.find((entry) => entry.id === shows.entryId && entry.type === "page") ?? null) : null;
+}
+
+/**
+ * A static home page draws its page as the page's own address does, comments and contact form
+ * included, as in WordPress. The page's search title, description and cover lead the head, and the
+ * site's own home head fills what the page leaves empty; the canonical address is the home page.
+ */
+function staticHomeHead(base: RenderBase, entry: PublishedEntry, view: HeadInfo): HeadInfo {
+  const home = homeHead(base.site, base.defaults);
+  return {
+    ...home,
+    title: entry.seoTitle || entry.previewTitle || home.title,
+    description: entry.seoDescription || entry.previewDescription || entry.excerpt || home.description,
+    image: entry.cover ?? home.image,
+    ...(view.noindex ? { noindex: true } : {}),
+  };
+}
+
+function homePage(input: BuildInput, base: RenderBase, page: PageWriter, staticHome: { entry: PublishedEntry; view: EntryView; scripts: string[] } | null): void {
   const { site, theme, entries, sections, defaults } = base;
   const shows = homeShowsOf(input.settings.reading);
   const head = homeHead(site, defaults);
@@ -776,10 +805,13 @@ function homePage(input: BuildInput, base: RenderBase, page: PageWriter): void {
     page("/", head, (context) => theme.section(context, latest, list), { forms: Boolean(site.newsletter), sectionPath: latest.path });
     return;
   }
+  if (staticHome) {
+    const { entry, view, scripts } = staticHome;
+    page("/", staticHomeHead(base, entry, view.head), view.render, { forms: view.forms, scripts, sectionPath: null });
+    return;
+  }
   // A static page that is no longer published falls back to the blocks rather than an empty home.
-  const staticPage = shows.kind === "page" && entries.some((entry) => entry.id === shows.entryId && entry.type === "page");
-  const chosen: HomeBlock[] = staticPage && shows.kind === "page" ? [{ kind: "page", entryId: shows.entryId }] : input.settings.reading.home;
-  page("/", head, (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries, chosen), notesOf(entries).length), { forms: Boolean(site.newsletter) });
+  page("/", head, (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries, input.settings.reading.home), notesOf(entries).length), { forms: Boolean(site.newsletter) });
 }
 
 /** Writes one page of a render: its address, head, the theme's drawing and what it carries. */
@@ -815,16 +847,20 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
-  homePage(input, base, page);
   const commentsByEntry = groupComments(input.comments ?? []);
+  const viewScripts = async (view: EntryView): Promise<string[]> => (preview ? [] : [
+    ...(view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE)] : []),
+    ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
+  ]);
+  const homeEntry = staticHomeEntry(input, entries);
+  const homeView = homeEntry ? entryView(input, base, homeEntry, commentsByEntry.get(homeEntry.id) ?? [], preview) : null;
+  homePage(input, base, page, homeEntry && homeView ? { entry: homeEntry, view: homeView, scripts: await viewScripts(homeView) } : null);
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], preview);
+    // The page chosen as the home page keeps its own address, with the home page as its canonical one.
+    const head = entry.id === homeEntry?.id ? { ...view.head, path: "/" } : view.head;
     // Themes put the newsletter form at the end of every post.
-    const scripts = preview ? [] : [
-      ...(view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE)] : []),
-      ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
-    ];
-    page(entry.path, view.head, view.render, { forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts, sectionPath: listPathOf(entry, sections) });
+    page(entry.path, head, view.render, { forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts: await viewScripts(view), sectionPath: listPathOf(entry, sections) });
   }
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;

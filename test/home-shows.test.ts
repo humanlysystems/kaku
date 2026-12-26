@@ -18,7 +18,7 @@ describe("what the home page shows", () => {
     const cookie = await signedInAs("home-shows@site.example", "owner");
     for (const slug of ["first-post", "second-post", "third-post"]) await publishEntry(cookie, "post", slug);
     await publishEntry(cookie, "page", "welcome");
-    const pageId = await publishEntry(cookie, "page", "about-us");
+    const pageId = await publishEntry(cookie, "page", "about-us", { seo_title: "About us, in search", seo_description: "Who writes here." });
     const reading = await readReading(cookie);
     expect(reading.homeShows).toEqual({ kind: "mix" });
 
@@ -33,6 +33,12 @@ describe("what the home page shows", () => {
     const page = await homeHtml();
     expect(page).toContain("Title about-us");
     expect(page).not.toContain("Title third-post");
+    // The page is drawn as its own address draws it, with its search title and description, and the
+    // home page as the canonical address of both.
+    expect(page).toContain("<title>About us, in search</title>");
+    expect(page).toContain('content="Who writes here."');
+    expect(page).toMatch(/<link rel="canonical" href="[^"]*\/">/);
+    expect(await (await call("/about-us")).text()).toMatch(/<link rel="canonical" href="[^"]*\/">/);
 
     // A static page unpublished later gives way to the blocks instead of an empty home page.
     const { entry: shown } = (await (await call(`/ctrl/api/entries/${pageId}`, { cookie })).json()) as { entry: { version: number } };

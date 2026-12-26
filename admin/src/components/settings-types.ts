@@ -35,6 +35,9 @@ export interface SharingSettings {
 
 export type HomeBlock = { kind: "intro" } | { kind: "latest"; section: string; count: number } | { kind: "projects"; section: string } | { kind: "page"; entryId: string } | { kind: "notes"; count: number };
 
+/** What the home page shows; the server works it out for settings saved before the choice (src/db/settings.ts, homeShowsOf). */
+export type HomeShows = { kind: "latest"; section: string } | { kind: "page"; entryId: string } | { kind: "mix" };
+
 export interface SettingsGroups {
   general: {
     title: string;
@@ -56,6 +59,7 @@ export interface SettingsGroups {
     feedItems?: 10 | 20 | 50 | 100;
     sections: Section[];
     home: HomeBlock[];
+    homeShows?: HomeShows;
     comments: { enabled: boolean; closeAfterDays: 0 | 30 | 90 | 365; holdFirst: "always" | "none"; nestDepth: 0 | 2 | 3 | 4 | 5; notifyOwners: boolean };
     sharing: SharingSettings;
     /** Site search (SettingsReadingSearch mockup). */

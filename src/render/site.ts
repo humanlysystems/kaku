@@ -28,7 +28,7 @@ import { VISITOR_SCRIPT } from "../lib/visitor-script";
 import { SHARE_SCRIPT } from "../lib/share-script";
 import { CONTENTS_SCRIPT } from "../lib/contents-script";
 import { IMAGE_FRAMES_SCRIPT } from "../lib/image-frames-script";
-import { DEFAULT_SETTINGS } from "../db/settings";
+import { DEFAULT_SETTINGS, type HomeBlock, homeShowsOf } from "../db/settings";
 import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
 import { socialLabel, socialUrl } from "./social";
@@ -350,9 +350,9 @@ function groupComments(comments: readonly StoredComment[]): Map<string, StoredCo
  * The home page's blocks. A Notes block reaches a theme that draws notes as it is; a theme without a
  * notes drawing gets it as a list of latest entries, which every theme draws.
  */
-function homeBlocks(input: BuildInput, theme: Theme, sections: SectionInfo[], entries: PublishedEntry[]): NotesHomeBlockData[] {
+function homeBlocks(input: BuildInput, theme: Theme, sections: SectionInfo[], entries: PublishedEntry[], chosen: readonly HomeBlock[]): NotesHomeBlockData[] {
   const blocks: NotesHomeBlockData[] = [];
-  for (const block of input.settings.reading.home) {
+  for (const block of chosen) {
     if (block.kind === "intro") blocks.push({ kind: "intro", text: input.settings.general.intro });
     else if (block.kind === "notes") {
       // Like a block with no section to show, a Notes block with no published notes is left out.
@@ -759,6 +759,27 @@ function drawAuthorPage(base: RenderBase, author: AuthorProfile, mainSection: st
 
 const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: "", type: "post", layout: "", layoutOptions: {}, showCovers: true, showExcerpts: true, showDates: true, total: 0, feedPath: "" };
 
+/**
+ * The home page, as Settings › Reading chooses. Your latest posts draws the section's first list page
+ * at /, whose later pages are the section's own (/blog/page/2). A static page draws that page, and
+ * your own mix draws the blocks. A latest-posts section deleted since falls back to the blocks.
+ */
+function homePage(input: BuildInput, base: RenderBase, page: PageWriter): void {
+  const { site, theme, entries, sections, defaults } = base;
+  const shows = homeShowsOf(input.settings.reading);
+  const head = homeHead(site, defaults);
+  const latest = shows.kind === "latest" ? sections.find((section) => section.path === shows.section && section.type === "post") : undefined;
+  if (latest) {
+    const perPage = input.settings.reading.sections.find((candidate) => candidate.path === latest.path)?.perPage ?? site.reading.postsPerPage;
+    const [first] = paginate(latest.path, withLayoutCovers(theme, latest, sectionEntries(latest, entries)), perPage);
+    const list: ListData = { ...first!.list, pinnedFirst: true };
+    page("/", head, (context) => theme.section(context, latest, list), { forms: Boolean(site.newsletter), sectionPath: latest.path });
+    return;
+  }
+  const chosen: HomeBlock[] = shows.kind === "page" ? [{ kind: "page", entryId: shows.entryId }] : input.settings.reading.home;
+  page("/", head, (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries, chosen), notesOf(entries).length), { forms: Boolean(site.newsletter) });
+}
+
 /** Writes one page of a render: its address, head, the theme's drawing and what it carries. */
 type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
 
@@ -792,7 +813,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
-  page("/", homeHead(site, defaults), (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries), notesOf(entries).length), { forms: Boolean(site.newsletter) });
+  homePage(input, base, page);
   const commentsByEntry = groupComments(input.comments ?? []);
   for (const entry of standalone) {
     const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], preview);

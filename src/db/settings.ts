@@ -69,6 +69,12 @@ export type HomeBlock =
   /** The newest notes, a pinned one first (MinimalHomeNotes mockup). */
   | { kind: "notes"; count: number };
 
+/**
+ * What the home page shows (SettingsReading mockup), as in WordPress's Reading settings: one section's
+ * latest posts as a list with later pages, one static page, or the owner's own mix of blocks.
+ */
+export type HomeShows = { kind: "latest"; section: string } | { kind: "page"; entryId: string } | { kind: "mix" };
+
 export interface SettingsGroups {
   general: {
     title: string;
@@ -91,6 +97,8 @@ export interface SettingsGroups {
     feedItems?: (typeof FEED_ITEM_CHOICES)[number];
     sections: Section[];
     home: HomeBlock[];
+    /** Missing in settings saved before it existed; homeShowsOf reads those from home. */
+    homeShows?: HomeShows;
     comments: {
       enabled: boolean;
       closeAfterDays: 0 | 30 | 90 | 365;
@@ -214,6 +222,7 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     sections: [
       { path: "/blog", name: "Blog", type: "post", layout: "year-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true },
     ],
+    // No homeShows here: a stored home without one is read by homeShowsOf, which a default would hide.
     home: [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }],
     comments: { enabled: true, closeAfterDays: 0, holdFirst: "always", nestDepth: 5, notifyOwners: true },
     // Off, as in WordPress and Ghost: a site shows share buttons only once its owner turns them on.
@@ -263,16 +272,27 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
   },
 };
 
+/**
+ * A group as stored, over its defaults. Reading also gets its home page choice worked out when the
+ * stored row has none (homeShowsOf), so every reader sees the same choice.
+ */
+function withDefaults<G extends SettingsGroup>(group: G, stored: object | null): SettingsGroups[G] {
+  const value = { ...DEFAULT_SETTINGS[group], ...(stored ?? {}) } as SettingsGroups[G];
+  if (group !== "reading") return value;
+  const reading = value as SettingsGroups["reading"];
+  return { ...reading, homeShows: homeShowsOf(reading) } as SettingsGroups[G];
+}
+
 export async function readSettings<G extends SettingsGroup>(db: D1Database, group: G): Promise<SettingsGroups[G]> {
   const row = await db.prepare("SELECT value_json FROM settings WHERE key = ?").bind(group).first<{ value_json: string }>();
-  return row ? { ...DEFAULT_SETTINGS[group], ...(JSON.parse(row.value_json) as Partial<SettingsGroups[G]>) } : DEFAULT_SETTINGS[group];
+  return withDefaults(group, row ? (JSON.parse(row.value_json) as object) : null);
 }
 
 export async function readAllSettings(db: D1Database): Promise<SettingsGroups> {
   const { results } = await db.prepare("SELECT key, value_json FROM settings").all<{ key: string; value_json: string }>();
   const stored = new Map(results.map((row) => [row.key, JSON.parse(row.value_json) as object]));
   const all = {} as Record<SettingsGroup, unknown>;
-  for (const group of Object.keys(DEFAULT_SETTINGS) as SettingsGroup[]) all[group] = { ...DEFAULT_SETTINGS[group], ...(stored.get(group) ?? {}) };
+  for (const group of Object.keys(DEFAULT_SETTINGS) as SettingsGroup[]) all[group] = withDefaults(group, stored.get(group) ?? null);
   return all as SettingsGroups;
 }
 
@@ -288,7 +308,7 @@ export interface HeldSettings<G extends SettingsGroup> {
 
 export async function holdSettings<G extends SettingsGroup>(db: D1Database, group: G): Promise<HeldSettings<G>> {
   const stored = await storedSettings(db, group);
-  return { stored, value: stored === null ? DEFAULT_SETTINGS[group] : { ...DEFAULT_SETTINGS[group], ...(JSON.parse(stored) as Partial<SettingsGroups[G]>) } };
+  return { stored, value: withDefaults(group, stored === null ? null : (JSON.parse(stored) as object)) };
 }
 
 /**
@@ -331,3 +351,13 @@ export const writeSettingsStatement = <G extends SettingsGroup>(db: D1Database, 
   db
     .prepare("INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
     .bind(group, JSON.stringify(value), nowIso(), userId);
+
+/**
+ * What a site's home page shows. Settings saved before the choice existed have none: there, a home
+ * of one page block was the "one page" choice, and anything else a mix of blocks.
+ */
+export function homeShowsOf(reading: Pick<SettingsGroups["reading"], "home" | "homeShows">): HomeShows {
+  if (reading.homeShows) return reading.homeShows;
+  const [only, ...more] = reading.home;
+  return only?.kind === "page" && more.length === 0 ? { kind: "page", entryId: only.entryId } : { kind: "mix" };
+}

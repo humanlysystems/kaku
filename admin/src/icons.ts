@@ -33,6 +33,8 @@ const ICONS = {
   search: [["circle", 11, 11, 6.5], ["path", "m16 16 4.5 4.5"]],
   back: [["path", "M15 5l-7 7 7 7"]],
   close: [["path", "M6 6l12 12M18 6 6 18"]],
+  // Six dots in two columns: the usual sign for a drag handle.
+  grip: [9, 15].flatMap((x) => [6, 12, 18].map((y): Shape => ["circle", x, y, 1.6, true])),
   check: [["path", "m5 12.5 4.5 4.5L19 7.5"]],
   more: [["circle", 5.5, 12, 1.3, true], ["circle", 12, 12, 1.3, true], ["circle", 18.5, 12, 1.3, true]],
   upload: [["path", "M12 16V4M7 9l5-5 5 5M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"]],

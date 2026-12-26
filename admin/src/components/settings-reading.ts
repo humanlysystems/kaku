@@ -6,12 +6,14 @@ import { api, query } from "../api";
 import { type Child, h, uid } from "../dom";
 import { href } from "../router";
 import { formDialog } from "./settings-dialog";
+import { icon } from "../icons";
 import { actionRow, addButton, group, rowButton, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
+import { sortableList, sortHandle } from "./sortable-list";
 import { saveSettings } from "./settings-save";
 import { feedsGroup } from "./settings-feeds";
 import { redirectsGroup } from "./settings-redirects";
 import { checkGroup, sharingPanel } from "./settings-sharing";
-import type { HomeBlock, Section, SettingsGroups, SettingsTab } from "./settings-types";
+import type { HomeBlock, HomeShows, Section, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, selectField, showFieldError, textField, toast } from "./ui";
 
 type Reading = SettingsGroups["reading"];
@@ -81,64 +83,87 @@ const sectionName = (state: ReadingState, path: string) => state.sections.find((
 /** The name and the line under it for each kind of block. */
 function blockText(state: ReadingState, block: HomeBlock): { name: string; detail: string } {
   if (block.kind === "intro") return { name: "Intro", detail: "A short paragraph under the site title" };
-  if (block.kind === "latest") return { name: `Latest from ${sectionName(state, block.section)}`, detail: plural(block.count, "post", "posts") };
+  if (block.kind === "latest") return { name: `Latest from ${sectionName(state, block.section)}`, detail: block.count === 1 ? "The newest post" : `The ${block.count} newest posts` };
   if (block.kind === "projects") return { name: `Projects from ${sectionName(state, block.section)}`, detail: "Active projects" };
-  if (block.kind === "notes") return { name: "Notes", detail: `${plural(block.count, "note", "notes")}, a pinned note first` };
+  if (block.kind === "notes") return { name: "Notes", detail: `${block.count === 1 ? "The newest note" : `The ${block.count} newest notes`}, a pinned note first` };
   return { name: `Page: ${state.pages.find((page) => page.id === block.entryId)?.title || "Untitled"}`, detail: "The whole page, as written" };
 }
 
 const sectionChoices = (state: ReadingState, type: Section["type"]) => state.sections.filter((section) => section.type === type).map((section) => ({ value: section.path, label: section.name }));
 const pageChoices = (state: ReadingState) => state.pages.map((page) => ({ value: page.id, label: page.title || "Untitled" }));
 
+/** What each block is chosen by: its section or page; Intro and Notes have nothing to choose. */
+const blockChoice = (block: HomeBlock): string => (block.kind === "page" ? block.entryId : block.kind === "latest" || block.kind === "projects" ? block.section : "");
+
+/**
+ * The choices still open for a kind of block, as the server allows them (src/api/settings.ts,
+ * homeBlocks): Intro and Notes once, Latest posts once per post section, Projects once per project
+ * section, Page once per page. `editing` is the block being edited, whose own choice stays open.
+ */
+function openChoices(state: ReadingState, kind: HomeBlock["kind"], editing: HomeBlock | null = null): { value: string; label: string }[] {
+  const taken = new Set(state.home.filter((block) => block !== editing && block.kind === kind).map(blockChoice));
+  if (kind === "intro" || kind === "notes") return taken.size ? [] : [{ value: "", label: "" }];
+  const all = kind === "page" ? pageChoices(state) : sectionChoices(state, kind === "latest" ? "post" : "project");
+  return all.filter((choice) => !taken.has(choice.value));
+}
+
+/** The kinds of block that can still be added. */
+const addableKinds = (state: ReadingState) => BLOCK_KINDS.filter((kind) => openChoices(state, kind.value as HomeBlock["kind"]).length > 0);
+
 /** The fields a block of one kind needs, and how to read the block back from them. */
 function blockFields(state: ReadingState, kind: HomeBlock["kind"], block: HomeBlock | null): { elements: HTMLElement[]; read: () => HomeBlock | string; intro?: () => string } {
   if (kind === "intro") {
-    const intro = textField("Intro", state.intro, { rows: 4, max: 2000, hint: "A short paragraph under the site title" });
+    const intro = textField("Intro", state.intro, { rows: 4, max: 2000, hint: "A short paragraph under the site title. The same text as in Settings › General." });
     return { elements: [intro.element], read: () => ({ kind: "intro" }), intro: () => intro.input.value.trim() };
   }
   if (kind === "page") {
-    const page = selectField("Page", block?.kind === "page" ? block.entryId : "", pageChoices(state));
+    const page = selectField("Page", block?.kind === "page" ? block.entryId : "", openChoices(state, "page", block));
     return { elements: [page.element], read: () => (page.select.value ? { kind: "page", entryId: page.select.value } : "Choose a page. Pages are written under Pages.") };
   }
-  if (kind === "notes") return notesFields(block);
-  const type = kind === "latest" ? "post" : "project";
+  if (kind === "notes") return countFields(block, "notes");
   const current = block && block.kind === kind ? block.section : "";
-  const section = selectField("Section", current, sectionChoices(state, type));
+  const section = selectField("Section", current, openChoices(state, kind, block));
   if (kind === "projects") return { elements: [section.element], read: () => (section.select.value ? { kind: "projects", section: section.select.value } : "Add a section that lists projects first.") };
-  const count = textField("Posts", String(block?.kind === "latest" ? block.count : DEFAULT_LATEST_COUNT), { type: "number" });
-  count.input.setAttribute("min", "1");
-  count.input.setAttribute("max", String(MAX_LATEST_COUNT));
+  const count = countFields(block, "latest");
   return {
-    elements: [section.element, count.element],
+    elements: [section.element, ...count.elements],
     read: () => {
-      const number = Number.parseInt(count.input.value, 10);
       if (!section.select.value) return "Add a section that lists posts first.";
-      if (!(number >= 1 && number <= MAX_LATEST_COUNT)) return `Show between 1 and ${MAX_LATEST_COUNT} posts.`;
-      return { kind: "latest", section: section.select.value, count: number };
+      const read = count.read();
+      return typeof read === "string" ? read : { kind: "latest", section: section.select.value, count: read.kind === "latest" ? read.count : DEFAULT_LATEST_COUNT };
     },
   };
 }
 
-/** The Notes block shows the newest notes; the server takes 1 to MAX_LATEST_COUNT (src/api/settings.ts, homeBlock). */
-function notesFields(block: HomeBlock | null): { elements: HTMLElement[]; read: () => HomeBlock | string } {
-  const count = textField("Notes", String(block?.kind === "notes" ? block.count : NOTE_LIMITS.homeCount), { type: "number" });
+/**
+ * How many of the newest posts or notes a block shows; the server takes 1 to MAX_LATEST_COUNT
+ * (src/api/settings.ts, homeBlock). Lists put pinned entries first, so the hint says so.
+ */
+function countFields(block: HomeBlock | null, kind: "latest" | "notes"): { elements: HTMLElement[]; read: () => HomeBlock | string } {
+  const what = kind === "latest" ? "posts" : "notes";
+  const start = block?.kind === kind ? block.count : kind === "latest" ? DEFAULT_LATEST_COUNT : NOTE_LIMITS.homeCount;
+  const hint = kind === "latest" ? `Newest first, with pinned posts at the top. 1 to ${MAX_LATEST_COUNT}; the rest stay on the section’s own page.` : `Newest first, with a pinned note at the top. 1 to ${MAX_LATEST_COUNT}.`;
+  const count = textField(`How many of the newest ${what}`, String(start), { type: "number", hint });
   count.input.setAttribute("min", "1");
   count.input.setAttribute("max", String(MAX_LATEST_COUNT));
   return {
     elements: [count.element],
     read: () => {
       const number = Number.parseInt(count.input.value, 10);
-      return number >= 1 && number <= MAX_LATEST_COUNT ? { kind: "notes", count: number } : `Show between 1 and ${MAX_LATEST_COUNT} notes.`;
+      if (!(number >= 1 && number <= MAX_LATEST_COUNT)) return `Show between 1 and ${MAX_LATEST_COUNT} ${what}.`;
+      return kind === "latest" ? { kind: "latest", section: "", count: number } : { kind: "notes", count: number };
     },
   };
 }
 
-/** Opens the block dialog: editing keeps the kind, adding starts with a kind menu. */
+/** Opens the block dialog: editing keeps the kind, adding offers only the kinds that can still be added. */
 async function blockDialog(state: ReadingState, existing: HomeBlock | null): Promise<HomeBlock | null> {
+  const kinds = existing ? BLOCK_KINDS : addableKinds(state);
+  const firstKind = (existing?.kind ?? kinds[0]?.value ?? "latest") as HomeBlock["kind"];
   const holder = h("div", { class: "set-dialog-fields" });
-  let fields = blockFields(state, existing?.kind ?? "latest", existing);
+  let fields = blockFields(state, firstKind, existing);
   holder.replaceChildren(...fields.elements);
-  const kind = selectField("Block", existing?.kind ?? "latest", BLOCK_KINDS);
+  const kind = selectField("Block", firstKind, kinds);
   kind.select.addEventListener("change", () => {
     fields = blockFields(state, kind.select.value as HomeBlock["kind"], null);
     holder.replaceChildren(...fields.elements);
@@ -217,82 +242,101 @@ function sectionRow(section: Section, detail: string, onEdit: () => void): HTMLE
   );
 }
 
-/** The numbered row of one block, with Edit, move and remove buttons. */
-function blockRow(state: ReadingState, index: number, actions: { edit: () => void; move: (by: number) => void; remove: () => void }): HTMLElement {
-  const block = state.home[index]!;
+/** One block's row: a drag handle, its name over what it shows, then Edit and remove. */
+function blockRow(state: ReadingState, block: HomeBlock, actions: { edit: () => void; remove: () => void }): HTMLElement {
   const { name, detail } = blockText(state, block);
-  const total = state.home.length;
-  const iconButton = (glyph: string, label: string, onclick: () => void, disabled = false) => h("button", { type: "button", class: "set-icon-btn", "aria-label": label, disabled, onclick }, glyph);
   return h(
-    "div",
-    { class: "set-row" },
-    h("span", { class: "set-block" }, h("span", { class: "set-block-number", "aria-hidden": "true" }, String(index + 1)), h("span", { class: "set-label" }, h("span", {}, h("span", { class: "vh" }, `Block ${index + 1} of ${total}: `), name), h("span", { class: "set-hint" }, detail))),
-    h(
-      "span",
-      { class: "set-block-actions" },
-      rowButton("Edit", actions.edit, { ariaLabel: `Edit ${name}` }),
-      iconButton("↑", `Move ${name} up`, () => actions.move(-1), index === 0),
-      iconButton("↓", `Move ${name} down`, () => actions.move(1), index === total - 1),
-      iconButton("✕", `Remove ${name}`, actions.remove),
-    ),
+    "li",
+    { class: ["set-row", "sort-row"] },
+    h("span", { class: "set-block" }, sortHandle(name), h("span", { class: "set-label" }, h("span", {}, name), h("span", { class: "set-hint" }, detail))),
+    h("span", { class: "set-block-actions" }, rowButton("Edit", actions.edit, { ariaLabel: `Edit ${name}` }), h("button", { type: "button", class: "set-icon-btn", "aria-label": `Remove ${name}`, onclick: actions.remove }, icon("close", 14))),
   );
+}
+
+/** One choice of "Your home page shows": a radio with its title and line, and what it opens under it. */
+function homeChoice(value: HomeShows["kind"], title: string, hint: string, checked: boolean, opens: Child[]): { element: HTMLElement; input: HTMLInputElement; panel: HTMLElement } {
+  const input = h("input", { type: "radio", name: "home-shows", value, checked }) as HTMLInputElement;
+  const panel = h("div", { class: "set-choice-panel" }, opens);
+  panel.hidden = !checked;
+  const element = h("div", { class: "set-choice" }, h("label", { class: "set-choice-label" }, input, h("span", { class: "set-label" }, h("span", {}, title), h("span", { class: "set-hint" }, hint))), panel);
+  return { element, input, panel };
 }
 
 export function readingTab(settings: SettingsGroups): SettingsTab {
   const initial = settings.reading;
   const state: ReadingState = { home: structuredClone(initial.home), sections: structuredClone(initial.sections), intro: settings.general.intro, pages: [], counts: new Map() };
-  const onePage = initial.home.length === 1 && initial.home[0]?.kind === "page";
+  const startShows: HomeShows = initial.homeShows ?? { kind: "mix" };
 
-  const mode = selectRow("Home page shows", "Blocks build the home page from your sections and pages", onePage ? "page" : "blocks", [
-    { value: "blocks", label: "Blocks, in this order" },
-    { value: "page", label: "One page" },
-  ]);
   const homeCard = h("div", { class: "set-card" });
   const sectionsCard = h("div", { class: "set-card" });
   const sectionsNote = h("p", { class: "set-note" });
   const addBlock = addButton("+ Add block", () => void addNewBlock());
+  const allUsed = h("p", { class: "set-hint", hidden: true }, "Every block is on the home page. Remove one to add another.");
   const addSection = addButton("+ Add section", () => void addNewSection());
   const markChanged = () => homeCard.dispatchEvent(new Event("input", { bubbles: true }));
 
-  function onePageRow(): HTMLElement {
-    const current = state.home[0]?.kind === "page" ? state.home[0].entryId : "";
-    const page = selectRow("Page", "The whole page, as written", current, [{ value: "", label: "Choose a page" }, ...pageChoices(state)]);
-    page.select.addEventListener("change", () => {
-      state.home = page.select.value ? [{ kind: "page", entryId: page.select.value }] : [];
+  // The blocks of Your own mix, put in order by dragging; the state follows each move.
+  const blocks = sortableList({
+    label: "Home page blocks",
+    onMove: (from, to) => {
+      const [moved] = state.home.splice(from, 1);
+      state.home.splice(to, 0, moved!);
+      markChanged();
+    },
+  });
+
+  // "Your home page shows", as in WordPress's Reading settings.
+  const latestSection = selectRow("Posts from", "Which section’s posts", startShows.kind === "latest" ? startShows.section : (sectionChoices(state, "post")[0]?.value ?? ""), sectionChoices(state, "post"));
+  const homePage = selectRow("Page", undefined, startShows.kind === "page" ? startShows.entryId : "", [{ value: "", label: "Choose a page" }]);
+  const firstPostSection = state.sections.find((section) => section.type === "post");
+  const pageNote = h("p", { class: "set-hint" }, firstPostSection ? `Your posts keep their own list pages, such as ${firstPostSection.name} at ${firstPostSection.path}. Add them to the header menu in Appearance › Menus so visitors find them.` : "Add the pages visitors need to the header menu in Appearance › Menus.");
+  const choices = [
+    homeChoice("latest", "Your latest posts", "Like a blog: the newest posts first, older ones on the next pages", startShows.kind === "latest", [latestSection.element]),
+    homeChoice("page", "A static page", "A page you wrote under Pages, such as a welcome or about page", startShows.kind === "page", [homePage.element, pageNote]),
+    homeChoice("mix", "Your own mix", "Stack blocks, top to bottom: an intro, latest posts, projects, notes or a page", startShows.kind === "mix", [blocks.element, h("div", { class: "set-row" }, addBlock), allUsed, h("p", { class: "set-hint" }, "Drag a block by its handle to change the order.")]),
+  ];
+  const choiceGroup = h("div", { class: "set-choices", role: "radiogroup", "aria-label": "Your home page shows", tabindex: "-1" }, h("p", { class: "set-choices-title" }, "Your home page shows"), choices.map((choice) => choice.element));
+  for (const choice of choices) {
+    choice.input.addEventListener("change", () => {
+      for (const other of choices) other.panel.hidden = !other.input.checked;
     });
-    return page.element;
+  }
+  const chosenKind = () => (choices.find((choice) => choice.input.checked)?.input.value ?? "mix") as HomeShows["kind"];
+  function homeShowsWanted(): HomeShows {
+    const kind = chosenKind();
+    if (kind === "latest") return { kind, section: latestSection.select.value };
+    if (kind === "page") return { kind, entryId: homePage.select.value };
+    return { kind };
   }
 
   function drawHome(): void {
-    const rows =
-      mode.select.value === "page"
-        ? [onePageRow()]
-        : [
-            ...state.home.map((_, index) =>
-              blockRow(state, index, {
-                edit: () => void editBlock(index),
-                move: (by) => {
-                  const [moved] = state.home.splice(index, 1);
-                  state.home.splice(index + by, 0, moved!);
-                  markChanged();
-                  drawHome();
-                },
-                remove: () => {
-                  state.home.splice(index, 1);
-                  markChanged();
-                  drawHome();
-                },
-              }),
-            ),
-            actionRow(addBlock),
-          ];
-    homeCard.replaceChildren(mode.element, ...rows);
+    blocks.draw(
+      state.home.map((block) =>
+        blockRow(state, block, {
+          edit: () => void editBlock(block),
+          remove: () => {
+            state.home.splice(state.home.indexOf(block), 1);
+            markChanged();
+            drawHome();
+            addBlock.focus();
+          },
+        }),
+      ),
+    );
+    const canAdd = addableKinds(state).length > 0;
+    addBlock.disabled = !canAdd;
+    allUsed.hidden = canAdd;
+    // The page picker fills in once the pages have loaded; the choice saved before stays selected.
+    const wantedPage = homePage.select.value || (startShows.kind === "page" ? startShows.entryId : "");
+    homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...pageChoices(state)].map((choice) => h("option", { value: choice.value }, choice.label)));
+    homePage.select.value = wantedPage;
+    homeCard.replaceChildren(choiceGroup);
   }
 
-  async function editBlock(index: number): Promise<void> {
-    const edited = await blockDialog(state, state.home[index]!);
+  async function editBlock(block: HomeBlock): Promise<void> {
+    const edited = await blockDialog(state, block);
     if (!edited) return;
-    state.home[index] = edited;
+    state.home[state.home.indexOf(block)] = edited;
     markChanged();
     drawHome();
   }
@@ -330,11 +374,6 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     markChanged();
     drawSections();
   }
-
-  mode.select.addEventListener("change", () => {
-    state.home = mode.select.value === "page" ? state.home.filter((block) => block.kind === "page").slice(0, 1) : state.home;
-    drawHome();
-  });
 
   const postsPerPage = selectRow(
     "Posts per list page",
@@ -405,6 +444,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       readingTime: readingTime.input.checked,
       sections: state.sections,
       home: state.home,
+      homeShows: homeShowsWanted(),
       comments: {
         enabled: comments.input.checked,
         closeAfterDays: Number(closeAfter.select.value) as Reading["comments"]["closeAfterDays"],
@@ -415,7 +455,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       sharing: sharing.read(),
       search: { enabled: siteSearch.input.checked, covers: searchCovers.checked() as Reading["search"]["covers"] },
     };
-    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feeds.content, feedItems: feeds.items, sections: addSection, home: addBlock, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget(), "search.covers": searchCovers.first ?? siteSearch.input };
+    const fields: Record<string, HTMLElement> = { postsPerPage: postsPerPage.select, feedContent: feeds.content, feedItems: feeds.items, sections: addSection, home: addBlock, homeShows: choiceGroup, path: addSection, name: addSection, description: addSection, closeAfterDays: closeAfter.select, holdFirst: holdFirst.select, nestDepth: nestDepth.select, "sharing.buttons": sharing.errorTarget(), "search.covers": searchCovers.first ?? siteSearch.input };
     const saved = await busy(saveButton, async () => {
       try {
         await saveSettings("reading", initial, wanted);

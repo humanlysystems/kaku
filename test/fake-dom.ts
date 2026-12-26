@@ -79,13 +79,26 @@ export class FakeElement extends FakeNode {
   readonly dataset: Record<string, string> = {};
   readonly style: Record<string, unknown> & { setProperty: (name: string, value: string) => void } = { setProperty: (name, value) => void (this.style[name] = value) };
   private readonly listeners = new Map<string, Listener[]>();
-  value = "";
+  private ownValue: string | null = null;
   checked = false;
   disabled = false;
   focused = false;
 
   constructor(readonly tagName: string) {
     super(1);
+  }
+
+  /**
+   * An element's value. A select that was never set reads as the browser does: its option marked
+   * selected, else its first option.
+   */
+  get value(): string {
+    if (this.ownValue !== null || this.tagName !== "select") return this.ownValue ?? "";
+    const options = this.querySelectorAll("option");
+    return (options.find((option) => option.hasAttribute("selected")) ?? options[0])?.value ?? "";
+  }
+  set value(next: string) {
+    this.ownValue = String(next);
   }
 
   get children(): FakeElement[] {
@@ -134,6 +147,14 @@ export class FakeElement extends FakeNode {
     child.parentNode = this;
     return child;
   }
+  /** Moves `child` in front of `before`, or to the end when `before` is null, as the browser does. */
+  insertBefore<T extends FakeNode>(child: T, before: FakeNode | null): T {
+    child.remove();
+    const at = before ? this.childNodes.indexOf(before) : -1;
+    this.childNodes.splice(at < 0 ? this.childNodes.length : at, 0, child);
+    child.parentNode = this;
+    return child;
+  }
   append(...children: FakeNode[]): void {
     for (const child of children) this.appendChild(child);
   }
@@ -150,7 +171,8 @@ export class FakeElement extends FakeNode {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
   }
   dispatchEvent(event: FakeEvent): boolean {
-    event.target ??= this;
+    // A real Event (the admin dispatches some) has a read-only target, which stays null here.
+    if (event.target == null && event instanceof FakeEvent) event.target = this;
     for (const listener of this.listeners.get(event.type) ?? []) listener(event);
     return !event.defaultPrevented;
   }

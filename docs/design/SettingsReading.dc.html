@@ -2,107 +2,393 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Kaku settings, Reading</title>
+<title>Settings, Reading</title>
 <script src="./support.js"></script>
-</head>
-<body>
-<x-dc>
-<helmet>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-body{margin:0}
-a{color:#C2410C}a:hover{color:#9A3412}
-.hp-btn:active{transform:scale(0.97)}
-.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;box-sizing:border-box;border-bottom:1px solid #F0F0F3}
-.grp .row:last-child{border-bottom:0}
-.tbl{width:100%;border-collapse:separate;border-spacing:0}
-.tbl th,.tbl td{text-align:left;padding:12px 16px;border-bottom:1px solid #F0F0F3;font-size:13px;vertical-align:middle}
-.tbl th{font-size:12px;font-weight:600;color:#636366}
-.tbl tbody tr:last-child td{border-bottom:0}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
-label.row span:has(> input:focus-visible){outline:2px solid #1D1D1F;outline-offset:1px}
-.icon-btn{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#3A3A3C;font:inherit;font-size:13px;cursor:pointer}
-.icon-btn:hover{background:#F0F0F3}
-.icon-btn:disabled{color:#AEAEB2;cursor:default;background:transparent}
-[role="switch"]{transition:background-color 220ms ease}[role="switch"][aria-checked="false"]{background:#8E8E93 !important}[role="switch"][aria-checked="true"]{background:#248A3D !important}[role="switch"]>span{width:22px !important;transition:left 340ms cubic-bezier(.34,1.45,.5,1),width 180ms cubic-bezier(.3,.7,.4,1),margin-left 180ms cubic-bezier(.3,.7,.4,1)}[role="switch"][aria-checked="false"]>span{left:2px !important}[role="switch"][aria-checked="true"]>span{left:20px !important}[role="switch"]:active>span{width:28px !important}[role="switch"][aria-checked="true"]:active>span{margin-left:-6px}[role="switch"]:focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}@media (prefers-reduced-motion: reduce){[role="switch"],[role="switch"]>span{transition:none}[role="switch"]:active>span{width:22px !important;margin-left:0}}
-.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#1D1D1F}
-.fld .hint{font-size:12px;font-weight:400;color:#636366}
-.inp{height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #8E8E93;border-radius:9px;background:#FFFFFF;font:inherit;font-size:14px;color:#1D1D1F}
-textarea.inp{height:auto;padding:8px 10px;line-height:1.45;resize:vertical}
+:root{
+  color-scheme:light;
+  --ground:#F5F5F7;--panel:#FFFFFF;--panel-2:#F0F0F3;--line:#E3E3E8;--grid:#EDEDF0;
+  --text:#1D1D1F;--muted:#636366;--faint:#8E8E93;--accent:#C2410C;--accent-soft:#FBEDE5;
+  --strong:#1D1D1F;--on-strong:#FFFFFF;--good:#1F6B37;--good-soft:#E7F5EC;--warn:#B45309;
+  --s1:#257de0;--s2:#00b894;--s3:#6a4ce2;--s4:#f2a600;
+  --shadow:0 1px 2px rgba(0,0,0,.05);--menu-shadow:0 12px 32px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.06);
+}
+:root.dark{
+  color-scheme:dark;
+  --ground:#1E1E20;--panel:#28282B;--panel-2:#333336;--line:#3A3A3E;--grid:#333336;
+  --text:#ECECEE;--muted:#A1A1A6;--faint:#8E8E93;--accent:#FF9A66;--accent-soft:#3A2A22;
+  --strong:#ECECEE;--on-strong:#1E1E20;--good:#5FD38A;--good-soft:#24382B;--warn:#F5B65A;
+  --s1:#338ced;--s2:#00a888;--s3:#9887ef;--s4:#d28e05;
+  --shadow:0 1px 2px rgba(255,255,255,.06);--menu-shadow:0 12px 32px rgba(0,0,0,.5),0 0 0 1px #3A3A3E;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:14px/1.45 'IBM Plex Sans',-apple-system,system-ui,sans-serif}
+a{color:var(--accent);text-decoration:none}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.app{display:flex;min-height:100vh}
+
+/* Rail: the + quick action sits above Dashboard */
+.rail{width:64px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0;border-right:1px solid var(--line);background:var(--ground);position:relative}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--strong);color:var(--on-strong);display:grid;place-items:center;font-weight:700;margin-bottom:10px}
+.quick{width:40px;height:40px;border-radius:20px;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;margin-bottom:10px}
+:root.dark .quick{color:#1E1E20}
+.quick[aria-expanded="true"] svg{transform:rotate(45deg)}
+.quick svg{transition:transform .18s ease-out}
+.ri{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+.ri.on{background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
+.sep{width:28px;height:1px;background:var(--line);margin:8px 0}
+.menu{position:absolute;left:58px;top:58px;width:248px;background:var(--panel);border-radius:14px;box-shadow:var(--menu-shadow);padding:6px;z-index:5;display:none}
+.menu.open{display:block}
+.menu a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:9px;color:var(--text)}
+.menu a:hover,.menu a.hi{background:var(--panel-2)}
+.menu .mi{width:30px;height:30px;border-radius:8px;background:var(--panel-2);display:grid;place-items:center;color:var(--muted);flex:none}
+.menu a:hover .mi,.menu a.hi .mi{background:var(--panel)}
+.menu b{font-weight:500;font-size:14px;display:block}
+.menu small{font-size:12px;color:var(--muted);display:block}
+.menu kbd{margin-left:auto;font:500 11px 'IBM Plex Sans';color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+
+
+main{flex:1;min-width:0;padding:28px 36px 48px;display:flex;flex-direction:column;gap:18px}
+.head{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.025em}
+.save{min-height:36px;padding:0 18px;border:0;border-radius:18px;background:var(--strong);color:var(--on-strong);font-weight:600;font-size:13px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs a{padding:8px 12px;font-size:13px;font-weight:500;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a.on{color:var(--text);border-color:var(--text)}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+.grp h2{margin:0 0 8px;font-size:15px;font-weight:600}
+.card{background:var(--panel);border-radius:14px;box-shadow:var(--shadow);padding:6px 20px}
+.note{font-size:12px;color:var(--muted);margin:8px 2px 0}
+.choice{display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line);cursor:pointer}
+.choice:first-of-type{border-top:0}
+.choice input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--accent);flex:none}
+.choice .t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.choice b{font-weight:600;font-size:14px}
+.choice .d{font-size:12px;color:var(--muted)}
+.sub-rows{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.field{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center;font-size:13px}
+.field .fl{display:flex;flex-direction:column}
+.field .fl small{font-size:11px;color:var(--muted)}
+select{height:36px;border-radius:10px;border:1px solid var(--faint);background:var(--panel);color:var(--text);font:inherit;font-size:13px;padding:0 10px}
+.blocks{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.blk{display:flex;align-items:center;gap:10px;background:var(--panel-2);border-radius:10px;padding:9px 12px;font-size:13px}
+.blk .grip{color:var(--faint);letter-spacing:-2px}
+.blk b{font-weight:600}
+.blk span.dd{color:var(--muted);font-size:12px}
+.blk .acts{margin-left:auto;display:flex;gap:10px;font-size:12px}
+.add{font-size:13px;font-weight:600;color:var(--accent);background:none;border:0;padding:4px 0;text-align:left}
+.preview{background:var(--panel);border-radius:14px;box-shadow:var(--shadow);padding:16px 20px}
+.preview h2{margin:0 0 10px;font-size:15px;font-weight:600}
+.mini{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mini .bar{height:22px;background:var(--panel-2);display:flex;align-items:center;gap:5px;padding:0 8px}
+.mini .bar i{width:7px;height:7px;border-radius:4px;background:var(--line)}
+.mini .bar span{margin-left:8px;font-size:10px;color:var(--muted)}
+.mini .pg{padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-height:170px}
+.mini .ln{height:8px;border-radius:4px;background:var(--panel-2)}
+.mini .ttl{height:14px;width:55%;border-radius:4px;background:var(--text);opacity:.8}
+.mini .lbl{font-size:10px;color:var(--muted)}
+.mode,.mini .pg.mode{display:none}
+body[data-mode="latest"] .m-latest, body[data-mode="page"] .m-page, body[data-mode="mix"] .m-mix{display:flex}
+.cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+.colw{display:flex;flex-direction:column;gap:22px}
+.grp h2{display:flex;align-items:center;gap:8px}
+.same{font-size:11px;font-weight:500;color:var(--muted);background:var(--panel-2);border-radius:8px;padding:1px 8px}
+.card{padding:4px 20px}.card.pad{padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.card>.row:first-child{border-top:0}
+.sub-rows{flex-direction:column;gap:6px;margin-top:8px}
+.sub-rows .row{border-top:0;padding:4px 0}
+.rl{display:flex;flex-direction:column;font-size:13px}.rl b{font-weight:500}.rl small{font-size:12px;color:var(--muted)}
+.val{font-size:13px;color:var(--muted)}
+.sw{width:36px;height:22px;border-radius:11px;background:var(--line);position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}
+.sw.on{background:var(--accent)}.sw.on i{left:17px}
+.rg{display:flex;flex-direction:column}.rgl{font-size:12px;font-weight:500;color:var(--muted);padding:12px 0 2px}
+.choice:first-of-type{border-top:0}
+.choice{flex-direction:column;gap:0;cursor:default}
+.cl{display:flex;gap:12px;cursor:pointer}
+.choice>.mode{margin-left:30px}
+.blocks{flex-direction:column;gap:6px;margin-top:10px}
+.blk{display:flex;align-items:center;gap:10px;background:var(--panel-2);border-radius:10px;padding:9px 12px;font-size:13px}
+.blk .num{width:20px;height:20px;border-radius:10px;background:var(--panel);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--muted);flex:none}
+.blk .bt{display:flex;flex-direction:column;min-width:0}.blk .bt small{font-size:12px;color:var(--muted)}
+.blk .acts{margin-left:auto;display:flex;gap:4px;align-items:center}
+.blk .acts a{font-size:12px;font-weight:600;margin-right:6px}
+.blk .acts button{width:26px;height:26px;border:0;border-radius:7px;background:var(--panel);color:var(--muted);cursor:pointer}
+.add:disabled{color:var(--faint);cursor:default}
+.add{font-size:13px;font-weight:600;color:var(--accent);padding:4px 0;background:none;border:0;text-align:left;cursor:pointer;font-family:inherit}
+.blist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;position:relative}
+.blk{transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .15s,background .15s}
+.blk .grip{width:28px;height:32px;margin:-6px 0 -6px -6px;border:0;background:none;color:var(--faint);border-radius:8px;cursor:grab;display:grid;place-items:center;touch-action:none;flex:none}
+.blk .grip:hover{color:var(--muted);background:var(--panel)}
+.blk .grip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.blk.lifted{z-index:5;background:var(--panel);box-shadow:0 10px 28px rgba(0,0,0,.16),0 0 0 1px var(--line);transition:box-shadow .15s,background .15s}
+.blk.lifted .grip{cursor:grabbing;color:var(--accent)}
+.blk.picked{box-shadow:0 0 0 2px var(--accent)}
+.blk.enter{animation:enter .26s cubic-bezier(.2,.8,.2,1)}
+@keyframes enter{from{opacity:0;transform:translateY(-6px)}}
+.blk .acts .edit{font:inherit;font-size:12px;font-weight:600;color:var(--accent);background:none;border:0;padding:4px 8px;border-radius:7px;cursor:pointer}
+.blk .acts .edit:hover{background:var(--panel)}
+.blk .acts .rm{width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.blk .acts .rm:hover{background:var(--panel);color:var(--text)}
+.hint{font-size:12px;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+body.dragging{cursor:grabbing;user-select:none}
+dialog.dlg{display:flex;opacity:0;transform:translateX(-50%) scale(.97);transition:opacity .16s,transform .2s cubic-bezier(.2,.8,.2,1),display .2s allow-discrete,overlay .2s allow-discrete}
+dialog.dlg:not([open]){display:none}
+dialog.dlg[open]{opacity:1;transform:translateX(-50%) scale(1)}
+@starting-style{dialog.dlg[open]{opacity:0;transform:translateX(-50%) scale(.97)}}
+dialog.dlg::backdrop{background:transparent}
+dialog.dlg form{display:flex;flex-direction:column;gap:14px}
+.dlg button{font-family:inherit;border:0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.blk,dialog.dlg{transition:opacity .12s}.blk.enter{animation:none}}
+.dlg{position:fixed;top:120px;left:50%;margin:0;color:var(--text);width:420px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--menu-shadow);padding:20px 22px;flex-direction:column;gap:14px}
+.dlg h3{margin:0;font-size:17px;font-weight:600}
+.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500;color:var(--muted)}
+.f small,.dlg small.d{font-weight:400;font-size:12px;color:var(--muted)}
+.f input,.f textarea{height:36px;border-radius:10px;border:1px solid var(--faint);background:var(--panel);color:var(--text);font:inherit;font-size:13px;padding:0 10px}
+.f textarea{height:auto;padding:8px 10px;resize:none}
+.kf{display:none;flex-direction:column;gap:12px}
+.da{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.btn1,.btn2{min-height:36px;padding:0 16px;border-radius:18px;display:flex;align-items:center;font-size:13px;font-weight:600}
+.btn1{background:var(--strong);color:var(--on-strong)}.btn2{background:var(--panel-2);color:var(--text)}
 </style>
-</helmet>
-<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: #F5F5F7; font-family: 'IBM Plex Sans', -apple-system, system-ui, sans-serif; color: #1D1D1F">
-  <dc-import name="Sidebar" active="settings" expanded="{{ false }}" hint-size="56px,100%"></dc-import>
-  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
-    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
-      <h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Settings</h1>
-      <button class="hp-btn" type="button" style="min-height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #1D1D1F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">Save changes</button>
-    </header>
-    <nav aria-label="Settings sections" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E3E8">
-      <a href="SettingsGeneral.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">General</a>
-      <a href="SettingsReading.dc.html" aria-current="page" style="padding: 10px 14px; font-size: 13px; font-weight: 600; color: #1D1D1F; text-decoration: none; box-shadow: inset 0 -2px 0 #1D1D1F">Reading</a>
-      <a href="Settings.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">SEO</a>
-      <a href="SettingsEmail.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Email &amp; forms</a>
-      <a href="SettingsVersions.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Site versions</a>
-      <a href="SettingsSecurity.dc.html" style="padding: 10px 14px; font-size: 13px; font-weight: 500; color: #3A3A3C; text-decoration: none">Security</a>
-    </nav>
-    <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
-      <div style="flex: 3 1 520px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 26px">
-        <section style="display: flex; flex-direction: column; gap: 8px">
-          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Home page</h2>
-          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
-            <label class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Home page shows</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Blocks build the home page from your sections and pages</span></span><select style="height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; padding: 0 8px; max-width: 55%; flex-shrink: 0"><option selected>Blocks, in this order</option><option>One page</option></select></label>
-            <div class="row"><span style="display: flex; align-items: center; gap: 12px; min-width: 0"><span aria-hidden="true" style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 12px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">1</span><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><span><span class="vh">Block 1 of 4: </span>Intro</span><span style="font-size: 12px; color: #636366">A short paragraph under the site title</span></span></span><span style="display: flex; align-items: center; gap: 2px"><button class="hp-btn" type="button" aria-label="Edit Intro" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Edit</button><button type="button" class="icon-btn" aria-label="Move Intro up" disabled>↑</button><button type="button" class="icon-btn" aria-label="Move Intro down">↓</button><button type="button" class="icon-btn" aria-label="Remove Intro">✕</button></span></div>
-            <div class="row"><span style="display: flex; align-items: center; gap: 12px; min-width: 0"><span aria-hidden="true" style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 12px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">2</span><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><span><span class="vh">Block 2 of 4: </span>Latest from Blog</span><span style="font-size: 12px; color: #636366">6 posts</span></span></span><span style="display: flex; align-items: center; gap: 2px"><button class="hp-btn" type="button" aria-label="Edit Latest from Blog" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Edit</button><button type="button" class="icon-btn" aria-label="Move Latest from Blog up">↑</button><button type="button" class="icon-btn" aria-label="Move Latest from Blog down">↓</button><button type="button" class="icon-btn" aria-label="Remove Latest from Blog">✕</button></span></div>
-            <div class="row"><span style="display: flex; align-items: center; gap: 12px; min-width: 0"><span aria-hidden="true" style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 12px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">3</span><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><span><span class="vh">Block 3 of 4: </span>Projects from Work</span><span style="font-size: 12px; color: #636366">Active projects</span></span></span><span style="display: flex; align-items: center; gap: 2px"><button class="hp-btn" type="button" aria-label="Edit Projects from Work" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Edit</button><button type="button" class="icon-btn" aria-label="Move Projects from Work up">↑</button><button type="button" class="icon-btn" aria-label="Move Projects from Work down">↓</button><button type="button" class="icon-btn" aria-label="Remove Projects from Work">✕</button></span></div>
-            <div class="row"><span style="display: flex; align-items: center; gap: 12px; min-width: 0"><span aria-hidden="true" style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 12px; background: #F0F0F3; color: #3A3A3C; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">4</span><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><span><span class="vh">Block 4 of 4: </span>Page: Now</span><span style="font-size: 12px; color: #636366">The whole page, as written</span></span></span><span style="display: flex; align-items: center; gap: 2px"><button class="hp-btn" type="button" aria-label="Edit Page: Now" style="min-height: 32px; padding: 0 14px; border: 1px solid #8E8E93; border-radius: 16px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap">Edit</button><button type="button" class="icon-btn" aria-label="Move Page: Now up">↑</button><button type="button" class="icon-btn" aria-label="Move Page: Now down" disabled>↓</button><button type="button" class="icon-btn" aria-label="Remove Page: Now">✕</button></span></div>
-            <div class="row"><button type="button" class="hp-btn" style="border: 0; background: transparent; padding: 0; color: #C2410C; font: inherit; font-size: 14px; cursor: pointer">+ Add block</button></div>
-          </div>
-          <p style="margin: 0 16px; font-size: 12px; line-height: 1.5; color: #636366">The theme decides how each block looks. A block that lists posts or projects uses that section’s layout from Appearance › Layouts.</p>
-        </section>
-        <section style="display: flex; flex-direction: column; gap: 8px">
-          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Sections</h2>
-          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 14px">Blog</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Travel, making and the odd essay.</span></span><span style="display: flex; align-items: center; gap: 14px; white-space: nowrap"><span style="font-size: 14px; color: #3A3A3C">/blog · 7 posts</span><button type="button" class="hp-btn" style="min-height: 30px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 15px; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F">Edit</button></span></div>
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 14px">Notes</span><span style="font-size: 12px; line-height: 1.4; color: #8E8E93">No description</span></span><span style="display: flex; align-items: center; gap: 14px; white-space: nowrap"><span style="font-size: 14px; color: #3A3A3C">/notes · 3 posts</span><button type="button" class="hp-btn" style="min-height: 30px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 15px; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F">Edit</button></span></div>
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 14px">Work</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Furniture, interiors and photography.</span></span><span style="display: flex; align-items: center; gap: 14px; white-space: nowrap"><span style="font-size: 14px; color: #3A3A3C">/work · 6 projects</span><button type="button" class="hp-btn" style="min-height: 30px; padding: 0 12px; border: 1px solid #8E8E93; border-radius: 15px; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; color: #1D1D1F">Edit</button></span></div>
-            <div class="row"><button type="button" class="hp-btn" style="border: 0; background: transparent; padding: 0; color: #C2410C; font: inherit; font-size: 14px; cursor: pointer">+ Add section</button></div>
-          </div>
-          <p style="margin: 0 16px; font-size: 12px; line-height: 1.5; color: #636366">A section is a part of the site with its own list page, such as /blog. Each post belongs to one section; projects live in Work.</p>
-        </section>
-        <section style="display: flex; flex-direction: column; gap: 8px">
-          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Lists and feed</h2>
-          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
-            <label class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Posts per list page</span><span style="font-size: 12px; line-height: 1.4; color: #636366">The default for every section. Sections can override this in Appearance › Layouts.</span></span><select style="height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; padding: 0 8px; max-width: 55%; flex-shrink: 0"><option>6</option><option>9</option><option selected>10</option><option>12</option><option>24</option></select></label>
-            <label class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Feed (/feed.xml) contains</span><span style="font-size: 12px; line-height: 1.4; color: #636366">The site’s Atom feed</span></span><select style="height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid #8E8E93; border-radius: 9px; background: #FFFFFF; font: inherit; font-size: 14px; color: #1D1D1F; padding: 0 8px; max-width: 55%; flex-shrink: 0"><option selected>Full post</option><option>Excerpt only</option></select></label>
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Show reading time</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Worked out from the word count; shown on posts and in lists</span></span><button type="button" role="switch" aria-checked="true" aria-label="Show reading time" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Last updated date</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Shown on every post and page, with the author; search engines and AI answers read it too</span></span><span style="font-size: 14px; color: #3A3A3C; flex-shrink: 0">Always</span></div>
-          </div>
-        </section>
-        <section style="display: flex; flex-direction: column; gap: 8px">
-          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Comments</h2>
-          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Allow comments on posts</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Each post can turn them off in its Publish step. Pages and projects never take comments</span></span><button type="button" role="switch" aria-checked="true" aria-label="Allow comments on posts" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Close comments on older posts</span><span style="font-size: 12px; line-height: 1.4; color: #636366">No new comments once a post is this old</span></span><select aria-label="Close comments on older posts" style="height: 34px; padding: 0 8px; border: 1px solid #8E8E93; border-radius: 9px; font: inherit; font-size: 14px; background: #FFFFFF; color: #1D1D1F"><option>Never</option><option>After 30 days</option><option selected>After 90 days</option><option>After a year</option></select></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Hold first comments for approval</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Always: a person’s first comment waits for you. None: comments that pass the spam checks go straight up.</span></span><select aria-label="Hold first comments for approval" style="height: 34px; padding: 0 8px; border: 1px solid #8E8E93; border-radius: 9px; font: inherit; font-size: 14px; background: #FFFFFF; color: #1D1D1F"><option selected>Always</option><option>None</option></select></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Threaded replies</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Readers and you can reply to a comment, nested up to this many levels</span></span><select aria-label="Threaded replies" style="height: 34px; padding: 0 8px; border: 1px solid #8E8E93; border-radius: 9px; font: inherit; font-size: 14px; background: #FFFFFF; color: #1D1D1F"><option>Off</option><option>2 levels</option><option>3 levels</option><option>4 levels</option><option selected>5 levels</option></select></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Email me when a comment is waiting</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Sent to each owner, at most one email an hour with everything that came in</span></span><button type="button" role="switch" aria-checked="true" aria-label="Email me when a comment is waiting" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.2)"></span></button></div>
-          </div>
-          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">New comments wait in <a href="Comments.dc.html" style="color: #1D1D1F">Messages › Comments</a>. Turnstile, a hidden field, and a rate limit always run. The AI spam check and Akismet are in <a href="Integrations.dc.html" style="color: #1D1D1F">Integrations › Spam protection</a>.</p>
-        </section>
-        <section style="display: flex; flex-direction: column; gap: 8px">
-          <h2 style="margin: 0 0 0 16px; font-size: 13px; font-weight: 600; color: #636366">Sharing</h2>
-          <div class="grp" style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04)">
-            <div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Share buttons on posts</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Lets readers share a post, photo or project to social sites</span></span><button type="button" role="switch" aria-checked="true" aria-label="Share buttons on posts" style="position: relative; width: 44px; height: 26px; flex-shrink: 0; padding: 0; border: 0; border-radius: 13px; background: #1F7A3A; cursor: pointer"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.2)"></span></button></div><div class="row"><span style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0"><span>Where they appear</span><span style="font-size: 12px; line-height: 1.4; color: #636366">Under the title sits beside the date; below the post sits above the tags</span></span><div role="group" aria-label="Where share buttons appear" style="display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: #F0F0F3; flex-shrink: 0"><button type="button" aria-pressed="false" style="min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; font: inherit; font-size: 13px; font-weight: 500; color: #1D1D1F; white-space: nowrap">Under the title</button><button type="button" aria-pressed="true" style="min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12); font: inherit; font-size: 13px; font-weight: 600; color: #1D1D1F; white-space: nowrap">Below the post</button><button type="button" aria-pressed="false" style="min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; font: inherit; font-size: 13px; font-weight: 500; color: #1D1D1F; white-space: nowrap">Both</button></div></div><fieldset style="margin: 0; padding: 12px 16px 14px; border: 0; border-top: 1px solid #E3E3E8"><legend style="float: left; padding: 0; margin-bottom: 4px; font-size: 14px">Buttons</legend><div style="clear: both; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 16px"><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Copy link</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Facebook</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">X</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">LinkedIn</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Bluesky</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox"  style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Threads</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Pinterest</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox"  style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Reddit</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Email</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Share… (phones)</label></div></fieldset><fieldset style="margin: 0; padding: 12px 16px 14px; border: 0; border-top: 1px solid #E3E3E8"><legend style="float: left; padding: 0; margin-bottom: 4px; font-size: 14px">Show on</legend><div style="clear: both; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 16px"><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Blog</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Notes</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Work</label><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px"><input type="checkbox"  style="width: 18px; height: 18px; margin: 0; accent-color: #1D1D1F">Pages</label></div></fieldset>
-          </div>
-          <p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: #636366">Each button is a plain link: no social site’s script loads, nothing tracks the reader, and the cookie notice is unchanged. Instagram cannot take a link from a web page; on phones, Share… opens the phone’s own share sheet, which includes Instagram when it is installed. Each post can turn the buttons off in its Publish step.</p>
-        </section>
-      </div>
+</head>
+<body data-mode="page">
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <div class="logo" aria-hidden="true">M</div>
+    <button class="quick" id="quick" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="qmenu" aria-label="Add new">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <div class="menu" id="qmenu" role="menu" aria-label="Add new">
+      <a role="menuitem" href="#" class="hi"><span class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><span><b>Post</b><small>Write something new</small></span><kbd>P</kbd></a>
+      <a role="menuitem" href="#"><span class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/></svg></span><span><b>Project</b><small>Show your work or an app</small></span><kbd>J</kbd></a>
+      <a role="menuitem" href="#"><span class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v11l-5 5H5zM14 20v-5h5"/></svg></span><span><b>Note</b><small>A quick thought</small></span><kbd>N</kbd></a>
+      <a role="menuitem" href="#"><span class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg></span><span><b>Page</b><small>About, contact and others</small></span><kbd>G</kbd></a>
+      <hr>
+      <a role="menuitem" href="#"><span class="mi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg></span><span><b>Upload media</b><small>Images and PDFs</small></span><kbd>U</kbd></a>
     </div>
+    <a class="ri" href="#" aria-label="Dashboard"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></a>
+    <a class="ri" href="#" aria-label="Posts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></a>
+    <a class="ri" href="#" aria-label="Projects"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/></svg></a>
+    <a class="ri" href="#" aria-label="Notes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v11l-5 5H5zM14 20v-5h5"/></svg></a>
+    <a class="ri" href="#" aria-label="Pages"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/></svg></a>
+    <a class="ri" href="#" aria-label="Media"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg></a>
+    <a class="ri" href="#" aria-label="Messages"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>
+    <span class="sep"></span>
+    <a class="ri" href="#" aria-label="Appearance"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1"/><circle cx="14" cy="9" r="1"/></svg></a>
+    <a class="ri" href="#" aria-label="Integrations"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg></a>
+    <a class="ri" href="#" aria-label="Tools"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></a>
+    <a class="ri on" href="#" aria-label="Settings" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a>
+    <a class="ri" href="#" aria-label="Users"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+  </nav>
+  <main>
+    <div class="head"><h1>Settings</h1><button class="save" type="button">Save changes</button></div>
+    <nav class="tabs" aria-label="Settings sections"><a href="#">General</a><a class="on" href="#" aria-current="page">Reading</a><a href="#">SEO</a><a href="#">Email &amp; forms</a><a href="#">Privacy</a><a href="#">Site versions</a><a href="#">Security</a></nav>
+    <div class="cols"><div class="colw">
+<section class="grp"><h2>Home page</h2><div class="card">
+  <div class="rg" role="radiogroup" aria-label="Your home page shows">
+    <span class="rgl">Your home page shows</span>
+    <div class="choice"><label class="cl"><input type="radio" name="home" value="latest"><span class="t"><b>Your latest posts</b><span class="d">Like a blog: the newest posts first, older ones on the next pages</span></span></label><span class="sub-rows mode m-latest"><div class="row"><span class="rl"><b>Posts from</b><small>Which section's posts</small></span><select><option>Blog</option><option>Travel</option></select></div></span></div>
+    <div class="choice"><label class="cl"><input type="radio" name="home" value="page" checked><span class="t"><b>A static page</b><span class="d">A page you wrote under Pages, such as a welcome or about page</span></span></label><span class="sub-rows mode m-page"><div class="row"><span class="rl"><b>Page</b></span><select><option>Welcome</option><option>About</option><option>Now</option></select></div><span class="d">Your posts still have their own list page, Blog. Add it to the header menu in Appearance › Menus so visitors find it.</span></span></div>
+    <div class="choice"><label class="cl"><input type="radio" name="home" value="mix"><span class="t"><b>Your own mix</b><span class="d">Stack blocks, top to bottom: an intro, latest posts, projects, notes or a page</span></span></label><span class="blocks mode m-mix"><ol class="blist" id="blist"><li class="blk" data-kind="intro" data-ref=""><button type="button" class="grip" aria-label="Move Intro. Press Space to pick up, arrow keys to move, Space to drop" aria-describedby="drag-help"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="2" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="2" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></g></svg></button><span class="bt"><b>Intro</b><small>A short paragraph under the site title</small></span><span class="acts"><button type="button" class="edit">Edit</button><button type="button" class="rm" aria-label="Remove Intro"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></span></li><li class="blk" data-kind="latest" data-ref="Blog"><button type="button" class="grip" aria-label="Move Latest from Blog. Press Space to pick up, arrow keys to move, Space to drop" aria-describedby="drag-help"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="2" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="2" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></g></svg></button><span class="bt"><b>Latest from Blog</b><small>The 6 newest posts</small></span><span class="acts"><button type="button" class="edit">Edit</button><button type="button" class="rm" aria-label="Remove Latest from Blog"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></span></li><li class="blk" data-kind="projects" data-ref="Work"><button type="button" class="grip" aria-label="Move Projects from Work. Press Space to pick up, arrow keys to move, Space to drop" aria-describedby="drag-help"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="2" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="2" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></g></svg></button><span class="bt"><b>Projects from Work</b><small>Active projects</small></span><span class="acts"><button type="button" class="edit">Edit</button><button type="button" class="rm" aria-label="Remove Projects from Work"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></span></li><li class="blk" data-kind="notes" data-ref=""><button type="button" class="grip" aria-label="Move Notes. Press Space to pick up, arrow keys to move, Space to drop" aria-describedby="drag-help"><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="2" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="2" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></g></svg></button><span class="bt"><b>Notes</b><small>The 3 newest notes, a pinned note first</small></span><span class="acts"><button type="button" class="edit">Edit</button><button type="button" class="rm" aria-label="Remove Notes"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></span></li></ol><button type="button" class="add" id="add-block">+ Add block</button><span class="hint" id="all-used" hidden>Every block is on the home page. Remove one to add another.</span><span class="hint" id="drag-help">Drag a block by its handle to change the order.</span></span></div>
+  </div>
+</div><p class="note">The theme decides how the home page looks. Lists use their section’s layout from Appearance › Layouts.</p></section><section class="grp"><h2>Sections <span class="same">unchanged</span></h2><div class="card pad"><div class="blk"><span class="bt"><b>Blog</b><small>Travel, making and the odd essay.</small><small>/blog · 7 posts</small></span><span class="acts"><a href="#">Edit</a></span></div><div class="blk"><span class="bt"><b>Travel</b><small>Trips and the places in between.</small><small>/travel · 4 posts</small></span><span class="acts"><a href="#">Edit</a></span></div><div class="blk"><span class="bt"><b>Work</b><small>Furniture, interiors and photography.</small><small>/work · 6 projects</small></span><span class="acts"><a href="#">Edit</a></span></div><a class="add" href="#">+ Add section</a></div><p class="note">A section is a part of the site with its own list page, such as Blog at /blog. Each post belongs to one section; projects live in Work.</p></section><section class="grp"><h2>Lists <span class="same">unchanged</span></h2><div class="card"><div class="row"><span class="rl"><b>Posts per list page</b><small>The default for every section</small></span><select><option>10</option><option>6</option><option>9</option><option>12</option><option>24</option></select></div><div class="row"><span class="rl"><b>Show reading time</b><small>Worked out from the word count</small></span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="row"><span class="rl"><b>Last updated date</b><small>Shown on every post and page</small></span><span class='val'>Always</span></div></div></section></div><div class="colw"><section class="grp"><h2>Feeds <span class="same">unchanged</span></h2><div class="card"><div class="row"><span class="rl"><b>Feeds</b><small>The feed and what it holds</small></span><span class='val'>As today</span></div></div></section><section class="grp"><h2>Redirects <span class="same">unchanged</span></h2><div class="card"><div class="row"><span class="rl"><b>Redirects</b><small>Old addresses that send visitors to new ones</small></span><span class='val'>As today</span></div></div></section><section class="grp"><h2>Search <span class="same">unchanged</span></h2><div class="card"><div class="row"><span class="rl"><b>Search</b><small>The search button and what it covers</small></span><span class='val'>As today</span></div></div></section><section class="grp"><h2>Comments <span class="same">unchanged</span></h2><div class="card"><div class="row"><span class="rl"><b>Allow comments on posts</b><small>Each post can turn them off in its Publish step</small></span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="row"><span class="rl"><b>Close comments on older posts</b></span><select><option>Never</option><option>After 30 days</option></select></div><div class="row"><span class="rl"><b>Hold first comments for approval</b></span><select><option>Always</option><option>None</option></select></div><div class="row"><span class="rl"><b>Threaded replies</b></span><select><option>5 levels</option><option>Off</option></select></div><div class="row"><span class="rl"><b>Email me when a comment is waiting</b></span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div></section><section class="grp"><h2>Sharing <span class="same">unchanged</span></h2><div class="card"><div class="row"><span class="rl"><b>Sharing</b><small>Share buttons on posts</small></span><span class='val'>As today</span></div></div></section></div></div>
   </main>
 </div>
-</x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2600}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
+<dialog class="dlg" id="d-add" aria-labelledby="dlg-h"><form method="dialog"><h3 id="dlg-h">Add a block</h3>
+  <label class="f"><span>Block</span><select id="kind"></select></label>
+  <div class="kf" data-k="latest"><label class="f"><span>Section</span><select name="lsec"></select></label><label class="f"><span>How many of the newest posts</span><input name="lcount" type="number" value="5" min="1" max="20"><small>Newest first, 1 to 20. The rest stay on the section’s own page.</small></label></div>
+  <div class="kf" data-k="intro"><label class="f"><span>Intro</span><textarea rows="4">I make furniture and write about it.</textarea><small>A short paragraph under the site title. The same text as in Settings › General</small></label></div>
+  <div class="kf" data-k="projects"><label class="f"><span>Section</span><select><option>Work</option></select></label><small class="d">Shows the section’s active projects</small></div>
+  <div class="kf" data-k="notes"><label class="f"><span>How many of the newest notes</span><input name="ncount" type="number" value="3" min="1" max="20"><small>Newest first, 1 to 20, with a pinned note at the top</small></label></div>
+  <div class="kf" data-k="page"><label class="f"><span>Page</span><select name="page"></select></label><small class="d">The whole page, as written</small></div>
+  <div class="da"><button class="btn2" value="cancel" formnovalidate>Cancel</button><button class="btn1" value="add">Add block</button></div></form></dialog><dialog class="dlg" id="d-edit" aria-labelledby="dlg-h2"><form method="dialog"><h3 id="dlg-h2">Edit block</h3>
+  <div id="edit-fields"></div>
+  <div class="da"><button class="btn2" value="cancel" formnovalidate>Cancel</button><button class="btn1" value="done">Done</button></div></form></dialog>
+<p class="sr" id="live" aria-live="assertive"></p>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.has("dark")) document.documentElement.classList.add("dark");
+const setMode = (mode) => { document.body.dataset.mode = mode; document.querySelector(`input[value="${mode}"]`).checked = true; };
+setMode(q.get("mode") || "mix");
+document.querySelectorAll('input[name="home"]').forEach((input) => input.addEventListener("change", () => setMode(input.value)));
+
+const list = document.getElementById("blist");
+// What the site has: sections that list posts, sections that list projects, and pages.
+const POST_SECTIONS = ["Blog", "Travel"], PROJECT_SECTIONS = ["Work"], PAGES = ["Welcome", "About", "Now"];
+const KINDS = [["latest", "Latest posts"], ["intro", "Intro"], ["projects", "Projects"], ["notes", "Notes"], ["page", "Page"]];
+// Intro and Notes appear once; Latest posts once per post section, Projects once per project section, Page once per page.
+const usedRefs = (kind, except) => [...list.children].filter((item) => item !== except && item.dataset.kind === kind).map((item) => item.dataset.ref);
+const hasKind = (kind, except) => [...list.children].some((item) => item !== except && item.dataset.kind === kind);
+function freeChoices(kind, except = null) {
+  const free = (all) => all.filter((ref) => !usedRefs(kind, except).includes(ref));
+  if (kind === "latest") return free(POST_SECTIONS);
+  if (kind === "projects") return free(PROJECT_SECTIONS);
+  if (kind === "page") return free(PAGES);
+  return hasKind(kind, except) ? [] : [""];
 }
+const options = (values, selected) => values.map((value) => `<option${value === selected ? " selected" : ""}>${value}</option>`).join("");
+function refreshAdd() {
+  const open = KINDS.filter(([kind]) => freeChoices(kind).length);
+  document.getElementById("add-block").disabled = !open.length;
+  document.getElementById("all-used").hidden = open.length > 0;
+  return open;
+}
+const live = document.getElementById("live");
+const nameOf = (item) => item.querySelector(".bt b").textContent;
+const items = () => [...list.children];
+const say = (text) => { live.textContent = ""; requestAnimationFrame(() => (live.textContent = text)); };
+
+// FLIP: record where every block is, change the order, then slide each from its old place to its new one.
+function slide(change, except) {
+  const before = new Map(items().map((item) => [item, item.getBoundingClientRect().top]));
+  change();
+  for (const item of items()) {
+    if (item === except || !before.has(item)) continue;
+    const delta = before.get(item) - item.getBoundingClientRect().top;
+    if (!delta) continue;
+    item.style.transition = "none";
+    item.style.transform = `translateY(${delta}px)`;
+    requestAnimationFrame(() => { item.style.transition = ""; item.style.transform = ""; });
+  }
+}
+
+// Pointer drag: the block follows the pointer 1:1 from where it was grabbed; the others make room.
+list.addEventListener("pointerdown", (event) => {
+  const grip = event.target.closest(".grip");
+  if (!grip || event.button !== 0) return;
+  event.preventDefault();
+  const item = grip.closest(".blk");
+  // Layout positions (offsetTop) ignore transforms, so the sliding blocks never skew the maths.
+  const listTop = () => list.getBoundingClientRect().top;
+  const grabOffset = event.clientY - item.getBoundingClientRect().top;
+  item.classList.add("lifted");
+  document.body.classList.add("dragging");
+  const move = (moveEvent) => {
+    const y = moveEvent.clientY;
+    const target = items().find((other) => other !== item && y < listTop() + other.offsetTop + other.offsetHeight / 2) ?? null;
+    if (item.nextElementSibling !== target) slide(() => list.insertBefore(item, target), item);
+    item.style.transform = `translateY(${y - grabOffset - (listTop() + item.offsetTop)}px) scale(1.02)`;
+  };
+  const end = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    document.body.classList.remove("dragging");
+    item.classList.remove("lifted");
+    item.style.transform = "";
+    say(`${nameOf(item)}, now block ${items().indexOf(item) + 1} of ${items().length}`);
+  };
+  // Window listeners keep the drag alive when the pointer leaves the handle or the list.
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+});
+
+// Keyboard: Space picks a block up, arrow keys move it, Space or Enter drops it, Escape puts it back.
+let picked = null, pickedFrom = 0;
+list.addEventListener("keydown", (event) => {
+  const grip = event.target.closest(".grip");
+  if (!grip) return;
+  const item = grip.closest(".blk");
+  if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    if (picked === item) { item.classList.remove("picked"); picked = null; say(`${nameOf(item)} dropped at block ${items().indexOf(item) + 1}`); }
+    else { picked = item; pickedFrom = items().indexOf(item); item.classList.add("picked"); say(`${nameOf(item)} picked up. Use the arrow keys, then Space to drop.`); }
+  } else if (picked === item && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+    event.preventDefault();
+    const sibling = event.key === "ArrowUp" ? item.previousElementSibling : item.nextElementSibling?.nextElementSibling ?? null;
+    if (event.key === "ArrowUp" && !sibling) return;
+    if (event.key === "ArrowDown" && !item.nextElementSibling) return;
+    slide(() => list.insertBefore(item, sibling));
+    grip.focus();
+    say(`Block ${items().indexOf(item) + 1} of ${items().length}`);
+  } else if (picked === item && event.key === "Escape") {
+    slide(() => list.insertBefore(item, items().filter((other) => other !== item)[pickedFrom] ?? null));
+    item.classList.remove("picked"); picked = null; grip.focus(); say("Move cancelled");
+  }
+});
+
+// Remove: the block folds away and the rest close the gap.
+list.addEventListener("click", (event) => {
+  const remove = event.target.closest(".rm");
+  if (remove) { const item = remove.closest(".blk"); const name = nameOf(item); slide(() => item.remove()); refreshAdd(); say(`${name} removed`); document.getElementById("add-block").focus(); }
+  const edit = event.target.closest(".edit");
+  if (edit) openEdit(edit.closest(".blk"), edit);
+});
+
+// Dialogs open in the page; Cancel closes, Done and Add change the list in place.
+const FIELDS = {
+  latest: (item) => `<label class="f"><span>Section</span><select name="sec">${options(freeChoices("latest", item), item.dataset.ref)}</select></label><label class="f"><span>How many of the newest posts</span><input name="count" type="number" min="1" max="20" value="${parseInt(item.querySelector("small").textContent.replace(/\D+/g, " ")) || 5}"><small>Newest first, 1 to 20. The rest stay on the section’s own page.</small></label>`,
+  notes: (item) => `<label class="f"><span>How many of the newest notes</span><input name="count" type="number" min="1" max="20" value="${parseInt(item.querySelector("small").textContent.replace(/\D+/g, " ")) || 3}"><small>Newest first, 1 to 20, with a pinned note at the top</small></label>`,
+  intro: () => `<label class="f"><span>Intro</span><textarea rows="4">I make furniture and write about it.</textarea><small>A short paragraph under the site title. The same text as in Settings › General</small></label>`,
+  projects: () => `<label class="f"><span>Section</span><select><option>Work</option></select></label>`,
+  page: () => `<label class="f"><span>Page</span><select name="page"></select></label>`,
+};
+const editDialog = document.getElementById("d-edit");
+let editing = null, opener = null;
+function openEdit(item, from) {
+  editing = item; opener = from;
+  editDialog.querySelector("h3").textContent = `Edit ${nameOf(item)}`;
+  document.getElementById("edit-fields").innerHTML = `<div class="kf" style="display:flex">${FIELDS[item.dataset.kind](item)}</div>`;
+  editDialog.showModal();
+}
+editDialog.addEventListener("close", () => {
+  if (editDialog.returnValue === "done" && editing) {
+    const form = editDialog.querySelector("form");
+    const count = form.elements.count?.value, sec = form.elements.sec?.value, page = form.elements.page?.value;
+    if (editing.dataset.kind === "latest") { editing.dataset.ref = sec; editing.querySelector("b").textContent = `Latest from ${sec}`; editing.querySelector("small").textContent = `The ${count} newest posts`; }
+    if (editing.dataset.kind === "notes") editing.querySelector("small").textContent = `The ${count} newest notes, a pinned note first`;
+    if (editing.dataset.kind === "page") { editing.dataset.ref = page; editing.querySelector("b").textContent = `Page: ${page}`; }
+  }
+  opener?.focus();
+});
+
+const addDialog = document.getElementById("d-add");
+const kind = document.getElementById("kind");
+const showKind = () => addDialog.querySelectorAll(".kf").forEach((f) => (f.style.display = f.dataset.k === kind.value ? "flex" : "none"));
+kind.addEventListener("change", showKind);
+refreshAdd();
+document.getElementById("add-block").addEventListener("click", () => {
+  const open = refreshAdd();
+  if (!open.length) return;
+  addDialog.querySelector("form").reset();
+  kind.innerHTML = open.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+  addDialog.querySelector("[name=lsec]").innerHTML = options(freeChoices("latest"));
+  addDialog.querySelector("[name=page]").innerHTML = options(freeChoices("page"));
+  showKind();
+  addDialog.showModal();
+});
+addDialog.addEventListener("close", () => {
+  if (addDialog.returnValue !== "add") { document.getElementById("add-block").focus(); return; }
+  const form = addDialog.querySelector("form");
+  const made = {
+    latest: [`Latest from ${form.elements.lsec.value}`, `The ${form.elements.lcount.value} newest posts`],
+    intro: ["Intro", "A short paragraph under the site title"],
+    projects: ["Projects from Work", "Active projects"],
+    notes: ["Notes", `The ${form.elements.ncount.value} newest notes, a pinned note first`],
+    page: [`Page: ${form.elements.page.value}`, "The whole page, as written"],
+  }[kind.value];
+  const template = list.querySelector(".blk").cloneNode(true);
+  template.dataset.kind = kind.value;
+  template.dataset.ref = { latest: form.elements.lsec.value, page: form.elements.page.value, projects: "Work" }[kind.value] ?? "";
+  template.querySelector("b").textContent = made[0];
+  template.querySelector("small").textContent = made[1];
+  template.querySelector(".grip").setAttribute("aria-label", `Move ${made[0]}. Press Space to pick up, arrow keys to move, Space to drop`);
+  template.querySelector(".rm").setAttribute("aria-label", `Remove ${made[0]}`);
+  template.classList.add("enter");
+  list.append(template);
+  template.querySelector(".edit").focus();
+  refreshAdd();
+  say(`${made[0]} added as block ${items().length}`);
+});
+if (q.get("dialog") === "add") document.getElementById("add-block").click();
+if (q.get("dialog") === "edit") list.children[1].querySelector(".edit").click();
 </script>
 </body>
 </html>

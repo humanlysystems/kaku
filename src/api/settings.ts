@@ -13,7 +13,7 @@ import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
-import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
+import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type HomeBlock, type HomeShows, homeShowsOf, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
 import { fitSectionLayouts, themeHome } from "../../themes/manifests";
 import type { ThemeManifest } from "../render/types";
 import { manifestForKey, pickableManifest } from "../theme-upload/store";
@@ -156,6 +156,40 @@ function homeBlock(value: unknown): SettingsGroups["reading"]["home"][number] {
   return { kind, section: pathField(body, "section"), count: int(body, "count", { min: 1, max: 20 }) ?? 5 };
 }
 
+/** What makes a block the same as another: Intro and Notes appear once, the rest once per section or page. */
+const blockIdentity = (block: HomeBlock): string => (block.kind === "intro" || block.kind === "notes" ? block.kind : `${block.kind}:${block.kind === "page" ? block.entryId : block.section}`);
+
+/** The home page's blocks, each at most once, so the page never shows the same list or page twice. */
+function homeBlocks(value: unknown): HomeBlock[] {
+  if (!Array.isArray(value) || value.length > 12) throw badRequest("home must be a list of at most 12 blocks.", { field: "home" });
+  const blocks = value.map(homeBlock);
+  const seen = new Set<string>();
+  for (const block of blocks) {
+    if (seen.has(blockIdentity(block))) throw badRequest("Each block can be on the home page once.", { field: "home" });
+    seen.add(blockIdentity(block));
+  }
+  return blocks;
+}
+
+/**
+ * What the home page shows. A client that sends no choice keeps the older meaning of the blocks
+ * (homeShowsOf). The latest posts must come from a section that lists posts.
+ */
+function homeShows(value: unknown, home: HomeBlock[], sections: readonly Section[]): HomeShows {
+  if (value === undefined) return homeShowsOf({ home });
+  const body = asBody(value);
+  const kind = oneOf(body, "kind", ["latest", "page", "mix"] as const);
+  if (kind === "mix") return { kind };
+  if (kind === "page") {
+    const entryId = text(body, "entryId", { max: 64 });
+    if (!entryId) throw badRequest("Choose a page for the home page.", { field: "homeShows" });
+    return { kind, entryId };
+  }
+  const section = pathField(body, "section");
+  if (!sections.some((candidate) => candidate.path === section && candidate.type === "post")) throw badRequest("Choose a section that lists posts.", { field: "homeShows" });
+  return { kind, section };
+}
+
 /**
  * Share buttons. Buttons keep the fixed order of SHARE_BUTTONS whatever order they were sent in, and a
  * hidden section that no longer exists is dropped, so a later section at that address starts shown.
@@ -196,7 +230,7 @@ function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
     if (isReservedPath(item.path, adminPath)) throw badRequest(`${item.path} is reserved for the site itself.`, { field: "sections" });
     paths.add(item.path);
   }
-  if (!Array.isArray(body.home) || body.home.length > 12) throw badRequest("home must be a list of at most 12 blocks.", { field: "home" });
+  const home = homeBlocks(body.home);
   const comments = asBody(body.comments ?? {});
   return {
     postsPerPage: int(body, "postsPerPage", { min: 1, max: 100 }) ?? 10,
@@ -204,7 +238,8 @@ function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
     feedContent: oneOf(body, "feedContent", ["full", "excerpt"] as const),
     feedItems: numberOf(body, "feedItems", FEED_ITEM_CHOICES, DEFAULT_FEED_ITEMS),
     sections,
-    home: body.home.map(homeBlock),
+    home,
+    homeShows: homeShows(body.homeShows, home, sections),
     comments: {
       enabled: bool(comments, "enabled", true),
       closeAfterDays: numberOf(comments, "closeAfterDays", [0, 30, 90, 365] as const, 0),
@@ -525,7 +560,7 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const heldReading = await holdSettings(context.env.DB, "reading");
   const reading = heldReading.value;
   const switched = held.value.theme !== value.theme;
-  const nextReading = { ...reading, sections: fitSectionLayouts(reading.sections, value.theme, manifest), home: switched ? themeHome(manifest, reading.sections, reading.home) : reading.home };
+  const nextReading = { ...reading, sections: fitSectionLayouts(reading.sections, value.theme, manifest), ...(switched ? { home: themeHome(manifest, reading.sections, reading.home), homeShows: homeShowsOf(reading) } : {}) };
   const readingChanged = JSON.stringify(nextReading) !== JSON.stringify(reading);
   const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
   const chosenUploads = uploadedFontsChosen(value, manifest);

@@ -186,3 +186,7 @@ declare module "#admin/router" {
 declare module "#admin/components/settings-privacy" {
   export function privacyTab(data: object, integrations: object): { element: object; save?: (saveButton: never) => Promise<boolean> };
 }
+
+declare module "#admin/components/settings-reading" {
+  export function readingTab(data: object): { element: object; save?: (saveButton: never) => Promise<boolean> };
+}

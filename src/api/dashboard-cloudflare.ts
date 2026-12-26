@@ -94,7 +94,8 @@ async function cloudflareRow(context: ApiContext): Promise<Response> {
   // The site copy is part of the key: the playground runs many sites under one host, each with its own titles.
   // Usage covers the month whatever the period, so it is kept once rather than once per period.
   const base = `${cloudflareAccountId}/${encodeURIComponent(context.env.SITE_HOST)}/${encodeURIComponent(siteKey(context.env) || "-")}`;
-  const [visitorsKey, usageKey] = [`${base}/visitors/${period}`, `${base}/usage`];
+  // The UTC month is in the usage key, so an answer kept just before a new billing month is not shown after it.
+  const [visitorsKey, usageKey] = [`${base}/visitors/${period}`, `${base}/usage/${monthKey("UTC")}`];
   const [cachedVisitors, cachedUsage] = await Promise.all([cachedPart<VisitorsPart>(visitorsKey), cachedPart<UsagePart>(usageKey)]);
   if (cachedVisitors && cachedUsage) return json({ ...cachedVisitors, ...cachedUsage } satisfies CloudflareRow);
 

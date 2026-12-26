@@ -1,6 +1,9 @@
 // The rail's + button (Dashboard mockup): a menu of what can be started from anywhere in the admin.
 // It opens on click or hover, from the button; inside it the arrow keys move, each item's letter
 // picks it, and Escape closes it and returns focus to the button.
+//
+// While the menu is open the rail is held open by a class rather than by :hover, and leaving the
+// rail closes both only after a short grace, so a pointer on its way to an item never drops them.
 
 import { h } from "../dom";
 import { icon, type IconName } from "../icons";
@@ -27,6 +30,9 @@ const QUICK_ITEMS: QuickItem[] = [
   { label: "Upload media", description: "Images and PDFs", to: "/media", icon: "upload", key: "U", visible: () => true, newEntry: false },
 ];
 
+/** How long the pointer may be away from the rail and menu before they close, as with a desktop menu. */
+const LEAVE_GRACE_MS = 400;
+
 /** Returns the button for the rail's panel and the menu, which sits outside the panel's clipping. */
 export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: HTMLElement } {
   const paused = Boolean(session.maintenance?.on);
@@ -50,8 +56,12 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
   ) as HTMLButtonElement;
 
   const isOpen = () => !menu.hidden;
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelLeave = () => clearTimeout(leaveTimer);
   function setOpen(open: boolean, focusFirst = false): void {
+    cancelLeave();
     menu.hidden = !open;
+    rail.classList.toggle("rail-held", open);
     button.setAttribute("aria-expanded", String(open));
     if (open && focusFirst) links.find((link) => !link.hasAttribute("aria-disabled"))?.focus();
   }
@@ -82,7 +92,12 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
   });
   rail.addEventListener("mouseleave", () => {
     openedByHover = false;
-    if (!menu.contains(document.activeElement)) setOpen(false);
+    if (isOpen() && !menu.contains(document.activeElement)) leaveTimer = setTimeout(() => setOpen(false), LEAVE_GRACE_MS);
+  });
+  rail.addEventListener("mouseenter", cancelLeave);
+  // A press anywhere outside the rail closes the menu at once; the grace is only for a passing pointer.
+  document.addEventListener("pointerdown", (event) => {
+    if (isOpen() && !rail.contains(event.target as Node | null)) setOpen(false);
   });
   rail.addEventListener("focusout", (event) => {
     if (!rail.contains(event.relatedTarget as Node | null)) setOpen(false);

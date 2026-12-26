@@ -23,11 +23,11 @@ function openMenu(role: "owner" | "author", maintenance = false) {
   sessionModule.session.me = { role };
   sessionModule.session.maintenance = maintenance ? { on: true } : null;
   const rail = new FakeElement("div");
-  const { button, menu } = quick.quickAdd(rail);
+  const { button, menu } = quick.quickAdd(rail as unknown as Parameters<typeof quick.quickAdd>[0]);
   const root = menu as unknown as FakeElement;
   (button as unknown as FakeElement).dispatchEvent(new FakeEvent("click"));
   const labels = root.querySelectorAll("b").map((label) => label.textContent);
-  return { root, labels, button: button as unknown as FakeElement };
+  return { root, labels, rail, button: button as unknown as FakeElement };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -38,6 +38,20 @@ describe("the + menu", () => {
     const owner = openMenu("owner");
     expect(owner.labels).toEqual(["Post", "Project", "Note", "Page", "Upload media"]);
     expect(owner.button.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps the rail and menu open while the pointer is briefly away, as on the way to an item", async () => {
+    const { root, rail } = openMenu("owner");
+    expect(rail.classList.contains("rail-held")).toBe(true);
+    rail.dispatchEvent(new FakeEvent("mouseleave"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    rail.dispatchEvent(new FakeEvent("mouseenter"));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(root.hidden).toBe(false);
+    rail.dispatchEvent(new FakeEvent("mouseleave"));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(root.hidden).toBe(true);
+    expect(rail.classList.contains("rail-held")).toBe(false);
   });
 
   it("starts an entry from its letter and closes", async () => {

@@ -222,6 +222,8 @@ export function installFakeDocument(): { body: FakeElement } {
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_namespace: string, tag: string) => new FakeElement(tag),
     createTextNode: (text: string) => new FakeText(text),
+    // Listeners on the document go to its root element, which is where dispatched events end up.
+    addEventListener: (type: string, listener: Listener) => documentElement.addEventListener(type, listener),
   };
   return { body };
 }

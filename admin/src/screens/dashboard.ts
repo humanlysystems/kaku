@@ -390,6 +390,8 @@ function loading(): HTMLElement {
 
 function draw(holder: HTMLElement, data: Dashboard, title: string): void {
   const maintenanceOn = Boolean(session.maintenance?.on);
+  // Drafts take the talk card's place when there is no talk to show, and otherwise sit in the narrow column.
+  const talk = talkPanel(data);
   replace(
     holder,
     pageHead(title, { kicker: formatLongDay(), actions: [periodSwitch(data.period), linkButton("View site", session.config?.siteOrigin ?? "/", { kind: "btn2", external: true, extraClass: "dash-view" })] }),
@@ -397,10 +399,13 @@ function draw(holder: HTMLElement, data: Dashboard, title: string): void {
     data.lastFailure ? failureBanner(data.lastFailure, data) : null,
     tiles(data),
     data.cloudflare ? cloudflareRow(data.period) : null,
-    h("div", { class: "dash-row" }, publishedPanel(data), contentPanel(data)),
-    h("div", { class: "dash-row" }, data.seo ? seoPanel(data, data.seo) : healthPanel(data), upcomingPanel(data)),
-    h("div", { class: "dash-row" }, talkPanel(data) ?? draftsPanel(data), data.seo ? healthPanel(data) : null),
-    data.activity || data.counts.messages ? h("div", { class: ["dash-row", "dash-row-even"] }, data.activity ? activityPanel(data.activity) : null, data.counts.messages ? draftsPanel(data) : null) : null,
+    // Two columns that stack on their own, so a short card never leaves a hole beside a tall one.
+    h(
+      "div",
+      { class: "dash-masonry" },
+      h("div", { class: "dash-stack" }, publishedPanel(data), data.seo ? seoPanel(data, data.seo) : healthPanel(data), talk ?? draftsPanel(data), data.activity ? activityPanel(data.activity) : null),
+      h("div", { class: "dash-stack" }, contentPanel(data), upcomingPanel(data), data.seo ? healthPanel(data) : null, talk ? draftsPanel(data) : null),
+    ),
   );
 }
 

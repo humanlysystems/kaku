@@ -74,6 +74,18 @@ describe("your home page shows", () => {
     expect((await readSettings()).reading.home.map((block) => block.kind)).toEqual(["latest", "intro"]);
   });
 
+  it("saves a row moved from the keyboard where it is, while it is still held", async () => {
+    const { root, save, readSettings } = await openReadingAs("reading-home-held-save@site.example", async (cookie, settings) => {
+      const home = [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }];
+      expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...settings.reading, home } })).status).toBe(200);
+    });
+    const handles = root.querySelectorAll("button.sort-handle");
+    press(handles[1]!, " ");
+    press(handles[1]!, "ArrowUp");
+    expect(await save()).toBe(true);
+    expect((await readSettings()).reading.home.map((block) => block.kind)).toEqual(["latest", "intro"]);
+  });
+
   it("keeps a row moved from the keyboard in place when another row is picked up", async () => {
     const { root, save, readSettings } = await openReadingAs("reading-home-two-picks@site.example", async (cookie, settings) => {
       const home = [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 5 }, { kind: "notes", count: 3 }];

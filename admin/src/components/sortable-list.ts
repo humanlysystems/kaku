@@ -20,6 +20,8 @@ export interface SortableList {
    * keyboard settles first, so `build` reads the order the person left it in.
    */
   draw: (build: () => HTMLElement[]) => void;
+  /** Drops a row still held from the keyboard where it now is; a save calls it before reading the order. */
+  settle: () => void;
 }
 
 /** The drag handle for a row; `name` is what the row is called, such as "Latest from Blog". */
@@ -148,5 +150,5 @@ export function sortableList(options: SortableOptions): SortableList {
     }
   }
 
-  return { element, draw };
+  return { element, draw, settle: dropPicked };
 }

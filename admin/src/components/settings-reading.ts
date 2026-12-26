@@ -448,6 +448,8 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   });
 
   async function save(saveButton: HTMLButtonElement): Promise<boolean> {
+    // A block picked up from the keyboard and moved, but not yet dropped, is saved where it now is.
+    blocks.settle();
     const wanted: Partial<Reading> = {
       postsPerPage: Number(postsPerPage.select.value),
       feedContent: feeds.content.value as Reading["feedContent"],

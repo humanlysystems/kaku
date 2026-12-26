@@ -104,7 +104,8 @@ export const sentMailCountName = (kind: MailKind): string => `mail_sent:${kind}`
 export const SENT_MAIL_UTC_COUNT = "mail_sent_utc";
 
 /**
- * Adds one to this month's count of sent mail of this kind (Settings › Email, "This month"). It runs
+ * Adds one to this month's count of sent mail of this kind (Settings › Email, "This month"), and to
+ * the UTC month's total for the Cloudflare usage panel. It runs
  * after the row is marked sent and swallows its own failure: a lost count must never make the queue
  * send the same mail again.
  */

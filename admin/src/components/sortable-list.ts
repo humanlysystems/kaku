@@ -15,8 +15,11 @@ export interface SortableOptions {
 
 export interface SortableList {
   element: HTMLElement;
-  /** Puts the rows in the list; each row's handle comes from sortHandle. */
-  draw: (rows: HTMLElement[]) => void;
+  /**
+   * Puts the rows in the list; each row's handle comes from sortHandle. A row still held from the
+   * keyboard settles first, so `build` reads the order the person left it in.
+   */
+  draw: (build: () => HTMLElement[]) => void;
 }
 
 /** The drag handle for a row; `name` is what the row is called, such as "Latest from Blog". */
@@ -133,8 +136,9 @@ export function sortableList(options: SortableOptions): SortableList {
     }
   }
 
-  function draw(next: HTMLElement[]): void {
-    picked = null;
+  function draw(build: () => HTMLElement[]): void {
+    dropPicked();
+    const next = build();
     list.replaceChildren(...next);
     for (const row of next) {
       const handle = row.querySelector(".sort-handle") as HTMLElement | null;

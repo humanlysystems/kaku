@@ -313,7 +313,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
   }
 
   function drawHome(): void {
-    blocks.draw(
+    blocks.draw(() =>
       state.home.map((block) =>
         blockRow(state, block, {
           edit: () => void editBlock(block),

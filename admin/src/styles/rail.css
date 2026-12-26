@@ -18,6 +18,29 @@
 .rail-item[aria-current="page"] { background: var(--rail-current); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04); }
 .rail-dot { position: absolute; left: 23px; top: 7px; width: 13px; height: 13px; border-radius: 7px; background: var(--accent); border: 2px solid var(--rail); transition: top 260ms var(--spring); }
 .rail:hover .rail-dot, .rail:focus-within .rail-dot { top: 12px; }
+/* The + button and its menu (Dashboard mockup). The menu opens beside the open rail. */
+.rail-quick { border: 0; background: transparent; width: 100%; margin-bottom: 10px; padding: 0 4px; text-align: left; cursor: pointer; }
+.rail-quick:hover { background: transparent; }
+.rail-quick-mark { width: 32px; height: 32px; flex-shrink: 0; border-radius: 16px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent, #fff); transition: transform 160ms var(--spring); }
+:root[data-theme="dark"] .rail-quick-mark { color: var(--on-strong); }
+.rail-quick:hover .rail-quick-mark { transform: scale(1.06); }
+.rail-quick:active .rail-quick-mark { transform: scale(0.96); }
+.rail-quick[aria-expanded="true"] .rail-quick-mark .icon { transform: rotate(45deg); }
+.rail-quick-mark .icon { transition: transform 180ms ease-out; }
+.quick-menu { position: absolute; left: calc(var(--rail-width) + 8px); top: 64px; z-index: 30; width: 248px; padding: 6px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-float); transform-origin: top left; animation: quick-in 160ms var(--spring); }
+.quick-menu[hidden] { display: none; }
+.quick-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 9px; color: var(--text); outline-offset: -2px; }
+.quick-item:hover, .quick-item:focus-visible { background: var(--muted-soft); }
+.quick-item[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.quick-icon { width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; display: grid; place-items: center; background: var(--muted-soft); color: var(--text-3); }
+.quick-item:hover .quick-icon, .quick-item:focus-visible .quick-icon { background: var(--panel); }
+.quick-text { display: flex; flex-direction: column; min-width: 0; }
+.quick-text b { font-size: 14px; font-weight: 500; }
+.quick-text small { font-size: 12px; color: var(--text-3); }
+.quick-item kbd { margin-left: auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: 500 11px var(--font-ui); color: var(--line-strong); }
+.quick-rule { margin: 6px 4px; border: 0; border-top: 1px solid var(--line-soft); }
+@keyframes quick-in { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .quick-menu { animation: none; } .rail-quick-mark, .rail-quick-mark .icon { transition: none; } }
 .rail-rule { height: 1px; background: var(--line); margin: 8px 10px; }
 .rail-spacer { flex: 1; }
 .rail-account { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 5px; border-radius: 10px; }

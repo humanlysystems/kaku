@@ -115,7 +115,7 @@ declare module "*/deploy-config.mjs" {
 
 // Review fixes to the publish step, the note dates and the entry links, drawn with test/fake-dom.ts.
 declare module "#admin/session" {
-  export const session: { me: { role: "owner" | "editor" | "author" } | null; siteTimeZone: string | null };
+  export const session: { me: { role: "owner" | "editor" | "author" } | null; siteTimeZone: string | null; maintenance: { on: boolean } | null };
 }
 
 declare module "#admin/components/editor-schedule" {
@@ -189,4 +189,8 @@ declare module "#admin/components/settings-privacy" {
 
 declare module "#admin/components/settings-reading" {
   export function readingTab(data: object): { element: object; save?: (saveButton: never) => Promise<boolean> };
+}
+
+declare module "#admin/components/quick-add" {
+  export function quickAdd(rail: unknown): { button: unknown; menu: unknown };
 }

@@ -25,7 +25,7 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
 }
 
 /** A zone name Intl does not know falls back to UTC rather than failing the count. */
-function knownZone(timeZone: string): string {
+export function knownZone(timeZone: string): string {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
     return timeZone;
@@ -50,3 +50,16 @@ export function monthStartIso(timeZone: string, now: number = Date.now()): strin
   const firstGuess = wallClockStart - zoneOffsetMs(wallClockStart, zone);
   return new Date(wallClockStart - zoneOffsetMs(firstGuess, zone)).toISOString();
 }
+
+/** "2026-12-26": the day the instant falls on, in the site's time zone. */
+export function dayKey(timeZone: string, now: number = Date.now()): string {
+  const local = zonedParts(now, knownZone(timeZone));
+  return `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
+}
+
+/**
+ * How far the site's clock is ahead of UTC now, in whole minutes, for SQLite's date modifiers. Charts
+ * group stored UTC times with today's offset, so a summer time change inside the window moves at most
+ * the hour around midnight into the neighbouring day.
+ */
+export const zoneOffsetMinutes = (timeZone: string, now: number = Date.now()): number => Math.round(zoneOffsetMs(now, knownZone(timeZone)) / 60_000);

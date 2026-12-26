@@ -2,16 +2,28 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
 
+interface SeoCheck {
+  id: string;
+  failing: number;
+  checked: number;
+  first: { id: string; title: string } | null;
+}
+
 interface Dashboard {
-  recent: { id: string; updateFailed: boolean }[];
-  messages: { name: string; text: string; translated_from: string | null }[];
-  projectGroups: string[];
+  period: string;
+  counts: { keys: string[]; published: { total: number; series: number[] }; messages: object | null; comments: { waiting: number } | null };
+  monthly: { keys: string[]; byKind: Record<string, number[]> };
+  content: Record<string, number>;
+  seo: { score: number; previousScore: number | null; checks: SeoCheck[] } | null;
+  activity: { action: string; name: string | null; entryTitle: string | null }[] | null;
+  drafts: { id: string }[];
   failedUpdates: number;
   waitingUpdates: number;
   lastFailure: { error: string; kind: string; entry: { id: string; type: string; title: string } | null; visitorsSee: { publishedAt: string; firstVersion: number } | null } | null;
 }
 
-const dashboard = async (cookie: string): Promise<Dashboard> => (await (await call("/ctrl/api/dashboard", { cookie })).json()) as Dashboard;
+const dashboard = async (cookie: string, period = ""): Promise<Dashboard> => (await (await call(`/ctrl/api/dashboard${period ? `?period=${period}` : ""}`, { cookie })).json()) as Dashboard;
+const check = (data: Dashboard, id: string): SeoCheck => data.seo!.checks.find((one) => one.id === id)!;
 
 /** Publishes an entry again and leaves that update as one the Publisher gave up on. */
 async function failNextUpdate(cookie: string, id: string): Promise<void> {
@@ -39,13 +51,13 @@ describe("an update that failed", () => {
     expect(failed.waitingUpdates).toBe(0);
     expect(failed.lastFailure).toMatchObject({ error: "R2 did not answer.", kind: "publish", entry: { id: post, type: "post" } });
     expect(failed.lastFailure?.visitorsSee?.firstVersion).toBeGreaterThan(0);
-    expect(failed.recent.find((row) => row.id === post)?.updateFailed).toBe(true);
+    expect(check(failed, "files").failing).toBe(1);
 
     expect((await call("/ctrl/api/dashboard/retry", { method: "POST", cookie: owner })).status).toBe(202);
     await settleSite();
     const settled = await dashboard(owner);
     expect(settled.lastFailure).toBeNull();
-    expect(settled.recent.find((row) => row.id === post)?.updateFailed).toBe(false);
+    expect(check(settled, "files").failing).toBe(0);
     expect((await call("/ctrl/api/dashboard/retry", { method: "POST", cookie: owner })).status).toBe(409);
   });
 
@@ -67,26 +79,85 @@ describe("an update that failed", () => {
   });
 });
 
-describe("the dashboard's lists", () => {
-  it("shows a translated message in the owner's language and says what it was", async () => {
-    const editor = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "editor");
-    const insert = "INSERT INTO messages (id, name, email, email_hash, body, body_translated, language, status, created_at, ip_hash) VALUES (?, ?, 'a@mail.example', 'h', ?, ?, ?, 'new', ?, 'ip')";
-    await env.DB.batch([
-      env.DB.prepare(insert).bind(crypto.randomUUID(), "Iker", "Hola", "Hello", "es", "2099-01-02T00:00:00.000Z"),
-      env.DB.prepare(insert).bind(crypto.randomUUID(), "Pia", "x".repeat(900), null, "en", "2099-01-01T00:00:00.000Z"),
-    ]);
-    const { messages } = await dashboard(editor);
-    expect(messages[0]).toMatchObject({ name: "Iker", text: "Hello", translated_from: "es" });
-    expect(messages[1]).toMatchObject({ name: "Pia", translated_from: null });
-    expect(messages[1]?.text).toHaveLength(400);
+describe("the dashboard's charts and checks", () => {
+  it("counts what was published in each day or month of the chosen period", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    const before = await dashboard(owner, "7d");
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`);
+    await publishEntry(owner, "page", `dash-${crypto.randomUUID()}`);
+    const week = await dashboard(owner, "7d");
+    expect(week.counts.keys).toHaveLength(7);
+    expect(week.counts.published.total).toBe(before.counts.published.total + 2);
+    expect(week.counts.published.series.at(-1)).toBe(before.counts.published.series.at(-1)! + 2);
+    expect((await dashboard(owner, "30d")).counts.keys).toHaveLength(30);
+    const year = await dashboard(owner, "nonsense");
+    expect(year.period).toBe("12m");
+    expect(year.counts.keys).toHaveLength(12);
+    expect(year.monthly.byKind.page!.at(-1)).toBeGreaterThanOrEqual(1);
+    expect(year.content.post).toBeGreaterThanOrEqual(1);
   });
 
-  it("lists project groups in the owner's order", async () => {
+  it("checks descriptions, long and shared titles, and whether search engines may index the site", async () => {
     const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
-    for (const [index, group] of ["Writing", "Apps", "Writing"].entries()) {
-      const { id } = (await (await call("/ctrl/api/entries", { body: { type: "project" }, cookie: owner })).json()) as { id: string };
-      await env.DB.prepare("UPDATE entries SET fields_json = ?, menu_order = ? WHERE id = ?").bind(JSON.stringify({ group }), index, id).run();
-    }
-    expect((await dashboard(owner)).projectGroups).toEqual(["Writing", "Apps"]);
+    const long = `A title that runs on and on well past the sixty characters ${crypto.randomUUID()}`;
+    const plain = await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { title: long });
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { title: "Shared title" });
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { title: "Shared title" });
+    const data = await dashboard(owner);
+    expect(check(data, "description").failing).toBeGreaterThanOrEqual(3);
+    expect(check(data, "longTitles").first?.id).toBe(plain);
+    expect(check(data, "duplicateTitles").failing).toBeGreaterThanOrEqual(2);
+    expect(check(data, "indexable").failing).toBe(0);
+    expect(data.seo!.score).toBeGreaterThan(0);
+    expect(data.seo!.score).toBeLessThan(100);
+
+    const seo = ((await (await call("/ctrl/api/settings", { cookie: owner })).json()) as { settings: { seo: object } }).settings.seo;
+    expect((await call("/ctrl/api/settings/seo", { method: "PUT", cookie: owner, body: { ...seo, noindex: true } })).status).toBe(200);
+    const hidden = await dashboard(owner);
+    expect(check(hidden, "indexable").failing).toBe(1);
+    expect(hidden.seo!.score).toBeLessThan(data.seo!.score);
+    expect((await call("/ctrl/api/settings/seo", { method: "PUT", cookie: owner, body: { ...seo, noindex: false } })).status).toBe(200);
+  });
+
+  it("finds links to a page that is no longer published, and only whole addresses", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    const slug = `gone-${crypto.randomUUID().slice(0, 8)}`;
+    const page = await publishEntry(owner, "page", slug);
+    const link = (href: string) => JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "See this", marks: [{ type: "link", attrs: { href } }] }] }] });
+    const linking = await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { title: "Links away", body_json: link(`/${slug}`) });
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: link(`/${slug}-other`) });
+    expect(check(await dashboard(owner), "goneLinks").failing).toBe(0);
+
+    const { entry } = (await (await call(`/ctrl/api/entries/${page}`, { cookie: owner })).json()) as { entry: { version: number } };
+    expect((await call(`/ctrl/api/entries/${page}/unpublish`, { cookie: owner, body: { version: entry.version } })).status).toBe(200);
+    const gone = check(await dashboard(owner), "goneLinks");
+    expect(gone.failing).toBe(1);
+    expect(gone.first).toMatchObject({ id: linking, title: "Links away" });
+  });
+
+  it("keeps each month's score to compare with the next", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    const { seo } = await dashboard(owner);
+    const month = new Date().toISOString().slice(0, 7);
+    expect(await env.DB.prepare("SELECT count FROM monthly_counts WHERE name = 'seo_score' AND month = ?").bind(month).first()).toEqual({ count: seo!.score });
+    const [year, number] = month.split("-").map(Number) as [number, number];
+    const last = new Date(Date.UTC(year, number - 2, 1)).toISOString().slice(0, 7);
+    await env.DB.prepare("INSERT INTO monthly_counts (month, name, count) VALUES (?, 'seo_score', 40) ON CONFLICT (month, name) DO UPDATE SET count = 40").bind(last).run();
+    expect((await dashboard(owner)).seo!.previousScore).toBe(40);
+  });
+
+  it("shows owners who did what, and leaves an author to their own entries", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { title: "Freshly published" });
+    const seen = await dashboard(owner);
+    expect(seen.activity?.[0]).toMatchObject({ action: "publish", entryTitle: "Freshly published" });
+
+    const author = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "author");
+    const own = await dashboard(author);
+    expect(own.seo).toBeNull();
+    expect(own.activity).toBeNull();
+    expect(own.counts.messages).toBeNull();
+    expect(own.counts.published.total).toBe(0);
+    expect(own.drafts).toEqual([]);
   });
 });

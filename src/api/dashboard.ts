@@ -1,25 +1,18 @@
-// The dashboard: counts, recent posts, new messages, site health, an update that failed with its
-// Retry, and the quick draft.
+// The dashboard: an update that failed with its Retry, and the charts and checks of
+// dashboard-insights.ts for the chosen period.
 
 import { can } from "../auth/permissions";
-import { bodyFromText, readBody, storedBody } from "../content/body";
+import { readBody } from "../content/body";
 import { noteLabel } from "../content/note";
-import { createDraft, type EntryRow, getEntry, saveWorkingCopy } from "../content/entries";
+import { type EntryRow, getEntry } from "../content/entries";
 import { readSettings } from "../db/settings";
-import { conflict, json, notFound, readJson, tooMany } from "../http/respond";
+import { conflict, json, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
-import { asBody, text } from "../http/validate";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
 import { sendJob } from "../publisher/ops";
-import { assertMayEdit } from "./entries";
-import { type ApiContext, auditFor, requestMeta, requireCapability } from "./context";
-
-const RECENT_POSTS = 5;
-const NEW_MESSAGES = 3;
-/** Enough of a message for its subject line and the start of its text. */
-const MESSAGE_START = 400;
-const PROJECT_GROUPS = 6;
+import { type ApiContext, auditFor, requireCapability } from "./context";
+import { DASHBOARD_PERIODS, type DashboardPeriod, dashboardInsights } from "./dashboard-insights";
 
 /**
  * Jobs that gave up and whose change is still not on the site. Every build applies all changes before
@@ -73,51 +66,30 @@ async function describeFailure(context: ApiContext, job: FailedJob): Promise<Upd
 async function dashboard(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "write_own");
   const seesAll = can(session.user.role, "edit_others");
-  const seesMessages = can(session.user.role, "messages");
-  const mine = seesAll ? "" : " AND created_by = ?";
-  const mineBinding = seesAll ? [] : [session.user.id];
   const db = context.env.DB;
-  const number = async (sql: string): Promise<number> => (await db.prepare(sql).first<{ n: number }>())?.n ?? 0;
-  const [counts, recent, messages, failed, live, groups] = await db.batch<Record<string, unknown>>([
-    db.prepare(`SELECT type, status, COUNT(*) AS n FROM entries WHERE deleted_at IS NULL${mine} GROUP BY type, status`).bind(...mineBinding),
-    db
-      .prepare(
-        `SELECT id, title, status, updated_at, published_at, scheduled_for, EXISTS (SELECT 1 FROM publish_jobs WHERE entry_id = entries.id AND ${STILL_FAILED}) AS update_failed
-         FROM entries WHERE type = 'post' AND deleted_at IS NULL${mine} ORDER BY updated_at DESC LIMIT ?`,
-      )
-      .bind(...mineBinding, RECENT_POSTS),
-    seesMessages
-      ? db.prepare("SELECT id, name, substr(COALESCE(body_translated, body), 1, ?) AS text, CASE WHEN body_translated IS NULL THEN NULL ELSE language END AS translated_from, created_at FROM messages WHERE status = 'new' ORDER BY created_at DESC LIMIT ?").bind(MESSAGE_START, NEW_MESSAGES)
-      : db.prepare("SELECT NULL AS id WHERE 0"),
-    db.prepare(`SELECT id, kind, error, updated_at, entry_id FROM publish_jobs WHERE ${STILL_FAILED} ORDER BY updated_at DESC`),
-    db.prepare("SELECT id, generation, live_at FROM site_versions WHERE status = 'live' ORDER BY generation DESC LIMIT 1"),
-    db
-      .prepare("SELECT json_extract(fields_json, '$.group') AS name FROM entries WHERE type = 'project' AND deleted_at IS NULL AND COALESCE(json_extract(fields_json, '$.group'), '') != '' GROUP BY name ORDER BY MIN(menu_order), name LIMIT ?")
-      .bind(PROJECT_GROUPS),
+  const asked = new URL(context.request.url).searchParams.get("period");
+  const period: DashboardPeriod = (DASHBOARD_PERIODS as readonly string[]).includes(asked ?? "") ? (asked as DashboardPeriod) : "12m";
+  const [failed, live, media, general, seo] = await Promise.all([
+    db.prepare(`SELECT id, kind, error, updated_at, entry_id FROM publish_jobs WHERE ${STILL_FAILED} ORDER BY updated_at DESC`).all<FailedJob>(),
+    db.prepare("SELECT id, generation, live_at FROM site_versions WHERE status = 'live' ORDER BY generation DESC LIMIT 1").first<{ id: string; generation: number; live_at: string }>(),
+    db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes, SUM(CASE WHEN TRIM(alt) = '' AND mime LIKE 'image/%' THEN 1 ELSE 0 END) AS missing_alt FROM media WHERE trashed_at IS NULL").first<{ n: number; bytes: number; missing_alt: number | null }>(),
+    readSettings(db, "general"),
+    readSettings(db, "seo"),
   ]);
-  const media = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes, SUM(CASE WHEN TRIM(alt) = '' AND mime LIKE 'image/%' THEN 1 ELSE 0 END) AS missing_alt FROM media WHERE trashed_at IS NULL").first<{ n: number; bytes: number; missing_alt: number }>();
-  const [spamMessages, newMessages, waitingComments] = seesMessages
-    ? await Promise.all([number("SELECT COUNT(*) AS n FROM messages WHERE status = 'spam'"), number("SELECT COUNT(*) AS n FROM messages WHERE status = 'new'"), number("SELECT COUNT(*) AS n FROM comments WHERE status = 'waiting'")])
-    : [0, 0, 0];
-  const failures = (failed?.results ?? []) as unknown as FailedJob[];
-  const [general, seo] = await Promise.all([readSettings(db, "general"), readSettings(db, "seo")]);
+  const failures = failed.results;
+  const viewer = { userId: session.user.id, seesAll, seesMessages: can(session.user.role, "messages"), seesActivity: can(session.user.role, "settings") };
+  const insights = await dashboardInsights(db, viewer, { period, timeZone: general.timeZone, origin: context.env.SITE_ORIGIN, noindex: seo.noindex, filesFresh: Boolean(live) && failures.length === 0 });
   return json({
-    counts: counts?.results ?? [],
+    ...insights,
     media: media?.n ?? 0,
     mediaBytes: media?.bytes ?? 0,
     missingAlt: media?.missing_alt ?? 0,
-    spamMessages,
-    projectGroups: (groups?.results ?? []).map((row) => row.name),
-    newMessages,
-    waitingComments,
-    recent: (recent?.results ?? []).map(({ update_failed, ...post }) => ({ ...post, updateFailed: Boolean(update_failed) })),
-    messages: messages?.results ?? [],
     failedUpdates: failures.length,
-    waitingUpdates: failures.length ? await number("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')") : 0,
+    waitingUpdates: failures.length ? ((await db.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')").first<{ n: number }>())?.n ?? 0) : 0,
     lastFailure: failures[0] ? await describeFailure(context, failures[0]) : null,
-    liveVersion: live?.results[0] ?? null,
+    liveVersion: live ?? null,
     llmsTxt: seo.llmsTxt,
-    site: { title: general.title, origin: context.env.SITE_ORIGIN },
+    shareImage: Boolean(seo.shareImageMediaId),
   });
 }
 
@@ -140,22 +112,7 @@ async function retryUpdates(context: ApiContext): Promise<Response> {
   return json({ ok: true }, 202);
 }
 
-/** Quick draft on the dashboard: a new post with a title and plain text, saved in one step. */
-async function quickDraft(context: ApiContext): Promise<Response> {
-  const session = requireCapability(context, "write_own");
-  const body = asBody(await readJson(context.request, 40_000));
-  const title = text(body, "title", { max: 300, optional: true });
-  const bodyText = text(body, "body", { max: 20_000, optional: true });
-  const section = (await readSettings(context.env.DB, "reading")).sections.find((item) => item.type === "post")?.path ?? null;
-  const id = await createDraft(context.env.DB, "post", session.user.id, section);
-  const entry = await getEntry(context.env.DB, id);
-  if (!entry) throw notFound();
-  await saveWorkingCopy(context.env.DB, entry, { ...entry, title, body_json: bodyText ? storedBody(bodyFromText(bodyText)) : "" }, { tags: [], category: null }, entry.version, { userId: session.user.id, ...requestMeta(context), action: "entry_saved" });
-  return json({ id }, 201);
-}
-
 export function dashboardRoutes(router: Router<ApiContext>): void {
   router.get("/dashboard", dashboard);
-  router.post("/dashboard/quick-draft", quickDraft);
   router.post("/dashboard/retry", retryUpdates);
 }

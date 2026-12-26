@@ -1,191 +1,348 @@
-// The dashboard (Main and MainFailed mockups): counts, recent posts, a quick draft, the latest
-// messages and site health.
+// The dashboard (Dashboard, MainFailed and LoadingDashboard mockups): a period switch, four tiles with
+// their trend, what was published each month, what is on the site, SEO health, what is coming up,
+// messages and comments, site health, recent activity and drafts to finish.
 
 import { api } from "../api";
+import { fanChart, gauge, lineChart, meter, type Series, seriesTable, sparkBars, sparkLine, stackedBars, swatch, type Tone } from "../components/dashboard-charts";
 import { maintenanceNotice } from "../components/maintenance";
-import { clockTime, fileSize, firstWords, formatDateTime, formatDayMonth, formatLongDay, greeting, shortDate } from "../components/format";
+import { ago, clockTime, fileSize, formatDayMonth, formatLongDay, greeting } from "../components/format";
 import { entryEditPath, entryLinkText, type LinkedEntryType } from "../components/entry-links";
 import { bone } from "../components/lists-loading";
-import { languageName, subjectAndText } from "../components/messages-format";
-import { busy, button, errorMessage, linkButton, notice, pageHead, statusPill, textField, toast } from "../components/ui";
+import { avatar, busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { icon } from "../icons";
 import { href, navigate, type Screen } from "../router";
-import { can, session } from "../session";
+import { session } from "../session";
 
-interface RecentPost {
-  id: string;
-  title: string;
-  status: string;
-  updated_at: string;
-  published_at: string | null;
-  scheduled_for: string | null;
-  updateFailed: boolean;
-}
-
-interface NewMessage {
-  id: string;
-  name: string;
-  /** The start of the message, translated when there is a translation. */
-  text: string;
-  translated_from: string | null;
-  created_at: string;
-}
+type Kind = LinkedEntryType;
+type Period = "7d" | "30d" | "12m";
 
 interface UpdateFailure {
   error: string | null;
   failedAt: string;
   kind: string;
-  entry: { id: string; type: LinkedEntryType; title: string } | null;
+  entry: { id: string; type: Kind; title: string } | null;
   visitorsSee: { publishedAt: string; firstVersion: number | null } | null;
 }
 
+interface SeoCheck {
+  id: "description" | "altText" | "longTitles" | "socialImage" | "goneLinks" | "files" | "duplicateTitles" | "indexable";
+  failing: number;
+  checked: number;
+  first: { id: string; type: Kind; title: string } | null;
+}
+
 interface Dashboard {
-  counts: { type: string; status: string; n: number }[];
   media: number;
   mediaBytes: number;
   missingAlt: number;
-  newMessages: number;
-  spamMessages: number;
-  projectGroups: string[];
-  recent: RecentPost[];
-  messages: NewMessage[];
   failedUpdates: number;
   waitingUpdates: number;
   lastFailure: UpdateFailure | null;
   liveVersion: { id: string; generation: number; live_at: string } | null;
   llmsTxt: boolean;
+  shareImage: boolean;
+  period: Period;
+  today: string;
+  counts: {
+    keys: string[];
+    published: { total: number; previous: number; series: number[] };
+    drafts: { total: number; oldestCreatedAt: string | null; series: number[] };
+    messages: { new: number; spamThisMonth: number; series: number[] } | null;
+    comments: { waiting: number; approvedThisYear: number; series: number[] } | null;
+  };
+  monthly: { keys: string[]; byKind: Record<Kind, number[]> };
+  content: Record<Kind, number>;
+  seo: { score: number; previousScore: number | null; checks: SeoCheck[] } | null;
+  upcoming: { id: string; type: Kind; title: string; scheduledFor: string }[];
+  drafts: { id: string; type: Kind; title: string; updatedAt: string }[];
+  activity: { action: string; at: string; name: string | null; entryType: Kind | null; entryTitle: string | null }[] | null;
+  health: { lastBuildSeconds: number | null; signInMail: "queued" | "sent" | "failed" | null };
 }
 
 /** R2's included storage (docs/design.md, "Install, open source and cost"). */
 const INCLUDED_STORAGE_BYTES = 10 * 1024 ** 3;
-/** How much of a message the dashboard shows before it is cut, always between words. */
-const PREVIEW_MAX = 42;
+const PERIODS: { value: Period; label: string; before: string }[] = [
+  { value: "7d", label: "7 days", before: "the 7 days before" },
+  { value: "30d", label: "30 days", before: "the 30 days before" },
+  { value: "12m", label: "12 months", before: "the 12 months before" },
+];
+/** Each kind keeps one colour everywhere on the dashboard, in the palette's fixed order. */
+const KINDS: { kind: Kind; name: string; tone: Tone }[] = [
+  { kind: "post", name: "Posts", tone: 1 },
+  { kind: "project", name: "Projects", tone: 2 },
+  { kind: "note", name: "Notes", tone: 3 },
+  { kind: "page", name: "Pages", tone: 4 },
+];
+const toneOf = (kind: Kind): Tone => KINDS.find((one) => one.kind === kind)?.tone ?? 1;
+const UPCOMING_LISTED = 4;
+const ACTIVITY_SHOWN = 5;
 
-const stat = (label: string, value: string, detail: string, options: { isNew?: boolean; meter?: HTMLElement } = {}) =>
-  h("div", { class: ["panel", "stat"] }, h("span", { class: "stat-label" }, label), h("span", { class: ["stat-value", options.isNew && "stat-new"] }, value), options.meter, h("span", { class: "stat-detail" }, detail));
+const plural = (count: number, one: string, many: string): string => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
 
-/** The storage bar. A decoration: the text under it says the same. */
-function storageMeter(bytes: number): HTMLElement {
-  const fill = h("span");
-  fill.style.width = `${Math.min(100, (bytes / INCLUDED_STORAGE_BYTES) * 100)}%`;
-  return h("div", { class: "stat-meter", "aria-hidden": "true" }, bytes > 0 ? fill : null);
+// Bucket keys are the site's calendar days ("2026-12-26") and months ("2026-12"): read as UTC dates
+// so the browser's own zone never moves them.
+const monthName = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const monthYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+const keyDate = (key: string): Date => new Date(`${key.length === 7 ? `${key}-01` : key}T00:00:00Z`);
+const axisLabel = (key: string, period: Period): string => (key.length === 7 ? monthName.format(keyDate(key)) : period === "7d" ? weekdayShort.format(keyDate(key)) : dayMonth.format(keyDate(key)));
+const longLabel = (key: string): string => (key.length === 7 ? monthYear.format(keyDate(key)) : `${weekdayShort.format(keyDate(key))} ${dayMonth.format(keyDate(key))}`);
+
+function readPeriod(): Period {
+  const wanted = new URLSearchParams(location.search).get("period");
+  return PERIODS.some((period) => period.value === wanted) ? (wanted as Period) : "12m";
 }
 
-function glance(data: Dashboard): HTMLElement {
-  const count = (type: string, status?: string) => data.counts.filter((row) => row.type === type && (!status || row.status === status)).reduce((sum, row) => sum + row.n, 0);
-  const postDetail = [`${count("post", "published")} published`, `${count("post", "draft")} ${count("post", "draft") === 1 ? "draft" : "drafts"}`, `${count("post", "scheduled")} scheduled`].join(" · ");
+/** The period switch: a segmented control; the choice stays in the address, so Back and reload keep it. */
+function periodSwitch(current: Period): HTMLElement {
   return h(
-    "section",
-    { class: "grid-4", "aria-label": "At a glance" },
-    stat("Posts", String(count("post")), postDetail),
-    can("pagesProjects") ? stat("Projects", String(count("project")), data.projectGroups.join(" · ") || "No groups yet") : stat("Pages", String(count("page")), ""),
-    can("messages") ? stat("Messages", `${data.newMessages} new`, `${data.spamMessages} held as spam`, { isNew: data.newMessages > 0 }) : stat("Drafts", String(count("post", "draft")), "Waiting for you"),
-    stat("Media storage", fileSize(data.mediaBytes), `${data.media} ${data.media === 1 ? "file" : "files"}, of 10 GB free on R2`, { meter: storageMeter(data.mediaBytes) }),
+    "div",
+    { class: "dash-seg", role: "group", "aria-label": "Period" },
+    PERIODS.map((period) => h("button", { type: "button", "aria-pressed": String(period.value === current), onclick: () => period.value !== current && void navigate(`/?period=${period.value}`, { replace: true }) }, period.label)),
   );
 }
 
-/** "24 Dec, 09:00" for a schedule, otherwise the day the post was published or last edited. */
-function postDate(post: RecentPost): string {
-  if (post.status === "scheduled" && post.scheduled_for) return formatDateTime(post.scheduled_for);
-  return shortDate(post.status === "published" && post.published_at ? post.published_at : post.updated_at);
+function tile(label: string, value: number, chart: SVGElement, foot: Node | string, hot = false): HTMLElement {
+  return h("div", { class: ["panel", "dash-kpi"] }, h("span", { class: "dash-kpi-label" }, label), h("span", { class: ["dash-kpi-value", hot && "dash-kpi-hot"] }, value.toLocaleString("en-GB")), chart, h("span", { class: "dash-kpi-foot" }, foot));
 }
 
-/** The dashboard's own colours: a schedule is blue here and amber in the list of posts, as in the mockups. */
-function postPill(post: RecentPost): HTMLElement {
-  if (post.updateFailed) return h("span", { class: ["pill", "pill-danger", "dash-pill"] }, "Update failed");
-  const pill = statusPill(post.status);
-  pill.classList.add("dash-pill");
-  if (post.status === "scheduled") pill.classList.replace("pill-scheduled", "pill-info");
-  return pill;
-}
-
-function recentPosts(data: Dashboard): HTMLElement {
+function tiles(data: Dashboard): HTMLElement {
+  const { published, drafts, messages, comments } = data.counts;
+  const change = published.total - published.previous;
+  const before = PERIODS.find((period) => period.value === data.period)!.before;
+  const publishedFoot = change === 0 ? `The same as ${before}` : h("span", {}, h("span", { class: change > 0 ? "dash-delta" : "dash-delta-down" }, `${change > 0 ? "+" : "−"}${Math.abs(change)}`), ` on ${before}`);
+  const oldest = drafts.oldestCreatedAt ? `Oldest started ${ago(drafts.oldestCreatedAt)}` : "No drafts waiting";
   return h(
     "section",
-    { class: ["panel", "dash-recent"] },
-    h("div", { class: "dash-recent-head" }, h("h2", { class: "dash-title" }, "Recent posts"), h("a", { class: "dash-all", href: href("/posts") }, "All posts")),
-    data.recent.length === 0
-      ? h("div", { class: "empty" }, h("strong", {}, "No posts yet"), h("p", {}, "Your first post starts with New post."))
-      : h(
-          "div",
-          { class: "panel-scroll" },
+    { class: ["dash-kpis", messages ? "dash-kpis-4" : "dash-kpis-2"], "aria-label": "At a glance" },
+    tile("Published", published.total, sparkLine(published.series, 1), publishedFoot),
+    tile("Drafts waiting", drafts.total, sparkBars(drafts.series), oldest),
+    messages ? tile("New messages", messages.new, sparkLine(messages.series, "accent"), `${plural(messages.spamThisMonth, "spam message", "spam messages")} stopped this month`, messages.new > 0) : null,
+    comments ? tile("Comments to review", comments.waiting, sparkLine(comments.series, 3), `${comments.approvedThisYear.toLocaleString("en-GB")} approved this year`) : null,
+  );
+}
+
+function panel(id: string, title: string, aside: Node | string | null, ...body: (Node | null)[]): HTMLElement {
+  return h("section", { class: ["panel", "dash-card"], "aria-labelledby": id }, h("div", { class: "dash-card-head" }, h("h2", { id, class: "dash-title" }, title), typeof aside === "string" ? h("span", { class: "dash-sub" }, aside) : aside), ...body);
+}
+
+const legend = (items: { name: string; tone: Tone; total?: number }[], extraClass?: string): HTMLElement =>
+  h("div", { class: ["dash-legend", extraClass] }, items.map((item) => h("span", {}, swatch(item.tone), item.name, item.total === undefined ? null : h("b", {}, item.total.toLocaleString("en-GB")))));
+
+/** Published each month, stacked by kind, with a table view that swaps in for the chart. */
+function publishedPanel(data: Dashboard): HTMLElement {
+  const series: Series[] = KINDS.map(({ kind, name, tone }) => ({ name, tone, values: data.monthly.byKind[kind] }));
+  const labels = data.monthly.keys.map((key) => axisLabel(key, "12m"));
+  const chart = stackedBars(labels, series, (index, total) => `${longLabel(data.monthly.keys[index]!)} · ${total} published`, "Entries published each month for the last 12 months, stacked by kind");
+  const table = seriesTable("Entries published each month", data.monthly.keys.map(longLabel), series);
+  table.hidden = true;
+  const toggle = h("button", { type: "button", class: "dash-toggle", "aria-pressed": "false" }, "Show as table");
+  toggle.addEventListener("click", () => {
+    const showTable = table.hidden;
+    table.hidden = !showTable;
+    chart.hidden = showTable;
+    toggle.setAttribute("aria-pressed", String(showTable));
+    toggle.textContent = showTable ? "Show as chart" : "Show as table";
+  });
+  return panel("dash-published", "Published each month", toggle, legend(series.map((one) => ({ name: one.name, tone: one.tone, total: one.values.reduce((sum, value) => sum + value, 0) }))), chart, table);
+}
+
+function contentPanel(data: Dashboard): HTMLElement {
+  const items = KINDS.map(({ kind, name, tone }) => ({ name, tone, value: data.content[kind] }));
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  return panel(
+    "dash-content",
+    "Your content",
+    `${plural(total, "entry", "entries")} on the site`,
+    fanChart(items, total),
+    legend(items.map((item) => ({ name: item.name, tone: item.tone, total: item.value })), "dash-legend-centre"),
+    h("div", { class: "dash-storage" }, h("div", { class: "dash-storage-row" }, h("span", {}, "Media storage"), h("b", {}, fileSize(data.mediaBytes))), meter(data.mediaBytes / INCLUDED_STORAGE_BYTES, "dash-meter-strong"), h("span", { class: "dash-sub" }, `${plural(data.media, "file", "files")}, of 10 GB free on R2`)),
+  );
+}
+
+type CheckState = "bad" | "warn" | "ok";
+interface CheckLine {
+  state: CheckState;
+  lead: string;
+  rest: string;
+  why: string;
+  action: { label: string; to: string } | null;
+}
+
+/** Where Fix or Review goes: the first entry that fails, opened in its editor. */
+const openFirst = (check: SeoCheck, label: string): CheckLine["action"] => (check.first ? { label, to: entryEditPath(check.first.type, check.first.id) } : null);
+
+/** The words of one check; bad checks hurt search results, warnings only weaken them. */
+function checkLine(check: SeoCheck, data: Dashboard): CheckLine {
+  const failing = check.failing;
+  const ok = (text: string): CheckLine => ({ state: "ok", lead: "", rest: text, why: "", action: null });
+  switch (check.id) {
+    case "description":
+      return failing ? { state: "bad", lead: plural(failing, "entry", "entries"), rest: failing === 1 ? " has no description" : " have no description", why: "Search results show the first lines instead", action: openFirst(check, "Fix") } : ok("Every entry has a description");
+    case "altText":
+      return failing ? { state: "bad", lead: plural(failing, "image", "images"), rest: failing === 1 ? " has no alt text" : " have no alt text", why: "Screen readers and image search skip them", action: { label: "Fix", to: "/media" } } : ok("Every image has alt text");
+    case "longTitles":
+      return failing ? { state: "warn", lead: plural(failing, "title", "titles"), rest: failing === 1 ? " is longer than 60 characters" : " are longer than 60 characters", why: "Search results cut them short", action: openFirst(check, "Review") } : ok("Every title fits in search results");
+    case "socialImage":
+      return failing ? { state: "warn", lead: plural(failing, "post", "posts"), rest: failing === 1 ? " has no social image" : " have no social image", why: data.shareImage ? "Shares show the site’s share image instead" : "Shares show no picture", action: openFirst(check, "Review") } : ok("Every post has a social image");
+    case "goneLinks":
+      return failing ? { state: "warn", lead: plural(failing, "entry", "entries"), rest: failing === 1 ? " links to a page that is gone" : " link to pages that are gone", why: check.first ? `In “${check.first.title || "Untitled"}”` : "", action: openFirst(check, "Fix") } : ok("No links point to pages that are gone");
+    case "files":
+      return failing ? { state: "bad", lead: "The sitemap", rest: " is behind the site", why: "An update failed; see the notice above", action: null } : ok(data.llmsTxt ? "Sitemap, robots.txt and llms.txt are up to date" : "Sitemap and robots.txt are up to date");
+    case "duplicateTitles":
+      return failing ? { state: "warn", lead: plural(failing, "entry", "entries"), rest: " share a title with another", why: "Search results can’t tell them apart", action: null } : ok("No two pages share a title");
+    case "indexable":
+      return failing ? { state: "bad", lead: "Search engines", rest: " are asked not to index the site", why: "Hide the whole site from search is on", action: { label: "Change", to: "/settings/seo" } } : ok("Search engines may index the site");
+  }
+}
+
+const CHECK_ORDER: Record<CheckState, number> = { bad: 0, warn: 1, ok: 2 };
+const CHECK_MARK: Record<CheckState, string> = { bad: "!", warn: "–", ok: "✓" };
+
+function seoPanel(data: Dashboard, seo: NonNullable<Dashboard["seo"]>): HTMLElement {
+  const lines = seo.checks.map((check) => checkLine(check, data)).sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
+  const change = seo.previousScore === null ? null : seo.score - seo.previousScore;
+  return panel(
+    "dash-seo",
+    "SEO health",
+    "checked just now",
+    h(
+      "div",
+      { class: "dash-seo" },
+      h("div", { class: "dash-gauge-box" }, gauge(seo.score), change === null || change === 0 ? h("span", { class: "dash-sub" }, change === 0 ? "The same as last month" : "Your first score") : h("span", { class: "dash-sub" }, h("span", { class: change > 0 ? "dash-delta" : "dash-delta-down" }, `${change > 0 ? "+" : "−"}${Math.abs(change)}`), " since last month")),
+      h(
+        "div",
+        { class: "dash-checks" },
+        lines.map((line) =>
           h(
-            "table",
-            { class: ["tbl", "dash-posts"] },
-            h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Title"), h("th", { scope: "col" }, "Status"), h("th", { scope: "col", class: "end" }, "Date"))),
-            h("tbody", {}, data.recent.map((post) => h("tr", {}, h("th", { scope: "row" }, h("a", { href: href(`/posts/${post.id}`), class: ["dash-post", "ellipsis"] }, post.title || "Untitled")), h("td", {}, postPill(post)), h("td", { class: "end muted nowrap" }, postDate(post))))),
+            "div",
+            { class: ["dash-check", `dash-check-${line.state}`] },
+            h("span", { class: "dash-check-mark", "aria-hidden": "true" }, CHECK_MARK[line.state]),
+            h("span", { class: "vh" }, line.state === "ok" ? "Passed: " : line.state === "bad" ? "Problem: " : "Worth a look: "),
+            h("span", { class: "dash-check-text" }, h("span", {}, line.lead ? h("b", {}, line.lead) : null, line.rest), line.why ? h("span", { class: "dash-sub" }, line.why) : null),
+            line.action ? h("a", { class: "dash-check-action", href: href(line.action.to) }, line.action.label) : null,
           ),
         ),
+      ),
+    ),
   );
 }
 
-/** A small form for an idea. While the site is restored it stays in view, switched off. */
-function quickDraft(paused: boolean): HTMLElement {
-  const title = textField("Title", "", { placeholder: paused ? "Paused during maintenance" : "What’s on your mind?" });
-  const note = textField("Note", "", { placeholder: paused ? "Paused during maintenance" : "A few lines to come back to…", rows: 3 });
-  const save = h("button", { type: "submit", class: ["btn", "dash-save"], disabled: paused }, "Save draft");
-  title.input.disabled = paused;
-  note.input.disabled = paused;
-  return h(
-    "form",
-    {
-      class: ["panel", "dash-panel", "dash-draft"],
-      "aria-label": "Quick draft",
-      onsubmit: (event: SubmitEvent) => {
-        event.preventDefault();
-        if (!title.input.value.trim() && !note.input.value.trim()) return;
-        void busy(save, async () => {
-          await api.post("/dashboard/quick-draft", { title: title.input.value, body: note.input.value });
-          title.input.value = "";
-          note.input.value = "";
-          toast("Draft saved to Posts.");
-          await navigate("/", { replace: true });
-        });
-      },
-    },
-    h("h2", { class: "dash-title" }, "Quick draft"),
-    title.element,
-    note.element,
-    save,
+/** "Mon 28, 09:00", in the browser's own zone, like every other time in the admin. */
+const whenScheduled = (iso: string): string => `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(new Date(iso))} ${new Date(iso).getDate()}, ${clockTime(iso).includes(":") ? clockTime(iso) : new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso))}`;
+
+function upcomingPanel(data: Dashboard): HTMLElement {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 7 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index));
+  const sameDay = (iso: string, day: Date) => new Date(iso).toDateString() === day.toDateString();
+  const week = h(
+    "div",
+    { class: "dash-week", "aria-hidden": "true" },
+    days.map((day, index) =>
+      h("div", { class: ["dash-day", index === 0 && "dash-today"] }, new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(day), h("b", {}, String(day.getDate())), h("span", { class: "dash-day-dots" }, data.upcoming.filter((entry) => sameDay(entry.scheduledFor, day)).map((entry) => swatch(toneOf(entry.type))))),
+    ),
+  );
+  const listed = data.upcoming.slice(0, UPCOMING_LISTED);
+  return panel(
+    "dash-upcoming",
+    "Coming up",
+    h("a", { class: "dash-sub", href: href("/posts?status=scheduled") }, "All scheduled"),
+    week,
+    listed.length
+      ? h("div", { class: "dash-list" }, listed.map((entry) => h("a", { class: "dash-li", href: href(entryEditPath(entry.type, entry.id)) }, swatch(toneOf(entry.type)), h("span", { class: "ellipsis" }, entryLinkText(entry.type, entry.title)), h("span", { class: "dash-when" }, whenScheduled(entry.scheduledFor)))))
+      : h("p", { class: "dash-sub" }, "Nothing is scheduled. Set a date in the Publish step to schedule a post."),
   );
 }
 
-function messageLines(message: NewMessage): { title: string; detail: string } {
-  const { subject, text } = subjectAndText(message.text);
-  const time = clockTime(message.created_at);
-  const preview = message.translated_from ? `Translated from ${languageName(message.translated_from)}` : text === message.text ? "" : firstWords(text, PREVIEW_MAX);
-  return { title: [message.name || "No name", subject].filter(Boolean).join(" · "), detail: [preview, time].filter(Boolean).join(" · ") };
-}
-
-function latestMessages(data: Dashboard): HTMLElement {
-  return h(
-    "section",
-    { class: ["panel", "dash-panel", "dash-messages"] },
-    h("div", { class: "dash-messages-head" }, h("h2", { class: "dash-title" }, "Messages"), h("span", { class: "muted small" }, "from your contact form")),
-    data.messages.length === 0
-      ? h("p", { class: "muted small" }, "No new messages.")
-      : data.messages.map((message) => {
-          const { title, detail } = messageLines(message);
-          return h("a", { class: "dash-message", href: href(`/messages?open=${message.id}`) }, h("span", { class: "dash-unread", "aria-hidden": "true" }), h("span", { class: "vh" }, "Unread: "), h("span", { class: "dash-message-text" }, h("strong", { class: "ellipsis" }, title), h("span", { class: "muted small ellipsis" }, detail)));
-        }),
+function talkPanel(data: Dashboard): HTMLElement | null {
+  const { messages, comments, keys } = data.counts;
+  if (!messages || !comments) return null;
+  const series: Series[] = [
+    { name: "Messages", tone: "accent", values: messages.series },
+    { name: "Comments", tone: 3, values: comments.series },
+  ];
+  const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
+  return panel(
+    "dash-talk",
+    "Messages and comments",
+    "spam not counted",
+    legend(series.map((one) => ({ name: one.name, tone: one.tone, total: total(one.values) }))),
+    lineChart(keys.map((key) => axisLabel(key, data.period)), series, (index) => longLabel(keys[index]!), `Messages and comments for each ${data.period === "12m" ? "month" : "day"} of the period`),
   );
 }
 
 type Health = "ok" | "warn" | "failed";
-
 const healthLine = (state: Health, text: string) => h("div", { class: ["dash-health", `dash-health-${state}`] }, state === "ok" ? icon("check", 16, 2.4) : icon("alert", 16, 2.2), h("span", {}, text));
 
-function siteHealth(data: Dashboard): HTMLElement {
-  const rebuilt = data.llmsTxt ? "sitemap.xml and llms.txt rebuilt on publish" : "sitemap.xml rebuilt on publish";
-  const publishing = data.failedUpdates ? healthLine("failed", `${data.failedUpdates} ${data.failedUpdates === 1 ? "publish" : "publishes"} failed, see above`) : data.liveVersion ? healthLine("ok", rebuilt) : healthLine("warn", "Nothing is published yet");
-  return h(
-    "section",
-    { class: ["panel", "dash-panel", "dash-health-panel"] },
-    h("h2", { class: "dash-title" }, "Site health"),
+function healthPanel(data: Dashboard): HTMLElement {
+  const { lastBuildSeconds, signInMail } = data.health;
+  const publishing = data.failedUpdates
+    ? healthLine("failed", `${plural(data.failedUpdates, "publish", "publishes")} failed, see above`)
+    : !data.liveVersion
+      ? healthLine("warn", "Nothing is published yet")
+      : lastBuildSeconds !== null
+        ? healthLine("ok", lastBuildSeconds < 1 ? "Last publish took under a second" : `Last publish took ${plural(lastBuildSeconds, "second", "seconds")}`)
+        : healthLine("ok", "The site is up to date");
+  const mail = signInMail === "sent" ? healthLine("ok", "Sign-in mail delivered") : signInMail === "failed" ? healthLine("failed", "The last sign-in mail failed to send") : signInMail === "queued" ? healthLine("warn", "A sign-in mail is waiting to send") : null;
+  return panel(
+    "dash-health",
+    "Site health",
+    data.liveVersion ? `live version ${data.liveVersion.generation}` : null,
     publishing,
+    mail,
     healthLine("ok", "Security headers and HSTS on"),
-    data.missingAlt > 0 ? healthLine("warn", `${data.missingAlt} ${data.missingAlt === 1 ? "image has" : "images have"} no alt text`) : healthLine("ok", "Every image has alt text"),
+    data.missingAlt > 0 ? healthLine("warn", `${plural(data.missingAlt, "image has", "images have")} no alt text`) : healthLine("ok", "Every image has alt text"),
+  );
+}
+
+/** One audit action in words; the entry, when there is one, by its title. */
+function activityText(row: NonNullable<Dashboard["activity"]>[number]): string {
+  // Posts are named by their title alone, other kinds with their kind first: "the project “Field Kit”".
+  const title = row.entryType ? `“${entryLinkText(row.entryType, row.entryTitle)}”` : "";
+  const entry = !row.entryType ? "an entry" : row.entryType === "post" ? title : `the ${row.entryType} ${title}`;
+  const sentences: Record<string, string> = {
+    publish: `Published ${entry}`,
+    unpublish: `Unpublished ${entry}`,
+    schedule: `Scheduled ${entry}`,
+    entry_deleted: `Moved ${entry} to the trash`,
+    theme_installed: "Installed a theme",
+    appearance_saved: "Changed the appearance",
+    menu_saved: "Changed a menu",
+    settings_saved: "Changed the settings",
+    invite: "Invited someone to the site",
+    accept_invite: "Joined the site",
+    comment_approved: "Approved a comment",
+    media_uploaded: "Uploaded media",
+  };
+  return sentences[row.action] ?? row.action;
+}
+
+/** Consecutive repeats (four appearance saves in a row) read as one line, the newest. */
+const withoutRepeats = (rows: NonNullable<Dashboard["activity"]>) => rows.filter((row, index) => index === 0 || activityText(row) !== activityText(rows[index - 1]!) || row.name !== rows[index - 1]!.name).slice(0, ACTIVITY_SHOWN);
+
+function activityPanel(all: NonNullable<Dashboard["activity"]>): HTMLElement {
+  const rows = withoutRepeats(all);
+  return panel(
+    "dash-activity",
+    "Activity",
+    "everyone on the site",
+    rows.length
+      ? h("div", { class: ["dash-list", "dash-activity"] }, rows.map((row) => h("div", { class: "dash-li" }, avatar(row.name || "?"), h("span", { class: "dash-what" }, activityText(row), h("span", { class: "dash-sub" }, `${row.name || "Someone"} · ${clockTime(row.at)}`)))))
+      : h("p", { class: "dash-sub" }, "Nothing has happened yet."),
+  );
+}
+
+function draftsPanel(data: Dashboard): HTMLElement {
+  return panel(
+    "dash-drafts",
+    "Drafts to finish",
+    h("a", { class: "dash-sub", href: href("/posts?status=draft") }, "All drafts"),
+    data.drafts.length
+      ? h("div", { class: "dash-list" }, data.drafts.map((draft) => h("a", { class: "dash-li", href: href(entryEditPath(draft.type, draft.id)) }, swatch(toneOf(draft.type)), h("span", { class: "ellipsis" }, entryLinkText(draft.type, draft.title)), h("span", { class: "dash-when" }, ago(draft.updatedAt)))))
+      : h("p", { class: "dash-sub" }, "No drafts. Everything you started is published."),
   );
 }
 
@@ -210,7 +367,7 @@ function failureBanner(failure: UpdateFailure, data: Dashboard): HTMLElement {
   const retry = button("Retry now", () => void busy(retry, async () => {
     await api.post("/dashboard/retry");
     toast("Trying again. This takes a few seconds.");
-    await navigate("/", { replace: true });
+    await navigate(`/?period=${data.period}`, { replace: true });
   }), { extraClass: "dash-failure-button" });
   const { entry } = failure;
   return h(
@@ -221,19 +378,25 @@ function failureBanner(failure: UpdateFailure, data: Dashboard): HTMLElement {
   );
 }
 
-/** New post while maintenance mode is on: shown, but paused, as new drafts would be refused. */
-const pausedNewPost = (): HTMLElement => h("span", { class: ["btn", "maint-paused"], "aria-disabled": "true", title: "Paused during maintenance" }, icon("plus", 14, 2.4), "New post");
-
-/** The LoadingDashboard mockup: a title, four counts, six rows and the side panel as grey shapes. */
+/** The LoadingDashboard mockup: a title, four tiles and two rows of panels as grey shapes. */
 function loading(): HTMLElement {
   const count = () => h("div", { class: ["panel", "dash-sk-stat"] }, bone("lists-sk-w50p"), bone("dash-sk-value"));
-  const row = () => h("div", { class: "lists-sk-row" }, bone("lists-sk-name"), bone("lists-sk-pill"), bone("lists-sk-meta"), bone("lists-sk-date"));
-  return h(
-    "div",
-    { class: "dash-sk", "aria-hidden": "true" },
-    bone("dash-sk-title"),
-    h("div", { class: "dash-sk-stats" }, [1, 2, 3, 4].map(count)),
-    h("div", { class: "dash-sk-columns" }, h("section", { class: ["panel", "lists-sk-panel"] }, [1, 2, 3, 4, 5, 6].map(row)), h("section", { class: ["panel", "dash-sk-side"] }, bone("lists-sk-w60p", "dash-sk-heading"), bone("dash-sk-block"), bone("dash-sk-line"), bone("lists-sk-w70p", "dash-sk-short"))),
+  const card = () => h("section", { class: ["panel", "dash-sk-card"] }, bone("lists-sk-w60p", "dash-sk-heading"), bone("dash-sk-block"));
+  return h("div", { class: "dash-sk", "aria-hidden": "true" }, bone("dash-sk-title"), h("div", { class: "dash-sk-stats" }, [1, 2, 3, 4].map(count)), h("div", { class: "dash-row" }, card(), card()), h("div", { class: "dash-row" }, card(), card()));
+}
+
+function draw(holder: HTMLElement, data: Dashboard, title: string): void {
+  const maintenanceOn = Boolean(session.maintenance?.on);
+  replace(
+    holder,
+    pageHead(title, { kicker: formatLongDay(), actions: [periodSwitch(data.period), linkButton("View site", session.config?.siteOrigin ?? "/", { kind: "btn2", external: true, extraClass: "dash-view" })] }),
+    maintenanceOn ? maintenanceNotice(data.liveVersion?.generation) : null,
+    data.lastFailure ? failureBanner(data.lastFailure, data) : null,
+    tiles(data),
+    h("div", { class: "dash-row" }, publishedPanel(data), contentPanel(data)),
+    h("div", { class: "dash-row" }, data.seo ? seoPanel(data, data.seo) : healthPanel(data), upcomingPanel(data)),
+    h("div", { class: "dash-row" }, talkPanel(data) ?? draftsPanel(data), data.seo ? healthPanel(data) : null),
+    data.activity || data.counts.messages ? h("div", { class: ["dash-row", "dash-row-even"] }, data.activity ? activityPanel(data.activity) : null, data.counts.messages ? draftsPanel(data) : null) : null,
   );
 }
 
@@ -242,26 +405,14 @@ function loading(): HTMLElement {
  * button, since render() has already returned and nothing else would ever settle the screen.
  */
 function load(holder: HTMLElement): void {
+  const period = readPeriod();
   holder.setAttribute("aria-busy", "true");
   replace(holder, h("p", { class: "vh", role: "status" }, "Loading the dashboard…"), loading());
   const name = (session.me?.name || "").split(" ")[0];
   const title = name ? `${greeting()}, ${name}` : greeting();
   api
-    .get<Dashboard>("/dashboard")
-    .then((data) => {
-      const maintenanceOn = Boolean(session.maintenance?.on);
-      replace(
-        holder,
-        pageHead(title, {
-          kicker: formatLongDay(),
-          actions: [linkButton("View site", session.config?.siteOrigin ?? "/", { kind: "btn2", external: true, extraClass: "dash-view" }), maintenanceOn ? pausedNewPost() : linkButton("New post", "/posts/new", { icon: "plus" })],
-        }),
-        maintenanceOn ? maintenanceNotice(data.liveVersion?.generation) : null,
-        data.lastFailure ? failureBanner(data.lastFailure, data) : null,
-        glance(data),
-        h("div", { class: "dash-columns" }, recentPosts(data), h("div", { class: "dash-side" }, quickDraft(maintenanceOn), can("messages") ? latestMessages(data) : null, siteHealth(data))),
-      );
-    })
+    .get<Dashboard>(`/dashboard?period=${period}`)
+    .then((data) => draw(holder, data, title))
     .catch((error: unknown) => replace(holder, pageHead(title, { kicker: formatLongDay() }), notice(errorMessage(error), "danger", "warning"), h("div", {}, button("Retry", () => load(holder), { kind: "btn2" }))))
     .finally(() => holder.removeAttribute("aria-busy"));
 }

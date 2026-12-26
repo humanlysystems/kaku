@@ -289,8 +289,8 @@ describe("comment moderation", () => {
     const id = await publishEntry(owner, "post", "dash-post");
     await settleSite();
     await postForm("/_kaku/forms/comment", comment(id));
-    const dashboard = await json<{ waitingComments: number }>(await call("/ctrl/api/dashboard", { cookie: owner }));
-    expect(dashboard.waitingComments).toBeGreaterThanOrEqual(1);
+    const dashboard = await json<{ counts: { comments: { waiting: number } } }>(await call("/ctrl/api/dashboard", { cookie: owner }));
+    expect(dashboard.counts.comments.waiting).toBeGreaterThanOrEqual(1);
   });
 
   it("names a comment's note by its text and type, so the admin can open it in the Notes screen", async () => {

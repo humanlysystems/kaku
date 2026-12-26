@@ -2,6 +2,7 @@
 
 import { api, ApiError } from "./api";
 import { loadMaintenance, maintenanceNotice } from "./components/maintenance";
+import { quickAdd } from "./components/quick-add";
 import { avatar, siteMark, toast } from "./components/ui";
 import { h, replace, uid } from "./dom";
 import { icon, type IconName } from "./icons";
@@ -92,13 +93,15 @@ export function rail(active: string | undefined): HTMLElement {
   const config = session.config;
   const me = session.me;
   const title = config?.siteTitle ?? "Site";
-  return h(
-    "div",
-    { class: "rail" },
+  const element = h("div", { class: "rail" });
+  // The + menu sits beside the panel, not in it, as the panel clips what overflows it.
+  const quick = quickAdd(element);
+  element.append(
     h(
       "nav",
       { class: "rail-panel", "aria-label": "Admin" },
       h("a", { class: "rail-site", href: config?.siteOrigin ?? "/", "aria-label": `${title}, visit site`, target: "_blank", rel: "noopener" }, siteMark(title, config?.iconUrl ?? null), h("span", { class: "rail-label" }, h("span", { class: "rail-site-name ellipsis" }, title), h("span", { class: "rail-desc" }, "Visit site ↗"))),
+      quick.button,
       ITEMS.filter((item) => item.visible()).map((item) => railItem(item, active)),
       h("div", { class: "rail-rule", role: "separator" }),
       SETTINGS_ITEMS.filter((item) => item.visible()).map((item) => railItem(item, active)),
@@ -114,7 +117,9 @@ export function rail(active: string | undefined): HTMLElement {
       colourSwitch(),
       h("button", { type: "button", class: ["rail-item", "rail-logout"], "aria-label": "Log out", onclick: () => void logOut() }, icon("logout"), h("span", { class: "rail-label" }, "Log out")),
     ),
+    quick.menu,
   );
+  return element;
 }
 
 /** Other open admin tabs hear about a log-out here and leave signed-in screens at once. */

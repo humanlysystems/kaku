@@ -5,6 +5,7 @@
 // content-named and cached for a year.
 
 import { PUBLISH } from "../config";
+import { isoBefore, nowIso } from "../lib/time";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
 import { recordOp, sendJob } from "./ops";
 import { livePointer, siteKey } from "./pointer";
@@ -174,16 +175,25 @@ const FIRST_BUILD_KEY = "first-site-version";
 /** Seconds the setting-up page waits before it reloads: a first build of an empty site takes a few. */
 const FIRST_BUILD_RELOAD_SECONDS = 5;
 
+/** How long a failed first build rests before a visit queues it again, so a broken build is not re-run on every page load. */
+const FIRST_BUILD_RETRY_MS = 5 * 60_000;
+
 /**
  * A new install has no site version until something is published or saved. The first visit asks for
  * one build of the site as it stands, so from then on visitors get the theme's own home page and 404
- * page. The fixed idempotency key makes every later visit before it is done a no-op.
+ * page. The fixed idempotency key makes every later visit before it is done a no-op. A first build
+ * that used up its attempts is put back in the queue by a visit at least FIRST_BUILD_RETRY_MS later,
+ * so a passing fault (an R2 or D1 outage) does not leave the site on the setting-up page for good.
  */
 async function requestFirstBuild(env: Env): Promise<void> {
   const { statements, jobId } = recordOp(env.DB, { kind: "rebuild" }, FIRST_BUILD_KEY, null);
-  const results = await env.DB.batch(statements);
-  // Only the visit that wrote the job nudges the Publisher; the Cron Trigger re-sends it if that send is lost.
-  if (results.at(-1)?.meta.changes) await sendJob(env, jobId);
+  const now = nowIso();
+  const retry = env.DB.prepare("UPDATE publish_jobs SET status = 'waiting', attempts = 0, error = NULL, lease_until = NULL, updated_at = ? WHERE idempotency_key = ? AND status = 'failed' AND updated_at < ? RETURNING id").bind(now, FIRST_BUILD_KEY, isoBefore(FIRST_BUILD_RETRY_MS));
+  const results = await env.DB.batch([...statements, retry]);
+  const inserted = results.at(-2)?.meta.changes;
+  const retried = (results.at(-1)?.results as { id: string }[] | undefined)?.[0]?.id ?? null;
+  // Only the visit that wrote or requeued the job nudges the Publisher; the Cron Trigger re-sends it if that send is lost.
+  await sendJob(env, inserted ? jobId : retried);
 }
 
 /** What a visitor sees for the few seconds the first build takes; it reloads itself. */

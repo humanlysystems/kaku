@@ -57,9 +57,11 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
 
   const isOpen = () => !menu.hidden;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  // The rail and its menu are one control, wherever the shell places the menu.
+  const inside = (node: EventTarget | null) => rail.contains(node as Node | null) || menu.contains(node as Node | null);
   // A press anywhere outside the rail closes the menu at once; the grace is only for a passing pointer.
   const pressOutside = (event: Event) => {
-    if (!rail.contains(event.target as Node | null)) setOpen(false);
+    if (!inside(event.target)) setOpen(false);
   };
   const cancelLeave = () => clearTimeout(leaveTimer);
   function setOpen(open: boolean, focusFirst = false): void {
@@ -104,7 +106,7 @@ export function quickAdd(rail: HTMLElement): { button: HTMLButtonElement; menu: 
   rail.addEventListener("mouseenter", cancelLeave);
 
   rail.addEventListener("focusout", (event) => {
-    if (!rail.contains(event.relatedTarget as Node | null)) setOpen(false);
+    if (!inside(event.relatedTarget)) setOpen(false);
   });
   for (const link of links) link.addEventListener("click", (event) => pick(link, event));
   menu.addEventListener("keydown", (event) => {

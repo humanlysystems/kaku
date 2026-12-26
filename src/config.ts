@@ -80,10 +80,11 @@ export const RATE_LIMITS = {
   /** Test connection, list models and Check key in Integrations, per user; each is a call to a provider. */
   integrationTest: { limit: 30, windowMs: HOUR_MS },
   /**
-   * GraphQL queries the dashboard sends to Cloudflare, per Cloudflare account: the token's own
-   * allowance, 300 in 5 minutes. A load reserves the most it could send and gives back the rest.
+   * GraphQL queries the dashboard sends to Cloudflare, per Cloudflare account. Cloudflare allows 300
+   * in 5 minutes; 20 are left for the save check in Integrations and the owner's other tools. A load
+   * reserves the most it could send and gives back the rest.
    */
-  cloudflareQueries: { limit: 300, windowMs: 5 * MINUTE_MS },
+  cloudflareQueries: { limit: 280, windowMs: 5 * MINUTE_MS },
   /** Write with AI requests per signed-in user; each one is a paid call to the owner's provider. */
   aiWrite: { limit: 60, windowMs: HOUR_MS },
   upload: { limit: 60, windowMs: HOUR_MS },

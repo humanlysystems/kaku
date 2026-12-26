@@ -103,15 +103,19 @@ async function cloudflareRow(context: ApiContext): Promise<Response> {
   if (!reservation.allowed) throw tooMany("The dashboard asked Cloudflare too often. Wait a few minutes and reload.");
   const caller: CloudflareCaller = { token, queries: 0 };
   const now = new Date();
-  try {
-    const [visitors, usage] = await Promise.all([cachedVisitors ?? visitorsPart(context, caller, cloudflareAccountId, period, now), cachedUsage ?? usagePart(context, caller, cloudflareAccountId, now)]);
-    if (!cachedVisitors && !visitors.visitorsError) keepPart(context, visitorsKey, visitors);
-    if (!cachedUsage && !usage.usageError) keepPart(context, usageKey, usage);
-    return json({ ...visitors, ...usage } satisfies CloudflareRow);
-  } finally {
-    // Awaited, so the next load already sees the room this one gave back.
-    await refundLimit(context.env, "cloudflareQueries", subject, reserved - caller.queries, reservation.at);
-  }
+  // Both parts finish before anything is given back, even when one fails, so no query is sent
+  // after its room was returned.
+  const [visitors, usage] = await Promise.allSettled([cachedVisitors ?? visitorsPart(context, caller, cloudflareAccountId, period, now), cachedUsage ?? usagePart(context, caller, cloudflareAccountId, now)]);
+  // Awaited, so the next load already sees the room this one gave back. A refund that fails only
+  // leaves the units to age out within the window; the answer still goes out.
+  await refundLimit(context.env, "cloudflareQueries", subject, reserved - caller.queries, reservation.at).catch((error: unknown) =>
+    console.error(JSON.stringify({ event: "cloudflare_refund_failed", error: error instanceof Error ? error.message : "unknown" })),
+  );
+  if (visitors.status === "rejected") throw visitors.reason;
+  if (usage.status === "rejected") throw usage.reason;
+  if (!cachedVisitors && !visitors.value.visitorsError) keepPart(context, visitorsKey, visitors.value);
+  if (!cachedUsage && !usage.value.usageError) keepPart(context, usageKey, usage.value);
+  return json({ ...visitors.value, ...usage.value } satisfies CloudflareRow);
 }
 
 export function dashboardCloudflareRoutes(router: Router<ApiContext>): void {

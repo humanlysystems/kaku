@@ -390,6 +390,10 @@ function loading(): HTMLElement {
 
 /** Matches the one-column breakpoint in dashboard.css. */
 const ONE_COLUMN = "(max-width: 1100px)";
+/** One query for the whole module; each drawing swaps in its own arrangement, so redraws leave nothing behind. */
+const oneColumn = typeof matchMedia === "function" ? matchMedia(ONE_COLUMN) : null;
+let arrangeShown: (() => void) | null = null;
+oneColumn?.addEventListener("change", () => arrangeShown?.());
 
 /**
  * Two columns that stack on their own, so a short card never leaves a hole beside a tall one. In one
@@ -401,16 +405,13 @@ function masonry(wide: (HTMLElement | null)[], narrow: (HTMLElement | null)[]): 
   const alternating = present(wide.flatMap((card, index) => [card, narrow[index] ?? null]).concat(narrow.slice(wide.length)));
   const holder = h("div", { class: "dash-masonry" });
   const columns = [h("div", { class: "dash-stack" }), h("div", { class: "dash-stack" })] as const;
-  const query = typeof matchMedia === "function" ? matchMedia(ONE_COLUMN) : null;
   const arrange = () => {
-    if (query?.matches) return replace(holder, ...alternating);
+    if (oneColumn?.matches) return replace(holder, ...alternating);
     replace(columns[0], ...present(wide));
     replace(columns[1], ...present(narrow));
     replace(holder, ...columns);
   };
-  // The listener goes once the dashboard has left the page, at the next breakpoint change.
-  const onChange = () => (holder.isConnected ? arrange() : query?.removeEventListener("change", onChange));
-  query?.addEventListener("change", onChange);
+  arrangeShown = () => (holder.isConnected ? arrange() : (arrangeShown = null));
   arrange();
   return holder;
 }

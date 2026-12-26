@@ -62,13 +62,15 @@ export async function graphql<T>(caller: CloudflareCaller, query: string, variab
     const denied = (parsed.errors ?? []).some((one) => /auth|permission|not authorized|access/i.test(one.message ?? ""));
     throw new CloudflareApiError(denied ? "Cloudflare refused the token for this account. Check the account ID and that the token has Account Analytics: Read." : "Cloudflare could not answer this question.");
   }
+  // No account in the answer means the token lost access to it: an error to fix in Integrations, not zero visits.
+  if (((parsed.data as { viewer?: { accounts?: unknown[] } }).viewer?.accounts ?? []).length === 0) throw new CloudflareApiError("This token can't see that account. Check the account ID and that the token has Account Analytics: Read.");
   return parsed.data;
 }
 
 /** Proves the token can read analytics on that account, before Integrations saves it. */
 export async function checkCloudflareAccess(token: string, accountId: string): Promise<void> {
-  const data = await graphql<{ viewer: { accounts: unknown[] } }>({ token, queries: 0 }, "query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { workersInvocationsAdaptive { enabled } } } } }", { accountTag: accountId });
-  if (!data.viewer.accounts.length) throw new CloudflareApiError("This token can't see that account. Check the account ID.");
+  // graphql() refuses an answer without the account, so reaching the end means the token can read it.
+  await graphql<{ viewer: { accounts: unknown[] } }>({ token, queries: 0 }, "query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { workersInvocationsAdaptive { enabled } } } } }", { accountTag: accountId });
 }
 
 export interface DatasetLimits {

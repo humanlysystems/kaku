@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { readIntegrationKey } from "../src/ai/keys";
-import { readSettings } from "../src/db/settings";
+import { readSettings, writeSettingsStatement } from "../src/db/settings";
 import { costOf, PLAN_BASE_USD, projectedAmounts } from "../src/lib/cloudflare-usage";
 import { periodBuckets, sourceName } from "../src/lib/cloudflare-visitors";
 import { CloudflareApiError, windows } from "../src/lib/cloudflare-analytics";
@@ -170,19 +170,32 @@ describe("the cost and the buckets", () => {
     expect(windows(new Date("2026-12-25T00:00:00Z"), new Date(now), { maxSeconds: 1, keptSeconds: 183 * 86_400 }, now).length).toBe(24);
   });
 
+  it("tells the owner a token that lost the account, instead of showing zero visits", async () => {
+    const owner = await signedInAs(`cf-lost-${crypto.randomUUID()}@site.example`, "owner");
+    expect((await save(owner, { accountId: ACCOUNT, token: GOOD_TOKEN })).status).toBe(200);
+    // As if access to the account was taken away after the save: Cloudflare answers with no account.
+    const integrations = await readSettings(env.DB, "integrations");
+    await writeSettingsStatement(env.DB, "integrations", { ...integrations, cloudflareAccountId: "9123456789abcdef0123456789abcdef" }, null).run();
+    const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=30d", { cookie: owner })).json()) as Row;
+    expect(row.visitors).toBeNull();
+    expect(row.visitorsError).toMatch(/can't see that account/);
+    expect(row.usage).toBeNull();
+    await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
+  });
+
   it("refuses a load the account's query allowance cannot cover, and gives back what a load did not use", async () => {
     const account = "3123456789abcdef0123456789abcdef";
     const owner = await signedInAs(`cf-budget-${crypto.randomUUID()}@site.example`, "owner");
     expect((await save(owner, { accountId: account, token: "cf-budget" })).status).toBe(200);
     const subject = { user: `cloudflare:${account}` };
     // Fill the window but for 10 queries: fewer than one uncached load could need.
-    const filler = await reserveLimit(env, "cloudflareQueries", subject, 290);
+    const filler = await reserveLimit(env, "cloudflareQueries", subject, 270);
     expect(filler.allowed).toBe(true);
     expect((await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).status).toBe(429);
-    await refundLimit(env, "cloudflareQueries", subject, 290, filler.at);
+    await refundLimit(env, "cloudflareQueries", subject, 270, filler.at);
     expect((await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).status).toBe(200);
     // That load reserved its worst case and returned the unused part, so most of the window is free again.
-    expect((await reserveLimit(env, "cloudflareQueries", subject, 280)).allowed).toBe(true);
+    expect((await reserveLimit(env, "cloudflareQueries", subject, 265)).allowed).toBe(true);
     await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
   });
 });

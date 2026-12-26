@@ -34,7 +34,8 @@ export class Limiter extends DurableObject<Env> {
     const { result, hits } = countHit(this.ctx.storage.kv.get<number[]>("hits") ?? [], limit, windowMs, pauseAfterLast, now, cost);
     this.ctx.storage.kv.put("hits", hits);
     // Once the window has passed with no new hits the object holds nothing worth keeping.
-    if (result.allowed) await this.ctx.storage.setAlarm(now + windowMs);
+    // Never earlier than an alarm already set: another isolate's clock may run a little behind.
+    if (result.allowed) await this.ctx.storage.setAlarm(Math.max(now + windowMs, (await this.ctx.storage.getAlarm()) ?? 0));
     return result;
   }
 
@@ -43,7 +44,8 @@ export class Limiter extends DurableObject<Env> {
     const hits = this.ctx.storage.kv.get<number[]>("hits") ?? [];
     let left = count;
     const kept = hits.filter((time) => (time === at && left > 0 ? (left -= 1, false) : true));
-    this.ctx.storage.kv.put("hits", kept);
+    // Nothing matched (the window already passed and the alarm cleared it): leave storage empty.
+    if (kept.length !== hits.length) this.ctx.storage.kv.put("hits", kept);
   }
 
   /** Reports whether the window has room, without counting an attempt. */

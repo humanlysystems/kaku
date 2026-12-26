@@ -10,6 +10,7 @@ import { readingTab } from "../components/settings-reading";
 import { groupsSkeleton, loadingAfterDelay } from "../components/settings-rows";
 import { securityTab } from "../components/settings-security";
 import { seoTab } from "../components/settings-seo";
+import type { IntegrationsData } from "../components/integrations-types";
 import type { SettingsData, SettingsTab } from "../components/settings-types";
 import { versionsTab } from "../components/settings-versions";
 import { button, emptyState, errorMessage, notice, pageHead, skeleton, tabs } from "../components/ui";
@@ -20,7 +21,9 @@ import { can } from "../session";
 interface TabDefinition {
   key: string;
   label: string;
-  build: (data: SettingsData) => SettingsTab;
+  build: (data: SettingsData, integrations: IntegrationsData | null) => SettingsTab;
+  /** Privacy switches services on and off, so it needs what Integrations knows about them. */
+  needsIntegrations?: boolean;
 }
 
 const TABS: TabDefinition[] = [
@@ -28,7 +31,7 @@ const TABS: TabDefinition[] = [
   { key: "reading", label: "Reading", build: (data) => readingTab(data.settings) },
   { key: "seo", label: "SEO", build: (data) => seoTab(data.settings) },
   { key: "email", label: "Email & forms", build: (data) => emailTab(data) },
-  { key: "privacy", label: "Privacy", build: (data) => privacyTab(data) },
+  { key: "privacy", label: "Privacy", build: (data, integrations) => privacyTab(data, integrations as IntegrationsData), needsIntegrations: true },
   { key: "versions", label: "Site versions", build: () => versionsTab() },
   { key: "security", label: "Security", build: (data) => securityTab(data.settings.security) },
 ];
@@ -58,8 +61,8 @@ function tabNav(current: string): HTMLElement {
 }
 
 /** Draws one tab once the settings are in; the Save button is in the page header. */
-function drawTab(holder: HTMLElement, definition: TabDefinition, data: SettingsData): void {
-  const tab = definition.build(data);
+function drawTab(holder: HTMLElement, definition: TabDefinition, data: SettingsData, integrations: IntegrationsData | null): void {
+  const tab = definition.build(data, integrations);
   const saveButton: HTMLButtonElement | null = tab.save ? button("Save changes", (event) => void saveTab(tab, event.currentTarget as HTMLButtonElement)) : null;
   replace(holder, pageHead("Settings", { actions: saveButton ? [saveButton] : [] }), tabNav(definition.key), tab.element);
   // Any edit marks the tab unsaved until Save changes stores it.
@@ -83,11 +86,10 @@ const screen: Screen = {
 
     const holder = h("div", { class: "set-stack" });
     const stopLoading = loadingAfterDelay(holder, "Loading settings", settingsSkeleton);
-    api
-      .get<SettingsData>("/settings")
-      .then((data) => {
+    Promise.all([api.get<SettingsData>("/settings"), definition.needsIntegrations ? api.get<IntegrationsData>("/integrations") : null])
+      .then(([data, integrations]) => {
         stopLoading();
-        drawTab(holder, definition, data);
+        drawTab(holder, definition, data, integrations);
       })
       .catch((error: unknown) => {
         stopLoading();

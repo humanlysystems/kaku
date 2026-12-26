@@ -182,3 +182,7 @@ declare module "#admin/router" {
   export function pushAddress(url: string): void;
   export function leaveByHistory(event: { state: unknown }, ask?: () => Promise<boolean>): Promise<void>;
 }
+
+declare module "#admin/components/settings-privacy" {
+  export function privacyTab(data: object, integrations: object): { element: object; save?: (saveButton: never) => Promise<boolean> };
+}

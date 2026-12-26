@@ -1,42 +1,111 @@
-// Settings › Privacy (SettingsPrivacy mockup): the generated privacy policy, what it covers now, and
-// the cookie notice.
+// Settings › Privacy (SettingsPrivacy mockup): the generated privacy policy, a switch for each service
+// the policy can name, and the cookie notice. Each service switch turns the service itself on or off
+// on the whole site, through the same setting or endpoint as its own page, and the policy follows.
 
+import { api } from "../api";
 import { h } from "../dom";
+import { navigate } from "../router";
+import type { IntegrationsData } from "./integrations-types";
 import { group, inputRow, switchRow, twoColumns, valueRow } from "./settings-rows";
 import { saveSettings } from "./settings-save";
-import type { PolicyCovers, SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
+import type { SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 
 type PrivacySettings = SettingsGroups["privacy"];
 
-/** One line of the coverage list: what it is, where it is switched, and whether the policy has it. */
-const coverRow = (label: string, where: string, included: boolean, absent = "Off, left out"): HTMLElement =>
-  valueRow(label, where, h("span", { class: ["set-value", included && "set-value-on"] }, included ? "Included" : absent));
+/**
+ * One service the policy names. `ready` is false while the service still needs a key, an ID or an
+ * AI model: switching it on then opens the setup page at `setup` instead.
+ */
+interface Service {
+  label: string;
+  hint: string;
+  on: boolean;
+  ready: boolean;
+  setup?: string;
+  /** Turns the service on or off; called by Save changes only when the switch moved. */
+  apply: (on: boolean) => Promise<unknown>;
+}
 
-const coverRows = (covers: PolicyCovers): HTMLElement[] => [
-  coverRow("Comments", "Settings › Reading", covers.comments),
-  coverRow("Contact form", "Settings › Email & forms", covers.contactForm),
-  coverRow("Google Analytics", "Integrations", covers.googleAnalytics),
-  coverRow("Newsletter signup", "Integrations", covers.newsletter),
-  coverRow("Akismet", "Integrations", covers.akismet.comments || covers.akismet.messages),
-  coverRow("Cloudflare Web Analytics", "Integrations", covers.webAnalytics),
-  coverRow("AI spam check", "Integrations", covers.aiCheck.comments || covers.aiCheck.messages),
-  coverRow("Videos", "YouTube or Vimeo in your published pages", covers.videos, "None, left out"),
-];
+const both = (on: boolean) => ({ comments: on, messages: on });
 
-export function privacyTab(data: SettingsData): SettingsTab {
+function services(data: SettingsData, integrations: IntegrationsData): Service[] {
+  const { reading, email } = data.settings;
+  const measurementId = integrations.googleAnalytics.measurementId;
+  return [
+    { label: "Comments", hint: "On posts and notes. Also in Settings › Reading", on: reading.comments.enabled, ready: true, apply: (on) => saveSettings("reading", reading, { comments: { ...reading.comments, enabled: on } }) },
+    { label: "Contact form", hint: "The form on your contact page. Also in Settings › Email & forms", on: email.contactForm, ready: true, apply: (on) => saveSettings("email", email, { contactForm: on }) },
+    {
+      label: "Google Analytics",
+      hint: measurementId ? `Measurement ID ${measurementId}. Also in Integrations` : "Needs a measurement ID: switching on opens its setup",
+      on: Boolean(measurementId),
+      ready: Boolean(measurementId),
+      setup: "/integrations/google-analytics",
+      // There is no paused state: off removes the ID, as Remove does on the Google Analytics page.
+      apply: () => api.delete("/integrations/google-analytics"),
+    },
+    {
+      label: "Newsletter signup",
+      hint: integrations.newsletter.hasKey ? "The signup form, sent to Buttondown. Also in Integrations" : "Needs your Buttondown key: switching on opens its setup",
+      on: integrations.newsletter.enabled,
+      ready: integrations.newsletter.hasKey,
+      setup: "/integrations/newsletter",
+      apply: (on) => api.put("/integrations/newsletter", { enabled: on }),
+    },
+    {
+      label: "Akismet",
+      hint: integrations.akismet.hasKey ? "Checks new comments and messages for spam. Also in Integrations" : "Needs an Akismet key: switching on opens its setup",
+      on: integrations.akismet.comments || integrations.akismet.messages,
+      ready: integrations.akismet.hasKey,
+      setup: "/integrations/akismet",
+      apply: (on) => api.put("/integrations/akismet", both(on)),
+    },
+    {
+      label: "Cloudflare Web Analytics",
+      hint: integrations.webAnalytics.token ? "Counts visits without cookies. Also in Integrations" : "Needs a site token: switching on opens its setup",
+      on: Boolean(integrations.webAnalytics.token),
+      ready: Boolean(integrations.webAnalytics.token),
+      setup: "/integrations/web-analytics",
+      // As with Google Analytics, off removes the token.
+      apply: () => api.delete("/integrations/web-analytics"),
+    },
+    {
+      label: "AI spam check",
+      hint: integrations.ai ? "Checks new comments and messages with your AI model" : "Needs an AI model: switching on opens its setup",
+      on: integrations.aiSpam.comments || integrations.aiSpam.messages,
+      ready: integrations.ai !== null,
+      setup: "/integrations/spam-ai",
+      apply: (on) => api.put("/integrations/spam-ai", both(on)),
+    },
+  ];
+}
+
+/** A switch row for one service; switching on one that is not set up opens its setup page. */
+function serviceRow(service: Service): { element: HTMLElement; changed: () => boolean; apply: () => Promise<unknown> } {
+  const row = switchRow(service.label, service.hint, service.on);
+  row.input.addEventListener("change", () => {
+    if (!row.input.checked || service.ready || !service.setup) return;
+    row.input.checked = false;
+    void navigate(service.setup);
+  });
+  return { element: row.element, changed: () => row.input.checked !== service.on, apply: () => service.apply(row.input.checked) };
+}
+
+export function privacyTab(data: SettingsData, integrations: IntegrationsData): SettingsTab {
   const initial = data.settings.privacy;
   const policy = switchRow("Show a privacy policy", "A page at /privacy in your theme, linked from the footer", initial.policy);
   const ownText = inputRow("Your own text", "Optional. Added to the end of the policy", initial.ownText, { rows: 3, max: 10_000 });
   const cookieNotice = switchRow("Show a cookie notice", "Asks each visitor once, with Accept and Decline, and remembers the answer in their browser", initial.cookieNotice);
   const cookieText = inputRow("Text", "A link to the privacy policy follows it when the policy is on", initial.cookieText, { rows: 3, max: 300 });
+  const serviceRows = services(data, integrations).map(serviceRow);
+  const videos = valueRow("Videos", "YouTube or Vimeo embedded in your published pages", h("span", { class: ["set-value", data.policyCovers.videos && "set-value-on"] }, data.policyCovers.videos ? "Included" : "None on the site"));
 
   const form = h(
     "form",
     { class: "set-form", onsubmit: (event: SubmitEvent) => event.preventDefault() },
     twoColumns([
       group("Privacy policy", [policy.element, ownText.element], "Off: there is no page and no footer link."),
-      group("What the policy covers", coverRows(data.policyCovers), "Kaku writes this from what is switched on. Turn a service on or off and its part of the policy is added or removed."),
+      group("What the policy covers", [...serviceRows.map((row) => row.element), videos], "Each switch turns the service itself on or off, on the whole site, and the policy follows. Videos are listed from what your pages embed."),
       group("Cookie notice", [cookieNotice.element, cookieText.element], "On: Google Analytics loads only after Accept. Off: no notice, and Google Analytics loads for everyone."),
     ]),
   );
@@ -48,6 +117,8 @@ export function privacyTab(data: SettingsData): SettingsTab {
         const stored = await saveSettings("privacy", initial, wanted);
         // An emptied notice text comes back as the default one.
         cookieText.input.value = stored.cookieText;
+        // One at a time: several services share the integrations settings, and each save holds them.
+        for (const row of serviceRows) if (row.changed()) await row.apply();
         toast("Settings saved.");
         return true;
       } catch (error) {
@@ -56,6 +127,9 @@ export function privacyTab(data: SettingsData): SettingsTab {
         return false;
       }
     });
+    // The switches were drawn from what was stored when the tab opened; reopen it so they start from
+    // what is stored now, and a second Save changes does not apply the same change again.
+    if (saved === true) void navigate("/settings/privacy", { replace: true, leave: true });
     return saved === true;
   }
 

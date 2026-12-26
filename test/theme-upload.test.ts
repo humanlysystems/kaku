@@ -10,7 +10,7 @@ import { unzip, type UnzipLimits } from "../src/lib/unzip";
 import { checkThemeZip, uncheckedTheme } from "../src/theme-upload/check";
 import { fileForSource, parseUploadedThemeKey } from "../src/theme-upload/keys";
 import { loaderKeyForSource } from "../src/theme-upload/load";
-import { call, settleSite, signedInAs } from "./helpers";
+import { call, holdPublisher, settleSite, signedInAs } from "./helpers";
 import { buildZip, type ZipEntryInput } from "./zip-builder";
 import { woff2 } from "./woff2";
 
@@ -258,7 +258,10 @@ describe("uploading themes through the API", () => {
     // The same version twice is refused.
     const again = (await (await checkZip(owner, await buildZip(themeEntries("Tidewater", {}, "1.1.0")))).json()) as CheckBody;
     expect((await call(`/ctrl/api/appearance/themes/versions/${again.version!.id}/install`, { method: "POST", cookie: owner })).status).toBe(409);
-    // Using the theme, then rolling back, moves the appearance setting to the older version.
+    // Using the theme, then rolling back, moves the appearance setting to the older version. A run the
+    // publish queue starts while Tidewater is in use builds a site version with it, which rightly keeps
+    // that version's files, so no run may start until Tidewater is deleted.
+    const releasePublisher = await holdPublisher();
     expect((await useTheme(owner, theme.current.key)).status).toBe(200);
     const firstVersion = first.themes.themes.find((item) => item.name === "Tidewater")!.current;
     expect((await call(`/ctrl/api/appearance/themes/${theme.id}/rollback`, { cookie: owner, body: { versionId: firstVersion.id } })).status).toBe(200);
@@ -274,6 +277,7 @@ describe("uploading themes through the API", () => {
     expect(left.filter((key) => key.endsWith("/theme.zip") || key.includes(`/${again.version!.id}/`))).toEqual([]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM removed_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(2);
     // No site version was built with Tidewater, so the next run's clean-up removes the rest.
+    await releasePublisher();
     await settleSite();
     expect((await env.MEDIA.list({ prefix: `themes/${theme.id}/` })).objects).toEqual([]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM removed_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(0);

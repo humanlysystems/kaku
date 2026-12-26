@@ -274,7 +274,7 @@ Everything search engines and AI answer engines read is generated on publish, so
 
 A theme is a folder of templates, stylesheets, fonts, pictures and optional small scripts, described below. It is never code that Kaku runs. The themes that ship with Kaku and the themes an owner uploads use the same format and are read by the same code. Appearance picks a theme and sets its few options; a theme change triggers a full rebuild.
 
-Kaku ships 36 themes, each with one or more categories (Minimal, Editorial, Magazine, Fashion, Portfolio, Photography, Travel, Tech, Art and comic) that Appearance filters by. Their screens are in [design/themes/](design/themes/README.md). The five below set the pattern for the rest.
+Kaku ships 37 themes, each with one or more categories (Minimal, Editorial, Magazine, Fashion, Portfolio, Photography, Travel, Tech, Art and comic) that Appearance filters by. Their screens are in [design/themes/](design/themes/README.md). The five below set the pattern for the rest.
 
 - **Minimal**: light, dark, or follow the visitor’s setting, which is its default. Text-first: posts grouped by year as a date and a title, a serif reading column, posts-first home page.
 - **Night**: dark only. A magazine: tall photo cards with the headline over the photo, serif headlines, a list of recent stories with thumbnails.

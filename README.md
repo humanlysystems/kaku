@@ -8,7 +8,7 @@
 
 Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing system for personal sites that runs on your own Cloudflare account. One Worker serves the site and the admin, which lives at `/ctrl`.
 
-Posts, pages and projects are written in a plain editor that shows the text as it reads on the site, and each publish builds a frozen site version in R2, so the public site makes no database calls. Sign-in uses passkeys, with emailed codes for people who have not added one. 36 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
+Posts, pages and projects are written in a plain editor that shows the text as it reads on the site, and each publish builds a frozen site version in R2, so the public site makes no database calls. Sign-in uses passkeys, with emailed codes for people who have not added one. 37 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
 
 ## Install
 

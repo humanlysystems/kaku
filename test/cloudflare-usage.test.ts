@@ -5,6 +5,7 @@ import { readSettings } from "../src/db/settings";
 import { costOf, PLAN_BASE_USD, projectedAmounts } from "../src/lib/cloudflare-usage";
 import { periodBuckets, sourceName } from "../src/lib/cloudflare-visitors";
 import { CloudflareApiError, windows } from "../src/lib/cloudflare-analytics";
+import { countHit, refundLimit, reserveLimit } from "../src/limiter";
 import { call, publishEntry, signedInAs } from "./helpers";
 
 // The fake Cloudflare API in vitest.config.ts accepts these and nothing else.
@@ -104,7 +105,7 @@ describe("the dashboard's Cloudflare row", () => {
 
   it("shows the other meters when one dataset fails", async () => {
     const owner = await signedInAs(`cf-partial-${crypto.randomUUID()}@site.example`, "owner");
-    expect((await save(owner, { accountId: ACCOUNT, token: "cf-no-queues" })).status).toBe(200);
+    expect((await save(owner, { accountId: "1123456789abcdef0123456789abcdef", token: "cf-no-queues" })).status).toBe(200);
     const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=30d", { cookie: owner })).json()) as Row;
     expect(row.usage!.meters.map((one) => one.id)).not.toContain("queueOperations");
     expect(row.usage!.meters.map((one) => one.id)).toContain("workerRequests");
@@ -113,8 +114,7 @@ describe("the dashboard's Cloudflare row", () => {
 
   it("drops only the meters of a dataset Cloudflare allows too short a range for", async () => {
     const owner = await signedInAs(`cf-narrow-${crypto.randomUUID()}@site.example`, "owner");
-    expect((await save(owner, { accountId: ACCOUNT, token: "cf-narrow-d1" })).status).toBe(200);
-    // 12 months: the other tests' answers for 7 and 30 days sit in the five-minute cache.
+    expect((await save(owner, { accountId: "2123456789abcdef0123456789abcdef", token: "cf-narrow-d1" })).status).toBe(200);
     const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).json()) as Row;
     const ids = row.usage!.meters.map((one) => one.id);
     // Early in a month an hour-wide D1 window still fits the budget; only past day one does it not.
@@ -168,5 +168,29 @@ describe("the cost and the buckets", () => {
     const now = Date.parse("2026-12-26T00:00:00Z");
     expect(() => windows(new Date("2026-12-01T00:00:00Z"), new Date(now), { maxSeconds: 1, keptSeconds: 183 * 86_400 }, now)).toThrow(CloudflareApiError);
     expect(windows(new Date("2026-12-25T00:00:00Z"), new Date(now), { maxSeconds: 1, keptSeconds: 183 * 86_400 }, now).length).toBe(24);
+  });
+
+  it("refuses a load the account's query allowance cannot cover, and gives back what a load did not use", async () => {
+    const account = "3123456789abcdef0123456789abcdef";
+    const owner = await signedInAs(`cf-budget-${crypto.randomUUID()}@site.example`, "owner");
+    expect((await save(owner, { accountId: account, token: "cf-budget" })).status).toBe(200);
+    const subject = { user: `cloudflare:${account}` };
+    // Fill the window but for 10 queries: fewer than one uncached load could need.
+    const filler = await reserveLimit(env, "cloudflareQueries", subject, 290);
+    expect(filler.allowed).toBe(true);
+    expect((await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).status).toBe(429);
+    await refundLimit(env, "cloudflareQueries", subject, 290, filler.at);
+    expect((await call("/ctrl/api/dashboard/cloudflare?period=12m", { cookie: owner })).status).toBe(200);
+    // That load reserved its worst case and returned the unused part, so most of the window is free again.
+    expect((await reserveLimit(env, "cloudflareQueries", subject, 280)).allowed).toBe(true);
+    await call("/ctrl/api/integrations/cloudflare-usage", { method: "DELETE", cookie: owner });
+  });
+});
+
+describe("a reservation of several units", () => {
+  it("is allowed only when every unit fits, and counts them all", () => {
+    expect(countHit([1, 2, 3], 5, 1000, false, 10, 2).result.allowed).toBe(true);
+    expect(countHit([1, 2, 3], 5, 1000, false, 10, 2).hits).toEqual([1, 2, 3, 10, 10]);
+    expect(countHit([1, 2, 3], 5, 1000, false, 10, 3).result.allowed).toBe(false);
   });
 });

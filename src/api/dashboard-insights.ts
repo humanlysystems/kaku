@@ -189,8 +189,20 @@ async function goneLinks(db: D1Database, origin: string): Promise<SeoCheck> {
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+interface SeoInput {
+  origin: string;
+  noindex: boolean;
+  filesFresh: boolean;
+}
+
 /** The SEO health panel: every check, the score, and last month's score to compare with. */
-async function seoHealth(db: D1Database, input: { origin: string; noindex: boolean; filesFresh: boolean; timeZone: string; now: number }) {
+async function seoHealth(db: D1Database, input: SeoInput & { timeZone: string; now: number }) {
+  const { score, checks } = await seoChecks(db, input);
+  return { score, previousScore: await lastMonthScore(db, input.timeZone, input.now), checks };
+}
+
+/** Every SEO check and the score they make. */
+async function seoChecks(db: D1Database, input: SeoInput): Promise<{ score: number; checks: SeoCheck[] }> {
   const [description, longTitles, socialImage, links, alt, duplicates] = await Promise.all([
     entryCheck(db, "description", "TRIM(seo_description) = '' AND TRIM(excerpt) = ''"),
     entryCheck(db, "longTitles", `length(${SEARCH_TITLE}) > ${LONG_TITLE_CHARS}`),
@@ -209,21 +221,25 @@ async function seoHealth(db: D1Database, input: { origin: string; noindex: boole
     { id: "duplicateTitles", failing: duplicates?.failing ?? 0, checked: duplicates?.checked ?? 0, first: null },
     { id: "indexable", failing: input.noindex ? 1 : 0, checked: 1, first: null },
   ];
-  const score = seoScore(checks);
-  return { score, previousScore: await keepScore(db, score, input.timeZone, input.now), checks };
+  return { score: seoScore(checks), checks };
 }
 
-/** Records this month's score and returns last month's, for "+6 since last month". */
-async function keepScore(db: D1Database, score: number, timeZone: string, now: number): Promise<number | null> {
-  const month = monthKey(timeZone, now);
-  const [year, number] = month.split("-").map(Number) as [number, number];
+/** Last month's recorded score, for "+6 since last month". Reading the dashboard writes nothing. */
+async function lastMonthScore(db: D1Database, timeZone: string, now: number): Promise<number | null> {
+  const [year, number] = monthKey(timeZone, now).split("-").map(Number) as [number, number];
   const before = new Date(Date.UTC(year, number - 2, 1));
   const lastMonth = `${before.getUTCFullYear()}-${String(before.getUTCMonth() + 1).padStart(2, "0")}`;
-  const [, previous] = await db.batch<{ count: number }>([
-    db.prepare("INSERT INTO monthly_counts (month, name, count) VALUES (?, ?, ?) ON CONFLICT (month, name) DO UPDATE SET count = excluded.count").bind(month, SEO_SCORE_COUNT, score),
-    db.prepare("SELECT count FROM monthly_counts WHERE month = ? AND name = ?").bind(lastMonth, SEO_SCORE_COUNT),
-  ]);
-  return previous?.results[0]?.count ?? null;
+  const row = await db.prepare("SELECT count FROM monthly_counts WHERE month = ? AND name = ?").bind(lastMonth, SEO_SCORE_COUNT).first<{ count: number }>();
+  return row?.count ?? null;
+}
+
+/**
+ * Records this month's score, from the daily cron run, so each month ends holding its last day's
+ * score for the next month to compare with.
+ */
+export async function recordSeoScore(db: D1Database, input: SeoInput & { timeZone: string; now: number }): Promise<void> {
+  const { score } = await seoChecks(db, input);
+  await db.prepare("INSERT INTO monthly_counts (month, name, count) VALUES (?, ?, ?) ON CONFLICT (month, name) DO UPDATE SET count = excluded.count").bind(monthKey(input.timeZone, input.now), SEO_SCORE_COUNT, score).run();
 }
 
 /** A note has no title, so lists name it by the start of its text. */

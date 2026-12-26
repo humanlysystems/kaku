@@ -4,7 +4,7 @@
 // the account shares the plan's allowances. Each dataset is its own request, so one Cloudflare renames
 // drops only its own meter.
 
-import { CloudflareApiError, datasetLimits, graphql, isoDay, MAX_WINDOWS, type TimeWindow, windows } from "./cloudflare-analytics";
+import { CloudflareApiError, type CloudflareCaller, datasetLimits, graphql, isoDay, MAX_WINDOWS, type TimeWindow, windows } from "./cloudflare-analytics";
 
 /**
  * Workers Paid prices and allowances, from Cloudflare's pricing pages for Workers, D1, R2 and Queues,
@@ -68,7 +68,7 @@ type Node = { viewer: { accounts: Record<string, Rows>[] } };
 const total = (rows: Rows, field: string): number => rows.reduce((sum, row) => sum + (row.sum?.[field] ?? 0), 0);
 
 /** Runs one dataset's query over every window it needs, adding the rows together. */
-async function across(token: string, accountId: string, node: string, windowsOf: { start: Date; end: Date }[], body: (filter: string) => string, dateTyped = false): Promise<Rows> {
+async function across(caller: CloudflareCaller, accountId: string, node: string, windowsOf: { start: Date; end: Date }[], body: (filter: string) => string, dateTyped = false): Promise<Rows> {
   const rows: Rows = [];
   // Date filters are inclusive at both ends, so a later window starts the day after the one before ends.
   let lastDay = "";
@@ -78,7 +78,7 @@ async function across(token: string, accountId: string, node: string, windowsOf:
     lastDay = isoDay(window.end);
     const filter = dateTyped ? "filter: { date_geq: $start, date_leq: $end }" : "filter: { datetime_geq: $start, datetime_leq: $end }";
     const type = dateTyped ? "Date!" : "Time!";
-    const data = await graphql<Node>(token, `query($accountTag: string!, $start: ${type}, $end: ${type}) { viewer { accounts(filter: { accountTag: $accountTag }) { rows: ${node}${body(filter)} } } }`, {
+    const data = await graphql<Node>(caller, `query($accountTag: string!, $start: ${type}, $end: ${type}) { viewer { accounts(filter: { accountTag: $accountTag }) { rows: ${node}${body(filter)} } } }`, {
       accountTag: accountId,
       start: dateTyped ? firstDay : window.start.toISOString(),
       end: dateTyped ? isoDay(window.end) : window.end.toISOString(),
@@ -90,10 +90,13 @@ async function across(token: string, accountId: string, node: string, windowsOf:
   return rows;
 }
 
+/** The most GraphQL requests fetchUsageAmounts sends: the limits lookup, then at most MAX_WINDOWS windows. */
+export const MAX_USAGE_QUERIES = 1 + MAX_WINDOWS;
+
 /** Each dataset on its own; a failure is logged by the GraphQL helper and leaves that amount out. */
-export async function fetchUsageAmounts(token: string, accountId: string, now = new Date()): Promise<UsageAmounts> {
+export async function fetchUsageAmounts(caller: CloudflareCaller, accountId: string, now = new Date()): Promise<UsageAmounts> {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const limits = await datasetLimits(token, accountId, DATASETS);
+  const limits = await datasetLimits(caller, accountId, DATASETS);
   // One budget of windows for the whole panel, so a load sends at most MAX_WINDOWS usage queries
   // however narrow Cloudflare's limits are. A dataset that does not fit, or whose own range is
   // refused, fails alone and loses only its meter.
@@ -104,7 +107,7 @@ export async function fetchUsageAmounts(token: string, accountId: string, now = 
     budget -= needed.length;
     return needed;
   };
-  const run = async (name: (typeof DATASETS)[number], body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> => across(token, accountId, name, span(name, options.from), body, options.dateTyped);
+  const run = async (name: (typeof DATASETS)[number], body: (filter: string) => string, options: { from?: Date; dateTyped?: boolean } = {}): Promise<Rows> => across(caller, accountId, name, span(name, options.from), body, options.dateTyped);
   const settled = await Promise.allSettled([
     // Storage first: it needs one window, so a narrow month cannot spend the budget it needs.
     // Storage is a level, not a sum: the newest reading per bucket over the last day.

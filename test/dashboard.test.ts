@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { recordMonthlySeoScore } from "../src/api/dashboard";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
 
 interface SeoCheck {
@@ -139,6 +140,11 @@ describe("the dashboard's charts and checks", () => {
     const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
     const { seo } = await dashboard(owner);
     const month = new Date().toISOString().slice(0, 7);
+    // Reading the dashboard records nothing; the daily cron run records the month's score.
+    await env.DB.prepare("DELETE FROM monthly_counts WHERE name = 'seo_score' AND month = ?").bind(month).run();
+    await dashboard(owner);
+    expect(await env.DB.prepare("SELECT count FROM monthly_counts WHERE name = 'seo_score' AND month = ?").bind(month).first()).toBeNull();
+    await recordMonthlySeoScore(env, Date.now());
     expect(await env.DB.prepare("SELECT count FROM monthly_counts WHERE name = 'seo_score' AND month = ?").bind(month).first()).toEqual({ count: seo!.score });
     const [year, number] = month.split("-").map(Number) as [number, number];
     const last = new Date(Date.UTC(year, number - 2, 1)).toISOString().slice(0, 7);

@@ -3,7 +3,7 @@
 // from another site or a direct link, and keeps about six months, so the 12-month view starts where
 // Cloudflare's data does.
 
-import { datasetLimits, graphql, isoDay, type TimeWindow, windows } from "./cloudflare-analytics";
+import { type CloudflareCaller, datasetLimits, graphql, isoDay, type TimeWindow, windows } from "./cloudflare-analytics";
 
 const DATASET = "rumPageloadEventsAdaptiveGroups";
 /** Rows per window for the ranked lists; enough that the top four survive merging windows. */
@@ -84,8 +84,11 @@ function visitorsQuery(current: TimeWindow[], previous: TimeWindow[]): { query: 
 
 const ranked = (totals: Map<string, number>): [string, number][] => [...totals].sort((a, b) => b[1] - a[1]).slice(0, TOP_ROWS);
 
-export async function fetchVisitors(token: string, accountId: string, siteHost: string, period: VisitorsPeriod, now = new Date()): Promise<Visitors> {
-  const limits = (await datasetLimits(token, accountId, [DATASET]))[DATASET]!;
+/** The GraphQL requests fetchVisitors sends: the limits lookup and one query holding every window. */
+export const VISITORS_QUERIES = 2;
+
+export async function fetchVisitors(caller: CloudflareCaller, accountId: string, siteHost: string, period: VisitorsPeriod, now = new Date()): Promise<Visitors> {
+  const limits = (await datasetLimits(caller, accountId, [DATASET]))[DATASET]!;
   const { keys, start, previousStart } = periodBuckets(period, now);
   const current = windows(start, now, limits, now.getTime());
   // The earlier period ends a second before this one starts, as both ends of a filter are included.
@@ -93,7 +96,7 @@ export async function fetchVisitors(token: string, accountId: string, siteHost: 
   // Nothing kept for the earlier period means no comparison, not a fall from zero.
   const comparable = previousStart !== null && previous.length > 0 && previous[0]!.start.getTime() === previousStart.getTime();
   const { query, variables } = visitorsQuery(current, comparable ? previous : []);
-  const data = await graphql<{ viewer: { accounts: Record<string, Group[]>[] } }>(token, query, { accountTag: accountId, host: siteHost, ...variables });
+  const data = await graphql<{ viewer: { accounts: Record<string, Group[]>[] } }>(caller, query, { accountTag: accountId, host: siteHost, ...variables });
   const answered = data.viewer.accounts[0] ?? {};
   // A node that is not a list breaks Cloudflare's own schema; it counts as no rows rather than a crash.
   const node = (name: string): Group[] => (Array.isArray(answered[name]) ? answered[name] : []);

@@ -26,8 +26,19 @@ export const readCloudflareToken = (env: Env): Promise<string | null> => readInt
 /** A failure that is safe to show the owner: never the token, never Cloudflare's raw reply. */
 export class CloudflareApiError extends Error {}
 
+/**
+ * The token for one dashboard load, with the GraphQL requests it has sent so far, so the load can
+ * pay the account's query allowance back for what it reserved and did not use.
+ */
+export interface CloudflareCaller {
+  readonly token: string;
+  queries: number;
+}
+
 /** One GraphQL request. Cloudflare answers 200 with an errors list for a refused token or a bad field. */
-export async function graphql<T>(token: string, query: string, variables: Record<string, unknown>): Promise<T> {
+export async function graphql<T>(caller: CloudflareCaller, query: string, variables: Record<string, unknown>): Promise<T> {
+  caller.queries += 1;
+  const { token } = caller;
   let text: string;
   try {
     ({ text } = await fetchBounded(GRAPHQL_URL, {
@@ -56,7 +67,7 @@ export async function graphql<T>(token: string, query: string, variables: Record
 
 /** Proves the token can read analytics on that account, before Integrations saves it. */
 export async function checkCloudflareAccess(token: string, accountId: string): Promise<void> {
-  const data = await graphql<{ viewer: { accounts: unknown[] } }>(token, "query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { workersInvocationsAdaptive { enabled } } } } }", { accountTag: accountId });
+  const data = await graphql<{ viewer: { accounts: unknown[] } }>({ token, queries: 0 }, "query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { workersInvocationsAdaptive { enabled } } } } }", { accountTag: accountId });
   if (!data.viewer.accounts.length) throw new CloudflareApiError("This token can't see that account. Check the account ID.");
 }
 
@@ -68,11 +79,11 @@ export interface DatasetLimits {
 }
 
 /** Each dataset's range and retention from the settings node, which Cloudflare's docs point to instead of fixed numbers. */
-export async function datasetLimits(token: string, accountId: string, datasets: readonly string[]): Promise<Record<string, DatasetLimits>> {
+export async function datasetLimits(caller: CloudflareCaller, accountId: string, datasets: readonly string[]): Promise<Record<string, DatasetLimits>> {
   const fields = datasets.map((name) => `${name} { maxDuration notOlderThan }`).join(" ");
   const fallback = Object.fromEntries(datasets.map((name) => [name, { maxSeconds: FALLBACK_MAX_SECONDS, keptSeconds: FALLBACK_MAX_SECONDS }]));
   try {
-    const data = await graphql<{ viewer: { accounts: { settings: Record<string, { maxDuration?: number; notOlderThan?: number } | null> }[] } }>(token, `query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { ${fields} } } } }`, { accountTag: accountId });
+    const data = await graphql<{ viewer: { accounts: { settings: Record<string, { maxDuration?: number; notOlderThan?: number } | null> }[] } }>(caller, `query($accountTag: string!) { viewer { accounts(filter: { accountTag: $accountTag }) { settings { ${fields} } } } }`, { accountTag: accountId });
     const settings = data.viewer.accounts[0]?.settings ?? {};
     return Object.fromEntries(datasets.map((name) => [name, { maxSeconds: saneSeconds(settings[name]?.maxDuration, MIN_WINDOW_SECONDS), keptSeconds: saneSeconds(settings[name]?.notOlderThan, MIN_WINDOW_SECONDS) }]));
   } catch (error) {

@@ -1,6 +1,7 @@
 // The Cron Trigger, every 5 minutes: publishes due schedules, re-sends publish jobs a lost message or
 // crash left behind, queues again imports whose queue message was lost, re-checks comments and messages no spam check could answer, emails owners about
-// waiting comments and new messages, and deletes what the design keeps only for a while.
+// waiting comments and new messages, deletes what the design keeps only for a while, and once a day
+// records the month's SEO score for the dashboard to compare with.
 
 import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH, THEME_UPLOAD_LIMITS } from "./config";
 import { readSettings } from "./db/settings";
@@ -15,6 +16,7 @@ import { redispatchStalledImports } from "./import/run";
 import { removeOrphanThemeFiles, removeStaleCheckedVersions } from "./theme-upload/store";
 import { dispatchPublishing } from "./publisher/dispatch";
 import { maintenanceOn } from "./publisher/maintenance";
+import { recordMonthlySeoScore } from "./api/dashboard";
 
 const MAIL_REDISPATCH_AFTER_MS = 10 * MINUTE_MS;
 /** The daily jobs run on the first tick after 03:00 UTC. */
@@ -63,6 +65,7 @@ async function runDailyCleanup(env: Env, scheduledTime: number): Promise<void> {
   await removeOrphanFiles(env, scheduledTime).catch(logged("orphan_sweep_failed"));
   await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString()).catch(logged("checked_versions_cleanup_failed"));
   await removeOrphanThemeFiles(env, scheduledTime - DAY_MS).catch(logged("theme_files_cleanup_failed"));
+  await recordMonthlySeoScore(env, scheduledTime).catch(logged("seo_score_record_failed"));
 }
 
 /**

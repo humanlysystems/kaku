@@ -61,15 +61,17 @@ async function fakeButtondown(request: Request): Promise<Response> {
 /**
  * Cloudflare's GraphQL Analytics API. "cf-good-token" reads account "0123456789abcdef0123456789abcdef"
  * and gets fixed figures per dataset; "cf-no-queues" gets an error for the Queues dataset only;
- * "cf-narrow-d1" reports a one-hour D1 window; any
+ * "cf-narrow-d1" reports a one-hour D1 window; "cf-budget" reads like the good token on its own
+ * account; any
  * other token is refused as Cloudflare refuses it, with a 200 and an errors list.
  */
 async function fakeCloudflareGraphql(request: Request): Promise<Response> {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
   const { query, variables } = (await request.json()) as { query: string; variables: Record<string, string> };
   const refused = Response.json({ data: null, errors: [{ message: "not authorized for that account" }] });
-  if (token !== "cf-good-token" && token !== "cf-no-queues" && token !== "cf-narrow-d1") return refused;
-  if (variables.accountTag !== "0123456789abcdef0123456789abcdef") return Response.json({ data: { viewer: { accounts: [] } } });
+  if (token !== "cf-good-token" && token !== "cf-no-queues" && token !== "cf-narrow-d1" && token !== "cf-budget") return refused;
+  // Each test token has its own account, so one test's cached usage never answers another's.
+  if (variables.accountTag !== ({ "cf-no-queues": "1123456789abcdef0123456789abcdef", "cf-narrow-d1": "2123456789abcdef0123456789abcdef", "cf-budget": "3123456789abcdef0123456789abcdef" }[token] ?? "0123456789abcdef0123456789abcdef")) return Response.json({ data: { viewer: { accounts: [] } } });
   // "cf-narrow-d1" says D1 can be asked an hour at a time, which a month cannot fit in the window budget.
   if (query.includes("settings")) return Response.json({ data: { viewer: { accounts: [{ settings: token === "cf-narrow-d1" ? { d1AnalyticsAdaptiveGroups: { maxDuration: 3600, notOlderThan: 2_678_400 } } : {} }] } } });
   const nodes: Record<string, unknown[]> = {};

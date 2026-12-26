@@ -388,18 +388,31 @@ function loading(): HTMLElement {
   return h("div", { class: "dash-sk", "aria-hidden": "true" }, bone("dash-sk-title"), h("div", { class: "dash-sk-stats" }, [1, 2, 3, 4].map(count)), h("div", { class: "dash-row" }, card(), card()), h("div", { class: "dash-row" }, card(), card()));
 }
 
+/** Matches the one-column breakpoint in dashboard.css. */
+const ONE_COLUMN = "(max-width: 1100px)";
+
 /**
- * Two columns that stack on their own. In one column the cards alternate wide and narrow, as the
- * rows did, by their CSS order. Tab order follows the DOM: the wide column, then the narrow one.
+ * Two columns that stack on their own, so a short card never leaves a hole beside a tall one. In one
+ * column the cards themselves move into the order the rows had, wide and narrow in turn, so Tab and
+ * screen-reader order always match what is on screen.
  */
 function masonry(wide: (HTMLElement | null)[], narrow: (HTMLElement | null)[]): HTMLElement {
-  const place = (cards: (HTMLElement | null)[], column: number) =>
-    cards.flatMap((card, index) => {
-      if (!card) return [];
-      card.style.order = String(index * 2 + column);
-      return [card];
-    });
-  return h("div", { class: "dash-masonry" }, h("div", { class: "dash-stack" }, place(wide, 0)), h("div", { class: "dash-stack" }, place(narrow, 1)));
+  const present = (cards: (HTMLElement | null)[]) => cards.filter((card): card is HTMLElement => card !== null);
+  const alternating = present(wide.flatMap((card, index) => [card, narrow[index] ?? null]).concat(narrow.slice(wide.length)));
+  const holder = h("div", { class: "dash-masonry" });
+  const columns = [h("div", { class: "dash-stack" }), h("div", { class: "dash-stack" })] as const;
+  const query = typeof matchMedia === "function" ? matchMedia(ONE_COLUMN) : null;
+  const arrange = () => {
+    if (query?.matches) return replace(holder, ...alternating);
+    replace(columns[0], ...present(wide));
+    replace(columns[1], ...present(narrow));
+    replace(holder, ...columns);
+  };
+  // The listener goes once the dashboard has left the page, at the next breakpoint change.
+  const onChange = () => (holder.isConnected ? arrange() : query?.removeEventListener("change", onChange));
+  query?.addEventListener("change", onChange);
+  arrange();
+  return holder;
 }
 
 function draw(holder: HTMLElement, data: Dashboard, title: string): void {

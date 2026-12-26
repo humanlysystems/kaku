@@ -167,9 +167,8 @@ a.dash-li:hover { color: var(--accent); }
   .dash-vlists { grid-template-columns: 1fr; }
   .dash-kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-row, .dash-seo { grid-template-columns: minmax(0, 1fr); }
-  /* One column: the stacks dissolve and each card's order alternates wide and narrow, as the rows did. */
+  /* One column: dashboard.ts puts the cards straight in the holder, wide and narrow in turn. */
   .dash-masonry { display: flex; flex-direction: column; }
-  .dash-stack { display: contents; }
 }
 @media (max-width: 560px) { .dash-kpis-4, .dash-kpis-2 { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .dash-tip { transition: none; } }

@@ -14,27 +14,36 @@ export interface LimitResult {
 /**
  * Decides one attempt from the times already counted, and gives the times to keep. With
  * `pauseAfterLast`, reaching the limit refuses everything for a full window after the last allowed
- * attempt, and the count then starts afresh, instead of making room as each attempt ages out.
+ * attempt, and the count then starts afresh, instead of making room as each attempt ages out. An
+ * attempt that costs more than one (a reservation of several queries) needs room for all of them.
  */
-export function countHit(stored: number[], limit: number, windowMs: number, pauseAfterLast: boolean, now: number): { result: LimitResult; hits: number[] } {
+export function countHit(stored: number[], limit: number, windowMs: number, pauseAfterLast: boolean, now: number, cost = 1): { result: LimitResult; hits: number[] } {
   if (pauseAfterLast && stored.length >= limit) {
     const until = (stored.at(-1) ?? 0) + windowMs;
     if (until > now) return { result: { allowed: false, remaining: 0, retryAfterMs: until - now }, hits: stored };
   }
   const recent = stored.filter((at) => at > now - windowMs);
-  if (recent.length >= limit) return { result: { allowed: false, remaining: 0, retryAfterMs: (recent[0] ?? now) + windowMs - now }, hits: recent };
-  const hits = [...recent, now];
+  if (recent.length + cost > limit) return { result: { allowed: false, remaining: Math.max(0, limit - recent.length), retryAfterMs: (recent[0] ?? now) + windowMs - now }, hits: recent };
+  const hits = [...recent, ...Array<number>(cost).fill(now)];
   return { result: { allowed: true, remaining: limit - hits.length, retryAfterMs: 0 }, hits };
 }
 
 export class Limiter extends DurableObject<Env> {
   /** Records one attempt if the window has room, and reports whether it was allowed. */
-  async hit(limit: number, windowMs: number, pauseAfterLast = false, now: number = Date.now()): Promise<LimitResult> {
-    const { result, hits } = countHit(this.ctx.storage.kv.get<number[]>("hits") ?? [], limit, windowMs, pauseAfterLast, now);
+  async hit(limit: number, windowMs: number, pauseAfterLast = false, now: number = Date.now(), cost = 1): Promise<LimitResult> {
+    const { result, hits } = countHit(this.ctx.storage.kv.get<number[]>("hits") ?? [], limit, windowMs, pauseAfterLast, now, cost);
     this.ctx.storage.kv.put("hits", hits);
     // Once the window has passed with no new hits the object holds nothing worth keeping.
     if (result.allowed) await this.ctx.storage.setAlarm(now + windowMs);
     return result;
+  }
+
+  /** Takes back up to `count` of the units counted at `at`, for a reservation that used less than it held. */
+  refund(count: number, at: number): void {
+    const hits = this.ctx.storage.kv.get<number[]>("hits") ?? [];
+    let left = count;
+    const kept = hits.filter((time) => (time === at && left > 0 ? (left -= 1, false) : true));
+    this.ctx.storage.kv.put("hits", kept);
   }
 
   /** Reports whether the window has room, without counting an attempt. */
@@ -86,6 +95,22 @@ export async function rateLimit(env: Env, name: RateLimitName, subjects: LimitSu
     subjects.map(async (subject) => (await limiterFor(env, name, subject)).hit(limit, windowMs, pauseAfterLast)),
   );
   return results.every((result) => result.allowed);
+}
+
+/**
+ * Holds `cost` units of the subject's window at once, or none when they do not all fit. The caller
+ * gives back what it did not use with refundLimit, using the returned time.
+ */
+export async function reserveLimit(env: Env, name: RateLimitName, subject: LimitSubject, cost: number): Promise<{ allowed: boolean; at: number }> {
+  const { limit, windowMs } = RATE_LIMITS[name];
+  const at = Date.now();
+  const result = await (await limiterFor(env, name, subject)).hit(limit, windowMs, false, at, cost);
+  return { allowed: result.allowed, at };
+}
+
+/** Gives back units a reservation held and did not use. */
+export async function refundLimit(env: Env, name: RateLimitName, subject: LimitSubject, count: number, at: number): Promise<void> {
+  if (count > 0) await (await limiterFor(env, name, subject)).refund(count, at);
 }
 
 /** True while the subject still has room under the limit; counts nothing. */

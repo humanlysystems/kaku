@@ -1,17 +1,17 @@
 // GET /dashboard/cloudflare: the Dashboard's Visitors and "Cloudflare this month" panels, for owners
 // who saved a token under Integrations › Cloudflare usage. The admin asks for it after the rest of the
-// dashboard has drawn. Answers are kept in the Worker's cache for five minutes, so reloading the
+// dashboard has drawn. Answers are kept in the Worker's cache for five minutes (visits per period, usage once), so reloading the
 // dashboard does not spend the token's GraphQL allowance (300 queries in 5 minutes); on workers.dev,
 // where the Cache API does nothing, every load asks Cloudflare.
 
 import { readSettings } from "../db/settings";
 import { HttpError, json, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
-import { CloudflareApiError, readCloudflareToken } from "../lib/cloudflare-analytics";
-import { fetchUsageAmounts, type Usage, usageSummary } from "../lib/cloudflare-usage";
-import { fetchVisitors, type Visitors, type VisitorsPeriod } from "../lib/cloudflare-visitors";
+import { CloudflareApiError, type CloudflareCaller, readCloudflareToken } from "../lib/cloudflare-analytics";
+import { fetchUsageAmounts, MAX_USAGE_QUERIES, type Usage, usageSummary } from "../lib/cloudflare-usage";
+import { fetchVisitors, VISITORS_QUERIES, type Visitors, type VisitorsPeriod } from "../lib/cloudflare-visitors";
 import { monthKey } from "../lib/month";
-import { rateLimit } from "../limiter";
+import { refundLimit, reserveLimit } from "../limiter";
 import { siteKey } from "../publisher/pointer";
 import { type ApiContext, requireCapability } from "./context";
 import { DASHBOARD_PERIODS } from "./dashboard-insights";
@@ -50,17 +50,36 @@ const failure = (error: unknown): string => {
   throw error;
 };
 
-async function buildRow(context: ApiContext, token: string, accountId: string, period: VisitorsPeriod): Promise<CloudflareRow> {
-  const db = context.env.DB;
-  const now = new Date();
-  const { timeZone } = await readSettings(db, "general");
-  const [visitors, amounts] = await Promise.allSettled([fetchVisitors(token, accountId, context.env.SITE_HOST, period, now), fetchUsageAmounts(token, accountId, now)]);
-  const row: CloudflareRow = { visitors: null, visitorsError: null, usage: null, usageError: null };
-  if (visitors.status === "fulfilled") row.visitors = { ...visitors.value, topPages: await withTitles(db, visitors.value.topPages) };
-  else row.visitorsError = failure(visitors.reason);
-  if (amounts.status === "fulfilled") row.usage = usageSummary({ ...amounts.value, emails: await emailsThisMonth(db, timeZone) }, now);
-  else row.usageError = failure(amounts.reason);
-  return row;
+type VisitorsPart = Pick<CloudflareRow, "visitors" | "visitorsError">;
+type UsagePart = Pick<CloudflareRow, "usage" | "usageError">;
+
+async function visitorsPart(context: ApiContext, caller: CloudflareCaller, accountId: string, period: VisitorsPeriod, now: Date): Promise<VisitorsPart> {
+  try {
+    const visitors = await fetchVisitors(caller, accountId, context.env.SITE_HOST, period, now);
+    return { visitors: { ...visitors, topPages: await withTitles(context.env.DB, visitors.topPages) }, visitorsError: null };
+  } catch (error) {
+    return { visitors: null, visitorsError: failure(error) };
+  }
+}
+
+async function usagePart(context: ApiContext, caller: CloudflareCaller, accountId: string, now: Date): Promise<UsagePart> {
+  try {
+    const amounts = await fetchUsageAmounts(caller, accountId, now);
+    const { timeZone } = await readSettings(context.env.DB, "general");
+    return { usage: usageSummary({ ...amounts, emails: await emailsThisMonth(context.env.DB, timeZone) }, now), usageError: null };
+  } catch (error) {
+    return { usage: null, usageError: failure(error) };
+  }
+}
+
+const cacheRequest = (key: string): Request => new Request(`${CACHE_ORIGIN}/${key}`);
+async function cachedPart<T>(key: string): Promise<T | null> {
+  const hit = await caches.default.match(cacheRequest(key));
+  return hit ? ((await hit.json()) as T) : null;
+}
+/** Only full answers are kept, so a passing Cloudflare hiccup is not shown for five minutes. */
+function keepPart(context: ApiContext, key: string, part: object): void {
+  context.ctx.waitUntil(caches.default.put(cacheRequest(key), new Response(JSON.stringify(part), { headers: { "cache-control": `max-age=${CACHE_SECONDS}` } })));
 }
 
 async function cloudflareRow(context: ApiContext): Promise<Response> {
@@ -70,15 +89,29 @@ async function cloudflareRow(context: ApiContext): Promise<Response> {
   const [{ cloudflareAccountId }, token] = await Promise.all([readSettings(context.env.DB, "integrations"), readCloudflareToken(context.env)]);
   if (!cloudflareAccountId || !token) throw new HttpError(404, "not_set_up", "Add a Cloudflare API token under Integrations › Cloudflare usage.");
   // The site copy is part of the key: the playground runs many sites under one host, each with its own titles.
-  const cacheKey = new Request(`${CACHE_ORIGIN}/${cloudflareAccountId}/${encodeURIComponent(context.env.SITE_HOST)}/${encodeURIComponent(siteKey(context.env) || "-")}/${period}`);
-  const cached = await caches.default.match(cacheKey);
-  if (cached) return json(await cached.json());
-  // Counted per Cloudflare account, whose GraphQL allowance every owner of the site shares.
-  if (!(await rateLimit(context.env, "cloudflareDashboard", [{ user: `cloudflare:${cloudflareAccountId}` }]))) throw tooMany("The dashboard asked Cloudflare too often. Wait a few minutes and reload.");
-  const row = await buildRow(context, token, cloudflareAccountId, period);
-  // Only full answers are kept, so a passing Cloudflare hiccup is not shown for five minutes.
-  if (!row.visitorsError && !row.usageError) context.ctx.waitUntil(caches.default.put(cacheKey, new Response(JSON.stringify(row), { headers: { "cache-control": `max-age=${CACHE_SECONDS}` } })));
-  return json(row);
+  // Usage covers the month whatever the period, so it is kept once rather than once per period.
+  const base = `${cloudflareAccountId}/${encodeURIComponent(context.env.SITE_HOST)}/${encodeURIComponent(siteKey(context.env) || "-")}`;
+  const [visitorsKey, usageKey] = [`${base}/visitors/${period}`, `${base}/usage`];
+  const [cachedVisitors, cachedUsage] = await Promise.all([cachedPart<VisitorsPart>(visitorsKey), cachedPart<UsagePart>(usageKey)]);
+  if (cachedVisitors && cachedUsage) return json({ ...cachedVisitors, ...cachedUsage } satisfies CloudflareRow);
+
+  // The account's allowance is shared by every owner and every load: reserve the most this load could
+  // send, so concurrent loads never go over it together, and give back what it did not send.
+  const reserved = (cachedVisitors ? 0 : VISITORS_QUERIES) + (cachedUsage ? 0 : MAX_USAGE_QUERIES);
+  const subject = { user: `cloudflare:${cloudflareAccountId}` };
+  const reservation = await reserveLimit(context.env, "cloudflareQueries", subject, reserved);
+  if (!reservation.allowed) throw tooMany("The dashboard asked Cloudflare too often. Wait a few minutes and reload.");
+  const caller: CloudflareCaller = { token, queries: 0 };
+  const now = new Date();
+  try {
+    const [visitors, usage] = await Promise.all([cachedVisitors ?? visitorsPart(context, caller, cloudflareAccountId, period, now), cachedUsage ?? usagePart(context, caller, cloudflareAccountId, now)]);
+    if (!cachedVisitors && !visitors.visitorsError) keepPart(context, visitorsKey, visitors);
+    if (!cachedUsage && !usage.usageError) keepPart(context, usageKey, usage);
+    return json({ ...visitors, ...usage } satisfies CloudflareRow);
+  } finally {
+    // Awaited, so the next load already sees the room this one gave back.
+    await refundLimit(context.env, "cloudflareQueries", subject, reserved - caller.queries, reservation.at);
+  }
 }
 
 export function dashboardCloudflareRoutes(router: Router<ApiContext>): void {

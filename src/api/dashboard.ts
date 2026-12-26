@@ -13,7 +13,7 @@ import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
 import { sendJob } from "../publisher/ops";
 import { type ApiContext, auditFor, requireCapability } from "./context";
-import { DASHBOARD_PERIODS, type DashboardPeriod, dashboardInsights } from "./dashboard-insights";
+import { DASHBOARD_PERIODS, type DashboardPeriod, dashboardInsights, recordSeoScore } from "./dashboard-insights";
 
 /**
  * Jobs that gave up and whose change is still not on the site. Every build applies all changes before
@@ -114,6 +114,18 @@ async function retryUpdates(context: ApiContext): Promise<Response> {
   ]);
   await sendJob(context.env, job.id);
   return json({ ok: true }, 202);
+}
+
+/** The daily cron run's record of this month's SEO score, from the same facts the dashboard reads. */
+export async function recordMonthlySeoScore(env: Env, now: number): Promise<void> {
+  const db = env.DB;
+  const [failed, live, general, seo] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS n FROM publish_jobs WHERE ${STILL_FAILED}`).first<{ n: number }>(),
+    db.prepare("SELECT id FROM site_versions WHERE status = 'live' LIMIT 1").first<{ id: string }>(),
+    readSettings(db, "general"),
+    readSettings(db, "seo"),
+  ]);
+  await recordSeoScore(db, { origin: env.SITE_ORIGIN, noindex: seo.noindex, filesFresh: Boolean(live) && !failed?.n, timeZone: general.timeZone, now });
 }
 
 export function dashboardRoutes(router: Router<ApiContext>): void {

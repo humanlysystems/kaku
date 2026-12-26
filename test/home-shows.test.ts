@@ -53,6 +53,15 @@ describe("what the home page shows", () => {
     const projects = await saveReading(cookie, { ...reading, sections: [...reading.sections, work], homeShows: { kind: "latest", section: "/work" } });
     expect(projects.status).toBe(400);
     expect(await projects.text()).toContain("lists posts");
+
+    // A static home page must be a published page: not a post, a draft page or an unknown ID.
+    const post = await publishEntry(cookie, "post", "not-a-page");
+    const { id: draftPage } = (await (await call("/ctrl/api/entries", { body: { type: "page" }, cookie })).json()) as { id: string };
+    for (const entryId of [post, draftPage, "no-such-entry"]) {
+      const refused = await saveReading(cookie, { ...reading, homeShows: { kind: "page", entryId } });
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).toContain("published page");
+    }
   });
 
   it("reads settings saved before the choice: one page block was a static page, anything else a mix", async () => {

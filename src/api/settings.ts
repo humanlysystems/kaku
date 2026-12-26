@@ -191,6 +191,17 @@ function homeShows(value: unknown, home: HomeBlock[], sections: readonly Section
 }
 
 /**
+ * A static home page must be a published page; a post, a draft or an ID with no entry would leave
+ * the home page empty. Only a new choice is checked, so a page unpublished later never blocks
+ * saving the rest of Reading (the home page then falls back to the blocks).
+ */
+async function refuseHomePageThatIsNotLive(db: D1Database, next: HomeShows | undefined, stored: HomeShows | undefined): Promise<void> {
+  if (next?.kind !== "page" || (stored?.kind === "page" && stored.entryId === next.entryId)) return;
+  const page = await db.prepare("SELECT 1 FROM entries WHERE id = ? AND type = 'page' AND status = 'published' AND deleted_at IS NULL").bind(next.entryId).first();
+  if (!page) throw badRequest("Choose a published page for the home page.", { field: "homeShows" });
+}
+
+/**
  * Share buttons. Buttons keep the fixed order of SHARE_BUTTONS whatever order they were sent in, and a
  * hidden section that no longer exists is dropped, so a later section at that address starts shown.
  */
@@ -465,6 +476,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
     for (const item of parsed.sections) if (await policyHolds(context.env.DB, item.path)) throw badRequest(`${item.path} is the privacy policy’s address.`, { field: "sections" });
+    await refuseHomePageThatIsNotLive(context.env.DB, parsed.homeShows, (before as SettingsGroups["reading"]).homeShows);
     const { theme } = await readSettings(context.env.DB, "appearance");
     value = { ...parsed, sections: fitSectionLayouts(parsed.sections, theme, await manifestForKey(context.env.DB, theme)) };
   }

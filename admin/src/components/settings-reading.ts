@@ -21,6 +21,7 @@ type Reading = SettingsGroups["reading"];
 interface PageEntry {
   id: string;
   title: string;
+  status: string;
 }
 
 const POSTS_PER_PAGE = [6, 9, 10, 12, 24];
@@ -332,7 +333,8 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     const wantedPage = homePage.select.value || (startShows.kind === "page" ? startShows.entryId : "");
     // Until the pages arrive, the saved page keeps an option of its own, so a save in the meantime
     // sends it back unchanged rather than an empty choice.
-    const choices = pageChoices(state);
+    // As in WordPress, only a published page can be the home page.
+    const choices = pageChoices({ ...state, pages: state.pages.filter((page) => page.status === "published") });
     const waiting = !pagesLoaded && wantedPage && !choices.some((choice) => choice.value === wantedPage) ? [{ value: wantedPage, label: "Loading pages…" }] : [];
     homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...waiting, ...choices].map((choice) => h("option", { value: choice.value }, choice.label)));
     homePage.select.value = wantedPage;

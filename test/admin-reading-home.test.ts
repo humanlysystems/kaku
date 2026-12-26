@@ -3,7 +3,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakeElement, FakeEvent, installFakeDocument } from "./fake-dom";
-import { call, signedInAs } from "./helpers";
+import { call, publishEntry, signedInAs } from "./helpers";
 import type { SettingsGroups } from "../src/db/settings";
 
 const { body } = installFakeDocument();
@@ -79,8 +79,7 @@ describe("your home page shows", () => {
     const { save, readSettings } = await openReadingAs(
       "reading-home-page-early@site.example",
       async (cookie, settings) => {
-        const created = (await (await call("/ctrl/api/entries", { method: "POST", cookie, body: { type: "page" } })).json()) as { id: string };
-        pageId = created.id;
+        pageId = await publishEntry(cookie, "page", "early-home");
         expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...settings.reading, homeShows: { kind: "page", entryId: pageId } } })).status).toBe(200);
       },
       false,

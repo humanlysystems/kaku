@@ -1,0 +1,1 @@
+<ul class="tag-count-list">{{#each site.tags}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a> <span class="tag-count" aria-hidden="true">{{count}}</span><span class="visually-hidden">{{plural count "post" "posts"}}</span></li>{{/each}}</ul>

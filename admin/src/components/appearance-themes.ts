@@ -22,6 +22,7 @@ import railManifest from "../../../themes/rail/theme.json";
 import folioManifest from "../../../themes/folio/theme.json";
 import quireThemeManifest from "../../../themes/quire/theme.json";
 import corridorThemeManifest from "../../../themes/corridor/theme.json";
+import arcanaThemeManifest from "../../../themes/arcana/theme.json";
 import mountThemeManifest from "../../../themes/mount/theme.json";
 import folderThemeManifest from "../../../themes/folder/theme.json";
 import trailThemeManifest from "../../../themes/trail/theme.json";
@@ -42,7 +43,7 @@ import graphiteThemeManifest from "../../../themes/graphite/theme.json";
 import tackThemeManifest from "../../../themes/tack/theme.json";
 import indexThemeManifest from "../../../themes/index/theme.json";
 
-export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "gazette" | "front-page" | "interview" | "reference" | "journal" | "panel" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire" | "corridor";
+export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "wall" | "stage" | "gazette" | "front-page" | "interview" | "reference" | "journal" | "panel" | "initial" | "rail" | "folio" | "index" | "tack" | "graphite" | "square" | "byline" | "facet" | "dusk" | "desk" | "margin" | "spread" | "totem" | "pane" | "patch" | "leaf" | "silver" | "postcard" | "trail" | "folder" | "mount" | "quire" | "corridor" | "arcana";
 /** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
 export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
@@ -170,6 +171,10 @@ const ACCENT_NAMES: Record<string, string> = {
   "#7FB8A4": "Sage",
   "#D98C6C": "Clay",
   "#B9A6E8": "Lavender",
+  "#073B3E": "Teal",
+  "#3A1D3F": "Plum",
+  "#14284B": "Navy",
+  "#4A1620": "Oxblood",
 };
 
 /** Labels for layout options and their values; an option or value missing here shows as stored. */
@@ -497,6 +502,14 @@ export const THEMES: ThemeDefinition[] = [
     homePage: "Intro, latest posts, projects",
     preview: { background: "#FFFFFF", ink: "#1C1B18", siteName: "Your Site", sideMenu: true },
     shapes: { "year-list": "year-list" },
+  }),
+  definition("arcana", {
+    manifest: arcanaThemeManifest as ThemeManifestFile,
+    description: "Posts as oracle cards on a dark table",
+    cardFacts: "kind",
+    homePage: "Intro, a draw of three cards, then the rest and projects",
+    preview: { background: "#073B3E", ink: "#F1E6D3", siteName: "Your Site", sideMenu: false },
+    shapes: { "card-spread": "cards" },
   }),
 ];
 

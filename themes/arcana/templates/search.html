@@ -1,0 +1,10 @@
+<div class="page-head"><h1 class="caps page-title">Search</h1><span class="rule"></span></div>
+<div class="sheet solo search-page">
+<div class="search-head">{{search.results}}</div>
+{{#if search.recent}}
+<section class="search-suggestion" aria-labelledby="search-recent"><h2 class="caps sheet-title" id="search-recent">Recent {{search.recent.section.nameInSentence}}</h2><ol class="dated">{{#each search.recent.entries}}<li><time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time><a href="{{url}}">{{title}}</a></li>{{/each}}</ol></section>
+{{/if}}
+{{#if site.tags}}
+<section class="tag-counts" aria-labelledby="search-tags"><h2 class="caps sheet-title" id="search-tags">Tags</h2>{{> tag-counts}}</section>
+{{/if}}
+</div>

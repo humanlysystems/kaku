@@ -7,12 +7,12 @@
 import { api } from "../api";
 import { type Child, h, uid } from "../dom";
 import { withRecentSignIn } from "../components/reauth";
-import { group } from "../components/settings-rows";
+import { group, whileLocked } from "../components/settings-rows";
 import { type CheckResponse, checkList, checkStatus, manifestFacts, problemsTable, themeFrame, warningList, zipRow } from "../components/theme-upload-parts";
 import { themePreviewPath } from "../components/appearance-themes";
 import { sizeText, type UploadLimits, useUploadedThemes, type ThemesResponse } from "../components/uploaded-themes";
-import { busy, button, emptyState, errorMessage, linkButton, notice, toast } from "../components/ui";
-import { href, navigate, replaceAddress, type Screen, type ScreenContext } from "../router";
+import { busy, button, emptyState, errorMessage, linkButton, notice, showProblem, toast } from "../components/ui";
+import { href, navigate, navigateFromHere, replaceAddress, type Screen, type ScreenContext } from "../router";
 import { can } from "../session";
 
 const UPLOAD_PATH = "/appearance/themes/upload";
@@ -56,24 +56,30 @@ function uploadScreen(limits: UploadLimits, restored: CheckResponse | null, cont
   const picker = h("input", { type: "file", class: "vh", accept: ".zip,application/zip", tabindex: "-1", "aria-hidden": "true" });
   const message = h("div", { class: "imp-message" });
   let result: CheckResponse | null = restored;
+  /** Installing opens another screen, and a check replaces the zip Install is about, so each waits for the other. */
+  let choose: HTMLButtonElement | null = null;
+  let installButton: HTMLButtonElement | null = null;
+  const holding = <T>(other: HTMLElement | null, step: () => Promise<T>): Promise<T> => whileLocked(other ? [other] : [], step);
 
   const install = async (): Promise<void> => {
-    const versionId = result?.version?.id;
-    if (!versionId) return;
-    const done = await withRecentSignIn(() => api.post<ThemesResponse>(`/appearance/themes/versions/${versionId}/install`), "Installing a theme");
+    const { version, newVersionOf } = result ?? {};
+    if (!version) return;
+    const go = navigateFromHere();
+    const done = await withRecentSignIn(() => api.post<ThemesResponse>(`/appearance/themes/versions/${version.id}/install`), "Installing a theme");
     if (!done) return;
     useUploadedThemes(done.value.themes);
-    toast(`${result!.version!.name} installed.`);
-    await navigate(result!.newVersionOf ? `/appearance/themes/${result!.newVersionOf.id}` : "/appearance");
+    toast(`${version.name} installed.`);
+    await go(newVersionOf ? `/appearance/themes/${newVersionOf.id}` : "/appearance");
   };
 
   function draw(): void {
-    const choose = h("button", { type: "button", class: "set-row-btn", onclick: () => picker.click() }, result ? "Choose another zip" : "Choose a zip");
+    choose = h("button", { type: "button", class: "set-row-btn", onclick: () => picker.click() }, result ? "Choose another zip" : "Choose a zip");
     const cancel = h("a", { class: "btn2", href: href("/appearance") }, "Cancel");
     const actions: Child[] = [cancel];
+    installButton = null;
     if (result?.check.passed && result.version) {
       actions.push(linkButton("Preview", themePreviewPath(result.version.key), { kind: "btn2" }));
-      const installButton: HTMLButtonElement = button("Install", () => void busy(installButton, () => install().catch((error: unknown) => message.replaceChildren(notice(errorMessage(error), "danger", "warning")))));
+      installButton = button("Install", () => void busy(installButton, () => holding(choose, install).catch((error: unknown) => showProblem(message, error))));
       actions.push(installButton);
     }
     const label = result ? themeLabel(result) : "";
@@ -89,8 +95,7 @@ function uploadScreen(limits: UploadLimits, restored: CheckResponse | null, cont
     if (!file) return;
     message.replaceChildren();
     if (file.size > limits.zipBytes) return void message.replaceChildren(notice(`A theme zip may be at most ${sizeText(limits.zipBytes)}. This one is ${sizeText(file.size)}.`, "danger", "warning"));
-    const choose = holder.querySelector<HTMLButtonElement>(".set-row-btn");
-    void busy(choose, async () => {
+    void busy(choose, () => holding(installButton, async () => {
       try {
         const checked = await withRecentSignIn(() => api.upload<CheckResponse>(`/appearance/themes/check?filename=${encodeURIComponent(file.name)}`, file), "Uploading a theme");
         if (!checked || !context.isCurrent()) return;
@@ -99,9 +104,9 @@ function uploadScreen(limits: UploadLimits, restored: CheckResponse | null, cont
         replaceAddress(href(result.check.passed && result.version ? `${UPLOAD_PATH}/${result.version.id}` : UPLOAD_PATH));
         draw();
       } catch (error) {
-        message.replaceChildren(notice(errorMessage(error), "danger", "warning"));
+        showProblem(message, error);
       }
-    });
+    }));
   });
 
   draw();
@@ -118,6 +123,8 @@ async function restoredCheck(context: ScreenContext): Promise<CheckResponse | nu
   try {
     return await api.get<CheckResponse>(`/appearance/themes/versions/${encodeURIComponent(versionId)}/check`);
   } catch (error) {
+    // The address is another screen's by then.
+    if (!context.isCurrent()) return null;
     replaceAddress(href(UPLOAD_PATH));
     toast(errorMessage(error), "error");
     return null;
@@ -132,7 +139,8 @@ const screen: Screen = {
     try {
       const ready = await withRecentSignIn(() => api.post<{ limits: UploadLimits }>("/appearance/themes/upload-ready"), "Uploading a theme");
       if (!ready) {
-        void navigate("/appearance", { replace: true });
+        // Leaving closes the dialog too, and then the screen gone to stays.
+        if (context.isCurrent()) void navigate("/appearance", { replace: true });
         return h("div", {});
       }
       return uploadScreen(ready.value.limits, await restoredCheck(context), context);

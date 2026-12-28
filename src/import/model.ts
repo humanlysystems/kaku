@@ -73,13 +73,21 @@ export interface SkippedGroup {
   comments?: number;
 }
 
-/** A link in the old site's main menu: to an imported item, or to an address. */
+/** A category or tag of the old site, by name. */
+export interface ImportedTerm {
+  kind: "category" | "tag";
+  name: string;
+}
+
+/** A link in the old site's main menu: to an imported item, to a category's or tag's list, or to an address. */
 export interface ImportedMenuLink {
   label: string;
   /** The item's place in `items`, which is also its seq in the run; null for an address. */
   itemSeq: number | null;
-  /** A path on this site for a link the old site made to itself, or an address elsewhere; null for an item. */
+  /** A path on this site for a link the old site made to itself, or an address elsewhere; null for an item or a list. */
   url: string | null;
+  /** The category or tag whose list the link opens; the run finds where its posts went. */
+  term?: ImportedTerm;
   children: ImportedMenuLink[];
 }
 

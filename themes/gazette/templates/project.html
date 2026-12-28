@@ -1,12 +1,15 @@
 <article class="project-entry">
 <header class="entry-head"><div class="entry-head-main"><h1 class="entry-title">{{entry.title}}</h1></div>{{#if entry.project.line}}<p class="entry-deck">{{entry.project.line}}</p>{{/if}}</header>
 {{#if entry.project.links}}
-<dl class="facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{#if entry.project.group}}<div><dt>Filed under</dt><dd>{{entry.project.group}}</dd></div>{{/if}}<div><dt>Links</dt><dd>{{#each entry.project.links}}{{#unless @first}}, {{/unless}}<a href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</dd></div></dl>
+<dl class="facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{#if entry.project.group}}<div><dt>Filed under</dt><dd>{{entry.project.group}}</dd></div>{{/if}}{{> project-facts}}<div><dt>Links</dt><dd>{{#each entry.project.links}}{{#unless @first}}, {{/unless}}<a href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</dd></div></dl>
 {{else}}
-<dl class="facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{#if entry.project.group}}<div><dt>Filed under</dt><dd>{{entry.project.group}}</dd></div>{{/if}}</dl>
+<dl class="facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{#if entry.project.group}}<div><dt>Filed under</dt><dd>{{entry.project.group}}</dd></div>{{/if}}{{> project-facts}}</dl>
 {{/if}}
 {{#if share.underTitle}}
 <div class="share-top">{{> kaku/share}}</div>
+{{/if}}
+{{#if entry.project.photos}}
+<section class="project-photos" aria-label="Photos, {{entry.project.photos}}">{{entry.project.gallery}}</section>
 {{/if}}
 <div class="columns page-columns">
 {{#if entry.cover}}

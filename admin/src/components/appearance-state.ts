@@ -3,6 +3,8 @@
 // comparing the two tells which of the three endpoints a save needs to call.
 
 import { api } from "../api";
+import { workChanged } from "../idle";
+import { router } from "../router";
 import { type MenuItem, type MenuRow, itemsFromRows, rowsFromItems } from "./appearance-menu-model";
 import { changesFrom } from "./settings-save";
 import { loadUploadedThemes, type UploadedTheme } from "./uploaded-themes";
@@ -114,6 +116,11 @@ export class AppearanceStore {
 
   /** Tabs call this after changing the draft, so the Save button and other listeners update. */
   changed(): void {
+    workChanged();
+    this.tellListeners();
+  }
+
+  private tellListeners(): void {
     for (const listener of this.listeners) listener();
   }
 
@@ -205,6 +212,13 @@ export class AppearanceStore {
       const result = await api.put<{ items: MenuItem[] }>(`/menus/${location}`, { items: itemsFromRows(this.menus[location]), was: { items: this.saved.menus[location] ?? [] } });
       this.saved.menus[location] = clone(result.items);
     }
-    this.changed();
+    this.tellListeners();
   }
 }
+
+/** The draft of the Appearance screen. It lives as long as the person stays on its tabs or in a theme preview. */
+export const openDraft: { store: AppearanceStore | null } = { store: null };
+// Given up at the end of a session, also from a theme preview: the next sign-in starts from what is stored.
+router.forgetters.push(() => (openDraft.store = null));
+// Going from a theme preview to another part of the admin keeps the draft, so a session that ends there asks about it.
+router.keptUnsaved.push(() => openDraft.store?.dirty() ?? false);

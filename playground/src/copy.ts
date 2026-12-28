@@ -234,8 +234,9 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     // Every page carries the time left, so a page is never answered with "not changed".
     if (headers.get("Accept")?.includes("text/html")) headers.delete("If-None-Match");
     // There is no sign-in to repeat, so whatever asks for a recent one (changes, export) always has it.
+    // The clean-up ends a session left alone too long, and the visitor could not sign in again.
     if (Date.now() - this.signedInAt > SIGN_IN_REFRESH_MS) {
-      await this.siteEnv().DB.prepare("UPDATE sessions SET authenticated_at = ?1, last_seen_at = ?1 WHERE token_hash = ?2").bind(nowIso(), await sha256Hex(session)).run();
+      await this.siteEnv().DB.prepare("UPDATE sessions SET authenticated_at = ?1, last_seen_at = ?1, ended_at = NULL WHERE token_hash = ?2").bind(nowIso(), await sha256Hex(session)).run();
       this.signedInAt = Date.now();
     }
     return new Request(incoming, { headers });

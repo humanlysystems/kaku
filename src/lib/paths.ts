@@ -44,6 +44,12 @@ export function slugify(title: string, maxLength: number): string {
   return slug || "untitled";
 }
 
+/** The longest a tag's slug gets, where it is stored and where its page is named. */
+export const TAG_SLUG_CHARS = 60;
+
+/** A tag's page. */
+export const tagPath = (slug: string): string => `/tag/${slug}`;
+
 export const isValidSlug = (slug: string): boolean => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
 
 /** True for the admin, media, Kaku's own assets, well-known files and generated files. */

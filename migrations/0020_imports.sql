@@ -42,7 +42,7 @@ CREATE TABLE import_items (
   old_paths_json TEXT NOT NULL DEFAULT '[]',
   changed INTEGER NOT NULL DEFAULT 0,
   unreadable INTEGER NOT NULL DEFAULT 0,
-  -- 1 once its current text is published; set back to 0 when Try again swaps in more copied images.
+  -- Set by the publish step: 1 when the item is live, 2 when it was left alone because someone had deleted, edited or unpublished it.
   published INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (import_id, seq)
 );

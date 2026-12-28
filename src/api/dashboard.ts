@@ -2,8 +2,7 @@
 // dashboard-insights.ts for the chosen period.
 
 import { can } from "../auth/permissions";
-import { readBody } from "../content/body";
-import { noteLabel } from "../content/note";
+import { entryTitle } from "../content/note";
 import { type EntryRow, getEntry } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { conflict, json, tooMany } from "../http/respond";
@@ -12,6 +11,7 @@ import { readCloudflareToken } from "../lib/cloudflare-analytics";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
 import { sendJob } from "../publisher/ops";
+import { servedPaths } from "../publisher/serve";
 import { type ApiContext, auditFor, requireCapability } from "./context";
 import { DASHBOARD_PERIODS, type DashboardPeriod, dashboardInsights, recordSeoScore } from "./dashboard-insights";
 
@@ -40,8 +40,8 @@ interface UpdateFailure {
   visitorsSee: { publishedAt: string; firstVersion: number | null } | null;
 }
 
-/** A note has no title, so it is named by its text, as the Notes list names it. */
-const entryTitle = (row: EntryRow): string => (row.type === "note" ? (row.body_json.trim() ? noteLabel(readBody(row.body_json)) : "") : row.title);
+/** The paths that a site version answers, or none without one. */
+const servedBy = (env: Env, versionId: string | undefined) => (paths: readonly string[]) => (versionId ? servedPaths(env, versionId, paths) : Promise.resolve(new Set<string>()));
 
 async function describeFailure(context: ApiContext, job: FailedJob): Promise<UpdateFailure> {
   const db = context.env.DB;
@@ -80,7 +80,7 @@ async function dashboard(context: ApiContext): Promise<Response> {
   ]);
   const failures = failed.results;
   const viewer = { userId: session.user.id, seesAll, seesMessages: can(session.user.role, "messages"), seesActivity: can(session.user.role, "settings") };
-  const insights = await dashboardInsights(db, viewer, { period, timeZone: general.timeZone, origin: context.env.SITE_ORIGIN, noindex: seo.noindex, filesFresh: Boolean(live) && failures.length === 0 });
+  const insights = await dashboardInsights(db, viewer, { period, timeZone: general.timeZone, origin: context.env.SITE_ORIGIN, servedOf: servedBy(context.env, live?.id), noindex: seo.noindex, filesFresh: Boolean(live) && failures.length === 0 });
   return json({
     ...insights,
     media: media?.n ?? 0,
@@ -125,7 +125,7 @@ export async function recordMonthlySeoScore(env: Env, now: number): Promise<void
     readSettings(db, "general"),
     readSettings(db, "seo"),
   ]);
-  await recordSeoScore(db, { origin: env.SITE_ORIGIN, noindex: seo.noindex, filesFresh: Boolean(live) && !failed?.n, timeZone: general.timeZone, now });
+  await recordSeoScore(db, { origin: env.SITE_ORIGIN, servedOf: servedBy(env, live?.id), noindex: seo.noindex, filesFresh: Boolean(live) && !failed?.n, timeZone: general.timeZone, now });
 }
 
 export function dashboardRoutes(router: Router<ApiContext>): void {

@@ -1,15 +1,17 @@
 // One site version's build: read the published state in one D1 read transaction, store it as the
 // build input, render, upload the objects that are new, write the list and check every new object is
-// there. Switching the pointer is separate (switch.ts), so a failure here leaves the live site alone.
+// there. Switching the pointer is separate (publisher.ts), so a failure here leaves the live site alone.
 
 import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
 import { sha256Hex } from "../lib/crypto";
+import { isHolder } from "../lib/term-slugs";
 import { nowIso } from "../lib/time";
 import { type BuildInput, type MediaInfo, type PublicationData, type PublicSettings, publicEmailSettings, publicIntegrationSettings, type StoredComment } from "../render/input";
 import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
 import type { MenuLink } from "../render/types";
 import { PUBLISH } from "../config";
-import { CUSTOM_REDIRECT_PREFIX, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
+import type { SiteOp } from "./ops";
+import { applyKeptByMakeLive, CUSTOM_REDIRECT_PREFIX, KEPT_BY_MAKE_LIVE_SQL, MAKE_LIVE_CLEARS, makeLiveState, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
 import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { type FontStyle, keyForFontSource, type UploadedFont } from "../fonts/fonts";
 import { loaderKeyForSource } from "../theme-upload/load";
@@ -82,29 +84,43 @@ function authorProfiles(rows: ProfileRow[], entries: readonly PublicationData[])
 /**
  * Reads everything the site version shows in one batch, which D1 runs as one transaction. Until the
  * first settings or menus operation is applied, the admin's copies are what visitors get.
+ *
+ * With `goingBackTo`, an older version's input, it is what the build after Make live would read. Nothing is written.
  */
-export async function readBuildInput(env: Env): Promise<BuildInput> {
+export async function readBuildInput(env: Env, goingBackTo: BuildInput | null = null): Promise<BuildInput> {
   const db = env.DB;
-  const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes] = await db.batch([
+  const listOf = (ids: string[] | undefined, published: string) => ({ sql: ids ? "SELECT value FROM json_each(?)" : published, binds: ids ? [JSON.stringify(ids)] : [] });
+  const shownCopies = listOf(goingBackTo?.entries.map((entry) => entry.publicationId), "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'");
+  const shownEntries = listOf(goingBackTo?.entries.map((entry) => entry.entryId), "SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%'");
+  const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes, codedTags, waiting] = await db.batch([
     db.prepare("SELECT key, value_json FROM published_state"),
     // An entry's author never changes (docs/design.md, "Data model"), so publications from before
     // author_id existed take it from the entry.
-    db.prepare("SELECT p.id, p.data_json, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%')"),
+    db.prepare(`SELECT p.id, p.data_json, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (${shownCopies.sql})`).bind(...shownCopies.binds),
     db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
     db.prepare("SELECT key, value_json FROM settings"),
     db.prepare("SELECT location, items_json FROM menus"),
     // A deleted comment's name and text are blanked here too, so they never reach the build input.
     db.prepare(
-      "SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%') ORDER BY created_at, id",
-    ),
+      `SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (${shownEntries.sql}) ORDER BY created_at, id`,
+    ).bind(...shownEntries.binds),
     // Everyone's slug is worked out together, so the build reads every profile and keeps only the authors'.
     db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users`),
     db.prepare("SELECT id, family, styles_json, bytes FROM fonts ORDER BY family"),
     // An uploaded theme's scripts load only while its switch is on; turning it off takes them off the next build.
     db.prepare("SELECT id FROM uploaded_themes WHERE scripts_enabled = 1 ORDER BY id"),
+    // The tags whose plain slug may not spell their name; the rest need no look-up (src/lib/term-slugs.ts).
+    db.prepare("SELECT slug, name FROM terms WHERE kind = 'tag' AND (name GLOB '*[^ -~]*' OR name GLOB '*[+#]*' OR slug = 'untitled')"),
+    ...(goingBackTo ? [db.prepare(KEPT_BY_MAKE_LIVE_SQL)] : []),
   ]);
   const stateRows = (state?.results ?? []) as StateRow[];
   const stateMap = new Map(stateRows.map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
+  if (goingBackTo) {
+    applyKeptByMakeLive(stateMap, ((waiting?.results ?? []) as { payload_json: string }[]).map((row) => JSON.parse(row.payload_json) as SiteOp));
+    for (const key of [...stateMap.keys()]) if (MAKE_LIVE_CLEARS.some((prefix) => key.startsWith(prefix))) stateMap.delete(key);
+    for (const [key, value] of makeLiveState(goingBackTo, (stateMap.get("settings") as { settings: PublicSettings } | undefined)?.settings)) stateMap.set(key, value);
+  }
+  const recordsUnder = (prefix: string) => [...stateMap].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ from: key.slice(prefix.length), value: value as string }));
   const admin = adminSettings((settings?.results ?? []) as StateRow[]);
   const publishedSettings = stateMap.get("settings") as { settings: PublicSettings; adminPath: string } | undefined;
   const menuRows = (menus?.results ?? []) as { location: string; items_json: string }[];
@@ -131,8 +147,9 @@ export async function readBuildInput(env: Env): Promise<BuildInput> {
     entries,
     authors: authorProfiles((people?.results ?? []) as ProfileRow[], entries),
     media: mediaMap,
-    redirects: stateRows.filter((row) => row.key.startsWith("redirect:")).map((row) => ({ from: row.key.slice("redirect:".length), entryId: JSON.parse(row.value_json) as string })),
-    customRedirects: stateRows.filter((row) => row.key.startsWith(CUSTOM_REDIRECT_PREFIX)).map((row) => ({ from: row.key.slice(CUSTOM_REDIRECT_PREFIX.length), to: JSON.parse(row.value_json) as string })),
+    redirects: recordsUnder("redirect:").map(({ from, value }) => ({ from, entryId: value })),
+    customRedirects: recordsUnder(CUSTOM_REDIRECT_PREFIX).map(({ from, value }) => ({ from, to: value })),
+    heldTagSlugs: Object.fromEntries(((codedTags?.results ?? []) as { slug: string; name: string }[]).filter(isHolder).map((row) => [row.slug, row.name] as const)),
     comments: ((comments?.results ?? []) as CommentRow[]).map(toStoredComment),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     fonts: buildFonts(stateMap.get(RESTORED_FONTS_KEY) as UploadedFont[] | undefined, (fonts?.results ?? []) as FontRow[]),
@@ -184,6 +201,9 @@ async function storeObject(env: Env, file: RenderedFile, known: Set<string>, nam
   const key = await storeBytes(env, toBytes(file.body), file.contentType, known, namer, newKeys);
   return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}), ...(file.analytics ? { analytics: true } : {}), ...(file.googleAnalytics ? { googleAnalytics: true } : {}) };
 }
+
+/** The key a rendered file is stored under, unless that name was retired. */
+export const objectKeyOf = async (file: RenderedFile): Promise<string> => `${OBJECT_PREFIX}${await sha256Hex(toBytes(file.body))}`;
 
 /** Every object key a list uses, its route files included. Clean-up marks these; a build skips uploading them. */
 export const listedKeys = (list: VersionList): string[] => [...Object.values(list.paths).map((object) => object.key), list.notFound.key, ...(list.routeFiles ?? [])];

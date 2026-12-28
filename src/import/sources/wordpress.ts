@@ -4,10 +4,12 @@
 // links become the header menu; revisions and WordPress's own block and template types are left out silently; any other
 // published type is listed as skipped.
 
-import { type ImportedComment, type ImportedItem, type ImportedMenuLink, type ParsedExport, isoDate, originOf, pathOf, type SkippedGroup } from "../model";
+import { type ImportedComment, type ImportedItem, type ImportedMenuLink, type ImportedTerm, type ParsedExport, isoDate, originOf, pathOf, type SkippedGroup } from "../model";
+import { htmlToText } from "../to-body";
 import { childText, childrenNamed, firstChild, parseXml, textOf, type XmlElement, XmlError } from "../xml";
 import { ENTRY_LIMITS, IMPORT_LIMITS, MENU_LIMITS } from "../../config";
 import { escapeHtml } from "../../lib/html";
+import { ownValue } from "../../lib/own";
 import { PAGE_BUILDER_META_KEYS, pageBuilderPage } from "./wordpress-page-builder";
 
 /** Types WordPress itself makes that are not content anyone wrote as a post. */
@@ -25,7 +27,7 @@ function comments(item: XmlElement): ImportedComment[] {
     return [{
       key: childText(comment, "wp:comment_id"),
       parentKey: parent && parent !== "0" ? parent : null,
-      name: childText(comment, "wp:comment_author"),
+      name: nameOf(childText(comment, "wp:comment_author")),
       email: childText(comment, "wp:comment_author_email"),
       text: textOf(firstChild(comment, "wp:comment_content")),
       date: isoDate(childText(comment, "wp:comment_date_gmt"), isoDate(childText(comment, "wp:comment_date"), new Date(0).toISOString())),
@@ -34,8 +36,11 @@ function comments(item: XmlElement): ImportedComment[] {
 }
 
 function labels(item: XmlElement, domain: string): string[] {
-  return unique(childrenNamed(item, "category").filter((category) => category.attributes.domain === domain).map((category) => textOf(category).trim()));
+  return unique(childrenNamed(item, "category").filter((category) => category.attributes.domain === domain).map((category) => nameOf(textOf(category))));
 }
+
+/** A title or name as text: WordPress keeps both as HTML, so "Food & drink" is stored as "Food &amp; drink". */
+const nameOf = (html: string): string => htmlToText(html).replace(/\s+/g, " ");
 
 const unique = (names: string[]): string[] => [...new Set(names.filter(Boolean))];
 
@@ -44,10 +49,6 @@ const metaValue = (item: XmlElement, key: string): string | null => {
   return entry ? childText(entry, "wp:meta_value") : null;
 };
 
-/**
- * A page's body. A page a page builder made has empty content and keeps its sections in post meta;
- * that page's body comes from the meta instead, so its photos and text are not lost.
- */
 /**
  * A builder subtitle as an escaped excerpt no longer than an excerpt holds. The text is cut before
  * escaping, so a huge subtitle is never copied whole, then cut again after it, never inside an entity.
@@ -64,6 +65,10 @@ interface BuilderBudget {
   charsLeft: number;
 }
 
+/**
+ * A page's body. A page a page builder made has empty content and keeps its sections in post meta;
+ * that page's body comes from the meta instead, so its photos and text are not lost.
+ */
 function pageBody(item: XmlElement, attachments: ReadonlyMap<string, string>, budget: BuilderBudget): { html: string; excerpt: string; photoWall?: true; unreadableSource?: true } {
   const html = textOf(firstChild(item, "content:encoded"));
   const excerpt = textOf(firstChild(item, "excerpt:encoded")).trim();
@@ -93,7 +98,7 @@ function toItem(item: XmlElement, type: "post" | "page", now: string, attachment
   return {
     key: childText(item, "wp:post_id"),
     kind: type,
-    title: textOf(firstChild(item, "title")).trim(),
+    title: nameOf(textOf(firstChild(item, "title"))),
     ...pageBody(item, attachments, budget),
     slug: decodeURIComponentSafe(childText(item, "wp:post_name")),
     status: status === "publish" && !passwordProtected ? "published" : "draft",
@@ -125,9 +130,30 @@ interface MenuRow {
   link: ImportedMenuLink;
 }
 
+/** What a menu item can point at, by the ids WordPress gives them. */
+interface MenuTargets {
+  items: readonly ImportedItem[];
+  seqByKey: ReadonlyMap<string, number>;
+  /** Categories and tags by termKey(). */
+  terms: ReadonlyMap<string, ImportedTerm>;
+  oldOrigin: string | null;
+}
+
+/** WordPress's name for each kind of term, as a menu item gives it. */
+const TAXONOMIES: Readonly<Record<string, ImportedTerm["kind"]>> = { category: "category", post_tag: "tag" };
+
+const termKey = (kind: ImportedTerm["kind"], id: string): string => `${kind}:${id}`;
+
+/** The export's categories and tags, each by its id. */
+function termsById(channel: XmlElement): Map<string, ImportedTerm> {
+  const read = (kind: ImportedTerm["kind"], element: string, nameElement: string) =>
+    childrenNamed(channel, element).map((term) => [termKey(kind, childText(term, "wp:term_id")), { kind, name: nameOf(childText(term, nameElement)) }] as const);
+  return new Map([...read("category", "wp:category", "wp:cat_name"), ...read("tag", "wp:tag", "wp:tag_name")]);
+}
+
 /** One menu item as a link, or null when it points at something not imported. */
-function menuRow(item: XmlElement, items: readonly ImportedItem[], seqByKey: ReadonlyMap<string, number>, oldOrigin: string | null): MenuRow | null {
-  const title = textOf(firstChild(item, "title")).trim();
+function menuRow(item: XmlElement, { items, seqByKey, terms, oldOrigin }: MenuTargets): MenuRow | null {
+  const title = nameOf(textOf(firstChild(item, "title")));
   const type = metaValue(item, "_menu_item_type");
   let link: ImportedMenuLink | null = null;
   if (type === "post_type") {
@@ -139,8 +165,12 @@ function menuRow(item: XmlElement, items: readonly ImportedItem[], seqByKey: Rea
     // A link the old site made to itself keeps only its path, so it points at this site once the import is done.
     const url = oldOrigin && originOf(address) === oldOrigin ? sameSitePath(address) : address;
     if (title && url) link = { label: title, itemSeq: null, url, children: [] };
+  } else if (type === "taxonomy") {
+    // A plugin's own taxonomy, such as product_cat, has no list here, so its link is left out.
+    const kind = ownValue(TAXONOMIES, metaValue(item, "_menu_item_object") ?? "");
+    const term = kind && terms.get(termKey(kind, metaValue(item, "_menu_item_object_id") ?? ""));
+    if (term) link = { label: title || term.name, itemSeq: null, url: null, term, children: [] };
   }
-  // Deferred: links to a category or tag list (_menu_item_type "taxonomy") are not imported; the menu skips them.
   if (!link?.label) return null;
   return { key: childText(item, "wp:post_id"), parentKey: metaValue(item, "_menu_item_menu_item_parent") ?? "0", order: Number(childText(item, "wp:menu_order")) || 0, link };
 }
@@ -149,12 +179,11 @@ function menuRow(item: XmlElement, items: readonly ImportedItem[], seqByKey: Rea
  * The main menu. A WordPress export names each item's menu but not which menu the theme shows, so the menu
  * with the most published links is taken. Kaku's menus nest one level: a deeper link goes under its top link.
  */
-function mainMenu(menuItems: readonly XmlElement[], items: readonly ImportedItem[], oldOrigin: string | null): ImportedMenuLink[] {
-  const seqByKey = new Map(items.map((item, seq) => [item.key, seq] as const));
+function mainMenu(menuItems: readonly XmlElement[], targets: MenuTargets): ImportedMenuLink[] {
   const menus = new Map<string, MenuRow[]>();
   for (const item of menuItems) {
     const menu = childrenNamed(item, "category").find((category) => category.attributes.domain === "nav_menu")?.attributes.nicename;
-    const row = menu && childText(item, "wp:status") === "publish" ? menuRow(item, items, seqByKey, oldOrigin) : null;
+    const row = menu && childText(item, "wp:status") === "publish" ? menuRow(item, targets) : null;
     if (!menu || !row) continue;
     const rows = menus.get(menu) ?? [];
     menus.set(menu, rows);
@@ -236,7 +265,7 @@ export function parseWordPress(source: string): Omit<ParsedExport, "source" | "p
     if (type === "post" || type === "page") items.push(toItem(item, type, now, attachments, builderBudget));
     else if (!SILENT_TYPES.has(type) && status === "publish") {
       const group = skipped.get(type) ?? { type, titles: [], comments: 0 };
-      group.titles.push({ title: textOf(firstChild(item, "title")).trim(), date: isoDate(childText(item, "wp:post_date_gmt"), now) });
+      group.titles.push({ title: nameOf(textOf(firstChild(item, "title"))), date: isoDate(childText(item, "wp:post_date_gmt"), now) });
       group.comments = (group.comments ?? 0) + comments(item).length;
       skipped.set(type, group);
     }
@@ -245,10 +274,10 @@ export function parseWordPress(source: string): Omit<ParsedExport, "source" | "p
   return {
     oldOrigin,
     items,
-    authors: childrenNamed(channel, "wp:author").map((author) => ({ key: childText(author, "wp:author_login"), name: childText(author, "wp:author_display_name") || childText(author, "wp:author_login"), login: childText(author, "wp:author_login") })),
-    categories: childrenNamed(channel, "wp:category").map((category) => ({ name: childText(category, "wp:cat_name"), oldPath: `/category/${childText(category, "wp:category_nicename")}` })),
+    authors: childrenNamed(channel, "wp:author").map((author) => ({ key: childText(author, "wp:author_login"), name: nameOf(childText(author, "wp:author_display_name")) || childText(author, "wp:author_login"), login: childText(author, "wp:author_login") })),
+    categories: childrenNamed(channel, "wp:category").map((category) => ({ name: nameOf(childText(category, "wp:cat_name")), oldPath: `/category/${childText(category, "wp:category_nicename")}` })),
     skipped: [...skipped.values()],
-    menu: mainMenu(menuItems, items, oldOrigin),
+    menu: mainMenu(menuItems, { items, seqByKey: new Map(items.map((item, seq) => [item.key, seq] as const)), terms: termsById(channel), oldOrigin }),
     imageBytes,
   };
 }

@@ -9,7 +9,11 @@ import type { PublicationData } from "../render/input";
 import { recordOp, type Guard, type SiteOp } from "../publisher/ops";
 import { entryLabels, type EntryRow } from "./entries";
 
-export type PublishOutcome = { ok: true; version: number; jobId: string | null } | { ok: false; reason: "stale" | "not_published" | "not_scheduled" | "already_published" };
+/**
+ * `entry` is the entry as the step left it, read in the same transaction, or the one that was found published: someone
+ * else may change it right after.
+ */
+export type PublishOutcome = { ok: true; version: number; jobId: string | null; entry: EntryRow } | { ok: false; reason: "stale" | "not_published" | "not_scheduled" } | { ok: false; reason: "already_published"; entry: EntryRow };
 
 interface Actor {
   userId: string;
@@ -22,7 +26,7 @@ const savedGuard = (entryId: string, saveId: string): Guard => ({ sql: "EXISTS (
 
 /** The frozen copy of a working copy, as a publication stores it and the draft preview draws it. */
 export async function publicationData(db: D1Database, entry: EntryRow, author: string, publishedAt: string, now: string): Promise<PublicationData> {
-  const labels = await entryLabels(db, entry.id);
+  const [labels, revision] = await Promise.all([entryLabels(db, entry.id), db.prepare("SELECT MAX(saved_at) AS saved_at FROM entry_revisions WHERE entry_id = ?").bind(entry.id).first<{ saved_at: string | null }>()]);
   return {
     entryId: entry.id,
     type: entry.type,
@@ -46,6 +50,7 @@ export async function publicationData(db: D1Database, entry: EntryRow, author: s
     author_id: entry.created_by,
     published_at: publishedAt,
     updated_at: now,
+    ...(revision?.saved_at ? { saved_at: revision.saved_at } : {}),
   };
 }
 
@@ -62,9 +67,9 @@ const auditStatement = (db: D1Database, action: string, entryId: string, actor: 
   db.prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, 'done', ?, ?, ? WHERE ${guard.sql}`).bind(randomId(), actor.userId, action, entryId, actor.ipPrefix, actor.userAgent, now, ...guard.binds);
 
 async function runGuarded(db: D1Database, entryId: string, saveId: string, statements: D1PreparedStatement[], jobId: string | null): Promise<PublishOutcome> {
-  await db.batch(statements);
-  const saved = await db.prepare("SELECT version FROM entries WHERE id = ? AND save_id = ?").bind(entryId, saveId).first<{ version: number }>();
-  return saved ? { ok: true, version: saved.version, jobId } : { ok: false, reason: "stale" };
+  const results = await db.batch<EntryRow>([...statements, db.prepare("SELECT * FROM entries WHERE id = ? AND save_id = ?").bind(entryId, saveId)]);
+  const entry = results.at(-1)?.results[0];
+  return entry ? { ok: true, version: entry.version, jobId, entry } : { ok: false, reason: "stale" };
 }
 
 /**
@@ -89,9 +94,10 @@ export async function publishNow(db: D1Database, entry: EntryRow, expectedVersio
   return runGuarded(db, entry.id, saveId, [
     db
       .prepare(
-        "UPDATE entries SET status = 'published', published_publication_id = ?, published_at = COALESCE(?, published_at, ?), scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = schedule_revision + (scheduled_publication_id IS NOT NULL), version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND deleted_at IS NULL",
+        "UPDATE entries SET status = 'published', published_publication_id = ?, published_at = COALESCE(?, published_at, ?), scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = schedule_revision + (scheduled_publication_id IS NOT NULL), version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND published_publication_id IS ? AND deleted_at IS NULL",
       )
-      .bind(publicationId, datedAt, now, saveId, now, actor.userId, entry.id, expectedVersion),
+      // The live copy too: a due publish leaves the version alone and can give the entry another date than the one frozen above.
+      .bind(publicationId, datedAt, now, saveId, now, actor.userId, entry.id, expectedVersion, entry.published_publication_id),
     ...publicationStatements(db, entry, publicationId, data, actor, guard, now),
     ...recorded.statements,
     auditStatement(db, "publish", entry.id, actor, guard, now),
@@ -100,7 +106,8 @@ export async function publishNow(db: D1Database, entry: EntryRow, expectedVersio
 
 /**
  * Freezes the working copy now and holds it until `dueAt`; later edits change only the working copy.
- * The schedule revision rises, so an older due-publish can never fire.
+ * The schedule revision rises, so an older due-publish can never fire. A live entry keeps its date; one that is off
+ * the site takes the date it is scheduled for, as in WordPress.
  */
 export async function schedule(db: D1Database, entry: EntryRow, expectedVersion: number, dueAt: string, actor: Actor): Promise<PublishOutcome> {
   const now = nowIso();
@@ -108,70 +115,98 @@ export async function schedule(db: D1Database, entry: EntryRow, expectedVersion:
   const publicationId = randomId();
   const revision = entry.schedule_revision + 1;
   const guard = savedGuard(entry.id, saveId);
-  const data = await publicationData(db, entry, actor.userName, entry.published_at ?? dueAt, now);
+  const data = await publicationData(db, entry, actor.userName, (entry.published_publication_id ? entry.published_at : null) ?? dueAt, now);
   const recorded = recordOp(db, { kind: "schedule", entryId: entry.id, publicationId, revision, dueAt }, `schedule:${entry.id}:${revision}`, actor.userId, guard);
   return runGuarded(db, entry.id, saveId, [
     db
       .prepare(
-        "UPDATE entries SET status = CASE WHEN published_publication_id IS NULL THEN 'scheduled' ELSE status END, scheduled_publication_id = ?, scheduled_for = ?, schedule_revision = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND schedule_revision = ? AND deleted_at IS NULL",
+        "UPDATE entries SET status = CASE WHEN published_publication_id IS NULL THEN 'scheduled' ELSE status END, scheduled_publication_id = ?, scheduled_for = ?, schedule_revision = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND schedule_revision = ? AND published_publication_id IS ? AND deleted_at IS NULL",
       )
-      .bind(publicationId, dueAt, revision, saveId, now, actor.userId, entry.id, expectedVersion, entry.schedule_revision),
+      // The live copy too: a due publish leaves the version alone, and the date frozen above depends on it.
+      .bind(publicationId, dueAt, revision, saveId, now, actor.userId, entry.id, expectedVersion, entry.schedule_revision, entry.published_publication_id),
     ...publicationStatements(db, entry, publicationId, data, actor, guard, now),
     ...recorded.statements,
     auditStatement(db, "schedule", entry.id, actor, guard, now),
   ], recorded.jobId);
 }
 
-/** Cancels a schedule. If the due-publish already ran, the answer says so and offers Unpublish. */
+/**
+ * Cancels a schedule. If the due-publish already ran, the answer says so and offers Unpublish. That one leaves the
+ * version alone, so with another version the schedule went in some other way: someone else cancelled it, for one.
+ */
 export async function cancelSchedule(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor): Promise<PublishOutcome> {
-  if (!entry.scheduled_publication_id) return { ok: false, reason: entry.published_publication_id ? "already_published" : "not_scheduled" };
+  if (!entry.scheduled_publication_id && entry.version !== expectedVersion) return { ok: false, reason: "stale" };
+  if (!entry.scheduled_publication_id) return entry.published_publication_id ? { ok: false, reason: "already_published", entry } : { ok: false, reason: "not_scheduled" };
   const now = nowIso();
   const saveId = randomId();
   const revision = entry.schedule_revision + 1;
   const guard = savedGuard(entry.id, saveId);
   const recorded = recordOp(db, { kind: "cancel_schedule", entryId: entry.id, revision }, `cancel_schedule:${entry.id}:${revision}`, actor.userId, guard);
+  const outcome = await runGuarded(db, entry.id, saveId, [
+    db
+      .prepare(
+        "UPDATE entries SET status = CASE WHEN published_publication_id IS NULL THEN 'draft' ELSE 'published' END, scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND scheduled_publication_id IS NOT NULL AND published_publication_id IS ?",
+      )
+      // The live copy too: Unpublish cancels the schedule of an entry that is off the site, which Make live can put back meanwhile.
+      .bind(revision, saveId, now, actor.userId, entry.id, expectedVersion, entry.published_publication_id),
+    ...recorded.statements,
+    auditStatement(db, "cancel_schedule", entry.id, actor, guard, now),
+  ], recorded.jobId);
+  if (outcome.ok) return outcome;
+  // The due publish can run between the caller's read and the update above: then this cancel came too late as well.
+  const found = await db.prepare("SELECT * FROM entries WHERE id = ? AND deleted_at IS NULL").bind(entry.id).first<EntryRow>();
+  return found && !found.scheduled_publication_id && found.published_publication_id && found.version === expectedVersion ? { ok: false, reason: "already_published", entry: found } : outcome;
+}
+
+/**
+ * Takes the entry off the site and back to Drafts. Its working copy stays. A pending schedule ends with it, or
+ * the page would come back on its own (PostUnpublish mockup: "until you publish it again").
+ */
+export async function unpublish(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor): Promise<PublishOutcome> {
+  // Waiting for its first time: the way back to Drafts is to cancel the schedule.
+  if (!entry.published_publication_id) return entry.scheduled_publication_id ? cancelSchedule(db, entry, expectedVersion, actor) : { ok: false, reason: "not_published" };
+  const now = nowIso();
+  const saveId = randomId();
+  const guard = savedGuard(entry.id, saveId);
+  // Make live can bring the same publication back more than once, so it is no key. The version makes each
+  // successful request's key unique and a repeat stale.
+  const recorded = recordOp(db, { kind: "unpublish", entryId: entry.id }, `unpublish:${entry.id}:v${expectedVersion}`, actor.userId, guard);
   return runGuarded(db, entry.id, saveId, [
     db
       .prepare(
-        "UPDATE entries SET status = CASE WHEN published_publication_id IS NULL THEN 'draft' ELSE 'published' END, scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ? AND scheduled_publication_id IS NOT NULL",
+        `UPDATE entries SET status = 'draft', published_publication_id = NULL, scheduled_publication_id = NULL, scheduled_for = NULL, schedule_revision = schedule_revision + (scheduled_publication_id IS NOT NULL), version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
+         WHERE id = ? AND version = ? AND published_publication_id IS NOT NULL`,
       )
-      .bind(revision, saveId, now, actor.userId, entry.id, expectedVersion),
+      .bind(saveId, now, actor.userId, entry.id, expectedVersion),
     ...recorded.statements,
-    auditStatement(db, "cancel_schedule", entry.id, actor, guard, now),
+    auditStatement(db, "unpublish", entry.id, actor, guard, now),
   ], recorded.jobId);
 }
 
 /**
- * Takes the entry off the site. Its working copy and any future schedule stay.
- *
- * Whether there is anything to take off is decided from both copies. The admin pointer
- * (published_publication_id) covers a publish still waiting for its turn. The public copy
- * (published_state's entry:<id>) covers an entry that Make live brought back: Make live restores only
- * the public copy and leaves the admin pointer empty. The check runs inside the guarded update, and
- * the operation takes its number in the same batch, so it lands after every operation already
- * recorded, including the Make live that restored the entry.
+ * Gives every entry the status it has on the site version that Make live goes back to: published with the copy
+ * and date shown there, or back in Drafts (or waiting for its time) when it was not on it. They run in the batch that
+ * records the operation, so a change numbered after it finds them done. The version is left alone, as with a due
+ * publish: the working copy an editor may have open does not change. An entry in the bin stays there. `guard` holds
+ * while the operation is recorded.
  */
-export async function unpublish(db: D1Database, entry: EntryRow, expectedVersion: number, actor: Actor): Promise<PublishOutcome> {
-  const publicKey = `entry:${entry.id}`;
-  const onPublicSite = await db.prepare("SELECT 1 FROM published_state WHERE key = ?").bind(publicKey).first();
-  if (!entry.published_publication_id && !onPublicSite) return { ok: false, reason: "not_published" };
-  const now = nowIso();
-  const saveId = randomId();
-  const guard = savedGuard(entry.id, saveId);
-  // A restored entry has no fresh publication id to key on, and the same publication can come back
-  // more than once; the version makes each successful request's key unique and a repeat stale.
-  const idempotencyKey = entry.published_publication_id ? `unpublish:${entry.id}:${entry.published_publication_id}` : `unpublish:${entry.id}:restored:${expectedVersion}`;
-  const recorded = recordOp(db, { kind: "unpublish", entryId: entry.id }, idempotencyKey, actor.userId, guard);
-  return runGuarded(db, entry.id, saveId, [
+export function followMakeLiveStatements(db: D1Database, shown: readonly { entryId: string; publicationId: string }[], guard: Guard): D1PreparedStatement[] {
+  const pairs = JSON.stringify(shown.map(({ entryId, publicationId }) => [entryId, publicationId]));
+  return [
     db
       .prepare(
-        `UPDATE entries SET status = CASE WHEN scheduled_publication_id IS NULL THEN 'draft' ELSE 'scheduled' END, published_publication_id = NULL, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
-         WHERE id = ? AND version = ? AND (published_publication_id IS NOT NULL OR EXISTS (SELECT 1 FROM published_state WHERE key = ?))`,
+        `UPDATE entries SET status = 'published', published_publication_id = back.id, published_at = COALESCE(back.published_at, entries.published_at)
+         FROM (SELECT p.id, p.entry_id, json_extract(p.data_json, '$.published_at') AS published_at FROM json_each(?) pair JOIN entry_publications p ON p.id = json_extract(pair.value, '$[1]')) back
+         WHERE entries.id = back.entry_id AND entries.deleted_at IS NULL AND ${guard.sql}`,
       )
-      .bind(saveId, now, actor.userId, entry.id, expectedVersion, publicKey),
-    ...recorded.statements,
-    auditStatement(db, "unpublish", entry.id, actor, guard, now),
-  ], recorded.jobId);
+      .bind(pairs, ...guard.binds),
+    db
+      .prepare(
+        `UPDATE entries SET status = CASE WHEN scheduled_publication_id IS NULL THEN 'draft' ELSE 'scheduled' END, published_publication_id = NULL
+         WHERE published_publication_id IS NOT NULL AND id NOT IN (SELECT json_extract(value, '$[0]') FROM json_each(?)) AND ${guard.sql}`,
+      )
+      .bind(pairs, ...guard.binds),
+  ];
 }
 
 interface DueRow {
@@ -185,7 +220,7 @@ interface DueRow {
  * Turns due schedules into due-publish operations. Each is created in one transaction only if the
  * scheduled publication, revision and due time still match, and its idempotency key is the entry,
  * publication and revision, so a repeated cron run does nothing twice. The version is left alone:
- * publishing does not change the working copy an editor may have open.
+ * publishing does not change the working copy an editor may have open. The entry takes the date its frozen copy shows.
  */
 export async function dispatchDueSchedules(db: D1Database, now: string, limit: number): Promise<string[]> {
   const { results } = await db
@@ -201,7 +236,7 @@ export async function dispatchDueSchedules(db: D1Database, now: string, limit: n
     await db.batch([
       db
         .prepare(
-          "UPDATE entries SET status = 'published', published_publication_id = scheduled_publication_id, published_at = COALESCE(published_at, scheduled_for), scheduled_publication_id = NULL, scheduled_for = NULL, save_id = ? WHERE id = ? AND scheduled_publication_id = ? AND schedule_revision = ? AND scheduled_for = ?",
+          "UPDATE entries SET status = 'published', published_publication_id = scheduled_publication_id, published_at = COALESCE((SELECT json_extract(p.data_json, '$.published_at') FROM entry_publications p WHERE p.id = entries.scheduled_publication_id), scheduled_for), scheduled_publication_id = NULL, scheduled_for = NULL, save_id = ? WHERE id = ? AND scheduled_publication_id = ? AND schedule_revision = ? AND scheduled_for = ?",
         )
         .bind(saveId, row.id, row.scheduled_publication_id, row.schedule_revision, row.scheduled_for),
       ...recorded.statements,

@@ -1,7 +1,7 @@
 // A small stand-in for the browser's document, enough for the admin's element builder (admin/src/dom.ts)
 // and the components the tests draw. The Workers runtime the tests run in has no DOM, and the project
 // takes no DOM library, so this covers only what those components touch: elements, text, attributes,
-// classes, children, events and simple selectors (".class", "tag", "[attr]" and "tag.class").
+// classes, children, events and simple selectors (".class", "tag", "[attr]", "tag.class" and lists of them).
 
 type Listener = (event: FakeEvent) => void;
 
@@ -83,6 +83,8 @@ export class FakeElement extends FakeNode {
   checked = false;
   disabled = false;
   focused = false;
+  /** A plain value here: a test sets it to false for an element that has left the page. */
+  isConnected = true;
 
   constructor(readonly tagName: string) {
     super(1);
@@ -158,10 +160,11 @@ export class FakeElement extends FakeNode {
     child.parentNode = this;
     return child;
   }
-  append(...children: FakeNode[]): void {
-    for (const child of children) this.appendChild(child);
+  /** Text may be given as a plain string, as in the browser. */
+  append(...children: (FakeNode | string)[]): void {
+    for (const child of children) this.appendChild(typeof child === "string" ? new FakeText(child) : child);
   }
-  replaceChildren(...children: FakeNode[]): void {
+  replaceChildren(...children: (FakeNode | string)[]): void {
     for (const child of [...this.childNodes]) child.remove();
     this.append(...children);
   }
@@ -193,8 +196,9 @@ export class FakeElement extends FakeNode {
   }
 
   private matches(selector: string): boolean {
-    const attribute = /^\[([\w-]+)\]$/.exec(selector);
-    if (attribute) return this.hasAttribute(attribute[1]!);
+    if (selector.includes(",")) return selector.split(",").some((one) => this.matches(one.trim()));
+    const attribute = /^([\w-]*)\[([\w-]+)\]$/.exec(selector);
+    if (attribute) return (!attribute[1] || this.tagName === attribute[1]) && this.hasAttribute(attribute[2]!);
     const [tag, ...classes] = selector.split(".");
     return (!tag || this.tagName === tag) && classes.every((name) => this.classList.contains(name));
   }
@@ -208,6 +212,9 @@ export class FakeElement extends FakeNode {
     };
     walk(this);
     return found;
+  }
+  closest(selector: string): FakeElement | null {
+    return this.matches(selector) ? this : (this.parentNode?.closest(selector) ?? null);
   }
   querySelector(selector: string): FakeElement | null {
     return this.querySelectorAll(selector)[0] ?? null;

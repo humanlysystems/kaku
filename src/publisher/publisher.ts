@@ -3,8 +3,8 @@
 // "Building a site version" and "Scheduling and undo".
 //
 // Only one runner works at a time. The runner holds a phase record (idle, building, switching or
-// cleaning) with a runner id and a lease in this object's storage, and checks it after every call to
-// R2 or D1, so a runner whose lease has passed stops before it writes anything more.
+// cleaning) with a runner id and a lease in this object's storage, and checks it between its steps,
+// always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there.
 
 import { DurableObject } from "cloudflare:workers";
 import { DAY_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
@@ -18,7 +18,7 @@ import { assetLoader, buildVersion, listedKeys, readBuildInput, readStoredInput,
 import { APPLIED_GROUPS_SQL, GROUP_IN_PROGRESS_SQL, HELD_FROM_SQL } from "./holds";
 import type { SiteOp } from "./ops";
 import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
-import { applyOp, WATERMARK_KEY, type StateReader } from "./state";
+import { applyOp, AWAITED_VERSIONS_SQL, settleEntries, WATERMARK_KEY, type StateReader } from "./state";
 import { fillSummaries } from "./summary";
 import { versionFolder } from "../theme-upload/keys";
 import { deletePrefix } from "../theme-upload/store";
@@ -59,9 +59,19 @@ const SWITCH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = MINUTE_MS;
 const CLEANUP_DELETES_PER_RUN = 200;
 const CLEANUP_LIST_PAGE = 500;
+/** Site versions whose rows and files are being deleted. */
+const DROPPED_VERSIONS_KEY = "dropped-versions";
+/** Each delete takes two files of a site version, and R2 deletes up to 1000 at once. */
+const VERSION_DELETE_BATCH = 500;
+/** Followed by a site version's ID: the old addresses its stored input has and its list does not answer. The input never changes. */
+const SILENT_ADDRESSES_PREFIX = "silent-addresses:";
+/** Stored inputs read for that per clean-up run. */
+const SILENT_ADDRESS_READS_PER_RUN = 200;
 const OBJECT_GRACE_MS = KEEP.siteVersionDays * DAY_MS;
 /** Publications removed per clean-up run; each is one row in three tables. */
 const PUBLICATION_PRUNE_BATCH = 100;
+/** Addresses let go per clean-up run. */
+const ADDRESS_RELEASE_BATCH = 1000;
 /** Publication ids per statement when a site version's publications are recorded; one JSON array each. */
 const RECORD_CHUNK = 500;
 
@@ -223,6 +233,9 @@ export class Publisher extends DurableObject<Env> {
       if (!(await applyOp(db, this.reader(), JSON.parse(row.payload_json) as SiteOp, row.seq, applied))) break;
       applied = row.seq;
     }
+    // On every run: one that stopped right after its operations leaves this to the next, which may have none to apply.
+    this.check(runnerId);
+    await settleEntries(db);
     // More operations than one run applies: come back for the rest straight away.
     const more = results.length === OPS_PER_RUN;
     if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
@@ -349,51 +362,92 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /**
-   * Site versions kept with their pages: the last 20 and any from the last 30 days, except those
+   * The site versions to let go of. Kept with their pages are the last 20 and any from the last 30 days, except those
    * started before the latest erase. Those may still show the erased comments and Make live
    * refuses them, so they are dropped (the live one only once it is replaced), and their files then
    * leave R2 within the 30-day grace below.
    */
-  private async keptVersions(): Promise<{ kept: string[]; dropped: string[] }> {
-    const [versions, erase] = await this.env.DB.batch<Record<string, unknown>>([
+  private async outdatedVersions(): Promise<string[]> {
+    const [versions, erase, awaited] = await this.env.DB.batch<Record<string, unknown>>([
       this.env.DB.prepare("SELECT id, started_at, status FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC"),
       this.env.DB.prepare("SELECT value FROM site_state WHERE key = ?").bind(LAST_ERASE_KEY),
+      this.env.DB.prepare(AWAITED_VERSIONS_SQL),
     ]);
+    // A Make live that waits, behind an import for one, reads its version when its turn comes. It is built from the
+    // entries there and today's comments, so an erase since then does not bring erased data back.
+    const isAwaited = new Set((awaited?.results ?? []).map((row) => row.id));
     const lastErase = (erase?.results[0]?.value as string | undefined) ?? "";
     const since = isoBefore(KEEP.siteVersionDays * DAY_MS);
-    const kept: string[] = [];
-    const dropped: string[] = [];
-    ((versions?.results ?? []) as { id: string; started_at: string; status: string }[]).forEach((row, index) => {
-      const keep = row.status === "live" || (row.started_at >= lastErase && (index < KEEP.siteVersions || row.started_at >= since));
-      (keep ? kept : dropped).push(row.id);
-    });
-    return { kept, dropped };
+    const isKept = (row: { id: string; started_at: string; status: string }, index: number) =>
+      row.status === "live" || isAwaited.has(row.id) || (row.started_at >= lastErase && (index < KEEP.siteVersions || row.started_at >= since));
+    return ((versions?.results ?? []) as { id: string; started_at: string; status: string }[]).filter((row, index) => !isKept(row, index)).map((row) => row.id);
   }
 
   /**
-   * Mark and sweep: objects used by a kept site version are marked; an object is deleted only after
-   * 30 days unmarked. Each deletion is recorded here before it is sent and settled when R2 answers.
+   * Forgets the site versions no longer kept and deletes their lists and inputs. The rows go first, in one statement
+   * that leaves a version some Make live asks for meanwhile. The names are recorded here before that, so a run that stops
+   * in between leaves no file behind: they can hold what visitors had erased. A recorded version whose row is there again,
+   * as after a restore of the database, is judged like any other: only `dropped` loses its row.
+   */
+  private async deleteVersions(runnerId: string, dropped: string[]): Promise<void> {
+    const ids = [...new Set([...(this.ctx.storage.kv.get<string[]>(DROPPED_VERSIONS_KEY) ?? []), ...dropped])];
+    if (ids.length === 0) return;
+    this.ctx.storage.kv.put(DROPPED_VERSIONS_KEY, ids);
+    const asked = JSON.stringify(ids);
+    this.check(runnerId);
+    const [, , left] = await this.env.DB.batch<{ id: string }>([
+      this.env.DB.prepare(`DELETE FROM site_versions WHERE id IN (SELECT value FROM json_each(?)) AND status = 'replaced' AND id NOT IN (${AWAITED_VERSIONS_SQL})`).bind(JSON.stringify(dropped)),
+      this.env.DB.prepare("DELETE FROM site_version_publications WHERE version_id IN (SELECT value FROM json_each(?)) AND version_id NOT IN (SELECT id FROM site_versions)").bind(asked),
+      this.env.DB.prepare("SELECT id FROM site_versions WHERE id IN (SELECT value FROM json_each(?))").bind(asked),
+    ]);
+    const stays = new Set((left?.results ?? []).map((row) => row.id));
+    const gone = ids.filter((id) => !stays.has(id));
+    // What is left is recorded after every batch, so a run that stops goes on from there.
+    while (gone.length > 0) {
+      const batch = gone.splice(0, VERSION_DELETE_BATCH);
+      this.check(runnerId);
+      await this.env.MEDIA.delete(batch.flatMap((id) => [versionListKey(id), buildInputKey(id)]));
+      for (const id of batch) this.ctx.storage.kv.delete(`${SILENT_ADDRESSES_PREFIX}${id}`);
+      this.ctx.storage.kv.put(DROPPED_VERSIONS_KEY, gone);
+    }
+    this.ctx.storage.kv.delete(DROPPED_VERSIONS_KEY);
+  }
+
+  /**
+   * Mark and sweep: objects used by a kept site version are marked; an unmarked object is deleted
+   * once it was stored more than 30 days ago. Each deletion is recorded here before it is sent and settled when R2 answers.
    */
   private async cleanUp(runnerId: string): Promise<void> {
     this.enter(runnerId, "cleaning");
-    const { kept, dropped } = await this.keptVersions();
+    await this.deleteVersions(runnerId, await this.outdatedVersions());
+    // Every version that is still there keeps what it is drawn with, whatever its age is by now: Make live accepts it.
+    const { results: left } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE status IN ('live', 'replaced')").all<{ id: string }>();
+    const kept = left.map((row) => row.id);
     const marked = new Set<string>();
+    const redirected = new Set<string>();
+    let silentReads = 0;
+    let knowsEveryAddress = true;
     for (const versionId of kept) {
       const list: VersionList | null = await readVersionList(this.env, versionId);
       this.check(runnerId);
+      const silentKey = `${SILENT_ADDRESSES_PREFIX}${versionId}`;
+      let silent = this.ctx.storage.kv.get<string[]>(silentKey);
+      if (!silent && silentReads++ < SILENT_ADDRESS_READS_PER_RUN) {
+        const input = await readStoredInput(this.env, versionId);
+        this.check(runnerId);
+        silent = (input?.redirects ?? []).map((redirect) => redirect.from).filter((path) => !list?.redirects[path]);
+        this.ctx.storage.kv.put(silentKey, silent);
+      }
+      if (silent) for (const path of silent) redirected.add(path);
+      else knowsEveryAddress = false;
       if (!list) continue;
       for (const key of listedKeys(list)) marked.add(key);
-    }
-    for (const versionId of dropped) {
-      await this.env.MEDIA.delete([versionListKey(versionId), buildInputKey(versionId)]);
-      await this.env.DB.batch([
-        this.env.DB.prepare("DELETE FROM site_version_publications WHERE version_id = ? AND EXISTS (SELECT 1 FROM site_versions WHERE id = ? AND status = 'replaced')").bind(versionId, versionId),
-        this.env.DB.prepare("DELETE FROM site_versions WHERE id = ? AND status = 'replaced'").bind(versionId),
-      ]);
-      this.check(runnerId);
+      for (const path of Object.keys(list.redirects)) redirected.add(path);
     }
     await this.settleAbandonedVersions(runnerId);
     await this.prunePublications(runnerId, kept);
+    // A run that has not read every version yet lets go of none, and the next one reads on.
+    if (knowsEveryAddress) await this.releaseAddresses(runnerId, redirected);
     await this.deleteRemovedFonts(runnerId, kept);
     await this.deleteRemovedThemeVersions(runnerId, kept);
     const cutoff = Date.now() - OBJECT_GRACE_MS;
@@ -491,9 +545,9 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /**
-   * Deletes publications nothing can show again, with their media references and address holds, so
-   * media they alone used become trashable. A publication stays while an entry points at it
-   * (published or scheduled), while the published state names it (an entry on the site or a
+   * Deletes publications nothing can show again, with their media references, so media they alone
+   * used become trashable. Their address holds are left to releaseAddresses. A publication stays while
+   * an entry points at it (published or scheduled), while the published state names it (an entry on the site or a
    * schedule waiting), while an operation not yet applied names it, while a kept site version was
    * built from it, and for the same 30 days of grace that site version objects get. Runs only once
    * every kept site version's publications are recorded, so a version built before the record
@@ -526,23 +580,30 @@ export class Publisher extends DurableObject<Env> {
     const ids = JSON.stringify(results.map((row) => row.id));
     await db.batch([
       db.prepare("DELETE FROM media_refs WHERE ref_kind = 'publication' AND ref_id IN (SELECT value FROM json_each(?))").bind(ids),
-      // When these publications hold an address for their entry and nothing else does, the entry lets
-      // go of it, so another entry can take it. It runs before the holds go, while they still say
-      // which entry and address each pruned publication held.
-      db
-        .prepare(
-          `DELETE FROM path_owners WHERE owner_kind = 'entry'
-             AND EXISTS (SELECT 1 FROM path_holds h JOIN entry_publications p ON p.id = h.holder_id
-                         WHERE h.holder_kind = 'publication' AND h.holder_id IN (SELECT value FROM json_each(?)) AND h.path = path_owners.path AND p.entry_id = path_owners.owner_id)
-             AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path AND NOT (h.holder_kind = 'publication' AND h.holder_id IN (SELECT value FROM json_each(?))))
-             AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_owners.path)`,
-        )
-        .bind(ids, ids),
-      // A hold on an address the site still answers as a redirect stays: the entry keeps owning it.
-      db
-        .prepare("DELETE FROM path_holds WHERE holder_kind = 'publication' AND holder_id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)")
-        .bind(ids),
       db.prepare("DELETE FROM entry_publications WHERE id IN (SELECT value FROM json_each(?))").bind(ids),
+    ]);
+    this.check(runnerId);
+  }
+
+  /**
+   * Lets go of the addresses held only by publications that are gone, or by nothing, so another entry can take them. An address stays
+   * its entry's while it answers as a redirect: on the site now, or in a kept site version, which Make
+   * live can bring back. `redirected` has those, and the old addresses such a version holds for entries that were off the site.
+   */
+  private async releaseAddresses(runnerId: string, redirected: ReadonlySet<string>): Promise<void> {
+    const db = this.env.DB;
+    const ended = `path_holds.holder_kind = 'publication' AND NOT EXISTS (SELECT 1 FROM entry_publications p WHERE p.id = path_holds.holder_id)
+      AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)`;
+    const unheld = `path_owners.owner_kind = 'entry' AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)
+      AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_owners.path)`;
+    const { results } = await db.prepare(`SELECT path FROM path_holds WHERE ${ended} UNION SELECT path FROM path_owners WHERE ${unheld}`).all<{ path: string }>();
+    this.check(runnerId);
+    const free = results.map(({ path }) => path).filter((path) => !redirected.has(path)).slice(0, ADDRESS_RELEASE_BATCH);
+    if (free.length === 0) return;
+    const paths = JSON.stringify(free);
+    await db.batch([
+      db.prepare(`DELETE FROM path_holds WHERE path IN (SELECT value FROM json_each(?)) AND ${ended}`).bind(paths),
+      db.prepare(`DELETE FROM path_owners WHERE path IN (SELECT value FROM json_each(?)) AND ${unheld}`).bind(paths),
     ]);
     this.check(runnerId);
   }

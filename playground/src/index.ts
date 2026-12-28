@@ -128,7 +128,7 @@ async function startCopy(request: Request, env: PlaygroundEnv): Promise<Response
 /** The answer when the visitor has no open copy: a page for a page, a plain refusal for anything else. */
 function withoutCopy(request: Request, env: PlaygroundEnv, hadOne: boolean): Response {
   if (request.method === "GET" && request.headers.get("Accept")?.includes("text/html")) return noticePage(hadOne ? "ended" : "new", { siteKey: env.TURNSTILE_SITE_KEY });
-  return withHeaders(Response.json({ error: "playground", message: "This playground has ended. Reload the page to start a new one." }, { status: 410 }), ADMIN_HEADERS);
+  return withHeaders(Response.json({ error: "playground", message: "This playground has ended. Each network gets one a day, so come back tomorrow." }, { status: 410 }), ADMIN_HEADERS);
 }
 
 async function route(request: Request, env: PlaygroundEnv): Promise<Response> {

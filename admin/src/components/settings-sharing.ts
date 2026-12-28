@@ -62,7 +62,7 @@ export interface SharingPanel {
 export function sharingPanel(initial: SharingSettings, sections: Section[]): SharingPanel {
   const enabled = switchRow("Share buttons on posts", "Lets readers share a post, photo or project to social sites", initial.enabled);
   const placement = segmented("Where share buttons appear", initial.placement, PLACEMENTS);
-  const placementRow = valueRow("Where they appear", "Under the title sits beside the date; below the post sits above the tags", placement.element);
+  const placementRow = valueRow("Where they appear", "Under the title, or at the end of the post near the tags", placement.element);
   const buttons = checkGroup(
     "Buttons",
     SHARE_BUTTONS.map((button) => ({ value: button, label: BUTTON_LABELS[button], checked: initial.buttons.includes(button) })),

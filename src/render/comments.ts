@@ -26,7 +26,7 @@ const ERROR_TEXT: Record<FormErrorCode, string> = {
   rate_limited: "Too many tries from your network. Wait a few minutes and try again.",
   closed: "Comments are closed on this post.",
   too_deep: "Replies cannot go any deeper here. Reply to an earlier comment instead.",
-  unavailable: "This form is turned off for now.",
+  unavailable: "This form isn’t working right now. Try again later.",
 };
 
 /** The fragment ids the handlers redirect to. */

@@ -2,6 +2,7 @@
 // spam and Delete, plus Erase a person's data (owners). Every change that alters what a post shows
 // records a `comments` site operation, so the post's page is rebuilt in the next site version.
 
+import { containsSql } from "../db/search";
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { FORMS } from "../config";
@@ -9,13 +10,14 @@ import { readSettings } from "../db/settings";
 import { reportToAkismet } from "../checks/run";
 import type { CheckInput } from "../checks/types";
 import { commentsChange, NO_SENDER } from "../forms/checks";
+import { deleteCodesStatement } from "../auth/codes";
 import { emailHash } from "../forms/common";
 import { LAST_ERASE_KEY, writeSiteStateStatement } from "../db/site-state";
 import { badRequest, conflict, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, email as emailField, text } from "../http/validate";
 import { readBody } from "../content/body";
-import type { EntryType } from "../content/entries";
+import { type EntryType, LIVE_PATH_SQL } from "../content/entries";
 import { noteLabel } from "../content/note";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
@@ -67,7 +69,6 @@ const toListedComment = (row: CommentListRow) => ({
   byUser: row.by_user === 1,
 });
 
-const likePattern = (search: string) => `%${search.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 
 async function listComments(context: ApiContext): Promise<Response> {
   requireCapability(context, "messages");
@@ -78,8 +79,8 @@ async function listComments(context: ApiContext): Promise<Response> {
   const conditions = ["c.status = ?"];
   const bindings: unknown[] = [status];
   if (search) {
-    conditions.push("(c.name LIKE ? ESCAPE '\\' OR COALESCE(c.email, '') LIKE ? ESCAPE '\\' OR c.body LIKE ? ESCAPE '\\')");
-    bindings.push(likePattern(search), likePattern(search), likePattern(search));
+    conditions.push(`(${["c.name", "c.email", "c.body"].map((column) => containsSql(column)).join(" OR ")})`);
+    bindings.push(search, search, search);
   }
   const db = context.env.DB;
   // "First comment from this person": no other approved comment carries the same address and name
@@ -87,7 +88,7 @@ async function listComments(context: ApiContext): Promise<Response> {
   const [rows, counts] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        `SELECT c.id, c.entry_id, e.type AS entry_type, e.title AS entry_title, CASE WHEN e.type = 'note' THEN e.body_json END AS entry_note_body, e.public_path AS entry_path, c.parent_id, c.name, c.email, c.body, c.status, c.spam_score, c.created_at, c.user_id IS NOT NULL AS by_user,
+        `SELECT c.id, c.entry_id, e.type AS entry_type, e.title AS entry_title, CASE WHEN e.type = 'note' THEN e.body_json END AS entry_note_body, ${LIVE_PATH_SQL} AS entry_path, c.parent_id, c.name, c.email, c.body, c.status, c.spam_score, c.created_at, c.user_id IS NOT NULL AS by_user,
           (c.email_hash IS NULL OR c.name_hash IS NULL OR NOT EXISTS (SELECT 1 FROM comments o WHERE o.email_hash = c.email_hash AND o.name_hash = c.name_hash AND o.status = 'approved' AND o.id != c.id)) AS first_from_person
          FROM comments c LEFT JOIN entries e ON e.id = c.entry_id WHERE ${conditions.join(" AND ")} ORDER BY c.created_at DESC, c.id LIMIT ? OFFSET ?`,
       )
@@ -285,7 +286,7 @@ async function erasePerson(context: ApiContext): Promise<Response> {
   await db.batch([
     db.prepare("UPDATE comments SET status = 'deleted', name = '', email = NULL, email_hash = NULL, name_hash = NULL, ip_hash = '', spam_score = NULL, body = '' WHERE email_hash = ? OR email = ?").bind(hash, address),
     db.prepare("DELETE FROM messages WHERE email_hash = ? OR email = ?").bind(hash, address),
-    db.prepare("DELETE FROM sign_in_codes WHERE email_hash = ?").bind(hash),
+    deleteCodesStatement(db, hash),
     ...changes.flatMap((change) => change.statements),
     writeSiteStateStatement(db, LAST_ERASE_KEY, nowIso()),
     auditFor(context, { action: "person_erased", target: hash, outcome: "done" }),

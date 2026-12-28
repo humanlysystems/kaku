@@ -5,7 +5,8 @@
 import { defaultModel, type ModelChoice, modelChoices } from "../../../src/ai/models";
 import { api } from "../api";
 import { h } from "../dom";
-import { navigate } from "../router";
+import { markSaved, workSoFar } from "../idle";
+import { navigateFromHere, screenGuard } from "../router";
 import { type AiProviderInfo, type IntegrationsData, type ProviderSummary } from "./integrations-types";
 import { groupWithCheck, integrationPage, integrationsChange, keyInput, keyRow, optionGroup, removeSection, statusLine } from "./integration-page";
 import { withRecentSignIn } from "./reauth";
@@ -131,7 +132,7 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
       { value: "workers", label: "Keep using Workers AI", hint: "These settings stay saved for later" },
     ],
     inUse ? "this" : "workers",
-    `Kaku sends ${provider.company} the text of comments and contact messages, to check them for spam, and translates contact messages written in another language. When you use Write with AI, it also gets what you ask and the title and text of the entry you’re writing. If it can’t be reached, they wait unchecked and nothing is lost.`,
+    `Kaku sends ${provider.company} the text of comments and contact messages, to check them for spam, and contact messages to find their language and translate those written in another one. When you use Write with AI, it also gets what you ask and the title and text of the entry you’re writing. If it can’t be reached, they wait unchecked and nothing is lost.`,
   );
 
   let dirty = false;
@@ -148,10 +149,14 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
     const body: Record<string, string> = { model: model.value.trim() };
     if (key.value.trim()) body.key = key.value.trim();
     if (custom) body.baseUrl = custom.address.value.trim();
+    const typed = workSoFar();
     try {
-      if (!(await integrationsChange(() => api.put(`/integrations/ai/${provider.id}`, body)))) return false;
-      key.value = "";
+      if (!(await integrationsChange(() => api.put(`/integrations/ai/${provider.id}`, body), form))) return false;
+      // On a page kept for copying another one may have been typed meanwhile.
+      if (key.value.trim() === body.key) key.value = "";
       dirty = false;
+      // The Use choice is stored apart from the connection, and may still be waiting.
+      if ((use.value() === "this") === inUse) markSaved(typed);
       return true;
     } catch (error) {
       if (!showFieldError(form, error, fields)) throw error;
@@ -160,25 +165,27 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
   }
 
   /** Switches Kaku to this provider or back to Workers AI when the Use choice changed. False when the person cancels. */
-  async function storeUse(): Promise<boolean> {
+  async function storeUse(form: HTMLElement, stillHere: () => boolean): Promise<boolean> {
     const wantsThis = use.value() === "this";
     if (wantsThis === inUse) return true;
-    return integrationsChange(() => api.post("/integrations/ai/use", { provider: wantsThis ? provider.id : "workers-ai" }));
+    return integrationsChange(() => api.post("/integrations/ai/use", { provider: wantsThis ? provider.id : "workers-ai" }), form, stillHere);
   }
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
+    const go = navigateFromHere();
+    const stillHere = screenGuard();
     const form = saveButton.closest("form") ?? document.body;
     const saved = await busy(saveButton, async () => {
       // A saved server that is down leaves the Model menu off. With the address and key untouched there is
       // nothing to store, and the owner can still switch back to Workers AI.
       const savedServerIsDown = model.disabled && custom?.address.value.trim() === summary?.baseUrl && !key.value.trim();
       if (!savedServerIsDown && !(await storeConnection(form))) return false;
-      return storeUse();
+      return storeUse(form, stillHere);
     });
     if (!saved) return;
     toast("Saved.");
     // Drawn again, so a newly saved key lists its models and the Use choice shows what is stored.
-    void navigate(`/integrations/ai/${provider.id}`, { replace: true });
+    void go(`/integrations/ai/${provider.id}`, { replace: true });
   }
 
   const test: HTMLButtonElement = button(
@@ -202,10 +209,11 @@ export function aiProviderPage(provider: AiProviderInfo, data: IntegrationsData)
     isCustom ? "Removing deletes the address, model and key, and if it was in use, Kaku goes back to Workers AI." : "Removing deletes the key and model choice, and if it was in use, Kaku goes back to Workers AI.",
     `Remove ${provider.label}?`,
     async () => {
+      const go = navigateFromHere();
       try {
         if (!(await integrationsChange(() => api.delete(`/integrations/ai/${provider.id}`)))) return;
         toast(`${provider.label} removed.`);
-        await navigate("/integrations");
+        await go("/integrations");
       } catch (error) {
         toast(errorMessage(error), "error");
       }

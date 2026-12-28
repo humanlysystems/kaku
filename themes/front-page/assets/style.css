@@ -82,7 +82,8 @@ main:focus { outline: none; }
 .site-header { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 28px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
 .site-header::after { content: ""; grid-column: 1 / -1; margin-top: 18px; border-bottom: 1px solid var(--ink); }
 .masthead-tagline, .masthead-feed { display: none; }
-.site-name { grid-area: 1 / 2; display: inline-flex; align-items: center; gap: 12px; font-family: var(--display); font-size: 2.5rem; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; }
+/* The menu spans the whole row, so the name sits above it to stay clickable. */
+.site-name { grid-area: 1 / 2; position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 12px; font-family: var(--display); font-size: 2.5rem; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; }
 .site-icon { width: 0.9em; height: 0.9em; border-radius: 50%; object-fit: cover; }
 .menu-desktop { grid-area: 1 / 1 / 2 / 4; }
 .menu-desktop > ul { display: flex; align-items: center; gap: 28px; font-size: 0.875rem; }
@@ -713,3 +714,15 @@ a.byline-name:hover { text-decoration: underline; text-underline-offset: 3px; }
   .note-entry .nt p { font-size: 1.1875rem; }
   .note-entry .nt blockquote p { font-size: 1.625rem; }
 }
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--rule); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--grey); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.project-photos { padding-top: 56px; }

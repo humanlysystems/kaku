@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-The site is then at http://localhost:8787. `npm run dev` uses local copies of D1 and R2, so it does not touch anything in your Cloudflare account.
+The site is then at http://localhost:8787. `npm run dev` uses local copies of D1 and R2, so your site there stays as it is. Workers AI has no local copy: the AI binding opens a remote session in your Cloudflare account. [README.md](README.md) says how to work offline without it.
 
 ## Make a change
 
@@ -38,7 +38,7 @@ The site is then at http://localhost:8787. `npm run dev` uses local copies of D1
 
 - TypeScript, strict mode. Run `npm run types` after changing `wrangler.jsonc` so the binding types stay in step.
 - Comments say why, not what: the invariant, the limit or the security choice behind the code.
-- The public site never reads D1. Visitor pages come from pre-rendered files in R2, and a change that adds a database read to a public request is not accepted.
+- Public pages never read D1. They come from pre-rendered files in R2, and a change that adds a database read to a public page is not accepted.
 - No new runtime dependency without a reason in the pull request. The admin and the Worker stay small.
 - User-facing text in the admin is plain and short. Kaku calls frozen copies of the site "site versions", never "releases".
 

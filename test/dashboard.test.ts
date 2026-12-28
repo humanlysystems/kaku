@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { recordMonthlySeoScore } from "../src/api/dashboard";
+import { servedPaths } from "../src/publisher/serve";
+import { versionListKey } from "../src/publisher/version";
 import { call, publishEntry, settleSite, signedInAs } from "./helpers";
 
 interface SeoCheck {
@@ -120,6 +122,19 @@ describe("the dashboard's charts and checks", () => {
     expect((await call("/ctrl/api/settings/seo", { method: "PUT", cookie: owner, body: { ...seo, noindex: false } })).status).toBe(200);
   });
 
+  it("counts a preview description as a description, and a Photo post's first photo as its social image", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    const failing = async (id: string) => check(await dashboard(owner), id).failing;
+    const before = [await failing("description"), await failing("socialImage")];
+    const photo = (src: string) => JSON.stringify({ type: "doc", content: [{ type: "image", attrs: { src, alt: "Boats", caption: "" } }] });
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { preview_description: "Boats at dawn.", body_json: photo("/media/library/boats.jpg"), fields: { format: "photo" } });
+    expect([await failing("description"), await failing("socialImage")]).toEqual(before);
+    // The same body in a standard post, and a Photo post whose picture is on another site, have no image to share.
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: photo("/media/library/boats.jpg") });
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: photo("https://elsewhere.example/boats.jpg"), fields: { format: "photo" } });
+    expect([await failing("description"), await failing("socialImage")]).toEqual([before[0]! + 2, before[1]! + 2]);
+  });
+
   it("finds links to a page that is no longer published, and only whole addresses", async () => {
     const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
     const slug = `gone-${crypto.randomUUID().slice(0, 8)}`;
@@ -131,9 +146,100 @@ describe("the dashboard's charts and checks", () => {
 
     const { entry } = (await (await call(`/ctrl/api/entries/${page}`, { cookie: owner })).json()) as { entry: { version: number } };
     expect((await call(`/ctrl/api/entries/${page}/unpublish`, { cookie: owner, body: { version: entry.version } })).status).toBe(200);
+    // The queue may have built the site with the page already; the check goes by what visitors still get.
+    await settleSite();
     const gone = check(await dashboard(owner), "goneLinks");
     expect(gone.failing).toBe(1);
     expect(gone.first).toMatchObject({ id: linking, title: "Links away" });
+
+    // A note has no title, so its text names it.
+    const { id: note } = (await (await call("/ctrl/api/entries", { cookie: owner, body: { type: "note" } })).json()) as { id: string };
+    const saved = (await (await call(`/ctrl/api/entries/${note}`, { method: "PUT", cookie: owner, body: { version: 1, body_json: link(`/${slug}`) } })).json()) as { version: number };
+    expect((await call(`/ctrl/api/entries/${note}/publish`, { cookie: owner, body: { version: saved.version } })).status).toBe(200);
+    const { entry: post } = (await (await call(`/ctrl/api/entries/${linking}`, { cookie: owner })).json()) as { entry: { version: number } };
+    expect((await call(`/ctrl/api/entries/${linking}/unpublish`, { cookie: owner, body: { version: post.version } })).status).toBe(200);
+    await settleSite();
+    expect(check(await dashboard(owner), "goneLinks").first).toMatchObject({ id: note, title: "See this" });
+  });
+
+  it("asks the live site about many departed addresses with one read per route file", async () => {
+    const names = Array.from({ length: 1200 }, (_, index) => `/walk-${String(index).padStart(4, "0")}`);
+    const versionId = `served-${crypto.randomUUID()}`;
+    const object = { key: "site/objects/page", type: "text/html; charset=utf-8" };
+    const files = [names.slice(0, 600), names.slice(600)].map((held, index) => ({ first: held[0]!, key: `site/objects/${versionId}-${index}`, file: { paths: Object.fromEntries(held.filter((_, at) => at % 2 === 0).map((path) => [path, object])), redirects: { [held[1]!]: { to: "/", code: 301 } } } }));
+    for (const { key, file } of files) await env.MEDIA.put(key, JSON.stringify(file));
+    await env.MEDIA.put(versionListKey(versionId), JSON.stringify({ id: versionId, routes: files.map(({ first, key }) => ({ first, key })), notFound: object }));
+    const read: string[] = [];
+    const counting = { ...env, MEDIA: { get: (key: string) => (read.push(key), env.MEDIA.get(key)) } } as unknown as Env;
+    const served = await servedPaths(counting, versionId, [...names, "/elsewhere"]);
+    expect(served.size).toBe(602);
+    expect([served.has("/walk-0000"), served.has("/walk-0001"), served.has("/walk-0003"), served.has("/walk-0601"), served.has("/elsewhere")]).toEqual([true, true, false, true, false]);
+    expect(read.sort()).toEqual([versionListKey(versionId), ...files.map(({ key }) => key)].sort());
+  });
+
+  it("goes by the addresses that were live, not by one saved since", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    const link = (href: string) => JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "See this", marks: [{ type: "link", attrs: { href } }] }] }] });
+    const slug = `was-${crypto.randomUUID().slice(0, 8)}`;
+    const version = async (id: string) => ((await (await call(`/ctrl/api/entries/${id}`, { cookie: owner })).json()) as { entry: { version: number } }).entry.version;
+    await settleSite();
+    const before = check(await dashboard(owner), "goneLinks").failing;
+    // Someone else's draft had the address first and went to the trash.
+    const { id: first } = (await (await call("/ctrl/api/entries", { cookie: owner, body: { type: "page" } })).json()) as { id: string };
+    expect((await call(`/ctrl/api/entries/${first}`, { method: "PUT", cookie: owner, body: { version: await version(first), title: "First", slug } })).status).toBe(200);
+    expect((await call(`/ctrl/api/entries/${first}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+    const page = await publishEntry(owner, "page", slug);
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: link(`/${slug}`) });
+    expect((await call(`/ctrl/api/entries/${page}`, { method: "PUT", cookie: owner, body: { version: await version(page), slug: `${slug}-new` } })).status).toBe(200);
+    expect(check(await dashboard(owner), "goneLinks").failing).toBe(before);
+    // Taken down after such a change, it is gone from the address it was live at.
+    const left = await publishEntry(owner, "page", `${slug}-left`);
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: link(`/${slug}-left`) });
+    expect((await call(`/ctrl/api/entries/${left}`, { method: "PUT", cookie: owner, body: { version: await version(left), slug: `${slug}-other` } })).status).toBe(200);
+    expect((await call(`/ctrl/api/entries/${left}/unpublish`, { cookie: owner, body: { version: await version(left) } })).status).toBe(200);
+    // The queue may have built the site with the page already; the check goes by what visitors still get.
+    await settleSite();
+    expect(check(await dashboard(owner), "goneLinks").failing).toBe(before + 1);
+  });
+
+  it("goes by what the live site answers: a project without its page, and a section Make live took off", async () => {
+    const owner = await signedInAs(`dash-${crypto.randomUUID()}@site.example`, "owner");
+    const link = (href: string) => JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "See this", marks: [{ type: "link", attrs: { href } }] }] }] });
+    const name = crypto.randomUUID().slice(0, 8);
+    const version = async (id: string) => ((await (await call(`/ctrl/api/entries/${id}`, { cookie: owner })).json()) as { entry: { version: number } }).entry.version;
+    const save = async (id: string, fields: object) => expect((await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: await version(id), ...fields } })).status).toBe(200);
+    const create = async (type: string) => ((await (await call("/ctrl/api/entries", { cookie: owner, body: { type } })).json()) as { id: string }).id;
+    const failing = async () => check(await dashboard(owner), "goneLinks").failing;
+    const project = await create("project");
+    const publish = async () => expect((await call(`/ctrl/api/entries/${project}/publish`, { cookie: owner, body: { version: await version(project) } })).status).toBe(200);
+    await save(project, { title: "Oak stool", slug: `stool-${name}`, body_json: link("/"), fields: { ownPage: true } });
+    await publish();
+    // A draft had the section's address before it.
+    const early = await create("page");
+    await save(early, { title: "Early", slug: `letters-${name}` });
+    expect((await call(`/ctrl/api/entries/${early}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: link(`/stool-${name}`) });
+    await publishEntry(owner, "post", `dash-${crypto.randomUUID()}`, { body_json: link(`/letters-${name}`) });
+    await settleSite();
+    expect((await call(`/stool-${name}`)).status).toBe(200);
+    const before = await failing();
+    const withoutSection = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
+    const { settings } = (await (await call("/ctrl/api/settings", { cookie: owner })).json()) as { settings: { reading: { sections: { path: string; name: string }[] } } };
+    const sections = [...settings.reading.sections, { ...settings.reading.sections[0]!, path: `/letters-${name}`, name: `Letters ${name}` }];
+    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie: owner, body: { ...settings.reading, sections } })).status).toBe(200);
+    await settleSite();
+    expect(await failing()).toBe(before - 1);
+    expect((await call(`/ctrl/api/site-versions/${withoutSection!.id}/make-live`, { cookie: owner, body: {} })).status).toBe(202);
+    await settleSite();
+    expect((await call(`/letters-${name}`)).status).toBe(404);
+    expect(await failing()).toBe(before);
+    await save(project, { fields: { ownPage: false } });
+    await publish();
+    await settleSite();
+    expect((await call(`/stool-${name}`)).status).toBe(404);
+    expect(await failing()).toBe(before + 1);
+    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie: owner, body: settings.reading })).status).toBe(200);
+    await settleSite();
   });
 
   it("keeps each month's score to compare with the next", async () => {

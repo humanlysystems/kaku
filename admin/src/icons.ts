@@ -2,7 +2,7 @@
 
 import { s } from "./dom";
 
-type Shape = ["path", string] | ["circle", number, number, number, boolean?] | ["rect", number, number, number, number, number];
+type Shape = ["path", string, boolean?] | ["circle", number, number, number, boolean?] | ["rect", number, number, number, number, number];
 
 const ICONS = {
   dashboard: [["rect", 3.5, 3.5, 7, 7, 1.5], ["rect", 13.5, 3.5, 7, 7, 1.5], ["rect", 3.5, 13.5, 7, 7, 1.5], ["rect", 13.5, 13.5, 7, 7, 1.5]],
@@ -26,6 +26,9 @@ const ICONS = {
   light: [["path", "M12 4V2.5M12 21.5V20M4 12H2.5M21.5 12H20M6.3 6.3 5.2 5.2M18.8 18.8l-1.1-1.1M6.3 17.7l-1.1 1.1M18.8 5.2l-1.1 1.1"], ["circle", 12, 12, 4]],
   dark: [["path", "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"]],
   auto: [["circle", 12, 12, 8], ["path", "M12 4a8 8 0 0 1 0 16Z"]],
+  /** `auto` with its dark half filled, as the rail draws it. */
+  automatic: [["circle", 12, 12, 8], ["path", "M12 4a8 8 0 0 1 0 16Z", true]],
+  site: [["rect", 3, 4.5, 18, 15, 2.5], ["path", "M3 9h18M6.3 6.8h.1M8.8 6.8h.1"]],
   plus: [["path", "M12 5v14M5 12h14"]],
   passkey: [["circle", 8, 8, 4], ["path", "M3 20c.8-3.3 2.6-5 5-5 1.2 0 2.3.4 3.2 1.2"], ["circle", 17, 13, 3], ["path", "M17 16v5l1.5-1.2M17 18.5h1.6"]],
   key: [["circle", 7.5, 15.5, 4], ["path", "m10.4 12.6 8.6-8.6M15.5 7.5l3 3M12.8 10.2l2 2"]],
@@ -56,7 +59,7 @@ export type IconName = keyof typeof ICONS;
 /** An icon as an inline SVG; hidden from screen readers, so the control around it needs a label. */
 export function icon(name: IconName, size = 18, strokeWidth = 1.7): SVGElement {
   const shapes = (ICONS[name] as Shape[]).map((shape) => {
-    if (shape[0] === "path") return s("path", { d: shape[1] });
+    if (shape[0] === "path") return s("path", { d: shape[1], ...(shape[2] ? { fill: "currentColor" } : {}) });
     if (shape[0] === "rect") return s("rect", { x: shape[1], y: shape[2], width: shape[3], height: shape[4], rx: shape[5] });
     return s("circle", { cx: shape[1], cy: shape[2], r: shape[3], ...(shape[4] ? { fill: "currentColor", stroke: "none" } : {}) });
   });

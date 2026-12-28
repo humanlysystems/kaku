@@ -84,7 +84,7 @@ const sectionName = (state: ReadingState, path: string) => state.sections.find((
 /** The name and the line under it for each kind of block. */
 function blockText(state: ReadingState, block: HomeBlock): { name: string; detail: string } {
   if (block.kind === "intro") return { name: "Intro", detail: "A short paragraph under the site title" };
-  if (block.kind === "latest") return { name: `Latest from ${sectionName(state, block.section)}`, detail: block.count === 1 ? "The newest post" : `The ${block.count} newest posts` };
+  if (block.kind === "latest") return { name: `Latest from ${sectionName(state, block.section)}`, detail: block.count === 1 ? "The newest post, a pinned post first" : `The ${block.count} newest posts, pinned posts first` };
   if (block.kind === "projects") return { name: `Projects from ${sectionName(state, block.section)}`, detail: "Active projects" };
   if (block.kind === "notes") return { name: "Notes", detail: `${block.count === 1 ? "The newest note" : `The ${block.count} newest notes`}, a pinned note first` };
   return { name: `Page: ${state.pages.find((page) => page.id === block.entryId)?.title || "Untitled"}`, detail: "The whole page, as written" };
@@ -114,7 +114,7 @@ const addableKinds = (state: ReadingState) => BLOCK_KINDS.filter((kind) => openC
 /** The fields a block of one kind needs, and how to read the block back from them. */
 function blockFields(state: ReadingState, kind: HomeBlock["kind"], block: HomeBlock | null): { elements: HTMLElement[]; read: () => HomeBlock | string; intro?: () => string } {
   if (kind === "intro") {
-    const intro = textField("Intro", state.intro, { rows: 4, max: 2000, hint: "A short paragraph under the site title. The same text as in Settings › General." });
+    const intro = textField("Intro", state.intro, { rows: 4, max: 2000, hint: "A short paragraph under the site title." });
     return { elements: [intro.element], read: () => ({ kind: "intro" }), intro: () => intro.input.value.trim() };
   }
   if (kind === "page") {
@@ -392,7 +392,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     [...new Set([...POSTS_PER_PAGE, initial.postsPerPage])].sort((a, b) => a - b).map((count) => ({ value: String(count), label: String(count) })),
   );
   const feeds = feedsGroup(initial, state.sections);
-  const readingTime = switchRow("Show reading time", "Worked out from the word count; shown on posts and in lists", initial.readingTime);
+  const readingTime = switchRow("Show reading time", "Worked out from the word count; shown on posts, and in lists in some themes", initial.readingTime);
   const comments = switchRow("Allow comments on posts", "Each post can turn them off in its Publish step. Pages and projects never take comments", initial.comments.enabled);
   const closeAfter = selectRow("Close comments on older posts", "No new comments once a post is this old", String(initial.comments.closeAfterDays), CLOSE_AFTER);
   const holdFirst = selectRow("Hold first comments for approval", "Always: a person’s first comment waits for you. None: comments that pass the spam checks go straight up.", initial.comments.holdFirst, [
@@ -414,9 +414,9 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     "form",
     { class: "set-form", onsubmit: (event: SubmitEvent) => event.preventDefault() },
     twoColumns([
-      h("section", { class: "set-group", "aria-label": "Home page" }, h("h2", { class: "set-group-title" }, "Home page"), homeCard, h("p", { class: "set-note" }, "The theme decides how each block looks. A block that lists posts or projects uses that section’s layout from Appearance › Layouts.")),
+      h("section", { class: "set-group", "aria-label": "Home page" }, h("h2", { class: "set-group-title" }, "Home page"), homeCard, h("p", { class: "set-note" }, "The theme decides how each block looks. Some themes also follow the section’s layout from Appearance › Layouts.")),
       h("section", { class: "set-group", "aria-label": "Sections" }, h("h2", { class: "set-group-title" }, "Sections"), sectionsCard, sectionsNote),
-      group("Lists", [postsPerPage.element, readingTime.element, valueRow("Last updated date", "Shown on every post and page, with the author; search engines and AI answers read it too", "Always")]),
+      group("Lists", [postsPerPage.element, readingTime.element, valueRow("Last updated date", "Search engines and AI answers always read it. Some themes also show it on the page.", "Always")]),
       feeds.element,
       redirectsGroup(),
       group(

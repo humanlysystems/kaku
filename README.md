@@ -8,7 +8,7 @@
 
 Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing system for personal sites that runs on your own Cloudflare account. One Worker serves the site and the admin, which lives at `/ctrl`.
 
-Posts, pages and projects are written in a plain editor that shows the text as it reads on the site, and each publish builds a frozen site version in R2, so the public site makes no database calls. Sign-in uses passkeys, with emailed codes for people who have not added one. 37 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
+Posts, pages and projects are written in a plain editor that shows the text as it reads on the site, and each publish builds a frozen site version in R2, so public pages are served without the database. Sign-in uses passkeys, with emailed codes for people who have not added one. 37 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
 
 ## Install
 
@@ -67,7 +67,7 @@ npm ci
 npm run deploy
 ```
 
-`npm run deploy` builds the admin, applies new migrations and deploys, with no separate database step. A copy made by the button does not follow new releases on its own: merge them into it, and Cloudflare deploys the result. Migrations only add tables and columns. Downgrades are not supported.
+`npm run deploy` builds the admin, applies new migrations and deploys, with no separate database step. A copy made by the button does not follow new releases on its own: merge them into it, and Cloudflare deploys the result. Migrations keep what is stored, but some rename a column or build a table again, so an older Worker does not run on a newer database. Downgrades are not supported.
 
 ## Lost every passkey
 
@@ -79,7 +79,7 @@ node bin/kaku.mjs reset-owner --email you@example.com
 
 ## Export and backups
 
-Tools › Export › Export everything downloads a zip with every entry as an HTML file, the settings and menus as JSON, and every media file. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
+Tools › Export › Export everything downloads a zip with every entry as an HTML file, the settings and menus as JSON, and every media file. What is in the trash is left out. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
 
 To restore the database:
 
@@ -87,8 +87,8 @@ To restore the database:
 2. Restore D1 with Time Travel, which overwrites it in place, and apply any migrations the restored copy lacks: `npx wrangler d1 migrations apply DB --remote`.
 3. Sign everyone out: the restored sessions table can bring back sessions that had ended, such as ones closed by Log out everywhere or a passkey removal. Run `node bin/kaku.mjs end-sessions` (add `--dry-run` first to see the command), which ends every session and cancels pending email changes. You are signed out too; sign in again with a passkey or an emailed code.
 4. Raise the recovery number in the same panel.
-5. Make live a site version from the time you restored to.
-6. Turn maintenance mode off.
+5. Turn maintenance mode off.
+6. At once, make live a site version from the time you restored to.
 7. Check Users again: people, roles, passkeys and sign-in emails are as they were at the time you restored to, so anyone removed, disabled or changed since then needs the change made again.
 
 ## Develop

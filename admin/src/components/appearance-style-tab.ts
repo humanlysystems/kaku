@@ -91,7 +91,7 @@ const roundedRow = (store: AppearanceStore): HTMLElement => draftSwitch(store, "
 const FRAMES: { value: PhotoSettings["frame"]; label: string }[] = [
   { value: "none", label: "None" },
   { value: "thin", label: "Thin border" },
-  { value: "wide", label: "Wide white border" },
+  { value: "wide", label: "Wide border" },
   { value: "polaroid", label: "Polaroid" },
 ];
 
@@ -214,7 +214,7 @@ function fontsGroup(store: AppearanceStore): HTMLElement {
   return group(
     "Fonts",
     [fontRow(store, "headingFont", "Headings", theme.fonts.heading), fontRow(store, "bodyFont", "Body text", theme.fonts.body), segmentedRow(store, "textSize", rowText("Text size", undefined, uid("ap-size")), TEXT_SIZES)],
-    "The theme’s own fonts come first in each menu, two weights each, then the fonts you upload.",
+    "The theme’s own fonts come first in each menu, then the fonts you upload.",
   );
 }
 
@@ -241,7 +241,7 @@ export function styleTab(store: AppearanceStore): HTMLElement {
   yours = yourFontsGroup(store, redrawFonts);
   return columns(
     [
-      group("Colour", [modeRow(store), accentRow(store)], "Minimal supports light, dark and automatic. Night and Satori are dark only and Iki and Ma are light only; with one of them, this row shows “Dark only” or “Light only” instead of a choice."),
+      group("Colour", [modeRow(store), accentRow(store)], "Minimal and Reference support light, dark and automatic. Every other built-in theme has one mode, and this row then shows “Dark only” or “Light only” instead of a choice."),
       fonts,
       yours,
       textGroup(store),
@@ -254,6 +254,6 @@ export function styleTab(store: AppearanceStore): HTMLElement {
       ]),
       photosGroup(store),
     ],
-    aside("Preview", preview(store), h("span", { class: "ap-row-hint" }, "Theme fonts and your fonts are both served from your own site, never a font service.")),
+    aside("Preview", preview(store), h("span", { class: "ap-row-hint" }, "No font comes from a font service. Your fonts and most theme fonts are served from your own site; Charter and Georgia come from the visitor’s device.")),
   );
 }

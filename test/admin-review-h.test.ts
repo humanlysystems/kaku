@@ -28,6 +28,15 @@ beforeAll(async () => {
 const ZONE = { zone: "Europe/London", isSite: true };
 
 describe("a published post's date", () => {
+  it("says the address stays only while it does", () => {
+    const field = when.publishedDateField("2026-03-14T08:30:00.000Z", ZONE, "yoursite.example/a");
+    const text = () => (field.element as FakeElement).textContent;
+    expect(text()).toContain("Its address stays the same: yoursite.example/a.");
+    field.addressIs(null);
+    expect(text()).not.toContain("address");
+    expect(text()).toContain("moves the post to its new place in lists and the feed.");
+  });
+
   it("refuses to publish while the date is cleared, and shows the field's error", () => {
     const field = when.publishedDateField("2026-03-14T08:30:00.000Z", ZONE, "yoursite.example/a");
     const element = field.element as FakeElement;
@@ -64,7 +73,7 @@ describe("the time zone of publishing dates", () => {
 });
 
 describe("a Photo post's cover in the publish step", () => {
-  const photoPost = { entry: { type: "post", status: "draft" }, draft: { fields: { format: "photo" } }, firstPhoto: "/media/harbour.jpg" };
+  const photoPost = { entry: { type: "post", status: "draft" }, draft: { fields: { format: "photo" } }, firstPhoto: () => "/media/harbour.jpg" };
 
   it("shows the first photo as the cover when none is chosen", () => {
     const [image, label] = publish.coverStandIn(photoPost) as FakeElement[];
@@ -75,8 +84,8 @@ describe("a Photo post's cover in the publish step", () => {
   });
 
   it("says how lists and feeds use a photo post", () => {
-    expect(publish.previewNote(photoPost)).toBe("A photo post shows as its first photo in lists, with no excerpt. The excerpt, if you write one, is used in feeds and link previews.");
-    expect(publish.previewNote({ ...photoPost, draft: { fields: {} } })).toMatch(/^The preview title, description and excerpt change/);
+    expect(publish.previewNote(photoPost)).toBe("A photo post shows as its cover in lists, or its first photo when it has none, with no excerpt. The excerpt, if you write one, is used in feeds and link previews.");
+    expect(publish.previewNote({ ...photoPost, draft: { fields: {} } })).toMatch(/^The preview title and description change search results/);
   });
 });
 

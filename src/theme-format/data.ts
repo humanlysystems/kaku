@@ -413,8 +413,8 @@ function headerLinks(links: readonly MenuLink[]): TemplateHeaderLink[] {
 }
 
 /**
- * Each option the theme declares, at its first value. No Appearance › Style mock shows a control for
- * theme options, so there is no stored choice to read.
+ * Each option the theme declares, at its first value. Appearance has no control for theme options, so
+ * there is no stored choice to read.
  */
 function optionValues(manifest: ThemeManifest): Record<string, string | boolean> {
   return Object.fromEntries((manifest.options ?? []).flatMap((option) => (option.values[0] === undefined ? [] : [[option.name, option.values[0]]])));

@@ -239,3 +239,7 @@ main > .stack { max-width: none; padding-inline: 0; }
   .block-foot { order: 0; margin: 0; }
   .tiles, .view-home .home-projects .tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Pages and projects have no photo behind their head, so it starts below the site header. */
+:is(.page-entry, .project-entry) .entry-head { display: flex; flex-direction: column; gap: 12px; margin-top: 0; }
+:is(.page-entry, .project-entry) .entry-head::before { content: none; }

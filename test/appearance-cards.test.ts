@@ -55,7 +55,21 @@ describe("the built-in theme cards", () => {
       expect(tab.factRows(theme, false).map(([term]) => term), card.name).toEqual(card.facts.map(([term]) => term));
       const homePage = card.facts.find(([term]) => term === "Home page");
       if (homePage) expect(theme.homePage, card.name).toBe(homePage[1]);
+      const menu = card.facts.find(([term]) => term === "Header menu");
+      if (menu) expect(tab.factRows(theme, false).find(([term]) => term === "Header menu"), card.name).toEqual(menu);
     }
+  });
+
+  it("name the places each theme can draw the header menu", () => {
+    const places = (name: string) => themes.menuPlacesText(themes.THEMES.find((theme) => theme.name === name)!);
+    expect([places("byline"), places("index"), places("minimal")]).toEqual(["top only", "left or right", "top, left or right"]);
+    expect(themes.THEMES.filter((theme) => theme.menuPlaces.length === 1)).toHaveLength(19);
+  });
+
+  it("take a place the theme cannot draw as the theme's own, and leave off alone", () => {
+    const at = (name: string, saved: string) => themes.menuPlacementIn(themes.THEMES.find((theme) => theme.name === name)!, saved);
+    expect([at("byline", "left"), at("byline", "off"), at("index", "top"), at("index", "left"), at("minimal", "right")]).toEqual(["top", "off", "right", "left", "right"]);
+    expect(themes.menuPlacementIn({ menuDefault: "off", menuPlaces: ["left"] }, "top")).toBe("left");
   });
 
   it("list kind and fonts under a category", () => {

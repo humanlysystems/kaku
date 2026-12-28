@@ -2,6 +2,7 @@
 // what is on the site, SEO health, what is coming up, recent activity and drafts to finish. Everything
 // here is read from Kaku's own tables; visitor numbers and Cloudflare usage are not.
 
+import { entryTitle, FROZEN_TITLE_COLUMNS_SQL } from "../content/note";
 import { dayKey, monthKey, zoneOffsetMinutes } from "../lib/month";
 import { nowIso } from "../lib/time";
 
@@ -152,36 +153,52 @@ async function entryCheck(db: D1Database, id: SeoCheckId, failingSql: string, ch
   return { id, failing: counts?.failing ?? 0, checked: counts?.checked ?? 0, first: first ?? null };
 }
 
+/** A Photo post without a cover is shared with its first photo from Media (toEntry in src/render/site.ts). */
+const HAS_FIRST_PHOTO = `CASE WHEN json_valid(fields_json) THEN COALESCE(json_extract(fields_json, '$.format'), '') = 'photo' ELSE 0 END AND instr(body_json, '"src":"/media/') > 0`;
+
+/** hasOwnPage (src/render/entry-fields.ts) for a publication `p` in SQL. */
+const PROJECT_FIELDS = "json_extract(p.data_json, '$.fields_json')";
+const HAS_OWN_PAGE = `(json_extract(p.data_json, '$.type') != 'project' OR CASE WHEN json_valid(${PROJECT_FIELDS}) THEN json_type(${PROJECT_FIELDS}, '$.ownPage') = 'true' ELSE 0 END)`;
+
 /**
  * Links in what is published that point at an address no longer on the site: an entry that was
  * unpublished, moved to the trash or never published, with no redirect and no other entry there now.
- * A scheduled entry's address counts as on the site, since it goes live on its own.
+ * An entry counts at every address it was published at, also one it left when Make live went back to an older one:
+ * path_holds has them. `servedOf` says what the live site answers. An address that is on its way there counts too: a
+ * page published just now, and a scheduled one, which goes live on its own.
  */
-async function goneLinks(db: D1Database, origin: string): Promise<SeoCheck> {
-  const gone = await all<{ path: string }>(
+async function goneLinks(db: D1Database, { origin, servedOf }: Pick<SeoInput, "origin" | "servedOf">): Promise<SeoCheck> {
+  const departed = await all<{ path: string }>(
     db
       .prepare(
-        `SELECT DISTINCT e.public_path AS path FROM entries e
-         WHERE (e.deleted_at IS NOT NULL OR e.status = 'draft')
-           AND NOT EXISTS (SELECT 1 FROM entries live WHERE live.public_path = e.public_path AND live.deleted_at IS NULL AND live.status IN ('published', 'scheduled'))
-           AND NOT EXISTS (SELECT 1 FROM redirects r WHERE r.from_path = e.public_path)
-         LIMIT ?`,
-      )
-      .bind(GONE_PATHS_CHECKED),
+        `WITH on_site AS MATERIALIZED (
+           SELECT h.path FROM entries e JOIN path_holds h ON h.holder_kind = 'publication' AND h.holder_id IN (e.published_publication_id, e.scheduled_publication_id)
+             JOIN entry_publications p ON p.id = h.holder_id
+           WHERE e.deleted_at IS NULL AND ${HAS_OWN_PAGE}
+         ), departed AS (
+           SELECT public_path AS path FROM entries WHERE deleted_at IS NOT NULL OR status = 'draft'
+           UNION SELECT path FROM path_holds WHERE holder_kind = 'publication'
+         )
+         SELECT path FROM departed
+         WHERE path NOT IN (SELECT path FROM on_site)
+           AND NOT EXISTS (SELECT 1 FROM redirects r WHERE r.from_path = departed.path)`,
+      ),
   );
+  const served = await servedOf(departed.map(({ path }) => path));
+  const gone = departed.filter(({ path }) => !served.has(path)).slice(0, GONE_PATHS_CHECKED);
   const checked = (await db.prepare(`SELECT COUNT(*) AS n FROM entries WHERE status = 'published' AND deleted_at IS NULL`).first<{ n: number }>())?.n ?? 0;
   if (gone.length === 0) return { id: "goneLinks", failing: 0, checked, first: null };
   // instr() narrows the rows in SQL; the pattern then makes sure the path is a whole link address,
   // so /walk does not match a link to /walking.
-  const linking = await db.batch<{ id: string; type: EntryKind; title: string; data_json: string }>(
+  const linking = await db.batch<{ id: string; type: EntryKind; title: string; body_json: string | null; data_json: string }>(
     gone.map(({ path }) =>
-      db.prepare("SELECT e.id, e.type, e.title, p.data_json FROM entries e JOIN entry_publications p ON p.id = e.published_publication_id WHERE e.status = 'published' AND e.deleted_at IS NULL AND instr(p.data_json, ?) > 0 ORDER BY e.published_at DESC").bind(path),
+      db.prepare(`SELECT e.id, e.type, e.title, CASE WHEN e.type = 'note' THEN e.body_json END AS body_json, p.data_json FROM entries e JOIN entry_publications p ON p.id = e.published_publication_id WHERE e.deleted_at IS NULL AND instr(p.data_json, ?) > 0 ORDER BY e.published_at DESC`).bind(path),
     ),
   );
   const broken = new Map<string, { id: string; type: EntryKind; title: string }>();
   gone.forEach(({ path }, index) => {
     const address = new RegExp(`href\\\\?":\\\\?"(?:${escapeRegExp(origin)})?${escapeRegExp(path)}/?(?:[?#][^"\\\\]*)?\\\\?"`);
-    for (const row of linking[index]?.results ?? []) if (address.test(row.data_json)) broken.set(row.id, { id: row.id, type: row.type, title: row.title });
+    for (const row of linking[index]?.results ?? []) if (address.test(row.data_json)) broken.set(row.id, { id: row.id, type: row.type, title: entryTitle(row) });
   });
   const [first] = broken.values();
   return { id: "goneLinks", failing: broken.size, checked, first: first ?? null };
@@ -191,6 +208,8 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 
 interface SeoInput {
   origin: string;
+  /** The paths among these that the live site answers, with a page or a redirect. */
+  servedOf: (paths: readonly string[]) => Promise<Set<string>>;
   noindex: boolean;
   filesFresh: boolean;
 }
@@ -204,10 +223,10 @@ async function seoHealth(db: D1Database, input: SeoInput & { timeZone: string; n
 /** Every SEO check and the score they make. */
 async function seoChecks(db: D1Database, input: SeoInput): Promise<{ score: number; checks: SeoCheck[] }> {
   const [description, longTitles, socialImage, links, alt, duplicates] = await Promise.all([
-    entryCheck(db, "description", "TRIM(seo_description) = '' AND TRIM(excerpt) = ''"),
+    entryCheck(db, "description", "TRIM(seo_description) = '' AND TRIM(preview_description) = '' AND TRIM(excerpt) = ''"),
     entryCheck(db, "longTitles", `length(${SEARCH_TITLE}) > ${LONG_TITLE_CHARS}`),
-    entryCheck(db, "socialImage", "cover_media_id IS NULL", "status = 'published' AND deleted_at IS NULL AND type = 'post'"),
-    goneLinks(db, input.origin),
+    entryCheck(db, "socialImage", `cover_media_id IS NULL AND NOT (${HAS_FIRST_PHOTO})`, "status = 'published' AND deleted_at IS NULL AND type = 'post'"),
+    goneLinks(db, input),
     db.prepare("SELECT COUNT(*) AS checked, SUM(CASE WHEN TRIM(alt) = '' THEN 1 ELSE 0 END) AS failing FROM media WHERE trashed_at IS NULL AND mime LIKE 'image/%'").first<{ checked: number; failing: number | null }>(),
     db.prepare(`SELECT COUNT(*) AS checked, (SELECT COALESCE(SUM(n), 0) FROM (SELECT COUNT(*) AS n FROM entries WHERE ${LISTED} GROUP BY lower(${SEARCH_TITLE}) HAVING COUNT(*) > 1)) AS failing FROM entries WHERE ${LISTED}`).first<{ checked: number; failing: number }>(),
   ]);
@@ -245,11 +264,13 @@ export async function recordSeoScore(db: D1Database, input: SeoInput & { timeZon
 /** A note has no title, so lists name it by the start of its text. */
 const LIST_TITLE = "CASE WHEN type = 'note' THEN substr(COALESCE(note_text, ''), 1, 80) ELSE title END";
 
+/** What goes out next, by what its scheduled copy is called: the draft may have changed since. */
 async function upcoming(db: D1Database, viewer: Viewer) {
-  const mine = viewer.seesAll ? "" : " AND created_by = ?";
-  return all<{ id: string; type: EntryKind; title: string; scheduledFor: string }>(
-    db.prepare(`SELECT id, type, ${LIST_TITLE} AS title, scheduled_for AS scheduledFor FROM entries WHERE status = 'scheduled' AND deleted_at IS NULL AND scheduled_for >= ?${mine} ORDER BY scheduled_for LIMIT ?`).bind(nowIso(), ...(viewer.seesAll ? [] : [viewer.userId]), UPCOMING_LIMIT),
+  const mine = viewer.seesAll ? "" : " AND e.created_by = ?";
+  const rows = await all<{ id: string; type: EntryKind; title: string; body_json: string | null; scheduledFor: string }>(
+    db.prepare(`SELECT e.id, ${FROZEN_TITLE_COLUMNS_SQL}, e.scheduled_for AS scheduledFor FROM entries e JOIN entry_publications p ON p.id = e.scheduled_publication_id WHERE e.deleted_at IS NULL AND e.scheduled_for >= ?${mine} ORDER BY e.scheduled_for LIMIT ?`).bind(nowIso(), ...(viewer.seesAll ? [] : [viewer.userId]), UPCOMING_LIMIT),
   );
+  return rows.map(({ body_json, ...row }) => ({ ...row, title: entryTitle({ ...row, body_json }) }));
 }
 
 async function draftsToFinish(db: D1Database, viewer: Viewer) {
@@ -292,6 +313,7 @@ export interface InsightsInput {
   period: DashboardPeriod;
   timeZone: string;
   origin: string;
+  servedOf: SeoInput["servedOf"];
   noindex: boolean;
   /** True when a site version is live and no update gave up since. */
   filesFresh: boolean;
@@ -306,7 +328,7 @@ export async function dashboardInsights(db: D1Database, viewer: Viewer, input: I
     periodCounts(db, viewer, window, input.timeZone, now),
     monthlyByKind(db, viewer, input.timeZone, now),
     onTheSite(db),
-    viewer.seesAll ? seoHealth(db, { origin: input.origin, noindex: input.noindex, filesFresh: input.filesFresh, timeZone: input.timeZone, now }) : Promise.resolve(null),
+    viewer.seesAll ? seoHealth(db, { origin: input.origin, servedOf: input.servedOf, noindex: input.noindex, filesFresh: input.filesFresh, timeZone: input.timeZone, now }) : Promise.resolve(null),
     upcoming(db, viewer),
     draftsToFinish(db, viewer),
     viewer.seesActivity ? activity(db) : Promise.resolve(null),

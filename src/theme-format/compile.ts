@@ -132,8 +132,10 @@ function checkTemplates(manifest: ThemeManifest, templates: ThemeBundle["templat
   return [...served].flatMap(([file, names]) => checkTemplate(file, mergedSchema(names.map((name) => templateSchema(name, manifest))), { partials, assets, budget }));
 }
 
-/** Reads and checks a theme folder. Returns the bundle, or every mistake found with its file and line. */
-/** `budget` is shared with the upload's own later checks, so one upload has one step and error limit. */
+/**
+ * Reads and checks a theme folder. Returns the bundle, or every mistake found with its file and line. `budget` is
+ * shared with the upload's own later checks, so one upload has one step and error limit.
+ */
 export function compileTheme(name: string, files: ThemeFiles, budget: CheckBudget = new CheckBudget()): { bundle: ThemeBundle; errors: [] } | { bundle: null; errors: TemplateError[] } {
   const manifestText = textOf(files, "theme.json");
   if (manifestText === null) return { bundle: null, errors: [new TemplateError("theme.json", null, "is missing.")] };

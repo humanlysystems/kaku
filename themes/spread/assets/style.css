@@ -247,3 +247,10 @@ main { flex: 1; padding-bottom: 96px; }
   .note-entry .nt.prose p { font-size: 1.1875rem; }
   .note-entry .nt.prose blockquote p { font-size: 1.375rem; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }
+
+/* The text of a page or project starts at the same edge as its title. */
+:is(.page-entry, .project-entry) > .col { margin-inline: 0; }

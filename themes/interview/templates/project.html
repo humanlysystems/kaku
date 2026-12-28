@@ -14,8 +14,12 @@
 {{#if entry.cover}}
 <span class="shot page-portrait project-print"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 900px) 240px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>
 {{/if}}
+{{#if entry.project.hasDetails}}{{> project-details}}{{/if}}
 </div>
 <div class="entry-main">
+{{#if entry.project.photos}}
+<section class="project-photos" aria-label="Photos, {{entry.project.photos}}">{{entry.project.gallery}}</section>
+{{/if}}
 <div class="prose">{{entry.html}}</div>
 {{#if share.belowPost}}
 <div class="page-share">{{> kaku/share}}</div>

@@ -50,10 +50,10 @@ export async function requireStillSignedIn(context: ApiContext): Promise<Session
 
 export const hasRole = (context: ApiContext, role: Role): boolean => context.session?.user.role === role;
 
-/** Audit actions that also keep the approximate place, for "Where" in the sign-in history. */
-const PLACED_ACTIONS: ReadonlySet<string> = new Set(["sign_in"]);
+/** Audit actions that also keep the approximate place, for "Where" in the sign-in history, which lists both. */
+const PLACED_ACTIONS: ReadonlySet<string> = new Set(["sign_in", "reauth"]);
 
-/** An audit statement filled in with the request's user, IP prefix and browser, and for a sign-in its approximate place. */
+/** An audit statement filled in with the request's user, IP prefix and browser, and for a sign-in or a confirmation its approximate place. */
 export const auditFor = (context: ApiContext, event: Omit<AuditEvent, "userId" | "ipPrefix" | "userAgent" | "place"> & { userId?: string | null }, onlyIf?: SqlCondition) =>
   auditStatement(context.env.DB, { userId: context.session?.user.id ?? null, ...event, ipPrefix: ipPrefix(context.ip), userAgent: userAgent(context.request), place: PLACED_ACTIONS.has(event.action) ? approximatePlace(context.request) : "" }, onlyIf);
 

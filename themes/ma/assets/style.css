@@ -435,7 +435,8 @@ p.label{margin:0}
 .intro .label{font-size:11px}
 .intro-title{font-size:34px;line-height:1.15;letter-spacing:0.08em}
 .features{gap:56px}
-.feature,.features>.feature:nth-child(even){flex-direction:column;align-items:stretch;gap:12px}
+/* A grid, because a column of flex items lets the photo shrink to nothing and slide over its text. */
+.feature,.features>.feature:nth-child(even){display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .feature-photo{flex:none}
 .feature-text{flex:none;max-width:none;padding:0;gap:12px}
 .feature .label{font-size:11px}
@@ -579,3 +580,6 @@ p.label{margin:0}
   .note-nav .entry-nav-all { order: 3; flex-basis: 100%; margin: 0; }
   .note-nav .entry-nav-earlier, .note-nav .entry-nav-later { flex: 1 1 45%; }
 }
+
+/* A project's photos, set apart as its pictures are. */
+.project-photos .gallery{margin:0;gap:24px}

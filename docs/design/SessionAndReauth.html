@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaku mock: confirm it's you on opening, session limits</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{--ground:#f5f5f7;--panel:#fff;--line:#e3e3e8;--line-soft:#efeff2;--line-strong:#8e8e93;--text:#1d1d1f;--text-2:#3a3a3c;--text-3:#636366;--strong:#1d1d1f;--on-strong:#fff;--accent:#c2410c;--danger:#b3261e;--rail:#f0f0f3;--focus:#1d1d1f;
+  --backdrop-tint:rgba(29,29,31,0.14);--shadow-float:0 0 0 1px rgba(0,0,0,.05),0 18px 50px rgba(0,0,0,.14);--spring:cubic-bezier(.2,.8,.2,1);color-scheme:light}
+:root[data-theme="dark"]{--ground:#1c1c1e;--panel:#28282b;--line:#3a3a3e;--line-soft:#333337;--line-strong:#7c7c82;--text:#ececee;--text-2:#c7c7cc;--text-3:#a1a1a6;--strong:#ececee;--on-strong:#1d1d1f;--accent:#ff9a66;--danger:#ff6b61;--rail:#232326;--focus:#ececee;
+  --backdrop-tint:rgba(0,0,0,0.30);--shadow-float:0 0 0 1px rgba(255,255,255,.08),0 18px 50px rgba(0,0,0,.35);color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0;font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif;background:var(--ground);color:var(--text)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mockbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#000;color:#fff;font-size:13px}
+.mockbar button{font:inherit;font-size:12px;padding:6px 12px;border-radius:14px;border:1px solid #555;background:#222;color:#fff;cursor:pointer}
+.mockbar button[aria-pressed="true"]{background:#fff;color:#000}
+.mockbar .sp{flex:1}
+.app{display:flex;min-height:calc(100vh - 46px)}
+.rail{width:56px;flex-shrink:0;background:var(--rail)}
+main{flex:1;min-width:0;padding:32px 40px 48px;display:flex;flex-direction:column;gap:20px;max-width:900px}
+h1{margin:0;font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.025em}
+.crumb{font-size:13px;color:var(--text-3)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 18px;border:0;border-radius:18px;background:var(--strong);color:var(--on-strong);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.btn:active{transform:scale(.97)}
+.btn2{background:transparent;color:var(--text);border:1px solid var(--line-strong);font-weight:500}
+.btn-danger{background:transparent;color:var(--danger);border:1px solid var(--danger);font-weight:500}
+.wide{width:100%;min-height:42px;border-radius:21px}
+h2{margin:0 0 8px 16px;font-size:13px;font-weight:600;color:var(--text-3)}
+.grp{background:var(--panel);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 16px;border-bottom:1px solid var(--line-soft)}
+.row:last-child{border-bottom:0}
+.lbl{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0}
+.hint{font-size:12px;line-height:1.4;color:var(--text-3)}
+.note{margin:8px 16px 0;font-size:12px;line-height:1.45;color:var(--text-3)}
+input,select{height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel);font:inherit;font-size:14px;color:var(--text)}
+.field{width:46%;flex-shrink:0}
+nav.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+nav.tabs a{padding:10px 14px;font-size:13px;font-weight:500;color:var(--text-2);text-decoration:none}
+nav.tabs a[aria-current]{font-weight:600;color:var(--text);box-shadow:inset 0 -2px 0 var(--text)}
+.screen[hidden]{display:none}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:var(--strong);color:var(--on-strong);font-size:13px;font-weight:500}
+
+/* The one change every dialog shares: the page behind is blurred and lightly dimmed. */
+dialog{border:0;padding:0;width:min(420px,calc(100vw - 32px));border-radius:18px;background:var(--panel);color:var(--text);box-shadow:var(--shadow-float)}
+dialog::backdrop{background:var(--backdrop-tint);backdrop-filter:blur(10px) saturate(120%);-webkit-backdrop-filter:blur(10px) saturate(120%)}
+dialog[open]{animation:pop .26s var(--spring)}
+dialog[open]::backdrop{animation:fade .2s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){dialog[open],dialog[open]::backdrop{animation:none}}
+@media (prefers-reduced-transparency:reduce){dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(29,29,31,.4)}}
+.dbody{padding:26px 26px 22px;display:flex;flex-direction:column;gap:14px}
+.dtitle{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.dtext{margin:0;font-size:14px;line-height:1.5;color:var(--text-2)}
+.code{width:100%;height:48px;text-align:center;font-size:22px;letter-spacing:.4em;font-variant-numeric:tabular-nums}
+.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.err{margin:0;font-size:13px;color:var(--danger)}
+.link{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--accent);cursor:pointer;align-self:center}
+</style>
+</head>
+<body>
+<div class="mockbar" role="toolbar" aria-label="Mock controls">
+  <strong>Mock</strong>
+  <button type="button" data-screen="cf" aria-pressed="true">1. Open Cloudflare usage (sign-in older than 10 min)</button>
+  <button type="button" data-screen="sec" aria-pressed="false">2. Settings › Security</button>
+  <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="haspk" style="height:auto"> Has a passkey</label>
+  <span class="sp"></span>
+  <button type="button" id="theme" aria-pressed="false">Dark</button>
+</div>
+
+<div class="app">
+  <div class="rail" aria-hidden="true"></div>
+
+  <main class="screen" id="cf">
+    <div class="head"><div><div class="crumb">Integrations</div><h1>Cloudflare usage</h1></div><button class="btn" type="button" id="cfsave">Save</button></div>
+    <section>
+      <h2>Account</h2>
+      <div class="grp">
+        <label class="row"><span class="lbl">Account ID<span class="hint">On the Cloudflare dashboard, under your account name</span></span><input class="field" type="text" placeholder="32 letters and digits"></label>
+        <label class="row"><span class="lbl">API token<span class="hint">My Profile › API Tokens › Create Token, with Account Analytics: Read only. Stored encrypted and never shown again</span></span><input class="field" type="password" placeholder="Paste the API token"></label>
+      </div>
+      <p class="note">The dashboard then shows visits from Cloudflare Web Analytics and what this site used this month.</p>
+    </section>
+    <section>
+      <h2>Remove</h2>
+      <div class="grp"><div class="row"><span class="lbl">Remove Cloudflare usage<span class="hint">Deletes the token and takes visits and usage off the dashboard.</span></span><button class="btn btn-danger" type="button" id="cfremove">Remove</button></div></div>
+    </section>
+  </main>
+
+  <main class="screen" id="sec" hidden>
+    <div class="head"><h1>Settings</h1><button class="btn" type="button" id="secsave">Save changes</button></div>
+    <nav class="tabs" aria-label="Settings sections"><a href="#">General</a><a href="#">Reading</a><a href="#">SEO</a><a href="#">Email &amp; forms</a><a href="#">Site versions</a><a href="#" aria-current="page">Security</a></nav>
+    <section>
+      <h2>Admin address</h2>
+      <div class="grp"><label class="row"><span class="lbl">Admin address<span class="hint">Where this admin lives. After a change the old address answers like any missing page.</span></span><input class="field" type="text" value="/ctrl"></label></div>
+    </section>
+    <section>
+      <h2>Sessions</h2>
+      <div class="grp">
+        <label class="row"><span class="lbl">Sign out after no activity<span class="hint">Anyone who leaves the admin alone this long is signed out and signs in again.</span></span>
+          <select><option selected>15 minutes</option><option>30 minutes</option><option>1 hour</option><option>4 hours</option><option>8 hours</option></select></label>
+        <label class="row"><span class="lbl">Longest session<span class="hint">Everyone signs in again after this, even while working.</span></span>
+          <select><option>12 hours</option><option selected>24 hours</option><option>3 days</option><option>7 days</option></select></label>
+      </div>
+      <p class="note">Longer limits leave a forgotten signed-in browser open for longer.</p>
+    </section>
+    <section>
+      <h2>Sign-in</h2>
+      <div class="grp">
+        <div class="row"><span class="lbl">Emailed codes for owners<span class="hint">Off once owners have a passkey. Turn on to let owners sign in with an emailed code again.</span></span><span class="hint">switch</span></div>
+        <div class="row"><span class="lbl">Email me about new sign-ins<span class="hint">Each owner gets an email when their account signs in on a new device or browser.</span></span><span class="hint">switch</span></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Confirm it's you: shown as soon as a protected page opens, before anything is typed. -->
+<dialog id="reauth" aria-labelledby="ra-t" aria-describedby="ra-d">
+  <div class="dbody">
+    <h2 class="dtitle" id="ra-t">Confirm it’s you</h2>
+    <p class="dtext" id="ra-d">Changing integrations needs a sign-in in the last 10 minutes. Your last one was 18 hours ago.</p>
+    <div id="ra-start" style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn wide" type="button" id="ra-pk">Use your passkey</button>
+      <button class="btn wide" type="button" id="ra-email">Email me a code</button>
+    </div>
+    <form id="ra-code" hidden style="display:flex;flex-direction:column;gap:10px">
+      <label class="dtext" for="ra-in">We sent a 6-digit code to a••••@yoursite.example.</label>
+      <input class="code" id="ra-in" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+      <p class="err" id="ra-err" hidden>That code is not right. Check the email and try again.</p>
+      <button class="btn wide" type="submit">Confirm</button>
+      <button class="link" type="button" id="ra-resend">Send a new code</button>
+    </form>
+    <div class="actions"><button class="btn btn2" type="button" id="ra-cancel">Cancel</button></div>
+  </div>
+</dialog>
+
+<!-- Every other dialog uses the same backdrop. -->
+<dialog id="remove" aria-labelledby="rm-t">
+  <div class="dbody">
+    <h2 class="dtitle" id="rm-t">Remove Cloudflare usage?</h2>
+    <p class="dtext">The token is deleted, and visits and usage leave the dashboard.</p>
+    <div class="actions"><button class="btn btn2" type="button" data-close>Cancel</button><button class="btn" type="button" data-close>Remove</button></div>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const reauth = $("reauth"), remove = $("remove");
+let toastTimer;
+function toast(text){ document.querySelector(".toast")?.remove(); const t=document.createElement("div"); t.className="toast"; t.role="status"; t.textContent=text; document.body.append(t); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.remove(),2200); }
+function resetReauth(){ $("ra-start").hidden=false; $("ra-code").hidden=true; $("ra-err").hidden=true; $("ra-in").value=""; $("ra-pk").hidden=!$("haspk").checked; $("ra-email").className=$("haspk").checked?"btn btn2 wide":"btn wide"; }
+function show(screen){
+  document.querySelectorAll(".mockbar [data-screen]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.screen===screen)));
+  document.querySelectorAll(".screen").forEach(s=>s.hidden = s.id!==screen);
+  if (reauth.open) reauth.close();
+  // Opening the protected page asks first, so nothing typed can be lost.
+  if (screen==="cf"){ resetReauth(); reauth.showModal(); }
+}
+document.querySelectorAll(".mockbar [data-screen]").forEach(b=>b.onclick=()=>show(b.dataset.screen));
+$("haspk").onchange=()=>{ if(reauth.open) resetReauth(); };
+$("theme").onclick=()=>{ const dark=document.documentElement.dataset.theme!=="dark"; document.documentElement.dataset.theme=dark?"dark":"light"; $("theme").setAttribute("aria-pressed",String(dark)); };
+$("ra-pk").onclick=()=>{ reauth.close(); toast("Confirmed. You can make changes for 10 minutes."); };
+$("ra-email").onclick=()=>{ $("ra-start").hidden=true; $("ra-code").hidden=false; $("ra-in").focus(); };
+$("ra-resend").onclick=()=>toast("A new code is on its way.");
+$("ra-code").onsubmit=(e)=>{ e.preventDefault(); if($("ra-in").value.trim().length!==6){ $("ra-err").hidden=false; $("ra-in").focus(); return; } reauth.close(); toast("Confirmed. You can make changes for 10 minutes."); document.querySelector("#cf input").focus(); };
+$("ra-cancel").onclick=()=>{ reauth.close(); toast("Back to Integrations (Cancel leaves the page)."); };
+reauth.addEventListener("cancel",(e)=>{ e.preventDefault(); $("ra-cancel").click(); });
+$("cfremove").onclick=()=>remove.showModal();
+remove.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>remove.close());
+$("cfsave").onclick=()=>toast("Saved.");
+$("secsave").onclick=()=>toast("Saved.");
+show("cf");
+</script>
+</body>
+</html>

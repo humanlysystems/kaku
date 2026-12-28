@@ -3,6 +3,7 @@
 // waiting comments and new messages, deletes what the design keeps only for a while, and once a day
 // records the month's SEO score for the dashboard to compare with.
 
+import { endLapsedSessionsStatement } from "./auth/session-limits";
 import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH, THEME_UPLOAD_LIMITS } from "./config";
 import { readSettings } from "./db/settings";
 import { checkComment, checkMessage, NO_SENDER } from "./forms/checks";
@@ -40,6 +41,8 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
     await DB.batch([
       DB.prepare("DELETE FROM sign_in_codes WHERE (used_at IS NOT NULL OR expires_at < ?) AND created_at < ?").bind(now, isoBefore(KEEP.usedCodesDays * DAY_MS)),
       DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(now),
+      // A session that ran out is marked ended here, so it is kept as long after its end as any other.
+      endLapsedSessionsStatement(DB),
       DB.prepare("DELETE FROM sessions WHERE (ended_at IS NOT NULL AND ended_at < ?) OR expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS), isoBefore(KEEP.endedSessionsDays * DAY_MS)),
       DB.prepare("DELETE FROM invites WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
       DB.prepare("DELETE FROM email_changes WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),

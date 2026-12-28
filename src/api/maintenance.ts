@@ -6,10 +6,11 @@ import { auditFor, requireCapability, requireRecentSignIn, requireSession, type 
 import { asBody, bool } from "../http/validate";
 import { conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
+import { REAUTH_PATHS } from "./reauth";
 import { publisherStub } from "../publisher/dispatch";
 
-/** Paths that keep working during maintenance: these routes, and everything under /auth. */
-export const MAINTENANCE_ROUTES = new Set(["/maintenance", "/maintenance/recovery"]);
+/** Paths that keep working during maintenance: these routes, confirming it's you for them, and everything under /auth. */
+export const MAINTENANCE_ROUTES = new Set<string>(["/maintenance", "/maintenance/recovery", ...REAUTH_PATHS]);
 
 /**
  * `publishing` is true while a Publisher run is still at work. One under way when maintenance went

@@ -214,3 +214,16 @@ main { flex: 1; padding-bottom: 96px; }
   .intro { padding-top: 220px; }
   .intro-title, .entry-title, .list-title { font-size: 1.875rem; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }
+
+/* A page or project is narrower than the window and sits left, so its sky band is measured from the
+   main area, which is centred. */
+main { position: relative; }
+:is(.page-entry, .project-entry) { padding-top: 0; }
+:is(.page-entry, .project-entry) .entry-head { position: static; }
+
+/* Only posts run along the dashed route, so headings elsewhere start at the text's edge. */
+.more-posts > .block-title, :is(.page-entry, .project-entry) .prose h2 { margin-left: 0; }

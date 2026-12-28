@@ -3,8 +3,12 @@
 // vitest.config.ts points #admin at admin/src.
 
 declare module "#admin/api" {
-  export const apiConfig: { base: string };
+  export const apiConfig: { base: string; onSignedOut: () => void | Promise<void>; onOtherPerson: (path?: string) => void; sessionState: () => string };
+  export const api: { get(path: string, options?: { background?: boolean; quiet?: boolean }): Promise<unknown>; post(path: string, body?: unknown, options?: { unless?: AbortSignal }): Promise<unknown>; put(path: string, body: unknown): Promise<unknown>; delete(path: string): Promise<unknown>; upload(path: string, file: ArrayBuffer): Promise<unknown>; form(path: string, form: FormData): Promise<unknown> };
+  export const pageOwner: { id: string | null };
+  export const lastActivity: { reportedAt: number };
   export class ApiError extends Error {
+    constructor(status: number, body: { error: string; message: string; field?: string });
     status: number;
   }
 }
@@ -14,11 +18,14 @@ declare module "#admin/components/settings-save" {
 }
 
 declare module "#admin/components/appearance-state" {
+  export const openDraft: { store: AppearanceStore | null };
   export class AppearanceStore {
     static load(): Promise<AppearanceStore>;
+    appearance: { theme: string };
     sections: { path: string; layout: string; layoutOptions: object }[];
     get theme(): { layouts: { id: string }[] };
     switchTheme(name: string): void;
+    changed(): void;
     save(): Promise<void>;
     dirty(): boolean;
   }
@@ -33,6 +40,9 @@ declare module "#admin/components/format" {
   export function clockTime(iso: string, now?: Date): string;
   export function clockDayTime(iso: string, now?: Date): string;
   export function formatLongDay(date?: Date): string;
+  export function entryDate(entry: { status: string; updated_at: string; published_at: string | null; scheduled_for: string | null }): string;
+  export function siteWeekdayTime(iso: string): string;
+  export function siteDayKey(iso: string): string;
   export function fileSize(bytes: number): string;
   export function firstWords(text: string, max: number): string;
   export function noteCounter(length: number): { text: string; state: "" | "warn" | "over" };
@@ -67,7 +77,7 @@ declare module "#admin/components/passkey-reminder" {
     audience: "owner" | "other";
   }
   export function passkeyReminder(role: "owner" | "editor" | "author", deadline: string | null, invited: boolean): PasskeyReminder | null;
-  export function passkeyReminderPanel(reminder: PasskeyReminder, add: (control: unknown) => void, options: { disabled: boolean }): unknown;
+  export function passkeyReminderPanel(reminder: PasskeyReminder, control: object): unknown;
 }
 
 declare module "#admin/components/appearance-style-tab" {
@@ -115,31 +125,266 @@ declare module "*/deploy-config.mjs" {
 
 // Review fixes to the publish step, the note dates and the entry links, drawn with test/fake-dom.ts.
 declare module "#admin/session" {
-  export const session: { me: { role: "owner" | "editor" | "author" } | null; siteTimeZone: string | null; maintenance: { on: boolean } | null };
+  export function loadMe(signInTo?: string | null): Promise<{ id: string } | null>;
+  export function loadCounts(background?: boolean): Promise<Record<"posts" | "notes" | "pages" | "projects" | "media" | "messages", number>>;
+  export const session: { me: { role: "owner" | "editor" | "author" } | null; siteTimeZone: string | null; keptToCopy: boolean; mustAddPasskey: boolean; passkeyDeadline: string | null; codesAllowed: boolean; maintenance: { on: boolean } | null };
+}
+
+declare module "#admin/components/settings-rows" {
+  export function loadingAfterDelay(holder: object, statusText: string, shapes: () => object): () => void;
+  export function whileLocked<T>(form: unknown[], action: () => Promise<T>): Promise<T>;
+}
+
+declare module "#admin/components/settings-redirects" {
+  export function redirectsGroup(): unknown;
+}
+
+declare module "#admin/components/media-detail" {
+  export function mediaDetail(item: object, actions: { moved: () => void }): unknown;
+  export function altTurn(): number;
+  export function takeAlts(rows: object[], turn: number): void;
+}
+
+declare module "#admin/screens/confirm-email" {
+  const screen: { render(): unknown };
+  export default screen;
+}
+declare module "#admin/components/messages-erase" {
+  export function eraseSection(onErased: () => void): unknown;
+}
+declare module "#admin/screens/account" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+
+declare module "#admin/screens/account-security" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+
+declare module "#admin/screens/pages" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+declare module "#admin/screens/users" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+
+declare module "#admin/screens/signin" {
+  const screen: { render(context: object): Promise<unknown> };
+  export default screen;
+}
+
+declare module "#admin/screens/user" {
+  const screen: {
+    render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown;
+    leaveWarning?: () => string | null;
+  };
+  export default screen;
+}
+
+declare module "#admin/screens/theme-preview" {
+  const screen: { holdsUnsent?: () => boolean };
+  export default screen;
+}
+
+declare module "#admin/screens/appearance" {
+  const screen: { render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown };
+  export default screen;
+}
+
+declare module "#admin/components/ui" {
+  export function toast(message: string, kind?: "info" | "error"): void;
+  export function showFieldError(form: unknown, error: unknown, fields: Record<string, unknown>): boolean;
+}
+
+declare module "#admin/screens/settings" {
+  const screen: {
+    leaveWarning?: () => string | null;
+    render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown;
+  };
+  export default screen;
+}
+
+declare module "#admin/screens/messages" {
+  const screen: {
+    render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown;
+  };
+  export default screen;
+}
+
+declare module "#admin/screens/theme-upload" {
+  const screen: {
+    render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown;
+  };
+  export default screen;
+}
+
+declare module "#admin/components/editor-session" {
+  export class EditorSession {
+    reload(): Promise<void>;
+    dispose(): void;
+  }
+}
+
+declare module "#admin/holds" {
+  export function hold(parts: object[], isGate?: boolean): () => void;
+  export function freeHolds(): void;
+}
+
+declare module "#admin/components/appearance-menu-list" {
+  export function menuList(store: object, location: "header" | "footer", sections: object[]): unknown;
+}
+
+declare module "#admin/components/maintenance" {
+  export function loadMaintenance(background?: boolean): Promise<unknown>;
+}
+
+declare module "#admin/components/colour-switch" {
+  export function saveColours(theme: "light" | "dark" | "auto"): Promise<void>;
+}
+
+declare module "#admin/components/lists-loading" {
+  export function newestLoad(): (load: (isNewest: () => boolean) => Promise<void>) => Promise<void>;
+}
+
+declare module "#admin/components/settings-versions" {
+  export function versionsTab(): { element: unknown };
+}
+
+declare module "#admin/screens/notes" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+
+declare module "#admin/components/item-actions" {
+  export function itemActions(item: string, area: object, reload: () => Promise<unknown>): (control: null, action: () => Promise<unknown>) => Promise<unknown>;
+}
+
+declare module "#admin/components/import-upload" {
+  export function uploadScreen(source: string, initial: object | null): unknown;
+}
+
+declare module "#admin/components/settings-redirects" {
+  export function redirectsGroup(): unknown;
+}
+
+declare module "#admin/components/integration-page" {
+  export function loadIntegrationPage(title: string, build: (data: object) => unknown): unknown;
+  export function integrationPage(parts: { title: string; save?: (saveButton: HTMLButtonElement) => Promise<void>; main: unknown[] }): unknown;
+  export function integrationsChange(action: () => Promise<unknown>, form?: unknown): Promise<boolean>;
+  export function removeSection(note: string, question: string, remove: () => Promise<void>): unknown;
+}
+
+declare module "#admin/components/editor-bubble" {
+  export function bubbleFor(view: never): { toggleLink(): void } | undefined;
+}
+
+declare module "#admin/components/note-editor" {
+  export function createNoteEditor(options: { labelId: string; describedBy: string; onChange: () => void }): { element: unknown; load(body: string): void };
+}
+
+declare module "#admin/components/editor-prosemirror" {
+  export function createProseEditor(options: object): { view: object; load(body: string): void };
+}
+
+declare module "#admin/components/editor-insert" {
+  import type { Node } from "prosemirror-model";
+  import type { EditorState, Plugin, Transaction } from "prosemirror-state";
+  export function insertPlugin(sources: object): Plugin;
+  export function notePlace(state: EditorState, insertion: object, place: number | null): Transaction;
+  export function placeOf(state: EditorState, insertion: object): { at: number; isGap: boolean } | null;
+  export function insertAtPlace(state: EditorState, place: { at: number; isGap: boolean }, blocks: Node[]): Transaction;
+}
+
+declare module "#admin/components/editor-document" {
+  import type { Schema } from "prosemirror-model";
+  export const bodySchema: Schema;
+}
+
+declare module "#admin/components/editor-media-picker" {
+  export function pickManyFromMedia(options: { title: string; limit: number; upload: (isWanted: () => boolean, onPicked: () => void) => Promise<object[]> }): Promise<object[]>;
+}
+
+declare module "#admin/components/lists-projects" {
+  export function loadAllProjects(): Promise<object[]>;
+  export function orderSettled(): Promise<unknown>;
+  export function saveOrder(rows: { id: string; version: number; menu_order: number }[], skipId?: string): Promise<void>;
+}
+
+declare module "#admin/components/upload" {
+  export function pickFiles(multiple?: boolean, accept?: string): Promise<File[]>;
+  export function uploadFile(file: File, place: { place: string }, options?: { openedOn?: number; isWanted?: () => boolean }): Promise<unknown>;
+  export function isUploadingHere(): boolean;
+  export function uploadsReady(): Promise<boolean>;
+}
+
+declare module "#admin/screens/media" {
+  const screen: {
+    render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown;
+  };
+  export default screen;
+}
+
+declare module "#admin/screens/project-editor" {
+  const screen: {
+    render(context: { params: Record<string, string>; query: URLSearchParams; onLeave: (cleanup: () => void) => void; isCurrent: () => boolean }): unknown;
+    leaveWarning?: () => string | null; holdsUnsent?: () => boolean;
+  };
+  export default screen;
+}
+
+declare module "#admin/components/editor-page-menus" {
+  export function menuPlaceField(menus: { header: object[]; footer: object[] }, currentPath: string): { element: unknown };
+}
+
+declare module "#admin/components/lists-project-form" {
+  export function hasUnsavedLink(links: { label: string; url: string }[]): boolean;
 }
 
 declare module "#admin/components/editor-schedule" {
+  export function chooseTimeCard(options: { title: string; zone: { zone: string; isSite: boolean }; initial: string | null; onSchedule: (iso: string) => Promise<void>; onCancel: () => void }): unknown;
+  interface ScheduledOptions {
+    title: string;
+    scheduledFor: string;
+    zone: { zone: string; isSite: boolean };
+    sectionName: string;
+    liveSince: string | null;
+    editedSince: null;
+    onAgain: () => Promise<void>;
+    onChangeTime: () => void;
+    onPublishNow: () => Promise<void>;
+    onCancelSchedule: () => Promise<void>;
+    onUnpublish: () => void;
+    onKeepPublished: () => Promise<void>;
+  }
+  export function scheduledCard(options: ScheduledOptions): unknown;
   export function scheduleZone(): Promise<{ zone: string; isSite: boolean }>;
   export function zoneHintText(zone: { zone: string; isSite: boolean }): string;
 }
 
 declare module "#admin/components/editor-publish-when" {
+  export function publishTimeField(zone: { zone: string; isSite: boolean }, onChange: () => void): { element: unknown };
   export const INVALID_DATE_MESSAGE: string;
-  export function publishedDateField(publishedAt: string, zone: { zone: string; isSite: boolean }, address: string, onChange?: () => void): { element: unknown; changedTo(): string | null | undefined };
+  export function publishedDateField(publishedAt: string, zone: { zone: string; isSite: boolean }, address: string | null, onChange?: () => void): { element: unknown; changedTo(): string | null | undefined; addressIs(staying: string | null): void };
 }
 
 declare module "#admin/components/editor-publish" {
+  export function hasTypedAddress(draft: object): boolean;
+  export function publishPanel(options: object): unknown;
   interface PublishedDate {
     changedTo(): string | null | undefined;
   }
   interface EntryOptions {
     entry: { type: string; status: string };
     draft: { fields: { format?: string } };
-    firstPhoto?: string | null;
+    firstPhoto?: () => string | null;
   }
   export function mainAction(options: Pick<EntryOptions, "entry">, timing: { when: null; dated: PublishedDate | null }): { label: string; send(): { scheduledFor: string | null; publishedAt: string | null } | null };
   export function coverStandIn(options: EntryOptions): unknown[];
   export function previewNote(options: EntryOptions): string;
+  export function statusLine(entry: object, title: string): string;
 }
 
 declare module "#admin/components/messages-comments" {
@@ -169,7 +414,9 @@ declare module "#admin/components/entry-links" {
 
 // The built-in theme cards, compared with the Appearance mockup.
 declare module "#admin/components/appearance-themes" {
-  export const THEMES: { name: string; label: string; description: string; homePage: string; cardFacts: "offers" | "kind" }[];
+  export const THEMES: { name: string; label: string; description: string; homePage: string; cardFacts: "offers" | "kind"; menuPlaces: string[]; menuDefault: string }[];
+  export function menuPlacesText(theme: { menuPlaces: string[] }): string;
+  export function menuPlacementIn(theme: { menuPlaces: string[]; menuDefault: string }, saved: string): string;
 }
 
 declare module "#admin/components/appearance-themes-tab" {
@@ -177,8 +424,17 @@ declare module "#admin/components/appearance-themes-tab" {
 }
 
 declare module "#admin/router" {
-  export const router: { current: { render: () => object; leaveWarning?: () => string | null } | null };
+  export function route(path: string, load: () => Promise<{ default: { render: () => object } }>): void;
+  export function signInPath(): string;
+  export function screenGuard(): () => boolean;
+  export function endKept(): void;
+  export function showsKeptWork(screen: object): boolean;
+  export function leaveForSignIn(path: string): Promise<void>;
+  export function leaveForOtherPerson(path: string): void;
+  export const router: { opened: number; clear: () => void; cleanups: (() => void)[]; forgetters: (() => void)[]; keptUnsaved: (() => boolean)[]; current: { render: () => object; leaveWarning?: () => string | null; holdsUnsent?: () => boolean } | null };
   export function render(): Promise<void>;
+  export function navigate(path: string, options?: { replace?: boolean; leave?: boolean }): Promise<void>;
+  export function navigateFromHere(): (path: string) => Promise<void>;
   export function pushAddress(url: string): void;
   export function leaveByHistory(event: { state: unknown }, ask?: () => Promise<boolean>): Promise<void>;
 }
@@ -191,6 +447,109 @@ declare module "#admin/components/settings-reading" {
   export function readingTab(data: object): { element: object; save?: (saveButton: never) => Promise<boolean> };
 }
 
-declare module "#admin/components/quick-add" {
-  export function quickAdd(rail: unknown): { button: unknown; menu: unknown };
+declare module "#admin/components/lists-search" {
+  export function afterTypingPause(search: () => void): () => void;
+}
+
+declare module "#admin/idle" {
+  export function markEdited(field?: object | null): void;
+  export function typedOnThisScreen(): boolean;
+  export function hasUnsentField(): boolean;
+  export function whoNow(): Promise<string>;
+  export function forgetField(field: object): void;
+  export function isNoWork(field: unknown): boolean;
+  export function idleStep(now: number, times: { lastInputAt: number; reportedAt: number; askedAt: number; signsOutAt: number }): "report" | "ask" | null;
+  export function isAway(now?: number): boolean;
+  export function typedOnThisScreen(): boolean;
+  export function typedUnwarned(): boolean;
+  export function markEdited(field?: object): void;
+  export function markSaved(saved?: number): void;
+  export function workSoFar(): number;
+  export function lastEditAt(): number;
+  export function watchIdle(onAbandoned: () => void): void;
+  export function watchFrame(frame: object): () => void;
+}
+
+declare module "#admin/shell" {
+  export function logOut(): Promise<void>;
+  export function rail(active: string | undefined): { element: unknown; menus: unknown };
+  export function mountScreen(app: unknown, screen: object, context: object): Promise<void>;
+  export function refreshRail(background?: boolean): Promise<void>;
+  export function redrawRail(): void;
+}
+
+declare module "#admin/components/settings-security" {
+  export function securityTab(initial: object): { element: unknown; save: (button: unknown) => Promise<boolean> };
+}
+
+declare module "#admin/components/editor-publish-fields" {
+  export function slugField(entryId: string, saved: string, suggested: string, host: string, onValid: (slug: string) => void, onTyping: (slug: string) => void): { element: unknown; ready: () => Promise<boolean> };
+}
+
+declare module "#admin/components/reauth" {
+  export function confirmBeforeEditing(form: unknown, reason: string, leaveTo: string): Promise<void>;
+  export function withRecentSignIn<T>(action: () => Promise<T>, reason?: string, stillHere?: () => boolean): Promise<{ value: T } | null>;
+  export function lastSignInText(signedInAgoMs: number | null): string;
+}
+
+declare module "#admin/components/editor-autosave" {
+  export class Autosave {
+    constructor(options: { entryId: string; version: number; collect: () => object; onState: () => void; onSaved: () => void; onConflict: () => void; onError: () => void });
+    version: number;
+    readonly unsaved: boolean;
+    changed(): void;
+    flush(): Promise<boolean>;
+    during<T extends { version: number }>(action: (version: number) => Promise<T>): Promise<T>;
+    resume(version: number, keepChanges: boolean): void;
+    dispose(): void;
+  }
+}
+
+declare module "#admin/components/note-box" {
+  export function noteBox(options: { onChanged: () => void }): { element: unknown; edit(id: string): Promise<void> };
+}
+
+declare module "#admin/signed-out" {
+  export type WhoNow = "same" | "other" | "ended" | "unknown";
+  export interface SignedOutParts {
+    whoNow: () => Promise<WhoNow>;
+    person: () => string | null;
+    isKept: () => boolean;
+    lastEditAt: () => number;
+    screen: () => number;
+    isAway: () => boolean;
+    isPublic: () => boolean;
+    forget: () => void;
+    mayLeave: () => Promise<boolean>;
+    stay: () => void;
+    toSignIn: () => void;
+    toOtherPerson: () => void;
+  }
+  export function signedOutHandler(parts: SignedOutParts): () => Promise<void>;
+  export function otherPersonHandler(parts: { isPublic: () => boolean; forget: () => void; toOtherPerson: (path?: string) => void }): (path?: string) => void;
+}
+
+declare module "#admin/components/export-everything" {
+  export function exportLink(): object;
+}
+
+declare module "#admin/screens/theme-detail" {
+  const screen: { render: (context: { params: { id: string }; isCurrent: () => boolean; onLeave: () => void }) => unknown };
+  export default screen;
+}
+
+declare module "#admin/components/lists-entries" {
+  export function entryListScreen(config: object, context: object): unknown;
+}
+
+declare module "#admin/components/import-done" {
+  export function doneScreen(view: object): object;
+}
+
+declare module "#admin/components/settings-seo" {
+  export function seoTab(settings: object): { element: object; save: (saveButton: never) => Promise<boolean> };
+}
+
+declare module "#admin/components/appearance-menus-tab" {
+  export function menusTab(store: object): object;
 }

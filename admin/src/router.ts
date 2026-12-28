@@ -1,7 +1,8 @@
 // Client-side routing under the admin address. Each route loads its screen module on demand, so
 // the editor's ProseMirror code is fetched only when the editor opens.
 
-import { confirmDialog } from "./components/ui";
+import { clearToasts, confirmDialog } from "./components/ui";
+import { PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
 
 export interface ScreenContext {
   params: Record<string, string>;
@@ -21,6 +22,10 @@ export interface Screen {
   bare?: boolean;
   /** Asked before leaving; return a message to ask the user to confirm. */
   leaveWarning?: () => string | null;
+  /** Whether it holds something typed that leaveWarning leaves out, because leaving asks nothing about it. */
+  holdsUnsent?: () => boolean;
+  /** Whether it can show unsaved work from what the page holds, with the session over and the page kept for copying. */
+  showsKept?: () => boolean;
 }
 
 interface Route {
@@ -45,6 +50,12 @@ export const router = {
   notFound: async (_context: ScreenContext): Promise<void> => {},
   current: null as Screen | null,
   cleanups: [] as (() => void)[],
+  /** Empties the page; set by main.ts. */
+  clear: (): void => {},
+  /** Drop work kept outside the screens, once the session is over and the person did not stay with it. */
+  forgetters: [] as (() => void)[],
+  /** Whether work kept outside the screens is unsaved, such as the Appearance draft while another screen is open. */
+  keptUnsaved: [] as (() => boolean)[],
   /** Counts the screens opened, to tell the latest from one still loading. */
   opened: 0,
 };
@@ -57,12 +68,13 @@ export const href = (path: string): string => `${router.base}${path === "/" ? ""
 
 /**
  * Asks before unsaved work is lost, in the admin's own dialog rather than the browser's; true when
- * there is none or the person goes ahead. Closing or reloading the tab still gets the browser's
+ * there is none or the person goes ahead. After the session has ended nothing can be saved any more: the
+ * person was asked then and stayed to copy, so leaving is not asked about again. Closing or reloading the tab still gets the browser's
  * question, the only one a page may show then.
  */
 export async function mayLeave(): Promise<boolean> {
   const warning = router.current?.leaveWarning?.();
-  return !warning || (await confirmDialog({ title: "Unsaved changes", text: warning, confirm: "Leave", danger: true }));
+  return !warning || !session.me || (await confirmDialog({ title: "Unsaved changes", text: warning, confirm: "Leave", danger: true }));
 }
 
 /**
@@ -80,9 +92,70 @@ export const replaceAddress = (url: string): void => history.replaceState({ posi
 /** With `leave`, goes without asking: the person was asked already, or has logged out. */
 export async function navigate(path: string, options: { replace?: boolean; leave?: boolean } = {}): Promise<void> {
   if (!options.leave && !(await mayLeave())) return;
+  const from = adminPath();
   if (options.replace) replaceAddress(href(path));
   else pushAddress(href(path));
-  await render();
+  // Another screen opens at its top, as a page load would. Back and Forward come through render alone, and the
+  // browser puts those back where they were.
+  const isNewPlace = !options.replace && adminPath() !== from;
+  const drawing = render();
+  const stillHere = screenGuard();
+  await drawing;
+  if (isNewPlace && stillHere()) window.scrollTo(0, 0);
+}
+
+/** With the session over, whether a screen may still be opened: only one that shows the work the person stayed for. */
+export const showsKeptWork = (screen: Screen): boolean => session.keptToCopy && screen.showsKept?.() === true;
+
+/** The sign-in screen, holding the screen to come back to but not its query, which may be a search for a visitor. */
+export const signInPath = (): string => `/login?next=${encodeURIComponent(adminPath())}`;
+
+/** Ends the time to copy after a session. With nobody signed in, work kept outside the screens goes too. */
+export function endKept(): void {
+  session.keptToCopy = false;
+  if (!session.me) for (const forget of router.forgetters) forget();
+}
+
+/** Takes the screen off the page. Without one, closing the page asks nothing: its work can no longer be saved. */
+function emptyPage(): void {
+  router.clear();
+  router.current = null;
+  // An editor puts the title of its draft there.
+  document.title = "Admin";
+}
+
+/**
+ * Goes to a sign-in address once nobody is signed in on this page. The old screen goes at once, not when
+ * the sign-in screen is ready: its code may fail to load, and a reload then lets the browser say so.
+ */
+export async function leaveForSignIn(path: string): Promise<void> {
+  session.me = null;
+  session.keptToCopy = false;
+  const going = navigate(path, { replace: true, leave: true });
+  emptyPage();
+  // After the screen: a field that goes with it may still hand over its text.
+  endKept();
+  const stillHere = screenGuard();
+  try {
+    await going;
+  } catch {
+    if (stillHere()) location.reload();
+  }
+}
+
+/**
+ * Starts the admin afresh for someone else who is signed in by now. The browser may take a while to load it, or
+ * the person may stop it, so the first person's page, and what it still has under way, ends before that.
+ */
+export function leaveForOtherPerson(path: string): void {
+  session.me = null;
+  router.opened += 1;
+  leaveScreen();
+  emptyPage();
+  clearToasts();
+  // After the screen: a field that goes with it may still hand over its text.
+  endKept();
+  location.replace(href(path));
 }
 
 /**
@@ -94,6 +167,44 @@ export function screenGuard(): () => boolean {
   return () => turn === router.opened;
 }
 
+export type Navigate = typeof navigate;
+
+/**
+ * `navigate` for after a wait for the server: it goes only while the screen open now still is. Someone who
+ * has moved on meanwhile is not taken back, away from what they do there. Nor does it go when the session ended
+ * during the wait: the person may have stayed to copy their work, and drawing the screen again would lose it.
+ */
+export function navigateFromHere(): Navigate {
+  const stillHere = screenGuard();
+  const wasSignedIn = session.me !== null;
+  return async (path, options) => {
+    if (stillHere() && (session.me || !wasSignedIn)) await navigate(path, options);
+  };
+}
+
+/**
+ * `work`, or nothing once the open screen is left: what only that screen needs, such as its list read again, holds
+ * up no one after that. The work itself goes on. With `stillHere`, the guard of the screen it is for, it also waits
+ * for nothing when that one was left before.
+ */
+export function untilLeft<T>(work: Promise<T>, stillHere: () => boolean = () => true): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const left = () => resolve(undefined);
+    if (!stillHere()) left();
+    router.cleanups.push(left);
+    work.then(resolve, reject).finally(() => {
+      const at = router.cleanups.indexOf(left);
+      if (at >= 0) router.cleanups.splice(at, 1);
+    });
+  });
+}
+
+/** Takes someone who must add a passkey to that step from whatever screen is open: the server refuses all of them until then. */
+export async function openPasskeyStep(): Promise<void> {
+  if (!session.me || !session.mustAddPasskey || adminPath() === PASSKEY_STEP_PATH) return;
+  await navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
+}
+
 /** Dialogs sit outside the screen that opened them, so they are cancelled with it: one may show a visitor's address. */
 function closeDialogs(): void {
   for (const dialog of document.querySelectorAll("dialog")) {
@@ -102,12 +213,17 @@ function closeDialogs(): void {
   }
 }
 
+/** Runs the open screen's clean-up and closes its dialogs. */
+function leaveScreen(): void {
+  for (const cleanup of router.cleanups.splice(0)) cleanup();
+  closeDialogs();
+}
+
 export async function render(): Promise<void> {
   shownPosition = positionOf(history.state);
   const turn = ++router.opened;
   const isCurrent = () => turn === router.opened;
-  for (const cleanup of router.cleanups.splice(0)) cleanup();
-  closeDialogs();
+  leaveScreen();
   const query = new URLSearchParams(location.search);
   // A screen that was left while loading cleans up at once.
   const onLeave = (cleanup: () => void) => (isCurrent() ? void router.cleanups.push(cleanup) : cleanup());
@@ -147,7 +263,9 @@ export async function leaveByHistory(event: Pick<PopStateEvent, "state">, ask: (
     return render();
   }
   const distance = positionOf(event.state) - shownPosition;
-  if (distance !== 0 && router.current?.leaveWarning?.()) {
+  // With the session over nothing is asked (mayLeave), so there is no move to undo. Undoing and repeating
+  // it at once would leave two moves under way, and the first would be drawn as the second.
+  if (distance !== 0 && session.me && router.current?.leaveWarning?.()) {
     historyStep = "undoing";
     history.go(-distance);
     if (!(await ask())) return;

@@ -8,7 +8,7 @@ import { href } from "../router";
 import { can } from "../session";
 import type { AppearanceStore } from "./appearance-state";
 import { settingsLink, themeColours } from "./appearance-parts";
-import { MODE_LABEL, singleModeLabel, type ThemeDefinition, themeByName, themePreviewPath, THEMES } from "./appearance-themes";
+import { menuPlacesText, MODE_LABEL, singleModeLabel, type ThemeDefinition, themeByName, themePreviewPath, THEMES } from "./appearance-themes";
 import { button, linkButton } from "./ui";
 import { CATEGORY_LABELS, dayText, kindText, STARTER_THEME_ADDRESS, themeShot, type UploadedTheme } from "./uploaded-themes";
 
@@ -31,6 +31,7 @@ function colourValue(theme: ThemeDefinition): Child {
 
 const factList = (pairs: [string, Child][]): HTMLElement => h("dl", { class: "ap-facts" }, pairs.map(([term, value]) => [h("dt", {}, term), h("dd", {}, value)]));
 
+const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const layoutNames = (theme: ThemeDefinition): string => theme.layouts.map((item) => item.label).join(", ");
 const fontNames = (theme: ThemeDefinition): string => [...new Set([...theme.fonts.heading, ...theme.fonts.body])].join(", ");
 
@@ -44,7 +45,7 @@ export function factRows(theme: ThemeDefinition, byCategory: boolean): [string, 
     ["Colour", colourValue(theme)],
     ["Home page", theme.homePage],
     ["List layouts", layoutNames(theme)],
-    ["Header menu", `Starts ${theme.menuDefault}`],
+    ["Header menu", sentenceCase(menuPlacesText(theme))],
   ];
 }
 

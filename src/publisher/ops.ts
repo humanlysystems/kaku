@@ -10,7 +10,8 @@ import type { PublicSettings } from "../render/input";
 import type { SettingsGroup } from "../db/settings";
 
 export type SiteOp =
-  | { kind: "publish"; entryId: string; publicationId: string }
+  // `keepsSchedule`: the live copy changed by itself (an import's Try again), and changes that wait for their time still do.
+  | { kind: "publish"; entryId: string; publicationId: string; keepsSchedule?: boolean }
   | { kind: "unpublish"; entryId: string }
   | { kind: "schedule"; entryId: string; publicationId: string; revision: number; dueAt: string }
   | { kind: "cancel_schedule"; entryId: string; revision: number }

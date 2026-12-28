@@ -1,5 +1,5 @@
 // What visitors get, kept apart from the admin's own copies in published_state and changed only by the
-// Publisher applying site_ops in number order. Each operation is one D1 batch whose first statement
+// Publisher: it applies site_ops in number order, and drops the records of entries in the bin (settleEntries). Each operation is one D1 batch whose first statement
 // moves the applied_seq watermark from the previous number to this one; every later statement runs
 // only where the watermark holds this number, so an operation applied out of turn changes nothing.
 //
@@ -15,6 +15,13 @@ import { withPolicyDate } from "../render/privacy";
 import type { SiteOp } from "./ops";
 
 export const WATERMARK_KEY = "applied_seq";
+/** The number of the last operation applied. */
+const APPLIED_SEQ = `(SELECT CAST(value_json AS INTEGER) FROM published_state WHERE key = '${WATERMARK_KEY}')`;
+/**
+ * The site versions that a Make live goes back to and the live site does not show yet. An operation can be applied in one
+ * run and built in a later one, and that build still needs the version's theme and fonts.
+ */
+export const AWAITED_VERSIONS_SQL = "SELECT json_extract(payload_json, '$.siteVersionId') AS id FROM site_ops WHERE kind = 'make_live' AND seq > (SELECT COALESCE(MAX(applied_seq), 0) FROM site_versions WHERE status = 'live')";
 /** The key prefix of redirects added by hand or by an import. It does not start with "redirect:", so the entries' redirects never match it. */
 export const CUSTOM_REDIRECT_PREFIX = "custom_redirect:";
 /**
@@ -23,6 +30,9 @@ export const CUSTOM_REDIRECT_PREFIX = "custom_redirect:";
  * from the fonts table (src/publisher/build.ts).
  */
 export const RESTORED_FONTS_KEY = "fonts";
+
+/** The published records Make live clears before it writes its own. */
+export const MAKE_LIVE_CLEARS = ["entry:", "redirect:"] as const;
 
 export interface StateReader {
   get(key: string): Promise<unknown>;
@@ -41,11 +51,11 @@ function setStatement(db: D1Database, key: string, value: unknown, seq: number):
 const deleteStatement = (db: D1Database, key: string, seq: number) => db.prepare(`DELETE FROM published_state WHERE key = ? AND ${watermarkHolds}`).bind(key, String(seq));
 const deletePrefixStatement = (db: D1Database, prefix: string, seq: number) => db.prepare(`DELETE FROM published_state WHERE key LIKE ? AND ${watermarkHolds}`).bind(`${prefix}%`, String(seq));
 
-async function publishStatements(db: D1Database, reader: StateReader, entryId: string, publicationId: string, seq: number): Promise<D1PreparedStatement[]> {
+async function publishStatements(db: D1Database, reader: StateReader, entryId: string, publicationId: string, seq: number, keepsSchedule = false): Promise<D1PreparedStatement[]> {
   const previous = (await reader.get(`entry:${entryId}`)) as string | undefined;
   const oldPath = previous ? await reader.publicationPath(previous) : null;
   const newPath = await reader.publicationPath(publicationId);
-  const statements = [setStatement(db, `entry:${entryId}`, publicationId, seq), deleteStatement(db, `schedule:${entryId}`, seq)];
+  const statements = [setStatement(db, `entry:${entryId}`, publicationId, seq), ...(keepsSchedule ? [] : [deleteStatement(db, `schedule:${entryId}`, seq)])];
   // A changed address keeps the old one as a redirect owned by the entry; moving back drops it.
   if (oldPath && newPath && oldPath !== newPath) statements.push(setStatement(db, `redirect:${oldPath}`, entryId, seq));
   if (newPath) statements.push(deleteStatement(db, `redirect:${newPath}`, seq));
@@ -72,24 +82,48 @@ function restoredSettings(restored: PublicSettings, current: PublicSettings | un
   return withPolicyDate(settings, current, nowIso());
 }
 
+/**
+ * What Make live puts in the published state in place of its entries, redirects, settings, menus and fonts. Its
+ * preview (readBuildInput) builds from the same.
+ */
+export function makeLiveState(input: BuildInput, current: PublicSettings | undefined): Map<string, unknown> {
+  return new Map<string, unknown>([
+    ...input.entries.map((entry): [string, unknown] => [`entry:${entry.entryId}`, entry.publicationId]),
+    ...input.redirects.map((redirect): [string, unknown] => [`redirect:${redirect.from}`, redirect.entryId]),
+    // Redirects added by hand or by an import are left as they are: they live in the redirects
+    // table and own their addresses there, and Settings › Reading lists that table, so restoring an
+    // older list would serve redirects the screen no longer shows, or drop ones it still shows.
+    ["settings", { settings: restoredSettings(input.settings, current), adminPath: input.adminPath }],
+    ["menus", input.menus],
+    // Only the fonts the restored settings draw: those are the files kept for this version. A version
+    // built before fonts could be uploaded used none.
+    [RESTORED_FONTS_KEY, fontsInUse(input.fonts ?? [], input.settings.appearance)],
+  ]);
+}
+
+/**
+ * Operations not applied yet whose result Make live leaves as it is: a redirect added or removed by hand, and the
+ * privacy, analytics and check settings (restoredSettings). It replaces what the others do.
+ */
+export const KEPT_BY_MAKE_LIVE_SQL = `SELECT payload_json FROM site_ops WHERE kind IN ('settings', 'redirect') AND seq > ${APPLIED_SEQ} ORDER BY seq`;
+
+/** Puts those operations into `state`, the published records by key, as the Publisher does before a Make live asked for now. */
+export function applyKeptByMakeLive(state: Map<string, unknown>, ops: readonly SiteOp[]): void {
+  for (const op of ops) {
+    if (op.kind === "settings") state.set("settings", mergedSettings(state.get("settings") as PublishedSettings | undefined, op));
+    else if (op.kind === "redirect" && op.to === null) state.delete(`${CUSTOM_REDIRECT_PREFIX}${op.from}`);
+    else if (op.kind === "redirect") state.set(`${CUSTOM_REDIRECT_PREFIX}${op.from}`, op.to);
+  }
+}
+
 /** Make live sets every entry, the settings, menus and redirects to what that site version showed. */
 async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersionId: string, seq: number): Promise<D1PreparedStatement[]> {
   const input = await reader.buildInput(siteVersionId);
   if (!input) throw new Error(`The build input of site version ${siteVersionId} is missing.`);
   const current = (await reader.get("settings")) as PublishedSettings | undefined;
   return [
-    deletePrefixStatement(db, "entry:", seq),
-    deletePrefixStatement(db, "redirect:", seq),
-    ...input.entries.map((entry) => setStatement(db, `entry:${entry.entryId}`, entry.publicationId, seq)),
-    ...input.redirects.map((redirect) => setStatement(db, `redirect:${redirect.from}`, redirect.entryId, seq)),
-    // Redirects added by hand or by an import are left as they are: they live in the redirects
-    // table and own their addresses there, and Settings › Reading lists that table, so restoring an
-    // older list would serve redirects the screen no longer shows, or drop ones it still shows.
-    setStatement(db, "settings", { settings: restoredSettings(input.settings, current?.settings), adminPath: input.adminPath }, seq),
-    setStatement(db, "menus", input.menus, seq),
-    // Only the fonts the restored settings draw: those are the files kept for this version. A version
-    // built before fonts could be uploaded used none.
-    setStatement(db, RESTORED_FONTS_KEY, fontsInUse(input.fonts ?? [], input.settings.appearance), seq),
+    ...MAKE_LIVE_CLEARS.map((prefix) => deletePrefixStatement(db, prefix, seq)),
+    ...[...makeLiveState(input, current?.settings)].map(([key, value]) => setStatement(db, key, value, seq)),
   ];
 }
 
@@ -106,10 +140,9 @@ type MenusOp = Extract<SiteOp, { kind: "menus" }>;
 /**
  * The public settings after a settings operation: only the groups it changed replace the public
  * copy, so an operation carrying another save's older copy of a group leaves that group alone.
- * Operations run one at a time in number order, so reading the public copy here cannot race.
+ * Operations run one at a time in number order, so the public copy read before each cannot race.
  */
-async function mergedSettings(reader: StateReader, op: SettingsOp): Promise<PublishedSettings> {
-  const current = (await reader.get("settings")) as PublishedSettings | undefined;
+function mergedSettings(current: PublishedSettings | undefined, op: SettingsOp): PublishedSettings {
   if (!current || !op.groups) return { settings: withPolicyDate(op.settings, current?.settings, nowIso()), adminPath: op.adminPath };
   const settings = { ...current.settings };
   for (const group of op.groups) if (group in op.settings) (settings as Record<string, unknown>)[group] = op.settings[group as keyof PublicSettings];
@@ -128,20 +161,28 @@ async function mergedMenus(reader: StateReader, op: MenusOp): Promise<MenusOp["m
 async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq: number): Promise<D1PreparedStatement[]> {
   switch (op.kind) {
     case "publish":
-      return publishStatements(db, reader, op.entryId, op.publicationId, seq);
+      return publishStatements(db, reader, op.entryId, op.publicationId, seq, op.keepsSchedule);
     case "due_publish": {
       // A cancel or a newer schedule numbered before this raised or cleared the revision: do nothing.
       const scheduled = (await reader.get(`schedule:${op.entryId}`)) as { revision: number } | undefined;
       return scheduled?.revision === op.revision ? publishStatements(db, reader, op.entryId, op.publicationId, seq) : [];
     }
     case "unpublish":
-      return [deleteStatement(db, `entry:${op.entryId}`, seq)];
+      // The pending schedule ended with it, and the record would keep that copy, its pictures and its address in use.
+      // Not one the entry still holds, or that has come due since: an unpublish recorded by an earlier version of Kaku
+      // left the schedule standing.
+      return [
+        deleteStatement(db, `entry:${op.entryId}`, seq),
+        db
+          .prepare(`DELETE FROM published_state WHERE key = ? AND ${watermarkHolds} AND NOT EXISTS (SELECT 1 FROM entries WHERE id = ? AND json_extract(published_state.value_json, '$.publicationId') IN (scheduled_publication_id, published_publication_id))`)
+          .bind(`schedule:${op.entryId}`, String(seq), op.entryId),
+      ];
     case "schedule":
       return [setStatement(db, `schedule:${op.entryId}`, { revision: op.revision, publicationId: op.publicationId }, seq)];
     case "cancel_schedule":
       return [deleteStatement(db, `schedule:${op.entryId}`, seq)];
     case "settings":
-      return [setStatement(db, "settings", await mergedSettings(reader, op), seq), ...(appearanceReplaced(op) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : [])];
+      return [setStatement(db, "settings", mergedSettings((await reader.get("settings")) as PublishedSettings | undefined, op), seq), ...(appearanceReplaced(op) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : [])];
     case "menus":
       return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
     case "make_live":
@@ -155,6 +196,35 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
     case "rebuild":
       return [];
   }
+}
+
+/** An operation not applied yet that decides what the entry shows. */
+const DECIDED_LATER = `EXISTS (
+  SELECT 1 FROM site_ops o WHERE o.seq > ${APPLIED_SEQ}
+    AND (o.kind = 'make_live' OR (o.kind IN ('publish', 'due_publish', 'unpublish') AND json_extract(o.payload_json, '$.entryId') = entries.id)))`;
+
+/**
+ * Brings the entries and the published state in line, once operations are applied and before a build. The request
+ * that records an operation sets its entries itself, except a Make live recorded by Kaku 1.0: its entries kept a
+ * status that says something else than what visitors get. An entry in the bin has no page, whatever a Make live
+ * brought back. Entries that a waiting operation decides are left to it.
+ */
+export async function settleEntries(db: D1Database): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM published_state WHERE key LIKE 'entry:%' AND substr(key, 7) IN (SELECT id FROM entries WHERE deleted_at IS NOT NULL)"),
+    // Nor has it old addresses: such a record would keep each of them taken for good, and no screen lists it.
+    db.prepare("DELETE FROM published_state WHERE key LIKE 'redirect:%' AND json_extract(value_json, '$') IN (SELECT id FROM entries WHERE deleted_at IS NOT NULL)"),
+    db.prepare(
+      `UPDATE entries SET status = 'published', published_publication_id = json_extract(s.value_json, '$'),
+         published_at = COALESCE((SELECT json_extract(p.data_json, '$.published_at') FROM entry_publications p WHERE p.id = json_extract(s.value_json, '$')), entries.published_at)
+       FROM published_state s
+       WHERE s.key = 'entry:' || entries.id AND entries.deleted_at IS NULL AND entries.published_publication_id IS NOT json_extract(s.value_json, '$') AND NOT ${DECIDED_LATER}`,
+    ),
+    db.prepare(
+      `UPDATE entries SET status = CASE WHEN scheduled_publication_id IS NULL THEN 'draft' ELSE 'scheduled' END, published_publication_id = NULL
+       WHERE published_publication_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'entry:' || entries.id) AND NOT ${DECIDED_LATER}`,
+    ),
+  ]);
 }
 
 /**

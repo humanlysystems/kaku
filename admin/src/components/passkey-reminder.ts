@@ -32,8 +32,7 @@ const OTHER_TEXT = "Add one now to sign in with your fingerprint, face or screen
  * The reminder panel, with an Add a passkey button of its own that runs `add`. The Passkeys group
  * below has its own button for the same action: one element can sit in only one place.
  */
-export function passkeyReminderPanel(reminder: PasskeyReminder, add: (control: HTMLButtonElement) => void, options: { disabled: boolean }): HTMLElement {
+export function passkeyReminderPanel(reminder: PasskeyReminder, control: HTMLButtonElement): HTMLElement {
   const text = reminder.audience === "owner" ? [OWNER_TEXT_BEFORE, h("code", {}, "npx kaku reset-owner"), OWNER_TEXT_AFTER] : [OTHER_TEXT];
-  const control: HTMLButtonElement = button("Add a passkey", () => add(control), { disabled: options.disabled });
   return h("div", { class: "acc-must-add", role: "status" }, h("strong", {}, reminder.title), h("span", {}, text), control);
 }

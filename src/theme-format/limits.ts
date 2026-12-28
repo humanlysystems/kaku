@@ -51,5 +51,5 @@ export const MAX_RENDER_STEPS = 2_000_000;
 /** Dots in one placeholder, such as entry.cover.url (two). */
 export const MAX_PATH_SEGMENTS = 8;
 
-/** Switches and choices one theme.json may offer in Appearance › Style. */
+/** Switches and choices one theme.json may declare. */
 export const MAX_THEME_OPTIONS = 12;

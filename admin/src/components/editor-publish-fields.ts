@@ -2,7 +2,9 @@
 // check, search fields with counters, and the search result preview.
 
 import { api, query } from "../api";
+import { afterTypingPause } from "./lists-search";
 import { h, replace, uid } from "../dom";
+import { markUnsent } from "../idle";
 
 /** Search engines show about this many characters; the server allows more (see SEO_LIMITS). */
 export const SEO_GUIDANCE = { title: 60, description: 160 } as const;
@@ -67,7 +69,7 @@ export function tagField(initial: string[], suggestions: Promise<string[]>, onCh
   const listId = `${id}-list`;
   const hintId = `${id}-hint`;
   const tags = [...initial];
-  const input = h("input", { id, class: "ed-tag-input", type: "text", placeholder: "Add a tag", list: listId, maxlength: MAX_TAG_CHARS, autocomplete: "off", "aria-describedby": hint ? hintId : undefined });
+  const input = h("input", { id, class: "ed-tag-input", dataset: { unsent: "" }, type: "text", placeholder: "Add a tag", list: listId, maxlength: MAX_TAG_CHARS, autocomplete: "off", "aria-describedby": hint ? hintId : undefined });
   const datalist = h("datalist", { id: listId });
   const box = h("div", { class: "ed-tags" });
   void suggestions.then((names) => replace(datalist, names.map((name) => h("option", { value: name }))));
@@ -134,45 +136,79 @@ interface SlugCheck {
 
 /**
  * The address field. Each change is checked with the server; only an address that is free reaches
- * `onValid`, so an autosave never carries a taken address.
+ * `onValid`, so an autosave never carries a taken address. `ready` waits for the last check, and is false when
+ * the address someone typed cannot be used. `typed` holds what was typed and not taken yet, from one opening of the
+ * step to the next, where it is checked again.
  */
-export function slugField(entryId: string, saved: string, suggested: string, host: string, onValid: (slug: string) => void, onTyping: (slug: string) => void): HTMLElement {
+export function slugField(entryId: string, saved: string, suggested: string, host: string, onValid: (slug: string) => void, onTyping: (slug: string) => void, typed: { text: string | null; keep: (text: string | null) => void } = { text: null, keep: () => undefined }): { element: HTMLElement; ready: () => Promise<boolean> } {
   const id = uid("slug");
   const messageId = `${id}-message`;
-  const input = h("input", { id, class: "ed-slug-input", type: "text", value: suggested, maxlength: SLUG_MAX_CHARS, autocomplete: "off", spellcheck: "false", "aria-describedby": messageId });
+  const input = h("input", { id, class: "ed-slug-input", type: "text", value: typed.text ?? suggested, maxlength: SLUG_MAX_CHARS, autocomplete: "off", spellcheck: "false", "aria-describedby": messageId });
   const message = h("span", { class: "ed-slug-message", id: messageId, "aria-live": "polite" });
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const checkSoon = afterTypingPause(() => void (isTyping && check()), SLUG_CHECK_DELAY_MS);
   let asked = 0;
+  /** An address was typed that no check has started for. */
+  let isTyping = false;
+  /** Chosen by the person, not offered from the title: that one falls back to the stored address. */
+  let isChosen = typed.text !== null;
+  let isRefused = false;
+  /** The check itself did not get through, so it is made again before anything goes out. */
+  let isUnchecked = false;
+  let checking: Promise<void> = Promise.resolve();
+  const check = (): Promise<void> => (checking = checkNow());
   const useSuggestion = (suggestion: string) => {
+    isChosen = true;
     input.value = suggestion;
+    markUnsent(input, true);
+    typed.keep(suggestion);
     void check();
   };
-  async function check(): Promise<void> {
+  async function checkNow(): Promise<void> {
+    isTyping = isUnchecked = false;
     const slug = input.value.trim().toLowerCase();
     onTyping(slug);
     const ticket = ++asked;
-    if (slug === saved) return void (replace(message), input.removeAttribute("aria-invalid"), onValid(slug));
-    const result = await api.get<SlugCheck>(`/slug-check${query({ slug, entry: entryId })}`).catch(() => ({ ok: false, reason: "The address could not be checked. Try again." }) as SlugCheck);
-    if (ticket !== asked) return;
-    if (result.ok) {
+    const take = () => {
+      isRefused = false;
+      markUnsent(input, false);
+      typed.keep(null);
       input.removeAttribute("aria-invalid");
-      replace(message, h("span", { class: "ed-slug-ok" }, "This address is free."));
       onValid(slug);
+    };
+    if (slug === saved) return void (replace(message), take());
+    const result = await api.get<SlugCheck>(`/slug-check${query({ slug, entry: entryId })}`).catch(() => null);
+    if (ticket !== asked) return;
+    isUnchecked = result === null;
+    if (result?.ok) {
+      replace(message, h("span", { class: "ed-slug-ok" }, "This address is free."));
+      take();
       return;
     }
+    isRefused = true;
     input.setAttribute("aria-invalid", "true");
     replace(
       message,
-      h("span", { class: "field-error" }, result.reason ?? "That address cannot be used."),
-      result.suggestion ? [" ", h("button", { type: "button", class: "ed-link-button", onclick: () => useSuggestion(result.suggestion!) }, `Use ${result.suggestion}`)] : null,
+      h("span", { class: "field-error" }, result ? (result.reason ?? "That address cannot be used.") : "The address could not be checked. Try again."),
+      result?.suggestion ? [" ", h("button", { type: "button", class: "ed-link-button", onclick: () => useSuggestion(result.suggestion!) }, `Use ${result.suggestion}`)] : null,
     );
   }
   input.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => void check(), SLUG_CHECK_DELAY_MS);
+    // The draft does not have it until the server has said it is free.
+    markUnsent(input, true);
+    typed.keep(input.value);
+    // An answer still on its way is about the address before this one.
+    asked += 1;
+    isTyping = isChosen = true;
+    checkSoon();
   });
-  if (suggested !== saved) void check();
-  return h("div", { class: "fld" }, h("label", { for: id }, "Address"), h("span", { class: "ed-slug" }, h("span", { class: "ed-slug-host" }, `${host}/`), input), message);
+  if (typed.text !== null) markUnsent(input, true);
+  if (typed.text !== null || suggested !== saved) void check();
+  const ready = async (): Promise<boolean> => {
+    if (isTyping || isUnchecked) void check();
+    for (let last: Promise<void> | null = null; last !== checking; ) await (last = checking);
+    return !(isRefused && isChosen);
+  };
+  return { element: h("div", { class: "fld" }, h("label", { for: id }, "Address"), h("span", { class: "ed-slug" }, h("span", { class: "ed-slug-host" }, `${host}/`), input), message), ready };
 }
 
 /** A search field with the "34 / 60" counter from the mockup: green within the guidance, amber past it. */

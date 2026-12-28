@@ -11,6 +11,7 @@
   "imageShape": "3:2",
   "noImage": "hide-image",
   "menuDefault": "top",
+  "menuPlaces": ["top"],
   "textCase": "as-written",
   "motion": "none",
   "homeDefault": ["latest:blog", "projects:work"],

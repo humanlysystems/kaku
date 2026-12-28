@@ -533,3 +533,14 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   .tag-count-list a, .author-links a { position: relative; }
   .tag-count-list a::after, .author-links a::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 }
+
+/* A project's details and photos, as on Minimal's project page. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--muted); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos .gallery { margin: 0; gap: 32px 28px; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-photos .gallery { gap: 20px 14px; }
+}

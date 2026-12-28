@@ -1,8 +1,12 @@
 /* Page basics and the frame: rail on the left, the screen beside it. */
 
 *, *::before, *::after { box-sizing: border-box; }
+/* A class that sets `display` would otherwise show an element that is marked hidden. */
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--ground); color: var(--text); font-family: var(--font-ui); font-size: 14px; line-height: 1.3; }
+/* The page covers a phone's whole screen (viewport-fit in src/admin/shell.ts), so it keeps clear of the notch and the
+   home indicator. The rail's two bars on a phone do that themselves (rail.css), and so does everything fixed. */
+body { margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); background: var(--ground); color: var(--text); font-family: var(--font-ui); font-size: 14px; line-height: 1.3; }
 a { color: var(--text); text-decoration: none; }
 a:hover { color: var(--accent-hover); }
 a.link, .prose-link { color: var(--accent); }
@@ -41,7 +45,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .page-title { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 
 /* The admin's own 404 (NotFoundAdmin mockup), centred in the space beside the rail. */

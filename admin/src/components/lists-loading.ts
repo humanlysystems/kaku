@@ -3,10 +3,41 @@
 // fast answer never flashes a skeleton (docs/design.md, "Admin at /ctrl").
 
 import { type Child, h, replace } from "../dom";
+import { screenGuard, untilLeft } from "../router";
+import { session } from "../session";
 
 const SKELETON_DELAY_MS = 150;
 const LIST_SKELETON_ROWS = 8;
 const MEDIA_SKELETON_TILES = 8;
+
+/**
+ * Keeps the loads of one list in order. Each load is told whether it is still the newest, so that an older
+ * answer is not shown over a newer one. Once the screen is left none is either: cards drawn then would pass for
+ * those of the screen open by that time, and take the read it waits for (item-actions.ts). On a page kept for
+ * copying none is: drawing would replace what the person is copying. All of them are done as soon as the newest is, whether or not the older ones were ever
+ * answered, and not before: a card stays locked until its list is drawn again. Leaving the screen ends them too, or
+ * an action that waits for one would lock its item on every screen opened since.
+ */
+export function newestLoad(): (load: (isNewest: () => boolean) => Promise<void>) => Promise<void> {
+  const stillHere = screenGuard();
+  let turns = 0;
+  let waiting: (() => void)[] = [];
+  return async (load) => {
+    // An action can end after its screen was left. The list there is read no more, and nobody waits for it.
+    if (!stillHere()) return;
+    await untilLeft(new Promise<void>((resolve, reject) => {
+      const turn = ++turns;
+      waiting.push(resolve);
+      load(() => turn === turns && stillHere() && !session.keptToCopy)
+        .catch((error: unknown) => (turn === turns ? reject(error) : undefined))
+        .finally(() => {
+          if (turn !== turns) return;
+          for (const done of waiting) done();
+          waiting = [];
+        });
+    }));
+  };
+}
 
 /** One grey shape; its size comes from the classes, so no inline style is needed. */
 export const bone = (...classes: string[]) => h("span", { class: ["skeleton", "lists-sk", ...classes], "aria-hidden": "true" });

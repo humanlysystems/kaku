@@ -7,14 +7,16 @@ import { ago } from "../components/format";
 import { whileLoading } from "../components/lists-loading";
 import { pickManyFromMedia } from "../components/editor-media-picker";
 import { tagNames } from "../components/editor-publish-fields";
-import { backLink, basicsPanel, detailsPanel, type FormActions, linksPanel, photosPanel, placePanel, previewAside, previewCard, type ProjectDraft, projectSkeleton, savableLinks, slugFromName } from "../components/lists-project-form";
-import { loadAllProjects, moveAmong, projectFields, saveOrder } from "../components/lists-projects";
+import { backLink, basicsPanel, detailsPanel, type FormActions, linksPanel, photosPanel, placePanel, previewAside, previewCard, hasUnsavedLink, type ProjectDraft, projectSkeleton, savableLinks, slugFromName } from "../components/lists-project-form";
+import { loadAllProjects, moveAmong, orderSettled, projectFields, saveOrder } from "../components/lists-projects";
+import { whileLocked } from "../components/settings-rows";
 import { busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
-import { pickFiles, uploadFile } from "../components/upload";
+import { isUploadingHere, pickFiles, uploadFile, uploadsReady } from "../components/upload";
 import type { MediaItem } from "../components/upload";
 import { h, replace } from "../dom";
-import { navigate, type Screen, type ScreenContext } from "../router";
-import { can } from "../session";
+import { workChanged } from "../idle";
+import { navigate, navigateFromHere, type Navigate, router, type Screen, type ScreenContext } from "../router";
+import { can, session } from "../session";
 import { refreshRail } from "../shell";
 
 const AUTOSAVE_DELAY_MS = 800;
@@ -39,15 +41,18 @@ interface ProjectEntry {
 let carriedNotice: string | null = null;
 /** Read by leaveWarning, which the router asks before leaving the screen. */
 let hasUnsavedWork: () => boolean = () => false;
+/** The links of the open project, for holdsUnsent. */
+let openLinks: () => ProjectDraft["fields"]["links"] = () => [];
 
 async function createProject(): Promise<void> {
+  const go = navigateFromHere();
   const { id } = await api.post<{ id: string }>("/entries", { type: "project" });
   // A new project goes to the end of the list rather than the top, where menu_order 0 would put it.
   const [all, { entry }] = await Promise.all([loadAllProjects(), api.get<{ entry: ProjectEntry }>(`/entries/${encodeURIComponent(id)}`)]);
   const last = Math.max(0, ...all.filter((row) => row.id !== id).map((row) => row.menu_order + 1));
   await api.put(`/entries/${encodeURIComponent(id)}`, { version: entry.version, menu_order: last });
   await refreshRail();
-  await navigate(`/projects/${id}`, { replace: true });
+  await go(`/projects/${id}`, { replace: true });
 }
 
 async function loadSections(): Promise<{ name: string | null; path: string | null }> {
@@ -66,6 +71,7 @@ async function iconAddress(mediaId: string | null): Promise<string | null> {
 
 /** Everything the form needs: the entry, the full ordered list, the section and the icon. */
 async function loadDraft(id: string): Promise<{ entry: ProjectEntry; draft: ProjectDraft }> {
+  await orderSettled();
   const [{ entry, tags }, all, section] = await Promise.all([api.get<{ entry: ProjectEntry; tags: string[] }>(`/entries/${encodeURIComponent(id)}`), loadAllProjects(), loadSections()]);
   const fields = projectFields(entry.fields_json);
   const draft: ProjectDraft = { id, title: entry.title, slug: entry.slug, fields, tags, iconUrl: await iconAddress(fields.iconMediaId), all, sectionName: section.name, sectionPath: section.path };
@@ -80,24 +86,36 @@ const projectKinds = (): Promise<string[]> =>
     .catch(() => []);
 
 /** Uploads photos picked from the computer into media/projects/, saying which one failed. */
-async function uploadPhotos(): Promise<MediaItem[]> {
+async function uploadPhotos(isWanted: () => boolean, onPicked: () => void): Promise<MediaItem[]> {
   const uploaded: MediaItem[] = [];
-  for (const file of await pickFiles(true, PHOTO_TYPES)) {
+  const files = await pickFiles(true, PHOTO_TYPES);
+  if (files.length) onPicked();
+  const openedOn = router.opened;
+  for (const file of files) {
+    if (!isWanted()) break;
     toast(`Uploading ${file.name}…`);
     try {
-      uploaded.push(await uploadFile(file, { place: "projects" }));
+      uploaded.push(await uploadFile(file, { place: "projects" }, { openedOn, isWanted }));
     } catch (error) {
       toast(errorMessage(error), "error");
     }
   }
+  if (uploaded.length) void refreshRail();
   return uploaded;
 }
 
 class ProjectForm {
   private timer = 0;
   private inFlight: Promise<void> | null = null;
+  /** A publish on its way: it gives the project a new version, so a save waits for it. */
+  private publishing: Promise<void> | null = null;
+  /** An icon on its way to Media; false when it did not get there. Publishing waits for it: the form is drawn again after that, and this one saves no more. */
+  private uploading: Promise<boolean> | null = null;
+  private readonly body = h("div", { class: "pe-body" });
   private dirty = false;
   private failed: string | null = null;
+  /** Someone else's newer version takes this form's place. */
+  private isReplaced = false;
   private savedAt: string;
   private readonly statusLine = h("p", { class: "pe-status", role: "status" });
   private readonly title = h("h1", { class: "page-title" });
@@ -109,6 +127,7 @@ class ProjectForm {
   constructor(
     private entry: ProjectEntry,
     private readonly draft: ProjectDraft,
+    private readonly isCurrent: () => boolean,
   ) {
     this.savedAt = entry.updated_at;
     this.slugFollowsName = entry.status === "draft" && (entry.slug.startsWith("draft-") || entry.slug === slugFromName(entry.title));
@@ -125,34 +144,34 @@ class ProjectForm {
     this.drawTitle();
     this.drawStatus();
     this.drawPreview();
+    this.body.append(
+      h(
+        "div",
+        { class: "pe-main" },
+        basicsPanel(this.draft, actions, () => this.nameChanged()),
+        detailsPanel(this.draft, actions, projectKinds(), tagNames()),
+        photosPanel(this.draft, actions, { pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the project", limit, upload: uploadPhotos }) }),
+        linksPanel(this.draft, actions),
+        place.element,
+      ),
+      previewAside(this.draft, this.preview),
+    );
     return [
       backLink(),
       carried ? notice(carried, "warn") : null,
       h("header", { class: "page-head" }, this.title, h("span", { class: "page-actions" }, this.publishingActions())),
       this.statusLine,
-      h(
-        "div",
-        { class: "pe-body" },
-        h(
-          "div",
-          { class: "pe-main" },
-          basicsPanel(this.draft, actions, () => this.nameChanged()),
-          detailsPanel(this.draft, actions, projectKinds(), tagNames()),
-          photosPanel(this.draft, actions, { pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the project", limit, upload: () => uploadPhotos() }) }),
-          linksPanel(this.draft, actions),
-          place.element,
-        ),
-        previewAside(this.draft, this.preview),
-      ),
+      this.body,
     ].filter((part): part is HTMLElement => Boolean(part));
   }
 
   /** Unpublish sits in the page editor's menu, behind "Write the page", as it does for posts and pages. */
   private publishingActions(): HTMLElement[] {
     const published = this.entry.status === "published";
+    const publish: HTMLButtonElement = button(published ? "Publish changes" : "Publish", () => void this.publish(publish));
     return [
       linkButton("Cancel", "/projects", { kind: "btn2" }),
-      button(published ? "Publish changes" : "Publish", (event) => void this.publish(event.currentTarget as HTMLButtonElement)),
+      publish,
     ];
   }
 
@@ -180,6 +199,7 @@ class ProjectForm {
   }
 
   private changed(): void {
+    workChanged();
     this.dirty = true;
     this.failed = null;
     this.drawStatus();
@@ -190,6 +210,7 @@ class ProjectForm {
 
   /** Saves the draft; a change made while a save is running is saved right after it. */
   private async save(): Promise<void> {
+    if (this.publishing) await this.publishing;
     if (this.inFlight) {
       await this.inFlight;
       if (this.dirty) return this.save();
@@ -210,16 +231,26 @@ class ProjectForm {
     try {
       const saved = await api.put<{ version: number; updatedAt: string }>(`/entries/${encodeURIComponent(this.draft.id)}`, body);
       this.entry = { ...this.entry, version: saved.version, menu_order: position, slug: this.draft.slug };
-      const row = this.draft.all[position];
+      // The project may have been moved again meanwhile.
+      const row = this.draft.all.find((one) => one.id === this.draft.id);
       if (row) Object.assign(row, { version: saved.version, menu_order: position });
       this.savedAt = saved.updatedAt;
+      this.failed = null;
     } catch (error) {
       await this.saveFailed(error, retriedSlug);
     }
   }
 
+  /**
+   * Someone else saved a newer version, which the form is to show. Not with the session over: this form is what
+   * the person stayed to copy. Nor once they went to another screen, which may hold unsaved work of its own.
+   */
+  private mustLoadNewer(error: unknown): boolean {
+    return error instanceof ApiError && error.status === 409 && error.body.code === "stale_version" && session.me !== null && this.isCurrent();
+  }
+
   private async saveFailed(error: unknown, retriedSlug: boolean): Promise<void> {
-    if (error instanceof ApiError && error.status === 409 && error.body.code === "stale_version") return this.reloadAfterConflict();
+    if (this.mustLoadNewer(error)) return this.reloadAfterConflict();
     // Another entry holds this address: take the free one the server suggests, once.
     const suggestion = error instanceof ApiError && error.field === "slug" && typeof error.body.suggestion === "string" ? error.body.suggestion : null;
     if (suggestion && !retriedSlug) {
@@ -233,30 +264,46 @@ class ProjectForm {
   }
 
   private async reloadAfterConflict(): Promise<void> {
+    this.isReplaced = true;
     window.clearTimeout(this.timer);
     this.dirty = false;
     carriedNotice = "Someone saved a newer version of this project, so the form now shows theirs. Make your change again if it is still needed.";
     hasUnsavedWork = () => false;
-    await navigate(`/projects/${this.draft.id}`, { replace: true });
+    await navigate(`/projects/${this.draft.id}`, { replace: true, leave: true });
   }
 
-  /** Saves anything waiting, so publishing uses the latest version. */
+  /**
+   * Saves anything waiting, so publishing uses the latest version. The timer of an edit can start another save
+   * as the first one ends, so this goes on until nothing is left or a save failed.
+   */
   private async flush(): Promise<void> {
-    if (this.dirty) await this.save();
-    else if (this.inFlight) await this.inFlight;
+    while (this.dirty || this.inFlight) {
+      await this.save();
+      if (this.failed) return;
+    }
   }
 
   private async changeIcon(control: HTMLButtonElement): Promise<void> {
     const [file] = await pickFiles(false, ICON_TYPES);
     if (!file) return;
-    const media = await busy(control, () => uploadFile(file, { place: "projects" }));
-    if (!media) return;
-    this.draft.fields.iconMediaId = media.id;
-    this.draft.iconUrl = media.url;
-    this.changed();
+    const upload: Promise<boolean> = busy(control, () => uploadFile(file, { place: "projects" }, { isWanted: () => this.uploading === upload })).then((media) => {
+      if (!media) return false;
+      void refreshRail();
+      // The person was asked before leaving, so a waiting Publish stops as well. A form opened since has the newer work.
+      if (!this.isCurrent()) return false;
+      // Removed, or changed again, while this one was on its way.
+      if (this.uploading !== upload) return true;
+      this.draft.fields.iconMediaId = media.id;
+      this.draft.iconUrl = media.url;
+      this.changed();
+      return true;
+    });
+    this.uploading = upload;
+    await upload.finally(() => this.uploading === upload && (this.uploading = null));
   }
 
   private removeIcon(): void {
+    this.uploading = null;
     this.draft.fields.iconMediaId = null;
     this.draft.iconUrl = null;
     this.changed();
@@ -271,32 +318,52 @@ class ProjectForm {
     void saveOrder(next, this.draft.id).catch((error: unknown) => toast(errorMessage(error), "error"));
   }
 
+  /** The form is drawn again once the project is out, so it takes no edits from the press until then. */
   private async publish(control: HTMLButtonElement): Promise<void> {
+    await whileLocked([this.body, control], () => this.publishLatest(control, navigateFromHere()));
+  }
+
+  private async publishLatest(control: HTMLButtonElement, go: Navigate): Promise<void> {
+    // Saving leaves such a link out, and the form is drawn again from what was saved.
+    if (hasUnsavedLink(this.draft.fields.links)) return toast("A link has no address the site can use, so nothing was published. Complete the link or remove it.", "error");
+    // The upload has said why it failed. The project does not go out with the old icon.
+    if ((await this.uploading) === false || !(await uploadsReady())) return;
     await this.flush();
-    if (this.failed) return;
+    // Someone who left while it was being saved chose to leave it as it was.
+    if (this.failed || this.isReplaced || !this.isCurrent()) return;
     const done = await busy(control, async () => {
       try {
-        await api.post(`/entries/${encodeURIComponent(this.draft.id)}/publish`, { version: this.entry.version, scheduledFor: null });
+        const sent = api.post<{ version: number }>(`/entries/${encodeURIComponent(this.draft.id)}/publish`, { version: this.entry.version, scheduledFor: null }).then(({ version }) => void (this.entry = { ...this.entry, version }));
+        this.publishing = sent.catch(() => undefined);
+        await sent;
         return true;
       } catch (error) {
-        if (error instanceof ApiError && error.status === 409 && error.body.code === "stale_version") {
+        if (this.mustLoadNewer(error)) {
           await this.reloadAfterConflict();
           return false;
         }
         throw error;
+      } finally {
+        this.publishing = null;
       }
     });
     if (!done) return;
     toast("Published.");
-    await navigate(`/projects/${this.draft.id}`, { replace: true });
+    void refreshRail();
+    // Anything that changed the form meanwhile is saved before it is drawn again.
+    await this.flush();
+    if (this.failed) return;
+    await go(`/projects/${this.draft.id}`, { replace: true });
   }
 }
 
 const screen: Screen = {
   rail: "projects",
-  leaveWarning: () => (hasUnsavedWork() ? "Your last changes are still saving. Leave anyway?" : null),
+  leaveWarning: () => (hasUnsavedWork() || isUploadingHere() ? "Your last changes are still saving. Leave anyway?" : null),
+  holdsUnsent: () => hasUnsavedLink(openLinks()),
   render(context) {
     hasUnsavedWork = () => false;
+    openLinks = () => [];
     const loading = whileLoading("Loading project", projectSkeleton);
     const fail = (error: unknown) => loading.done(backLink(), pageHead("Project"), notice(errorMessage(error), "danger"));
     if (!can("pagesProjects")) {
@@ -308,8 +375,11 @@ const screen: Screen = {
       carriedNotice = null;
       loadDraft(context.params.id ?? "")
         .then(({ entry, draft }) => {
-          const form = new ProjectForm(entry, draft);
+          // An answer for a project already left must not stand in for the one open now.
+          if (!context.isCurrent()) return;
+          const form = new ProjectForm(entry, draft, context.isCurrent);
           hasUnsavedWork = form.isUnsaved;
+          openLinks = () => draft.fields.links;
           loading.done(...form.render(context, carried));
         })
         .catch(fail);

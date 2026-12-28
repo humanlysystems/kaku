@@ -89,11 +89,11 @@ export function generalTab(initial: General): SettingsTab {
   let iconUrl = config?.iconUrl ?? null;
 
   const title = inputRow("Site title", undefined, initial.title, { max: 120 });
-  const tagline = inputRow("Tagline", "Under the title on the home page and in search results", initial.tagline, { max: 200 });
-  const language = selectRow("Site language", "Sets the page language and the language of dates", initial.language, withCurrent(LANGUAGES, initial.language));
+  const tagline = inputRow("Tagline", "In search results, and under the title in most themes", initial.tagline, { max: 200 });
+  const language = selectRow("Site language", "Sets the page language. Dates stay in English.", initial.language, withCurrent(LANGUAGES, initial.language));
   const timeZone = selectRow("Time zone", "Scheduled posts go out in this time zone, and dates on the site use it", initial.timeZone, timeZones(initial.timeZone));
   const dateFormat = selectRow("Date format", "How dates appear on posts and lists", initial.dateFormat, DATE_FORMATS.map((format) => ({ value: format, label: dateExample(format) })));
-  const ownerName = inputRow("Owner name", "The site owner, on the home page and in structured data. Each post still shows its own author.", initial.ownerName, { max: 120 });
+  const ownerName = inputRow("Owner name", "The site owner, in structured data and, in some themes, on the home page. Each post still shows its own author.", initial.ownerName, { max: 120 });
   const contactEmail = inputRow("Public contact email", "If set, shown on the contact page as a link. Messages from the contact form arrive in Messages either way.", initial.contactEmail, { type: "email", placeholder: "Optional", max: 254 });
   const social = SOCIAL_PROFILES.map((profile) => ({ network: profile.network, ...socialRow(profile.network, initial.social[profile.network] ?? "") }));
 
@@ -119,6 +119,7 @@ export function generalTab(initial: General): SettingsTab {
         if (!file) return;
         void busy(replaceIcon, async () => {
           const media = await uploadFile(file, { place: "library" });
+          void refreshRail();
           iconMediaId = media.id;
           iconUrl = media.url;
           drawPreview();
@@ -139,7 +140,7 @@ export function generalTab(initial: General): SettingsTab {
         group(
           "Social links",
           social.map((item) => item.element),
-          "Your own profiles. Empty ones are left out. The theme shows them where it places social links (Appearance › Menus), and search engines get them as your other profiles in the site’s structured data.",
+          "Your own profiles. Empty ones are left out. The theme shows them where it places social links (Appearance › Menus), and with an owner name set, search engines get them as your other profiles.",
         ),
       ],
       [asideCard("Preview", h("div", { class: "set-preview" }, previewMark, h("span", { class: "set-preview-text" }, previewTitle, previewTagline))), factsCard("About this install", installFacts)],
@@ -161,11 +162,13 @@ export function generalTab(initial: General): SettingsTab {
       contactEmail: contactEmail.input.value.trim(),
       social: Object.fromEntries(social.map((item) => [item.network, item.input.value.trim()]).filter(([, handle]) => handle)),
     };
+    // An icon that arrives during the save is not stored by it.
+    const wantedIconUrl = iconUrl;
     const saved = await busy(saveButton, async () => {
       try {
         const settings = await saveSettings("general", initial, wanted);
-        if (session.config) Object.assign(session.config, { siteTitle: settings.title, iconUrl });
-        showTabIcon(iconUrl);
+        if (session.config) Object.assign(session.config, { siteTitle: settings.title, iconUrl: wantedIconUrl });
+        showTabIcon(wantedIconUrl);
         await refreshRail();
         toast("Settings saved.");
         return true;

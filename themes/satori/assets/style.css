@@ -478,3 +478,14 @@ a.project-name:hover{color:var(--accent-color)}
   .main:has(>.post) .prose,.main:has(>.post) .standfirst{text-transform:lowercase}
   .prose blockquote{margin:4px 0;padding-left:16px;border-left-width:3px;font-size:1.375rem;line-height:1.4}
 }
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; margin: 8px 0; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--muted); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

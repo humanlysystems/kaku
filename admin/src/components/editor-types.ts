@@ -33,10 +33,12 @@ export interface Entry {
   updated_by: string;
 }
 
-/** The copy a schedule holds, from GET /entries/:id (src/api/entries.ts, scheduledCopy). */
-export interface ScheduledCopy {
-  savedAt: string;
-  /** The working copy was saved again after scheduling, so the scheduled copy leaves those edits out. */
+/** The live copy, or the one a schedule holds (src/content/entries.ts, frozenCopies). */
+export interface FrozenCopy {
+  path: string;
+  section: string | null;
+  savedAt: string | null;
+  /** The working copy was saved again after it was made, so it leaves those edits out. */
   editedSince: boolean;
 }
 
@@ -44,7 +46,8 @@ export interface EntryResponse {
   entry: Entry;
   tags: string[];
   category: string | null;
-  scheduledCopy?: ScheduledCopy | null;
+  liveCopy?: FrozenCopy | null;
+  scheduledCopy?: FrozenCopy | null;
   /** How many revisions the server keeps of this entry now. */
   revisionCount: number;
 }
@@ -107,6 +110,9 @@ export const siteHost = (): string => {
     return location.host;
   }
 };
+
+/** Since when the entry is on the site, or null. One that was taken off keeps its date on the server, for when it is published again. */
+export const liveDate = (entry: Pick<Entry, "status" | "published_at">): string | null => (entry.status === "published" ? entry.published_at : null);
 
 /** A section's name, from the list when it is known, else made from its address ("/blog" → "Blog"). */
 export function sectionName(path: string | null, sections: PostSection[]): string {

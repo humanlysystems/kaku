@@ -572,3 +572,14 @@ p.kicker{margin:0}
 .nt figure.quote { margin-top: 14px; }
 .nt blockquote::before { height: 0.42em; margin-bottom: 6px; line-height: 0.8; }
 .note-entry .nt + * { margin-top: 36px; }
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--iki-line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 48px; margin: 12px 0 0; text-align: left; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--iki-muted); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

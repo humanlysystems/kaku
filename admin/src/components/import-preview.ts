@@ -4,12 +4,12 @@
 
 import { api } from "../api";
 import { h, uid } from "../dom";
-import { href, navigate } from "../router";
+import { href, navigateFromHere } from "../router";
 import { fileSize } from "./format";
 import { countRow, IMPORT_SOURCE_NAMES, type ImportView, importFrame, importGroup, plural, publishedAndDrafts } from "./import-parts";
 import { switchRow } from "./settings-rows";
 import { withRecentSignIn } from "./reauth";
-import { busy, button, errorMessage, notice, toast } from "./ui";
+import { busy, button, errorMessage, notice, showProblem, toast } from "./ui";
 
 /** Sources whose export has categories; the others have tags only, and every post goes to one section. */
 const HAS_CATEGORIES = new Set(["wordpress"]);
@@ -85,6 +85,7 @@ export function previewScreen(view: ImportView): HTMLElement {
 
   const message = h("div", { class: "imp-message" });
   const start = button("Start import", (event) => {
+    const go = navigateFromHere();
     message.replaceChildren();
     const body = {
       sections: Object.fromEntries([...sectionSelects].map(([name, select]) => [name, select.value])),
@@ -97,9 +98,9 @@ export function previewScreen(view: ImportView): HTMLElement {
       try {
         const started = await withRecentSignIn(() => api.post(`/imports/${view.import.id}/start`, body), "Importing");
         if (!started) return;
-        await navigate(`/tools/import/${source}/${view.import.id}`, { replace: true });
+        await go(`/tools/import/${source}/${view.import.id}`, { replace: true });
       } catch (error) {
-        message.replaceChildren(notice(errorMessage(error), "danger", "warning"));
+        showProblem(message, error);
       }
     });
   });
@@ -108,10 +109,11 @@ export function previewScreen(view: ImportView): HTMLElement {
     href: href("/tools"),
     onclick: (event: MouseEvent) => {
       event.preventDefault();
+      const go = navigateFromHere();
       void api
         .delete(`/imports/${view.import.id}`)
         .catch((error: unknown) => toast(errorMessage(error), "error"))
-        .finally(() => void navigate("/tools"));
+        .finally(() => void go("/tools"));
     },
   }, "Cancel");
 
@@ -133,7 +135,7 @@ export function previewScreen(view: ImportView): HTMLElement {
             h("span", { class: ["imp-address", "imp-right"] }, h("span", { class: "set-hint" }, "New address"), h("span", {}, found.example.to)),
           ),
         ],
-        `Every imported post and page${HAS_CATEGORIES.has(source) ? ", and each category page," : ""} gets a permanent redirect from its old address, so links and search results keep working once this domain points at Kaku.`,
+        `Imported posts and pages${HAS_CATEGORIES.has(source) ? ", and category pages," : ""} get a permanent redirect from their old address, unless Kaku already uses that address, so links and search results keep working once this domain points at Kaku.`,
       )
     : null;
 

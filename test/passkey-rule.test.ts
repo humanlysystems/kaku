@@ -1,12 +1,14 @@
 // "Everyone must use a passkey" (Settings › Security) and lifting the block that wrong codes put on an
 // address.
 
+import { endSessionStatement, markReauthenticatedStatement, rotateSessionStatement } from "../src/auth/sessions";
+import { sha256Hex } from "../src/lib/crypto";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RATE_LIMITS } from "../src/config";
 import { randomId } from "../src/lib/crypto";
 import { COSE_ALG } from "../src/auth/cose";
-import { replaceSettingsStatement, isSettingsConflict, storedSettings } from "../src/db/settings";
+import { DEFAULT_SETTINGS, replaceSettingsStatement, isSettingsConflict, storedSettings } from "../src/db/settings";
 import { rateLimit, underLimit } from "../src/limiter";
 import { addUser, call, cookieFrom, inviteToken, makeKey, makeRegistration, signedInAs } from "./helpers";
 
@@ -99,7 +101,7 @@ describe("everyone must use a passkey", () => {
     const owner = await ownerWithPasskey("stale-tab@site.example");
     await saveSecurity(owner, RULE_ON);
     const { settings } = (await (await saveSecurity(owner, { newDeviceEmail: true })).json()) as { settings: Record<string, unknown> };
-    expect(settings).toEqual({ ...RULE_ON, newDeviceEmail: true });
+    expect(settings).toEqual({ ...RULE_ON, newDeviceEmail: true, sessionIdleMinutes: 15, sessionMaxHours: 24 });
   });
 
   it("ends what an emailed code opened for owners with a passkey, but not the session saving it", async () => {
@@ -147,6 +149,25 @@ describe("everyone must use a passkey", () => {
     expect(results.map((row) => row.email)).toEqual(["before-code@site.example", "from-saver@site.example"]);
   });
 
+  it("keeps an invite sent under a passkey before the same session was confirmed with a code", async () => {
+    const saver = await ownerWithPasskey("confirmed-saver@site.example");
+    await saveSecurity(saver, { ...RULE_OFF, ownerEmailCodes: true });
+    const email = "confirmed-later@site.example";
+    let cookie = await ownerWithPasskey(email);
+    const invite = async (address: string) => expect((await call("/ctrl/api/users/invite", { cookie, body: { email: address, role: "owner" } })).status).toBe(200);
+    await invite("under-passkey@site.example");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const old = await sha256Hex(cookie.split("=")[1] ?? "");
+    const rotated = await rotateSessionStatement(env.DB, old);
+    await env.DB.batch([rotated.statement, markReauthenticatedStatement(env.DB, rotated.tokenHash, "code"), endSessionStatement(env.DB, old)]);
+    cookie = `__Host-hp_session=${rotated.token}`;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await invite("after-code@site.example");
+    expect((await saveSecurity(saver, { ownerEmailCodes: false })).status).toBe(200);
+    const { results } = await env.DB.prepare("SELECT email FROM invites WHERE used_at IS NULL AND email IN ('under-passkey@site.example', 'after-code@site.example')").all<{ email: string }>();
+    expect(results).toEqual([{ email: "under-passkey@site.example" }]);
+  });
+
   it("is never lost to another owner saving a different switch at the same moment", async () => {
     const one = await ownerWithPasskey("saves-first@site.example");
     const two = await ownerWithPasskey("saves-second@site.example");
@@ -163,7 +184,7 @@ describe("everyone must use a passkey", () => {
   it("undoes the whole save when the stored settings are not the ones it was built from", async () => {
     const userId = await addUser("conflict@site.example", "owner");
     const save = (expected: string | null) =>
-      env.DB.batch([env.DB.prepare("UPDATE users SET name = 'Changed' WHERE id = ?").bind(userId), replaceSettingsStatement(env.DB, "security", expected, RULE_ON, userId)]);
+      env.DB.batch([env.DB.prepare("UPDATE users SET name = 'Changed' WHERE id = ?").bind(userId), replaceSettingsStatement(env.DB, "security", expected, { ...DEFAULT_SETTINGS.security, ...RULE_ON }, userId)]);
     const error = await save("{}").catch((reason: unknown) => reason);
     expect(isSettingsConflict(error)).toBe(true);
     expect(await env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(userId).first()).toEqual({ name: "Test" });

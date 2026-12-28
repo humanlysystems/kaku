@@ -6,8 +6,8 @@
 // `kaku end-sessions` signs everyone out, for example after restoring the database from a backup
 // whose sessions table brings back sessions that had ended. All of them run `wrangler d1 execute`
 // against the database in wrangler.jsonc, so they work only for someone who can already reach the
-// Cloudflare account. --local uses the local development database; --dry-run prints the command
-// and changes nothing. create-owner and reset-owner read another config with --config <file>.
+// Cloudflare account. --local uses the local development database. end-sessions --dry-run prints
+// the command and changes nothing. create-owner and reset-owner read another config with --config <file>.
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";

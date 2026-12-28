@@ -4,7 +4,7 @@
 
 import { ENTRY_LIMITS, KEEP, MEDIA_LIMITS, NOTE_LIMITS, NOTES_PATH } from "../config";
 import { randomId } from "../lib/crypto";
-import { slugify } from "../lib/paths";
+import { slugHolders, type SlugHolders, type TermKind, termSlug } from "../lib/term-slugs";
 import { nowIso } from "../lib/time";
 import { readBody } from "./body";
 import { noteText } from "./note";
@@ -102,7 +102,6 @@ export async function createDraft(db: D1Database, type: EntryType, userId: strin
   throw new Error("No free note address was found.");
 }
 
-/** Media ids that a working copy points at: its cover and every /media/ address in its body. */
 /** A project's icon lives in its fields, so it counts as a use of that file like a cover does. */
 export function projectIconId(fieldsJson: string): string | null {
   try {
@@ -113,6 +112,7 @@ export function projectIconId(fieldsJson: string): string | null {
   }
 }
 
+/** The key of every /media/ address in a body. */
 function mediaKeysIn(body: string): string[] {
   const keys = new Set<string>();
   for (const match of body.matchAll(/\/media\/([A-Za-z0-9._\-/]{1,300})/g)) if (match[1]) keys.add(match[1]);
@@ -157,10 +157,6 @@ export interface SaveResult {
   version: number;
 }
 
-/**
- * Saves a working copy if `expectedVersion` is still current. Returns ok=false when someone else saved
- * first or the new address was taken in the meantime; nothing is written in either case.
- */
 export interface SaveMeta {
   userId: string;
   ipPrefix: string;
@@ -179,6 +175,51 @@ export interface SaveMeta {
   alongside?: (guard: string, guardValues: readonly [string, string]) => D1PreparedStatement[];
 }
 
+/**
+ * The address visitors reach the entry `e` at. `public_path` is the working copy's: a new one saved there is not
+ * the page's until it is published. An entry that is not on the site gets that one.
+ */
+export const LIVE_PATH_SQL = `COALESCE((SELECT json_extract(live.data_json, '$.path') FROM entry_publications live WHERE live.id = e.published_publication_id), e.public_path)`;
+
+/** A frozen copy of an entry: the one that is live, or the one a schedule holds. */
+interface FrozenCopy {
+  path: string;
+  section: string | null;
+  /** When the revision it was made from was saved; null when that is not known any more. */
+  savedAt: string | null;
+  /** The working copy was saved again after it was made, so it leaves those edits out. */
+  editedSince: boolean;
+}
+
+/**
+ * Every save writes a revision, so a revision newer than a publication means the working copy changed after
+ * it. Publishing and saving stamp times from the same clock in one Worker. The entry's own `published_at` is
+ * the date readers see, which the author may set, so it says nothing about this.
+ */
+async function frozenCopy(db: D1Database, entryId: string, publicationId: string | null): Promise<FrozenCopy | null> {
+  if (!publicationId) return null;
+  const row = await db
+    .prepare(
+      `SELECT json_extract(p.data_json, '$.path') AS path, json_extract(p.data_json, '$.section') AS section,
+         COALESCE(json_extract(p.data_json, '$.saved_at'), (SELECT MAX(r.saved_at) FROM entry_revisions r WHERE r.entry_id = p.entry_id AND r.saved_at <= p.published_at)) AS copy_saved_at,
+         EXISTS (SELECT 1 FROM entry_revisions r WHERE r.entry_id = p.entry_id AND r.saved_at > p.published_at) AS edited_since
+       FROM entry_publications p WHERE p.id = ? AND p.entry_id = ?`,
+    )
+    .bind(publicationId, entryId)
+    .first<{ path: string; section: string | null; copy_saved_at: string | null; edited_since: number }>();
+  return row ? { path: row.path, section: row.section, savedAt: row.copy_saved_at, editedSince: row.edited_since === 1 } : null;
+}
+
+/** What the editor is told of the copies visitors see now and after a scheduled time. */
+export async function frozenCopies(db: D1Database, entry: EntryRow): Promise<{ liveCopy: FrozenCopy | null; scheduledCopy: FrozenCopy | null }> {
+  const [liveCopy, scheduledCopy] = await Promise.all([frozenCopy(db, entry.id, entry.published_publication_id), frozenCopy(db, entry.id, entry.scheduled_publication_id)]);
+  return { liveCopy, scheduledCopy };
+}
+
+/**
+ * Saves a working copy if `expectedVersion` is still current. Returns ok=false when someone else saved
+ * first or the new address was taken in the meantime; nothing is written in either case.
+ */
 export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: WorkingCopy, labels: EntryLabels, expectedVersion: number, meta: SaveMeta): Promise<SaveResult> {
   const userId = meta.userId;
   const saveId = randomId();
@@ -189,6 +230,7 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
   const mediaIds = meta.mediaInLibrary ?? [];
   const mediaSql = mediaIds.map(() => " AND EXISTS (SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL)").join("");
   const snapshot = JSON.stringify({ ...pick(next), ...labels });
+  const labelSlugs = await labelSlugHolders(db, labels);
   const statements: D1PreparedStatement[] = [
     // Claim the new path first, so the entry update below can require owning it.
     ...(pathChanged ? [db.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES (?, 'exact', 'entry', ?) ON CONFLICT (path) DO NOTHING").bind(newPath, entry.id)] : []),
@@ -203,7 +245,7 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
     ...(pathChanged ? pathMoveStatements(db, entry.id, guard, saveId) : []),
     db.prepare(`INSERT INTO entry_revisions (id, entry_id, version, snapshot_json, saved_by, saved_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${guard}`).bind(randomId(), entry.id, expectedVersion + 1, snapshot, userId, now, entry.id, saveId),
     db.prepare(`DELETE FROM entry_revisions WHERE entry_id = ? AND ${guard} AND id NOT IN (SELECT id FROM entry_revisions WHERE entry_id = ? ORDER BY saved_at DESC, version DESC LIMIT ?)`).bind(entry.id, entry.id, saveId, entry.id, KEEP.revisionsPerEntry),
-    ...labelStatements(db, entry.id, labels, guard, saveId),
+    ...labelStatements(db, entry.id, labels, labelSlugs, guard, saveId),
     ...mediaRefStatements(db, entry.id, next, guard, saveId),
     db
       .prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, 'done', ?, ?, ? WHERE ${guard}`)
@@ -227,7 +269,7 @@ function pick(copy: WorkingCopy): WorkingCopy {
 
 /**
  * After a save that changed the address: hold the new path, and let go of the old one unless a
- * publication or kept site version still holds it. Each runs only for the save that won.
+ * publication still holds it. Each runs only for the save that won.
  */
 function pathMoveStatements(db: D1Database, entryId: string, guard: string, saveId: string): D1PreparedStatement[] {
   return [
@@ -239,11 +281,17 @@ function pathMoveStatements(db: D1Database, entryId: string, guard: string, save
   ];
 }
 
-function labelStatements(db: D1Database, entryId: string, labels: EntryLabels, guard: string, saveId: string): D1PreparedStatement[] {
+/** The older tags and categories that hold a plain slug one of these labels would take. */
+async function labelSlugHolders(db: D1Database, labels: EntryLabels): Promise<Record<TermKind, SlugHolders>> {
+  const [tag, category] = await Promise.all([slugHolders(db, "tag", labels.tags), slugHolders(db, "category", labels.category ? [labels.category] : [])]);
+  return { tag, category };
+}
+
+function labelStatements(db: D1Database, entryId: string, labels: EntryLabels, holders: Record<TermKind, SlugHolders>, guard: string, saveId: string): D1PreparedStatement[] {
   const statements = [db.prepare(`DELETE FROM entry_terms WHERE entry_id = ? AND ${guard}`).bind(entryId, entryId, saveId)];
-  const terms = [...labels.tags.slice(0, ENTRY_LIMITS.tagsPerPost).map((name) => ({ kind: "tag", name })), ...(labels.category ? [{ kind: "category", name: labels.category }] : [])];
+  const terms: { kind: TermKind; name: string }[] = [...labels.tags.slice(0, ENTRY_LIMITS.tagsPerPost).map((name) => ({ kind: "tag" as const, name })), ...(labels.category ? [{ kind: "category" as const, name: labels.category }] : [])];
   for (const { kind, name } of terms) {
-    const slug = slugify(name, 60);
+    const slug = termSlug(kind, name, holders[kind]);
     statements.push(
       db.prepare(`INSERT INTO terms (id, kind, slug, name) SELECT ?, ?, ?, ? WHERE ${guard} ON CONFLICT (kind, slug) DO NOTHING`).bind(randomId(), kind, slug, name, entryId, saveId),
       db.prepare(`INSERT INTO entry_terms (entry_id, term_id) SELECT ?, id FROM terms WHERE kind = ? AND slug = ? AND ${guard} ON CONFLICT DO NOTHING`).bind(entryId, kind, slug, entryId, saveId),
@@ -293,7 +341,7 @@ export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" 
   return statements;
 }
 
-/** Moves a never-published draft to the bin and frees its address. */
+/** Moves a draft to the bin and frees its address. A published or scheduled entry is refused. */
 export async function deleteDraft(db: D1Database, entry: EntryRow): Promise<boolean> {
   const deleted = await db
     .prepare("UPDATE entries SET deleted_at = ? WHERE id = ? AND published_publication_id IS NULL AND scheduled_publication_id IS NULL AND deleted_at IS NULL RETURNING id")

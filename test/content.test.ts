@@ -180,6 +180,21 @@ describe("media library", () => {
     expect((await call(`/ctrl/api/media/${media.id}`, { method: "DELETE", cookie: author })).status).toBe(403);
   });
 
+  it("keeps alt text someone else has changed when a save that failed is tried again", async () => {
+    const cookie = await signedInAs("alt-retry@site.example", "editor");
+    const { media } = await json<{ media: { id: string } }>(await call("/ctrl/api/media?filename=retry.png&place=library", { raw: png(64, 64), cookie }));
+    const put = async (body: object) => (await call(`/ctrl/api/media/${media.id}`, { method: "PUT", body, cookie })).status;
+    const stored = async () => (await env.DB.prepare("SELECT alt, (SELECT COUNT(*) FROM audit_log WHERE action = 'media_alt_updated' AND target = ?1) AS logged FROM media WHERE id = ?1").bind(media.id).first())!;
+    expect(await put({ alt: "Theirs" })).toBe(200);
+    expect(await put({ alt: "Mine", was: ["", "Mine"] })).toBe(409);
+    expect(await stored()).toEqual({ alt: "Theirs", logged: 1 });
+    expect(await put({ alt: "Mine", was: ["Theirs", "Mine"] })).toBe(200);
+    // Stored the first time after all, with only the answer lost.
+    expect(await put({ alt: "Mine", was: ["Theirs", "Mine"] })).toBe(200);
+    expect(await stored()).toEqual({ alt: "Mine", logged: 2 });
+    for (const was of ["Mine", Array(11).fill("Mine"), [1]]) expect(await put({ alt: "Other", was })).toBe(400);
+  });
+
   it("filters images without alt text and reports library totals", async () => {
     const cookie = await signedInAs("alt@site.example", "editor");
     const upload = async (name: string) => (await json<{ media: { id: string } }>(await call(`/ctrl/api/media?filename=${name}&place=library`, { raw: png(64, 64), cookie }))).media.id;

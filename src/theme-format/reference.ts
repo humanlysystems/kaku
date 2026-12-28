@@ -81,7 +81,8 @@ this format. Kaku writes this reference from the same rules it checks themes wit
 THE FOLDER
 
 theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
-                    fonts, layouts, imageShape, noImage, menuDefault, textCase, motion, homeDefault,
+                    fonts, layouts, imageShape, noImage, menuDefault, menuPlaces, textCase, motion,
+                    homeDefault,
                     socialLinks and options
 templates/          base.html, home.html, post.html, page.html, project.html, note.html,
                     list.html, notes.html, tag.html, author.html, search.html, not-found.html
@@ -92,7 +93,7 @@ assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), i
 
 ${wrap(`Required: ${REQUIRED_TEMPLATES.map((name) => `${name}.html`).join(", ")}. A missing template falls back the way WordPress's do: ${fallbacks}.`, "")}
 
-${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices shown in Appearance › Style, each written as {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. The first value is the default. Templates read them as {{options.<name>}}.`, "")}
+${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices, each written as {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates read them as {{options.<name>}}. Appearance has no control for them, so each keeps its first value.`, "")}
 
 ${wrap("A stylesheet loads only the theme's own files: url() must name a file under assets/, written relative to the stylesheet, and @import is refused. Scripts under assets/scripts load on every page with defer; an uploaded theme's scripts load only once the owner turns them on, and every theme works without them. Kaku's own image-frames script runs on pages holding a loading frame (class shot): it adds the class js to <html>, loaded to each picture that has arrived, and data-failed with the description to the frame of a picture that failed. Kaku also adds a small stylesheet of CSS variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The <html> element carries data-mode, data-text-size, data-menu and data-rounded.", "")}
 

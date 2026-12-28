@@ -27,7 +27,10 @@ export interface ImportRow {
 export type StepState = "done" | "running" | "waiting";
 
 export interface ImportReport {
-  items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number };
+  /** `live*` count what goes live when the run ends; `published*` what has gone live. */
+  items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number; publishedPosts: number; publishedPages: number };
+  /** Try again ran after the import. After a stopped one, the items that never went live are still drafts. */
+  retried: boolean;
   tags: number;
   tagsTrimmed: number;
   /** The names of the sections imported posts went to: existing ones, then the ones the import made. */
@@ -35,8 +38,9 @@ export interface ImportReport {
   comments: number;
   /** Why comments in the file were not imported, each with how many. */
   commentsSkipped: CommentSkip[];
-  images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[] };
-  redirects: { items: number; categories: number; taken: number; list: { from: string; to: string }[] };
+  images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[]; /** Every failed image by its reason; `failed` lists only the first ones. */ failedByReason: Record<string, number> };
+  /** `inactive`: made by a run that ended before it published them, so they answer nothing. */
+  redirects: { items: number; categories: number; taken: number; inactive: number; list: { from: string; to: string }[] };
   changed: string[];
   unreadable: string[];
   /** Items published on the old site that came in as drafts, and why. */
@@ -52,6 +56,10 @@ export type CommentSkip = { reason: "skipped_type"; type: string; count: number 
 
 const REDIRECTS_SHOWN = 4;
 const FAILED_IMAGES_SHOWN = 200;
+/** For a row `r` of import_redirects: the publish step recorded its operation (publishStep in run.ts), so the site answers it. */
+export const REDIRECT_RECORDED_SQL = "EXISTS (SELECT 1 FROM site_ops o WHERE o.idempotency_key = 'import:' || r.import_id || ':redirect:' || r.from_path)";
+/** Why an image was not copied. One packed in the uploaded zip was never at an old address, so its reason names the file. */
+const FAILURE_REASON_SQL = "CASE WHEN state = 'not_found' AND url LIKE 'zip:%' THEN 'not_in_file' ELSE state END";
 
 const ORDER: ImportStep[] = ["items", "comments", "images", "redirects", "publish", "finished"];
 
@@ -66,14 +74,15 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
   const found = JSON.parse(row.found_json) as ImportFound;
   const choices = row.choices_json ? (JSON.parse(row.choices_json) as ImportChoices) : null;
   const progress = JSON.parse(row.progress_json) as Partial<ImportProgress>;
-  const [items, images, failed, redirects, shown, changed, tags] = await db.batch<Record<string, unknown>>([
-    db.prepare("SELECT COUNT(*) AS total, SUM(added) AS added, SUM(kind = 'post' AND added = 1) AS posts, SUM(kind = 'page' AND added = 1) AS pages, SUM(live) AS live, SUM(live AND kind = 'post') AS live_posts, SUM(live AND kind = 'page') AS live_pages, SUM(live AND published) AS published FROM import_items WHERE import_id = ?").bind(row.id),
+  const [items, images, failed, redirects, shown, changed, tags, reasons] = await db.batch<Record<string, unknown>>([
+    db.prepare("SELECT COUNT(*) AS total, SUM(added) AS added, SUM(kind = 'post' AND added = 1) AS posts, SUM(kind = 'page' AND added = 1) AS pages, SUM(live) AS live, SUM(live AND kind = 'post') AS live_posts, SUM(live AND kind = 'page') AS live_pages, SUM(live AND published > 0) AS handled, SUM(live AND published = 1 AND kind = 'post') AS published_posts, SUM(live AND published = 1 AND kind = 'page') AS published_pages FROM import_items WHERE import_id = ?").bind(row.id),
     db.prepare("SELECT COUNT(*) AS total, SUM(state = 'copied') AS copied, SUM(state = 'waiting') AS waiting, COALESCE(SUM(bytes), 0) AS bytes FROM import_images WHERE import_id = ?").bind(row.id),
-    db.prepare(`SELECT url, used_in, state FROM import_images WHERE import_id = ? AND state NOT IN ('copied', 'waiting') ORDER BY state, url LIMIT ${FAILED_IMAGES_SHOWN}`).bind(row.id),
-    db.prepare("SELECT SUM(kind = 'item' AND state = 'added') AS items, SUM(kind = 'category' AND state = 'added') AS categories, SUM(state = 'taken') AS taken FROM import_redirects WHERE import_id = ?").bind(row.id),
+    db.prepare(`SELECT url, used_in, ${FAILURE_REASON_SQL} AS reason FROM import_images WHERE import_id = ? AND state NOT IN ('copied', 'waiting') ORDER BY state, url LIMIT ${FAILED_IMAGES_SHOWN}`).bind(row.id),
+    db.prepare(`SELECT SUM(kind = 'item' AND state = 'added') AS items, SUM(kind = 'category' AND state = 'added') AS categories, SUM(state = 'taken') AS taken, SUM(state = 'added' AND NOT ${REDIRECT_RECORDED_SQL}) AS unpublished FROM import_redirects r WHERE import_id = ?`).bind(row.id),
     db.prepare(`SELECT from_written, to_path FROM import_redirects WHERE import_id = ? AND state = 'added' ORDER BY kind DESC, from_path LIMIT ${REDIRECTS_SHOWN}`).bind(row.id),
     db.prepare("SELECT title, changed, unreadable, drafted FROM import_items WHERE import_id = ? AND (changed = 1 OR unreadable = 1 OR drafted IS NOT NULL) ORDER BY seq").bind(row.id),
     db.prepare("SELECT COUNT(DISTINCT t.id) AS n FROM import_items i JOIN entry_terms et ON et.entry_id = i.entry_id JOIN terms t ON t.id = et.term_id AND t.kind = 'tag' WHERE i.import_id = ?").bind(row.id),
+    db.prepare(`SELECT ${FAILURE_REASON_SQL} AS reason, COUNT(*) AS n FROM import_images WHERE import_id = ? AND state NOT IN ('copied', 'waiting') GROUP BY 1`).bind(row.id),
   ]);
   const one = (result: D1Result<Record<string, unknown>> | undefined, field: string): number => Number(result?.results[0]?.[field] ?? 0);
   const finished = row.status === "done" || row.status === "stopped" || row.status === "failed";
@@ -84,7 +93,7 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
     comments: { done: progress.commentsAdded ?? 0, total: found.comments },
     images: { done: one(images, "total") - one(images, "waiting"), total: one(images, "total") },
     redirects: null,
-    publish: { done: one(items, "published"), total: one(items, "live") },
+    publish: { done: one(items, "handled"), total: one(items, "live") },
   };
   const current = stepDetail[step];
   const sectionNames = new Map((await readSettings(db, "reading")).sections.map((section) => [section.path, section.name]));
@@ -97,17 +106,19 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
   ];
   const keys = ["items", "tags", ...(choices?.importComments ? ["comments"] : []), ...(choices?.copyImages ? ["images"] : []), "redirects", "publish"];
   return {
-    items: { posts: one(items, "posts"), pages: one(items, "pages"), total, added: one(items, "added"), live: one(items, "live"), livePosts: one(items, "live_posts"), livePages: one(items, "live_pages") },
+    items: { posts: one(items, "posts"), pages: one(items, "pages"), total, added: one(items, "added"), live: one(items, "live"), livePosts: one(items, "live_posts"), livePages: one(items, "live_pages"), publishedPosts: one(items, "published_posts"), publishedPages: one(items, "published_pages") },
+    retried: Boolean(progress.retry),
     tags: one(tags, "n"),
     tagsTrimmed: progress.tagsTrimmed ?? 0,
     sections: { existing, created: created.map((section) => section.name) },
     comments: progress.commentsAdded ?? 0,
     commentsSkipped,
-    images: { total: one(images, "total"), copied: one(images, "copied"), bytes: one(images, "bytes"), waiting: one(images, "waiting"), failed: (failed?.results ?? []).map((image) => ({ url: String(image.url), usedIn: String(image.used_in), reason: String(image.state) })) },
+    images: { total: one(images, "total"), copied: one(images, "copied"), bytes: one(images, "bytes"), waiting: one(images, "waiting"), failed: (failed?.results ?? []).map((image) => ({ url: String(image.url), usedIn: String(image.used_in), reason: String(image.reason) })), failedByReason: Object.fromEntries((reasons?.results ?? []).map((row) => [String(row.reason), Number(row.n)])) },
     redirects: {
       items: one(redirects, "items"),
       categories: one(redirects, "categories"),
       taken: one(redirects, "taken"),
+      inactive: finished ? one(redirects, "unpublished") : 0,
       list: (shown?.results ?? []).map((redirect) => ({ from: String(redirect.from_written), to: String(redirect.to_path) })),
     },
     changed: (changed?.results ?? []).filter((item) => item.changed).map((item) => String(item.title)),

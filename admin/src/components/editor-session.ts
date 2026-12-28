@@ -4,7 +4,7 @@
 import { onlyPhotos, photoSources, readBody } from "../../../src/content/body";
 import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
-import { navigate, router } from "../router";
+import { navigateFromHere, router } from "../router";
 import { can, session } from "../session";
 import { Autosave, type SaveState } from "./editor-autosave";
 import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
@@ -12,15 +12,18 @@ import { type AiStatus, WriteWithAi } from "./editor-ai";
 import { conflictPanel } from "./editor-conflict";
 import { pickFromMedia, pickManyFromMedia } from "./editor-media-picker";
 import { createProseEditor, type ProseEditor } from "./editor-prosemirror";
-import { publishPanel, type PublishDraft } from "./editor-publish";
+import { refreshRail } from "../shell";
+import { isTooLate } from "./editor-schedule";
+import { endStep, hasTypedAddress, publishPanel, type PublishDraft } from "./editor-publish";
 import { KEPT_REVISIONS, revisionsPanel } from "./editor-revisions";
 import { type AiProviderId, providerLabel } from "./integrations-types";
-import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, type ScheduledCopy, sectionName } from "./editor-types";
+import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, type FrozenCopy, sectionName } from "./editor-types";
 import { confirmDialog, errorMessage, toast } from "./ui";
-import { type MediaItem, pickFiles, uploadFile } from "./upload";
+import { isUploadingHere, type MediaItem, pickFiles, uploadFile, uploadsReady } from "./upload";
 
 type Mode = "edit" | "revisions" | "conflict" | "publish";
 
+const STILL_ON_ITS_WAY = "The last change is still on its way. Try again in a moment.";
 const IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/avif";
 const STATUS_WORD: Record<Entry["status"], string> = { draft: "Draft", scheduled: "Scheduled", published: "Published" };
 
@@ -52,7 +55,15 @@ export interface EditorFeatures {
   supportLabel: string | null;
 }
 
-const hasUnpublishedChanges = (entry: Entry): boolean => Boolean(entry.published_at && entry.updated_at > entry.published_at);
+/** What a publish, schedule, cancelled schedule or unpublish answers (src/api/publish.ts, answer). */
+interface StepResult {
+  version: number;
+  status: Entry["status"];
+  publishedAt: string | null;
+  scheduledFor: string | null;
+  liveCopy?: FrozenCopy | null;
+  scheduledCopy?: FrozenCopy | null;
+}
 
 /** Sizes a textarea to its text; the height is the one value set from script, as it depends on the text. */
 function fitHeight(field: HTMLTextAreaElement): void {
@@ -92,16 +103,20 @@ export class EditorSession {
   /** Whether the working copy differs from what visitors see, for "changes not published yet". */
   private unpublishedChanges: boolean;
   /** The schedule's frozen copy; typing here after scheduling marks it as left behind. */
-  private scheduledCopy: ScheduledCopy | null;
+  private scheduledCopy: FrozenCopy | null;
+  private liveCopy: FrozenCopy | null;
   /** Revisions on the server, for the count in More options; every save adds one. */
   private revisionCount: number;
+  /** The person went to another screen. What was still on its way here must not touch that one. */
+  private isLeft = false;
 
   constructor(data: EntryResponse, sections: PostSection[], features: EditorFeatures = { ai: null, supportLabel: null }) {
     this.entry = data.entry;
     this.type = data.entry.type === "page" ? "page" : "post";
     this.draft = draftFrom(data);
     this.sections = sections;
-    this.unpublishedChanges = hasUnpublishedChanges(data.entry);
+    this.liveCopy = data.liveCopy ?? null;
+    this.unpublishedChanges = this.liveCopy?.editedSince === true;
     this.scheduledCopy = data.scheduledCopy ?? null;
     this.revisionCount = data.revisionCount;
     const listPath = this.type === "page" ? "/pages" : "/posts";
@@ -111,7 +126,8 @@ export class EditorSession {
       onBack: (event) => {
         if (!this.autosave.unsaved) return;
         event.preventDefault();
-        void this.autosave.flush().then(() => navigate(listPath));
+        const go = navigateFromHere();
+        void this.autosave.flush().then(() => go(listPath));
       },
       onPublish: () => void this.openPublish(),
       menuEntries: () => this.menuEntries(),
@@ -134,7 +150,7 @@ export class EditorSession {
       sources: {
         fromMedia: () => pickFromMedia(),
         upload: () => this.upload(),
-        pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the gallery", limit, upload: () => this.uploadImages() }),
+        pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the gallery", limit, upload: (isWanted, onPicked) => this.uploadImages(isWanted, onPicked) }),
         supportLabel: () => features.supportLabel,
       },
       onChange: () => this.changed(),
@@ -164,10 +180,15 @@ export class EditorSession {
     this.markEditedSinceScheduled();
     this.autosave.changed();
     this.updateDocumentTitle();
+    // A picture can arrive while the Publish step shows.
+    if (this.mode === "publish") this.refreshPublish();
   }
 
   private markEditedSinceScheduled(): void {
-    if (this.scheduledCopy) this.scheduledCopy = { ...this.scheduledCopy, editedSince: true };
+    if (!this.scheduledCopy || this.scheduledCopy.editedSince) return;
+    this.scheduledCopy = { ...this.scheduledCopy, editedSince: true };
+    // The schedule card is on the page while a field beside it changes.
+    if (this.mode === "publish") this.refreshPublish();
   }
 
   private payload(): Record<string, unknown> {
@@ -214,12 +235,23 @@ export class EditorSession {
 
   /** Whether leaving now would lose typing; the router asks before navigating away. */
   leaveWarning(): string | null {
-    return this.autosave.unsaved ? "Your latest changes are not saved yet. Leave anyway?" : null;
+    return this.autosave.unsaved || isUploadingHere() ? "Your latest changes are not saved yet. Leave anyway?" : null;
+  }
+
+  /** Whether a question for Write with AI, or an address typed for the Publish step, is still unsent. Each is out of the page while the other view shows. */
+  holdsUnsent(): boolean {
+    return (this.ai?.hasQuestion ?? false) || hasTypedAddress(this.draft);
   }
 
   // ----- views -----
 
+  /** The entry is being read again and replaces what the editor holds, so nothing can be written meanwhile. */
+  private isReplacing = false;
+
   private setMode(mode: Mode, content?: HTMLElement): void {
+    // The tab's title and the scroll position are another screen's by then.
+    if (this.isLeft || this.isReplacing) return;
+    this.publishClosed();
     this.mode = mode;
     this.bar.closeMenu();
     // Write with AI belongs to the writing view; other views close it.
@@ -245,7 +277,7 @@ export class EditorSession {
 
   private backToEditing = (): void => {
     this.setMode("edit");
-    this.prose.view.focus();
+    if (!this.isLeft && !this.isReplacing) this.prose.view.focus();
   };
 
   private onKey(event: KeyboardEvent): void {
@@ -261,13 +293,22 @@ export class EditorSession {
     if (this.mode === "edit") this.prose.closePanels();
   }
 
+  /** Whether a file is wanted still: not once another copy of the text, such as an earlier revision, took the place of the one it was for. */
+  private wantedHere(isWanted: () => boolean = () => true): () => boolean {
+    const draft = this.draft;
+    return () => this.draft === draft && isWanted();
+  }
+
   /** Picks one file and uploads it into this entry's own folder in Media. */
-  private async upload(accept?: string): Promise<MediaItem | null> {
+  private async upload(accept?: string, isWanted?: () => boolean): Promise<MediaItem | null> {
+    const isWantedHere = this.wantedHere(isWanted);
     const [file] = await pickFiles(false, accept);
-    if (!file) return null;
+    if (!file || !isWantedHere()) return null;
     toast(`Uploading ${file.name}…`);
     try {
-      return await uploadFile(file, { place: "entry", entry: this.entry.id });
+      const media = await uploadFile(file, { place: "entry", entry: this.entry.id }, { isWanted: isWantedHere });
+      void refreshRail();
+      return isWantedHere() ? media : null;
     } catch (error) {
       toast(errorMessage(error), "error");
       return null;
@@ -275,17 +316,22 @@ export class EditorSession {
   }
 
   /** Picks several images and uploads them one after another into this entry's folder; a failed one is skipped. */
-  private async uploadImages(): Promise<MediaItem[]> {
+  private async uploadImages(isWanted: () => boolean, onPicked: () => void): Promise<MediaItem[]> {
+    const isWantedHere = this.wantedHere(isWanted);
     const files = await pickFiles(true, IMAGE_TYPES);
+    if (files.length) onPicked();
+    const openedOn = router.opened;
     const uploaded: MediaItem[] = [];
     for (const file of files) {
+      if (!isWantedHere()) break;
       toast(`Uploading ${file.name}…`);
       try {
-        uploaded.push(await uploadFile(file, { place: "entry", entry: this.entry.id }));
+        uploaded.push(await uploadFile(file, { place: "entry", entry: this.entry.id }, { openedOn, isWanted: isWantedHere }));
       } catch (error) {
         toast(errorMessage(error), "error");
       }
     }
+    if (uploaded.length) void refreshRail();
     return uploaded;
   }
 
@@ -297,7 +343,8 @@ export class EditorSession {
     ];
     if (live) entries.push({ label: "Copy link", run: () => void this.copyLink() });
     if (live || this.entry.status === "scheduled") entries.push({ label: "Unpublish…", separated: true, run: () => void this.unpublish() });
-    entries.push({ label: "Move to trash…", danger: true, separated: !live && this.entry.status !== "scheduled", run: () => void this.trash() });
+    // Only a draft goes to the trash: the server refuses anything else until it is unpublished.
+    else entries.push({ label: "Move to trash…", danger: true, separated: true, run: () => void this.trash() });
     return entries;
   }
 
@@ -320,8 +367,13 @@ export class EditorSession {
     else toast("The preview could not open. Allow pop-ups for this site and try again.", "error");
   }
 
+  /** Where visitors reach it; one that is not live gets the address it has now, which may be newer than the entry read at the start. */
+  private address(): string {
+    return this.liveCopy?.path ?? (this.draft.slug ? `/${this.draft.slug}` : this.entry.public_path);
+  }
+
   private async copyLink(): Promise<void> {
-    const url = new URL(this.entry.public_path, session.config?.siteOrigin ?? location.origin).toString();
+    const url = new URL(this.address(), session.config?.siteOrigin ?? location.origin).toString();
     await navigator.clipboard.writeText(url).then(
       () => toast("Link copied."),
       () => toast("The link could not be copied.", "error"),
@@ -355,40 +407,76 @@ export class EditorSession {
   // ----- revisions -----
 
   private async openRevisions(): Promise<void> {
+    const [mode, opened, isKept] = [this.mode, this.publishOpened, session.keptToCopy];
     await this.autosave.flush();
+    // Another view was opened during a slow save, and stays. So does the one the person kept to copy from meanwhile.
+    if (this.mode !== mode || this.publishOpened !== opened || session.keptToCopy !== isKept) return;
     this.setMode(
       "revisions",
       revisionsPanel({
         entryId: this.entry.id,
         kind: this.type,
         current: () => ({ title: this.titleField.value, subtitle: this.subtitleField.value, body: this.prose.body(), version: this.autosave.version }),
-        publishedAt: this.entry.published_at,
+        publishedCopyAt: this.liveCopy?.savedAt ?? null,
         onBack: this.backToEditing,
-        onRestore: (revision) => this.restore(revision),
+        onRestore: (revision) => this.oneStep(() => this.restore(revision)),
       }),
     );
   }
 
   private async restore(revision: RevisionSummary): Promise<void> {
-    if (!(await this.autosave.flush())) throw new ApiError(0, { error: "not_saved", message: "Your latest changes are not saved yet, so the revision was not restored. Try again." });
-    await api.post(`/entries/${this.entry.id}/revisions/${revision.id}/restore`, { version: this.autosave.version });
-    await this.reload();
+    await this.replacing(async () => {
+      if (!(await this.autosave.flush())) throw new ApiError(0, { error: "not_saved", message: "Your latest changes are not saved yet, so the revision was not restored. Try again." });
+      await this.reload((version) => api.post(`/entries/${this.entry.id}/revisions/${revision.id}/restore`, { version }));
+    });
     toast("Revision restored. It is not published until you publish.");
-    this.backToEditing();
+    if (!session.keptToCopy) this.backToEditing();
   }
 
-  /** Loads the entry again and puts it in the editor, dropping nothing unsaved (callers flush first). */
-  async reload(): Promise<void> {
-    this.apply(await api.get<EntryResponse>(`/entries/${this.entry.id}`), false);
+  /** Keeps the view that is open until `step`, the save before it included, has replaced what the editor holds. */
+  private async replacing(step: () => Promise<void>): Promise<void> {
+    this.isReplacing = true;
+    try {
+      await step();
+    } finally {
+      this.isReplacing = false;
+    }
+  }
+
+  /** After a cancel that came too late. What was changed in the Publish step meanwhile is saved first, or shown as a conflict. */
+  private async keepPublished(opened: number, address: Promise<boolean>): Promise<void> {
+    await this.allIn(opened, address, "changed");
+    await this.replacing(async () => {
+      await this.saveFirst("changed");
+      await this.reload();
+    });
+    this.closePublish(opened);
+  }
+
+  /**
+   * Loads the entry again, after `change` on the server, and puts it in the editor; callers flush first. Nothing is saved
+   * until then: a picture that arrives meanwhile is for the text that goes, and saving it would undo the change.
+   */
+  async reload(change: (version: number) => Promise<unknown> = () => Promise.resolve()): Promise<void> {
+    await this.autosave.during(async (version) => {
+      await change(version);
+      const data = await api.get<EntryResponse>(`/entries/${this.entry.id}`);
+      // On a page kept for copying the person may have typed since.
+      if (this.isLeft || session.keptToCopy) return { version };
+      this.apply(data, false);
+      return { version: data.entry.version };
+    });
   }
 
   private apply(data: EntryResponse, keepChanges: boolean): void {
     this.entry = data.entry;
+    this.liveCopy = data.liveCopy ?? null;
     this.scheduledCopy = data.scheduledCopy ?? null;
     this.revisionCount = data.revisionCount;
     if (keepChanges) this.markEditedSinceScheduled();
-    this.unpublishedChanges = keepChanges || hasUnpublishedChanges(data.entry);
+    this.unpublishedChanges = keepChanges || this.liveCopy?.editedSince === true;
     if (!keepChanges) {
+      endStep(this.draft);
       this.draft = draftFrom(data);
       this.titleField.value = data.entry.title;
       this.subtitleField.value = data.entry.subtitle;
@@ -406,6 +494,8 @@ export class EditorSession {
   private async openConflict(): Promise<void> {
     try {
       const [theirs, revisions] = await Promise.all([api.get<EntryResponse>(`/entries/${this.entry.id}`), api.get<{ revisions: RevisionSummary[] }>(`/entries/${this.entry.id}/revisions`)]);
+      // The view the person kept to copy from stays, with what was typed there.
+      if (session.keptToCopy) return;
       this.setMode(
         "conflict",
         conflictPanel({
@@ -433,17 +523,29 @@ export class EditorSession {
 
   /** Opens a scheduled post on its schedule, where the list of posts links to. */
   openSchedule(): void {
-    if (this.entry.status === "scheduled" || this.scheduledCopy) void this.openPublish();
+    if (this.entry.scheduled_for) void this.openPublish();
   }
 
+  /** Ends the wait of a publish whose step is closed. */
+  private publishClosed: () => void = () => undefined;
+  private whenClosed: Promise<false> = Promise.resolve(false);
+  /** Shows what the open Publish step takes from the text: the Format it picks and the first photo. */
+  private refreshPublish: () => void = () => undefined;
+  /** Counts the times the Publish step was opened. */
+  private publishOpened = 0;
+
   private async openPublish(): Promise<void> {
+    // The step shows what the entry is now, which the change on its way is about to replace.
+    if (this.stepping) return toast(STILL_ON_ITS_WAY, "error");
+    const opened = ++this.publishOpened;
     this.draft.title = this.titleField.value;
     this.setMode(
       "publish",
       publishPanel({
         entry: this.entry,
+        address: this.address(),
         draft: this.draft,
-        scheduledCopy: this.scheduledCopy,
+        scheduledCopy: () => this.scheduledCopy,
         changed: () => {
           this.unpublishedChanges = true;
           this.markEditedSinceScheduled();
@@ -452,81 +554,146 @@ export class EditorSession {
         canPin: can("editOthers"),
         canChangeSection: can("menusTheme"),
         headingCount: this.prose.topHeadingCount(),
-        photosOnly: this.type === "post" && onlyPhotos(readBody(this.prose.body())),
-        firstPhoto: this.type === "post" ? (photoSources(readBody(this.prose.body()))[0] ?? null) : null,
+        photosOnly: () => this.type === "post" && onlyPhotos(readBody(this.prose.body())),
+        firstPhoto: () => (this.type === "post" ? (photoSources(readBody(this.prose.body()))[0] ?? null) : null),
+        whenBodyChanges: (refresh) => (this.refreshPublish = refresh),
         sections: this.sections,
         fromMedia: () => pickFromMedia("Choose a cover"),
-        upload: () => this.upload(IMAGE_TYPES),
+        upload: (isWanted) => this.upload(IMAGE_TYPES, isWanted),
         onClose: () => {
           this.showPlace();
           this.backToEditing();
         },
-        publish: (scheduledFor, publishedAt) => this.publish(scheduledFor, publishedAt ?? null),
-        cancelSchedule: () => this.cancelSchedule(),
+        onDone: () => {
+          this.showPlace();
+          this.closePublish(opened);
+        },
+        publish: (scheduledFor, publishedAt, address, afterwards) =>
+          this.oneStep(async () => {
+            await this.publish(opened, scheduledFor, publishedAt, address);
+            await afterwards();
+          }),
+        cancelSchedule: () => this.oneStep(() => this.cancelSchedule()),
         unpublish: () => void this.unpublish(),
-        reload: () => void this.reload().then(() => this.backToEditing()),
+        reload: (address) => this.oneStep(() => this.keepPublished(opened, address)),
       }),
     );
+    this.whenClosed = new Promise((resolve) => (this.publishClosed = () => resolve(false)));
+  }
+
+  /**
+   * Back to the text once a step is done, but only from the Publish step it was started in: another view may be open by
+   * then. One kept for copying stays, with what was typed there since.
+   */
+  private closePublish(opened: number): void {
+    if (!session.keptToCopy && this.mode === "publish" && this.publishOpened === opened) this.backToEditing();
+  }
+
+  /** A change of the whole entry is on its way: a publish, schedule, unpublish or restore, or its way to the trash. */
+  private stepping = false;
+
+  /**
+   * Refuses a second step while one is on its way: it would wait for the first one, and then publish text
+   * typed after its button was pressed.
+   */
+  private async oneStep(step: () => Promise<unknown>): Promise<void> {
+    if (this.stepping) throw new ApiError(0, { error: "busy", message: STILL_ON_ITS_WAY });
+    this.stepping = true;
+    try {
+      await step();
+    } finally {
+      this.stepping = false;
+    }
   }
 
   private async saveFirst(action: string): Promise<void> {
     if (!(await this.autosave.flush())) throw new ApiError(0, { error: "not_saved", message: `Your latest changes are not saved yet, so nothing was ${action}. Try again.` });
   }
 
-  private settle(result: { version: number; status: Entry["status"] }, scheduledFor: string | null): void {
-    this.autosave.resume(result.version, false);
-    this.entry = { ...this.entry, status: result.status, scheduled_for: result.status === "scheduled" ? scheduledFor : null };
-    // A new schedule freezes the copy just saved; any other outcome leaves no scheduled copy.
-    if (result.status !== "scheduled") this.scheduledCopy = null;
-    else if (scheduledFor) this.scheduledCopy = { savedAt: new Date().toISOString(), editedSince: false };
-    if (result.status === "published" && scheduledFor === null) {
-      this.entry.published_at = new Date().toISOString();
-      this.unpublishedChanges = false;
-    }
-    if (result.status === "draft") this.entry.published_at = null;
+  /** Takes over what the server says the entry is after `step`. A live post keeps its status while changes to it are scheduled. */
+  private settle(result: StepResult, step: "publish" | "schedule" | "unschedule" | "unpublish"): void {
+    // Text typed during the request is newer than the copy it published or froze.
+    const editedSince = this.autosave.unsaved;
+    this.entry = { ...this.entry, status: result.status, scheduled_for: result.scheduledFor };
+    this.liveCopy = result.liveCopy ?? null;
+    this.unpublishedChanges = editedSince || this.liveCopy?.editedSince === true;
+    this.scheduledCopy = result.scheduledCopy ? { ...result.scheduledCopy, editedSince: result.scheduledCopy.editedSince || editedSince } : null;
+    // From the server at every step: a post given another date keeps that date, and one that waited for its first
+    // time may have gone live since it was opened.
+    this.entry.published_at = result.status === "published" ? result.publishedAt : null;
     this.showPlace();
     this.showSave(this.autosave.current);
+    void refreshRail();
   }
 
-  private async publish(scheduledFor: string | null, publishedAt: string | null): Promise<void> {
-    await this.saveFirst(scheduledFor ? "scheduled" : "published");
-    const result = await api.post<{ version: number; status: Entry["status"]; publishedAt: string | null }>(`/entries/${this.entry.id}/publish`, { version: this.autosave.version, scheduledFor, ...(publishedAt ? { publishedAt } : {}) });
-    this.settle(result, scheduledFor);
-    // A post given another date keeps that date, not the moment it went out.
-    if (result.status === "published" && result.publishedAt) this.entry.published_at = result.publishedAt;
-    toast(result.status === "scheduled" ? "Scheduled." : "Published. The site updates in a moment.");
+  /** Back in the text, the person may have half a sentence there by the time everything is in, and saving takes it along. */
+  private stillOpen(opened: number, action: string): void {
+    if (this.isLeft || this.mode !== "publish" || this.publishOpened !== opened) throw new ApiError(0, { error: "closed", message: `You closed the Publish step before everything was saved, so nothing was ${action}.` });
+  }
+
+  /**
+   * Waits for what is still on its way into the entry: pictures, and the check of an address typed just now. Both are
+   * watched from the start, as an upload that fails during the check would be missed after it.
+   */
+  private async allIn(opened: number, address: Promise<boolean>, action: string): Promise<void> {
+    const ready = await Promise.race([Promise.all([uploadsReady(), address]), this.whenClosed]);
+    this.stillOpen(opened, action);
+    const [hasPictures, hasAddress] = ready || [false, false];
+    if (!hasPictures) throw new ApiError(0, { error: "not_uploaded", message: `A picture did not get into the ${this.type}, so nothing was ${action}. Try again.` });
+    if (!hasAddress) throw new ApiError(0, { error: "address", message: `The address you typed cannot be used, so nothing was ${action}. Change it under Search and sharing.` });
+  }
+
+  /** `opened` is the opening of the Publish step whose button was pressed. */
+  private async publish(opened: number, scheduledFor: string | null, publishedAt: string | null, address: Promise<boolean>): Promise<void> {
+    const action = scheduledFor ? "scheduled" : "published";
+    await this.allIn(opened, address, action);
+    await this.saveFirst(action);
+    this.stillOpen(opened, action);
+    const result = await this.autosave.during((version) => api.post<StepResult>(`/entries/${this.entry.id}/publish`, { version, scheduledFor, ...(publishedAt ? { publishedAt } : {}) }));
+    // The server schedules a post given a date in the future.
+    this.settle(result, result.scheduledFor ? "schedule" : "publish");
+    toast(result.scheduledFor ? "Scheduled." : "Published. The site updates in a moment.");
   }
 
   private async cancelSchedule(): Promise<void> {
+    const opened = this.publishOpened;
     await this.saveFirst("changed");
-    const result = await api.post<{ version: number; status: Entry["status"] }>(`/entries/${this.entry.id}/unschedule`, { version: this.autosave.version });
-    this.settle(result, null);
+    const result = await this.autosave.during((version) => api.post<StepResult>(`/entries/${this.entry.id}/unschedule`, { version })).catch((error: unknown) => {
+      // What is live now came with the refusal: Unpublish and Copy link name its address, which can be a new one.
+      if (isTooLate(error)) this.settle((error as ApiError).body as unknown as StepResult, "unschedule");
+      throw error;
+    });
+    this.settle(result, "unschedule");
     toast("Schedule cancelled.");
-    this.backToEditing();
+    this.closePublish(opened);
   }
 
   private async unpublish(): Promise<void> {
     const title = this.titleField.value.trim() || "Untitled";
     const host = new URL(session.config?.siteOrigin ?? location.origin).host;
-    const where = this.type === "post" ? `the ${sectionName(this.draft.section, this.sections) || "posts"} list, the home page, its tag pages, the feed and the sitemap` : "the menus that link to it, the feed and the sitemap";
+    const where = this.type === "post" ? `the ${sectionName(this.liveCopy ? this.liveCopy.section : this.draft.section, this.sections) || "posts"} list, the home page, its tag pages, the feed and the sitemap` : "the sitemap";
     const ok = await confirmDialog({
       title: `Unpublish “${title}”?`,
-      text: h(
+      // Only scheduled: there is no page to take down.
+      text: this.entry.status === "scheduled" ? `It is not on the site yet, so this only cancels its schedule. The ${this.type} goes back to Drafts with your text, cover and settings kept.` : h(
         "div",
         { class: "ed-dialog-text" },
-        h("p", {}, `Its page at ${host}${this.entry.public_path} is removed, and it leaves ${where} in the next site version.`),
+        h("p", {}, `Its page at ${host}${this.address()} is removed, and it leaves ${where} in the next site version.${this.type === "page" ? " Menu links to it stay until you remove them." : ""}`),
         h("p", {}, `The ${this.type} goes back to Drafts with your text, cover and settings kept. Links to it will show the not-found page until you publish it again.`),
       ),
       confirm: "Unpublish",
       danger: true,
     });
     if (!ok) return;
+    const opened = this.publishOpened;
     try {
-      await this.saveFirst("unpublished");
-      const result = await api.post<{ version: number; status: Entry["status"] }>(`/entries/${this.entry.id}/unpublish`, { version: this.autosave.version });
-      this.settle(result, null);
+      await this.oneStep(async () => {
+        await this.saveFirst("unpublished");
+        const result = await this.autosave.during((version) => api.post<StepResult>(`/entries/${this.entry.id}/unpublish`, { version }));
+        this.settle(result, "unpublish");
+      });
       toast("Unpublished. It is back in Drafts.");
-      if (this.mode === "publish") this.backToEditing();
+      this.closePublish(opened);
     } catch (error) {
       toast(errorMessage(error), "error");
     }
@@ -534,20 +701,24 @@ export class EditorSession {
 
   private async trash(): Promise<void> {
     const title = this.titleField.value.trim() || "Untitled";
-    const ok = await confirmDialog({ title: `Move “${title}” to trash?`, text: `The ${this.type} leaves ${this.type === "page" ? "Pages" : "Posts"} and its address is freed.`, confirm: "Move to trash", danger: true });
+    const ok = await confirmDialog({ title: `Move “${title}” to trash?`, text: `The ${this.type} leaves ${this.type === "page" ? "Pages" : "Posts"}. If it was ever published, its address stays taken until older site versions are gone.`, confirm: "Move to trash", danger: true });
     if (!ok) return;
+    const go = navigateFromHere();
     try {
-      await api.delete(`/entries/${this.entry.id}`);
+      await this.oneStep(() => api.delete(`/entries/${this.entry.id}`));
       this.autosave.dispose();
       this.autosave.resume(this.autosave.version, false);
       toast("Moved to trash.");
-      await navigate(this.type === "page" ? "/pages" : "/posts");
+      void refreshRail();
+      await go(this.type === "page" ? "/pages" : "/posts", { leave: true });
     } catch (error) {
       toast(errorMessage(error), "error");
     }
   }
 
   dispose(): void {
+    this.isLeft = true;
+    this.publishClosed();
     document.removeEventListener("keydown", this.keydown);
     this.autosave.dispose();
     this.prose.destroy();

@@ -201,7 +201,7 @@ export function layoutsTab(store: AppearanceStore): HTMLElement {
     { class: "ap-intro" },
     `How each section’s list looks. Your theme, ${theme.label}, offers ${offers}; other themes offer their own layouts, and only the active theme’s appear here. `,
     defaultHasOptions ? "A layout’s own options appear under it when it is chosen. " : null,
-    "Single posts, pages and projects follow the theme; a post can change only its cover, and a page only its width, in its Publish step. What the home page shows is set in ",
+    "Single posts, pages and projects follow the theme; a post can change its format, cover, contents list, comments and share buttons, and a page its width, in its Publish step. What the home page shows is set in ",
     settingsLink("Settings › Reading › Home page"),
     ".",
   );

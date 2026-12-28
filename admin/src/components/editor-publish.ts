@@ -3,17 +3,18 @@
 // Publish or Schedule on the right. Settings changes go
 // into the working copy through the editor's autosave, like any edit.
 
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { type Child, h, replace, uid } from "../dom";
+import { hold } from "../holds";
 import { icon } from "../icons";
 import { can, session } from "../session";
-import { formatDateTime, formatDayMonth } from "./format";
+import { siteDateTime, siteDayMonth } from "./format";
 import { type Menus, menuPlaceField, type MenuPlace } from "./editor-page-menus";
 import { counterField, searchPreview, SEO_GUIDANCE, SEO_LIMITS, slugField, slugFromTitle, tagField, tagNames, underlineField } from "./editor-publish-fields";
 import { formatField, publishedDateField, type PublishedDateField, publishTimeField, type WhenField, type Zone } from "./editor-publish-when";
-import { chooseTimeCard, scheduledCard, scheduleZone } from "./editor-schedule";
-import { type Entry, type EntryFields, type PostSection, type ScheduledCopy, sectionName, siteHost } from "./editor-types";
-import { busy, button, errorMessage, notice, segmented, switchRow } from "./ui";
+import { chooseTimeCard, isTooLate, scheduledCard, scheduleZone } from "./editor-schedule";
+import { type Entry, type EntryFields, liveDate, type PostSection, type FrozenCopy, sectionName, siteHost } from "./editor-types";
+import { busy, button, errorMessage, notice, segmented, showProblem, switchRow } from "./ui";
 import { type MediaItem, srcset } from "./upload";
 
 /** The settings the publish step edits; the editor sends them with every save. */
@@ -38,8 +39,10 @@ export interface PublishDraft {
 export interface PublishOptions {
   entry: Entry;
   draft: PublishDraft;
+  /** Where visitors reach it, which is what the menus link to. */
+  address: string;
   /** The schedule's frozen copy, for the "edited since you scheduled" note; null when not scheduled. */
-  scheduledCopy: ScheduledCopy | null;
+  scheduledCopy: () => FrozenCopy | null;
   /** Marks the working copy changed, so autosave sends it. */
   changed: () => void;
   canPin: boolean;
@@ -47,19 +50,30 @@ export interface PublishOptions {
   /** The post's top-level (h2) headings, which make its contents list. */
   headingCount: number;
   /** True when the post holds photos and no text, which picks the Photo format until someone chooses. */
-  photosOnly: boolean;
+  photosOnly: () => boolean;
   /** The post's first photo's address: a Photo post with no cover shows it as the cover (PublishFormatPhoto mockup). */
-  firstPhoto: string | null;
+  firstPhoto: () => string | null;
+  /** Hands over what draws again the parts that follow the working copy: the two above, and the schedule card. */
+  whenBodyChanges: (refresh: () => void) => void;
   sections: PostSection[];
   fromMedia: () => Promise<MediaItem | null>;
-  upload: () => Promise<MediaItem | null>;
+  /** `isWanted` turns false once another cover, or none, was chosen: publishing does not wait for that file. */
+  upload: (isWanted: () => boolean) => Promise<MediaItem | null>;
   onClose: () => void;
-  /** Saves, then publishes now (null) or at a time; `publishedAt` gives the post another date. Throws the server's error. */
-  publish: (scheduledFor: string | null, publishedAt?: string | null) => Promise<void>;
+  /** Closes the step after it published or scheduled, unless the person went back to writing meanwhile. */
+  onDone: () => void;
+  /**
+   * Saves, then publishes now (null) or at a time; `publishedAt` gives the post another date. Throws the server's error.
+   * `address` is the check of the address typed last: false when it cannot be used. `afterwards` is part of the same step.
+   */
+  publish: (scheduledFor: string | null, publishedAt: string | null, address: Promise<boolean>, afterwards: () => Promise<void>) => Promise<void>;
   cancelSchedule: () => Promise<void>;
   unpublish: () => void;
-  reload: () => void;
+  reload: (address: Promise<boolean>) => Promise<void>;
 }
+
+/** The options without the steps that need the check of the address, which only the whole panel can add. */
+type OpenStep = Omit<PublishOptions, "publish" | "reload">;
 
 const EXCERPT_MAX = 1000;
 /** The server's limit (src/config.ts, ENTRY_LIMITS.coverCaptionChars). */
@@ -76,28 +90,46 @@ const isPhotoPost = (options: Pick<PublishOptions, "entry" | "draft">): boolean 
 
 /** What the cover area shows with no cover chosen: a Photo post's first photo, which lists use as its cover, or the empty frame. */
 export function coverStandIn(options: Pick<PublishOptions, "entry" | "draft" | "firstPhoto">): HTMLElement[] {
-  if (!isPhotoPost(options) || !options.firstPhoto) return [h("div", { class: "ed-cover-empty" }, icon("media", 28))];
-  return [h("img", { class: "ed-cover-img", src: options.firstPhoto, alt: "Cover: photo 1 of the post" }), h("span", { class: "ed-cover-label" }, "Photo 1 · used as the cover")];
+  const photo = isPhotoPost(options) ? options.firstPhoto() : null;
+  if (!photo) return [h("div", { class: "ed-cover-empty" }, icon("media", 28))];
+  return [h("img", { class: "ed-cover-img", src: photo, alt: "Cover: photo 1 of the post" }), h("span", { class: "ed-cover-label" }, "Photo 1 · used as the cover")];
 }
 
+/** The cover choices of one draft. An upload can outlive the Publish step it was started in, and arrive in the next one. */
+interface CoverChoices {
+  asked: number;
+  /** The latest choice that took effect. One made before it changes nothing any more; a cancelled or failed one never counts. */
+  taken: number;
+  /** Shows the cover in the step that is open now. */
+  show: (item: MediaItem | null) => void;
+}
+const coverChoices = new WeakMap<PublishDraft, CoverChoices>();
+
 /** The cover area, and `refresh` to draw it again when the Format changes. */
-function coverBlock(options: PublishOptions, onChange: () => void): { element: HTMLElement; refresh: () => void } {
+function coverBlock(options: OpenStep, onChange: () => void): { element: HTMLElement; refresh: () => void } {
   const holder = h("div", { class: "ed-cover" });
   const menuId = uid("cover-menu");
-  const choose = async (source: () => Promise<MediaItem | null>) => {
-    menu.hidden = true;
-    const item = await source();
-    if (!item || !item.mime.startsWith("image/")) return;
-    options.draft.cover_media_id = item.id;
+  const choices = coverChoices.get(options.draft) ?? { asked: 0, taken: 0, show: () => undefined };
+  coverChoices.set(options.draft, choices);
+  const take = (turn: number, item: MediaItem | null) => {
+    if (turn < choices.taken) return;
+    choices.taken = turn;
+    options.draft.cover_media_id = item?.id ?? null;
     onChange();
-    draw(item);
+    choices.show(item);
+  };
+  const choose = async (source: PublishOptions["upload"]) => {
+    menu.hidden = true;
+    const turn = ++choices.asked;
+    const item = await source(() => turn >= choices.taken);
+    if (item?.mime.startsWith("image/")) take(turn, item);
   };
   const menu = h(
     "div",
     { class: ["ed-menu", "ed-cover-menu"], id: menuId, role: "menu", hidden: true },
     h("button", { type: "button", role: "menuitem", onclick: () => void choose(options.fromMedia) }, "Choose from Media"),
     h("button", { type: "button", role: "menuitem", onclick: () => void choose(options.upload) }, "Upload an image"),
-    h("button", { type: "button", role: "menuitem", class: "ed-danger-text", onclick: () => ((menu.hidden = true), (options.draft.cover_media_id = null), onChange(), draw(null)) }, "Remove cover"),
+    h("button", { type: "button", role: "menuitem", class: "ed-danger-text", onclick: () => ((menu.hidden = true), take(++choices.asked, null)) }, "Remove cover"),
   );
   const toggle = h("button", { type: "button", class: "ed-cover-button", "aria-haspopup": "menu", "aria-controls": menuId, onclick: () => (menu.hidden = !menu.hidden) });
   let shown: MediaItem | null = null;
@@ -112,20 +144,21 @@ function coverBlock(options: PublishOptions, onChange: () => void): { element: H
       menu,
     );
   }
+  choices.show = draw;
   draw(null);
-  if (options.draft.cover_media_id) void api.get<{ media: MediaItem }>(`/media/${options.draft.cover_media_id}`).then((data) => draw(data.media), () => undefined);
+  const stored = options.draft.cover_media_id;
+  if (stored) void api.get<{ media: MediaItem }>(`/media/${stored}`).then((data) => void (options.draft.cover_media_id === stored && draw(data.media)), () => undefined);
   return { element: holder, refresh: () => draw(shown) };
 }
 
 /** The note under the preview fields; a Photo post's says how lists and feeds use it (PublishFormatPhoto mockup). */
 export function previewNote(options: Pick<PublishOptions, "entry" | "draft">): string {
-  if (isPhotoPost(options)) return "A photo post shows as its first photo in lists, with no excerpt. The excerpt, if you write one, is used in feeds and link previews.";
-  const noun = options.entry.type === "page" ? "page" : "post";
-  return `${options.entry.type === "post" ? "The preview title, description and excerpt change" : "These change"} only how the ${noun} appears in lists, search results and link previews. The text itself stays as written.`;
+  if (isPhotoPost(options)) return "A photo post shows as its cover in lists, or its first photo when it has none, with no excerpt. The excerpt, if you write one, is used in feeds and link previews.";
+  return options.entry.type === "page" ? "These change only how the page appears in search results and link previews. The text itself stays as written." : "The preview title and description change search results and link previews. The excerpt also shows in lists. The text itself stays as written.";
 }
 
 /** The line under the cover on the post itself (Publish mockup, "Cover caption"), kept in fields. */
-function coverCaptionField(options: PublishOptions): HTMLElement {
+function coverCaptionField(options: OpenStep): HTMLElement {
   const id = uid("caption");
   const hintId = uid("hint");
   const input = h("input", { id, class: "inp", type: "text", value: options.draft.fields.coverCaption ?? "", maxlength: COVER_CAPTION_MAX, "aria-describedby": hintId });
@@ -136,12 +169,9 @@ function coverCaptionField(options: PublishOptions): HTMLElement {
   return h("div", { class: "fld" }, h("label", { for: id }, "Cover caption ", h("span", { class: "ed-light" }, "(optional)")), input, h("span", { class: "hint", id: hintId }, "Shown under the cover on the post itself."));
 }
 
-/** Where a post shows up, naming its section's list when the section is known. */
-function previewIntro(options: PublishOptions): string {
-  if (options.entry.type === "page") return "How the page looks in search results and link previews.";
-  const section = sectionName(options.draft.section, options.sections);
-  return `How the post looks on the home page, in ${section ? `the ${section}` : "its section’s"} list, in search results and in link previews.`;
-}
+/** Where the preview fields show up (Publish and PublishPage mockups). */
+const previewIntro = (options: OpenStep): string =>
+  options.entry.type === "page" ? "How the page looks in search results and link previews." : "How the post looks in search results and link previews. The cover and excerpt also show on the home page and in lists.";
 
 interface Column {
   element: HTMLElement;
@@ -149,7 +179,7 @@ interface Column {
   refresh: () => void;
 }
 
-function previewColumn(options: PublishOptions, onChange: () => void): Column {
+function previewColumn(options: OpenStep, onChange: () => void): Column {
   const { draft, entry } = options;
   const noun = entry.type === "page" ? "page" : "post";
   const title = underlineField("Preview title", { stored: draft.preview_title, fallback: () => draft.title || "Untitled", hint: `Uses the ${noun} title until you change it.`, max: PREVIEW_TITLE_MAX, big: true, onInput: (value) => ((draft.preview_title = value), onChange()) });
@@ -195,7 +225,7 @@ function moveHint(sections: PostSection[], from: string | null, picked: string |
   return to ? `Moving it to ${sectionName(to, sections)} ${leaves} the ${sectionName(to, sections)} list.` : `Moving it to another section ${leaves} the new one.`;
 }
 
-function sectionAndCategory(options: PublishOptions, categories: Promise<string[]>, onSection: () => void): Child[] {
+function sectionAndCategory(options: OpenStep, categories: Promise<string[]>, onSection: () => void): Child[] {
   const { draft } = options;
   const sectionId = uid("section");
   const original = draft.section;
@@ -248,7 +278,22 @@ function segmentedField(legend: string, value: string, choices: { value: string;
   return h("fieldset", { class: "ed-fieldset" }, h("legend", { class: "ed-legend" }, legend), control.element, h("span", { class: "hint" }, hint));
 }
 
-function searchSection(options: PublishOptions, open: boolean): Column {
+/** The Publish step opened last, by draft: an answer to an earlier opening changes nothing. */
+const latestSteps = new WeakMap<PublishDraft, object>();
+
+/** Ends the Publish step of a draft that another text took the place of: what it still waits for changes nothing. */
+export const endStep = (draft: PublishDraft): void => void latestSteps.delete(draft);
+
+/** An address typed in the Publish step that the draft does not have yet, by draft, so closing the step does not lose it. */
+const typedAddresses = new WeakMap<PublishDraft, string>();
+
+/** Whether such an address waits: once the step is closed there is no field on the page to tell. */
+export const hasTypedAddress = (draft: PublishDraft): boolean => Boolean(typedAddresses.get(draft)?.trim());
+
+/** The posts set to Photo here rather than by the author: text that arrives later, such as an uploaded PDF, undoes it. */
+const automaticPhotos = new WeakSet<PublishDraft>();
+
+function searchSection(options: StepOptions, open: boolean): Column & { ready: () => Promise<boolean> } {
   const { draft, entry } = options;
   const host = siteHost();
   const siteTitle = session.config?.siteTitle ?? "";
@@ -267,18 +312,27 @@ function searchSection(options: PublishOptions, open: boolean): Column {
     suggested,
     host,
     (value) => {
-      if (value === draft.slug) return;
+      if (value === draft.slug || !options.isLatest()) return;
       draft.slug = value;
       options.changed();
     },
     (value) => ((path = `/${value}`), drawPreview()),
+    {
+      text: typedAddresses.get(draft) ?? null,
+      keep: (text) => {
+        if (!options.isLatest()) return;
+        if (text === null) typedAddresses.delete(draft);
+        else typedAddresses.set(draft, text);
+      },
+    },
   );
   const seoTitle = counterField("Search title", { stored: draft.seo_title, fallback: titleFallback, guidance: SEO_GUIDANCE.title, max: SEO_LIMITS.title, onInput: (value) => ((draft.seo_title = value), drawPreview(), options.changed()) });
   const seoDescription = counterField("Search description", { stored: draft.seo_description, fallback: descriptionFallback, guidance: SEO_GUIDANCE.description, max: SEO_LIMITS.description, rows: 3, onInput: (value) => ((draft.seo_description = value), drawPreview(), options.changed()) });
   drawPreview();
   return {
-    element: h("details", { class: "ed-details", open }, h("summary", {}, "Search and sharing"), h("div", { class: "ed-details-body" }, slug, seoTitle.element, seoDescription.element, preview.element)),
+    element: h("details", { class: "ed-details", open }, h("summary", {}, "Search and sharing"), h("div", { class: "ed-details-body" }, slug.element, seoTitle.element, seoDescription.element, preview.element)),
     refresh: () => (seoTitle.refresh(), seoDescription.refresh(), drawPreview()),
+    ready: slug.ready,
   };
 }
 
@@ -318,7 +372,7 @@ const CONTENTS_MIN_HEADINGS = 3;
 
 /** PublishContents mockup. Its hint counts the headings the list is built from. */
 const contentsHint = (headings: number): string =>
-  `Built from the post’s ${headings} ${headings === 1 ? "heading" : "headings"}. ${STARTS_FROM_READING} Posts with fewer than ${CONTENTS_MIN_HEADINGS} headings never show one`;
+  `Built from the post’s ${headings} ${headings === 1 ? "heading" : "headings"}. On unless you turn it off here. Posts with fewer than ${CONTENTS_MIN_HEADINGS} headings never show one`;
 
 /** A switch that follows a Reading setting unless the post turns it off, with the setting's state as its hint. */
 function readingSwitchRow(label: string, ariaLabel: string, on: boolean, hint: Promise<string>, onChange: (on: boolean) => void): HTMLElement {
@@ -331,7 +385,7 @@ function readingSwitchRow(label: string, ariaLabel: string, on: boolean, hint: P
 }
 
 /** The PublishPinned switch. More than one post can be pinned in a section; the hint names the section chosen above it. */
-function pinRow(options: PublishOptions): { element: HTMLElement; refresh: () => void } {
+function pinRow(options: OpenStep): { element: HTMLElement; refresh: () => void } {
   const hintText = () => `Shows first in the ${sectionName(options.draft.section, options.sections)} list and in the home page’s latest posts, marked Pinned`;
   const row = switchRow("Pin to the top of its section", options.draft.pinned, hintText());
   row.input.addEventListener("change", () => {
@@ -343,11 +397,13 @@ function pinRow(options: PublishOptions): { element: HTMLElement; refresh: () =>
 }
 
 /** A post's date and time; a page shows no date on the site, so its day is enough. */
-const liveSince = (entry: Entry, publishedAt: string): string => (entry.type === "page" ? formatDayMonth(publishedAt) : formatDateTime(publishedAt));
+const liveSince = (entry: Entry, publishedAt: string): string => (entry.type === "page" ? siteDayMonth(publishedAt) : siteDateTime(publishedAt));
 
-function statusLine(entry: Entry, title: string): string {
-  if (entry.status === "published" && entry.published_at) return `${title} · live since ${liveSince(entry, entry.published_at)}`;
-  if (entry.status === "scheduled" && entry.scheduled_for) return `${title} · scheduled for ${formatDateTime(entry.scheduled_for)}`;
+export function statusLine(entry: Entry, title: string): string {
+  // Changes to a live post can wait for a time as well; its status stays "published" until then.
+  if (entry.scheduled_for) return `${title} · scheduled for ${siteDateTime(entry.scheduled_for)}`;
+  const live = liveDate(entry);
+  if (live) return `${title} · live since ${liveSince(entry, live)}`;
   return `${title} · draft`;
 }
 
@@ -357,15 +413,23 @@ interface Timing {
   dated: PublishedDateField | null;
   /** Draws the buttons again, as their labels follow the Publish time choice. */
   redraw: () => void;
+  /** Draws the schedule card again when it does not yet say that the working copy was edited after scheduling. */
+  copyEdited: () => void;
+  /** Says again whether the address stays, once another one was chosen. */
+  addressChanged: () => void;
 }
 
-function timingFields(options: PublishOptions, zone: Promise<Zone>, timing: Timing): HTMLElement | null {
+function timingFields(options: OpenStep, zone: Promise<Zone>, timing: Timing): HTMLElement | null {
   const { entry, draft } = options;
-  if (entry.type !== "post" || entry.status === "scheduled") return null;
+  if (entry.type !== "post" || entry.scheduled_for) return null;
   const holder = h("div");
+  // Publishing moves a post whose address was changed, so nothing is said to stay then.
+  const staying = () => (`/${draft.slug}` === options.address ? `${siteHost()}${options.address}` : null);
+  timing.addressChanged = () => timing.dated?.addressIs(staying());
   void zone.then((found) => {
-    if (entry.status === "published" && entry.published_at) {
-      timing.dated = publishedDateField(entry.published_at, found, `${siteHost()}/${draft.slug}`, () => timing.redraw());
+    const live = liveDate(entry);
+    if (live) {
+      timing.dated = publishedDateField(live, found, staying(), () => timing.redraw());
       replace(holder, timing.dated.element);
     } else {
       timing.when = publishTimeField(found, () => timing.redraw());
@@ -400,42 +464,91 @@ export function mainAction(options: Pick<PublishOptions, "entry">, timing: Pick<
   return { label: choice.future ? "Schedule" : "Publish", send: () => (choice.future ? { scheduledFor: choice.iso, publishedAt: null } : { scheduledFor: null, publishedAt: choice.iso }) };
 }
 
+/** What the parts of the step work with. */
+type StepOptions = OpenStep & {
+  publish: (scheduledFor: string | null, publishedAt: string | null, afterwards: () => Promise<void>) => Promise<void>;
+  reload: () => Promise<void>;
+  /** Runs a step with the fields taking no input. */
+  holding: (step: () => Promise<void>) => Promise<void>;
+  /** Whether this is the step opened last for its draft. */
+  isLatest: () => boolean;
+};
+
 /** The buttons under the settings, or a schedule card in their place. */
-function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null, zone: Promise<Zone>, timing: Timing): HTMLElement {
+function actionsArea(options: StepOptions, menuPlace: MenuPlace | null, zone: Promise<Zone>, timing: Timing): HTMLElement {
   const { entry, draft } = options;
   const area = h("div", { class: "ed-pub-actions-area" });
   const error = h("div", { class: "ed-pub-error" });
   const isLive = entry.status === "published";
   const title = draft.title || "Untitled";
+  let isRunning = false;
+  /** The buttons are out of date, and drawn again once the step on its way is over: new ones would take a second press. */
+  let isOutdated = false;
+  /** A time is being chosen in the card, which drawing again would lose. */
+  let isChoosing = false;
+  /** A cancel is on its way, or came too late and its card says so. Drawing again would lose the answer. */
+  let isCancelling = false;
+  /** The card says that the working copy was edited after the scheduled one. */
+  let saysEdited = false;
   const run = async (scheduledFor: string | null, publishedAt: string | null = null) => {
+    if (isRunning) return;
     replace(error);
+    isRunning = true;
     try {
-      await options.publish(scheduledFor, publishedAt);
-      if (menuPlace && scheduledFor === null) await menuPlace.apply(`/${draft.slug}`, title);
-      options.onClose();
+      await options.holding(async () => {
+        await options.publish(scheduledFor, publishedAt, async () => {
+          if (menuPlace && scheduledFor === null) await menuPlace.apply(`/${draft.slug}`, title);
+        });
+      });
+      options.onDone();
     } catch (failure) {
-      replace(error, notice(errorMessage(failure), "danger"));
+      showProblem(error, failure);
+    } finally {
+      isRunning = false;
+      if (isOutdated) void drawDefault();
     }
   };
   const showChooser = async (initial: string | null) => {
-    replace(area, chooseTimeCard({ title: isLive ? `Schedule changes to “${title}”` : `Schedule “${title}”`, zone: await zone, initial, onSchedule: (iso) => run(iso), onCancel: drawDefault }), error);
+    const found = await zone;
+    // The step closes once that is done, with whatever was chosen in the card.
+    if (isRunning) return;
+    isChoosing = true;
+    replace(area, chooseTimeCard({ title: isLive ? `Schedule changes to “${title}”` : `Schedule “${title}”`, zone: found, initial, onSchedule: (iso) => run(iso), onCancel: drawDefault }), error);
+  };
+  const cancelSchedule = async () => {
+    isCancelling = true;
+    try {
+      await options.cancelSchedule();
+    } catch (failure) {
+      if (!isTooLate(failure)) {
+        isCancelling = false;
+        // For an edit made during the cancel.
+        timing.copyEdited();
+      }
+      throw failure;
+    }
   };
   async function drawDefault(): Promise<void> {
-    if (entry.status === "scheduled" && entry.scheduled_for) {
+    isOutdated = false;
+    isChoosing = false;
+    if (entry.scheduled_for) {
       const scheduledFor = entry.scheduled_for;
+      const [live, found] = [liveDate(entry), await zone];
+      const copy = options.scheduledCopy();
+      saysEdited = Boolean(copy?.editedSince);
       replace(
         area,
         scheduledCard({
           title,
           scheduledFor,
-          zone: await zone,
-          sectionName: entry.type === "post" ? sectionName(draft.section, options.sections) : "",
-          liveSince: entry.published_at ? formatDateTime(entry.published_at) : null,
-          editedSince: options.scheduledCopy?.editedSince ? { savedAt: formatDateTime(options.scheduledCopy.savedAt), noun: entry.type === "page" ? "page" : "post" } : null,
+          zone: found,
+          sectionName: entry.type === "post" ? sectionName(copy ? copy.section : draft.section, options.sections) : "",
+          liveSince: live ? siteDateTime(live) : null,
+          editedSince: copy?.editedSince ? { savedAt: copy.savedAt ? siteDateTime(copy.savedAt) : null, noun: entry.type === "page" ? "page" : "post" } : null,
           onAgain: () => run(scheduledFor),
           onChangeTime: () => void showChooser(scheduledFor),
           onPublishNow: () => run(null),
-          onCancelSchedule: options.cancelSchedule,
+          onCancelSchedule: cancelSchedule,
           onUnpublish: options.unpublish,
           onKeepPublished: options.reload,
         }),
@@ -469,12 +582,18 @@ function actionsArea(options: PublishOptions, menuPlace: MenuPlace | null, zone:
       ),
     );
   }
-  timing.redraw = () => void drawDefault();
+  timing.redraw = () => {
+    if (isRunning) isOutdated = true;
+    else void drawDefault();
+  };
+  timing.copyEdited = () => {
+    if (entry.scheduled_for && !isChoosing && !isCancelling && !saysEdited && options.scheduledCopy()?.editedSince) timing.redraw();
+  };
   void drawDefault();
   return area;
 }
 
-function settingsColumn(options: PublishOptions, menus: Menus | null, onSection: () => void): Column {
+function settingsColumn(options: StepOptions, menus: Menus | null, onSection: () => void): Column & { refreshForCopy: () => void; ready: () => Promise<boolean> } {
   const { entry, draft } = options;
   const isPost = entry.type === "post";
   const isLive = entry.status === "published";
@@ -484,12 +603,29 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
   };
   const categories = isPost ? api.get<{ terms: { name: string }[] }>("/terms?kind=category").then((data) => data.terms.map((term) => term.name), () => []) : Promise.resolve([]);
   const tagSuggestions = isPost ? tagNames() : Promise.resolve([]);
-  const menuPlace = !isPost && menus ? menuPlaceField(menus, entry.public_path) : null;
+  const menuPlace = !isPost && menus ? menuPlaceField(menus, options.address) : null;
   const reading = isPost ? readingDefaults() : Promise.resolve(null);
-  const search = searchSection(options, isPost);
   const zone = scheduleZone();
-  const timing: Timing = { when: null, dated: null, redraw: () => undefined };
+  const status = h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"));
+  // The zone may have changed since the page was loaded, and the fields below use the one just read.
+  void zone.then(() => (status.textContent = statusLine(entry, draft.title || "Untitled")));
+  const timing: Timing = { when: null, dated: null, redraw: () => undefined, copyEdited: () => undefined, addressChanged: () => undefined };
+  const search = searchSection({ ...options, changed: () => (timing.addressChanged(), options.changed()) }, isPost);
   const dateFields = timingFields(options, zone, timing);
+  const format = h("div", {});
+  // The cover and the note under the preview follow the Format, so the preview draws again.
+  const drawFormat = () => {
+    const photosOnly = options.photosOnly();
+    if (!photosOnly && automaticPhotos.delete(draft)) {
+      const { format: _photo, ...others } = draft.fields;
+      draft.fields = others;
+      options.changed();
+    }
+    const isAutomatic = photosOnly && draft.fields.format === undefined;
+    replace(format, formatField(() => draft.fields, photosOnly, (chosen) => (automaticPhotos.delete(draft), fields({ format: chosen }), onSection())));
+    if (isAutomatic) automaticPhotos.add(draft);
+  };
+  if (isPost) drawFormat();
   const pin = isPost && options.canPin ? pinRow(options) : null;
   const onSectionChange = () => {
     pin?.refresh();
@@ -498,11 +634,10 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
   const element = h(
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
-    h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), h("span", { class: "ed-pub-status" }, statusLine(entry, draft.title || "Untitled"))),
+    h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), status),
     dateFields,
     isPost ? sectionAndCategory(options, categories, onSectionChange) : null,
-    // The cover and the note under the preview follow the Format, so the preview draws again.
-    isPost ? formatField(() => draft.fields, options.photosOnly, (format) => (fields({ format }), onSection())) : null,
+    isPost ? format : null,
     pin?.element,
     isPost ? tagField(draft.tags, tagSuggestions, (tags) => ((draft.tags = tags), options.changed())) : null,
     isPost
@@ -540,12 +675,39 @@ function settingsColumn(options: PublishOptions, menus: Menus | null, onSection:
     actionsArea(options, menuPlace, zone, timing),
     isPost ? null : h("p", { class: "ed-pub-note" }, "Pages have no section, category, tags or date, and are not scheduled."),
   );
-  return { element, refresh: search.refresh };
+  const refreshForCopy = () => {
+    if (isPost && (draft.fields.format === undefined ? options.photosOnly() : automaticPhotos.has(draft) && !options.photosOnly())) drawFormat();
+    onSection();
+    timing.copyEdited();
+  };
+  return { element, refresh: search.refresh, ready: search.ready, refreshForCopy };
 }
 
 /** The whole publish step. Pages load their menus first, to show where they sit. */
-export function publishPanel(options: PublishOptions): HTMLElement {
+export function publishPanel(given: PublishOptions): HTMLElement {
   const columns = h("div", { class: "ed-pub-cols" });
+  const isActions = (part: Element) => part.classList.contains("ed-pub-actions-area");
+  // Of the buttons only the way to a schedule is held, as "Back to editing" is one of them. A card with a date and a time is a form of its own.
+  const fields = () => ([...columns.children] as HTMLElement[]).flatMap((column) => ([...column.children] as HTMLElement[]).flatMap((part) => (isActions(part) ? [...part.querySelectorAll<HTMLElement>(".ed-sched-card, .ed-pub-second")] : [part])));
+  const holding = async (step: () => Promise<void>) => {
+    const free = hold(fields());
+    try {
+      await step();
+    } finally {
+      free();
+    }
+  };
+  const step = {};
+  latestSteps.set(given.draft, step);
+  let addressReady = () => Promise.resolve(true);
+  const options: StepOptions = {
+    ...given,
+    holding,
+    isLatest: () => latestSteps.get(given.draft) === step,
+    // An address typed just before the button was pressed is still being checked.
+    publish: (scheduledFor, publishedAt, afterwards) => given.publish(scheduledFor, publishedAt, addressReady(), afterwards),
+    reload: () => holding(() => given.reload(addressReady())),
+  };
   const panel = h(
     "div",
     { class: "ed-pub" },
@@ -553,9 +715,12 @@ export function publishPanel(options: PublishOptions): HTMLElement {
     columns,
   );
   const draw = (menus: Menus | null) => {
+    if (!options.isLatest()) return;
     // The search fields follow the preview fields, and the preview's introduction names the section.
     const preview = previewColumn(options, () => (settings.refresh(), options.changed()));
     const settings = settingsColumn(options, menus, () => preview.refresh());
+    addressReady = settings.ready;
+    given.whenBodyChanges(settings.refreshForCopy);
     replace(columns, preview.element, settings.element);
   };
   if (options.entry.type === "page") {

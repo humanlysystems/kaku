@@ -88,7 +88,7 @@ const cardsSkeleton = () => h("div", { class: "int-grid" }, Array.from({ length:
 // Departs from docs/design.md: keys are not Worker secrets, because a Worker cannot write its own
 // secrets. Keys pasted here are stored encrypted under a key derived from a Worker secret, and the
 // intro says so instead of the mockup's wording.
-const INTRO = "Integrations are built into Kaku and reviewed with the rest of the code. Third-party plugins and themes cannot be installed. Keys are stored encrypted with a secret from your Cloudflare account and are never shown again.";
+const INTRO = "Integrations are built into Kaku and reviewed with the rest of the code. Third-party plugins cannot be installed. Keys are stored encrypted with a secret from your Cloudflare account and are never shown again.";
 
 const screen: Screen = {
   rail: "integrations",

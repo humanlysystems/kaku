@@ -1,7 +1,8 @@
 // Posts, notes, pages and projects: list, create, read, save (autosave), delete drafts, revisions and
-// restore. Publishing is in src/api/publishing.ts. Each action accepts only the fields the caller's
+// restore. Publishing is in src/api/publish.ts. Each action accepts only the fields the caller's
 // role may set (docs/design.md, "Data model").
 
+import { containsSql } from "../db/search";
 import type { ApiContext } from "./context";
 import { auditFor, requestMeta, requireCapability, requireSession } from "./context";
 import { ENTRY_LIMITS, GALLERY_LIMITS, NOTE_LIMITS, POST_FORMATS, PROJECT_LIMITS } from "../config";
@@ -10,7 +11,7 @@ import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
 import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, MEDIA_ADDRESS_MAX_CHARS, readBody } from "../content/body";
 import { normalisedText, noteLabel, noteProblem } from "../content/note";
-import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, getEntry, projectIconId, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, frozenCopies, getEntry, LIVE_PATH_SQL, projectIconId, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -65,6 +66,12 @@ async function loadEditable(context: ApiContext, id: string | undefined): Promis
   return { session, entry };
 }
 
+/**
+ * A search finds an entry by the address its row shows, and by a newer one that is saved and not published. The
+ * slash every address starts with is left out. A note's address is only its own id, so notes compare the slug.
+ */
+const ADDRESS_MATCHES_SQL = `${containsSql("e.slug")} OR ${containsSql(`substr(${LIVE_PATH_SQL}, 2)`)}`;
+
 async function listEntries(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "write_own");
   const params = context.url.searchParams;
@@ -78,7 +85,9 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const pageSize = (PAGE_SIZES as readonly number[]).includes(requestedSize) ? requestedSize : PAGE_SIZE;
   const conditions = ["e.type = ?", "e.deleted_at IS NULL"];
   const bindings: unknown[] = [type];
-  if (status !== "all") conditions.push("e.status = ?"), bindings.push(status);
+  // Changes to a live post can wait for a time as well: that post is under Published and under Scheduled.
+  if (status === "scheduled") conditions.push("e.scheduled_publication_id IS NOT NULL");
+  else if (status !== "all") conditions.push("e.status = ?"), bindings.push(status);
   if (pinnedOnly) conditions.push("e.pinned = 1");
   const category = (params.get("category") ?? "").slice(0, 60);
   if (category) conditions.push("EXISTS (SELECT 1 FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category' AND t.slug = ?)"), bindings.push(category);
@@ -87,17 +96,20 @@ async function listEntries(context: ApiContext): Promise<Response> {
   // A note has no title, so its search looks in its plain text (note_text, written on each save from
   // noteText), where a phrase is whole across bold and links and the document's own words are absent.
   if (query && type === "note") await fillMissingNoteText(context.env.DB);
-  if (query && type === "note") conditions.push("(e.note_text LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(normalisedText(query))}%`, `%${likeEscape(query)}%`);
-  else if (query) conditions.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')"), bindings.push(`%${likeEscape(query)}%`, `%${likeEscape(query)}%`);
+  if (query && type === "note") conditions.push(`(${containsSql("e.note_text")} OR ${containsSql("e.slug")})`), bindings.push(normalisedText(query), query);
+  else if (query) conditions.push(`(${containsSql("e.title")} OR ${ADDRESS_MATCHES_SQL})`), bindings.push(query, ...Array<string>(2).fill(query.replace(/^\/+/, "") || query));
   // Authors see only their own entries.
   if (!can(session.user.role, "edit_others")) conditions.push("e.created_by = ?"), bindings.push(session.user.id);
   const where = conditions.join(" AND ");
   const ownOnly = can(session.user.role, "edit_others") ? "" : "AND e.created_by = ?2";
   // Notes list drafts first, then the rest newest first (Notes mockup); a pinned note keeps its place by date here.
-  const order = type === "post" ? "COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : type === "note" ? "e.status = 'draft' DESC, COALESCE(e.published_at, e.scheduled_for, e.updated_at) DESC" : "e.menu_order, e.title";
+  // By the date each row shows: an entry taken off the site keeps its publication date for when it is published again.
+  // Under Scheduled all of them go by the time they wait for, live ones too.
+  const shownDate = status === "scheduled" ? "e.scheduled_for" : "COALESCE(CASE e.status WHEN 'published' THEN e.published_at WHEN 'scheduled' THEN e.scheduled_for END, e.updated_at)";
+  const order = type === "post" ? `${shownDate} DESC` : type === "note" ? `e.status = 'draft' DESC, ${shownDate} DESC` : "e.menu_order, e.title";
   const [rows, total, counts] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(
-      `SELECT e.id, e.type, e.title, e.slug, e.public_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, e.version, u.name AS author,
+      `SELECT e.id, e.type, e.title, e.slug, e.public_path, ${LIVE_PATH_SQL} AS live_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, e.version, u.name AS author,
          (SELECT '/' || m.r2_key FROM media m WHERE m.id = json_extract(e.fields_json, '$.iconMediaId') AND m.trashed_at IS NULL) AS icon_url,
          (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category') AS category,
          (SELECT json_group_array(name) FROM (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'tag' ORDER BY t.name)) AS tags_json,
@@ -105,9 +117,11 @@ async function listEntries(context: ApiContext): Promise<Response> {
        FROM entries e LEFT JOIN users u ON u.id = e.created_by WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ).bind(...bindings, pageSize, (page - 1) * pageSize),
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e WHERE ${where}`).bind(...bindings),
-    // Pinned counts beside the statuses; it overlaps them, so the All chip adds up the statuses only.
+    // Pinned and scheduled overlap the other statuses, so All is a count of its own.
     context.env.DB.prepare(
-      `SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NULL ${ownOnly} GROUP BY status
+      `SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ?1 AND e.status <> 'scheduled' AND e.deleted_at IS NULL ${ownOnly} GROUP BY status
+       UNION ALL SELECT 'all', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NULL ${ownOnly}
+       UNION ALL SELECT 'scheduled', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.scheduled_publication_id IS NOT NULL AND e.deleted_at IS NULL ${ownOnly}
        UNION ALL SELECT 'pinned', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.type IN ('post', 'note') AND e.pinned = 1 AND e.deleted_at IS NULL ${ownOnly}`,
     ).bind(
       ...(can(session.user.role, "edit_others") ? [type] : [type, session.user.id]),
@@ -122,8 +136,6 @@ function listedEntry({ tags_json, note_body, ...row }: Record<string, unknown>):
   return { ...row, tags, ...(row.type === "note" ? { label: note_body ? noteLabel(readBody(String(note_body))) : "" } : {}) };
 }
 
-const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
-
 async function createEntry(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "write_own");
   const body = asBody(await readJson(context.request, 4_000));
@@ -136,35 +148,10 @@ async function createEntry(context: ApiContext): Promise<Response> {
   return json({ id }, 201);
 }
 
-/** The scheduled copy's save time, and whether the working copy was saved again after scheduling. */
-export interface ScheduledCopy {
-  /** When the copy now waiting was saved: the last save before scheduling, or the scheduling itself. */
-  savedAt: string;
-  editedSince: boolean;
-}
-
-/**
- * Every save writes a revision, so a revision newer than the scheduled publication means the working
- * copy changed after scheduling. Scheduling and saving stamp times from the same clock in one Worker.
- */
-async function scheduledCopy(db: D1Database, entry: EntryRow): Promise<ScheduledCopy | null> {
-  if (!entry.scheduled_publication_id) return null;
-  const row = await db
-    .prepare(
-      `SELECT p.published_at AS scheduled_at,
-         (SELECT MAX(r.saved_at) FROM entry_revisions r WHERE r.entry_id = p.entry_id AND r.saved_at <= p.published_at) AS copy_saved_at,
-         EXISTS (SELECT 1 FROM entry_revisions r WHERE r.entry_id = p.entry_id AND r.saved_at > p.published_at) AS edited_since
-       FROM entry_publications p WHERE p.id = ? AND p.entry_id = ?`,
-    )
-    .bind(entry.scheduled_publication_id, entry.id)
-    .first<{ scheduled_at: string; copy_saved_at: string | null; edited_since: number }>();
-  return row ? { savedAt: row.copy_saved_at ?? row.scheduled_at, editedSince: row.edited_since === 1 } : null;
-}
-
 async function readEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry } = await loadEditable(context, params.id);
   const revisions = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM entry_revisions WHERE entry_id = ?").bind(entry.id).first<{ n: number }>();
-  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)), scheduledCopy: await scheduledCopy(context.env.DB, entry), revisionCount: revisions?.n ?? 0 });
+  return json({ entry, ...(await entryLabels(context.env.DB, entry.id)), ...(await frozenCopies(context.env.DB, entry)), revisionCount: revisions?.n ?? 0 });
 }
 
 const postSectionPaths = async (db: D1Database): Promise<string[]> => (await readSettings(db, "reading")).sections.filter((item) => item.type === "post").map((item) => item.path);

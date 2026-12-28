@@ -13,14 +13,14 @@ const linksTo = (items: MenuLinks, path: string): boolean => items.some((item) =
 
 /** "Header", "Footer", "Header, footer" or a dash, as in the mockup. */
 function menuPlaces(row: EntryRow, lookups: ListLookups): string {
-  const places = [linksTo(lookups.menus.header, row.public_path) && "header", linksTo(lookups.menus.footer, row.public_path) && "footer"].filter((place): place is string => Boolean(place));
+  const places = [linksTo(lookups.menus.header, row.live_path) && "header", linksTo(lookups.menus.footer, row.live_path) && "footer"].filter((place): place is string => Boolean(place));
   const text = places.join(", ");
   return text ? text[0]!.toUpperCase() + text.slice(1) : "—";
 }
 
 const COLUMNS: Column[] = [
   { label: "Page", cell: (row) => h("th", { scope: "row" }, h("a", { class: "lists-title", href: href(`/pages/${row.id}`) }, row.title || "Untitled")) },
-  { label: "Address", cell: (row) => h("td", { class: ["mono", "muted"] }, row.public_path) },
+  { label: "Address", cell: (row) => h("td", { class: ["mono", "muted"] }, row.live_path) },
   { label: "Status", cell: (row) => h("td", {}, statusPill(row.status)) },
   { label: "In menu", cell: (row, lookups) => h("td", { class: "lists-menu" }, menuPlaces(row, lookups)) },
   { label: "Updated", cell: (row) => h("td", { class: "muted" }, formatDayMonth(row.updated_at)) },

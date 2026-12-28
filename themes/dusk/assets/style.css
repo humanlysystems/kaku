@@ -300,3 +300,7 @@ main { flex: 1; padding-top: 48px; padding-bottom: 96px; }
   .nt blockquote { padding: 20px; }
   .home-notes .note-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }

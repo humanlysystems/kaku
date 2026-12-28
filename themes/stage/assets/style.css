@@ -665,3 +665,9 @@ html.stage-sheet-shown { overflow: hidden; }
   .stage-sheet.is-open { opacity: 1; }
   .stage-sheet.is-closing { opacity: 0; transition: opacity 150ms linear; }
 }
+
+/* A project's photos, above its text. */
+.project-photos .gallery { margin: 8px 0 0; }
+
+/* A page shown on the home page sits on the light ground. */
+.home-page .prose figcaption { color: var(--muted); }

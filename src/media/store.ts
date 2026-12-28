@@ -24,12 +24,12 @@ export interface MediaRow {
   trashed_at: string | null;
 }
 
-/** Reads a request body up to the size limit, counting bytes as they stream in. */
 /** Whether a media id names a file in the library that is not in the trash. */
 export async function isInLibrary(db: D1Database, mediaId: string): Promise<boolean> {
   return (await db.prepare("SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL").bind(mediaId).first()) !== null;
 }
 
+/** Reads a request body up to the size limit, counting bytes as they stream in. */
 export async function readCapped(body: ReadableStream<Uint8Array> | null, maxBytes: number = MEDIA_LIMITS.maxBytes): Promise<Uint8Array> {
   if (!body) throw new MediaError("The upload was empty.");
   const reader = body.getReader();
@@ -130,9 +130,8 @@ export async function storeVariant(env: Env, media: MediaRow, width: number, byt
   return widths;
 }
 
-/** Deletes a file and its sized copies from R2 and then its row. */
 /**
- * Deletes a trashed file. The row goes first, and only while the file is still trashed and unused:
+ * Deletes a trashed file and its sized copies. The row goes first, and only while the file is still trashed and unused:
  * a file restored and picked again after the purge listed it keeps its row and its stored objects.
  * When the object delete fails, the row is put back so the next purge tries again.
  */

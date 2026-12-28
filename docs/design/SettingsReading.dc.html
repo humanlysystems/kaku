@@ -203,7 +203,7 @@ dialog.dlg form{display:flex;flex-direction:column;gap:14px}
 <dialog class="dlg" id="d-add" aria-labelledby="dlg-h"><form method="dialog"><h3 id="dlg-h">Add a block</h3>
   <label class="f"><span>Block</span><select id="kind"></select></label>
   <div class="kf" data-k="latest"><label class="f"><span>Section</span><select name="lsec"></select></label><label class="f"><span>How many of the newest posts</span><input name="lcount" type="number" value="5" min="1" max="20"><small>Newest first, 1 to 20. The rest stay on the section’s own page.</small></label></div>
-  <div class="kf" data-k="intro"><label class="f"><span>Intro</span><textarea rows="4">I make furniture and write about it.</textarea><small>A short paragraph under the site title. The same text as in Settings › General</small></label></div>
+  <div class="kf" data-k="intro"><label class="f"><span>Intro</span><textarea rows="4">I make furniture and write about it.</textarea><small>A short paragraph under the site title</small></label></div>
   <div class="kf" data-k="projects"><label class="f"><span>Section</span><select><option>Work</option></select></label><small class="d">Shows the section’s active projects</small></div>
   <div class="kf" data-k="notes"><label class="f"><span>How many of the newest notes</span><input name="ncount" type="number" value="3" min="1" max="20"><small>Newest first, 1 to 20, with a pinned note at the top</small></label></div>
   <div class="kf" data-k="page"><label class="f"><span>Page</span><select name="page"></select></label><small class="d">The whole page, as written</small></div>
@@ -326,7 +326,7 @@ list.addEventListener("click", (event) => {
 const FIELDS = {
   latest: (item) => `<label class="f"><span>Section</span><select name="sec">${options(freeChoices("latest", item), item.dataset.ref)}</select></label><label class="f"><span>How many of the newest posts</span><input name="count" type="number" min="1" max="20" value="${parseInt(item.querySelector("small").textContent.replace(/\D+/g, " ")) || 5}"><small>Newest first, 1 to 20. The rest stay on the section’s own page.</small></label>`,
   notes: (item) => `<label class="f"><span>How many of the newest notes</span><input name="count" type="number" min="1" max="20" value="${parseInt(item.querySelector("small").textContent.replace(/\D+/g, " ")) || 3}"><small>Newest first, 1 to 20, with a pinned note at the top</small></label>`,
-  intro: () => `<label class="f"><span>Intro</span><textarea rows="4">I make furniture and write about it.</textarea><small>A short paragraph under the site title. The same text as in Settings › General</small></label>`,
+  intro: () => `<label class="f"><span>Intro</span><textarea rows="4">I make furniture and write about it.</textarea><small>A short paragraph under the site title</small></label>`,
   projects: () => `<label class="f"><span>Section</span><select><option>Work</option></select></label>`,
   page: () => `<label class="f"><span>Page</span><select name="page"></select></label>`,
 };

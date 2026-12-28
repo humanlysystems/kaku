@@ -742,3 +742,15 @@ mark { background: var(--slot); color: inherit; padding: 0 1px; }
   .note-head-row .tile-lead { width: 64px; height: 64px; font-size: 2.75rem; }
   .home-notes .note-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--hairline); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--muted); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.project-photos { max-width: var(--wide); margin-inline: auto; }

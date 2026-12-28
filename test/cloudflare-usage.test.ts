@@ -81,7 +81,10 @@ describe("the dashboard's Cloudflare row", () => {
 
   it("shows visits by day with titles and grouped sources, and the month's usage against the plan", async () => {
     const owner = await signedInAs(`cf-data-${crypto.randomUUID()}@site.example`, "owner");
-    await publishEntry(owner, "post", "cf-top-post");
+    const top = await publishEntry(owner, "post", "cf-top-post");
+    // Another address waits to be published; visitors still come to the live one.
+    const { entry } = (await (await call(`/ctrl/api/entries/${top}`, { cookie: owner })).json()) as { entry: { version: number } };
+    expect((await call(`/ctrl/api/entries/${top}`, { method: "PUT", cookie: owner, body: { version: entry.version, slug: "cf-top-post-moved" } })).status).toBe(200);
     expect((await save(owner, { accountId: ACCOUNT, token: GOOD_TOKEN })).status).toBe(200);
     const row = (await (await call("/ctrl/api/dashboard/cloudflare?period=7d", { cookie: owner })).json()) as Row;
     expect(row.visitorsError).toBeNull();

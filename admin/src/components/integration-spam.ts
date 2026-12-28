@@ -3,7 +3,8 @@
 
 import { api, ApiError } from "../api";
 import { h, uid } from "../dom";
-import { href, navigate } from "../router";
+import { markSaved, workSoFar } from "../idle";
+import { href, navigateFromHere } from "../router";
 import { session } from "../session";
 import { type IntegrationsData, providerLabel } from "./integrations-types";
 import { groupWithCheck, integrationPage, integrationsChange, keyInput, keyRow, removeSection, statusLine } from "./integration-page";
@@ -12,7 +13,7 @@ import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, showFieldError, toast } from "./ui";
 
 const SPAM_AI_EXPLANATION =
-  "A comment it calls spam goes to Spam; one it isn’t sure about waits in Messages › Comments. A contact message it calls spam goes to Spam. The model gets only the text being checked, with the fixed prompt and guardrails, and never decides alone: you see everything it holds back.";
+  "A comment it calls spam goes to Spam; one it isn’t sure about waits in Messages › Comments. A contact message it calls spam goes to Spam. The model gets only the name and the text being checked, with the fixed prompt and guardrails, and never decides alone: you see everything it holds back.";
 
 export function spamAiPage(data: IntegrationsData): HTMLElement {
   const hasModel = data.ai !== null;
@@ -38,8 +39,12 @@ export function spamAiPage(data: IntegrationsData): HTMLElement {
   section.append(modelLine, h("p", { class: "set-note" }, SPAM_AI_EXPLANATION));
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
-    const saved = await busy(saveButton, () => integrationsChange(() => api.put("/integrations/spam-ai", { comments: comments.input.checked, messages: messages.input.checked })));
-    if (saved) toast("Saved.");
+    const typed = workSoFar();
+    const wanted = { comments: comments.input.checked, messages: messages.input.checked };
+    const saved = await busy(saveButton, () => integrationsChange(() => api.put("/integrations/spam-ai", wanted)));
+    if (!saved) return;
+    markSaved(typed);
+    toast("Saved.");
   }
 
   return integrationPage({ title: "AI spam check", save, main: [section] });
@@ -86,12 +91,13 @@ export function akismetPage(data: IntegrationsData): HTMLElement {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
+    const go = navigateFromHere();
     const form = saveButton.closest("form") ?? document.body;
     const body: Record<string, unknown> = { comments: comments.input.checked, messages: messages.input.checked };
     if (key.value.trim()) body.key = key.value.trim();
     const saved = await busy(saveButton, async () => {
       try {
-        return await integrationsChange(() => api.put("/integrations/akismet", body));
+        return await integrationsChange(() => api.put("/integrations/akismet", body), form);
       } catch (error) {
         if (error instanceof ApiError && showFieldError(form, error, { key })) return false;
         throw error;
@@ -99,14 +105,15 @@ export function akismetPage(data: IntegrationsData): HTMLElement {
     });
     if (!saved) return;
     toast("Saved.");
-    void navigate("/integrations/akismet", { replace: true });
+    void go("/integrations/akismet", { replace: true });
   }
 
   const remove = removeSection("Removing deletes the key. Kaku’s own checks keep running.", "Remove Akismet?", async () => {
+    const go = navigateFromHere();
     try {
       if (!(await integrationsChange(() => api.delete("/integrations/akismet")))) return;
       toast("Akismet removed.");
-      await navigate("/integrations");
+      await go("/integrations");
     } catch (error) {
       toast(errorMessage(error), "error");
     }

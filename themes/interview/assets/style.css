@@ -759,3 +759,11 @@ mark { background: var(--mark); color: inherit; padding: 0 1px; }
 }
 /* A note has no Q and A marks, so its foot and comments line up with the text instead of the marks' gutter. */
 .note-entry { --gutter-mark: 0px; }
+
+/* A project's details sit beside the text, under its picture; its photos open the text. */
+.project-details { display: grid; gap: 12px; }
+.project-details div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; font-size: 0.9375rem; }
+.project-details dt { color: var(--muted); }
+.project-details dd { margin: 0; overflow-wrap: break-word; }
+.project-photos { margin-bottom: 40px; }
+.project-photos .gallery { margin: 0; }

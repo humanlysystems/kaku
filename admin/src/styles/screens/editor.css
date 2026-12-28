@@ -1,9 +1,9 @@
 /* Post and page editor (Editor, EditorRevisions, EditorConflict, Publish, PublishSchedule,
    PublishPage, PostUnpublish and LoadingEditor mockups). */
 
+/* The strips beside a notch or a home indicator, outside the editor, match it. */
+body:has(.ed-root) { background: var(--panel); }
 .ed-root { min-height: 100vh; background: var(--panel); color: var(--text); }
-/* Several editor parts are flex boxes; the hidden attribute must still win. */
-.ed-root [hidden], .ed-pick [hidden] { display: none !important; }
 
 /* ----- Top bar ----- */
 .ed-bar { max-width: 1120px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -239,7 +239,6 @@
 .ed-info svg { flex-shrink: 0; margin-top: 1px; }
 .ed-fieldset .seg + .ed-info, .ed-fieldset .seg + .ed-when-date { margin-top: 10px; }
 .ed-when-date { display: flex; flex-direction: column; gap: 12px; }
-.ed-when-date[hidden] { display: none; }
 .ed-when-zone { margin-top: -6px; }
 .ed-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: var(--text-2); }
 .ed-check-input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--strong); flex-shrink: 0; }

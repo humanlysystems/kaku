@@ -1,5 +1,5 @@
 // A dialog card holding a few fields, for adding or editing a home page block or a section. It
-// floats over the page with no dimmed backdrop, like every admin dialog.
+// floats over the blurred page, like every admin dialog.
 
 import { type Child, h, uid } from "../dom";
 import { button, showDialog } from "./ui";

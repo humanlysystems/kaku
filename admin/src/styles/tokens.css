@@ -13,7 +13,9 @@
   --panel: #ffffff;
   --panel-hover: #fafafb;
   --rail: #f0f0f3;
-  --rail-open: rgba(240, 240, 243, 0.86);
+  --rail-text: #3a3a3c;
+  --rail-hover: rgba(0, 0, 0, 0.055);
+  --rail-menu: #ffffff;
   --line: #e3e3e8;
   --line-soft: #efeff2;
   --line-strong: #8e8e93;
@@ -26,6 +28,7 @@
   --strong: #1d1d1f;
   --strong-hover: #000000;
   --accent: #c2410c;
+  --on-accent: #ffffff;
   --accent-hover: #9a3412;
   --danger: #b3261e;
   --danger-soft: #fdecec;
@@ -45,6 +48,8 @@
   --switch-on: #248a3d;
   --switch-off: #8e8e93;
   --rail-current: #ffffff;
+  --rail-shade: 0 1px 2px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --rail-float: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 18px 50px rgba(0, 0, 0, 0.16);
   --focus: #1d1d1f;
 
   --radius-panel: 14px;
@@ -55,10 +60,23 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 40px rgba(0, 0, 0, 0.06);
   --shadow-float: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 18px 50px rgba(0, 0, 0, 0.14);
 
-  --rail-closed: 56px;
-  --rail-width: 248px;
+  --rail-width: 76px;
+  /* A phone's two bars; they keep clear of a camera cutout and the home indicator. */
+  --rail-safe-top: env(safe-area-inset-top, 0px);
+  --rail-top-bar: calc(56px + var(--rail-safe-top));
+  --rail-safe: env(safe-area-inset-bottom, 0px);
+  --rail-bottom-bar: calc(62px + var(--rail-safe));
   --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light;
+}
+
+/* Behind every dialog, under a 10px blur. Set on ::backdrop itself, which inherits nothing in older browsers. */
+::backdrop {
+  --backdrop-tint: rgba(29, 29, 31, 0.14);
+  --backdrop-solid: rgba(29, 29, 31, 0.4);
+}
+:root[data-theme="dark"] ::backdrop {
+  --backdrop-tint: rgba(0, 0, 0, 0.3);
 }
 
 :root[data-theme="dark"] {
@@ -66,7 +84,9 @@
   --panel: #28282b;
   --panel-hover: #2f2f33;
   --rail: #232326;
-  --rail-open: rgba(35, 35, 38, 0.9);
+  --rail-text: #d0d0d4;
+  --rail-hover: rgba(255, 255, 255, 0.08);
+  --rail-menu: #2c2c2f;
   --line: #3a3a3e;
   --line-soft: #333337;
   --line-strong: #7c7c82;
@@ -79,6 +99,7 @@
   --strong: #ececee;
   --strong-hover: #ffffff;
   --accent: #ff9a66;
+  --on-accent: #1d1d1f;
   --accent-hover: #ffb48c;
   --danger: #ff6b61;
   --danger-soft: #3b201e;
@@ -95,7 +116,9 @@
   --muted-soft: #333337;
   --skeleton: #3a3a3e;
   --switch-off: #7c7c82;
-  --rail-current: #38383c;
+  --rail-current: #48484d;
+  --rail-shade: none;
+  --rail-float: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 18px 50px rgba(0, 0, 0, 0.45);
   --focus: #ececee;
   --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.04);
   --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 40px rgba(0, 0, 0, 0.4);

@@ -19,8 +19,8 @@ export interface RevisionsOptions {
   entryId: string;
   kind: "post" | "page";
   current: () => CurrentText;
-  /** When the live copy was published, to mark the revision it was made from. */
-  publishedAt: string | null;
+  /** When the revision the live copy was made from was saved, to mark it. */
+  publishedCopyAt: string | null;
   onBack: () => void;
   onRestore: (revision: RevisionSummary) => Promise<void>;
 }
@@ -50,7 +50,7 @@ function revisionView(snapshot: RevisionSnapshot, current: CurrentText): HTMLEle
 
 export function revisionsPanel(options: RevisionsOptions): HTMLElement {
   const titleId = uid("revisions");
-  const main = h("div", { class: "ed-rev-main" }, h("div", { class: ["ed-writing", "ed-rev-article"], "aria-busy": "true" }, skeleton("80%", 40), skeleton("100%"), skeleton("92%"), skeleton("60%")));
+  const main = h("div", { class: "ed-rev-main" }, h("div", { class: ["ed-writing", "ed-rev-article", "late"], "aria-busy": "true" }, skeleton("80%", 40), skeleton("100%"), skeleton("92%"), skeleton("60%")));
   const list = h("ol", { class: "ed-rev-list" });
   const aside = h(
     "aside",
@@ -88,7 +88,7 @@ export function revisionsPanel(options: RevisionsOptions): HTMLElement {
 
   function drawList(): void {
     const current = options.current();
-    const publishedId = publishedRevisionId(revisions, options.publishedAt);
+    const publishedId = publishedRevisionId(revisions, options.publishedCopyAt);
     replace(
       list,
       revisions.map((revision) =>

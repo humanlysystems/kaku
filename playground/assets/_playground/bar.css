@@ -11,10 +11,24 @@
 .pg-bar .pg-short { display: none; }
 /* Room under the last thing on the page, so the bar never covers it. */
 body::after { content: ""; display: block; height: 84px; }
+/* In the admin that room is inside the page beside the rail, or the rail would scroll away with the last of it. */
+body:has(#app > .frame > .rail)::after { content: none; }
+#app > .frame > .rail ~ .screen::after { content: ""; flex: none; height: 84px; margin-top: -20px; }
 @media (max-width: 560px) {
   .pg-bar { left: 12px; right: 12px; bottom: 12px; transform: none; justify-content: space-between; padding-left: 16px; }
   .pg-bar .pg-long { display: none; }
   .pg-bar .pg-short { display: inline; }
   .pg-bar a { padding: 0 12px; }
+}
+/* The admin on a phone has its own bar at the bottom (admin/src/styles/rail.css), 62px high. This one sits
+   above it and the messages above both. A theme can have a .rail too, but only the admin has it in #app. */
+@media (max-width: 720px) {
+  body:has(#app > .frame > .rail) { --pg-above-rail: calc(74px + env(safe-area-inset-bottom, 0px)); }
+  body:has(#app > .frame > .rail) .pg-bar { bottom: var(--pg-above-rail); }
+  body:has(#app > .frame > .rail) .toasts { bottom: calc(var(--pg-above-rail) + 64px); }
+}
+/* An open menu of the rail takes this bar's place. In a wider window they are side by side. */
+@media (max-width: 1200px) {
+  body:has(#app .rail-menu:not([hidden])) .pg-bar { visibility: hidden; }
 }
 @media print { .pg-bar { display: none; } }

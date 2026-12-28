@@ -4,6 +4,7 @@
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runCron } from "../../src/cron";
 import { PLAYGROUND } from "../src/env";
 import { call, ORIGIN, start, submitStart, visit } from "./start";
 
@@ -78,6 +79,19 @@ describe("playground", () => {
     expect(zip.status).toBe(200);
     expect(zip.headers.get("Content-Type")).toContain("zip");
     await zip.arrayBuffer();
+  });
+
+  it("lets a visitor back in after longer away than the idle limit", async () => {
+    const cookie = await start("203.0.113.77");
+    const ended = await runInDurableObject(copyOf(cookie), async (copy, state) => {
+      const parts = copy as unknown as { signedInAt: number; siteEnv(): Parameters<typeof runCron>[0] };
+      state.storage.sql.exec("UPDATE sessions SET last_seen_at = ?", new Date(Date.now() - 20 * 60_000).toISOString());
+      await runCron(parts.siteEnv());
+      parts.signedInAt = 0;
+      return state.storage.sql.exec("SELECT COUNT(*) AS n FROM sessions WHERE ended_at IS NOT NULL").one().n;
+    });
+    expect(ended).toBeGreaterThan(0);
+    expect((await api(cookie, "GET", "/me")).status).toBe(200);
   });
 
   it("sends Try Kaku back to the open copy's admin", async () => {
@@ -170,7 +184,7 @@ describe("playground", () => {
 
   it("refuses what is off, with a reason", async () => {
     const cookie = await start("203.0.113.11");
-    for (const [method, path] of [["POST", "/media?filename=a.png&place=library"], ["POST", "/users/invite"], ["POST", "/me/passkeys/options"], ["POST", "/auth/logout"], ["PUT", "/integrations/akismet"], ["POST", "/ai/write"], ["POST", "/integrations/akismet/verify"]] as const) {
+    for (const [method, path] of [["POST", "/media?filename=a.png&place=library"], ["POST", "/appearance/fonts"], ["POST", "/users/invite"], ["POST", "/me/passkeys/options"], ["POST", "/auth/logout"], ["PUT", "/integrations/akismet"], ["POST", "/ai/write"], ["POST", "/integrations/akismet/verify"]] as const) {
       const answer = await api(cookie, method, path, {});
       expect(answer.status, `${method} ${path}`).toBe(403);
       expect(answer.headers.get("X-Content-Type-Options")).toBe("nosniff");

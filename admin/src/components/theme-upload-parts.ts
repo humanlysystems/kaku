@@ -51,7 +51,7 @@ const zipIcon = (): HTMLElement =>
 
 /** The chosen zip with its icon, size and file count, and the button that picks another. */
 export function zipRow(zipName: string, check: ThemeCheck | null, choose: HTMLButtonElement): HTMLElement {
-  const hint = check ? `${sizeText(check.zipBytes)}, ${plural(check.fileCount, "file")}, checked just now` : "A zip of the theme’s folder";
+  const hint = check ? `${sizeText(check.zipBytes)}, ${plural(check.fileCount, "file")}, checked` : "A zip of the theme’s folder";
   return h("div", { class: "set-row" }, h("span", { class: "tu-zip" }, zipIcon(), h("span", { class: "set-label" }, h("span", { class: "tu-zip-name" }, check ? zipName : "No zip chosen"), h("span", { class: "set-hint" }, hint))), choose);
 }
 

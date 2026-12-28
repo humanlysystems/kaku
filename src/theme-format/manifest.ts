@@ -8,6 +8,7 @@ import { MAX_THEME_OPTIONS } from "./limits";
 
 const FILE = "theme.json";
 const MODES = ["light", "dark", "auto"] as const;
+const MENU_PLACES = ["top", "left", "right"] as const;
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
 // Layout ids, option names and theme option names become keys that Kaku and the admin look up in plain objects, so the
@@ -18,7 +19,7 @@ const HOME_BLOCK = /^(?:intro|(?:latest|projects):[a-z0-9][a-z0-9-]*)$/;
 const IMAGE_SHAPE = /^\d{1,2}:\d{1,2}$/;
 const MAX_TEXT = 80;
 
-const KNOWN_KEYS = new Set(["name", "version", "author", "categories", "modes", "defaultMode", "accents", "accentsOnDark", "fonts", "layouts", "imageShape", "noImage", "menuDefault", "textCase", "motion", "homeDefault", "socialLinks", "options"]);
+const KNOWN_KEYS = new Set(["name", "version", "author", "categories", "modes", "defaultMode", "accents", "accentsOnDark", "fonts", "layouts", "imageShape", "noImage", "menuDefault", "menuPlaces", "textCase", "motion", "homeDefault", "socialLinks", "options"]);
 
 type Problems = string[];
 
@@ -87,6 +88,10 @@ function checkFields(value: Record<string, unknown>): Problems {
   if (typeof value.imageShape !== "string" || !IMAGE_SHAPE.test(value.imageShape)) problems.push('imageShape must look like "3:2".');
   oneOf(problems, "noImage", value.noImage, ["text-card", "hide-image"]);
   oneOf(problems, "menuDefault", value.menuDefault, ["top", "left", "right", "off"]);
+  if (value.menuPlaces !== undefined) {
+    if (!isTextList(value.menuPlaces, (item) => (MENU_PLACES as readonly unknown[]).includes(item))) problems.push("menuPlaces must list one or more of top, left, right.");
+    else if (value.menuDefault !== "off" && !value.menuPlaces.includes(value.menuDefault as string)) problems.push("menuDefault must be one of the theme's menuPlaces, or off.");
+  }
   oneOf(problems, "textCase", value.textCase, ["as-written", "lower"]);
   oneOf(problems, "motion", value.motion, ["none", "fade-in"]);
   if (!Array.isArray(value.homeDefault) || !value.homeDefault.every((block) => typeof block === "string" && HOME_BLOCK.test(block))) problems.push('homeDefault must list blocks such as "intro", "latest:blog" and "projects:work".');

@@ -3,11 +3,12 @@
 // Publisher does the rest.
 
 import { MINUTE_MS } from "../config";
-import { cancelSchedule, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
+import { cancelSchedule, followMakeLiveStatements, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
+import type { BuildInput } from "../render/input";
 import { policyHolds } from "../content/paths";
-import { getEntry, type EntryRow } from "../content/entries";
+import { frozenCopies, getEntry, type EntryRow } from "../content/entries";
 import { readBody } from "../content/body";
-import { noteIsEmpty } from "../content/note";
+import { entryTitle, FROZEN_TITLE_COLUMNS_SQL, noteIsEmpty } from "../content/note";
 import { asBody, int, text } from "../http/validate";
 import { badRequest, conflict, HttpError, json, notFound, readJson, tooMany } from "../http/respond";
 import { LAST_ERASE_KEY, readSiteState } from "../db/site-state";
@@ -18,7 +19,7 @@ import { recordOp, sendJob } from "../publisher/ops";
 import { PRIVACY_PATH } from "../render/privacy";
 import { versionListKey } from "../publisher/version";
 import { readStoredInput, readVersionList } from "../publisher/build";
-import { changedMenus, changedTexts, diffVersionLists, fillSummaries, versionAuthors, type ListedVersion } from "../publisher/summary";
+import { afterMakeLive, changedMenus, diffVersionLists, entryChanges, entryTitles, fillSummaries, versionAuthors, type ListedVersion } from "../publisher/summary";
 import { assertMayEdit } from "./entries";
 import { auditFor, requestMeta, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
 
@@ -47,15 +48,19 @@ const actorOf = (context: ApiContext) => {
   return { userId: session.user.id, userName: session.user.name, ...requestMeta(context) };
 };
 
-async function answer(context: ApiContext, entryId: string, outcome: PublishOutcome): Promise<Response> {
+/** What the editor takes over after a step, and after a cancel that came too late. */
+async function entryState(db: D1Database, entry: EntryRow): Promise<Record<string, unknown>> {
+  return { status: entry.status, publishedAt: entry.published_at, scheduledFor: entry.scheduled_for, ...(await frozenCopies(db, entry)) };
+}
+
+async function answer(context: ApiContext, outcome: PublishOutcome): Promise<Response> {
   if (!outcome.ok) {
     if (outcome.reason === "stale") throw conflict("Someone saved a newer version.", { code: "stale_version" });
-    if (outcome.reason === "already_published") throw conflict("This post was already published on schedule. Unpublish it to take it down.", { code: "already_published" });
+    if (outcome.reason === "already_published") throw conflict("This post was already published on schedule. Unpublish it to take it down.", { code: "already_published", ...(await entryState(context.env.DB, outcome.entry)) });
     throw conflict(outcome.reason === "not_published" ? "This entry is not published." : "This entry has no schedule.", { code: outcome.reason });
   }
   await sendJob(context.env, outcome.jobId);
-  const entry = await getEntry(context.env.DB, entryId);
-  return json({ version: outcome.version, status: entry?.status, publishedAt: entry?.published_at, scheduledFor: entry?.scheduled_for });
+  return json({ version: outcome.version, ...(await entryState(context.env.DB, outcome.entry)) });
 }
 
 /**
@@ -108,43 +113,48 @@ async function publishRoute(context: ApiContext, params: Record<string, string>)
   const due = date && "due" in date ? date.due : dueTime(body);
   const actor = actorOf(context);
   const db = context.env.DB;
-  return answer(context, entry.id, due ? await schedule(db, entry, version, due, actor) : await publishNow(db, entry, version, actor, date && "dated" in date ? date.dated : null));
+  return answer(context, due ? await schedule(db, entry, version, due, actor) : await publishNow(db, entry, version, actor, date && "dated" in date ? date.dated : null));
 }
 
 async function unpublishRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry, version } = await loadForPublishing(context, params.id);
-  return answer(context, entry.id, await unpublish(context.env.DB, entry, version, actorOf(context)));
+  return answer(context, await unpublish(context.env.DB, entry, version, actorOf(context)));
 }
 
 async function unscheduleRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry, version } = await loadForPublishing(context, params.id);
-  return answer(context, entry.id, await cancelSchedule(context.env.DB, entry, version, actorOf(context)));
+  return answer(context, await cancelSchedule(context.env.DB, entry, version, actorOf(context)));
+}
+
+/** The entries that wait for their time, soonest first, by what their scheduled copy is called. Make live leaves them waiting. */
+async function scheduledEntries(db: D1Database): Promise<{ id: string; type: string; title: string; scheduled_for: string }[]> {
+  const { results } = await db.prepare(`SELECT e.id, ${FROZEN_TITLE_COLUMNS_SQL}, e.scheduled_for FROM entries e JOIN entry_publications p ON p.id = e.scheduled_publication_id WHERE e.deleted_at IS NULL ORDER BY e.scheduled_for`).all<{ id: string; type: string; title: string; body_json: string | null; scheduled_for: string }>();
+  return results.map((row) => ({ id: row.id, type: row.type, title: entryTitle(row), scheduled_for: row.scheduled_for }));
 }
 
 async function listSiteVersions(context: ApiContext): Promise<Response> {
   requireCapability(context, "site_versions");
   const db = context.env.DB;
-  const [versions, scheduled] = await db.batch([
-    db.prepare("SELECT id, generation, applied_seq, status, started_at, live_at, error, summary FROM site_versions WHERE status IN ('live', 'replaced', 'failed') ORDER BY started_at DESC LIMIT ?").bind(SITE_VERSIONS_LISTED),
-    db.prepare("SELECT id, title, type, scheduled_for FROM entries WHERE scheduled_publication_id IS NOT NULL AND deleted_at IS NULL ORDER BY scheduled_for"),
+  const [versions, scheduled] = await Promise.all([
+    db.prepare("SELECT id, generation, applied_seq, status, started_at, live_at, error, summary FROM site_versions WHERE status IN ('live', 'replaced', 'failed') ORDER BY started_at DESC LIMIT ?").bind(SITE_VERSIONS_LISTED).all(),
+    scheduledEntries(db),
   ]);
   // Summaries are worked out here the first time a version is listed after it went live, so the
   // Publisher's build path stays as it is.
-  const listed = await fillSummaries(db, (versions?.results ?? []) as unknown as (ListedVersion & Record<string, unknown>)[]);
+  const listed = await fillSummaries(db, versions.results as unknown as (ListedVersion & Record<string, unknown>)[]);
   const authors = await versionAuthors(db, listed.map((version) => version.id));
-  return json({ versions: listed.map(({ applied_seq: _seq, ...version }) => ({ ...version, by: authors.get(version.id) ?? [] })), scheduled: scheduled?.results ?? [] });
+  return json({ versions: listed.map(({ applied_seq: _seq, ...version }) => ({ ...version, by: authors.get(version.id) ?? [] })), scheduled });
 }
-
-/** Paths listed with a title at most; the rest of a large diff shows as a count. */
-const DIFF_TITLES = 200;
 
 /**
  * What Make live would change: the paths added, removed and changed between the live version and
- * this one, the current title of each entry at one of those paths, the dates of the texts that come
- * back (`texts`, by path) and the menus that change.
+ * this one, the entries that come, go or get another text back, with their current titles, and the
+ * menus that change.
  */
 async function siteVersionDiff(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  requireCapability(context, "site_versions");
+  const session = requireCapability(context, "site_versions");
+  // Each one draws the whole site.
+  if (!(await rateLimit(context.env, "preview", [{ user: session.user.id }]))) throw tooMany();
   const db = context.env.DB;
   const [target, live] = await db.batch<{ id: string; status: string }>([
     db.prepare("SELECT id, status FROM site_versions WHERE id = ?").bind(params.id ?? ""),
@@ -153,36 +163,40 @@ async function siteVersionDiff(context: ApiContext, params: Record<string, strin
   const targetRow = target?.results[0];
   if (!targetRow || (targetRow.status !== "live" && targetRow.status !== "replaced")) throw notFound("That site version is no longer kept.");
   const liveId = live?.results[0]?.id ?? null;
-  const [targetList, liveList, targetInput, liveInput] = await Promise.all([
-    readVersionList(context.env, targetRow.id),
+  const [liveList, targetInput, liveInput] = await Promise.all([
     liveId ? readVersionList(context.env, liveId) : null,
     readStoredInput(context.env, targetRow.id),
     liveId ? readStoredInput(context.env, liveId) : null,
   ]);
-  if (!targetList) throw notFound("That site version is no longer kept.");
-  const diff = diffVersionLists(liveList, targetList);
-  const paths = [...diff.added, ...diff.removed, ...diff.changed].slice(0, DIFF_TITLES);
-  const { results } = paths.length
-    ? await db.prepare("SELECT public_path, title FROM entries WHERE deleted_at IS NULL AND public_path IN (SELECT value FROM json_each(?))").bind(JSON.stringify(paths)).all<{ public_path: string; title: string }>()
-    : { results: [] };
-  const inputs = targetInput && liveInput ? { texts: changedTexts(liveInput, targetInput), menus: await changedMenus(db, liveInput, targetInput) } : { texts: {}, menus: [] };
-  return json({ liveId, ...diff, ...inputs, titles: Object.fromEntries(results.map((row) => [row.public_path, row.title])) });
+  if (!targetInput) throw notFound("That site version is no longer kept.");
+  const shown = await shownEntries(db, targetInput);
+  const restored = { ...targetInput, entries: shown };
+  const diff = diffVersionLists(liveList, await afterMakeLive(context.env, restored, liveList, liveInput));
+  const menus = liveInput ? await changedMenus(db, liveInput, targetInput) : [];
+  const changes = entryChanges(liveInput?.entries ?? [], shown);
+  const titleOf = await entryTitles(db, changes.map((one) => one.entryId));
+  return json({ liveId, ...diff, menus, entries: changes.map(({ entryId, ...change }) => ({ ...change, title: titleOf.get(entryId) ?? "" })) });
+}
+
+/** The entries a kept site version brings back: a page whose entry is in the bin stays off the site. */
+async function shownEntries(db: D1Database, input: BuildInput): Promise<BuildInput["entries"]> {
+  const { results } = await db.prepare("SELECT id FROM entries WHERE deleted_at IS NOT NULL").all<{ id: string }>();
+  const inBin = new Set(results.map((row) => row.id));
+  return input.entries.filter((entry) => !inBin.has(entry.entryId));
 }
 
 /**
  * True when the privacy policy is on and the site version has its own page, section or admin at the
  * policy's address. Make live keeps the policy on, and that page would take its place without a word.
  */
-async function hidesPrivacyPolicy(env: Env, siteVersionId: string): Promise<boolean> {
-  if (!(await policyHolds(env.DB, PRIVACY_PATH))) return false;
-  const input = await readStoredInput(env, siteVersionId);
-  if (!input) throw notFound("That site version is no longer kept.");
-  return input.adminPath === PRIVACY_PATH || input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || input.entries.some((entry) => entry.path === PRIVACY_PATH);
+async function hidesPrivacyPolicy(db: D1Database, input: BuildInput): Promise<boolean> {
+  if (!(await policyHolds(db, PRIVACY_PATH))) return false;
+  return input.adminPath === PRIVACY_PATH || input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || (await shownEntries(db, input)).some((entry) => entry.path === PRIVACY_PATH);
 }
 
 /**
  * Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. A refusal
- * the owner can do something about carries that `step` next to its message.
+ * the owner can do something about carries that `step` next to its message. Each entry takes the status it had there.
  */
 async function makeLive(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "site_versions");
@@ -196,12 +210,16 @@ async function makeLive(context: ApiContext, params: Record<string, string>): Pr
   const lastErase = await readSiteState(db, LAST_ERASE_KEY);
   if (lastErase !== null && target.started_at < lastErase) throw new HttpError(409, "erased_since", "This site version was built before visitors’ data was erased and may still show it, so it can’t be made live.", { step: "Make a site version built after the erase live instead." });
   if (!(await context.env.MEDIA.head(versionListKey(target.id)))) throw notFound("That site version is no longer kept.");
-  if (await hidesPrivacyPolicy(context.env, target.id)) throw conflict(`This site version uses ${PRIVACY_PATH}, where your privacy policy is now, and making it live would take that path away from the policy.`, { step: `To make v${target.generation} live, first turn the privacy policy off under Settings › Privacy. That is its own step, recorded like any other change.` });
-  const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id);
-  await db.batch([...recorded.statements, auditFor(context, { action: "make_live", target: target.id, outcome: "done" })]);
+  const input = await readStoredInput(context.env, target.id);
+  if (!input) throw notFound("That site version is no longer kept.");
+  if (await hidesPrivacyPolicy(db, input)) throw conflict(`This site version uses ${PRIVACY_PATH}, where your privacy policy is now, and making it live would take that path away from the policy.`, { step: `To make v${target.generation} live, first turn the privacy policy off under Settings › Privacy. That is its own step, recorded like any other change.` });
+  // Clean-up can let go of the version since it was read above: then nothing changes.
+  const stillKept = { sql: "EXISTS (SELECT 1 FROM site_versions WHERE id = ?)", binds: [target.id] };
+  const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id, stillKept);
+  const [taken] = await db.batch([...recorded.statements, ...followMakeLiveStatements(db, input.entries, stillKept), auditFor(context, { action: "make_live", target: target.id, outcome: "done" }, { sql: stillKept.sql, bindings: stillKept.binds })]);
+  if (!taken?.meta.changes) throw notFound("That site version is no longer kept.");
   await sendJob(context.env, recorded.jobId);
-  const { results: scheduled } = await db.prepare("SELECT id, title, scheduled_for FROM entries WHERE scheduled_publication_id IS NOT NULL AND deleted_at IS NULL ORDER BY scheduled_for").all();
-  return json({ ok: true, scheduled }, 202);
+  return json({ ok: true, scheduled: await scheduledEntries(db) }, 202);
 }
 
 export function publishRoutes(router: Router<ApiContext>): void {

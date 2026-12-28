@@ -272,7 +272,7 @@ mark { background: #E4D9B4; color: inherit; }
 /* "Photos" here are the cover and the body's photo blocks, embeds and galleries. */
 @media (min-width: 1180px) {
   .entry:has(> .entry-cover, > .prose > :is(figure, .photo-block, .gallery)) { max-width: none; }
-  .entry:has(> .entry-cover, > .prose > :is(figure, .photo-block, .gallery)) > :not(.entry-cover, .prose),
+  .entry:has(> .entry-cover, > .prose > :is(figure, .photo-block, .gallery)) > :not(.entry-cover, .prose, .project-photos),
   .entry:has(> .entry-cover, > .prose > :is(figure, .photo-block, .gallery)) > .prose > :not(figure, .photo-block, .gallery) { margin-left: calc(100% - var(--text-column)); }
   .entry:has(> .entry-cover, > .prose > :is(figure, .photo-block, .gallery)) ~ .entry-comments { max-width: none; padding-left: calc(100% - var(--text-column)); }
   .entry-cover, .entry > .prose > :is(figure, .photo-block, .gallery) { --photo-column: calc(100% - var(--text-column) - 56px); float: left; clear: left; width: var(--photo-column); margin: 0 0 72px; }
@@ -550,4 +550,21 @@ mark { background: #E4D9B4; color: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--tint-2); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--graphite); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.project-photos .gallery { gap: 18px 12px; }
+
+/* Beside the text, a project's photos continue the photo column under its cover. */
+@media (min-width: 1180px) {
+  .entry:has(> .entry-cover) > .project-photos { float: left; clear: left; width: calc(100% - var(--text-column) - 56px); margin: 0 0 72px; }
 }

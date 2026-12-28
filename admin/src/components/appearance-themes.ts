@@ -46,7 +46,8 @@ export type BundledThemeName = "minimal" | "night" | "iki" | "ma" | "satori" | "
 /** A bundled theme, or an uploaded theme's version as the appearance setting stores it (src/theme-upload/keys.ts). */
 export type ThemeName = BundledThemeName | `uploaded-${string}`;
 export type ColourMode = "light" | "dark" | "auto";
-export type MenuPlacement = "top" | "left" | "right" | "off";
+export type MenuPlace = "top" | "left" | "right";
+export type MenuPlacement = MenuPlace | "off";
 /** Photo layouts and text layouts map to each other's first layout when the theme changes. */
 export type LayoutKind = "photo" | "text";
 /** The small drawing on a layout's choice tile and the shape of the Layouts preview. */
@@ -100,11 +101,23 @@ export interface ThemeDefinition {
   imageShape: string;
   noImage: "text-card" | "hide-image";
   menuDefault: MenuPlacement;
+  /** Where the theme can draw the header menu. */
+  menuPlaces: MenuPlace[];
   textCase: "as-written" | "lower";
   motion: "none" | "fade-in";
   /** Colours and site name the preview tiles draw with; set as CSS variables at run time. */
   preview: { background: string; ink: string; accent: string; siteName: string; sideMenu: boolean; /** Behind the Style tab's sample text, where it is not the background above. */ paper?: string };
 }
+
+/** Where the header menu really is under a theme: the saved place, or the theme's own when it cannot draw that one. */
+export function menuPlacementIn(theme: Pick<ThemeDefinition, "menuDefault" | "menuPlaces">, saved: MenuPlacement): MenuPlacement {
+  if (saved === "off" || theme.menuPlaces.includes(saved)) return saved;
+  return theme.menuDefault === "off" ? theme.menuPlaces[0]! : theme.menuDefault;
+}
+
+/** "top only", "left or right" or "top, left or right". */
+export const menuPlacesText = ({ menuPlaces }: Pick<ThemeDefinition, "menuPlaces">): string =>
+  menuPlaces.length === 1 ? `${menuPlaces[0]} only` : `${menuPlaces.slice(0, -1).join(", ")} or ${menuPlaces.at(-1)}`;
 
 /** The fields of theme.json the admin reads; the full schema is ThemeManifest in src/render/types.ts. */
 export interface ThemeManifestFile {
@@ -118,6 +131,7 @@ export interface ThemeManifestFile {
   imageShape: ThemeDefinition["imageShape"];
   noImage: ThemeDefinition["noImage"];
   menuDefault: MenuPlacement;
+  menuPlaces?: MenuPlace[];
   textCase: ThemeDefinition["textCase"];
   motion: ThemeDefinition["motion"];
 }
@@ -190,6 +204,7 @@ export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinitio
     imageShape: manifest.imageShape,
     noImage: manifest.noImage,
     menuDefault: manifest.menuDefault,
+    menuPlaces: manifest.menuPlaces ?? ["top", "left", "right"],
     textCase: manifest.textCase,
     motion: manifest.motion,
     // The preview's accent is the theme's default accent, so a tile matches a fresh install.
@@ -252,7 +267,7 @@ export const THEMES: ThemeDefinition[] = [
   definition("gazette", {
     manifest: gazetteManifest as ThemeManifestFile,
     description: "Bold front page, ruled columns",
-    homePage: "Lead story, columns, notes strip",
+    homePage: "Lead story, columns",
     preview: { background: "#FCFCF9", ink: "#000000", siteName: "Your Site", sideMenu: false },
     shapes: { grid: "grid", rows: "thumb-list", lines: "lines" },
   }),
@@ -319,7 +334,7 @@ export const THEMES: ThemeDefinition[] = [
     manifest: indexThemeManifest as ThemeManifestFile,
     description: "Dense index, one line each",
     cardFacts: "kind",
-    homePage: "Intro, then every entry by year",
+    homePage: "Intro, latest posts by year, then projects",
     preview: { background: "#FFFFFF", ink: "#202124", siteName: "Your Site", sideMenu: true },
     shapes: { "index-list": "lines" },
   }),
@@ -431,7 +446,7 @@ export const THEMES: ThemeDefinition[] = [
     manifest: silverThemeManifest as ThemeManifestFile,
     description: "Dark, notes on a film strip",
     cardFacts: "kind",
-    homePage: "The newest post full screen, then a film strip",
+    homePage: "The newest post across the page, then a film strip",
     preview: { background: "#1B1A18", ink: "#E4E1DA", siteName: "Your Site", sideMenu: false },
     shapes: { "film-strip": "grid" },
   }),

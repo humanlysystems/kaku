@@ -1,5 +1,5 @@
 // The Add menu item dialog: link to the home page, a section, a published page or post, or any
-// other address. It floats over the page like every admin dialog, with no dimmed backdrop.
+// other address. It floats over the blurred page, like every admin dialog.
 
 import { api, query } from "../api";
 import { h, uid } from "../dom";
@@ -12,7 +12,7 @@ const URL_MAX = 500;
 
 interface EntrySummary {
   title: string;
-  public_path: string | null;
+  live_path: string | null;
 }
 
 interface Choice {
@@ -22,16 +22,16 @@ interface Choice {
 
 async function publishedEntries(type: "page" | "post"): Promise<Choice[]> {
   const { entries } = await api.get<{ entries: EntrySummary[] }>(`/entries${query({ type, status: "published" })}`);
-  return entries.filter((entry) => entry.public_path).map((entry) => ({ label: entry.title || "Untitled", url: entry.public_path! }));
+  return entries.filter((entry) => entry.live_path).map((entry) => ({ label: entry.title || "Untitled", url: entry.live_path! }));
 }
 
 const optionGroup = (label: string, choices: Choice[]) => (choices.length ? h("optgroup", { label }, choices.map((choice) => h("option", { value: choice.url, "data-label": choice.label }, `${choice.label} (${choice.url})`))) : null);
 
-/** Resolves the new item, or null when the dialog is cancelled. */
-export async function openMenuPicker(sections: { name: string; path: string }[]): Promise<Choice | null> {
+/** Resolves the new item, or null when the dialog is cancelled, or `mayOpen` says no once the pages and posts were read. */
+export async function openMenuPicker(sections: { name: string; path: string }[], mayOpen: () => boolean): Promise<Choice | null> {
   const stillHere = screenGuard();
   const [pages, posts] = await Promise.all([publishedEntries("page").catch(() => null), publishedEntries("post").catch(() => null)]);
-  if (!stillHere()) return null;
+  if (!stillHere() || !mayOpen()) return null;
   return new Promise((resolve) => {
     const titleId = uid("dialog");
     const selectId = uid("select");

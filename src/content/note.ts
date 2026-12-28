@@ -84,6 +84,15 @@ export function noteLabel(doc: Node, max: number = NOTE_LIMITS.labelChars): stri
   return shown.length <= max ? text : `${shown.slice(0, max - 1).join("").trimEnd()}…`;
 }
 
+/** The columns of `entries` that entryTitle reads; only a note's body is needed. */
+export const TITLE_COLUMNS_SQL = "type, title, CASE WHEN type = 'note' THEN body_json END AS body_json";
+
+/** The same columns from a publication `p`, the frozen copy of an entry. */
+export const FROZEN_TITLE_COLUMNS_SQL = "json_extract(p.data_json, '$.type') AS type, json_extract(p.data_json, '$.title') AS title, CASE WHEN json_extract(p.data_json, '$.type') = 'note' THEN json_extract(p.data_json, '$.body_json') END AS body_json";
+
+/** What the admin calls an entry: its title, or for a note, which has none, its text as the Notes list shows it. */
+export const entryTitle = (row: { type: string; title: string | null; body_json: string | null }): string => (row.type !== "note" ? (row.title ?? "") : row.body_json?.trim() ? noteLabel(readBody(row.body_json)) : "");
+
 /** What makes `doc` something a note cannot hold, in words for the author; null when it is a note. */
 export function noteProblem(doc: Node): string | null {
   let quotes = 0;

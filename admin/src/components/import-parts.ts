@@ -28,15 +28,16 @@ export interface ImportFound {
 }
 
 export interface ImportReport {
-  items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number };
+  items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number; publishedPosts: number; publishedPages: number };
+  retried: boolean;
   tags: number;
   tagsTrimmed: number;
   /** Section names: those that existed and took imported posts, then those the import made. */
   sections: { existing: string[]; created: string[] };
   comments: number;
   commentsSkipped: ({ reason: "skipped_type"; type: string; count: number } | { reason: "empty" | "over_limit"; count: number; limit?: number })[];
-  images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[] };
-  redirects: { items: number; categories: number; taken: number; list: { from: string; to: string }[] };
+  images: { total: number; copied: number; bytes: number; waiting: number; failed: { url: string; usedIn: string; reason: string }[]; failedByReason: Record<string, number> };
+  redirects: { items: number; categories: number; taken: number; inactive: number; list: { from: string; to: string }[] };
   changed: string[];
   unreadable: string[];
   /** Items published on the old site that came in as drafts: password-protected, or for members only. */
@@ -104,6 +105,10 @@ export function publishedAndDrafts(published: number, drafts: number): string {
 }
 
 export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+
+/** How many images were not copied, for these reasons or for any. The report lists only the first ones. */
+export const failedImages = ({ images }: ImportReport, reasons?: ReadonlySet<string>): number =>
+  Object.entries(images.failedByReason).reduce((sum, [reason, count]) => (!reasons || reasons.has(reason) ? sum + count : sum), 0);
 
 /** "a, b and c". */
 export function listing(words: string[]): string {

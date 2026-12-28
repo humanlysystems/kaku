@@ -97,7 +97,6 @@ textarea.set-input { height: auto; }
 .set-choice-label { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
 .set-choice-label input { width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--accent); }
 .set-choice-panel { margin-block: 10px 0; margin-inline: 30px 0; display: flex; flex-direction: column; gap: 8px; }
-.set-choice-panel[hidden] { display: none; }
 .set-choice-panel .set-row { padding-inline: 0; border-bottom: 0; }
 
 /* The home page's blocks: a list put in order by dragging (components/sortable-list.ts). */
@@ -173,9 +172,19 @@ body.sort-dragging { cursor: grabbing; user-select: none; }
 /* "Confirm it's you" (UserManage mockup). */
 .reauth { width: min(380px, calc(100vw - 32px)); border-radius: 18px; }
 .reauth-body { padding: 26px 26px 22px; }
+.reauth .dialog-actions { padding-top: 4px; }
+/* Takes no room until it says something. It stays in the page, so screen readers announce what comes in. */
+.reauth-status:empty { margin-top: -14px; }
 .reauth .dialog-title { font-size: 20px; }
 .reauth-text { font-size: 14px; line-height: 1.5; color: var(--text-2); }
-.reauth-btn { min-height: 42px; width: 100%; }
+.reauth-btn { min-height: 42px; width: 100%; border-radius: 21px; }
+/* The medium face has a family of its own (rail.css). */
+.reauth .btn2 { padding: 0 18px; font-family: "IBM Plex Sans Medium", var(--font-ui); font-weight: 500; }
+.reauth-start, .reauth-code-step { display: flex; flex-direction: column; gap: 10px; }
+.reauth-code { height: 48px; text-align: center; font-size: 22px; letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
+.reauth-error { margin: 0; font-size: 13px; color: var(--danger); }
+.reauth-resend { align-self: center; min-height: 0; padding: 0; font-weight: 400; color: var(--accent); }
+.reauth-resend:hover { background: transparent; color: var(--accent); }
 
 @media (max-width: 720px) {
   .set-row { flex-wrap: wrap; }

@@ -711,3 +711,18 @@ mark { background: var(--sun); color: inherit; padding: 0 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* A project's details in a row of outlined boxes, and its photos as a strip of panels. */
+.project-details { width: 100%; display: flex; flex-wrap: wrap; border: var(--outline); background: var(--paper); }
+.project-details div { flex: 1 1 auto; padding: 8px 14px; border-right: var(--thin-outline); }
+.project-details div:last-child { border-right: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--muted); }
+.project-details dd { margin: 0; font-weight: 700; overflow-wrap: break-word; }
+.project-photos { width: 100%; max-width: 920px; margin-inline: auto; }
+.project-photos .gallery { margin: 0; }
+.project-photos .gallery-item > .shot { border: var(--outline); }
+@media (max-width: 640px) {
+  .project-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-details div:nth-child(2n) { border-right: 0; }
+  .project-details div:nth-child(n + 3) { border-top: var(--thin-outline); }
+}

@@ -12,7 +12,10 @@
 {{#if share.underTitle}}
 {{> kaku/share}}
 {{/if}}
-<dl class="entry-facts"><dt>Status</dt><dd>{{entry.project.status}}</dd>{{#if entry.project.links}}<dt>Links</dt><dd class="project-links">{{#each entry.project.links}}<a class="project-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</dd>{{/if}}</dl>
+<dl class="entry-facts"><dt>Status</dt><dd>{{entry.project.status}}</dd>{{#if entry.project.year}}<dt>Year</dt><dd>{{entry.project.year}}</dd>{{/if}}{{#if entry.project.kind}}<dt>Kind</dt><dd>{{entry.project.kind}}</dd>{{/if}}{{#if entry.project.client}}<dt>Client</dt><dd>{{entry.project.client}}</dd>{{/if}}{{#if entry.project.role}}<dt>Role</dt><dd>{{entry.project.role}}</dd>{{/if}}{{#if entry.project.links}}<dt>Links</dt><dd class="project-links">{{#each entry.project.links}}<a class="project-link" href="{{url}}" rel="noopener">{{label}}</a>{{/each}}</dd>{{/if}}</dl>
+{{#if entry.project.photos}}
+<section class="project-photos" aria-label="Photos, {{entry.project.photos}}">{{entry.project.gallery}}</section>
+{{/if}}
 <div class="prose">{{entry.html}}</div>
 {{> entry-tags}}
 </div>

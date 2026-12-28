@@ -2,7 +2,7 @@
 // on Settings › Email. Both only count rows; neither changes anything.
 //
 // The Cloudflare account's name or id is not shown: a Worker learns it only through the Cloudflare
-// API with a token, which Kaku does not hold. The card shows the host the Worker answers on instead.
+// API with a token that may read it, which Kaku does not ask for. The card shows the host the Worker answers on instead.
 
 import { version as KAKU_VERSION } from "../../package.json";
 import { type ApiContext, requireCapability } from "./context";

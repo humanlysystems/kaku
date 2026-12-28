@@ -7,8 +7,8 @@ import { forgetPendingCode, onCodeExpired, pendingCode, rememberPendingCode } fr
 import { errorMessage, notice, setBusy } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
-import { navigate, type Screen } from "../router";
-import { loadCounts, loadMe, passkeySetupPath, session } from "../session";
+import { navigate, screenGuard, type Screen } from "../router";
+import { applyTheme, loadCounts, loadMe, passkeySetupPath, session } from "../session";
 import { turnstileWidget } from "../turnstile";
 import { conditionalMediationAvailable, getPasskey, passkeysSupported } from "../webauthn";
 
@@ -21,7 +21,8 @@ export function afterSignIn(query: URLSearchParams): string {
 export async function finishSignIn(query: URLSearchParams): Promise<void> {
   // The address typed for a code must not wait in this tab for whoever uses the browser next.
   forgetPendingCode();
-  await loadMe();
+  const me = await loadMe(afterSignIn(query));
+  if (me) applyTheme(me.adminTheme);
   // Refused, and written to the audit log, until the passkey is added.
   if (!session.mustAddPasskey) await loadCounts().catch(() => undefined);
   await navigate(session.mustAddPasskey ? passkeySetupPath(afterSignIn(query)) : afterSignIn(query), { replace: true });
@@ -80,6 +81,7 @@ const screen: Screen = {
           const token = widget?.token() ?? "";
           if (!token) return void status.replaceChildren(notice("Wait a moment for the check below to finish, then try again.", "warn"));
           setBusy(codeButton, true, "spinner");
+          const stillHere = screenGuard();
           try {
             let paused: string | null = null;
             await api.post("/auth/code", { email: address, turnstileToken: token }).catch((error: unknown) => {
@@ -87,9 +89,12 @@ const screen: Screen = {
               if (!(error instanceof ApiError && error.body.error === "codes_paused")) throw error;
               paused = error.message;
             });
+            // Someone who signed in with a passkey meanwhile stays where that took them.
+            if (!stillHere()) return;
             rememberPendingCode(address, paused);
             await navigate(`/login/code${location.search}`);
           } catch (error) {
+            if (!stillHere()) return;
             widget?.reset();
             status.replaceChildren(notice(errorMessage(error), "danger"));
           } finally {
@@ -111,6 +116,8 @@ const screen: Screen = {
       status,
       config?.codesAvailable ? h("p", { class: "signin-note" }, icon("lock", 14, 2), "Protected by Cloudflare Turnstile") : null,
     );
+
+    card.querySelector(".signin-card")?.classList.add("signin-beam");
 
     if (config?.codesAvailable) {
       turnstileWidget(turnstileBox, config.turnstileSiteKey, "sign_in_code")

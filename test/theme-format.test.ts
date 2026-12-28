@@ -327,6 +327,10 @@ describe("theme.json", () => {
     expect(messages({ ...valid, defaultMode: "sepia" })[0]).toContain("defaultMode must be one of the theme's modes");
     expect(messages({ ...valid, accents: ["red"] })[0]).toContain("accents must list colours");
     expect(messages({ ...valid, layouts: [{ id: "a", label: "A", kind: "text" }, { id: "a", label: "B", kind: "photo" }] })[0]).toContain('"a" is used twice');
+    expect(messages({ ...valid, menuPlaces: ["top"] })).toEqual([]);
+    expect(messages({ ...valid, menuPlaces: ["left", "right"] })[0]).toContain("menuDefault must be one of the theme's menuPlaces, or off");
+    expect(messages({ ...valid, menuPlaces: ["left", "right"], menuDefault: "off" })).toEqual([]);
+    for (const wrong of [[], ["bottom"], "top"]) expect(messages({ ...valid, menuPlaces: wrong })[0]).toContain("menuPlaces must list one or more of top, left, right");
     expect(messages({ ...valid, optionz: [] })[0]).toContain('"optionz" is not a theme.json field');
     expect(messages({ ...valid, options: [{ name: "photoSide", label: "Photo side", values: ["left"] }] })[0]).toContain("values must be [false, true]");
     expect(messages({ ...valid, options: [{ name: "dropCaps", label: "Drop caps", values: [false, true] }] })).toEqual([]);

@@ -3,6 +3,7 @@
 // the card. Settings, Users, Manage a user and Your account all build their pages from these.
 
 import { type Child, h, uid } from "../dom";
+import { hold } from "../holds";
 import { skeleton } from "./ui";
 
 /** A titled group of rows with an optional note under the card. */
@@ -15,6 +16,20 @@ export function group(title: string, rows: Child[], note?: Child): HTMLElement {
     h("div", { class: "set-card" }, rows),
     note ? h("p", { class: "set-note" }, note) : null,
   );
+}
+
+/**
+ * Runs a save with the form's groups, or the parts given, taking no input. For a form that is drawn again from what the server
+ * stored: an edit made meanwhile would be lost then. The groups are free again before an error shows, so
+ * the field it names can take the focus.
+ */
+export async function whileLocked<T>(form: HTMLElement | HTMLElement[], action: () => Promise<T>): Promise<T> {
+  const free = hold(Array.isArray(form) ? form : [...form.querySelectorAll<HTMLElement>(".set-group")]);
+  try {
+    return await action();
+  } finally {
+    free();
+  }
 }
 
 /** The label side of a row: the label text and a line of explanation under it. */
@@ -122,11 +137,16 @@ export function groupsSkeleton(): HTMLElement {
 /** How long a load may take before its skeleton shows, so quick loads never flash grey. */
 const SKELETON_DELAY_MS = 150;
 
+/** When the grey shapes of a holder that is loading are due. */
+const shapesDue = new WeakMap<HTMLElement, number>();
+
 /**
  * Shows the skeleton in `holder` only when loading takes longer than 150 ms. Screen readers hear
  * one status line instead of the grey shapes. Returns a function that cancels the skeleton.
  */
 export function loadingAfterDelay(holder: HTMLElement, statusText: string, shapes: () => HTMLElement): () => void {
+  // An earlier load of the same holder may never be answered, and its shapes would land in what a later one drew.
+  window.clearTimeout(shapesDue.get(holder));
   holder.setAttribute("aria-busy", "true");
   const status = h("p", { class: "vh", role: "status" }, statusText);
   holder.replaceChildren(status);
@@ -135,6 +155,7 @@ export function loadingAfterDelay(holder: HTMLElement, statusText: string, shape
     drawn.setAttribute("aria-hidden", "true");
     holder.append(drawn);
   }, SKELETON_DELAY_MS);
+  shapesDue.set(holder, timer);
   return () => {
     window.clearTimeout(timer);
     holder.removeAttribute("aria-busy");

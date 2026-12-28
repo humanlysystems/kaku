@@ -64,6 +64,9 @@ export function isLinkAddress(url: string): boolean {
 /** The links worth saving: rows with an address the site may link to. */
 export const savableLinks = (links: ProjectLink[]): ProjectLink[] => links.map((link) => ({ label: link.label.trim(), url: link.url.trim() })).filter((link) => link.url && isLinkAddress(link.url));
 
+/** Whether a link is filled in but not saved, because its address is missing or not one the site may link to. */
+export const hasUnsavedLink = (links: ProjectLink[]): boolean => links.filter((link) => link.label.trim() || link.url.trim()).length > savableLinks(links).length;
+
 const sectionPanel = (title: string, ...children: Child[]) => {
   const id = uid("pe");
   return h("section", { class: ["panel", "pe-panel"], "aria-labelledby": id }, h("h2", { id, class: "pe-panel-title" }, title), children);
@@ -124,7 +127,7 @@ function oneLineField(draft: ProjectDraft, actions: FormActions): HTMLElement {
     },
   });
   count();
-  return h("div", { class: "fld" }, h("span", { class: "pe-label-row" }, h("label", { for: id }, "One line"), counter), input, h("span", { class: "hint", id: hintId }, "Shown on the project card and in search results."));
+  return h("div", { class: "fld" }, h("span", { class: "pe-label-row" }, h("label", { for: id }, "One line"), counter), input, h("span", { class: "hint", id: hintId }, "Shown on the project card."));
 }
 
 function groupField(draft: ProjectDraft, actions: FormActions): HTMLElement {
@@ -188,7 +191,7 @@ function statusField(draft: ProjectDraft, actions: FormActions): HTMLElement {
     },
     PROJECT_STATUSES.map((status) => h("option", { value: status.value, selected: status.value === draft.fields.status }, status.label)),
   );
-  return h("div", { class: "fld" }, h("label", { for: id }, "Status"), select, h("span", { class: "hint", id: hintId }, "Archived projects stay on their page but leave the home page."));
+  return h("div", { class: "fld" }, h("label", { for: id }, "Status"), select, h("span", { class: "hint", id: hintId }, "Paused and archived projects keep their page but leave the home page."));
 }
 
 export function basicsPanel(draft: ProjectDraft, actions: FormActions, onTitle: () => void): HTMLElement {
@@ -348,7 +351,7 @@ export function detailsPanel(draft: ProjectDraft, actions: FormActions, kinds: P
   };
   return explainedPanel(
     "Details",
-    "All optional. Portfolio themes show the ones you fill in on the project’s page.",
+    "All optional. Themes that have a place for them, such as Minimal, show the ones you fill in on the project’s page.",
     h("div", { class: "fld-row" }, textInput("Year", draft.fields.year, set("year"), { max: 4, inputMode: "numeric" }), kindField(draft, actions, kinds)),
     h("div", { class: "fld-row" }, textInput("Client", draft.fields.client, set("client"), { max: PROJECT_LIMITS.clientChars }), textInput("Role", draft.fields.role, set("role"), { max: PROJECT_LIMITS.roleChars })),
     tagField(
@@ -399,7 +402,7 @@ export function photosPanel(draft: ProjectDraft, actions: FormActions, sources: 
   draw();
   return explainedPanel(
     "Photos",
-    "A gallery at the top of the project’s page. Visitors click a photo to see it full screen.",
+    "A gallery at the top of the project’s page, in themes that have a place for it, such as Minimal. Visitors click a photo to see it full screen.",
     holder,
     h("span", { class: "hint" }, "Drag a photo by its handle to move it. Add images picks more from Media or uploads new ones. The first photo is the project’s cover in photo layouts."),
   );
@@ -433,7 +436,7 @@ export function previewCard(draft: ProjectDraft): HTMLElement {
 
 export function previewAside(draft: ProjectDraft, card: HTMLElement): HTMLElement {
   const where = draft.sectionPath ?? "the projects list";
-  return h("aside", { class: "pe-aside", "aria-label": "Card preview" }, h("h2", { class: "pe-aside-title" }, "Card preview"), card, h("span", { class: "hint" }, `How it appears on ${where} and in the home page’s projects block, in the active theme’s layout. Client and role show only on the project’s page.`));
+  return h("aside", { class: "pe-aside", "aria-label": "Card preview" }, h("h2", { class: "pe-aside-title" }, "Card preview"), card, h("span", { class: "hint" }, `What the card shows on ${where} and in the home page’s projects block. The active theme decides its layout. Client and role show only on the project’s page.`));
 }
 
 export const backLink = () => h("a", { class: "pe-back", href: href("/projects") }, "← Projects");

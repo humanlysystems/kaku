@@ -205,7 +205,11 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
   return {
     view,
     body: () => storedBody(view.state.doc),
-    load: (body) => view.updateState(newState(body, plugins)),
+    load: (body) => {
+      view.updateState(newState(body, plugins));
+      bubbleFor(view)?.dropLink();
+      insertFor(view)?.drop();
+    },
     topHeadingCount: () => {
       let count = 0;
       view.state.doc.descendants((node) => {

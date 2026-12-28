@@ -168,7 +168,7 @@ a.dash-li:hover { color: var(--accent); }
   .dash-kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-row, .dash-seo { grid-template-columns: minmax(0, 1fr); }
   /* One column: dashboard.ts puts the cards straight in the holder, wide and narrow in turn. */
-  .dash-masonry { display: flex; flex-direction: column; }
+  .dash-masonry { display: flex; flex-direction: column; align-items: stretch; }
 }
 @media (max-width: 560px) { .dash-kpis-4, .dash-kpis-2 { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .dash-tip { transition: none; } }

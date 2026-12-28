@@ -3,6 +3,7 @@
 // stale_version and the editor offers to compare; nothing is retried behind the person's back.
 
 import { api, ApiError } from "../api";
+import { workChanged } from "../idle";
 
 /** Same value as AUTOSAVE_DELAY_MS on the server's config. */
 export const AUTOSAVE_DELAY_MS = 2000;
@@ -27,6 +28,10 @@ export class Autosave {
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private inFlight: Promise<void> | null = null;
+  /** Settles once a step that gives the entry a new version is over; saves wait for it. */
+  private step: Promise<unknown> | null = null;
+  /** The editor was left: what it still held was given up, so no save starts any more. */
+  private disposed = false;
 
   constructor(private readonly options: AutosaveOptions) {
     this.version = options.version;
@@ -48,6 +53,7 @@ export class Autosave {
 
   /** Something changed: save two seconds after the last change. */
   changed(): void {
+    workChanged();
     this.dirty = true;
     if (this.state === "conflict") return;
     this.setState("pending");
@@ -57,7 +63,7 @@ export class Autosave {
 
   private save(): Promise<void> {
     if (this.inFlight) return this.inFlight;
-    if (!this.dirty || this.state === "conflict") return Promise.resolve();
+    if (this.disposed || !this.dirty || this.step || this.state === "conflict") return Promise.resolve();
     this.dirty = false;
     this.setState("saving");
     this.inFlight = api
@@ -96,11 +102,35 @@ export class Autosave {
     // A failed save before the flush is tried again once; a failure during the flush ends it.
     for (let failures = 0; ; ) {
       if (this.inFlight) await this.inFlight;
-      else if (!this.dirty || this.state === "conflict" || failures > 0) break;
+      else if (this.step) await this.step;
+      else if (this.disposed || !this.dirty || this.state === "conflict" || failures > 0) break;
       else await this.save();
       if (this.state === "failed") failures++;
     }
     return !this.dirty && this.state === "saved";
+  }
+
+  /**
+   * Runs a step that gives the entry a new version, such as publishing. A save sent meanwhile would carry the
+   * old version and come back as a conflict, so what is typed during the step is saved after it.
+   */
+  async during<T extends { version: number }>(action: (version: number) => Promise<T>): Promise<T> {
+    const running = action(this.version);
+    this.step = running.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      const result = await running;
+      this.version = result.version;
+      return result;
+    } finally {
+      this.step = null;
+      if (this.dirty && this.state === "pending") {
+        clearTimeout(this.timer);
+        void this.save();
+      }
+    }
   }
 
   /** After a conflict is settled: continue from `version`, with or without this copy still to send. */
@@ -111,6 +141,7 @@ export class Autosave {
   }
 
   dispose(): void {
+    this.disposed = true;
     clearTimeout(this.timer);
   }
 }

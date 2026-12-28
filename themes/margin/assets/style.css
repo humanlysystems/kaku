@@ -269,3 +269,8 @@ main { flex: 1; padding-top: 64px; padding-bottom: 128px; }
   .note-card-top, .note-entry > .note-meta, .note-row-date { grid-column: 2 !important; grid-row: auto; justify-self: start; flex-direction: row; gap: 0 12px; text-align: left; }
   .note-entry .nt blockquote p { font-size: 1.375rem; }
 }
+
+/* Pages and projects keep right of the margin line, like posts. */
+.page-entry, .project-entry { max-width: calc(var(--margin) + var(--gap) + 760px); padding-left: calc(var(--margin) + var(--gap)); }
+.width-wide .page-entry { max-width: calc(var(--margin) + var(--gap) + 912px); }
+.width-full .page-entry { max-width: none; }

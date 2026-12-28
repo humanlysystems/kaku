@@ -110,7 +110,7 @@ describe("an import's run", () => {
     // Tests have no network, so the copy that Try again makes is stood in for: the image is in Media now.
     await env.DB.prepare("UPDATE import_images SET state = 'copied', media_url = '/media/library/window.jpg' WHERE import_id = ?").bind(id).run();
     const progress = JSON.parse((await env.DB.prepare("SELECT progress_json FROM imports WHERE id = ?").bind(id).first<{ progress_json: string }>())!.progress_json);
-    // Another owner chose Try again: the live copy it republishes is theirs.
+    // Another owner chose Try again: the change is theirs, and the words of the live copy stay its publisher's.
     await signedInAs("import-retry-state-2@example.com", "owner");
     const retrier = (await env.DB.prepare("SELECT id FROM users WHERE email = 'import-retry-state-2@example.com'").first<{ id: string }>())!.id;
     await env.DB.prepare("UPDATE imports SET status = 'running', step = 'images', progress_json = ? WHERE id = ?").bind(JSON.stringify({ ...progress, retry: true, retryBy: retrier, imagePhase: "rewrite", nextSeq: 0 }), id).run();
@@ -123,7 +123,8 @@ describe("an import's run", () => {
     expect(kept.title).toBe("Second, edited");
     expect(kept.body_json).toContain("/media/library/window.jpg");
     const live = await env.DB.prepare("SELECT data_json, published_by FROM entry_publications WHERE id = ?").bind(kept.published_publication_id).first<{ data_json: string; published_by: string }>();
-    expect(live!.published_by).toBe(retrier);
+    expect(live!.published_by).toBe(me);
+    expect(await env.DB.prepare("SELECT created_by FROM site_ops WHERE idempotency_key = ?").bind(`import-images:${kept.published_publication_id}`).first()).toEqual({ created_by: retrier });
     const data = JSON.parse(live!.data_json) as { title: string; body_json: string };
     expect(data.title).toBe("Second");
     expect(data.body_json).toContain("/media/library/window.jpg");

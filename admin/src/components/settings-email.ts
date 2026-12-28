@@ -51,12 +51,12 @@ export function emailTab(data: SettingsData): SettingsTab {
   // Until the list arrives, the menu holds the saved choice (or the signed-in owner) only.
   const fallbackId = initial.notifyUserId ?? session.me?.id ?? "";
   // The person who receives each new message, not the sender: mail always comes from mailFrom.
-  const recipient = selectRow("Deliver messages to", `Your inbox. Mail comes from ${data.mailFrom}.`, fallbackId, [{ value: fallbackId, label: session.me?.id === fallbackId ? session.me.email : "…" }]);
+  const recipient = selectRow("Deliver messages to", `Until you choose someone, every owner gets them. Mail comes from ${data.mailFrom}.`, fallbackId, [{ value: fallbackId, label: session.me?.id === fallbackId ? session.me.email : "…" }]);
   // The menu names the signed-in owner while nobody is chosen and every owner gets the messages, so
   // only a choice made here is saved.
   let chosenRecipient = initial.notifyUserId;
   recipient.select.addEventListener("change", () => (chosenRecipient = recipient.select.value || null));
-  const translate = switchRow("Translate non-English messages", "Kaku shows the translation with the original one click away", initial.translateMessages);
+  const translate = switchRow("Translate messages in other languages", "Kaku shows the translation with the original one click away", initial.translateMessages);
 
   void messageReaders().then((people) => {
     // Someone chosen earlier who can no longer sign in is dropped with the next save, as the mail already

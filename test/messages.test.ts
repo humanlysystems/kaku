@@ -60,6 +60,9 @@ describe("messages inbox", () => {
     expect((await call(`/ctrl/api/messages/${id}`, { method: "PUT", body: { status: "archived" }, cookie })).status).toBe(200);
     const archived = await json<MessageList>(await call("/ctrl/api/messages?status=archived", { cookie }));
     expect(archived.messages.some((message) => message.id === id)).toBe(true);
+    // Someone whose list still shows it as new opens it: that marks a message read, and moves none.
+    expect((await call(`/ctrl/api/messages/${id}`, { method: "PUT", body: { status: "read" }, cookie })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT status FROM messages WHERE id = ?").bind(id).first()).toEqual({ status: "archived" });
     expect((await call(`/ctrl/api/messages/${id}`, { method: "DELETE", cookie })).status).toBe(200);
     expect((await call(`/ctrl/api/messages/${id}`, { method: "DELETE", cookie })).status).toBe(404);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'message_deleted' AND target = ?").bind(id).first()).toEqual({ n: 1 });

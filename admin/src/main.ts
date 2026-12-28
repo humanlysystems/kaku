@@ -7,11 +7,16 @@ import "./styles/screens/import.css";
 import "./styles/screens/theme-upload.css";
 import { apiConfig } from "./api";
 import { h, replace } from "./dom";
-import { adminPath, interceptLinks, navigate, render, route, router } from "./router";
-import { applyTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
+import { freeHolds } from "./holds";
+import { isAway, lastEditAt, typedUnwarned, watchIdle, whoNow } from "./idle";
+import { phoneLayout } from "./components/rail-menus";
+import { adminPath, endKept, interceptLinks, leaveForOtherPerson, leaveForSignIn, mayLeave, navigate, openPasskeyStep, render, route, router, showsKeptWork, signInPath } from "./router";
+import { otherPersonHandler, signedOutHandler } from "./signed-out";
+import { applyTheme, currentTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
+import { confirmDialog } from "./components/ui";
 import { loadMaintenance } from "./components/maintenance";
 import { pendingCode } from "./components/pending-code";
-import { mountScreen, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
+import { mountScreen, redrawRail, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
 
 const PUBLIC_PATHS = ["/login", "/login/code", "/invite", "/confirm-email"];
 
@@ -64,10 +69,11 @@ route("/account/security", () => import("./screens/account-security"));
  * is taken to add one once; if they stay to copy unsaved work, the next screen they open is that step.
  */
 async function askForPasskey(): Promise<void> {
-  if (session.mustAddPasskey) return;
+  // A page kept for copying has no session to add it to, and going to the step would lose the work.
+  if (!session.me || session.mustAddPasskey) return;
   session.mustAddPasskey = true;
   await loadMe();
-  if (session.mustAddPasskey) await navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
+  await openPasskeyStep();
 }
 
 async function start(): Promise<void> {
@@ -75,33 +81,64 @@ async function start(): Promise<void> {
   if (!app) return;
   router.base = document.querySelector<HTMLMetaElement>('meta[name="kaku-admin-path"]')?.content || "/ctrl";
   apiConfig.base = `${router.base}/api`;
-  // Only a session that ends while the admin is open sends the person back to sign in; the first
-  // check for a session at start-up is expected to fail for signed-out visitors.
   const onPublicScreen = () => PUBLIC_PATHS.includes(adminPath());
-  const signedOut = (leave: boolean) => {
-    // A tab whose session ran out may still show the work the person stayed to copy; a log-out clears that too.
-    if (!session.me && (!leave || onPublicScreen())) return;
+  const forget = () => {
     session.me = null;
-    void navigate(`/login?next=${encodeURIComponent(adminPath())}`, { replace: true, leave });
+    endKept();
   };
-  // A session that ran out may leave unsaved work, so the person can stay to copy it. Logging out in
-  // another tab was their choice, perhaps on a shared computer, so nothing stays on screen.
-  apiConfig.onSignedOut = () => signedOut(false);
-  new BroadcastChannel(SESSION_CHANNEL).onmessage = () => signedOut(true);
-  apiConfig.onNeedsPasskey = () => void askForPasskey();
+  /** Clears the page, also one the person kept open to copy from after their session ended. */
+  const toSignIn = () => {
+    // It needs nobody signed in, and may hold an emailed link that is no longer in the address bar.
+    if (onPublicScreen()) return forget();
+    void leaveForSignIn(signInPath());
+  };
+  /** Starts the admin afresh for whoever is signed in now, so nothing the first person left waiting, such as a delayed save, goes on. */
+  const toOtherPerson = (path = "/") => leaveForOtherPerson(path);
+  apiConfig.onOtherPerson = otherPersonHandler({ isPublic: onPublicScreen, forget, toOtherPerson });
+  const onSignedOut = signedOutHandler({
+    whoNow,
+    person: () => session.me?.id ?? null,
+    isKept: () => session.keptToCopy,
+    lastEditAt,
+    screen: () => router.opened,
+    isAway,
+    isPublic: onPublicScreen,
+    forget,
+    mayLeave: () => (router.current?.leaveWarning?.() || !typedUnwarned() ? mayLeave() : confirmDialog({ title: "Unsaved changes", text: "You have unsaved changes. Leave without saving?", confirm: "Leave", danger: true })),
+    stay: () => {
+      session.me = null;
+      session.keptToCopy = true;
+      freeHolds();
+    },
+    toSignIn,
+    toOtherPerson,
+  });
+  // Set before the first request that needs a session, as another tab may end it at any moment. The
+  // check for a session itself is quiet: a signed-out visitor goes to sign in by way of the router, with the
+  // whole address to come back to.
+  apiConfig.onSignedOut = onSignedOut;
+  // A log-out in another tab was the person's choice, perhaps on a shared computer: nothing stays on screen.
+  new BroadcastChannel(SESSION_CHANNEL).onmessage = toSignIn;
+  // Without an answer the next screen the person opens is the step.
+  apiConfig.onNeedsPasskey = () => void askForPasskey().catch(() => undefined);
   apiConfig.onMaintenance = () => void loadMaintenance().then(refreshMaintenanceNotice);
   applyTheme("auto");
   pendingCode();
   interceptLinks(app);
 
+  router.clear = () => replace(app);
   router.mount = async (screen, context) => {
     const isPublic = onPublicScreen();
-    if (!isPublic && !session.me) return void navigate(`/login?next=${encodeURIComponent(adminPath() + location.search)}`, { replace: true });
+    if (!session.me && showsKeptWork(screen)) return mountScreen(app, screen, context);
+    // Also a page kept for copying that has just been left: it is cleared even if the sign-in screen cannot load.
+    if (!isPublic && !session.me) return void leaveForSignIn(`/login?next=${encodeURIComponent(adminPath() + location.search)}`);
+    endKept();
     if (session.mustAddPasskey && !isPublic && adminPath() !== PASSKEY_STEP_PATH) return void navigate(passkeySetupPath(adminPath() + location.search), { replace: true });
     if (!session.mustAddPasskey && adminPath() === PASSKEY_STEP_PATH) return void navigate("/", { replace: true });
     await mountScreen(app, screen, context);
   };
   router.notFound = async (context) => {
+    endKept();
     const screen = (await import("./screens/notfound")).default;
     await mountScreen(app, session.me ? screen : { ...screen, bare: true }, context);
   };
@@ -118,7 +155,10 @@ async function start(): Promise<void> {
     replace(app, h("p", { class: "screen" }, "The admin could not reach the server. Reload the page to try again."));
     return;
   }
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(session.me?.adminTheme ?? "auto"));
+  // Turning a phone or resizing the window can swap the rail and its two bars, which open differently.
+  phoneLayout().addEventListener("change", redrawRail);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(currentTheme()));
+  watchIdle(toSignIn);
   await render();
 }
 

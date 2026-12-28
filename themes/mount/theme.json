@@ -11,6 +11,7 @@
   "imageShape": "4:3",
   "noImage": "text-card",
   "menuDefault": "top",
+  "menuPlaces": ["top"],
   "textCase": "as-written",
   "motion": "none",
   "homeDefault": ["intro", "projects:work", "latest:blog"],

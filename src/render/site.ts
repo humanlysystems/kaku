@@ -6,7 +6,8 @@
 import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, NOTES_PATH, SEARCH_LIMITS } from "../config";
 import { plainExcerpt } from "../lib/excerpt";
 import { html, raw } from "../lib/html";
-import { isReservedPath, slugify } from "../lib/paths";
+import { isReservedPath, slugify, tagPath } from "../lib/paths";
+import { termSlug } from "../lib/term-slugs";
 import { sha256Hex } from "../lib/crypto";
 import { renderDocument, styleVariables, markCurrent, type FontFaceSource, type HeadInfo } from "./document";
 import { atomFeed, type FeedInfo, llmsFull, llmsIndex, robotsTxt, rssFeed, securityTxt, siteFeed, sitemapXml } from "./generated";
@@ -73,7 +74,6 @@ export const mediaRef = (media: MediaInfo | undefined): MediaRef | null =>
     ? { url: media.url, alt: media.alt, width: media.width, height: media.height, mime: media.mime, srcset: media.variants.map((width) => `${media.url.replace(/\.[a-z0-9]+$/i, "")}-${width}.webp ${width}w`).join(", ") }
     : null;
 
-const TAG_SLUG_CHARS = 60;
 const FEED_FILE = "feed.xml";
 const ATOM_TYPE = "application/atom+xml; charset=utf-8";
 const RSS_TYPE = "application/rss+xml; charset=utf-8";
@@ -87,22 +87,28 @@ const feedPathOf = (listPath: string): string => `${listPath}/${FEED_FILE}`;
 /** The kinds of entry that carry tags and list on a tag's page; pages have none. */
 const isTagged = (type: PublicationData["type"]): boolean => type === "post" || type === "note" || type === "project";
 
+/** The slug of each tag, as the save that stored the tag chose it. */
+function tagSlugger(input: BuildInput): (name: string) => string {
+  const holders = new Map(Object.entries(input.heldTagSlugs ?? {}));
+  return (name) => termSlug("tag", name, holders);
+}
+
 /** How many published posts, notes and projects carry each tag, by slug, with the name the first of them used. */
 function tagCounts(input: BuildInput): Map<string, { name: string; count: number }> {
   const counts = new Map<string, { name: string; count: number }>();
+  const slugOf = tagSlugger(input);
   for (const publication of input.entries) {
     if (!isTagged(publication.type)) continue;
     for (const name of new Set(publication.tags)) {
-      const slug = slugify(name, TAG_SLUG_CHARS);
+      const slug = slugOf(name);
       counts.set(slug, { name: counts.get(slug)?.name ?? name, count: (counts.get(slug)?.count ?? 0) + 1 });
     }
   }
   return counts;
 }
 
-const tagRef = (name: string, counts: ReadonlyMap<string, { count: number }>): TermRef => {
-  const slug = slugify(name, TAG_SLUG_CHARS);
-  return { kind: "tag", name, slug, path: `/tag/${slug}`, count: counts.get(slug)?.count ?? 0, feedPath: feedPathOf(`/tag/${slug}`) };
+const tagRef = (name: string, slug: string, counts: ReadonlyMap<string, { count: number }>): TermRef => {
+  return { kind: "tag", name, slug, path: tagPath(slug), count: counts.get(slug)?.count ?? 0, feedPath: feedPathOf(tagPath(slug)) };
 };
 
 /** Social links from stored handles, each address built from the network's fixed table; empty or broken handles are left out. */
@@ -164,7 +170,7 @@ function withLayoutCovers(theme: Theme, section: SectionInfo, listed: PublishedE
   return listed.map((entry) => ({ ...entry, cover: entry.photoCover }));
 }
 
-function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>): PublishedEntry {
+function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>, slugOf: (name: string) => string): PublishedEntry {
   const fields = parseFields(publication.fields_json);
   const lookup = (url: string) => mediaRef(byUrl.get(url));
   const isNote = publication.type === "note";
@@ -207,7 +213,7 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     previewTitle: publication.preview_title,
     previewDescription: publication.preview_description,
     fields,
-    tags: publication.tags.map((name) => tagRef(name, counts)),
+    tags: publication.tags.map((name) => tagRef(name, slugOf(name), counts)),
     category: publication.category ? { kind: "category", name: publication.category, slug: slugify(publication.category, 60), path: null } : null,
     // The name as it is now; publications keep the name from when they were published, for older site versions.
     author: profile?.name || publication.author,
@@ -237,7 +243,7 @@ function siteData(input: BuildInput): SiteData {
     menus: input.menus,
     appearance,
     reading: { postsPerPage: reading.postsPerPage, readingTime: reading.readingTime, feedContent: reading.feedContent, feedItems: reading.feedItems ?? DEFAULT_FEED_ITEMS, sections: reading.sections },
-    tags: [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map(({ name }) => tagRef(name, counts)),
+    tags: [...counts].sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name)).map(([slug, { name }]) => tagRef(name, slug, counts)),
     seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification },
     dateFormat: general.dateFormat,
     timeZone: general.timeZone,
@@ -295,6 +301,10 @@ function sectionEntries(section: Pick<SectionInfo, "path" | "type">, entries: Pu
   if (section.type === "project") return entries.filter((entry) => entry.type === "project").sort(byMenuOrder);
   return pinnedFirst(entries.filter((entry) => entry.type === "post" && entry.section === section.path).sort(newestFirst));
 }
+
+/** Paused and archived projects stay on the projects list and leave the home page. One without a status is active, as the project form shows it. */
+const isActiveProject = (entry: PublishedEntry): boolean => !OFF_HOME_STATUSES.has(entry.fields.status);
+const OFF_HOME_STATUSES: ReadonlySet<unknown> = new Set(["paused", "archived"]);
 
 /** The path of the list an entry belongs to: a post's own section, the projects list, the notes list, or none for a page. */
 const listPathOf = (entry: PublishedEntry, sections: readonly SectionInfo[]): string | null =>
@@ -365,7 +375,8 @@ function homeBlocks(input: BuildInput, theme: Theme, sections: SectionInfo[], en
     } else {
       const section = sections.find((candidate) => candidate.path === block.section);
       if (!section) continue;
-      const listed = withLayoutCovers(theme, section, sectionEntries(section, entries));
+      const chosenEntries = sectionEntries(section, entries);
+      const listed = withLayoutCovers(theme, section, block.kind === "projects" ? chosenEntries.filter(isActiveProject) : chosenEntries);
       // sectionEntries already puts a post section's pinned posts first.
       const ordered = block.kind === "latest" ? listed.slice(0, block.count) : listed;
       blocks.push(block.kind === "latest" ? { kind: "latest", section, entries: ordered } : { kind: "projects", section, entries: ordered });
@@ -534,7 +545,8 @@ export function renderData(input: BuildInput): Pick<RenderBase, "site" | "entrie
   const site = siteData(input);
   const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
   const counts = tagCounts(input);
-  const entries = input.entries.map((publication) => toEntry(publication, input, byUrl, counts));
+  const slugOf = tagSlugger(input);
+  const entries = input.entries.map((publication) => toEntry(publication, input, byUrl, counts, slugOf));
   const sections = input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "", total: sectionEntries(section, entries).length, feedPath: feedPathOf(section.path) }));
   return { site, entries, sections };
 }
@@ -718,8 +730,8 @@ function feedFiles(base: RenderBase, builtAt: string): void {
   const notes = entries.filter((entry) => entry.type === "note");
   if (notes.length > 0 && files.has(NOTES_PATH) && !files.has(feedPathOf(NOTES_PATH))) atom(feedPathOf(NOTES_PATH), notes, { title: `Notes · ${site.title}`, selfPath: feedPathOf(NOTES_PATH), pagePath: NOTES_PATH });
   for (const { term, entries: tagged } of tagGroups(entries)) {
-    const feedPath = term.feedPath ?? feedPathOf(term.path ?? `/tag/${term.slug}`);
-    atom(feedPath, tagged, { title: `Tagged ${term.name} · ${site.title}`, selfPath: feedPath, pagePath: term.path ?? `/tag/${term.slug}` });
+    const feedPath = term.feedPath ?? feedPathOf(term.path ?? tagPath(term.slug));
+    atom(feedPath, tagged, { title: `Tagged ${term.name} · ${site.title}`, selfPath: feedPath, pagePath: term.path ?? tagPath(term.slug) });
   }
 }
 
@@ -766,11 +778,6 @@ function drawAuthorPage(base: RenderBase, author: AuthorProfile, mainSection: st
 
 const EMPTY_SECTION: SectionInfo = { path: "/", name: "", sectionDescription: "", type: "post", layout: "", layoutOptions: {}, showCovers: true, showExcerpts: true, showDates: true, total: 0, feedPath: "" };
 
-/**
- * The home page, as Settings › Reading chooses. Your latest posts draws the section's first list page
- * at /, whose later pages are the section's own (/blog/page/2). A static page draws that page, and
- * your own mix draws the blocks. A latest-posts section deleted since falls back to the blocks.
- */
 /** The published page chosen as a static home page, or null when the home page shows something else or the page is gone. */
 function staticHomeEntry(input: BuildInput, entries: readonly PublishedEntry[]): PublishedEntry | null {
   const shows = homeShowsOf(input.settings.reading);
@@ -793,6 +800,11 @@ function staticHomeHead(base: RenderBase, entry: PublishedEntry, view: HeadInfo)
   };
 }
 
+/**
+ * The home page, as Settings › Reading chooses. Your latest posts draws the section's first list page
+ * at /, whose later pages are the section's own (/blog/page/2). A static page draws that page, and
+ * your own mix draws the blocks. A latest-posts section deleted since falls back to the blocks.
+ */
 function homePage(input: BuildInput, base: RenderBase, page: PageWriter, staticHome: { entry: PublishedEntry; view: EntryView; scripts: string[] } | null): void {
   const { site, theme, entries, sections, defaults } = base;
   const shows = homeShowsOf(input.settings.reading);
@@ -875,7 +887,7 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
     const tagged = entries.sort(newestFirst);
     const sectionPath = mainSectionOf(tagged);
     const feeds = term.feedPath ? [{ title: `Tagged ${term.name} · ${site.title}`, href: term.feedPath }] : [];
-    for (const { path, list } of paginate(term.path ?? `/tag/${term.slug}`, tagged, site.reading.postsPerPage)) {
+    for (const { path, list } of paginate(term.path ?? tagPath(term.slug), tagged, site.reading.postsPerPage)) {
       page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults, "", feeds), (context) => theme.tag(context, term, list), { sectionPath });
     }
   }

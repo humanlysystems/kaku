@@ -205,6 +205,7 @@ async function retryImages(context: ApiContext, params: Record<string, string>):
   requireCapability(context, "settings");
   const session = requireRecentSignIn(context);
   const row = await importRow(context, params.id);
+  if (row.status === "failed") throw conflict("This import stopped after an error, so its images can’t be tried again.");
   if (row.status !== "done" && row.status !== "stopped") throw conflict("Wait until the import finishes.");
   const db = context.env.DB;
   const progressJson = JSON.stringify({ ...JSON.parse(row.progress_json), retry: true, retryBy: session.user.id, imagePhase: "copy", nextSeq: 0, failures: 0, stepStartedAt: nowIso() });

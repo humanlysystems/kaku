@@ -1,7 +1,8 @@
 // Site settings, stored as one JSON row per group. Each group has typed defaults; a stored row is
 // merged over them, so a setting added in a later release reads its default until someone saves it.
 
-import { DEFAULT_ADMIN_PATH, DEFAULT_FEED_ITEMS, type FEED_ITEM_CHOICES } from "../config";
+import { sessionLimitsOf } from "../auth/session-limits";
+import { DEFAULT_ADMIN_PATH, DEFAULT_FEED_ITEMS, type FEED_ITEM_CHOICES, SESSION } from "../config";
 import { nowIso } from "../lib/time";
 import type { SqlCondition } from "./audit";
 import type { UploadedThemeKey } from "../theme-upload/keys";
@@ -164,6 +165,10 @@ export interface SettingsGroups {
     /** Everyone adds a passkey before anything else in the admin. Turns codes for owners off. */
     requirePasskeys: boolean;
     newDeviceEmail: boolean;
+    /** Minutes without activity before anyone is signed out; one of SESSION.idleMinuteChoices. */
+    sessionIdleMinutes: number;
+    /** Hours before everyone signs in again, even while working; one of SESSION.maxHourChoices. */
+    sessionMaxHours: number;
   };
   integrations: {
     support: SupportLink | null;
@@ -262,7 +267,7 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
   },
   // Both off: whether a site shows a policy or a notice is its owner's decision.
   privacy: { policy: false, ownText: "", cookieNotice: false, cookieText: "This site uses cookies to count visits. You can accept or decline them." },
-  security: { adminPath: DEFAULT_ADMIN_PATH, ownerEmailCodes: false, requirePasskeys: false, newDeviceEmail: true },
+  security: { adminPath: DEFAULT_ADMIN_PATH, ownerEmailCodes: false, requirePasskeys: false, newDeviceEmail: true, sessionIdleMinutes: SESSION.idleMinutes, sessionMaxHours: SESSION.maxHours },
   integrations: {
     support: null,
     webAnalyticsToken: "",
@@ -281,6 +286,8 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
  */
 function withDefaults<G extends SettingsGroup>(group: G, stored: object | null): SettingsGroups[G] {
   const value = { ...DEFAULT_SETTINGS[group], ...(stored ?? {}) } as SettingsGroups[G];
+  // Settings shows, and saves again, the limits that are in force.
+  if (group === "security") return { ...value, ...sessionLimitsOf(value as SettingsGroups["security"]) };
   if (group !== "reading") return value;
   const reading = value as SettingsGroups["reading"];
   return { ...reading, homeShows: homeShowsOf(reading) } as SettingsGroups[G];

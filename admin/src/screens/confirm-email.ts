@@ -32,7 +32,8 @@ const screen: Screen = {
           try {
             const result = await api.post<{ email: string; signedIn: boolean }>("/account/email/confirm", { token });
             if (result.signedIn) {
-              await loadMe();
+              // Someone else may have signed in from another tab since this page opened, and it is their email then.
+              await loadMe("/account");
               toast(`Your sign-in email is now ${result.email}.`);
               return void navigate("/account", { replace: true });
             }

@@ -1,14 +1,15 @@
 // Sign-in, sign-out and invite routes under <admin>/api/auth. Answers never say whether an address
-// is invited, and every failure is written to the audit log.
+// is invited, and failures are written to the audit log, those over a
+// limit or stopped by the bot check only so many an hour.
 
 import { type ApiContext, auditFor, requestMeta } from "./context";
-import { issueSignInCode, redeemSignInCode } from "../auth/codes";
+import { issueSignInCode, redeemWithinLimit } from "../auth/codes";
 import { acceptInvite } from "../auth/invites";
 import { finishSignIn, type SignInAssertion, signInOptions } from "../auth/passkeys";
 import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInProof } from "../auth/sessions";
 import { isTurnstileUnavailable, verifyTurnstile } from "../auth/turnstile";
 import { WebAuthnError } from "../auth/webauthn";
-import { MINUTE_MS, RATE_LIMITS, SESSION } from "../config";
+import { HOUR_MS, MINUTE_MS, RATE_LIMITS, SESSION } from "../config";
 import { emailHash } from "../forms/common";
 import { readSettings } from "../db/settings";
 import { rateLimit, underLimit } from "../limiter";
@@ -21,7 +22,8 @@ import type { Router } from "../http/router";
 
 const FLOW_COOKIE = "__Host-hp_flow";
 const SAME_ANSWER = { ok: true, message: "If that address can sign in by email, a code is on its way. It works for 10 minutes." };
-const CODES_PAUSED = `Too many sign-in codes were asked for. Wait ${RATE_LIMITS.codeRequest.windowMs / MINUTE_MS} minutes before asking for another. The last one works for 10 minutes after it was sent.`;
+export const WAIT_FOR_CODES = `Too many sign-in codes were asked for. Wait ${RATE_LIMITS.codeRequest.windowMs / MINUTE_MS} minutes before asking for another.`;
+export const CODES_PAUSED = `${WAIT_FOR_CODES} The last one works for 10 minutes after it was sent.`;
 const WRONG_CODE = "That code is not right, or it has expired. Ask for a new one.";
 const PASSKEY_REFUSED = "That passkey did not sign you in. Try again. If it was removed from your account, use an emailed code.";
 
@@ -29,39 +31,45 @@ const PASSKEY_REFUSED = "That passkey did not sign you in. Try again. If it was 
 const doneTarget = (proof: SignInProof): string => (proof.method === "passkey" ? `passkey:${proof.passkeyId}` : proof.method);
 
 async function startSession(context: ApiContext, userId: string, proof: SignInProof): Promise<Response> {
-  try {
-    await notifyNewDevice(context, userId);
-  } catch (error) {
-    // The notice is a courtesy; a mail problem must not undo a sign-in whose code or invite is spent.
-    console.error(JSON.stringify({ event: "new_device_notice_failed", message: error instanceof Error ? error.message : String(error) }));
-  }
-  const token = await createSession(context.env.DB, userId, proof, requestMeta(context));
+  // A confirmation goes on with the session that is open: it is no new sign-in, in the history or in an email.
+  const confirmed = proof.method === "passkey" && proof.confirms ? context.session : null;
+  const action = confirmed ? "reauth" : "sign_in";
+  // The notice is a courtesy; a problem with it must not undo a sign-in whose code or invite is spent.
+  const noticeFailed = (error: unknown) => (console.error(JSON.stringify({ event: "new_device_notice_failed", message: error instanceof Error ? error.message : String(error) })), null);
+  // Looked up before there is a session from this browser, and sent only once there is one.
+  const noticeTo = confirmed ? null : await newDeviceNoticeTo(context, userId).catch(noticeFailed);
+  const old = readCookie(context.request, SESSION.cookieName);
+  const token = await createSession(context.env.DB, userId, proof, requestMeta(context), old ? await sha256Hex(old) : null);
   if (!token) {
     // The code itself was right here, so its target says so: the history calls a plain "code" a wrong one.
-    await auditFor(context, { userId, action: "sign_in", target: proof.method === "code" ? "code:not_allowed" : proof.method, outcome: "refused" }).run();
+    await auditFor(context, { userId, action, target: proof.method === "code" ? "code:not_allowed" : proof.method, outcome: "refused" }).run();
     throw unauthorized(proof.method === "passkey" ? PASSKEY_REFUSED : WRONG_CODE);
   }
-  const old = readCookie(context.request, SESSION.cookieName);
-  if (old) await endSessionStatement(context.env.DB, await sha256Hex(old)).run();
-  await auditFor(context, { userId, action: "sign_in", target: doneTarget(proof), outcome: "done" }).run();
-  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token) });
+  if (noticeTo) await sendNewDeviceNotice(context, noticeTo).catch(noticeFailed);
+  await auditFor(context, { userId, action, target: doneTarget(proof), outcome: "done" }).run();
+  const endsAt = confirmed?.endsAt ?? Date.now() + (await readSettings(context.env.DB, "security")).sessionMaxHours * HOUR_MS;
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, endsAt) });
 }
 
-/** Emails an owner when their account signs in from a browser it has not used before. */
-async function notifyNewDevice(context: ApiContext, userId: string): Promise<void> {
+/** The address of an owner whose account has not used this browser before; null when nobody is to be told. */
+async function newDeviceNoticeTo(context: ApiContext, userId: string): Promise<string | null> {
   const { DB } = context.env;
-  const user = await DB.prepare("SELECT email, role FROM users WHERE id = ?").bind(userId).first<{ email: string; role: string }>();
-  if (user?.role !== "owner" || !(await readSettings(DB, "security")).newDeviceEmail) return;
+  const user = await DB.prepare("SELECT email, role, first_sign_in_at FROM users WHERE id = ?").bind(userId).first<{ email: string; role: string; first_sign_in_at: string | null }>();
+  // Read from the person, not from their sessions: those are deleted a while after they end, and an owner who
+  // has been away that long is told too. Their very first sign-in needs no notice.
+  if (user?.role !== "owner" || !user.first_sign_in_at || !(await readSettings(DB, "security")).newDeviceEmail) return null;
+  const seen = await DB.prepare("SELECT 1 FROM sessions WHERE user_id = ? AND user_agent = ? LIMIT 1").bind(userId, requestMeta(context).userAgent).first();
+  return seen ? null : user.email;
+}
+
+async function sendNewDeviceNotice(context: ApiContext, address: string): Promise<void> {
   const meta = requestMeta(context);
-  const seen = await DB.prepare("SELECT 1 FROM sessions WHERE user_id = ? AND user_agent = ? LIMIT 1").bind(userId, meta.userAgent).first();
-  const firstEver = !(await DB.prepare("SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1").bind(userId).first());
-  if (seen || firstEver) return;
   const when = new Date().toUTCString();
   await queueMail(context.env, {
     kind: "new_device",
-    to: user.email,
+    to: address,
     subject: "New sign-in to your site",
-    text: `Your account signed in on a browser it has not used before.\n\nWhen: ${when}\nPlace: ${approximatePlace(context.request) || "unknown"}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Sign out everywhere else under Your account, then check your passkeys.\n`,
+    text: `Your account signed in on a browser it has not used in the last 30 days.\n\nWhen: ${when}\nPlace: ${approximatePlace(context.request) || "unknown"}\nNetwork: ${meta.ipPrefix || "unknown"}\nBrowser: ${meta.userAgent || "unknown"}\n\nIf this was not you, sign in and use Sign out everywhere else under Your account, then check your passkeys.\n`,
   });
 }
 
@@ -118,16 +126,13 @@ async function verifyCode(context: ApiContext): Promise<Response> {
   const address = email(body, "email");
   const code = text(body, "code", { max: 12 }).replace(/\s/g, "");
   const account = await accountFor(context, address);
-  // Per address, only wrong guesses at a live code count. Counting every try would let anyone lock a
-  // known address out by posting codes nobody asked for; with no live code there is nothing to guess.
-  const allowed = (await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }])) && (await underLimit(context.env, "codeFailure", { email: address }));
-  if (!allowed) {
+  const redeemed = (await rateLimit(context.env, "signInAttempt", [{ ip: context.ip }])) ? await redeemWithinLimit(context.env, (work) => context.ctx.waitUntil(work), address, code) : null;
+  if (!redeemed) {
     await recordCapped(context, "sign_in", "code:rate_limited", account);
     throw tooMany();
   }
-  const { userId, guessed } = await redeemSignInCode(context.env, address, code);
+  const { userId } = redeemed;
   if (!userId) {
-    if (guessed) await rateLimit(context.env, "codeFailure", [{ email: address }]);
     await auditFor(context, { userId: account.userId, action: "sign_in", target: account.suffix ? `code:${account.suffix}` : "code", outcome: "refused" }).run();
     throw unauthorized(WRONG_CODE);
   }
@@ -151,6 +156,9 @@ async function passkeyVerify(context: ApiContext): Promise<Response> {
   }
   const flow = readCookie(context.request, FLOW_COOKIE);
   const body = asBody(await readJson(context.request, 64_000));
+  // "Confirm it's you" renews the session of the person its page belongs to. A passkey accepted after another
+  // tab logged out would sign the browser back in, and after someone else signed in there it would end theirs.
+  if (body.confirming === true && context.session?.user.id !== context.request.headers.get(SESSION.personHeader)) throw unauthorized();
   const credential = asBody(body.credential);
   const response = asBody(credential.response);
   const assertion: SignInAssertion = {
@@ -160,15 +168,18 @@ async function passkeyVerify(context: ApiContext): Promise<Response> {
     signature: text(response, "signature", { max: 8192 }),
     userHandle: text(response, "userHandle", { max: 200, optional: true }) || null,
   };
+  const confirms = body.confirming === true ? context.session : null;
   try {
     if (!flow) throw new WebAuthnError("This sign-in request has expired. Try again.");
     const { userId, passkeyId } = await finishSignIn(context.env, await sha256Hex(flow), assertion);
-    return startSession(context, userId, { method: "passkey", passkeyId });
+    // On a shared computer the browser offers everyone's passkeys: another person's is no confirmation.
+    if (confirms && confirms.user.id !== userId) throw new WebAuthnError("The passkey belongs to someone else.");
+    return startSession(context, userId, { method: "passkey", passkeyId, confirms: confirms?.tokenHash });
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
-    // Named only in the log, when the passkey offered belongs to someone here.
+    // Named only in the log: the person confirming, or whoever of the people here the passkey offered belongs to.
     const holder = await context.env.DB.prepare("SELECT user_id FROM passkeys WHERE credential_id = ?").bind(assertion.id).first<{ user_id: string }>();
-    await auditFor(context, { userId: holder?.user_id ?? null, action: "sign_in", target: "passkey", outcome: "refused" }).run();
+    await auditFor(context, { userId: confirms?.user.id ?? holder?.user_id ?? null, action: confirms ? "reauth" : "sign_in", target: "passkey", outcome: "refused" }).run();
     throw unauthorized(PASSKEY_REFUSED);
   }
 }

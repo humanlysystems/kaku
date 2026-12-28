@@ -226,3 +226,7 @@ main { flex: 1; padding-top: 40px; padding-bottom: 96px; }
   .prose p, .prose li { font-size: 1.125rem; }
   .tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }

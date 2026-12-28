@@ -3,7 +3,7 @@
 // the choice's own label names the layout.
 
 import { type Child, h } from "../dom";
-import { formatDate, formatDayMonth } from "./format";
+import { formatDate, siteDayMonth } from "./format";
 import { themeColours } from "./appearance-parts";
 import type { Section } from "./appearance-state";
 import type { LayoutShape, ThemeDefinition } from "./appearance-themes";
@@ -80,14 +80,14 @@ function textList(section: Section, shape: LayoutShape): Child {
         shape === "numbered" ? h("span", { class: "ap-pv-number" }, String(index + 1).padStart(2, "0")) : null,
         shape === "thumb-list" && section.showCovers ? samplePhoto(index, "ap-pv-thumb") : null,
         h("span", { class: "ap-pv-title" }, sample.title),
-        section.showDates ? h("span", { class: "ap-pv-date" }, formatDayMonth(dayOf(sample))) : null,
+        section.showDates ? h("span", { class: "ap-pv-date" }, siteDayMonth(dayOf(sample))) : null,
       ),
     ),
   );
 }
 
 function photoCard(section: Section, sample: Sample, index: number, extraPhotoClass?: string): HTMLElement {
-  return h("span", { class: "ap-pv-card" }, section.showCovers ? samplePhoto(index, extraPhotoClass) : null, h("span", { class: "ap-pv-title" }, sample.title), section.showDates ? h("span", { class: "ap-pv-date" }, formatDayMonth(dayOf(sample))) : null);
+  return h("span", { class: "ap-pv-card" }, section.showCovers ? samplePhoto(index, extraPhotoClass) : null, h("span", { class: "ap-pv-title" }, sample.title), section.showDates ? h("span", { class: "ap-pv-date" }, siteDayMonth(dayOf(sample))) : null);
 }
 
 function photoGrid(section: Section, shape: LayoutShape): Child {

@@ -222,3 +222,7 @@ main { flex: 1; padding: 56px var(--pad) 64px; }
   .tiles { grid-template-columns: minmax(0, 1fr); }
   .rows-list .row-link { grid-template-columns: minmax(0, 1fr) 96px; gap: 16px; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }

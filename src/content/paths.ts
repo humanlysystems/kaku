@@ -1,8 +1,9 @@
 // Path ownership for entries' working copies. Posts, projects and pages share one flat address space,
-// so an address is free only if no entry, section, redirect or reserved path holds it. The design's
-// full rules (holds by publications and kept site versions, transfers) are applied by the Publisher;
+// so an address is free only if no entry, section, redirect or reserved path holds it. Holds
+// by publications are added by publishing, and let go by the Publisher once no kept site version needs them;
 // this module covers what the editor needs: checking, claiming and releasing a working copy's path.
 
+import { startsWithSql } from "../db/search";
 import { isReservedPath, isValidSlug } from "../lib/paths";
 import { readSettings } from "../db/settings";
 import { PRIVACY_PATH } from "../render/privacy";
@@ -18,8 +19,8 @@ export async function privacyPathTaken(db: D1Database, adminPath: string): Promi
   if (adminPath === PRIVACY_PATH) return `The admin uses ${PRIVACY_PATH}. ${change}`;
   const sections = (await readSettings(db, "reading")).sections;
   if (sections.some((section) => section.path === PRIVACY_PATH)) return `A section uses ${PRIVACY_PATH}. ${change}`;
-  // Only an entry that is, or is due to be, at the address counts. After Make live, what visitors get
-  // can differ from the entry's own pointers, so the published state is asked as well. An entry that
+  // Only an entry that is, or is due to be, at the address counts. While an operation waits,
+  // what visitors get can differ from the entry's own pointers, so the published state is asked as well. An entry that
   // has moved away still owns the address for its redirect, and the policy simply replaces that.
   const inUse = await db
     .prepare(
@@ -52,7 +53,7 @@ export async function adminPathTaken(db: D1Database, adminPath: string): Promise
   if (await policyHolds(db, adminPath)) return "The privacy policy uses that address.";
   const sections = (await readSettings(db, "reading")).sections;
   if (sections.some((section) => section.path === adminPath || section.path.startsWith(`${adminPath}/`))) return "A section list uses that address.";
-  const owner = await db.prepare("SELECT 1 FROM path_owners WHERE path = ? OR path LIKE ? ESCAPE '\\' LIMIT 1").bind(adminPath, `${adminPath.replace(/[%_\\]/g, "\\$&")}/%`).first();
+  const owner = await db.prepare(`SELECT 1 FROM path_owners WHERE path = ? OR ${startsWithSql("path")} LIMIT 1`).bind(adminPath, `${adminPath}/`).first();
   return owner ? "A page or post already uses that address." : null;
 }
 

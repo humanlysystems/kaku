@@ -2,21 +2,30 @@
 // and the other detail mockups): "← Integrations", the title with Cancel and Save changes, grouped
 // panels, and Remove integration at the bottom.
 
+import { confirmBeforeEditing } from "./reauth";
 import { api } from "../api";
 import { type Child, h, uid } from "../dom";
-import { href } from "../router";
+import { href, screenGuard } from "../router";
 import type { IntegrationsData } from "./integrations-types";
-import { controlRow, group, loadingAfterDelay, twoColumns, groupsSkeleton } from "./settings-rows";
+import { controlRow, group, loadingAfterDelay, twoColumns, groupsSkeleton, whileLocked } from "./settings-rows";
 import { withRecentSignIn } from "./reauth";
 import { button, confirmDialog, emptyState, errorMessage, notice, pageHead } from "./ui";
 
 /**
  * Every integrations change needs a sign-in in the last 10 minutes, as on the server, so each one
- * runs through the "Confirm it's you" step. Resolves false when the person cancels it.
+ * runs through the "Confirm it's you" step. Resolves false when the person cancels it. One at a time: an
+ * integration page, or the `form` given elsewhere, takes no input meanwhile, as a save that ends after a removal would
+ * bring the integration back. `stillHere` is for a later step of one save (withRecentSignIn).
  */
-export async function integrationsChange(action: () => Promise<unknown>): Promise<boolean> {
-  return (await withRecentSignIn(action, "Changing integrations")) !== null;
+export async function integrationsChange(action: () => Promise<unknown>, form?: HTMLElement, stillHere?: () => boolean): Promise<boolean> {
+  const change = () => withRecentSignIn(action, "Changing integrations", stillHere);
+  const page = openPage?.form.isConnected && (!form || openPage.form.contains(form)) ? openPage : null;
+  const parts = page ? [...page.form.querySelectorAll<HTMLElement>(".set-group, .int-remove"), ...(page.saveButton ? [page.saveButton] : [])] : (form ?? []);
+  return (await whileLocked(parts, change)) !== null;
 }
+
+/** The integration page drawn last. */
+let openPage: { form: HTMLElement; saveButton: HTMLButtonElement | null } | null = null;
 
 export const backToIntegrations = (hash = ""): HTMLElement => h("a", { class: "int-back", href: href(`/integrations${hash}`) }, "← Integrations");
 
@@ -32,7 +41,7 @@ export interface PageParts {
 export function integrationPage(parts: PageParts): HTMLElement {
   const saveButton: HTMLButtonElement | null = parts.save ? button("Save changes", () => undefined, { type: "submit" }) : null;
   const actions = saveButton ? [h("a", { class: "btn2", href: href("/integrations") }, "Cancel"), saveButton] : [];
-  return h(
+  const form = h(
     "form",
     {
       class: "int-stack",
@@ -45,6 +54,8 @@ export function integrationPage(parts: PageParts): HTMLElement {
     pageHead(parts.title, { actions }),
     twoColumns(parts.main, parts.aside ?? []),
   );
+  openPage = { form, saveButton };
+  return form;
 }
 
 /**
@@ -53,12 +64,17 @@ export function integrationPage(parts: PageParts): HTMLElement {
  */
 export function loadIntegrationPage(title: string, build: (data: IntegrationsData) => HTMLElement): HTMLElement {
   const holder = h("div", { class: "int-stack" });
+  const stillHere = screenGuard();
   const stopLoading = loadingAfterDelay(holder, `Loading ${title}`, () => h("div", { class: "int-stack" }, groupsSkeleton()));
   api
     .get<IntegrationsData>("/integrations")
     .then((data) => {
       stopLoading();
+      // Built after its screen was left, it would take the place of the page that is open (openPage).
+      if (!stillHere()) return;
       holder.replaceChildren(build(data));
+      // Every save here needs a recent sign-in, so it is asked for now, before anything is typed.
+      void confirmBeforeEditing(holder, "Changing integrations", "/integrations");
     })
     .catch((error: unknown) => {
       stopLoading();

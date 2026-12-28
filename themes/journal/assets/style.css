@@ -818,3 +818,17 @@ body:not(:has(.menu-desktop a[aria-current])) .note-entry .nt blockquote { backg
 /* The home page's Notes block is not a section block, so it stays out of the section count that
    matches block tones to the topic chips, and keeps the neutral tone. */
 .block-notes .nt blockquote { background: var(--card); }
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--chip-line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--secondary); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.project-photos { max-width: 1136px; margin-inline: auto; }
+.project-photos .gallery { gap: 14px; }
+.project-photos .gallery .shot { border-radius: 18px; }

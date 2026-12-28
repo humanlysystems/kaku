@@ -640,7 +640,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   .author-photo { width: 96px; height: 96px; }
   .nearby .rail-label, .post-comments > .rail-label { text-align: left; padding: 0 0 10px; }
   .rail-contents { display: block; }
-  .comment { padding-left: 0; padding-top: calc(var(--comment-top) + 22px); }
+  .comment, .comment-list > .comment:first-child { padding-left: 0; padding-top: calc(var(--comment-top) + 22px); }
   .comment-meta time { top: var(--comment-top); }
   .comment-replies { margin-left: 0; }
   .comment-replies > .comment { padding-left: 16px; padding-top: 40px; }
@@ -677,4 +677,23 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* A project's details and photos. */
+.project-details { padding: 14px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 40px; }
+.project-details div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-details dt { font-size: 0.8125rem; color: var(--muted); }
+.project-details dd { margin: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.project-photos { width: 100%; }
+.project-photos .gallery { margin: 0; }
+@media (max-width: 640px) {
+  .project-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.project-photos { margin-bottom: 40px; }
+
+/* The not-found page keeps its two columns on phones: the turned 404, then the words. */
+@media (max-width: 700px) {
+  .not-found { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: 14px; }
+  .not-found > :first-child { grid-column: 1; }
+  .not-found .list-head { grid-column: 2; }
 }

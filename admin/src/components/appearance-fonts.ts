@@ -78,7 +78,7 @@ function fontRow(store: AppearanceStore, font: UploadedFont, redraw: () => void)
  */
 async function removeFont(store: AppearanceStore, font: UploadedFont, control: HTMLButtonElement, redraw: () => void): Promise<void> {
   const inUse = usedFor(font, store.saved.appearance) !== null;
-  const confirmed = await confirmDialog({ title: `Remove ${font.family}?`, text: inUse ? "Its files are deleted. The menus that use it switch back to the theme’s font." : "Its files are deleted.", confirm: "Remove", danger: true });
+  const confirmed = await confirmDialog({ title: `Remove ${font.family}?`, text: inUse ? "It leaves Your fonts. Earlier site versions keep the files they were built with. The menus that use it switch back to the theme’s font." : "It leaves Your fonts. Earlier site versions keep the files they were built with.", confirm: "Remove", danger: true });
   if (!confirmed) return;
   await busy(control, async () => {
     const result = await api.delete<{ appearance: AppearanceSettings }>(`/appearance/fonts/${font.id}`);

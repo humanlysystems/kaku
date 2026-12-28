@@ -66,7 +66,7 @@ main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
 .home-block, .post, .page-entry, .project-entry, .more-posts, .post-nav { position: relative; margin-top: 30px; padding: 28px; border: var(--edge); border-radius: 0 14px 14px 14px; background: var(--paper); color: var(--text); }
 .home-block { display: flex; flex-direction: column; gap: 20px; }
 /* The tab: the block's title on a raised index tab, placed per block. */
-.block-head { display: contents; }
+.block-head { display: contents; background: inherit; }
 .block-title { position: absolute; top: -32px; left: -2.5px; height: 32px; padding: 4px 16px 0; border: var(--edge); border-bottom: 0; border-radius: 12px 12px 0 0; background: inherit; font-family: var(--ui); font-size: 0.9375rem; font-weight: 800; }
 .home-latest + .lead + .home-latest .block-title { left: 33%; }
 .home-latest + .lead + .home-latest + .home-block .block-title { left: auto; right: -2.5px; }
@@ -107,7 +107,7 @@ main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
 .list-head { display: flex; flex-direction: column; gap: 10px; }
 .list-title { font-family: var(--title); font-size: 3.5rem; line-height: 1.05; font-weight: 800; }
 .list-text { font-size: 1.0625rem; }
-.rows-list { padding: 28px; border: var(--edge); border-radius: 14px; background: var(--yellow); }
+.rows-list { padding: 28px; border: var(--edge); border-radius: 14px; background: var(--yellow); color: var(--text); }
 .view-list .home-projects { background: var(--pink); }
 .pager { margin-top: 24px; border: 0; color: #FFFFFF; }
 
@@ -269,3 +269,12 @@ main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
   .note-entry { padding: 24px 16px; }
   .home-notes .block-title { left: 20%; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }
+
+/* Text that sits straight on the blue takes a light tone; the paper folders keep the ink. */
+main { --muted: #DCDBFF; }
+:is(.home-block, .post, .page-entry, .project-entry, .more-posts, .post-nav, .rows-list, .note-card, .note-entry, .stack > .newsletter) { --muted: #45426E; }
+.pager-older { color: #FFFFFF; }

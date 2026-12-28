@@ -1,5 +1,5 @@
 -- Kaku schema. Times are UTC ISO-8601 strings; ids are random 16-byte values in hex.
--- Migrations only add tables and columns (see docs/design.md, "Updates").
+-- Migrations keep what is stored (see docs/design.md, "Updates").
 
 CREATE TABLE users (
   id TEXT PRIMARY KEY,

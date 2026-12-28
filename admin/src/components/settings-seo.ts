@@ -10,12 +10,21 @@ import { saveSettings } from "./settings-save";
 import type { SettingsGroups, SettingsTab } from "./settings-types";
 import { busy, showFieldError, toast } from "./ui";
 import { type MediaItem, pickFiles, uploadFile } from "./upload";
+import { refreshRail } from "../shell";
 
 type Seo = SettingsGroups["seo"];
 
 const SUMMARY_MAX = 300;
 const SHARE_IMAGE_TYPES = "image/png,image/jpeg,image/webp";
-const GENERATED_FILES = ["/sitemap.xml", "/robots.txt", "/feed.xml", "/llms.txt", "/llms-full.txt", "/.well-known/security.txt"];
+/** The files the site has now: the llms files with their switch on, security.txt with a contact email. */
+const generatedFiles = (llmsTxt: boolean, contactEmail: string): string[] => [
+  "/sitemap.xml",
+  "/robots.txt",
+  "/feed.xml",
+  "/rss.xml",
+  ...(llmsTxt ? ["/llms.txt", "/llms-full.txt"] : []),
+  ...(contactEmail ? ["/.well-known/security.txt"] : []),
+];
 
 const siteHost = (): string => {
   try {
@@ -31,8 +40,8 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
 
   const searchTitle = inputRow("Search title", "Shown as the home page’s title in search results", initial.searchTitle, { max: 120, placeholder: settings.general.title });
   const description = inputRow("Default description", "Used when a page has no description of its own", initial.defaultDescription, { rows: 3, max: 300 });
-  const answerEngines = switchRow("Let AI answer engines read and cite the site", "OAI-SearchBot, Claude-SearchBot, PerplexityBot and others that link back to you in their answers", initial.answerEngines);
-  const training = switchRow("Let AI companies train on the site", "GPTBot, ClaudeBot, Google-Extended, CCBot and others. Off asks them not to, in robots.txt", initial.trainingCrawlers);
+  const answerEngines = switchRow("Let AI answer engines read and cite the site", "OAI-SearchBot, Claude-SearchBot, PerplexityBot, which link back to you in their answers", initial.answerEngines);
+  const training = switchRow("Let AI companies train on the site", "GPTBot, ClaudeBot, Google-Extended and CCBot. Off asks them not to, in robots.txt", initial.trainingCrawlers);
   const noindex = switchRow("Hide the whole site from search", "Adds noindex to every page, for a site that isn’t ready yet", initial.noindex);
   const llmsTxt = switchRow("Publish llms.txt and llms-full.txt", "A plain-text guide to the site for AI tools, rebuilt on every publish", initial.llmsTxt);
   const summary = inputRow("Site summary for AI", `The opening of llms.txt, and what AI tools quote when they describe the site. Up to ${SUMMARY_MAX} characters`, initial.llmsSummary, { rows: 3, max: SUMMARY_MAX });
@@ -51,7 +60,10 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
   searchTitle.input.addEventListener("input", drawPreviews);
   description.input.addEventListener("input", drawPreviews);
   drawPreviews();
-  if (shareImageMediaId) void api.get<{ media: MediaItem }>(`/media/${shareImageMediaId}`).then((data) => showShareImage(data.media), () => showShareImage(null));
+  const stored = shareImageMediaId;
+  // One chosen before the answer is the one to show.
+  const showStored = (media: MediaItem | null) => void (shareImageMediaId === stored && showShareImage(media));
+  if (stored) void api.get<{ media: MediaItem }>(`/media/${stored}`).then((data) => showStored(data.media), () => showStored(null));
 
   const chooseImage = rowButton(
     "Choose image",
@@ -60,6 +72,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
         if (!file) return;
         void busy(chooseImage, async () => {
           const media = await uploadFile(file, { place: "library" });
+          void refreshRail();
           shareImageMediaId = media.id;
           showShareImage(media);
           chooseImage.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
@@ -67,6 +80,14 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
       }),
     { ariaLabel: "Choose share image" },
   );
+
+  const files = h("ul", { class: "set-files" });
+  const filesHint = h("span", { class: "set-hint" });
+  const drawFiles = (hasLlmsTxt: boolean) => {
+    files.replaceChildren(...generatedFiles(hasLlmsTxt, settings.general.contactEmail).map((file) => h("li", {}, file)));
+    filesHint.textContent = `The feeds are Atom and RSS. ${hasLlmsTxt ? "llms.txt opens with the site summary and links every entry; llms-full.txt holds the text of every post and page. " : ""}These paths can’t be redirected.`;
+  };
+  drawFiles(initial.llmsTxt);
 
   const form = h(
     "form",
@@ -78,11 +99,11 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
           answerEngines.element,
           training.element,
           noindex.element,
-          valueRow("Structured data", "Person with your social profiles and WebSite on the home page; BlogPosting with author, published and updated dates on posts; BreadcrumbList on section pages", h("span", { class: ["set-value", "set-value-short"] }, "Always on")),
+          valueRow("Structured data", "WebSite on the home page, and Person with your social profiles once Owner name is set; BlogPosting with author, published and updated dates on posts; BreadcrumbList on section pages", h("span", { class: ["set-value", "set-value-short"] }, "Always on")),
         ]),
         group(
           "AI answers (GEO and AEO)",
-          [llmsTxt.element, summary.element, valueRow("Answer-ready pages", "Each post opens with its excerpt as a short answer, headings stay in order, and every page names its author and last update", h("span", { class: ["set-value", "set-value-short"] }, "Always on"))],
+          [llmsTxt.element, summary.element, valueRow("Answer-ready pages", "Search engines and AI answers read each page’s last update, and each post’s description and author, from its structured data. The theme decides what the page shows.", h("span", { class: ["set-value", "set-value-short"] }, "Always on"))],
           "All of this is rebuilt on every publish, so AI tools never read an old copy.",
         ),
         group("Verification", [google.element, bing.element], "Optional. Proves to Google or Bing that the site is yours. Not needed if you verify by DNS."),
@@ -95,8 +116,8 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
         ),
         asideCard(
           "Generated on every publish",
-          h("ul", { class: "set-files" }, GENERATED_FILES.map((file) => h("li", {}, file))),
-          h("span", { class: "set-hint" }, "The feed is Atom. llms.txt opens with the site summary and links every entry; llms-full.txt holds the text of every post and page. These paths can’t be redirected."),
+          files,
+          filesHint,
         ),
       ],
     ),
@@ -126,6 +147,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
     const saved = await busy(saveButton, async () => {
       try {
         await saveSettings("seo", initial, wanted);
+        drawFiles(wanted.llmsTxt);
         toast("Settings saved.");
         return true;
       } catch (error) {

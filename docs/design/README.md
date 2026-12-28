@@ -2,7 +2,7 @@
 
 These are the screen designs for the Kaku admin at `/ctrl`. The bundled public themes have their own screens in [themes/](themes/README.md). The behaviour behind them is described in [the design document](../design.md). Where a public page appears in both folders, such as the 404 page or a post with comments, the one in `themes/` is the design.
 
-Each screen is one `.dc.html` file. `canvas.json` places the screens on a single design canvas, with their titles and notes. The files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
+Each screen is one `.dc.html` file. `canvas.json` places most of the screens on a single design canvas, with their titles and notes. `Rail.html`, `RailPhone.html` and `SessionAndReauth.html` are plain pages that open in any browser, and they are the design for what they show. The other files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
 
 ## Screens
 
@@ -14,8 +14,11 @@ Sign-in and dashboard
 | Sign in, enter the code | `LoginCode.dc.html` |
 | Add your passkey, where everyone must use one | `PasskeyRequired.dc.html` |
 | Dashboard, light and dark | `Dashboard.dc.html` |
-| Rail closed, the default | `RailClosed.dc.html` |
-| Rail open on hover or keyboard focus | `Sidebar.dc.html` |
+| The rail and its menus, on a computer | `Rail.html` |
+| The rail on a phone, a bar at the top and one at the bottom | `RailPhone.html` |
+| Confirm it's you, and the session limits in Settings | `SessionAndReauth.html` |
+| Rail closed, as other screens draw it | `RailClosed.dc.html` |
+| Rail open, as other screens draw it | `Sidebar.dc.html` |
 
 Writing and publishing
 
@@ -28,6 +31,7 @@ Writing and publishing
 | Editor, insert menu with Gallery | `EditorPlusMenu.dc.html` |
 | Editor, a gallery selected | `EditorGallery.dc.html` |
 | Editor with Write with AI open | `EditorAI.dc.html` |
+| Editor, the language menu of a code block | `EditorCodeLanguage.dc.html` |
 | Editor revisions | `EditorRevisions.dc.html` |
 | Editor when someone saved a newer version | `EditorConflict.dc.html` |
 | Publish step for a post | `Publish.dc.html` |
@@ -60,6 +64,8 @@ Appearance
 | Upload a theme, check failed | `ThemeUploadCheckFailed.dc.html` |
 | Upload a theme, check passed | `ThemeUploadCheckPassed.dc.html` |
 | An uploaded theme and its versions | `ThemeUploadedDetail.dc.html` |
+| Preview of a theme | `ThemePreview.dc.html` |
+| Preview of a theme on a phone | `ThemePreviewPhone.dc.html` |
 | Style | `AppearanceStyle.dc.html` |
 | Style, text alignment and your own fonts | `AppearanceStyleText.dc.html` |
 | Style, upload a font | `AppearanceStyleFontUpload.dc.html` |
@@ -114,7 +120,7 @@ Settings, users and account
 | SEO | `Settings.dc.html` |
 | Email and forms | `SettingsEmail.dc.html` |
 | Privacy policy, how long things are kept, Minimal theme | `MinimalPrivacyKept.dc.html` |
-| Privacy | [`themes/SettingsPrivacy.dc.html`](themes/SettingsPrivacy.dc.html) |
+| Privacy | `SettingsPrivacy.dc.html`, which replaces the one in `themes/` |
 | Site versions | `SettingsVersions.dc.html` |
 | Make a site version live | `VersionsMakeLive.dc.html` |
 | Security | `SettingsSecurity.dc.html` |

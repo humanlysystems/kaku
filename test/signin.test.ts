@@ -1,11 +1,11 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import commandSource from "../bin/kaku.mjs?raw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { createSession } from "../src/auth/sessions";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
 import { emailHash } from "../src/forms/common";
-import { DAY_MS, OWNER_PASSKEY_GRACE_MS, RATE_LIMITS } from "../src/config";
+import { DAY_MS, OWNER_PASSKEY_GRACE_MS, RATE_LIMITS, SESSION } from "../src/config";
 import { approximatePlace } from "../src/http/request";
 import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
@@ -128,6 +128,16 @@ describe("invites, passkeys and sessions", () => {
     expect((await call("/ctrl/api/auth/invite", { body: { token, name: "Again" } })).status).toBe(400);
   });
 
+  it("counts a first sign-in only once someone got in", async () => {
+    const id = await addUser("first-refused@site.example", "owner");
+    const nobody = { userAgent: "", ipPrefix: "", place: "" };
+    const firstSignIn = async () => (await env.DB.prepare("SELECT first_sign_in_at AS at FROM users WHERE id = ?").bind(id).first<{ at: string | null }>())!.at;
+    expect(await createSession(env.DB, id, { method: "passkey", passkeyId: "removed-meanwhile" }, nobody)).toBeNull();
+    expect(await firstSignIn()).toBeNull();
+    expect(await createSession(env.DB, id, { method: "invite" }, nobody)).not.toBeNull();
+    expect(await firstSignIn()).not.toBeNull();
+  });
+
   it("registers a post-quantum passkey and signs in with it", async () => {
     const cookie = await signedInAs("pq@site.example", "owner");
     const options = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie })).json()) as { challenge: string; pubKeyCredParams: { alg: number }[]; user: { id: string } };
@@ -143,13 +153,107 @@ describe("invites, passkeys and sessions", () => {
     const { challenge } = (await signInStart.json()) as { challenge: string };
     const userId = new TextDecoder().decode(base64UrlDecode(options.user.id));
     const assertion = await makeAssertion(key, registration.credentialId, challenge, userId, { signCount: 1 });
+    // A confirmation renews a session; without one, as after a log-out in another tab, it signs nobody in.
+    const confirming = await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion, confirming: true }, cookie: flow });
+    expect([confirming.status, confirming.headers.get("Set-Cookie")]).toEqual([401, null]);
+    // Nor does it replace the session of someone who signed in from another tab meanwhile.
+    const other = await signedInAs("pq-other@site.example", "author");
+    const confirmAs = (person: string, session: string) =>
+      exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api/auth/passkey/verify`, { method: "POST", headers: { Cookie: `${session}; ${flow}`, Origin: env.SITE_ORIGIN, "Content-Type": "application/json", [SESSION.personHeader]: person }, body: JSON.stringify({ credential: assertion, confirming: true }) });
+    expect((await confirmAs(userId, other)).status).toBe(401);
+    expect((await call("/ctrl/api/me", { cookie: other })).status).toBe(200);
     const signedIn = await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow });
     expect(signedIn.status).toBe(200);
+
+    // The owner's passkey, picked in the other person's popup on a shared computer, changes nothing for them.
+    let signCount = 1;
+    const confirmWith = async (person: string, session: string) => {
+      const started = await call("/ctrl/api/auth/passkey/options", { body: {} });
+      const asked = ((await started.json()) as { challenge: string }).challenge;
+      const credential = await makeAssertion(key, registration.credentialId, asked, userId, { signCount: ++signCount });
+      return exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api/auth/passkey/verify`, { method: "POST", headers: { Cookie: `${session}; ${cookieFrom(started)}`, Origin: env.SITE_ORIGIN, "Content-Type": "application/json", [SESSION.personHeader]: person }, body: JSON.stringify({ credential, confirming: true }) });
+    };
+    const { user: otherUser } = (await (await call("/ctrl/api/me", { cookie: other })).json()) as { user: { id: string } };
+    const borrowed = await confirmWith(otherUser.id, other);
+    expect([borrowed.status, borrowed.headers.get("Set-Cookie")]).toEqual([401, null]);
+    expect((await call("/ctrl/api/me", { cookie: other })).status).toBe(200);
+    // It is a refused confirmation of the person whose popup it was.
+    expect(await env.DB.prepare("SELECT action FROM audit_log WHERE user_id = ? AND target = 'passkey' AND outcome = 'refused'").bind(otherUser.id).first()).toEqual({ action: "reauth" });
+
+    // Their own confirmation goes on as the same sign-in, so signing it out from an older list still ends it.
+    const second = await call("/ctrl/api/auth/passkey/options", { body: {} });
+    const secondChallenge = ((await second.json()) as { challenge: string }).challenge;
+    const elsewhere = cookieFrom(await call("/ctrl/api/auth/passkey/verify", { body: { credential: await makeAssertion(key, registration.credentialId, secondChallenge, userId, { signCount: ++signCount }) }, cookie: cookieFrom(second) }));
+    const listed = (await sha256Hex(elsewhere.split("=")[1] as string)).slice(0, 16);
+    const signOut = () => call(`/ctrl/api/me/sessions/${listed}`, { method: "DELETE", cookie: cookieFrom(signedIn) });
+    // It does not extend the longest session either: an hour is left before and after.
+    const HOUR_MS = 3600_000;
+    const startedAt = new Date(Date.now() - 23 * HOUR_MS).toISOString();
+    await env.DB.prepare("UPDATE sessions SET created_at = ? WHERE token_hash = ?").bind(startedAt, await sha256Hex(elsewhere.split("=")[1] as string)).run();
+    // The browser was updated since: the session goes on, and nobody is told of a new sign-in.
+    await env.DB.prepare("UPDATE sessions SET user_agent = 'Older browser' WHERE user_id = ?").bind(userId).run();
+    const notices = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM mail_outbox WHERE kind = 'new_device' AND to_address = 'pq@site.example'").first<{ n: number }>())?.n;
+    const noticesBefore = await notices();
+    const confirmed = await confirmWith(userId, elsewhere);
+    expect(await notices()).toBe(noticesBefore);
+    expect(confirmed.status).toBe(200);
+    // The history calls it a confirmation, as it does for an emailed code, and the two sign-ins before it sign-ins.
+    const { results: history } = await env.DB.prepare("SELECT action FROM audit_log WHERE user_id = ? AND target LIKE 'passkey:%' AND outcome = 'done' AND action IN ('sign_in', 'reauth') ORDER BY rowid").bind(userId).all<{ action: string }>();
+    expect(history.map((row) => row.action)).toEqual(["sign_in", "sign_in", "reauth"]);
+    const goesOn = cookieFrom(confirmed);
+    const renewed = await env.DB.prepare("SELECT created_at, authenticated_at FROM sessions WHERE token_hash = ?").bind(await sha256Hex(goesOn.split("=")[1] as string)).first<{ created_at: string; authenticated_at: string }>();
+    expect(renewed?.created_at).toBe(startedAt);
+    expect(Date.parse(renewed?.authenticated_at ?? "")).toBeGreaterThan(Date.now() - HOUR_MS);
+    expect(Number(/Max-Age=(\d+)/.exec(confirmed.headers.get("Set-Cookie") ?? "")?.[1])).toBeLessThanOrEqual(3600);
+    expect((await call("/ctrl/api/me", { cookie: goesOn })).status).toBe(200);
+    // The session it confirms ends in the same step as the new one starts, so a second confirmation of it is refused.
+    const { id: heldKey } = (await env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?").bind(userId).first<{ id: string }>())!;
+    const nobody = { userAgent: "", ipPrefix: "", place: "" };
+    const brief = (await createSession(env.DB, userId, { method: "passkey", passkeyId: heldKey }, nobody))!;
+    const confirmsBrief = { method: "passkey", passkeyId: heldKey, confirms: await sha256Hex(brief) } as const;
+    const replaced = await createSession(env.DB, userId, confirmsBrief, nobody);
+    expect(replaced).not.toBeNull();
+    const isOpen = async (token: string) => (await env.DB.prepare("SELECT ended_at IS NULL AS open FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).first<{ open: number }>())?.open;
+    expect([await isOpen(brief), await isOpen(replaced!)]).toEqual([0, 1]);
+    expect(await createSession(env.DB, userId, confirmsBrief, nobody)).toBeNull();
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash IN (?, ?)").bind(await sha256Hex(brief), await sha256Hex(replaced!)).run();
+    expect((await signOut()).status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie: goesOn })).status).toBe(401);
+    // Signed out while its passkey was being checked, a session is not brought back.
+    const { id: passkeyId } = (await env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?").bind(userId).first<{ id: string }>())!;
+    const confirms = await sha256Hex(goesOn.split("=")[1] as string);
+    expect(await createSession(env.DB, userId, { method: "passkey", passkeyId, confirms }, { userAgent: "", ipPrefix: "", place: "" })).toBeNull();
     // The history names the passkey while it is on the account.
     const newest = async () => ((await (await call(`/ctrl/api/users/${userId}/sign-ins`, { cookie: cookieFrom(signedIn) })).json()) as { signIns: { passkey_label: string | null }[] }).signIns[0];
     expect(await newest()).toMatchObject({ passkey_label: "Laptop" });
     // The same challenge cannot be used twice.
     expect((await call("/ctrl/api/auth/passkey/verify", { body: { credential: assertion }, cookie: flow })).status).toBe(401);
+  });
+
+  it("emails an owner about a new browser even when none of their old sessions are left", async () => {
+    const email = "long-away@site.example";
+    const notices = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM mail_outbox WHERE to_address = ? AND kind = 'new_device'").bind(email).first<{ n: number }>())?.n;
+    await addUser(email, "owner");
+    const signIn = async () => {
+      await call("/ctrl/api/auth/code", { body: { email, turnstileToken: "t" } });
+      expect((await call("/ctrl/api/auth/code/verify", { body: { email, code: await latestCode(email) } })).status).toBe(200);
+    };
+    await signIn();
+    expect(await notices()).toBe(0);
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(email).run();
+    await signIn();
+    expect(await notices()).toBe(1);
+  });
+
+  it("emails nobody about a sign-in that was refused in the end", async () => {
+    const email = "first-key-meanwhile@site.example";
+    const id = await addUser(email, "owner");
+    await env.DB.prepare("UPDATE users SET first_sign_in_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
+    await call("/ctrl/api/auth/code", { body: { email, turnstileToken: "t" } });
+    const addKey = () => env.DB.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, created_at) VALUES (?, ?, ?, 'x', -7, '')").bind(randomId(), id, randomId()).run();
+    expect(await interleaved("POST", "/auth/code/verify", "", { email, code: await latestCode(email) }, addKey)).toBe(401);
+    expect(await env.DB.prepare("SELECT target FROM audit_log WHERE user_id = ? AND action = 'sign_in'").bind(id).first()).toEqual({ target: "code:not_allowed" });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM mail_outbox WHERE to_address = ? AND kind = 'new_device'").bind(email).first()).toEqual({ n: 0 });
   });
 
   it("starts no session when the passkey is removed while it signs in", async () => {
@@ -231,6 +335,17 @@ describe("invites, passkeys and sessions", () => {
     expect(await interleaved("POST", "/me/passkeys", mine, { credential: { response }, label: "Key" }, lateInvite)).toBe(200);
     const { results } = await env.DB.prepare("SELECT email FROM invites WHERE invited_by = ? AND used_at IS NULL").bind(id).all();
     expect(results).toEqual([]);
+  });
+
+  it("adds no first passkey for a session that runs out while the passkey is checked", async () => {
+    const email = "runs-out@site.example";
+    const mine = await signedInAs(email, "editor");
+    const { challenge } = (await (await call("/ctrl/api/me/passkeys/options", { body: {}, cookie: mine })).json()) as { challenge: string };
+    const { response } = await makeRegistration(await makeKey(COSE_ALG.ES256), challenge);
+    const runOut = async () => void (await env.DB.prepare("UPDATE sessions SET created_at = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(new Date(Date.now() - 25 * 3600_000).toISOString(), email).run());
+    expect(await interleaved("POST", "/me/passkeys", mine, { credential: { response }, label: "Key" }, runOut)).toBeGreaterThanOrEqual(400);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(email).first("n")).toBe(0);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(email).first("n")).toBe(1);
   });
 
   it("keeps an invite sent right after signing in again when the first passkey is added", async () => {
@@ -485,8 +600,8 @@ describe("where a sign-in came from", () => {
     const { user } = (await (await call("/ctrl/api/me", { cookie })).json()) as { user: { id: string } };
     const { signIns } = (await (await call(`/ctrl/api/users/${user.id}/sign-ins`, { cookie })).json()) as { signIns: { place: string; target: string }[] };
     expect(signIns[0]).toMatchObject({ target: "invite", place: "Leeds, GB" });
-    // Other actions keep no place.
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE place != '' AND action != 'sign_in'").first("n")).toBe(0);
+    // Apart from confirmations, other actions keep no place.
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE place != '' AND action NOT IN ('sign_in', 'reauth')").first("n")).toBe(0);
   });
 
   it("writes the place as the city and country code, or what is known of them", () => {

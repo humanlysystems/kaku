@@ -4,7 +4,7 @@
 
 import { api, ApiError } from "../api";
 import { h } from "../dom";
-import { navigate } from "../router";
+import { navigateFromHere } from "../router";
 import type { IntegrationsData } from "./integrations-types";
 import { integrationPage, integrationsChange, keyInput, keyRow, removeSection } from "./integration-page";
 import { controlRow, group, switchRow } from "./settings-rows";
@@ -15,7 +15,7 @@ async function saveWithFieldErrors(saveButton: HTMLButtonElement, fields: Record
   const form = saveButton.closest("form") ?? document.body;
   const saved = await busy(saveButton, async () => {
     try {
-      return await integrationsChange(request);
+      return await integrationsChange(request, form);
     } catch (error) {
       if (error instanceof ApiError && showFieldError(form, error, fields)) return false;
       throw error;
@@ -26,10 +26,11 @@ async function saveWithFieldErrors(saveButton: HTMLButtonElement, fields: Record
 
 function removeIntegration(title: string, note: string, path: string): HTMLElement {
   return removeSection(note, `Remove ${title}?`, async () => {
+    const go = navigateFromHere();
     try {
       if (!(await integrationsChange(() => api.delete(path)))) return;
       toast(`${title} removed.`);
-      await navigate("/integrations");
+      await go("/integrations");
     } catch (error) {
       toast(errorMessage(error), "error");
     }
@@ -46,9 +47,11 @@ export function webAnalyticsPage(data: IntegrationsData): HTMLElement {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
-    if (!(await saveWithFieldErrors(saveButton, { token }, () => api.put("/integrations/web-analytics", { token: token.value.trim() })))) return;
+    const go = navigateFromHere();
+    const body = { token: token.value.trim() };
+    if (!(await saveWithFieldErrors(saveButton, { token }, () => api.put("/integrations/web-analytics", body)))) return;
     toast("Saved.");
-    void navigate("/integrations/web-analytics", { replace: true });
+    void go("/integrations/web-analytics", { replace: true });
   }
 
   const remove = removeIntegration("Cloudflare Web Analytics", "Removing takes the beacon off every page. Cloudflare keeps the visits it already counted.", "/integrations/web-analytics");
@@ -65,9 +68,11 @@ export function googleAnalyticsPage(data: IntegrationsData): HTMLElement {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
-    if (!(await saveWithFieldErrors(saveButton, { measurementId }, () => api.put("/integrations/google-analytics", { measurementId: measurementId.value.trim() })))) return;
+    const go = navigateFromHere();
+    const body = { measurementId: measurementId.value.trim() };
+    if (!(await saveWithFieldErrors(saveButton, { measurementId }, () => api.put("/integrations/google-analytics", body)))) return;
     toast("Saved.");
-    void navigate("/integrations/google-analytics", { replace: true });
+    void go("/integrations/google-analytics", { replace: true });
   }
 
   const remove = removeIntegration("Google Analytics", "Removing takes Google Analytics off every page and out of the privacy policy.", "/integrations/google-analytics");
@@ -82,15 +87,16 @@ export function cloudflareUsagePage(data: IntegrationsData): HTMLElement {
   if (cloudflareUsage.hasKey) tokenRow.querySelector(".set-hint")?.append(h("span", { class: "vh" }, ". A token is saved; paste a new one to replace it"));
   const account = group("Account", [controlRow("Account ID", "On the Cloudflare dashboard, under your account name", accountId), tokenRow]);
   account.append(
-    h("p", { class: "set-note" }, "The dashboard then shows visits from Cloudflare Web Analytics and what the account used this month, with a cost worked out from Cloudflare’s published prices. The token can only read analytics: it cannot change anything on your account."),
+    h("p", { class: "set-note" }, "The dashboard then shows visits from Cloudflare Web Analytics and what this site used this month, with a cost worked out from Cloudflare’s published prices. The token can only read analytics: it cannot change anything on your account."),
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
+    const go = navigateFromHere();
     const body: Record<string, unknown> = { accountId: accountId.value.trim() };
     if (token.value.trim()) body.token = token.value.trim();
     if (!(await saveWithFieldErrors(saveButton, { accountId, token }, () => api.put("/integrations/cloudflare-usage", body)))) return;
     toast("Saved.");
-    void navigate("/integrations/cloudflare-usage", { replace: true });
+    void go("/integrations/cloudflare-usage", { replace: true });
   }
 
   const remove = removeIntegration("Cloudflare usage", "Removing deletes the token and takes visits and usage off the dashboard.", "/integrations/cloudflare-usage");
@@ -108,11 +114,12 @@ export function newsletterPage(data: IntegrationsData): HTMLElement {
   );
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
+    const go = navigateFromHere();
     const body: Record<string, unknown> = { enabled: enabled.input.checked };
     if (key.value.trim()) body.key = key.value.trim();
     if (!(await saveWithFieldErrors(saveButton, { key }, () => api.put("/integrations/newsletter", body)))) return;
     toast("Saved.");
-    void navigate("/integrations/newsletter", { replace: true });
+    void go("/integrations/newsletter", { replace: true });
   }
 
   const remove = removeIntegration("Newsletter signup", "Removing deletes the key and takes the form off the site. Your subscribers stay in Buttondown.", "/integrations/newsletter");

@@ -4,7 +4,7 @@
 
 import { api } from "../api";
 import { h, uid } from "../dom";
-import { navigate } from "../router";
+import { navigateFromHere } from "../router";
 import { type IntegrationsData, type SupportPlacement, type SupportProviderInfo, supportProvider } from "./integrations-types";
 import { integrationPage, integrationsChange, optionGroup, removeSection } from "./integration-page";
 import { controlRow, group, inputRow, switchRow } from "./settings-rows";
@@ -12,7 +12,7 @@ import { busy, errorMessage, notice, showFieldError, toast } from "./ui";
 
 const BUTTON_TEXT_MAX = 30;
 
-const statusHint = (on: boolean, label: string): string => (on ? "On. Turning it off hides the button everywhere at the next publish; your settings stay." : `Off. Turning it on shows ${label} on the site at the next publish.`);
+const statusHint = (on: boolean, label: string): string => (on ? "On. Turning it off hides the button everywhere within a few minutes; your settings stay." : `Off. Turning it on shows ${label} on the site within a few minutes.`);
 
 /** The page name after the provider's address, such as buymeacoffee.com/ then the name. */
 function usernameField(provider: SupportProviderInfo, value: string): { element: HTMLElement; input: HTMLInputElement } {
@@ -59,7 +59,7 @@ export function supportPage(providerId: string, data: IntegrationsData): HTMLEle
   const where = optionGroup(
     "Where it shows",
     [
-      { value: "end-of-post", label: "At the end of every post", hint: "After the last paragraph, above the tags" },
+      { value: "end-of-post", label: "At the end of every post", hint: "After the last paragraph" },
       { value: "block-only", label: "Only where I add a Support block", hint: "Insert it from the + menu in the editor" },
     ],
     saved?.placement ?? "end-of-post",
@@ -73,6 +73,7 @@ export function supportPage(providerId: string, data: IntegrationsData): HTMLEle
   const account = group("Account", [username?.element ?? link!.element, buttonText.element], `Kaku links to your ${provider.pageBase ? "page" : "payment page"}. Payment happens on ${provider.label}, so no card data or keys touch your site.`);
 
   async function save(saveButton: HTMLButtonElement): Promise<void> {
+    const go = navigateFromHere();
     const form = saveButton.closest("form") ?? document.body;
     const body = {
       provider: provider!.id,
@@ -84,7 +85,7 @@ export function supportPage(providerId: string, data: IntegrationsData): HTMLEle
     };
     const stored = await busy(saveButton, async () => {
       try {
-        return await integrationsChange(() => api.put("/integrations/support", body));
+        return await integrationsChange(() => api.put("/integrations/support", body), form);
       } catch (error) {
         const fields: Record<string, HTMLElement> = { buttonText: buttonText.input };
         if (username) fields.username = username.input;
@@ -94,18 +95,19 @@ export function supportPage(providerId: string, data: IntegrationsData): HTMLEle
       }
     });
     if (!stored) return;
-    toast("Saved. The site updates at the next publish.");
-    void navigate(`/integrations/support/${provider!.id}`, { replace: true });
+    toast("Saved. The site updates within a few minutes.");
+    void go(`/integrations/support/${provider!.id}`, { replace: true });
   }
 
   const remove = removeSection(
-    `Removing deletes the ${provider.pageBase ? "username" : "link"} and settings and takes the button and any Support blocks off the site at the next publish. Turn it off instead to keep them.`,
+    `Removing deletes the ${provider.pageBase ? "username" : "link"} and settings and takes the button and any Support blocks off the site within a few minutes. Turn it off instead to keep them.`,
     `Remove ${provider.label}?`,
     async () => {
+      const go = navigateFromHere();
       try {
         if (!(await integrationsChange(() => api.delete("/integrations/support")))) return;
         toast(`${provider.label} removed.`);
-        await navigate("/integrations");
+        await go("/integrations");
       } catch (error) {
         toast(errorMessage(error), "error");
       }

@@ -22,7 +22,7 @@
 [data-busy="spinner"] > svg { display: none; }
 [data-busy="spinner"]::before { content: ""; flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin 0.7s linear infinite; }
 @keyframes btn-spin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { [data-busy="spinner"]::before { animation-duration: 2.4s; } }
+@media (prefers-reduced-motion: reduce) { [data-busy="spinner"]::before { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; } }
 .btn-big { gap: 10px; min-height: 48px; border-radius: 12px; font-size: 15px; width: 100%; }
 .btn2.btn-big { min-height: 44px; }
 .btn-wide { width: 100%; }
@@ -47,10 +47,15 @@ textarea.inp { height: auto; padding: 8px 10px; line-height: 1.45; resize: verti
 /* The invisible checkbox covers the whole switch and sits over the drawn knob, so a click anywhere on it counts. */
 .switch input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .switch span { width: 100%; height: 100%; border-radius: 13px; background: var(--switch-off); transition: background-color 220ms ease; }
-.switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); transition: transform 200ms var(--spring); }
+.switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); transition: transform 340ms cubic-bezier(0.34, 1.45, 0.5, 1), width 180ms cubic-bezier(0.3, 0.7, 0.4, 1); }
 .switch input:disabled { cursor: not-allowed; }
 .switch input:checked + span { background: var(--switch-on); }
 .switch input:checked + span::after { transform: translateX(18px); }
+/* The knob stretches towards the middle while pressed. */
+@media (prefers-reduced-motion: no-preference) {
+  .switch input:enabled:active + span::after { width: 28px; }
+  .switch input:checked:enabled:active + span::after { transform: translateX(12px); }
+}
 /* A switch that is off limits keeps its position and loses its green. */
 .switch input:disabled + span { background: var(--switch-off); opacity: 0.45; }
 .switch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -129,16 +134,25 @@ textarea.inp { height: auto; padding: 8px 10px; line-height: 1.45; resize: verti
 .skeleton { position: relative; overflow: hidden; border-radius: 6px; background: var(--skeleton); min-height: 12px; }
 .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent); animation: shimmer 1.4s infinite; }
 :root[data-theme="dark"] .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent); }
+/* The shapes of a screen that is loading. They keep their room and show only when loading takes longer than 150 ms. */
+.late { animation: late 1ms 150ms backwards; }
+@keyframes late { from { visibility: hidden; } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 
-.toasts { position: fixed; right: 24px; bottom: 24px; z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+.toasts { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { pointer-events: auto; max-width: 420px; padding: 12px 16px; border-radius: 12px; background: var(--strong); color: var(--on-strong); font-size: 13px; font-weight: 500; box-shadow: var(--shadow-float); animation: toast-in 220ms var(--spring); }
 .toast-error { background: var(--danger); color: #ffffff; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
-/* Dialogs float as a card over the page with no dimmed backdrop. */
+/* Every dialog floats as a card over the same backdrop: the page behind blurred and lightly dimmed. */
 .dialog { border: 0; padding: 0; border-radius: var(--radius-card); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); width: min(440px, calc(100vw - 32px)); }
-.dialog::backdrop { background: transparent; }
+.dialog::backdrop { background: var(--backdrop-tint); -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%); }
+.dialog[open] { animation: dialog-in 0.26s var(--spring); }
+.dialog[open]::backdrop { animation: backdrop-in 0.2s ease-out; }
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.96) translateY(6px); } }
+@keyframes backdrop-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dialog[open], .dialog[open]::backdrop { animation: none; } }
+@media (prefers-reduced-transparency: reduce) { .dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--backdrop-solid); } }
 .dialog-body { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
 .dialog-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
 .dialog-text { font-size: 14px; line-height: 1.5; color: var(--text-2); }

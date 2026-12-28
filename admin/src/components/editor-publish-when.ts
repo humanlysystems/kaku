@@ -4,6 +4,7 @@
 
 import { type Child, h, replace, uid } from "../dom";
 import { icon } from "../icons";
+import { markUnsent } from "../idle";
 import { zonedInputs, zonedToIso, zoneHintText } from "./editor-schedule";
 import type { EntryFields } from "./editor-types";
 import { segmented } from "./ui";
@@ -111,6 +112,7 @@ export function publishTimeField(zone: Zone, onChange: () => void): WhenField {
   for (const input of control.inputs)
     input.addEventListener("change", () => {
       dateArea.hidden = control.value() === "now";
+      for (const field of [inputs.date, inputs.time]) markUnsent(field, !dateArea.hidden);
       drawHint();
       onChange();
     });
@@ -121,17 +123,22 @@ export interface PublishedDateField {
   element: HTMLElement;
   /** The new date when the author changed it, null when unchanged, undefined when the inputs hold no valid time. */
   changedTo(): string | null | undefined;
+  /** The address the post keeps; null when publishing gives it another one. */
+  addressIs(staying: string | null): void;
 }
 
 /**
  * The date of a published post, which the author may move; its address stays (PublishedChangeDate
- * mockup). `onChange` runs after each edit, so the main button can wait while the inputs are invalid.
+ * mockup), unless the author changed that too. `onChange` runs after each edit, so the main button can wait while the inputs are invalid.
  */
-export function publishedDateField(publishedAt: string, zone: Zone, address: string, onChange: () => void = () => undefined): PublishedDateField {
+export function publishedDateField(publishedAt: string, zone: Zone, address: string | null, onChange: () => void = () => undefined): PublishedDateField {
   const start = zonedInputs(publishedAt, zone.zone);
-  const inputs = dateInputs(start, () => (inputs.showValidity(changedTo() !== undefined), onChange()));
+  const inputs = dateInputs(start, () => (inputs.showValidity(changedTo() !== undefined), markUnsent(inputs.date, inputs.date.value !== start.date), markUnsent(inputs.time, inputs.time.value !== start.time), onChange()));
   const hintId = uid("pubd-hint");
   inputs.date.setAttribute("aria-describedby", hintId);
+  const words = h("span", {});
+  const addressIs = (staying: string | null) => void (words.textContent = `Changing the date moves the post to its new place in lists and the feed.${staying ? ` Its address stays the same: ${staying}.` : ""}`);
+  addressIs(address);
   const changedTo = (): string | null | undefined => {
     if (inputs.date.value === start.date && inputs.time.value === start.time) return null;
     return zonedToIso(inputs.date.value, inputs.time.value, zone.zone) ?? undefined;
@@ -143,8 +150,9 @@ export function publishedDateField(publishedAt: string, zone: Zone, address: str
       h("span", { class: "ed-legend" }, "Published date"),
       inputs.element,
       zoneLine(zone),
-      infoHint(hintId, `Changing the date moves the post to its new place in lists and the feed. Its address stays the same: ${address}.`),
+      infoHint(hintId, words),
     ),
     changedTo,
+    addressIs,
   };
 }

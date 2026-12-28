@@ -91,8 +91,17 @@ export function projectTile(title: string, iconUrl: string | null, big = false):
   return tile;
 }
 
+let savingOrder: Promise<unknown> = Promise.resolve();
+
+/**
+ * Waits until a new order is stored, or has failed, which its own message says. Storing it gives each project it
+ * moves a new version, so a project read before that could not be saved.
+ */
+export const orderSettled = (): Promise<unknown> => savingOrder.catch(() => undefined);
+
 /** Every project in display order. */
 export async function loadAllProjects(): Promise<ProjectRow[]> {
+  await orderSettled();
   const rows: ProjectRow[] = [];
   for (let page = 1; ; page++) {
     const data = await api.get<{ entries: ProjectRow[]; total: number }>(`/entries?type=project&perPage=${PROJECTS_PER_REQUEST}&page=${page}`);
@@ -104,8 +113,15 @@ export async function loadAllProjects(): Promise<ProjectRow[]> {
 /**
  * Saves each project's position as its menu_order, writing only the rows that moved. Rows start
  * at 0 when new, so the first reorder numbers them all. `skipId` is left to its own form's save.
+ * One order is saved after another: two at once would send the same version of a row, and the second is refused.
  */
-export async function saveOrder(rows: ProjectRow[], skipId?: string): Promise<void> {
+export function saveOrder(rows: ProjectRow[], skipId?: string): Promise<void> {
+  const saved = orderSettled().then(() => savePositions(rows, skipId));
+  savingOrder = saved;
+  return saved;
+}
+
+async function savePositions(rows: ProjectRow[], skipId?: string): Promise<void> {
   for (const [index, row] of rows.entries()) {
     if (row.menu_order === index || row.id === skipId) continue;
     const saved = await api.put<{ version: number }>(`/entries/${row.id}`, { version: row.version, menu_order: index });

@@ -1,8 +1,7 @@
 // The encrypted store for integration secrets (AI provider keys, the Akismet key).
 //
-// Departs from docs/design.md: the design keeps integration keys as Worker secrets, but a Worker
-// cannot write its own secrets, so a key pasted in the admin could never be saved that way. Each
-// value is instead sealed with AES-256-GCM under a key derived by HKDF-SHA-256 from the HASH_SECRET
+// A Worker cannot write its own secrets, so a key pasted in the admin could not be saved as one. Each
+// value is sealed with AES-256-GCM under a key derived by HKDF-SHA-256 from the HASH_SECRET
 // Worker secret, with the row's name as associated data. A copy of the database alone reveals
 // nothing, and a sealed value moved to another row's name fails to open. The API never returns a
 // stored value; it reports only that one exists.

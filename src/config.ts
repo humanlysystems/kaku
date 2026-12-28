@@ -35,12 +35,26 @@ export const GENERATED_PATHS = [
 export const SESSION = {
   cookieName: "__Host-hp_session",
   tokenBytes: 32,
-  idleMs: 7 * DAY_MS,
-  absoluteMs: 30 * DAY_MS,
+  /** Minutes without activity before a session ends, and what an owner can choose instead. */
+  idleMinutes: 15,
+  idleMinuteChoices: [15, 30, 60, 240, 480],
+  /** Hours a session lasts in all, and what an owner can choose instead. */
+  maxHours: 24,
+  maxHourChoices: [12, 24, 72, 168],
+  /** The longest choice, stored as the expiry. The limits above end a session sooner. */
+  absoluteMs: 168 * HOUR_MS,
   /** How long ago a sign-in may be for actions that need a recent one. */
   recentMs: 10 * MINUTE_MS,
-  /** last_seen_at is written at most this often, so reads don't turn into writes. */
-  touchEveryMs: 5 * MINUTE_MS,
+  /**
+   * last_seen_at is written at most this often, so reads don't turn into writes. The shortest idle
+   * limit is 15 minutes, and a session can end this much earlier than the limit says. Shorter than the minute
+   * between two reports of the admin's idle watch, so a report that travels faster than the last one still counts.
+   */
+  touchEveryMs: 45_000,
+  /** Sent by the admin with requests nobody made, such as polling, which must not keep a session open. */
+  backgroundHeader: "X-Kaku-Background",
+  /** Who the open admin page belongs to. Tabs share the cookie, and another one may have changed who is signed in. */
+  personHeader: "X-Kaku-Person",
 } as const;
 
 export const SIGN_IN_CODE = { digits: 6, ttlMs: 10 * MINUTE_MS, maxAttempts: 5 } as const;
@@ -90,7 +104,7 @@ export const RATE_LIMITS = {
   upload: { limit: 60, windowMs: HOUR_MS },
   /** Publish, unpublish, schedule and make-live calls; each one starts a site build. */
   publish: { limit: 120, windowMs: HOUR_MS },
-  /** Draft previews per signed-in user; each one reads the whole build input and renders a page. */
+  /** Draft and theme previews and Make live questions per signed-in user; each one reads the whole build input and renders from it. */
   preview: { limit: 120, windowMs: HOUR_MS },
   /** Audit rows for refused requests, per network or user; past this they are refused without a row. */
   refusalRecord: { limit: 20, windowMs: HOUR_MS },
@@ -102,6 +116,8 @@ export const RATE_LIMITS = {
 export type RateLimitName = keyof typeof RATE_LIMITS;
 
 export const MEDIA_LIMITS = {
+  /** How many texts a retry of failed alt text may say the file could have. */
+  altTextsKnown: 10,
   maxBytes: 10 * 1024 * 1024,
   maxDimension: 8000,
   maxFrames: 300,

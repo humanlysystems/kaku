@@ -3,7 +3,7 @@
 // Integrations. Each replaces the empty line it was opened on.
 
 import { Fragment, type Node as ProseNode, Slice } from "prosemirror-model";
-import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
+import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { videoLink } from "../../../src/lib/video-links";
 import { bodySchema, MARKS, NODES } from "./editor-document";
@@ -25,6 +25,46 @@ export interface InsertSources {
 
 const nodes = NODES;
 
+/** Where a picture on its way belongs: the start of the line it was asked for on, or the gap that line left when it was deleted. */
+interface Place {
+  at: number;
+  isGap: boolean;
+}
+
+/** The places by insertion. Each moves along with the edits made meanwhile. */
+type Places = ReadonlyMap<object, Place>;
+const placesKey = new PluginKey<Places>("kaku-insert");
+
+/** Notes `place` for an insertion, or forgets it with null. */
+export const notePlace = (state: EditorState, insertion: object, place: number | null): Transaction => state.tr.setMeta(placesKey, { insertion, place });
+export const placeOf = (state: EditorState, insertion: object): Place | null => placesKey.getState(state)?.get(insertion) ?? null;
+
+/** The place after an edit. A line is gone when the edit took what is inside it, and not when it became a heading, for one. */
+function movedPlace(place: Place, edit: Transaction): Place {
+  let { at, isGap } = place;
+  for (const map of edit.mapping.maps) {
+    isGap ||= map.mapResult(at + 1).deletedAcross;
+    at = map.map(at);
+  }
+  return { at, isGap };
+}
+
+/**
+ * Puts blocks that took a while where they were asked for: on the empty line there, after the block that holds
+ * text by now, or where the line was when it is gone. The text someone has selected or is writing elsewhere stays as it is.
+ */
+export function insertAtPlace(state: EditorState, place: Place, blocks: ProseNode[]): Transaction {
+  const at = state.doc.resolve(Math.min(place.at, state.doc.content.size));
+  const block = at.depth || place.isGap ? null : at.nodeAfter;
+  if (block?.type === nodes.paragraph && block.content.size === 0) {
+    const wasHere = state.selection.empty && state.selection.from === at.pos + 1;
+    const tr = state.tr.replaceWith(at.pos, at.pos + block.nodeSize, blocks);
+    const end = at.pos + blocks.reduce((size, one) => size + one.nodeSize, 0);
+    return wasHere ? tr.setSelection(TextSelection.near(tr.doc.resolve(end - 1))) : tr;
+  }
+  return state.tr.insert(at.depth ? at.after(1) : at.pos + (block?.nodeSize ?? 0), blocks);
+}
+
 /** The empty top-level paragraph the cursor sits in, as its start position, or null. */
 function emptyLineAt(view: EditorView): number | null {
   const { selection } = view.state;
@@ -42,6 +82,8 @@ class InsertView {
   private readonly embedError: HTMLElement;
   private readonly supportButton: HTMLButtonElement;
   private open = false;
+  /** Counts the times the menu was opened. */
+  private openings = 0;
   private linePos: number | null = null;
 
   constructor(
@@ -66,7 +108,7 @@ class InsertView {
       action("Divider", null, () => this.replaceLine([nodes.horizontal_rule.create(), nodes.paragraph.create()])),
       this.supportButton,
     );
-    this.embedInput = h("input", { type: "url", class: ["inp", "ed-ins-input"], placeholder: "Paste a YouTube or Vimeo link", "aria-label": "Video link", autocomplete: "off" });
+    this.embedInput = h("input", { type: "url", class: ["inp", "ed-ins-input"], dataset: { unsent: "" }, placeholder: "Paste a YouTube or Vimeo link", "aria-label": "Video link", autocomplete: "off" });
     this.embedError = h("span", { class: "field-error", role: "alert", hidden: true }, "Use a YouTube or Vimeo video address.");
     this.embedForm = h("form", { class: "ed-ins-embed", hidden: true, onsubmit: (event: SubmitEvent) => (event.preventDefault(), this.insertEmbed()) }, this.embedInput, this.embedError);
     this.embedInput.addEventListener("keydown", (event) => {
@@ -92,13 +134,21 @@ class InsertView {
 
   private setOpen(open: boolean): void {
     this.open = open;
-    if (open) this.refreshSupport();
+    if (open) {
+      this.openings += 1;
+      this.refreshSupport();
+    }
     this.toggle.setAttribute("aria-expanded", String(open));
     this.toggle.setAttribute("aria-label", open ? "Close insert menu" : "Insert");
     this.toggle.classList.toggle("ed-ins-open", open);
     this.actions.hidden = !open;
     this.embedForm.hidden = true;
     this.embedError.hidden = true;
+  }
+
+  /** Closes the menu with what is typed in it: another text took the place of the one it was for. */
+  drop(): void {
+    this.setOpen(false);
   }
 
   /** Closes the menu; true when it was open, so Escape stops here. */
@@ -127,23 +177,48 @@ class InsertView {
   }
 
   private async insertGallery(): Promise<void> {
-    const images = (await this.sources.pickImages(GALLERY_MAX_IMAGES)).filter((item) => item.mime.startsWith("image/")).map(galleryImage);
-    if (images.length) this.replaceLine([nodes.gallery.create({ layout: "grid", images }), nodes.paragraph.create()]);
+    await this.insertLater(async () => {
+      const images = (await this.sources.pickImages(GALLERY_MAX_IMAGES)).filter((item) => item.mime.startsWith("image/")).map(galleryImage);
+      return images.length ? nodes.gallery.create({ layout: "grid", images }) : null;
+    });
   }
 
   private async insertMedia(source: () => Promise<MediaItem | null>): Promise<void> {
-    const item = await source();
-    if (!item) return;
-    const content = item.mime.startsWith("image/")
-      ? nodes.image.create({ src: item.url, alt: item.alt || "" })
-      : nodes.paragraph.create(null, bodySchema.text(item.filename, [MARKS.link.create({ href: item.url })]));
-    this.replaceLine([content, nodes.paragraph.create()]);
+    await this.insertLater(async () => {
+      const item = await source();
+      if (!item) return null;
+      return item.mime.startsWith("image/") ? nodes.image.create({ src: item.url, alt: item.alt || "" }) : nodes.paragraph.create(null, bodySchema.text(item.filename, [MARKS.link.create({ href: item.url })]));
+    });
+  }
+
+  /** Inserts what a picker or an upload gives, on the line it was asked for. */
+  private async insertLater(source: () => Promise<ProseNode | null>): Promise<void> {
+    const insertion = {};
+    const opening = this.openings;
+    const { selection } = this.view.state;
+    this.view.dispatch(notePlace(this.view.state, insertion, this.linePos ?? (selection.$from.depth ? selection.$from.before(1) : selection.from)));
+    const content = await source();
+    if (this.view.isDestroyed) return;
+    // A menu opened again since, or a video link being typed in it, is someone's next insertion. After a cancel it stays for another choice.
+    const place = placeOf(this.view.state, insertion);
+    if ((content || place === null) && this.openings === opening && this.embedForm.hidden) this.setOpen(false);
+    // Another copy of the text was loaded meanwhile, such as an earlier revision: the file belongs to the text it replaced.
+    if (place === null) return;
+    if (!content) return this.view.dispatch(notePlace(this.view.state, insertion, null));
+    const before = this.view.state.selection;
+    const active = document.activeElement;
+    const waitedHere = this.view.hasFocus() || !active || active === document.body || (this.element.contains(active) && !this.embedForm.contains(active));
+    const tr = insertAtPlace(this.view.state, place, [content, nodes.paragraph.create()]).setMeta(placesKey, { insertion, place: null });
+    this.view.dispatch(tr);
+    // Only for someone who waited on that line: nobody is taken away from what they write elsewhere, in the text or in another field.
+    if (!waitedHere || !tr.selectionSet || before.eq(this.view.state.selection)) return;
+    this.view.dispatch(this.view.state.tr.scrollIntoView());
+    this.view.focus();
   }
 
   /**
    * Swaps the empty line for new blocks and puts the cursor in the last one, or inside the first when
-   * `cursorInside` is set (a new code block). The line is found again here, because a picker or
-   * upload may have run while the document changed.
+   * `cursorInside` is set (a new code block).
    */
   private replaceLine(blocks: ProseNode[], cursorInside = false): void {
     const { state } = this.view;
@@ -189,7 +264,18 @@ export const insertFor = (view: EditorView): InsertView | undefined => inserts.g
 
 export function insertPlugin(sources: InsertSources): Plugin {
   return new Plugin({
-    key: new PluginKey("kaku-insert"),
+    key: placesKey,
+    state: {
+      init: (): Places => new Map(),
+      apply(transaction, places: Places): Places {
+        const noted = transaction.getMeta(placesKey) as { insertion: object; place: number | null } | undefined;
+        if (!noted && !(places.size && transaction.docChanged)) return places;
+        const next = new Map([...places].map(([insertion, place]) => [insertion, movedPlace(place, transaction)]));
+        if (noted?.place === null) next.delete(noted.insertion);
+        else if (noted) next.set(noted.insertion, { at: noted.place, isGap: false });
+        return next;
+      },
+    },
     view: (view) => {
       const insert = new InsertView(view, sources);
       inserts.set(view, insert);

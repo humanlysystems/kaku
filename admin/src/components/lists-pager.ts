@@ -27,6 +27,12 @@ export interface PagerOptions {
 
 const chevron = (d: string) => s("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "aria-hidden": "true" }, s("path", { d }));
 
+/**
+ * The page to show in place of one past the end, or null: the last entry on the last page was removed, or an old
+ * address was opened. Without it the list would say it is empty.
+ */
+export const pageInstead = (list: { total: number; pageSize: number }, shown: number, page: number): number | null => (shown === 0 && list.total > 0 && page > 1 ? Math.ceil(list.total / list.pageSize) : null);
+
 /** Page numbers to show: the first, the last and a few around the current one; null marks a gap. */
 export function pageWindow(current: number, last: number): (number | null)[] {
   const pages: (number | null)[] = [];
@@ -61,7 +67,7 @@ function stepLink(options: PagerOptions, page: number, enabled: boolean, label: 
 
 function perPageSelect(options: PagerOptions, onPerPage: (perPage: number) => void): HTMLElement {
   const id = uid("per-page");
-  const select = h("select", { id, class: ["inp", "lists-per-page"], onchange: () => onPerPage(Number(select.value)) }, PER_PAGE_CHOICES.map((choice) => h("option", { value: String(choice), selected: choice === options.perPage }, String(choice))));
+  const select = h("select", { id, class: ["inp", "lists-per-page"], dataset: { viewOnly: "" }, onchange: () => onPerPage(Number(select.value)) }, PER_PAGE_CHOICES.map((choice) => h("option", { value: String(choice), selected: choice === options.perPage }, String(choice))));
   return h("span", { class: "lists-inline-field" }, h("label", { for: id }, "Show"), select, h("span", { "aria-hidden": "true" }, "per page"));
 }
 

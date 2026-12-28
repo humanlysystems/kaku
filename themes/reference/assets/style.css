@@ -668,3 +668,10 @@ mark { background: var(--mark-bg); color: inherit; padding: 0 1px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* A project's photos, above its text. */
+.project-photos .gallery { margin: 0; gap: 18px 14px; }
+
+/* Photos come above the text, as in the other themes. */
+.entry > .project-photos { order: 0; margin-block: 6px 28px; }
+.entry:has(> .project-photos) > .prose > p:first-child { order: 1; }

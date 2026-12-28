@@ -1,9 +1,12 @@
 // What a site version changed, for Settings › Site versions: a one-line summary worked out from the
 // site operations it applied, the people behind them, and what Make live would add, remove or change.
-// All of it reads only what is already recorded (site_ops, publications, version lists and stored build
-// inputs), so nothing here touches a build.
+// The last is drawn by the build's own code from what it would read. Nothing here writes a page or changes
+// what is live.
 
+import { entryTitle, FROZEN_TITLE_COLUMNS_SQL, TITLE_COLUMNS_SQL } from "../content/note";
 import type { BuildInput } from "../render/input";
+import { renderSite } from "../render/site";
+import { assetLoader, objectKeyOf, readBuildInput } from "./build";
 import type { VersionList } from "./version";
 
 /** Theme files are content-named, so their paths change with every theme edit and say nothing to a reader. */
@@ -36,9 +39,12 @@ const quoted = (title: string | undefined): string => `“${title?.trim() || "Un
 
 async function titlesById(db: D1Database, sql: string, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
-  const { results } = await db.prepare(sql).bind(JSON.stringify(ids)).all<{ id: string; title: string | null }>();
-  return new Map(results.map((row) => [row.id, row.title ?? ""]));
+  const { results } = await db.prepare(sql).bind(JSON.stringify(ids)).all<{ id: string; type: string; title: string | null; body_json: string | null }>();
+  return new Map(results.map((row) => [row.id, entryTitle(row)]));
 }
+
+/** What the entries with these ids are called now. */
+export const entryTitles = (db: D1Database, ids: string[]): Promise<Map<string, string>> => titlesById(db, `SELECT id, ${TITLE_COLUMNS_SQL} FROM entries WHERE id IN (SELECT value FROM json_each(?))`, ids);
 
 /** The sentence for one operation; identical sentences count once, such as two comment changes on one post. */
 function describe(op: OpRow, payload: OpPayload, publicationTitles: Map<string, string>, entryTitles: Map<string, string>, generations: Map<string, number>): string {
@@ -94,13 +100,13 @@ export async function summarizeVersion(db: D1Database, version: VersionRow): Pro
   if (!shown.length) return "Rebuilt";
   if (shown.length >= OPS_READ) return `${shown.length}+ changes`;
   const ids = (key: keyof OpPayload) => [...new Set(shown.map(({ payload }) => payload[key]).filter((id): id is string => typeof id === "string"))];
-  const [publicationTitles, entryTitles, generationRows] = await Promise.all([
-    titlesById(db, "SELECT id, json_extract(data_json, '$.title') AS title FROM entry_publications WHERE id IN (SELECT value FROM json_each(?))", ids("publicationId")),
-    titlesById(db, "SELECT id, title FROM entries WHERE id IN (SELECT value FROM json_each(?))", ids("entryId")),
-    titlesById(db, "SELECT id, CAST(generation AS TEXT) AS title FROM site_versions WHERE id IN (SELECT value FROM json_each(?))", ids("siteVersionId")),
+  const [publicationTitles, currentTitles, generationRows] = await Promise.all([
+    titlesById(db, `SELECT p.id, ${FROZEN_TITLE_COLUMNS_SQL} FROM entry_publications p WHERE p.id IN (SELECT value FROM json_each(?))`, ids("publicationId")),
+    entryTitles(db, ids("entryId")),
+    db.prepare("SELECT id, generation FROM site_versions WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids("siteVersionId"))).all<{ id: string; generation: number }>(),
   ]);
-  const generations = new Map([...generationRows].map(([id, generation]) => [id, Number(generation)]));
-  const sentences = [...new Set(shown.map(({ op, payload }) => describe(op, payload, publicationTitles, entryTitles, generations)))];
+  const generations = new Map(generationRows.results.map((row) => [row.id, row.generation]));
+  const sentences = [...new Set(shown.map(({ op, payload }) => describe(op, payload, publicationTitles, currentTitles, generations)))];
   return sentences.length === 1 ? sentences[0]! : `${sentences.length} changes`;
 }
 
@@ -178,10 +184,26 @@ export async function changedMenus(db: D1Database, live: BuildInput, target: Bui
   );
 }
 
-/** Entries whose own text differs in `target`, by path, with the date of the text it brings back. */
-export function changedTexts(live: BuildInput, target: BuildInput): Record<string, string> {
-  const now = new Map(live.entries.map((entry) => [entry.path, entry.publicationId]));
-  return Object.fromEntries(target.entries.filter((entry) => now.has(entry.path) && now.get(entry.path) !== entry.publicationId).map((entry) => [entry.path, entry.updated_at]));
+/** What Make live does to one entry: takes it off the site, brings it back, or gives it another text. */
+export interface EntryChange {
+  entryId: string;
+  /** Its own address where it is shown. A project without a page of its own has one that answers nothing. */
+  path: string;
+  change: "goes" | "comes" | "text";
+  /** The date of the text that comes back. */
+  textFrom: string | null;
+}
+
+/** The entries that differ between two builds, told by the entry: one shown only in lists changes no address of its own. */
+export function entryChanges(before: BuildInput["entries"], after: BuildInput["entries"]): EntryChange[] {
+  const now = new Map(before.map((entry) => [entry.entryId, entry.publicationId]));
+  const then = new Set(after.map((entry) => entry.entryId));
+  const changes: EntryChange[] = before.filter((entry) => !then.has(entry.entryId)).map(({ entryId, path }) => ({ entryId, path, change: "goes", textFrom: null }));
+  for (const { entryId, publicationId, path, updated_at } of after) {
+    if (!now.has(entryId)) changes.push({ entryId, path, change: "comes", textFrom: null });
+    else if (now.get(entryId) !== publicationId) changes.push({ entryId, path, change: "text", textFrom: updated_at });
+  }
+  return changes;
 }
 
 export interface VersionDiff {
@@ -193,9 +215,30 @@ export interface VersionDiff {
   changed: string[];
 }
 
+/** What a site version's list says about its addresses. */
+type Addresses = Pick<VersionList, "paths" | "redirects">;
+
+/**
+ * The site as Make live would leave it, drawn by the build itself from what it would read, and nothing stored. `target`
+ * is the older version's input without the entries in the bin. It is drawn as of the live version's build, so that a
+ * date in a feed, for one, is no difference that Make live makes.
+ */
+export async function afterMakeLive(env: Env, target: BuildInput, liveList: VersionList | null, live: BuildInput | null): Promise<Addresses> {
+  const input = await readBuildInput(env, target);
+  const rendered = await renderSite({ ...input, builtAt: live?.builtAt ?? input.builtAt, videosChangedAt: live?.videosChangedAt }, assetLoader(env));
+  const paths: Addresses["paths"] = {};
+  for (const [path, file] of rendered.files) {
+    const key = await objectKeyOf(file);
+    const now = liveList?.paths[path];
+    // A retired name has a number after the hash of the same content.
+    paths[path] = { key: now?.key.startsWith(`${key}.`) ? now.key : key, type: file.contentType };
+  }
+  return { paths, redirects: Object.fromEntries(rendered.redirects) };
+}
+
 /** What making `target` live changes compared with `live`; with no live version every path is added. */
-export function diffVersionLists(live: VersionList | null, target: VersionList): VersionDiff {
-  const shape = (list: VersionList | null): Map<string, string> => {
+export function diffVersionLists(live: Addresses | null, target: Addresses): VersionDiff {
+  const shape = (list: Addresses | null): Map<string, string> => {
     const out = new Map<string, string>();
     if (!list) return out;
     for (const [path, object] of Object.entries(list.paths)) if (!path.startsWith(THEME_FILE_PREFIX)) out.set(path, `object:${object.key}`);

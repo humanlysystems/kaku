@@ -261,3 +261,24 @@ main { flex: 1; padding-top: 40px; padding-bottom: 112px; }
   .note-entry .nt blockquote p { font-size: 1.375rem; }
   .home-notes .note-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }
+
+/* An introduction of several paragraphs runs down the right column beside the title. */
+.intro:has(.intro-text + .intro-text) { display: flow-root; }
+.intro:has(.intro-text + .intro-text) .intro-title { float: left; width: calc((100% - 64px) * 0.524); }
+.intro:has(.intro-text + .intro-text) .intro-text { margin-left: calc((100% - 64px) * 0.524 + 64px); }
+.intro-text + .intro-text { margin-top: 12px; }
+@media (max-width: 860px) {
+  .intro:has(.intro-text + .intro-text) { display: flex; }
+  .intro:has(.intro-text + .intro-text) :is(.intro-title, .intro-text) { float: none; width: auto; margin-left: 0; }
+}
+/* The text of a page or project starts at the same edge as its title. */
+:is(.page-entry, .project-entry) > .col { margin-inline: 0; }
+
+/* On phones a post shows its words above its cover; a page or project keeps the order it is written in. */
+@media (max-width: 860px) {
+  :is(.page-entry, .project-entry) .entry-head { flex-direction: column; }
+}

@@ -4,6 +4,8 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { installFakeDocument } from "./fake-dom";
 
+let moves = 0;
+
 /** A stand-in for the browser's session history. `go` fires popstate later, as browsers do. */
 class FakeHistory {
   entries: { url: string; state: unknown }[] = [{ url: "/ctrl/", state: null }];
@@ -20,6 +22,7 @@ class FakeHistory {
     this.entries[this.index] = { url, state };
   }
   go(delta: number): void {
+    moves += 1;
     this.index += delta;
     queueMicrotask(() => this.onPop(this.state));
   }
@@ -31,9 +34,11 @@ installFakeDocument();
 Object.assign((globalThis as unknown as { document: object }).document, { querySelectorAll: () => [] });
 Object.assign(globalThis, { history: fakeHistory, location: { pathname: "/ctrl/a", search: "" } });
 let routerModule: typeof import("#admin/router");
+let session: { me: unknown };
 
 beforeAll(async () => {
   routerModule = await import("#admin/router");
+  session = ((await import("#admin/session")) as unknown as { session: typeof session }).session;
   // Every popstate goes to the admin's handler; the person answers "Leave" unless a test says otherwise.
   fakeHistory.onPop = (state) => void routerModule.leaveByHistory({ state }, async () => answer);
 });
@@ -56,6 +61,8 @@ async function openThreePages(): Promise<void> {
 describe("Back with unsaved changes", () => {
   beforeEach(async () => {
     answer = true;
+    session.me = { id: "asha" };
+    moves = 0;
     await openThreePages();
   });
 
@@ -74,5 +81,15 @@ describe("Back with unsaved changes", () => {
     await settle();
     expect(fakeHistory.entries.map((entry) => entry.url)).toEqual(["/ctrl/x", "/ctrl/b", "/ctrl/a"]);
     expect(fakeHistory.entries[fakeHistory.index]?.url).toBe("/ctrl/a");
+  });
+
+  it("goes straight there from a page kept for copying, where nothing is asked", async () => {
+    session.me = null;
+    fakeHistory.go(-1);
+    await settle();
+    await settle();
+    // Only the person's own move: undoing and repeating it would leave two moves under way at once.
+    expect(moves).toBe(1);
+    expect(fakeHistory.entries[fakeHistory.index]?.url).toBe("/ctrl/b");
   });
 });

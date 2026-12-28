@@ -360,6 +360,32 @@ describe("the privacy policy on the site", () => {
     }
   });
 
+  it("makes a version live whose page at the policy's address is in the bin, and counts links there as working", async () => {
+    const owner = await signedInAs("privacy-binned@site.example", "owner");
+    const page = await publishEntry(owner, "page", "privacy");
+    await settleSite();
+    const withPage = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
+    const { version } = (await env.DB.prepare("SELECT version FROM entries WHERE id = ?").bind(page).first<{ version: number }>())!;
+    expect((await call(`/ctrl/api/entries/${page}/unpublish`, { cookie: owner, body: { version } })).status).toBe(200);
+    expect((await call(`/ctrl/api/entries/${page}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+    const goneLinks = async () => ((await (await call("/ctrl/api/dashboard", { cookie: owner })).json()) as { seo: { checks: { id: string; failing: number }[] } }).seo.checks.find((one) => one.id === "goneLinks")!.failing;
+    const { id } = (await (await call("/ctrl/api/entries", { cookie: owner, body: { type: "page" } })).json()) as { id: string };
+    const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie: owner })).json()) as { entry: { version: number } };
+    const linking = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Our policy", marks: [{ type: "link", attrs: { href: "/privacy" } }] }] }] });
+    const saved = (await (await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie: owner, body: { version: entry.version, title: "Links there", slug: "links-to-policy", body_json: linking } })).json()) as { version: number };
+    expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie: owner, body: { version: saved.version } })).status).toBe(200);
+    await settleSite();
+    const failing = await goneLinks();
+    expect((await savePrivacy(owner, { policy: true })).status).toBe(200);
+    await settleSite();
+    expect(await goneLinks()).toBe(failing - 1);
+    expect((await call(`/ctrl/api/site-versions/${withPage!.id}/make-live`, { body: {}, cookie: owner })).status).toBe(202);
+    await settleSite();
+    expect(await (await call("/privacy")).text()).toContain("<h2>Visiting the site</h2>");
+    expect((await savePrivacy(owner, {})).status).toBe(200);
+    await settleSite();
+  });
+
   it("keeps naming the services that receive data after an older site version is made live", async () => {
     const running = { comments: { akismet: true, ai: false }, messages: { akismet: true, ai: false } };
     const privacy = { ...DEFAULT_SETTINGS.privacy, policy: true, updatedAt: "2026-01-01T00:00:00.000Z" };

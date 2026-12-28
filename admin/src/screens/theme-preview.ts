@@ -9,6 +9,7 @@ import { loadUploadedThemes, uploadedDefinition, type UploadedVersion } from "..
 import { emptyState, notice, errorMessage } from "../components/ui";
 import { h } from "../dom";
 import { icon } from "../icons";
+import { watchFrame } from "../idle";
 import { href, navigate, replaceAddress, router, type Screen } from "../router";
 import { can } from "../session";
 
@@ -41,7 +42,7 @@ function viewFrom(query: URLSearchParams): PreviewView {
   return { page: page.startsWith("/") && !page.startsWith("//") && page.length <= MAX_PAGE_PATH ? page : "/", phone: query.get("screen") === "phone" };
 }
 
-/** The five themes as links; refresh keeps each link on the page and size shown and marks the active theme. */
+/** The themes as links; refresh keeps each link on the page and size shown and marks the active theme. */
 function themeSwitcher(current: ThemeDefinition): { element: HTMLElement; refresh: (view: PreviewView, active: ThemeName | null) => void } {
   const items = allThemes().map((theme) => {
     const dot = h("span", { class: "tp-active-dot", title: "Active", hidden: true });
@@ -98,9 +99,10 @@ const screen: Screen = {
     let active: ThemeName | null = null;
 
     const frame = h("iframe", { class: "tp-frame", src: frameAddress(theme.name, view.page), title: `Your site in ${theme.label}`, sandbox: "allow-same-origin" });
+    context.onLeave(watchFrame(frame));
     const stage = h("main", { class: ["tp-stage", view.phone && "tp-stage-phone"] }, frame);
     const homeOption = h("option", { value: "/" }, "Home");
-    const pagePicker = h("select", { class: "tp-page", "aria-label": "Page" }, homeOption);
+    const pagePicker = h("select", { class: "tp-page", "aria-label": "Page", dataset: { viewOnly: "" } }, homeOption);
     pagePicker.value = view.page;
     const switcher = themeSwitcher(theme);
     const keepInAddress = () => {

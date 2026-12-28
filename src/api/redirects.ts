@@ -4,6 +4,7 @@
 // change left behind stay owned by that entry (docs/design.md, "Data model", path_claims). Each add
 // or remove is a site operation, so visitors get it with the next site version.
 
+import { containsSql } from "../db/search";
 import { type ApiContext, auditFor, requireCapability } from "./context";
 import { NOTES_PATH, REDIRECT_LIMITS } from "../config";
 import { policyHolds } from "../content/paths";
@@ -39,15 +40,13 @@ const ALL_REDIRECTS = `
     LEFT JOIN entry_publications p ON p.id = json_extract(live.value_json, '$')
     WHERE s.key LIKE 'redirect:%'`;
 
-const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
-
 async function listRedirects(context: ApiContext): Promise<Response> {
   requireCapability(context, "settings");
   const params = context.url.searchParams;
   const query = (params.get("q") ?? "").trim().slice(0, 100);
   const offset = Math.max(0, Math.min(1_000_000, Number.parseInt(params.get("offset") ?? "0", 10) || 0));
-  const where = query ? `WHERE "from" LIKE ?1 ESCAPE '\\' OR "to" LIKE ?1 ESCAPE '\\'` : "";
-  const bindings = query ? [`%${likeEscape(query)}%`] : [];
+  const where = query ? `WHERE ${containsSql('"from"', "?1")} OR ${containsSql('"to"', "?1")}` : "";
+  const bindings = query ? [query] : [];
   const [rows, total] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(`SELECT "from", "to", source FROM (${ALL_REDIRECTS}) ${where} ORDER BY rank, "from" LIMIT ${REDIRECT_LIMITS.pageSize} OFFSET ${offset}`).bind(...bindings),
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM (${ALL_REDIRECTS}) ${where}`).bind(...bindings),

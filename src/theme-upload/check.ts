@@ -334,11 +334,6 @@ export async function checkThemeZip(zip: Uint8Array, zipName: string): Promise<C
 }
 
 /**
- * The result of a check a stored version passed, made again from what was kept: a version is stored
- * only after a check with no problems, so every row passed and only the warnings depend on the theme.
- * The upload screen shows it when the owner comes back to a checked version.
- */
-/**
  * The failed check shown when the checker itself throws: the owner sees a refused theme with one
  * problem naming the zip, every check marked as not run, and nothing is stored.
  */
@@ -362,6 +357,11 @@ export function uncheckedTheme(zip: Uint8Array, zipName: string): CheckedTheme {
   };
 }
 
+/**
+ * The result of a check a stored version passed, made again from what was kept: a version is stored
+ * only after a check with no problems, so every row passed and only the warnings depend on the theme.
+ * The upload screen shows it when the owner comes back to a checked version.
+ */
 export function passedCheck(stored: { manifest: ThemeManifest; scripts: ThemeScript[]; zipBytes: number; fileCount: number; unpackedBytes: number; hasScreenshot: boolean }): ThemeCheck {
   const { manifest, scripts, zipBytes, fileCount } = stored;
   return {

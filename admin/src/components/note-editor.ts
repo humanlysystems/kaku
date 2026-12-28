@@ -12,6 +12,7 @@ import { NOTE_LIMITS } from "../../../src/config";
 import { storedBody } from "../../../src/content/body";
 import { addsSecondQuoteOrSnippet, fitPastedNote, noteIsEmpty, noteLength, noteProblem, noteSchema, readNote } from "../../../src/content/note";
 import { h, s, uid } from "../dom";
+import { forgetField, markUnsent } from "../idle";
 import { cleanLink } from "./editor-bubble";
 
 const { strong, em, link } = noteSchema.marks;
@@ -216,15 +217,25 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
     closeLink();
   });
   linkInput.addEventListener("keydown", (event) => event.key === "Escape" && closeLink());
-  const closeLink = () => {
+  // An address takes effect with Apply, so a saved note leaves it out while the form is open.
+  let linkAtFirst = "";
+  linkInput.addEventListener("input", () => markUnsent(linkInput, linkInput.value !== linkAtFirst));
+  const dropLink = () => {
+    markUnsent(linkInput, false);
+    forgetField(linkInput);
     linkForm.hidden = true;
     toolbar.hidden = false;
+  };
+  const closeLink = () => {
+    dropLink();
     view.focus();
   };
   const openLink = () => {
     if (view.state.selection.empty) return;
     const current = view.state.doc.rangeHasMark(view.state.selection.from, view.state.selection.to, link) ? link.isInSet(view.state.selection.$from.marks())?.attrs.href : "";
-    linkInput.value = String(current ?? "");
+    linkAtFirst = String(current ?? "");
+    linkInput.value = linkAtFirst;
+    markUnsent(linkInput, false);
     toolbar.hidden = true;
     linkForm.hidden = false;
     linkInput.focus();
@@ -256,6 +267,8 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
     problem: () => noteProblem(view.state.doc),
     load: (body) => {
       view.updateState(stateFor(body));
+      // An address being typed was for the note this one replaces.
+      dropLink();
       refreshTools();
     },
     focus: () => view.focus(),

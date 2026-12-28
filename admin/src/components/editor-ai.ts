@@ -99,6 +99,10 @@ export class WriteWithAi {
     return !this.panel.hidden;
   }
 
+  get hasQuestion(): boolean {
+    return this.field.value.trim() !== "";
+  }
+
   open(): void {
     this.panel.hidden = false;
     this.launcher.hidden = true;

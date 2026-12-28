@@ -41,7 +41,7 @@
     "producers": [
       { "binding": "PUBLISH_QUEUE", "queue": "kaku-publish" },
       { "binding": "MAIL_QUEUE", "queue": "kaku-mail" },
-      // Spam checks, translation and owner emails after a comment or contact message is stored.
+      // Spam checks, translation and owner emails after a comment or contact message is stored, and imports.
       { "binding": "CHECKS_QUEUE", "queue": "kaku-checks" }
     ],
     "consumers": [
@@ -70,8 +70,8 @@
     // It is used only while SITE_HOST is a workers.dev address; otherwise mail comes from SITE_HOST
     // without "www.".
     "MAIL_DOMAIN": "",
-    // For the Deploy to Cloudflare button only: its form fills this in, and the build invites this
-    // person as the owner. The deployed Worker does not get it.
+    // For the Deploy to Cloudflare button only: its form fills this in, and the build creates the
+    // owner's account for this address. The deployed Worker does not get it.
     "OWNER_EMAIL": ""
   },
 

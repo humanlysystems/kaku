@@ -5,7 +5,7 @@ import { api } from "../api";
 import { type Child, h, uid } from "../dom";
 import { icon } from "../icons";
 import { clockTime } from "./format";
-import { commentsSkippedText, type ImportReport, type ImportView, importFrame, importGroup, newSectionsText, plural, progressBar } from "./import-parts";
+import { commentsSkippedText, failedImages, type ImportReport, type ImportView, importFrame, importGroup, newSectionsText, plural, progressBar } from "./import-parts";
 import { busy, button, errorMessage, toast } from "./ui";
 
 const STEP_TITLE: Record<string, string> = {
@@ -36,6 +36,9 @@ function timeLeft(report: ImportReport): string {
   return ` · about ${plural(minutes, "minute")} left`;
 }
 
+/** Missing at the old address, or from the uploaded zip. */
+const NOT_FOUND = new Set(["not_found", "not_in_file"]);
+
 function stepDetail(view: ImportView, step: ImportReport["steps"][number]): string {
   const { report, found } = view;
   if (!report) return "";
@@ -54,7 +57,7 @@ function stepDetail(view: ImportView, step: ImportReport["steps"][number]): stri
     }
     case "images": {
       if (step.state === "waiting") return "Waiting";
-      const missing = report.images.failed.filter((image) => image.reason === "not_found").length;
+      const missing = failedImages(report, NOT_FOUND);
       return `${report.images.copied} of ${report.images.total} copied${missing > 0 ? `, ${missing} not found${step.state === "running" ? " so far" : ""}` : ""}`;
     }
     case "redirects":
@@ -125,7 +128,7 @@ export function progressScreen(view: ImportView): HTMLElement {
     importGroup(
       "Steps",
       steps,
-      "The import runs on your Cloudflare account, so it keeps going if you close this page. Tools › Import shows where it is when you come back. Nothing goes live until every step is done. Stop keeps what is already imported and lists it.",
+      "The import runs on your Cloudflare account, so it keeps going if you close this page. To see where it is when you come back, choose Import on any source in Tools › Import. Nothing goes live until every step is done. Stop keeps what is already imported and lists it.",
     ),
   ]);
 }

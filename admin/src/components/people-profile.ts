@@ -7,10 +7,12 @@ import { ApiError } from "../api";
 import { controlRow, group, inputRow, switchRow } from "./settings-rows";
 import { SOCIAL_PROFILES, socialMark } from "./settings-social";
 import type { SocialNetwork } from "./settings-types";
-import { pickFiles, srcset, uploadFile } from "./upload";
+import { isUploadingHere, type MediaItem, pickFiles, srcset, uploadFile } from "./upload";
 import { busy, button, toast } from "./ui";
 import { type Child, h, uid } from "../dom";
+import { screenGuard } from "../router";
 import { session } from "../session";
+import { refreshRail } from "../shell";
 
 export interface ProfileData {
   name: string;
@@ -48,8 +50,12 @@ export interface ProfileForm {
   groups: HTMLElement[];
   read: () => ProfileSave;
   changed: () => boolean;
+  /** Takes what was sent and stored as the form's new starting point; later edits still count as changes. */
+  savedAs: (stored: ProfileSave) => void;
   /** Puts a server error next to its field; false when it names none of them. */
   showError: (error: unknown) => boolean;
+  /** Waits for a photo on its way, so a save has it; false when it did not get there, which its own message says. */
+  photoReady: () => Promise<boolean>;
   /** True while the bio is over its limit, as the counter says. */
   bioOver: () => boolean;
   focusBio: () => void;
@@ -143,23 +149,39 @@ export function profileForm(initial: ProfileData, options: ProfileFormOptions): 
   const first = options.firstName;
   const whose = first ? `${first}’s` : "your";
   let photo = initial.photo;
+  /** A photo on its way, until the form has it; false when it does not get there. */
+  let uploading: Promise<boolean> | null = null;
+  const photoReady = () => (uploading ?? Promise.resolve(true)).catch(() => false);
   const photoHolder = h("span", { class: "acc-photo-holder" }, photoFrame(photo, first));
   const photoRow = h("div", { class: "set-row" });
+  const takePhoto = async (file: File, stillHere: () => boolean): Promise<boolean> => {
+    const problem = await photoProblem(file);
+    if (!stillHere()) return false;
+    if (problem) {
+      markField(upload, photoRow, problem);
+      return false;
+    }
+    clearField(upload, photoRow);
+    const media = await uploadFile(file, { place: "library" });
+    void refreshRail();
+    if (!stillHere()) return false;
+    photo = { id: media.id, url: media.url, variants: media.variants };
+    photoHolder.replaceChildren(photoFrame(photo, first));
+    options.onChange();
+    toast("Photo uploaded. Save changes to use it.");
+    return true;
+  };
   const upload: HTMLButtonElement = button(
     "Upload photo",
-    () =>
-      void busy(upload, async () => {
-        const [file] = await pickFiles(false, PHOTO_TYPES);
-        if (!file) return;
-        const problem = await photoProblem(file);
-        if (problem) return void markField(upload, photoRow, problem);
-        clearField(upload, photoRow);
-        const media = await uploadFile(file, { place: "library" });
-        photo = { id: media.id, url: media.url, variants: media.variants };
-        photoHolder.replaceChildren(photoFrame(photo, first));
-        options.onChange();
-        toast("Photo uploaded. Save changes to use it.");
-      }),
+    () => {
+      const stillHere = screenGuard();
+      // The button is busy only once a file was chosen: a browser may not say that its file dialog was cancelled.
+      void pickFiles(false, PHOTO_TYPES).then(([file]) => {
+        if (!file || !stillHere()) return;
+        uploading = takePhoto(file, stillHere).finally(() => (uploading = null));
+        void busy(upload, () => uploading!);
+      });
+    },
     { kind: "btn2" },
   );
   photoRow.append(
@@ -184,7 +206,7 @@ export function profileForm(initial: ProfileData, options: ProfileFormOptions): 
     showBox: box.input.checked,
     photoMediaId: photo?.id ?? null,
   });
-  const before = JSON.stringify({ ...read(), photoMediaId: initial.photo?.id ?? null });
+  let before = JSON.stringify({ ...read(), photoMediaId: initial.photo?.id ?? null });
 
   const fields: Record<string, { input: HTMLElement; holder: HTMLElement }> = {
     name: { input: name.input, holder: name.element.querySelector(".set-control")! },
@@ -194,6 +216,8 @@ export function profileForm(initial: ProfileData, options: ProfileFormOptions): 
     ...Object.fromEntries(social.map((row) => [`social.${row.network}`, { input: row.input, holder: row.control }])),
   };
   const showError = (error: unknown): boolean => {
+    // The form left the page with its screen, so the caller shows the message.
+    if (!name.element.isConnected) return false;
     if (error instanceof ApiError && error.field === "bio") return (bio.input.focus(), true);
     const field = error instanceof ApiError && error.field ? fields[error.field] : undefined;
     if (!field || !(error instanceof Error)) return false;
@@ -211,5 +235,5 @@ export function profileForm(initial: ProfileData, options: ProfileFormOptions): 
     ),
     group("Social links", social.map((row) => row.element), first ? `Shown on ${first}’s author page and in their author box. Empty ones are left out.` : `Shown on your author page and in your author box. Empty ones are left out.${ownerLinksNote}`),
   ];
-  return { groups, read, changed: () => JSON.stringify(read()) !== before, showError, bioOver: bio.over, focusBio: () => bio.input.focus() };
+  return { groups, read, changed: () => uploading !== null || isUploadingHere() || JSON.stringify(read()) !== before, savedAs: (stored) => void (before = JSON.stringify(stored)), showError, photoReady, bioOver: bio.over, focusBio: () => bio.input.focus() };
 }

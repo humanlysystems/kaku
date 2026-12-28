@@ -3,14 +3,16 @@
 // rather than stored.
 
 import type { ApiContext } from "./context";
+import { endLapsedSessionsStatement } from "../auth/session-limits";
 import { endCodeSessionsStatements } from "../auth/sessions";
 import type { SqlCondition } from "../db/audit";
 import { bodyFromText } from "../content/body";
+import { LIVE_PATH_SQL } from "../content/entries";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { redirectRoutes } from "./redirects";
-import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES } from "../config";
+import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES, SESSION } from "../config";
 import { menusChange, settingsChange } from "../publisher/site-changes";
 import { sendJob } from "../publisher/ops";
 import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, readAllSettings, readSettings, replaceMenuStatement, replaceSettingsStatement, type HomeBlock, type HomeShows, homeShowsOf, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
@@ -145,7 +147,6 @@ function section(value: unknown): Section {
   };
 }
 
-/** Moves each section onto a layout the theme declares and drops options it does not. */
 function homeBlock(value: unknown): SettingsGroups["reading"]["home"][number] {
   const body = asBody(value);
   const kind = oneOf(body, "kind", ["intro", "latest", "projects", "page", "notes"] as const);
@@ -264,7 +265,8 @@ function reading(body: Body, adminPath: string): SettingsGroups["reading"] {
 }
 
 function numberOf<T extends number>(body: Body, field: string, allowed: readonly T[], fallback: T): T {
-  const value = body[field] ?? fallback;
+  // Only a field left out takes the default: null is not one of the choices.
+  const value = body[field] === undefined ? fallback : body[field];
   if (!(allowed as readonly unknown[]).includes(value)) throw badRequest(`${field} must be one of: ${allowed.join(", ")}.`, { field });
   return value as T;
 }
@@ -369,7 +371,14 @@ function security(body: Body): SettingsGroups["security"] {
   if (adminPath.split("/").length !== 2 || !isValidSlug(adminPath.slice(1)) || adminPath.length < 4) throw badRequest("The admin address is one word of at least 3 letters, such as /ctrl.", { field: "adminPath" });
   if (RESERVED_PATH_PREFIXES.some((prefix) => prefix !== "/ctrl" && (adminPath === prefix || adminPath.startsWith(`${prefix}/`)))) throw badRequest("That address is reserved.", { field: "adminPath" });
   const requirePasskeys = bool(body, "requirePasskeys");
-  return { adminPath, ownerEmailCodes: bool(body, "ownerEmailCodes") && !requirePasskeys, requirePasskeys, newDeviceEmail: bool(body, "newDeviceEmail") };
+  return {
+    adminPath,
+    ownerEmailCodes: bool(body, "ownerEmailCodes") && !requirePasskeys,
+    requirePasskeys,
+    newDeviceEmail: bool(body, "newDeviceEmail"),
+    sessionIdleMinutes: numberOf(body, "sessionIdleMinutes", SESSION.idleMinuteChoices, SESSION.idleMinutes),
+    sessionMaxHours: numberOf(body, "sessionMaxHours", SESSION.maxHourChoices, SESSION.maxHours),
+  };
 }
 
 /** Email and forms. The person who gets new messages must be an active owner or editor. */
@@ -424,6 +433,9 @@ function savedTarget(group: string, before: object, after: object): string {
 
 const isGroup = (value: unknown): value is object => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Logged with their new value, as a switch is: how long sessions stay open matters when something goes wrong. */
+const SESSION_LIMIT_FIELDS: ReadonlySet<string> = new Set(["sessionIdleMinutes", "sessionMaxHours"]);
+
 /** The changed fields, with those inside a nested group as `comments.enabled`. */
 function changedFields(before: object, after: object): string[] {
   const old = before as Record<string, unknown>;
@@ -431,11 +443,10 @@ function changedFields(before: object, after: object): string[] {
     const previous = old[field];
     if (JSON.stringify(value) === JSON.stringify(previous)) return [];
     if (isGroup(value) && isGroup(previous)) return changedFields(previous, value).map((inner) => `${field}.${inner}`);
-    return typeof value === "boolean" ? [`${field}=${value}`] : [field];
+    return typeof value === "boolean" || SESSION_LIMIT_FIELDS.has(field) ? [`${field}=${value}`] : [field];
   });
 }
 
-/** Saves one settings group. Security and the admin address need a recent sign-in. */
 interface PictureCheck {
   id: string;
   field: string;
@@ -462,6 +473,7 @@ async function refuseMissingPicture(db: D1Database, picture: PictureCheck | null
 /** Holds the save to the picked file inside its batch, so a file trashed after the check refuses the save. */
 const pictureStillThere = (picture: PictureCheck | null): SqlCondition => (picture ? { sql: "EXISTS (SELECT 1 FROM media WHERE id = ? AND trashed_at IS NULL)", bindings: [picture.id] } : { sql: "1", bindings: [] });
 
+/** Saves one settings group. Security and the admin address need a recent sign-in. */
 async function saveGroup(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "settings");
   const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
@@ -472,6 +484,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   const body = overStored(sent, before);
   let value: SettingsGroups[keyof SettingsGroups];
   let codesStop = false;
+  let limitsChange = false;
   if (group === "general") value = general(body);
   else if (group === "reading") {
     const parsed = reading(body, context.adminPath);
@@ -498,6 +511,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     // A new admin address takes effect when the Publisher writes it into the next live pointer.
     value = next;
     codesStop = current.ownerEmailCodes && !next.ownerEmailCodes;
+    limitsChange = current.sessionIdleMinutes !== next.sessionIdleMinutes || current.sessionMaxHours !== next.sessionMaxHours;
     const taken = await adminPathTaken(context.env.DB, next.adminPath);
     if (taken && next.adminPath !== context.adminPath) throw badRequest(taken, { field: "adminPath" });
   } else throw badRequest("Unknown settings group.");
@@ -509,6 +523,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   const chosenUploads = group === "appearance" ? uploadedFontsChosen(value as SettingsGroups["appearance"], await manifestForKey(context.env.DB, (value as SettingsGroups["appearance"]).theme)) : [];
   try {
     await context.env.DB.batch([
+      ...(limitsChange ? [endLapsedSessionsStatement(context.env.DB)] : []),
       replaceSettingsStatement(context.env.DB, group as "general", held.stored, value as SettingsGroups["general"], session.user.id, group === "appearance" ? uploadedFontsStillThere(chosenUploads) : pictureStillThere(picture)),
       ...change.statements,
       ...(codesStop ? endCodeSessionsStatements(context.env.DB, session.tokenHash) : []),
@@ -548,13 +563,13 @@ const PREVIEW_PAGE_LIMIT = 10;
  */
 async function previewPages(context: ApiContext): Promise<Response> {
   requireCapability(context, "menus_theme");
-  const published = "status = 'published' AND deleted_at IS NULL";
+  const published = "e.status = 'published' AND e.deleted_at IS NULL";
   const [reading, newest, pages] = await Promise.all([
     readSettings(context.env.DB, "reading"),
-    context.env.DB.prepare(`SELECT title, public_path FROM entries WHERE type = 'post' AND ${published} ORDER BY published_at DESC LIMIT 1`).first<{ title: string; public_path: string }>(),
-    context.env.DB.prepare(`SELECT title, public_path FROM entries WHERE type = 'page' AND ${published} ORDER BY menu_order, title LIMIT ?`).bind(PREVIEW_PAGE_LIMIT).all<{ title: string; public_path: string }>(),
+    context.env.DB.prepare(`SELECT e.title, ${LIVE_PATH_SQL} AS path FROM entries e WHERE e.type = 'post' AND ${published} ORDER BY e.published_at DESC LIMIT 1`).first<{ title: string; path: string }>(),
+    context.env.DB.prepare(`SELECT e.title, ${LIVE_PATH_SQL} AS path FROM entries e WHERE e.type = 'page' AND ${published} ORDER BY e.menu_order, e.title LIMIT ?`).bind(PREVIEW_PAGE_LIMIT).all<{ title: string; path: string }>(),
   ]);
-  const entryPage = (row: { title: string; public_path: string }) => ({ label: row.title || row.public_path, path: row.public_path });
+  const entryPage = (row: { title: string; path: string }) => ({ label: row.title || row.path, path: row.path });
   return json({
     pages: [{ label: "Home", path: "/" }, ...reading.sections.map((item) => ({ label: item.name, path: item.path })), ...(newest ? [entryPage(newest)] : []), ...pages.results.map(entryPage)],
   });

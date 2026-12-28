@@ -1,5 +1,5 @@
 // Recent sign-ins and Refused tries (AccountSecurity and UserProfileEdit mockups): two tables from
-// the audit log, the last 40 sign-ins and the last 10 refused tries, so refused tries never push
+// the audit log, the last 40 sign-ins and confirmations and the last 10 refused tries, so refused tries never push
 // sign-ins out of the first list. Your account › Security and an owner's view of someone both use them.
 
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { h } from "../dom";
 import type { Role } from "../session";
 
 interface SignIn {
+  action: "sign_in" | "reauth";
   target: string;
   /** The name of the passkey used, while it is still on the account. */
   passkey_label: string | null;
@@ -59,6 +60,8 @@ function reason(row: SignIn, of: SignInsOf): string {
   return row.target.startsWith("passkey") ? "Passkey not accepted" : "Refused";
 }
 
+const result = (row: SignIn): string => (row.action === "reauth" ? "Confirmed" : row.target === "invite" ? "Joined" : "Signed in");
+
 function table(label: string, columns: string[], body: HTMLTableSectionElement): HTMLElement {
   return h("div", { class: ["panel", "panel-scroll"] }, h("table", { class: ["tbl", "tbl-bold-head"], "aria-label": label }, h("thead", {}, h("tr", {}, columns.map((title) => h("th", { scope: "col" }, title)))), body));
 }
@@ -83,7 +86,7 @@ export function signInSections(of: SignInsOf, readOnlyNote?: string): HTMLElemen
   void api
     .get<{ signIns: SignIn[] }>(`/users/${encodeURIComponent(of.userId)}/sign-ins`)
     .then(({ signIns }) => {
-      const worked = signIns.filter((row) => row.outcome === "done").map((row) => rowOf(row, row.target === "invite" ? "Joined" : "Signed in"));
+      const worked = signIns.filter((row) => row.outcome === "done").map((row) => rowOf(row, result(row)));
       const failed = signIns.filter((row) => row.outcome !== "done").map((row) => rowOf(row, h("span", { class: "acc-refused" }, reason(row, of))));
       done.replaceChildren(...(worked.length ? worked : [messageRow("No sign-ins yet.", COLUMNS_DONE.length)]));
       refused.replaceChildren(...(failed.length ? failed : [messageRow("No refused tries.", COLUMNS_REFUSED.length)]));

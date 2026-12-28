@@ -4,16 +4,17 @@
 // (src/auth/email-change.ts).
 
 import { api } from "../api";
+import { saveColours } from "../components/colour-switch";
 import { ACCOUNT_SECURITY_PATH, accountHead } from "../components/people-account";
 import { type ProfileData, profileForm } from "../components/people-profile";
 import { withRecentSignIn } from "../components/reauth";
-import { group, groupsSkeleton, inputRow, loadingAfterDelay, twoColumns } from "../components/settings-rows";
+import { group, groupsSkeleton, inputRow, loadingAfterDelay, twoColumns, whileLocked } from "../components/settings-rows";
 import { busy, button, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
 import { h, replace, uid } from "../dom";
 import { icon, type IconName } from "../icons";
-import { navigate, type Screen } from "../router";
-import { type AdminTheme, applyTheme, session } from "../session";
-import { refreshRail } from "../shell";
+import { navigate, navigateFromHere, screenGuard, type Screen } from "../router";
+import { type AdminTheme, applyTheme, changeMe, currentTheme, session } from "../session";
+import { redrawRail, refreshRail } from "../shell";
 
 const COLOURS: { value: AdminTheme; label: string; icon: IconName }[] = [
   { value: "light", label: "Light", icon: "light" },
@@ -27,17 +28,13 @@ let unsaved: () => boolean = () => false;
 function coloursGroup(): HTMLElement {
   const labelId = uid("colours");
   const name = uid("colours");
-  const current = session.me?.adminTheme ?? "auto";
+  const current = currentTheme();
   const choose = async (theme: AdminTheme) => {
-    if (!session.me) return;
-    session.me.adminTheme = theme;
     applyTheme(theme);
-    try {
-      await api.put("/me", { name: session.me.name, adminTheme: theme });
-      await refreshRail();
-    } catch (error) {
-      toast(errorMessage(error), "error");
-    }
+    if (session.me) session.me.adminTheme = theme;
+    // The rail's colour switch shows the choice too.
+    redrawRail();
+    await saveColours(theme);
   };
   const choices = h(
     "div",
@@ -52,13 +49,14 @@ function coloursGroup(): HTMLElement {
 /** Asks for the new address; it changes only once the link mailed to it is opened. */
 async function requestEmailChange(holder: HTMLElement, field: HTMLInputElement, newEmail: string): Promise<boolean> {
   try {
-    const requested = await withRecentSignIn(() => api.post("/account/email", { email: newEmail }), "Changing your sign-in email");
+    const requested = await whileLocked(holder, () => withRecentSignIn(() => api.post("/account/email", { email: newEmail }), "Changing your sign-in email"));
     if (!requested) return false;
   } catch (error) {
     if (showFieldError(holder, error, { email: field })) return false;
     throw error;
   }
-  field.value = session.me!.email;
+  // Someone who stayed to copy after their session ended keeps the address they typed.
+  if (session.me) field.value = session.me.email;
   return true;
 }
 
@@ -73,34 +71,42 @@ function draw(holder: HTMLElement, profile: ProfileData): void {
     void busy(save, async () => {
       // The counter already says why; the server refuses it too.
       if (form.bioOver()) return void form.focusBio();
+      const go = navigateFromHere();
+      const stillHere = screenGuard();
+      // What is saved is what the form held when Save changes was pressed, with the photo on its way.
+      if (!(await whileLocked(holder, form.photoReady)) || !stillHere()) return;
       const wanted = form.read();
+      // An emptied address is sent as well: the server says what is wrong with it.
+      const newEmail = emailChanged ? email.input.value.trim().toLowerCase() : null;
       if (form.changed()) {
         try {
-          await api.put("/me/profile", wanted);
+          await whileLocked(holder, () => api.put("/me/profile", wanted));
         } catch (error) {
           if (form.showError(error)) return;
           throw error;
         }
-        me.name = wanted.name;
-        await refreshRail();
+        // The email change that follows can still be refused or cancelled, and the form then stays.
+        form.savedAs(wanted);
+        changeMe("name", wanted.name, true);
+        await whileLocked(holder, refreshRail);
       }
-      const newEmail = email.input.value.trim().toLowerCase();
-      if (emailChanged && !(await requestEmailChange(holder, email.input as HTMLInputElement, newEmail))) return;
-      toast(emailChanged ? `Saved. Open the link we sent to ${newEmail} to finish changing your email.` : "Saved.");
+      // Someone who left meanwhile was asked about the unsaved address and gave it up.
+      if (newEmail !== null && !stillHere()) return;
+      if (newEmail !== null && !(await requestEmailChange(holder, email.input as HTMLInputElement, newEmail))) return;
+      toast(newEmail !== null ? `Saved. Open the link we sent to ${newEmail} to finish changing your email.` : "Saved.");
+      if (!stillHere()) return;
       // Drawn again from what the server stored, so the form's starting point is the saved profile.
       unsaved = () => false;
-      reloadProfile();
+      void go("/account", { replace: true });
     }),
   );
   replace(holder, ...accountHead("profile", [save]), twoColumns([...form.groups, coloursGroup()]));
 }
 
-const reloadProfile = () => void navigate("/account", { replace: true });
-
 const screen: Screen = {
   rail: "account",
   leaveWarning: () => (unsaved() ? "Your changes are not saved. Leave without saving?" : null),
-  render({ query }) {
+  render({ query, isCurrent }) {
     unsaved = () => false;
     const holder = h("div", { class: "set-stack" });
     if (!session.me) return holder;
@@ -114,7 +120,7 @@ const screen: Screen = {
       .get<{ profile: ProfileData }>("/me/profile")
       .then(({ profile }) => {
         stopLoading();
-        draw(holder, profile);
+        if (isCurrent()) draw(holder, profile);
       })
       .catch((error: unknown) => {
         stopLoading();

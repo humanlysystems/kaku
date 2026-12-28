@@ -59,7 +59,7 @@ export function conflictPanel(options: ConflictOptions): HTMLElement {
       h("span", {}, h("strong", {}, `${name} saved a newer version at ${when.replace(/^Today, /, "")}`), " while you were editing, so your last change was not saved. Compare the two and choose which to keep."),
     ),
     h("h1", { class: "ed-conf-title" }, `${options.mine.title || "Untitled"}: compare versions`),
-    h("p", { class: "ed-conf-sub" }, changedBlocks === 1 ? `Only the paragraph that differs is shown. The rest of the ${options.kind} is the same in both.` : `Only the parts that differ are shown. The rest of the ${options.kind} is the same in both.`),
+    h("p", { class: "ed-conf-sub" }, changedBlocks === 1 ? `Only the paragraph that differs is shown. Settings such as the cover, tags or excerpt can differ as well.` : `Only the parts that differ are shown. Settings such as the cover, tags or excerpt can differ as well.`),
     h("div", { class: "ed-conf-cols" }, side(`Saved by ${name}`, `${when} · the newest saved version`, "before"), side("Your version", "Not saved yet", "after")),
     h(
       "div",

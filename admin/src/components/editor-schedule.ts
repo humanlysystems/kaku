@@ -3,6 +3,8 @@
 
 import { ApiError } from "../api";
 import { h, uid } from "../dom";
+import { hold } from "../holds";
+import { markUnsent } from "../idle";
 import { can, refreshSiteTimeZone } from "../session";
 import { busy, button, notice } from "./ui";
 
@@ -79,6 +81,8 @@ export function chooseTimeCard(options: ChooseTimeOptions): HTMLElement {
   const drawFreezeNote = () =>
     (freezeNote.textContent = `Kaku saves the changes exactly as they are now. Edits you make after scheduling stay unpublished at ${timeInput.value || "that time"} unless you schedule again.`);
   timeInput.addEventListener("input", drawFreezeNote);
+  // The server gets the time only with Schedule.
+  for (const [input, value] of [[dateInput, start.date], [timeInput, start.time]] as const) input.addEventListener("input", () => markUnsent(input, input.value !== value));
   drawFreezeNote();
   const error = h("div", { class: "ed-sched-error" });
   const schedule = button("Schedule", () => {
@@ -105,43 +109,51 @@ export interface ScheduledOptions {
   zone: { zone: string; isSite: boolean };
   sectionName: string;
   liveSince: string | null;
-  /** Set when the working copy was saved after scheduling: when the scheduled copy was saved, and what the entry is. */
-  editedSince: { savedAt: string; noun: string } | null;
+  /** Set when the working copy was saved after scheduling: when the scheduled copy was saved, if that is known, and what the entry is. */
+  editedSince: { savedAt: string | null; noun: string } | null;
   onAgain: () => Promise<void>;
   onChangeTime: () => void;
   onPublishNow: () => Promise<void>;
   onCancelSchedule: () => Promise<void>;
   onUnpublish: () => void;
   /** After a cancel that came too late: reload the entry, which is now published. */
-  onKeepPublished: () => void;
+  onKeepPublished: () => Promise<void>;
 }
+
+/** The changes went live before the cancel reached the site. */
+export const isTooLate = (error: unknown): boolean => error instanceof ApiError && error.body.code === "already_published";
 
 /** Card 3: the cancel reached the site after the changes went live. */
 function tooLateCard(options: ScheduledOptions): HTMLElement {
   const titleId = uid("late");
   const bodyId = `${titleId}-body`;
+  const keep: HTMLButtonElement = button("Keep it published", () => void busy(keep, options.onKeepPublished));
   return h(
     "div",
     { class: ["ed-sched-card", "ed-sched-late"], role: "alertdialog", "aria-labelledby": titleId, "aria-describedby": bodyId },
     h("h2", { class: "ed-sched-title", id: titleId }, `The changes to “${options.title}” were already published`),
     h("p", { class: "ed-sched-text", id: bodyId }, `They went live at ${zonedInputs(options.scheduledFor, options.zone.zone).time}, before the cancel reached the site, so the schedule could not be cancelled. To go back, restore the earlier version from Revisions and publish it, or unpublish the post.`),
-    h("div", { class: "ed-sched-actions" }, button("Keep it published", options.onKeepPublished), button("Unpublish…", options.onUnpublish, { kind: "btn2" })),
+    h("div", { class: "ed-sched-actions" }, keep, button("Unpublish…", options.onUnpublish, { kind: "btn2" })),
   );
 }
 
 /** Card 2: already scheduled. */
 export function scheduledCard(options: ScheduledOptions): HTMLElement {
   const card = h("div", { class: "ed-sched-card" });
-  const again = button("Schedule again with edits", () => void busy(again, options.onAgain));
-  const now = button("Publish now", () => void busy(now, options.onPublishNow), { kind: "btn2" });
-  const cancel = button(
+  /** One of these at a time: a second one would take in what is typed after it was pressed. */
+  const alone = (control: HTMLButtonElement, action: () => Promise<void>) => {
+    void busy(control, action).finally(hold([card]));
+  };
+  const again: HTMLButtonElement = button("Schedule again with edits", () => alone(again, options.onAgain));
+  const now: HTMLButtonElement = button("Publish now", () => alone(now, options.onPublishNow), { kind: "btn2" });
+  const cancel: HTMLButtonElement = button(
     "Cancel schedule",
     () =>
-      void busy(cancel, async () => {
+      alone(cancel, async () => {
         try {
           await options.onCancelSchedule();
         } catch (error) {
-          if (!(error instanceof ApiError && error.body.code === "already_published")) throw error;
+          if (!isTooLate(error)) throw error;
           card.replaceWith(tooLateCard(options));
         }
       }),
@@ -158,7 +170,7 @@ export function scheduledCard(options: ScheduledOptions): HTMLElement {
       options.liveSince ? `Until then visitors see the version live since ${options.liveSince}.` : "Until then it is not on the site.",
     ),
     options.editedSince
-      ? h("p", { class: ["ed-sched-text", "ed-sched-small", "ed-sched-note"], role: "note" }, `You have edited the ${options.editedSince.noun} since you scheduled the changes. The scheduled copy is the one saved on ${options.editedSince.savedAt}; schedule again to include your edits.`)
+      ? h("p", { class: ["ed-sched-text", "ed-sched-small", "ed-sched-note"], role: "note" }, `You have edited the ${options.editedSince.noun} since you scheduled the changes. ${options.editedSince.savedAt ? `The scheduled copy is the one saved on ${options.editedSince.savedAt}; schedule` : "Schedule"} again to include your edits.`)
       : "",
     h("div", { class: "ed-sched-actions" }, again, button("Change time", options.onChangeTime, { kind: "btn2" }), now, cancel),
     h("span", { class: "hint" }, options.liveSince ? "Cancelling keeps the live version and leaves your changes unpublished." : "Cancelling leaves the post as a draft."),

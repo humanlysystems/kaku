@@ -209,7 +209,7 @@ const listSchema = group("The entries on this page of the list.", {
 function optionsSchema(manifest: ThemeManifest): ObjectSchema {
   const fields: Record<string, FieldSchema> = {};
   for (const option of manifest.options ?? []) fields[option.name] = typeof option.values[0] === "boolean" ? yesNo(option.label, String(option.values[0])) : text(`${option.label}: ${option.values.join(", ")}.`, String(option.values[0] ?? ""));
-  return group("The theme's own options from theme.json, as Appearance › Style sets them.", fields);
+  return group("The theme's own options from theme.json, at their first values.", fields);
 }
 
 function commonFields(manifest: ThemeManifest): Record<string, FieldSchema> {
@@ -230,8 +230,8 @@ function commonFields(manifest: ThemeManifest): Record<string, FieldSchema> {
       showCredit: yesNo("The Built with Kaku switch.", "true"),
       showReadingTime: yesNo("The Settings › Reading switch for reading time on posts.", "true"),
       tags: list(
-        "Every tag with published posts, in alphabetical order, with how many posts carry it.",
-        group("One tag.", { label: text("The tag's name.", "walking"), url: url("Its archive's address.", "/tag/walking"), count: number("Published posts with this tag.", "9"), ariaCurrent: text('"page" on that tag\'s own archive, else empty. Write it as aria-current.', "") }),
+        "Every tag in use on the site, in alphabetical order, with how many published posts, notes and projects carry it.",
+        group("One tag.", { label: text("The tag's name.", "walking"), url: url("Its archive's address.", "/tag/walking"), count: number("Published posts, notes and projects with this tag.", "9"), ariaCurrent: text('"page" on that tag\'s own archive, else empty. Write it as aria-current.', "") }),
       ),
     }),
     menus: group("The two menus. Links that are not safe addresses are already left out.", {
@@ -324,7 +324,7 @@ export function templateSchema(name: TemplateName, manifest: ThemeManifest): Obj
         },
       );
     case "tag":
-      return group("A tag's archive, one page of it.", { ...common, tag: group("The tag.", { name: text("The tag's name.", "mornings"), url: url("Its archive's address.", "/tag/mornings"), count: number("Published posts with this tag.", "14") }), list: listSchema });
+      return group("A tag's archive, one page of it.", { ...common, tag: group("The tag.", { name: text("The tag's name.", "mornings"), url: url("Its archive's address.", "/tag/mornings"), count: number("Published posts, notes and projects with this tag.", "14") }), list: listSchema });
     case "not-found":
       return group("The 404 page.", { ...common, notFound: group("Where a visitor with a broken link may have meant to go.", { sections: list("The menu's links to section lists.", group("One link.", { label: text("The link's text.", "Writing"), url: url("Its address.", "/blog"), nameInSentence: text("The text as it reads inside a sentence.", "writing") })) }) });
   }

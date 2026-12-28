@@ -3,17 +3,20 @@
 
 import { api, ApiError } from "../api";
 import { clockDayTime, formatDateTime } from "../components/format";
+import { itemActions } from "../components/item-actions";
+import { newestLoad } from "../components/lists-loading";
 import { displayName, ROLE_CHOICES, ROLE_LABEL } from "../components/people-format";
 import { withRecentSignIn } from "../components/reauth";
 import { saveSecurity } from "../components/settings-security";
-import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, twoColumns } from "../components/settings-rows";
+import { asideCard, group, groupsSkeleton, inputRow, loadingAfterDelay, selectRow, twoColumns, whileLocked } from "../components/settings-rows";
 import { changedFields } from "../components/settings-save";
 import { confirmPasskeyRule, signInSwitches } from "../components/signin-rules";
 import type { SettingsData } from "../components/settings-types";
 import { avatar, busy, button, emptyState, errorMessage, notice, pageHead, showFieldError, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { icon } from "../icons";
-import { href, navigate, type Screen } from "../router";
+import { forgetField } from "../idle";
+import { href, type Screen } from "../router";
 import { can, type Role, session } from "../session";
 
 interface Person {
@@ -88,17 +91,22 @@ function personRow(person: Person): HTMLElement {
 
 const inviteStatus = (invite: Invite) => (invite.delivery_status === "failed" ? h("span", { class: ["pill", "pill-danger"] }, "Invite not delivered") : h("span", { class: ["pill", "pill-muted"] }, "Invited"));
 
-async function resendInvite(invite: Invite, control: HTMLButtonElement | null, reload: () => void): Promise<void> {
-  await busy(control, async () => {
+/** Reads the people and invites again and draws only their table, so the invite form and an open question stay. */
+type Reload = () => Promise<void>;
+type RunAction = ReturnType<typeof itemActions>;
+const inviteActions = (invite: Invite, area: HTMLElement, reload: Reload): RunAction => itemActions(`invite/${invite.id}`, area, reload);
+
+async function resendInvite(invite: Invite, run: RunAction, control: HTMLButtonElement, reload: Reload): Promise<void> {
+  await run(control, async () => {
     const result = await withRecentSignIn(() => api.post(`/invites/${invite.id}/resend`), "Sending an invite");
     if (!result) return;
     toast(`Invite sent again to ${invite.email}.`);
-    reload();
+    await reload();
   });
 }
 
-async function cancelInvite(invite: Invite, control: HTMLButtonElement, reload: () => void): Promise<void> {
-  await busy(control, async () => {
+async function cancelInvite(invite: Invite, run: RunAction, control: HTMLButtonElement, reload: Reload): Promise<void> {
+  await run(control, async () => {
     try {
       await api.delete(`/invites/${invite.id}`);
       toast(`Invite to ${invite.email} cancelled.`);
@@ -107,25 +115,29 @@ async function cancelInvite(invite: Invite, control: HTMLButtonElement, reload: 
       if (!(error instanceof ApiError && error.status === 409)) throw error;
       toast(error.message, "error");
     }
-    reload();
+    await reload();
   });
 }
 
-function inviteRow(invite: Invite, reload: () => void): HTMLElement {
-  const resend: HTMLButtonElement = button("Resend", () => void resendInvite(invite, resend, reload), { kind: "btn2", extraClass: "ppl-small-btn" });
+function inviteRow(invite: Invite, reload: Reload): HTMLElement {
+  const resend: HTMLButtonElement = button("Resend", () => void resendInvite(invite, run, resend, reload), { kind: "btn2", extraClass: "ppl-small-btn" });
   resend.setAttribute("aria-label", `Resend invite to ${invite.email}`);
-  const cancel: HTMLButtonElement = button("Cancel", () => void cancelInvite(invite, cancel, reload), { kind: "btn-quiet", extraClass: "ppl-small-btn" });
+  const cancel: HTMLButtonElement = button("Cancel", () => void cancelInvite(invite, run, cancel, reload), { kind: "btn-quiet", extraClass: "ppl-small-btn" });
   cancel.setAttribute("aria-label", `Cancel invite to ${invite.email}`);
-  return h("tr", {}, h("td", {}, personCell(invite.email, invite.email)), h("td", {}, ROLE_LABEL[invite.role]), h("td", {}, "—"), h("td", {}, "—"), h("td", {}, inviteStatus(invite)), h("td", { class: "end" }, h("span", { class: "ppl-actions" }, resend, cancel)));
+  const row = h("tr", {}, h("td", {}, personCell(invite.email, invite.email)), h("td", {}, ROLE_LABEL[invite.role]), h("td", {}, "—"), h("td", {}, "—"), h("td", {}, inviteStatus(invite)), h("td", { class: "end" }, h("span", { class: "ppl-actions" }, resend, cancel)));
+  const run = inviteActions(invite, row, reload);
+  return row;
 }
 
 /** The red note under the table for an invite whose email did not go through. */
-function failedInviteNote(invite: Invite, reload: () => void): HTMLElement {
-  const resend: HTMLButtonElement = button("Resend invite", () => void resendInvite(invite, resend, reload));
-  return h("div", { class: "ppl-failed", role: "alert" }, h("strong", {}, `${invite.email}’s invite wasn’t delivered.`), " The email could not be delivered. Check the address for a typo, then resend the invite.", h("span", { class: "ppl-failed-actions" }, resend));
+function failedInviteNote(invite: Invite, reload: Reload): HTMLElement {
+  const resend: HTMLButtonElement = button("Resend invite", () => void resendInvite(invite, run, resend, reload));
+  const note = h("div", { class: "ppl-failed", role: "alert" }, h("strong", {}, `${invite.email}’s invite wasn’t delivered.`), " The email could not be delivered. Check the address for a typo, then resend the invite.", h("span", { class: "ppl-failed-actions" }, resend));
+  const run = inviteActions(invite, note, reload);
+  return note;
 }
 
-function peopleTable(data: UsersData, reload: () => void): HTMLElement {
+function peopleTable(data: UsersData, reload: Reload): HTMLElement {
   const failed = data.invites.filter((invite) => invite.delivery_status === "failed");
   return h(
     "section",
@@ -134,14 +146,14 @@ function peopleTable(data: UsersData, reload: () => void): HTMLElement {
       "table",
       { class: ["tbl", "tbl-bold-head"] },
       h("caption", { class: "vh" }, "People who can sign in"),
-      h("thead", {}, h("tr", {}, ["Person", "Role", "Signs in with", "Last sign-in", "Status"].map((title) => h("th", { scope: "col" }, title)), h("th", { scope: "col" }, h("span", { class: "vh" }, "Actions")))),
+      h("thead", {}, h("tr", {}, ["Person", "Role", "Signs in with", "Last active", "Status"].map((title) => h("th", { scope: "col" }, title)), h("th", { scope: "col" }, h("span", { class: "vh" }, "Actions")))),
       h("tbody", {}, data.users.map(personRow), data.invites.map((invite) => inviteRow(invite, reload))),
     ),
     failed.map((invite) => failedInviteNote(invite, reload)),
   );
 }
 
-function inviteForm(reload: () => void): HTMLElement {
+function inviteForm(reload: Reload): HTMLElement {
   const email = inputRow("Email address", undefined, "", { type: "email", placeholder: "name@example.com", autocomplete: "off", max: 254 });
   const role = selectRow("Role", undefined, "author", ROLE_CHOICES, "set-select-role");
   const send = button("Send invite", () => undefined, { type: "submit" });
@@ -153,12 +165,20 @@ function inviteForm(reload: () => void): HTMLElement {
       onsubmit: (event: SubmitEvent) => {
         event.preventDefault();
         if (!(email.input as HTMLInputElement).reportValidity()) return;
+        const invited = { email: email.input.value.trim(), role: role.select.value };
         void busy(send, async () => {
           try {
-            const result = await withRecentSignIn(() => api.post("/users/invite", { email: email.input.value.trim(), role: role.select.value }), "Inviting someone");
+            const result = await whileLocked([email.element, role.element], () => withRecentSignIn(() => api.post("/users/invite", invited), "Inviting someone"));
             if (!result) return;
-            toast(`Invite sent to ${email.input.value.trim()}.`);
-            reload();
+            toast(`Invite sent to ${invited.email}.`);
+            // On a page kept for copying another address may have been typed meanwhile.
+            if (email.input.value.trim() === invited.email) {
+              email.input.value = "";
+              role.select.value = "author";
+              forgetField(email.input);
+              forgetField(role.select);
+            }
+            await reload();
           } catch (error) {
             if (!showFieldError(form, error, { email: email.input, role: role.select })) throw error;
           }
@@ -178,16 +198,20 @@ const invitesOffNote = ({ title, text }: { title: string; text: string }): HTMLE
 /** The sign-in switches from Settings › Security, saved as soon as one changes. */
 function signInRules(data: SettingsData): HTMLElement {
   const rules = signInSwitches(data.settings.security, "Off: once owners have a passkey, only that signs them in. Editors and authors can use emailed codes until they add a passkey.");
+  for (const input of [rules.everyone, rules.ownerCodes]) input.dataset.savesAtOnce = "";
   const save = async (done: () => string) => {
     const wanted = changedFields<SettingsData["settings"]["security"]>(data.settings.security, rules.value());
+    // From before the question, which reads the people first: a second change would ask or save over this one.
+    rules.setBusy(true);
     try {
       if (wanted.requirePasskeys) {
         // The switches keep showing the stored rules until the owner has confirmed the new one.
         rules.show(data.settings.security);
+        rules.setBusy(true);
         if (!(await confirmPasskeyRule())) return;
         rules.show({ ...data.settings.security, ...wanted });
+        rules.setBusy(true);
       }
-      rules.setBusy(true);
       const stored = await saveSecurity(data.settings.security, wanted);
       if (stored) {
         Object.assign(data.settings.security, stored);
@@ -195,12 +219,13 @@ function signInRules(data: SettingsData): HTMLElement {
       }
     } catch (error) {
       toast(errorMessage(error), "error");
+    } finally {
+      // Shows what is stored: the new rules, or the old ones when the person cancels or the server refuses.
+      rules.show(data.settings.security);
+      rules.setBusy(false);
     }
-    // Shows what is stored: the new rules, or the old ones when the person cancels or the server refuses.
-    rules.show(data.settings.security);
-    rules.setBusy(false);
   };
-  rules.everyone.addEventListener("change", () => void save(() => (data.settings.security.requirePasskeys ? "Everyone must use a passkey." : "Editors and authors can sign in with emailed codes.")));
+  rules.everyone.addEventListener("change", () => void save(() => (data.settings.security.requirePasskeys ? "Everyone must use a passkey." : "Editors and authors can sign in with emailed codes until they add a passkey.")));
   rules.ownerCodes.addEventListener("change", () => void save(() => (data.settings.security.ownerEmailCodes ? "Owners can sign in with emailed codes." : "Owners who have a passkey sign in with it only.")));
   return group("Sign-in rules", rules.rows);
 }
@@ -230,15 +255,32 @@ function asideCards(): HTMLElement[] {
 
 const screen: Screen = {
   rail: "users",
-  render() {
+  render({ isCurrent }) {
     if (!can("users")) return h("div", { class: "panels" }, pageHead("Users"), h("section", { class: "panel" }, emptyState("Only owners manage users", "Your own passkeys and sessions are in Your account.")));
     const holder = h("div", { class: "set-stack" });
-    const reload = () => void navigate("/users", { replace: true });
+    let table: HTMLElement | null = null;
+    const inOrder = newestLoad();
+    const reload: Reload = () =>
+      inOrder(async (isNewest) => {
+        // Nothing is read for a page left or kept for copying after its session.
+        if (!isCurrent() || !session.me) return;
+        try {
+          const people = await api.get<UsersData>("/users");
+          if (!isNewest() || !isCurrent() || !table) return;
+          const next = peopleTable(people, reload);
+          table.replaceWith(next);
+          table = next;
+        } catch (error) {
+          if (isNewest() && isCurrent()) toast(errorMessage(error), "error");
+        }
+      });
     const stopLoading = loadingAfterDelay(holder, "Loading users", groupsSkeleton);
     Promise.all([api.get<UsersData>("/users"), api.get<SettingsData>("/settings")])
       .then(([people, settings]) => {
         stopLoading();
-        replace(holder, pageHead("Users"), twoColumns([peopleTable(people, reload), people.invitesOff ? invitesOffNote(people.invitesOff) : inviteForm(reload), signInRules(settings)], asideCards(), { wide: true }));
+        if (!isCurrent()) return;
+        table = peopleTable(people, reload);
+        replace(holder, pageHead("Users"), twoColumns([table, people.invitesOff ? invitesOffNote(people.invitesOff) : inviteForm(reload), signInRules(settings)], asideCards(), { wide: true }));
       })
       .catch((error: unknown) => {
         stopLoading();

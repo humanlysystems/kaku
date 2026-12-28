@@ -8,7 +8,8 @@ this format. Kaku writes this reference from the same rules it checks themes wit
 THE FOLDER
 
 theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
-                    fonts, layouts, imageShape, noImage, menuDefault, textCase, motion, homeDefault,
+                    fonts, layouts, imageShape, noImage, menuDefault, menuPlaces, textCase, motion,
+                    homeDefault,
                     socialLinks and options
 templates/          base.html, home.html, post.html, page.html, project.html, note.html,
                     list.html, notes.html, tag.html, author.html, search.html, not-found.html
@@ -22,9 +23,9 @@ the way WordPress's do: project.html falls back to post.html; page.html falls ba
 note.html falls back to post.html; notes.html falls back to list.html; tag.html falls back to
 list.html; author.html falls back to list.html; search.html falls back to list.html.
 
-theme.json options: up to 12 switches and choices shown in Appearance › Style, each written as
-{"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false,
-true] for a switch. The first value is the default. Templates read them as {{options.<name>}}.
+theme.json options: up to 12 switches and choices, each written as {"name": "photoSide", "label":
+"Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates
+read them as {{options.<name>}}. Appearance has no control for them, so each keeps its first value.
 
 A stylesheet loads only the theme's own files: url() must name a file under assets/, written
 relative to the stylesheet, and @import is refused. Scripts under assets/scripts load on every page
@@ -209,14 +210,14 @@ site.showCredit (boolean)
 site.showReadingTime (boolean)
     The Settings › Reading switch for reading time on posts. Example: true
 site.tags (list)
-    Every tag with published posts, in alphabetical order, with how many posts carry it. Repeat it
-    with {{#each}}; inside, each item's fields are named on their own.
+    Every tag in use on the site, in alphabetical order, with how many published posts, notes and
+    projects carry it. Repeat it with {{#each}}; inside, each item's fields are named on their own.
 site.tags[].label (text)
     The tag's name. Example: walking
 site.tags[].url (url)
     Its archive's address. Example: /tag/walking
 site.tags[].count (number)
-    Published posts with this tag. Example: 9
+    Published posts, notes and projects with this tag. Example: 9
 site.tags[].ariaCurrent (text)
     "page" on that tag's own archive, else empty. Write it as aria-current. Example:
 menus (group)
@@ -276,7 +277,7 @@ menus.footerContact.url (url)
 menus.footerContact.ariaCurrent (text)
     "page" on the contact page, else empty. Example:
 options (group)
-    The theme's own options from theme.json, as Appearance › Style sets them.
+    The theme's own options from theme.json, at their first values.
 page (group)
     The page being drawn.
 page.path (text)
@@ -794,7 +795,7 @@ tag.name (text)
 tag.url (url)
     Its archive's address. Example: /tag/mornings
 tag.count (number)
-    Published posts with this tag. Example: 14
+    Published posts, notes and projects with this tag. Example: 14
 list (group)
     The entries on this page of the list.
 list.entries (list)

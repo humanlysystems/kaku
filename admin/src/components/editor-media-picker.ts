@@ -73,8 +73,11 @@ export interface ManyPickOptions {
   title: string;
   /** At most this many may be chosen, the room left in the gallery. */
   limit: number;
-  /** Picks files from the computer and uploads them; resolves with the uploaded images. */
-  upload: () => Promise<MediaItem[]>;
+  /**
+   * Picks files from the computer and uploads them; resolves with the uploaded images. `isWanted` turns false once the picker was
+   * cancelled. `onPicked` runs once files were chosen: a browser may not say that its file dialog was cancelled.
+   */
+  upload: (isWanted: () => boolean, onPicked: () => void) => Promise<MediaItem[]>;
 }
 
 /**
@@ -91,18 +94,22 @@ export function pickManyFromMedia(options: ManyPickOptions): Promise<MediaItem[]
     const chosen: MediaItem[] = [];
     let page = 0;
     let shown = 0;
+    let isOpen = true;
     const close = (items: MediaItem[]) => {
+      isOpen = false;
       dialog.close();
       dialog.remove();
       resolve(items);
     };
+    /** Files on their way: they are added together with what is ticked, so the dialog waits for them. */
+    let isUploading = false;
     const add = button("Add photos", () => close(chosen), { disabled: true });
     const toggle = (item: MediaItem, control: HTMLElement) => {
       const at = chosen.findIndex((picked) => picked.id === item.id);
       if (at >= 0) chosen.splice(at, 1);
       else if (chosen.length < options.limit) chosen.push(item);
       control.setAttribute("aria-pressed", String(chosen.some((picked) => picked.id === item.id)));
-      add.disabled = chosen.length === 0;
+      add.disabled = isUploading || chosen.length === 0;
       add.textContent = chosen.length ? `Add ${chosen.length} ${chosen.length === 1 ? "photo" : "photos"}` : "Add photos";
     };
     const more = button("Show more", () => void loadPage(), { kind: "btn2" });
@@ -128,12 +135,18 @@ export function pickManyFromMedia(options: ManyPickOptions): Promise<MediaItem[]
         more.disabled = false;
       }
     }
-    const upload = button(
+    const holdFor = (uploading: boolean) => {
+      isUploading = upload.disabled = uploading;
+      add.disabled = isUploading || chosen.length === 0;
+    };
+    const upload: HTMLButtonElement = button(
       "Upload images",
-      () =>
-        void options.upload().then((items) => {
-          if (items.length) close([...chosen, ...items].slice(0, options.limit));
-        }),
+      () => {
+        void options
+          .upload(() => isOpen, () => holdFor(true))
+          .then((items) => void (items.length && close([...chosen, ...items].slice(0, options.limit))))
+          .finally(() => holdFor(false));
+      },
       { kind: "btn2", icon: "upload" },
     );
     dialog.append(

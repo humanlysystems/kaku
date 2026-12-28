@@ -1,5 +1,6 @@
 // Messages from the contact form (comments are in comments.ts).
 
+import { containsSql } from "../db/search";
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability } from "./context";
 import { conflict, json, notFound, readJson } from "../http/respond";
@@ -27,9 +28,8 @@ async function listMessages(context: ApiContext): Promise<Response> {
   // Search looks in the sender's name and address and in the message, original or translated.
   const search = (params.get("q") ?? "").trim().slice(0, SEARCH_MAX);
   if (search) {
-    conditions.push("(name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR COALESCE(body_translated, '') LIKE ? ESCAPE '\\')");
-    const pattern = `%${search.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
-    bindings.push(pattern, pattern, pattern, pattern);
+    conditions.push(`(${["name", "email", "body", "body_translated"].map((column) => containsSql(column)).join(" OR ")})`);
+    bindings.push(search, search, search, search);
   }
   const where = conditions.join(" AND ");
   const [rows, counts] = await context.env.DB.batch<Record<string, unknown>>([
@@ -52,9 +52,10 @@ async function updateMessage(context: ApiContext, params: Record<string, string>
     const current = await DB.prepare("SELECT status, note FROM messages WHERE id = ?").bind(params.id).first<{ status: string; note: string | null }>();
     if (!current) throw notFound();
     const noteChanged = note !== null && note !== (current.note ?? "");
-    if (status === current.status && !noteChanged) return json({ ok: true });
-    // The admin marks a new message read when someone opens it; that is reading, not a change to record.
-    const onlyOpened = current.status === "new" && status === "read" && !noteChanged;
+    // The admin marks a new message read when someone opens it; that is reading, not a change to record. It moves
+    // only a new message: the list it was opened from can be older than someone's Archive or Spam.
+    const onlyOpened = status === "read" && !noteChanged;
+    if (!noteChanged && (status === current.status || (onlyOpened && current.status !== "new"))) return json({ ok: true });
     const guard = stillAsRead(params.id, current.status, current.note);
     const results = await DB.batch([
       ...(onlyOpened ? [] : [auditFor(context, { action: "message_updated", target: `${params.id}:${status}`, outcome: "done" }, guard)]),

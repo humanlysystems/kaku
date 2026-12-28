@@ -8,16 +8,19 @@ import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DAY_MS } from "../src/config";
 import { deleteDraft, type EntryRow } from "../src/content/entries";
+import { publishNow } from "../src/content/publish";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
 import { runCron } from "../src/cron";
 import { removeOrphanFiles } from "../src/media/cleanup";
 import { forgetPointer } from "../src/publisher/pointer";
 import { forgetLists } from "../src/publisher/serve";
+import { recordOp } from "../src/publisher/ops";
+import { settleEntries } from "../src/publisher/state";
 import { menusChange, settingsChange } from "../src/publisher/site-changes";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { renderSite } from "../src/render/site";
 import { MANIFESTS } from "../themes/manifests";
-import { addUser, call, signedInAs } from "./helpers";
+import { addUser, call, signedInAs, publishEntry } from "./helpers";
 import { photo, plain, stored } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -170,11 +173,106 @@ describe("publishing", () => {
     expect((await call(`/ctrl/api/site-versions/${withPost?.id}/make-live`, { cookie, body: {} })).status).toBe(202);
     await settle();
     expect((await call("/comes-back")).status).toBe(200);
+    // Published again, it is unpublished before it goes to the bin.
+    const refused = await call(`/ctrl/api/entries/${post.id}`, { method: "DELETE", cookie });
+    expect([refused.status, (await json<{ message: string }>(refused)).message]).toEqual([409, "Unpublish this entry before deleting it."]);
 
     const again = await call(`/ctrl/api/entries/${post.id}/unpublish`, { cookie, body: { version: await currentVersion(cookie, post.id) } });
     expect(again.status).toBe(200);
+    // Unpublished is enough, also before the site has taken that in.
+    expect((await call(`/ctrl/api/entries/${post.id}`, { method: "DELETE", cookie })).status).toBe(200);
     await settle();
     expect((await call("/comes-back")).status).toBe(404);
+  });
+
+  it("sets entries right that an earlier Make live left with another status, and leaves waiting operations alone", async () => {
+    const cookie = await signedInAs("make-live-repair@example.com", "owner");
+    const made = async (slug: string) => {
+      const post = await newEntry(cookie);
+      const version = await save(cookie, post.id, post.version, { title: slug, slug, body_json: plain("Words.") });
+      expect((await call(`/ctrl/api/entries/${post.id}/publish`, { cookie, body: { version } })).status).toBe(200);
+      await settle();
+      return post.id;
+    };
+    const [back, off, binned, fine] = [await made("repair-back"), await made("repair-off"), await made("repair-binned"), await made("repair-fine")];
+    await env.DB.batch([
+      env.DB.prepare("UPDATE entries SET status = 'draft', published_publication_id = NULL WHERE id IN (?, ?)").bind(back, binned),
+      env.DB.prepare("UPDATE entries SET deleted_at = '2026-12-27T00:00:00.000Z' WHERE id = ?").bind(binned),
+      env.DB.prepare("DELETE FROM published_state WHERE key = ?").bind(`entry:${off}`),
+    ]);
+    // Published and not taken in yet: the published state does not have it.
+    const post = await newEntry(cookie);
+    const version = await save(cookie, post.id, post.version, { title: "Waiting", slug: "repair-waiting", body_json: plain("Words.") });
+    const entry = (await env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(post.id).first<EntryRow>())!;
+    expect(await publishNow(env.DB, entry, version, { userId: entry.created_by, userName: "Asha", ipPrefix: "", userAgent: "" })).toMatchObject({ ok: true });
+    // The migration asks for one build, as nothing else may change the site for months.
+    const repair = env.TEST_MIGRATIONS.find((one) => one.name.startsWith("0026"))!;
+    await env.DB.batch(repair.queries.map((query) => env.DB.prepare(query)));
+    expect(await env.DB.prepare("SELECT kind, status FROM publish_jobs WHERE idempotency_key = 'migration:0026'").first()).toEqual({ kind: "rebuild", status: "waiting" });
+    // The first operation is that publish alone: what a waiting operation decides is not touched before it is applied.
+    await settleEntries(env.DB);
+    const read = async (id: string) => {
+      const row = await env.DB.prepare("SELECT e.status, e.published_publication_id IS NOT NULL AS live, EXISTS (SELECT 1 FROM published_state WHERE key = 'entry:' || e.id) AS shown FROM entries e WHERE e.id = ?").bind(id).first<{ status: string; live: number; shown: number }>();
+      return [row?.status, row?.live, row?.shown];
+    };
+    expect(await read(back)).toEqual(["published", 1, 1]);
+    expect(await read(off)).toEqual(["draft", 0, 0]);
+    expect(await read(binned)).toEqual(["draft", 0, 0]);
+    expect(await read(fine)).toEqual(["published", 1, 1]);
+    expect(await read(post.id)).toEqual(["published", 1, 0]);
+    await settle();
+    expect(await read(post.id)).toEqual(["published", 1, 1]);
+    expect([(await call("/repair-back")).status, (await call("/repair-off")).status, (await call("/repair-binned")).status]).toEqual([200, 404, 404]);
+  });
+
+  it("gives entries their status after a Make live that an earlier version recorded", async () => {
+    const cookie = await signedInAs("make-live-older@example.com", "owner");
+    const post = await newEntry(cookie);
+    const version = await save(cookie, post.id, post.version, { title: "Older", slug: "older-make-live", body_json: plain("Words.") });
+    const published = await json<{ version: number }>(await call(`/ctrl/api/entries/${post.id}/publish`, { cookie, body: { version } }));
+    await settle();
+    const withPost = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
+    expect((await call(`/ctrl/api/entries/${post.id}/unpublish`, { cookie, body: { version: published.version } })).status).toBe(200);
+    await settle();
+    await env.DB.batch(recordOp(env.DB, { kind: "make_live", siteVersionId: withPost!.id }, `make_live:${withPost!.id}:older`, null).statements);
+    await settle();
+    expect((await call("/older-make-live")).status).toBe(200);
+    const entry = await env.DB.prepare("SELECT status, version FROM entries WHERE id = ?").bind(post.id).first<{ status: string; version: number }>();
+    expect(entry?.status).toBe("published");
+    expect((await call(`/ctrl/api/entries/${post.id}/unpublish`, { cookie, body: { version: entry!.version } })).status).toBe(200);
+    await settle();
+    expect((await call("/older-make-live")).status).toBe(404);
+  });
+
+  it("takes a page in the bin off again after a run that stopped before it did", async () => {
+    const cookie = await signedInAs("settle-again@example.com", "owner");
+    const id = await publishEntry(cookie, "page", "settle-again");
+    await settle();
+    const { version, publication } = (await env.DB.prepare("SELECT version, published_publication_id AS publication FROM entries WHERE id = ?").bind(id).first<{ version: number; publication: string }>())!;
+    expect((await call(`/ctrl/api/entries/${id}/unpublish`, { cookie, body: { version } })).status).toBe(200);
+    expect((await call(`/ctrl/api/entries/${id}`, { method: "DELETE", cookie })).status).toBe(200);
+    await settle();
+    // As a Make live leaves it whose run stopped there: every operation is applied, and its job still waits.
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('entry:' || ?, ?, 1)").bind(id, JSON.stringify(publication)),
+      env.DB.prepare("UPDATE publish_jobs SET status = 'waiting' WHERE op_seq = (SELECT MAX(op_seq) FROM publish_jobs)"),
+    ]);
+    await settle();
+    expect(await env.DB.prepare("SELECT 1 FROM published_state WHERE key = 'entry:' || ?").bind(id).first()).toBeNull();
+    expect((await call("/settle-again")).status).toBe(404);
+  });
+
+  it("searches for text longer than a LIKE pattern may be, in every list", async () => {
+    const cookie = await signedInAs("long-search@example.com", "owner");
+    const title = "पहाड़ों में सुबह की लंबी सैर और उसके बाद की चाय";
+    const post = await newEntry(cookie);
+    await save(cookie, post.id, post.version, { title, slug: "a-long-walk", body_json: plain("Words.") });
+    const found = await json<{ entries: { id: string }[] }>(await call(`/ctrl/api/entries?type=post&q=${encodeURIComponent(title)}`, { cookie }));
+    expect(found.entries.map((one) => one.id)).toEqual([post.id]);
+    // A sign that LIKE reads as "any letter" is only itself.
+    expect((await json<{ entries: unknown[] }>(await call("/ctrl/api/entries?type=post&q=a_long_walk", { cookie }))).entries).toEqual([]);
+    for (const list of ["entries?type=note&", "comments?", "messages?", "redirects?", "media?"]) expect((await call(`/ctrl/api/${list}q=${encodeURIComponent(title)}`, { cookie })).status, list).toBe(200);
+    expect((await call(`/ctrl/api/media?folder=${encodeURIComponent(title)}`, { cookie })).status).toBe(200);
   });
 
   it("keeps both of two racing saves of different settings groups and menus", async () => {

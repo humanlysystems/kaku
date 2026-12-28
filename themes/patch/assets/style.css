@@ -250,3 +250,7 @@ main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 48px va
   .bar-track { width: 60px; }
   .view-list .tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }

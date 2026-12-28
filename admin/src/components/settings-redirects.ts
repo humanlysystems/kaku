@@ -3,8 +3,14 @@
 // and removing take effect at once, apart from the tab's Save button, like Media's own actions.
 
 import { api, query } from "../api";
+import { itemActions } from "./item-actions";
+import { newestLoad } from "./lists-loading";
+import { afterTypingPause } from "./lists-search";
+import { whileLocked } from "./settings-rows";
 import { busy, button, errorMessage, iconButton, showFieldError, toast } from "./ui";
 import { h, uid } from "../dom";
+import { forgetField } from "../idle";
+import { screenGuard } from "../router";
 
 type Source = "import" | "address_change" | "manual";
 
@@ -20,14 +26,14 @@ interface RedirectPage {
   pageSize: number;
 }
 
-const SOURCE_LABEL: Record<Source, string> = { import: "Import from WordPress", address_change: "Address change", manual: "Added by hand" };
-const SEARCH_DELAY_MS = 250;
+const SOURCE_LABEL: Record<Source, string> = { import: "Import", address_change: "Address change", manual: "Added by hand" };
 
 const plural = (count: number): string => `${count} ${count === 1 ? "redirect" : "redirects"}`;
 
 function field(label: string): { element: HTMLElement; input: HTMLInputElement } {
   const id = uid("redirect");
-  const input = h("input", { id, class: "inp", type: "text", autocomplete: "off", spellcheck: false, maxlength: 2000 });
+  // The tab's Save changes leaves these out: only Add redirect sends them.
+  const input = h("input", { id, class: "inp", dataset: { unsent: "" }, type: "text", autocomplete: "off", spellcheck: false, maxlength: 2000 });
   return { element: h("div", { class: "fld" }, h("label", { for: id }, label), input), input };
 }
 
@@ -40,7 +46,11 @@ export function redirectsGroup(): HTMLElement {
   const moreRow = h("div", { class: ["set-row", "rd-more-row"] }, showing, more);
   let shown: Redirect[] = [];
   let total = 0;
-  let searchTimer = 0;
+  /** The search that `shown` answers. */
+  let shownFor = "";
+  let isLoading = false;
+  const inOrder = newestLoad();
+  const stillHere = screenGuard();
 
   const draw = () => {
     count.textContent = plural(total);
@@ -50,34 +60,44 @@ export function redirectsGroup(): HTMLElement {
   };
 
   /** Loads the first page again, or the next one after what is shown. */
-  async function load(next = false): Promise<void> {
-    try {
-      const page = await api.get<RedirectPage>(`/redirects${query({ q: search.value.trim() || undefined, offset: next ? shown.length : undefined })}`);
-      shown = next ? [...shown, ...page.redirects] : page.redirects;
-      total = page.total;
-      draw();
-    } catch (error) {
-      toast(errorMessage(error), "error");
-    }
+  async function load(more = false): Promise<void> {
+    // The rows are about to be replaced, so there is nothing to add the next ones to.
+    if (more && isLoading) return;
+    const text = search.value.trim();
+    const next = more && text === shownFor;
+    await inOrder(async (isNewest) => {
+      isLoading = true;
+      try {
+        const page = await api.get<RedirectPage>(`/redirects${query({ q: text || undefined, offset: next ? shown.length : undefined })}`);
+        if (!isNewest()) return;
+        shown = next ? [...shown, ...page.redirects] : page.redirects;
+        shownFor = text;
+        total = page.total;
+        draw();
+      } catch (error) {
+        if (isNewest() && stillHere()) toast(errorMessage(error), "error");
+      } finally {
+        if (isNewest()) isLoading = false;
+      }
+    });
   }
 
   function row(redirect: Redirect): HTMLTableRowElement {
     // The mockup removes at once, with no confirmation; adding the redirect again undoes it.
     const remove: HTMLButtonElement = iconButton("close", `Remove redirect from ${redirect.from}`, () =>
-      void busy(remove, async () => {
+      void run(remove, async () => {
         await api.delete(`/redirects${query({ from: redirect.from })}`);
         toast("Redirect removed.");
         await load();
       }),
     );
     remove.classList.add("rd-remove");
-    return h("tr", {}, h("td", {}, redirect.from), h("td", {}, redirect.to), h("td", {}, SOURCE_LABEL[redirect.source]), h("td", { class: "end" }, remove));
+    const cells = h("tr", {}, h("td", {}, redirect.from), h("td", {}, redirect.to), h("td", {}, SOURCE_LABEL[redirect.source]), h("td", { class: "end" }, remove));
+    const run = itemActions(`redirect/${redirect.from}`, cells, () => load());
+    return cells;
   }
 
-  search.addEventListener("input", () => {
-    window.clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(() => void load(), SEARCH_DELAY_MS);
-  });
+  search.addEventListener("input", afterTypingPause(() => void load()));
 
   const from = field("Old address");
   const to = field("New address");
@@ -87,15 +107,21 @@ export function redirectsGroup(): HTMLElement {
     "Add redirect",
     () =>
       void busy(add, async () => {
+        const sent = { from: from.input.value.trim(), to: to.input.value.trim() };
         try {
-          await api.post("/redirects", { from: from.input.value.trim(), to: to.input.value.trim() });
+          // Both fields are emptied once this one is stored, so they take no next one before that.
+          await whileLocked([from.element, to.element], () => api.post("/redirects", sent));
         } catch (error) {
           if (showFieldError(form, error, { from: from.input, to: to.input })) return;
           throw error;
         }
         for (const old of form.querySelectorAll(".field-error")) old.remove();
-        from.input.value = "";
-        to.input.value = "";
+        // On a page kept for copying they took input again meanwhile.
+        for (const [{ input }, value] of [[from, sent.from], [to, sent.to]] as const) {
+          if (input.value.trim() !== value) continue;
+          input.value = "";
+          forgetField(input);
+        }
         toast("Redirect added.");
         await load();
       }),

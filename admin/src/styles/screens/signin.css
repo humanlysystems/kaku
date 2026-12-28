@@ -2,6 +2,12 @@
 
 .signin { min-height: 100vh; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
 .signin-card { width: 100%; max-width: 400px; padding: 40px 36px 32px; background: var(--panel); border-radius: var(--radius-card); box-shadow: var(--shadow-card); display: flex; flex-direction: column; align-items: center; gap: 22px; }
+/* The Login mockup's beam: once around the card's edge when the sign-in screen opens. */
+@property --beam-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.signin-beam { position: relative; }
+.signin-beam::before { content: ""; position: absolute; inset: 0; padding: 1.5px; border-radius: inherit; pointer-events: none; opacity: 0; background: conic-gradient(from var(--beam-angle), transparent 0 68%, #c2410c 84%, #ffb48c 92%, transparent 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: signin-beam 1.6s cubic-bezier(0.4, 0, 0.2, 1) 350ms 1 both; }
+@keyframes signin-beam { 0% { --beam-angle: 0deg; opacity: 0; } 12%, 82% { opacity: 1; } 100% { --beam-angle: 360deg; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .signin-beam::before { display: none; } }
 .signin-head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .signin-title { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; }
 .signin-text { font-size: 14px; line-height: 1.5; color: var(--text-3); }

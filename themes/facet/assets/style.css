@@ -315,3 +315,11 @@ main { flex: 1; }
   .home-notes::before { left: calc(50% - 11px) !important; }
   .note-row-date { line-height: 1.6; }
 }
+
+/* The head of a page or project already sits inside the page's gutter. */
+:is(.page-entry, .project-entry) .entry-head { max-width: 880px; gap: 20px; padding: 0; }
+
+/* Tag, author, search and not-found pages keep the same gutter as the post lists. */
+.stack > :is(.dated-list, .tag-counts, .author-head, .author-posts), .search-page, .not-found { padding-inline: var(--gutter); }
+.stack > :is(.dated-list, .tag-counts, .author-posts) { padding-bottom: 56px; }
+.search-page, .not-found, .stack > .author-head { padding-block: 72px 56px; }

@@ -20,7 +20,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 export function eraseSection(onErased: () => void): HTMLElement {
   const headingId = uid("erase");
   const fieldId = uid("erase");
-  const input = h("input", { id: fieldId, type: "email", class: "inp", autocomplete: "off", maxlength: EMAIL_MAX, spellcheck: "false" });
+  const input = h("input", { id: fieldId, type: "email", class: "inp", autocomplete: "off", maxlength: EMAIL_MAX, spellcheck: "false", dataset: { viewOnly: "" } });
   const result = h("div", { class: "cm-erase-result", role: "status", hidden: true });
 
   function showFound(email: string, found: Found): void {
@@ -44,9 +44,13 @@ export function eraseSection(onErased: () => void): HTMLElement {
           const done = await busy(erase, () => withRecentSignIn(() => api.post("/erase", { email }), "Erasing a person’s data"));
           if (!done) return;
           toast(`Erased the data from ${email}.`);
-          input.value = "";
-          result.hidden = true;
-          result.replaceChildren();
+          // Another address may have been typed meanwhile.
+          if (input.value.trim() === email) input.value = "";
+          // What was found for that one stays as well.
+          if (result.contains(erase)) {
+            result.hidden = true;
+            result.replaceChildren();
+          }
           onErased();
         })(),
       { kind: "btn2", extraClass: "msg-button msg-delete cm-erase-button" },

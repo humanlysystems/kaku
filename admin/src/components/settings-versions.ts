@@ -1,18 +1,20 @@
 // Settings › Site versions (SettingsVersions and VersionsMakeLive mockups): the frozen copies of the
 // public site, Make live for an earlier one, and the backups that exist outside Kaku.
 
-import { api, ApiError } from "../api";
+import { api, ApiError, pageOwner } from "../api";
 import { h, uid } from "../dom";
 import { formatDate, formatDateTime } from "./format";
 import type { MaintenanceState } from "./maintenance";
-import { session } from "../session";
-import { refreshMaintenanceNotice } from "../shell";
+import { type ConfirmWays, noteConfirmWays, session } from "../session";
+import { refreshMaintenanceNotice, refreshRail } from "../shell";
+import { itemActions } from "./item-actions";
+import { newestLoad } from "./lists-loading";
 import { shortWhen } from "./people-format";
 import { withRecentSignIn } from "./reauth";
 import { group, loadingAfterDelay, rowButton, valueRow } from "./settings-rows";
 import type { SettingsTab } from "./settings-types";
-import { busy, button, confirmDialog, emptyState, errorMessage, notice, skeleton, toast, showDialog } from "./ui";
-import { screenGuard } from "../router";
+import { button, confirmDialog, emptyState, errorMessage, notice, skeleton, toast, showDialog } from "./ui";
+import { screenGuard, untilLeft } from "../router";
 
 interface SiteVersion {
   id: string;
@@ -32,10 +34,8 @@ interface VersionDiff {
   added: string[];
   removed: string[];
   changed: string[];
-  /** The current title of each entry at one of those paths. */
-  titles: Record<string, string>;
-  /** For an entry whose own text changes, by path: the date of the text that comes back. */
-  texts: Record<string, string>;
+  /** The entries that leave the site, come back to it, or get the text of `textFrom` back, with their current titles. */
+  entries: { path: string; title: string; change: "goes" | "comes" | "text"; textFrom: string | null }[];
   menus: { location: "header" | "footer"; savedAt: string | null }[];
 }
 
@@ -87,15 +87,21 @@ function stats(versions: SiteVersion[]): HTMLElement {
   );
 }
 
+type MakeLive = (version: SiteVersion, run: RunAction) => void;
+type RunAction = ReturnType<typeof itemActions>;
+
 /** The right-hand cell: the Live pill, Make live, or the state of a version that never went live. */
-function actionCell(version: SiteVersion, makeLive: (version: SiteVersion) => void): HTMLElement {
+function actionCell(version: SiteVersion, makeLive: MakeLive, reload: () => Promise<void>): HTMLElement {
   if (version.status === "live") return h("span", { class: ["pill", "set-pill-live"] }, "Live");
   if (version.status === "building") return h("span", { class: ["pill", "pill-muted"] }, "Building");
   if (version.status === "failed") return h("span", { class: ["pill", "pill-danger"] }, "Failed");
-  return rowButton("Make live", () => makeLive(version), { ariaLabel: `Make ${versionName(version)} live` });
+  const cell = h("span", {}, rowButton("Make live", () => makeLive(version, run), { ariaLabel: `Make ${versionName(version)} live` }));
+  // One item for the whole table: only one version goes live at a time.
+  const run = itemActions("site-version/live", cell, reload);
+  return cell;
 }
 
-function versionsTable(versions: SiteVersion[], makeLive: (version: SiteVersion) => void): HTMLElement {
+function versionsTable(versions: SiteVersion[], makeLive: MakeLive, reload: () => Promise<void>): HTMLElement {
   return h(
     "section",
     { class: ["panel", "set-wide", "panel-scroll"] },
@@ -115,7 +121,7 @@ function versionsTable(versions: SiteVersion[], makeLive: (version: SiteVersion)
             h("td", {}, version.status === "failed" ? (version.error ?? "The build failed.") : (version.summary ?? "—")),
             h("td", { class: "nowrap" }, peopleLine(version.by)),
             h("td", { class: "nowrap" }, shortWhen(version.live_at ?? version.started_at)),
-            h("td", { class: "end" }, actionCell(version, makeLive)),
+            h("td", { class: "end" }, actionCell(version, makeLive, reload)),
           ),
         ),
       ),
@@ -128,17 +134,18 @@ const listSection = (title: string, items: string[]) => [h("h3", { class: "set-d
 /** "You signed in 25 minutes ago, so…", or nothing when the sign-in is recent enough. */
 async function signInNote(): Promise<HTMLElement | null> {
   try {
-    const { authenticatedAt } = await api.get<{ authenticatedAt: string }>("/me");
-    const age = Date.now() - Date.parse(authenticatedAt);
+    const data = await api.get<ConfirmWays & { user: { id: string }; signedInAgoMs: number }>("/me");
+    if (data.user.id === pageOwner.id) noteConfirmWays(data);
+    const age = data.signedInAgoMs;
     if (age < RECENT_SIGN_IN_MS) return null;
     const minutes = Math.round(age / MINUTE_MS);
-    return h("p", { class: "set-dialog-note" }, `You signed in ${minutes} minutes ago, so Kaku will ask you to confirm it’s you with your passkey first.`);
+    return h("p", { class: "set-dialog-note" }, `You signed in ${minutes} minutes ago, so Kaku will ask you to confirm it’s you first.`);
   } catch {
     return null;
   }
 }
 
-/** A dialog card for Make live and its refusal, floating with no dimmed backdrop. */
+/** A dialog card for Make live and its refusal, floating over the blurred page. */
 function versionDialog(title: string, body: (HTMLElement | null)[], actions: (close: (answer: boolean) => void) => HTMLElement[]): Promise<boolean> {
   const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return new Promise((resolve) => {
@@ -177,19 +184,15 @@ const DIFF_LINES_NAMED = 8;
  * feeds, and pages that differ only in what surrounds their text.
  */
 function diffLines(diff: VersionDiff, name: string): string[] {
-  const named: string[] = [];
-  let others = 0;
-  const add = (paths: string[], line: (title: string, path: string) => string | null) => {
-    for (const path of paths) {
-      const title = diff.titles[path];
-      const text = title === undefined ? null : line(title || "Untitled", path);
-      if (text === null) others++;
-      else named.push(text);
-    }
+  const line = ({ title, change, textFrom }: VersionDiff["entries"][number]): string => {
+    if (change === "goes") return `“${title || "Untitled"}” comes off the site; it wasn’t published yet in ${name}.`;
+    return change === "comes" ? `“${title || "Untitled"}” comes back to the site as it was in ${name}.` : `${title || "Untitled"} goes back to its ${textFrom ? dayAndTime.format(new Date(textFrom)) : "earlier"} text.`;
   };
-  add(diff.removed, (title) => `“${title}” comes off the site; it wasn’t published yet in ${name}.`);
-  add(diff.added, (title) => `“${title}” comes back to the site as it was in ${name}.`);
-  add(diff.changed, (title, path) => (diff.texts[path] ? `${title} goes back to its ${dayAndTime.format(new Date(diff.texts[path]))} text.` : null));
+  const named = diff.entries.map(line);
+  // A named entry's own page is told by its line; an address it only leaves is not.
+  const own = (goes: boolean) => new Set(diff.entries.filter((entry) => (entry.change === "goes") === goes).map((entry) => entry.path));
+  const [gone, shown] = [own(true), own(false)];
+  const others = diff.removed.filter((path) => !gone.has(path)).length + [...diff.added, ...diff.changed].filter((path) => !shown.has(path)).length;
   const menus = diff.menus.map((menu) => (menu.savedAt ? `The ${menu.location} menu goes back to the one from ${dayAndTime.format(new Date(menu.savedAt))}.` : `The ${menu.location} menu goes back to how it was in ${name}.`));
   const lines = [...named.slice(0, DIFF_LINES_NAMED), ...menus];
   const unnamed = others + Math.max(0, named.length - DIFF_LINES_NAMED);
@@ -202,13 +205,14 @@ async function confirmMakeLive(version: SiteVersion, scheduled: Scheduled[]): Pr
   const when = new Date(version.live_at ?? version.started_at);
   const name = versionName(version);
   const stillHere = screenGuard();
-  const [diff, note] = await Promise.all([api.get<VersionDiff>(`/site-versions/${version.id}/diff`).catch(() => null), signInNote()]);
-  if (!stillHere()) return false;
+  const read = await untilLeft(Promise.all([api.get<VersionDiff>(`/site-versions/${version.id}/diff`).catch(() => null), signInNote()]));
+  if (!read || !stillHere()) return false;
+  const [diff, note] = read;
   return versionDialog(
     `Make ${name} live?`,
     [
       h("p", { class: "set-dialog-text" }, `Visitors will see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}, within about 30 seconds.`),
-      ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), `Site settings go back to how they were in ${name}.`, "Changes that were waiting to publish before now are replaced by this version and are not published."]),
+      ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), `Site settings go back to how they were in ${name}, except privacy, analytics, spam checks, translation and redirects you added.`, "Other changes that were waiting to publish before now are replaced by this version and are not published."]),
       ...listSection("What stays", ["Drafts and everyone’s unsaved work.", ...scheduleLines(scheduled), "Anything published after this is added on top, as usual."]),
       note,
     ],
@@ -228,61 +232,74 @@ function showRefusal(version: SiteVersion, { message, body }: ApiError): Promise
   return versionDialog(`${versionName(version)} can’t be made live`, [h("p", { class: "set-dialog-text" }, withPaths(message)), ...step], (close) => [button("Close", () => close(false), { kind: "btn2" })]);
 }
 
-async function makeLive(version: SiteVersion, scheduled: Scheduled[], reload: () => void): Promise<void> {
-  if (!(await confirmMakeLive(version, scheduled))) return;
+async function makeLive(version: SiteVersion, scheduled: Scheduled[], run: RunAction, reload: () => Promise<void>): Promise<void> {
   const stillHere = screenGuard();
-  try {
-    const result = await withRecentSignIn(() => api.post(`/site-versions/${version.id}/make-live`), "Making an earlier site version live");
-    if (!result) return;
-    toast(`${versionName(version)} is going live.`);
-    reload();
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 409 && stillHere()) await showRefusal(version, error);
-    else toast(errorMessage(error), "error");
-  }
+  // The question reads what changes before it opens, and no other version may be asked about meanwhile.
+  await run(null, async () => {
+    if (!(await confirmMakeLive(version, scheduled))) return;
+    try {
+      const result = await withRecentSignIn(() => api.post(`/site-versions/${version.id}/make-live`), "Making an earlier site version live");
+      if (!result) return;
+      toast(`${versionName(version)} is going live.`);
+      // Posts have come back or gone to Drafts with it, and the rail counts them.
+      void refreshRail();
+      await reload();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 409 && stillHere())) throw error;
+      void showRefusal(version, error);
+    }
+  });
 }
 
 function backupsGroup(): HTMLElement {
   return group("Backups", [valueRow("Database backups", "Cloudflare D1 Time Travel", "Any minute in the last 30 days")], "Export everything is in Tools › Export.");
 }
 
-/** Runs a maintenance change behind a fresh sign-in, then redraws the panel and the frame's notice. */
-async function changeMaintenance(control: HTMLButtonElement, reason: string, action: () => Promise<MaintenanceState>, done: string, redraw: () => void): Promise<void> {
-  const result = await busy(control, () => withRecentSignIn(action, reason));
-  if (!result) return;
-  session.maintenance = result.value;
-  toast(done);
-  refreshMaintenanceNotice();
-  redraw();
+/** The Recovery panel reads its state again and draws itself; its two actions exclude each other. */
+interface Panel {
+  run: RunAction;
+  redraw: () => Promise<void>;
 }
 
-function maintenanceRow(state: MaintenanceState, redraw: () => void): HTMLElement {
+/** Runs a maintenance change behind a fresh sign-in, then redraws the panel and the frame's notice. */
+async function changeMaintenance({ run, redraw }: Panel, control: HTMLButtonElement, reason: string, action: () => Promise<MaintenanceState>, done: string): Promise<void> {
+  await run(control, async () => {
+    const result = await withRecentSignIn(action, reason);
+    if (!result) return;
+    session.maintenance = result.value;
+    toast(done);
+    refreshMaintenanceNotice();
+    await redraw();
+  });
+}
+
+function maintenanceRow(state: MaintenanceState, panel: Panel): HTMLElement {
   const toggle: HTMLButtonElement = rowButton(state.on ? "Turn off" : "Turn on", () =>
     void (async () => {
       const confirmed = await confirmDialog(
         state.on
-          ? { title: "Turn maintenance mode off?", text: "Admin changes, scheduled publishing and clean-up start again. Turn it off once the restored database is checked and the right site version is live.", confirm: "Turn off" }
+          ? { title: "Turn maintenance mode off?", text: "Admin changes, scheduled publishing and clean-up start again. Turn it off once the restored database is checked, then make the right site version live.", confirm: "Turn off" }
           : { title: "Turn maintenance mode on?", text: "Admin changes, scheduled publishing and clean-up stop for everyone until you turn it off. Visitors still see the live site. Use it only while the database is restored from a backup.", confirm: "Turn on", danger: true },
       );
       if (!confirmed) return;
-      await changeMaintenance(toggle, state.on ? "Turning maintenance mode off" : "Turning maintenance mode on", () => api.put<MaintenanceState>("/maintenance", { on: !state.on }), state.on ? "Maintenance mode is off." : "Maintenance mode is on.", redraw);
+      await changeMaintenance(panel, toggle, state.on ? "Turning maintenance mode off" : "Turning maintenance mode on", () => api.put<MaintenanceState>("/maintenance", { on: !state.on }), state.on ? "Maintenance mode is off." : "Maintenance mode is on.");
     })(),
   );
   const since = state.on && state.since ? ` since ${formatDateTime(state.since)}` : "";
   return valueRow(`Maintenance: ${state.on ? "on" : "off"}${since}`, "On only while the database is restored from a backup. Admin changes, scheduled publishing and clean-up stop; visitors still see the live site.", toggle);
 }
 
-function recoveryRow(state: MaintenanceState, redraw: () => void): HTMLElement {
+function recoveryRow(state: MaintenanceState, panel: Panel): HTMLElement {
   const raise: HTMLButtonElement = rowButton("Raise recovery number", () =>
     void (async () => {
       const confirmed = await confirmDialog({
         title: "Raise the recovery number?",
-        text: "Only after restoring the database with D1 Time Travel. Publishing work queued before the restore is then dropped instead of running against the restored database. It cannot be lowered again.",
+        text: "Only after restoring the database with D1 Time Travel. Kaku then forgets which site version it last made live, so it does not write that into the restored database. It cannot be lowered again.",
         confirm: "Raise recovery number",
         danger: true,
       });
       if (!confirmed) return;
-      await changeMaintenance(raise, "Raising the recovery number", () => api.post<MaintenanceState>("/maintenance/recovery"), "Recovery number raised.", redraw);
+      await changeMaintenance(panel, raise, "Raising the recovery number", () => api.post<MaintenanceState>("/maintenance/recovery"), "Recovery number raised.");
     })(),
   );
   // Raising it only makes sense mid-restore; the server refuses it while maintenance is off.
@@ -307,24 +324,38 @@ function publishingNotice(state: MaintenanceState, sawStopping: boolean): HTMLEl
 function recoveryGroup(): HTMLElement {
   const holder = h("div", {}, group("Recovery", [valueRow("Maintenance", undefined, "Loading…")]));
   let sawStopping = false;
+  let isDrawn = false;
   let poll: ReturnType<typeof setTimeout> | undefined;
-  const draw = (): void => {
+  // The panel is off the page while the site versions above it load, so what ends the polling is leaving the screen.
+  const stillHere = screenGuard();
+  const inOrder = newestLoad();
+  const redraw = (polling = false): Promise<void> => {
     clearTimeout(poll);
-    void api
-      .get<MaintenanceState>("/maintenance")
-      .then((state) => {
+    // Asks on until the run has stopped or the screen is left.
+    const askAgain = () => (poll = setTimeout(() => (stillHere() ? void redraw(true) : undefined), PUBLISHING_POLL_MS));
+    return inOrder(async (isNewest) => {
+      try {
+        const state = await api.get<MaintenanceState>("/maintenance", { background: polling });
+        if (!isNewest() || !stillHere()) return;
         session.maintenance = state;
+        isDrawn = true;
         sawStopping ||= Boolean(state.on && state.publishing);
         holder.replaceChildren(
-          group("Recovery", [maintenanceRow(state, draw), recoveryRow(state, draw)], "To restore: turn maintenance mode on, restore the database with D1 Time Travel, raise the recovery number, make the right site version live, then turn maintenance mode off."),
+          group("Recovery", [maintenanceRow(state, panel), recoveryRow(state, panel)], "To restore: turn maintenance mode on, restore the database with D1 Time Travel, raise the recovery number, turn maintenance mode off, then make the right site version live."),
           publishingNotice(state, sawStopping) ?? "",
         );
-        // Polling ends once the run has stopped or the panel is gone from the page.
-        if (state.on && state.publishing) poll = setTimeout(() => (holder.isConnected ? draw() : undefined), PUBLISHING_POLL_MS);
-      })
-      .catch((error: unknown) => holder.replaceChildren(group("Recovery", [valueRow("Maintenance", errorMessage(error), "")])));
+        if (state.on && state.publishing) askAgain();
+      } catch (error) {
+        if (!isNewest() || !stillHere()) return;
+        // The controls stay when a later read fails: the owner is in the middle of a restore.
+        if (isDrawn) askAgain();
+        else holder.replaceChildren(group("Recovery", [valueRow("Maintenance", errorMessage(error), "")]));
+      }
+    });
   };
-  draw();
+  // The holder stays while its rows are drawn again, so a question asked in an earlier drawing uses the same lock.
+  const panel: Panel = { redraw, run: itemActions("maintenance", holder, redraw) };
+  void redraw();
   return holder;
 }
 
@@ -344,25 +375,29 @@ export function versionsTab(): SettingsTab {
     "A site version is a frozen copy of the whole public site. Queued changes publish together as one site version, so a few quick publishes can share one. Make live switches visitors to an earlier one within about 30 seconds and shows what will change first. Owners only; if your last sign-in was more than 10 minutes ago, Kaku asks you to confirm it’s you.",
   );
 
-  const load = () => {
-    const stopLoading = loadingAfterDelay(holder, "Loading site versions", versionsSkeleton);
-    api
-      .get<VersionsData>("/site-versions")
-      .then(({ versions, scheduled = [] }) => {
+  const inOrder = newestLoad();
+  // Kept while the versions are drawn again: a maintenance change under way redraws the panel it was started from.
+  const backupsAndRecovery = backups();
+  const load = (): Promise<void> =>
+    inOrder(async (isNewest) => {
+      const stopLoading = loadingAfterDelay(holder, "Loading site versions", versionsSkeleton);
+      try {
+        const { versions, scheduled = [] } = await api.get<VersionsData>("/site-versions");
         stopLoading();
+        if (!isNewest()) return;
         const sorted = [...versions].sort((a, b) => b.generation - a.generation);
         holder.replaceChildren(
-          ...(sorted.length ? [stats(sorted), versionsTable(sorted, (version) => void makeLive(version, scheduled, load))] : [noVersions()]),
+          ...(sorted.length ? [stats(sorted), versionsTable(sorted, (version, run) => void makeLive(version, scheduled, run, load), load)] : [noVersions()]),
           explanation,
-          backups(),
+          backupsAndRecovery,
         );
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         stopLoading();
+        if (!isNewest()) return;
         const missing = error instanceof ApiError && error.status === 404;
-        holder.replaceChildren(missing ? noVersions() : notice(errorMessage(error), "danger"), explanation, backups());
-      });
-  };
-  load();
+        holder.replaceChildren(missing ? noVersions() : notice(errorMessage(error), "danger"), explanation, backupsAndRecovery);
+      }
+    });
+  void load();
   return { element: holder };
 }

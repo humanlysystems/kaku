@@ -56,7 +56,7 @@ describe("Stage theme", () => {
     const grid = main.slice(main.indexOf('<ul class="grid"'), main.indexOf('<nav class="index-foot"'));
     // Posts from the Writing block and projects from the Field Projects block share the grid.
     expect(grid).toContain('href="/first-post" data-sheet');
-    expect(grid).toContain('href="/c-project" data-sheet');
+    expect(grid).toContain('href="/a-project" data-sheet');
     expect(main).toContain('<a href="/blog">All writing</a>');
   });
 
@@ -68,8 +68,8 @@ describe("Stage theme", () => {
 
   it("keeps a project without a page of its own out of the sheet: its slot is not a link", async () => {
     const main = mainOf((await pages(stageSite())).get("/")!);
-    expect(main).not.toContain('href="/b-project"');
-    expect(main).toMatch(/<div class="cell-link"><span class="crop">[\s\S]*?Ünder way/);
+    expect(main).not.toContain('href="/d-project"');
+    expect(main).toMatch(/<div class="cell-link"><span class="crop">[\s\S]*?Loose/);
   });
 
   it("draws a post with the photo beside the text on the dark panel, the facts and Back to index", async () => {

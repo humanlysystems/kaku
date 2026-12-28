@@ -164,6 +164,34 @@ describe("changing the sign-in email", () => {
     expect((await call("/ctrl/api/account/email/confirm", { cookie: rotated, body: { token } })).status).toBe(400);
   });
 
+  it("changes the address but signs nobody in when the confirming session runs out meanwhile", async () => {
+    const cookie = await signedInAs("runs-out-before@site.example", "editor");
+    const userId = await userIdOf("runs-out-before@site.example");
+    const token = await pendingChange(userId, "runs-out-before@site.example", "runs-out-after@site.example");
+    await env.DB.prepare(`CREATE TRIGGER run_out_meanwhile AFTER UPDATE OF email ON users WHEN NEW.id = '${userId}' BEGIN UPDATE sessions SET created_at = '2020-01-01T00:00:00.000Z' WHERE user_id = NEW.id; END`).run();
+    try {
+      const confirmed = await call("/ctrl/api/account/email/confirm", { cookie, body: { token } });
+      expect(await confirmed.json()).toEqual({ ok: true, email: "runs-out-after@site.example", signedIn: false });
+      expect(confirmed.headers.get("Set-Cookie")).toBeNull();
+    } finally {
+      await env.DB.prepare("DROP TRIGGER run_out_meanwhile").run();
+    }
+  });
+
+  it("signs nobody in when the confirming session is ended just after the change", async () => {
+    const cookie = await signedInAs("ended-before@site.example", "editor");
+    const userId = await userIdOf("ended-before@site.example");
+    const token = await pendingChange(userId, "ended-before@site.example", "ended-after@site.example");
+    await env.DB.prepare(`CREATE TRIGGER ended_meanwhile AFTER INSERT ON sessions WHEN NEW.user_id = '${userId}' BEGIN UPDATE sessions SET ended_at = NEW.last_seen_at WHERE token_hash = NEW.token_hash; END`).run();
+    try {
+      const confirmed = await call("/ctrl/api/account/email/confirm", { cookie, body: { token } });
+      expect(await confirmed.json()).toEqual({ ok: true, email: "ended-after@site.example", signedIn: false });
+      expect(confirmed.headers.get("Set-Cookie")).toBeNull();
+    } finally {
+      await env.DB.prepare("DROP TRIGGER ended_meanwhile").run();
+    }
+  });
+
   it("works signed out, and fails closed on expired, stale, taken and malformed links", async () => {
     await signedInAs("signed-out@site.example", "author");
     const userId = await userIdOf("signed-out@site.example");
@@ -265,6 +293,29 @@ describe("email change hardening", () => {
     await pendingChange(userId, "ends-other@site.example", "own-new@site.example");
     expect((await call(`/ctrl/api/me/sessions/${await sessionId(mine.split("=")[1] ?? "")}`, { method: "DELETE", cookie: mine })).status).toBe(200);
     expect(await pendingFor(userId)).toBe(1);
+  });
+
+  it("cancels a pending change and says so when the other session has ended since it was listed", async () => {
+    const mine = await signedInAs("ended-since@site.example", "author");
+    const userId = await userIdOf("ended-since@site.example");
+    const stolen = (await createSession(env.DB, userId, { method: "invite" }, { userAgent: "Stolen", ipPrefix: "", place: "" })) ?? "";
+    const remove = async (id: string) => (await call(`/ctrl/api/me/sessions/${id}`, { method: "DELETE", cookie: mine })).status;
+    const listed = (await sha256Hex(stolen)).slice(0, 16);
+    await env.DB.prepare("UPDATE sessions SET ended_at = ? WHERE token_hash = ?").bind(new Date().toISOString(), await sha256Hex(stolen)).run();
+    await pendingChange(userId, "ended-since@site.example", "thief-since@site.example");
+    // An id that was never theirs changes nothing.
+    expect(await remove("0123456789abcdef")).toBe(404);
+    expect(await pendingFor(userId)).toBe(1);
+    expect(await remove(listed)).toBe(200);
+    expect(await pendingFor(userId)).toBe(0);
+    expect(await remove(listed)).toBe(404);
+    // The cancelled change is in the log once; the tries that changed nothing are not.
+    const { results } = await env.DB.prepare("SELECT target FROM audit_log WHERE action = 'session_ended' AND user_id = ?").bind(userId).all<{ target: string }>();
+    expect(results).toEqual([{ target: listed }]);
+    // A link that ran out leaves nothing to cancel.
+    await pendingChange(userId, "ended-since@site.example", "thief-later@site.example");
+    await env.DB.prepare("UPDATE email_changes SET expires_at = '2020-01-01T00:00:00.000Z' WHERE user_id = ? AND used_at IS NULL").bind(userId).run();
+    expect(await remove(listed)).toBe(404);
   });
 
   it("cancels a pending change with Sign out everywhere else, also when whoever asked has logged out", async () => {

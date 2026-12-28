@@ -7,7 +7,8 @@ import { href } from "../router";
 import { session } from "../session";
 import { entryEditPath, entryLinkText, type LinkedEntryType } from "./entry-links";
 import { paragraphs } from "./messages-format";
-import { busy, button, confirmDialog, toast, when } from "./ui";
+import { itemActions } from "./item-actions";
+import { button, confirmDialog, toast, when } from "./ui";
 
 export type CommentStatus = "waiting" | "approved" | "spam";
 
@@ -39,15 +40,26 @@ export interface CommentPage {
 /** The comment form's own limit, so a reply is never longer than a visitor's comment may be. */
 const REPLY_MAX = 5000;
 
-/** Runs a comment action from its button, then tells the folder to load again. */
-async function act(control: HTMLButtonElement, action: () => Promise<unknown>, done: string, onChanged: () => void): Promise<void> {
-  const ok = await busy(control, async () => {
-    await action();
-    return true;
+type RunAction = ReturnType<typeof itemActions>;
+
+/**
+ * Runs a comment action from its button, then has the folder load again. The card takes no input until the
+ * folder is drawn: a reply could be sent twice, or text typed into a form that is about to go.
+ */
+async function act(run: RunAction, control: HTMLButtonElement, action: () => Promise<unknown>, done: string, onChanged: () => Promise<void>): Promise<void> {
+  const card = control.closest<HTMLElement>(".cm-card");
+  await run(control, async () => {
+    if (card) card.dataset.pending = "";
+    try {
+      await action();
+    } finally {
+      delete card?.dataset.pending;
+    }
+    toast(done);
+    // This comment is done with. A reply being written under another one stays (cardsInUse), as does one on a page kept for copying.
+    if (!session.keptToCopy) card?.querySelector(".cm-reply")?.remove();
+    await onChanged();
   });
-  if (!ok) return;
-  toast(done);
-  onChanged();
 }
 
 const small = (label: string, onclick: (control: HTMLButtonElement) => void, kind: "btn" | "btn2" = "btn2", extraClass = "msg-button") => {
@@ -68,7 +80,7 @@ function reasonPill(comment: AdminComment): HTMLElement | null {
 }
 
 /** "Reply as <site>": a waiting comment is approved with the reply, as the reply shows under it. */
-function replyForm(comment: AdminComment, replyButton: HTMLButtonElement, onChanged: () => void): HTMLFormElement {
+function replyForm(comment: AdminComment, replyButton: HTMLButtonElement, run: RunAction, onChanged: () => Promise<void>): HTMLFormElement {
   const fieldId = uid("reply");
   const field = h("textarea", { id: fieldId, class: ["inp", "cm-reply-field"], rows: 3, maxlength: REPLY_MAX, required: true });
   const waiting = comment.status === "waiting";
@@ -87,7 +99,7 @@ function replyForm(comment: AdminComment, replyButton: HTMLButtonElement, onChan
         event.preventDefault();
         const text = field.value.trim();
         if (!text) return field.focus();
-        void act(send, () => api.post(`/comments/${comment.id}/reply`, { body: text }), waiting ? "Approved, and your reply is posted." : "Your reply is posted.", onChanged);
+        void act(run, send, () => api.post(`/comments/${comment.id}/reply`, { body: text }), waiting ? "Approved, and your reply is posted." : "Your reply is posted.", onChanged);
       },
     },
     h("label", { class: "cm-reply-label", for: fieldId }, `Reply as ${session.config?.siteTitle ?? "the site"}`),
@@ -103,35 +115,38 @@ function replyForm(comment: AdminComment, replyButton: HTMLButtonElement, onChan
   return form;
 }
 
-function actionButtons(comment: AdminComment, card: HTMLElement, onChanged: () => void): HTMLElement {
+function actionButtons(comment: AdminComment, card: HTMLElement, run: RunAction, onChanged: () => Promise<void>): HTMLElement {
   const remove = small(
     "Delete",
     (control) =>
       void (async () => {
+        // Another comment's action may draw the list again behind the question; this card then stays (cardsInUse).
+        card.dataset.pending = "";
         const confirmed = await confirmDialog({
           title: "Delete this comment?",
           text: "It is taken off the post when the page is rebuilt. Replies to it stay, shown as replying to a deleted comment.",
           confirm: "Delete",
           danger: true,
         });
-        if (confirmed) await act(control, () => api.delete(`/comments/${comment.id}`), "Comment deleted.", onChanged);
+        delete card.dataset.pending;
+        if (confirmed) await act(run, control, () => api.delete(`/comments/${comment.id}`), "Comment deleted.", onChanged);
       })(),
     "btn2",
     "msg-button msg-delete",
   );
-  if (comment.status === "spam") return h("div", { class: "msg-actions" }, small("Not spam", (control) => void act(control, () => api.post(`/comments/${comment.id}/not-spam`), "Approved and moved out of Spam.", onChanged)), remove);
+  if (comment.status === "spam") return h("div", { class: "msg-actions" }, small("Not spam", (control) => void act(run, control, () => api.post(`/comments/${comment.id}/not-spam`), "Approved and moved out of Spam.", onChanged)), remove);
 
   const reply: HTMLButtonElement = small("Reply", () => {
     const open = card.querySelector(".cm-reply");
     if (open) return open.querySelector("textarea")?.focus();
-    const form = replyForm(comment, reply, onChanged);
+    const form = replyForm(comment, reply, run, onChanged);
     card.append(form);
     reply.setAttribute("aria-expanded", "true");
     form.querySelector("textarea")?.focus();
   });
   reply.setAttribute("aria-expanded", "false");
-  const spam = small("Mark as spam", (control) => void act(control, () => api.post(`/comments/${comment.id}/spam`), "Moved to Spam.", onChanged));
-  const approve = comment.status === "waiting" ? small("Approve", (control) => void act(control, () => api.post(`/comments/${comment.id}/approve`), "Approved. It shows on the post in about a minute.", onChanged), "btn") : null;
+  const spam = small("Mark as spam", (control) => void act(run, control, () => api.post(`/comments/${comment.id}/spam`), "Moved to Spam.", onChanged));
+  const approve = comment.status === "waiting" ? small("Approve", (control) => void act(run, control, () => api.post(`/comments/${comment.id}/approve`), "Approved. It shows on the post in about a minute.", onChanged), "btn") : null;
   // The site's own replies are not spam and need no reply from the site.
   return h("div", { class: "msg-actions" }, approve, comment.byUser ? null : reply, comment.byUser ? null : spam, remove);
 }
@@ -142,8 +157,8 @@ function entryLink(comment: AdminComment): HTMLElement {
   return h("a", { href: href(entryEditPath(type, comment.entryId)) }, entryLinkText(type, comment.entryTitle));
 }
 
-export function commentCard(comment: AdminComment, onChanged: () => void): HTMLElement {
-  const card = h("article", { class: "cm-card", "aria-label": `Comment from ${comment.name || "no name"}` });
+export function commentCard(comment: AdminComment, onChanged: () => Promise<void>): HTMLElement {
+  const card = h("article", { class: "cm-card", dataset: { comment: comment.id }, "aria-label": `Comment from ${comment.name || "no name"}` });
   card.append(
     h(
       "header",
@@ -152,9 +167,15 @@ export function commentCard(comment: AdminComment, onChanged: () => void): HTMLE
       reasonPill(comment),
     ),
     h("div", { class: "cm-body" }, paragraphs(comment.body).map((part) => h("p", {}, part))),
-    actionButtons(comment, card, onChanged),
+    actionButtons(comment, card, itemActions(`comment/${comment.id}`, card, onChanged), onChanged),
   );
   return card;
+}
+
+/** The cards with a reply being written or an action on its way, by comment. A reload keeps them, so nothing typed is lost and no action starts twice. */
+export function cardsInUse(list: HTMLElement): Map<string, HTMLElement> {
+  const cards = [...list.querySelectorAll<HTMLElement>(".cm-card")].filter((card) => card.querySelector(".cm-reply") || card.dataset.pending !== undefined);
+  return new Map(cards.map((card) => [card.dataset.comment!, card]));
 }
 
 /** The note beside the comments: how they are checked, from the Comments mockup. */
@@ -166,7 +187,7 @@ export function howCommentsAreChecked(): HTMLElement[] {
       { class: "cm-aside-list" },
       h("li", {}, "Turnstile on the form stops most bots before they send."),
       h("li", {}, "A hidden field and a per-visitor limit catch simple scripts."),
-      h("li", {}, "The AI spam check scores each comment: spam goes to Spam, doubtful ones wait here."),
+      h("li", {}, "When it’s on, the AI spam check scores each comment: spam goes to Spam, doubtful ones wait here."),
       h("li", {}, "Akismet checks them too when it’s on. Both live in Integrations › Spam protection."),
       h("li", {}, "With Hold first comments set to Always, a person’s first comment waits for you; after that, clean comments go straight up."),
     ),

@@ -22,7 +22,7 @@ export interface TermRef {
   slug: string;
   /** The tag's archive page, such as /tag/walking. Categories have no page of their own. */
   path: string | null;
-  /** Published posts with this tag, for tag lists. Set on tags only. */
+  /** Published posts, notes and projects with this tag, for tag lists. Set on tags only. */
   count?: number;
   /** The tag's own Atom feed, such as /tag/walking/feed.xml. Set on tags only. */
   feedPath?: string;
@@ -147,7 +147,7 @@ export interface SiteData {
   menus: { header: MenuLink[]; footer: MenuLink[] };
   appearance: SettingsGroups["appearance"];
   reading: Pick<SettingsGroups["reading"], "postsPerPage" | "readingTime" | "feedContent" | "feedItems" | "sections">;
-  /** Every tag with published posts, with its count, most used first. */
+  /** Every tag in use on the site, with its count, most used first. */
   tags: TermRef[];
   seo: Pick<SettingsGroups["seo"], "noindex" | "googleVerification" | "bingVerification">;
   dateFormat: SettingsGroups["general"]["dateFormat"];
@@ -417,7 +417,7 @@ export interface ThemeLayout {
 export const THEME_CATEGORIES = ["minimal", "editorial", "magazine", "fashion", "portfolio", "photography", "travel", "tech", "art-and-comic"] as const;
 export type ThemeCategory = (typeof THEME_CATEGORIES)[number];
 
-/** A switch or choice a theme offers in Appearance › Style, read by templates as {{options.<name>}}. The first value is the default. */
+/** A switch or choice a theme declares, read by templates as {{options.<name>}}. Appearance has no control for it, so its value is the first one. */
 export interface ThemeOption {
   name: string;
   label: string;
@@ -440,6 +440,8 @@ export interface ThemeManifest {
   imageShape: string;
   noImage: "text-card" | "hide-image";
   menuDefault: "top" | "left" | "right" | "off";
+  /** Where the theme can draw the header menu; all three when left out. */
+  menuPlaces?: ("top" | "left" | "right")[];
   textCase: "as-written" | "lower";
   motion: "none" | "fade-in";
   homeDefault: string[];

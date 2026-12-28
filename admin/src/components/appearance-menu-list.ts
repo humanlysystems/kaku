@@ -3,6 +3,7 @@
 // the item above it and a row dragged left comes back out; on the handle the arrow keys do the same.
 
 import { h, s, uid } from "../dom";
+import { isHeld } from "../holds";
 import { icon } from "../icons";
 import { openMenuPicker } from "./appearance-menu-picker";
 import { type Direction, dropRow, indentRow, type MenuRow, moveRow, movingCount, outdentRow, removeRow, rowPosition } from "./appearance-menu-model";
@@ -161,7 +162,8 @@ export function menuList(store: AppearanceStore, location: MenuLocation, section
     type: "button",
     class: "ap-add",
     onclick: async () => {
-      const picked = await openMenuPicker(sectionsForPicker);
+      // A save started meanwhile draws the tab again, which would take the dialog and what was typed in it away.
+      const picked = await openMenuPicker(sectionsForPicker, () => !isHeld(addButton));
       if (!picked) return addButton.focus();
       const row: MenuRow = { key: uid("menu"), label: picked.label, url: picked.url, depth: 0 };
       commit([...rows(), row], row.key);

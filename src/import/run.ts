@@ -10,8 +10,9 @@
 // publish step. That step first holds the Publisher (src/publisher/holds.ts), so no wake or cron run
 // makes part of the import live early, and the hold is released with the run's last write.
 
+import { startsWithSql } from "../db/search";
 import { FORMS, IMPORT_LIMITS, MENU_LIMITS } from "../config";
-import { createDraft, entryLabels, type EntryRow, getEntry, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { createDraft, entryLabels, type EntryRow, getEntry, LIVE_PATH_SQL, saveWorkingCopy, type WorkingCopy } from "../content/entries";
 import { checkSlug } from "../content/paths";
 import { publishNow } from "../content/publish";
 import { auditStatement, type SqlCondition } from "../db/audit";
@@ -19,7 +20,8 @@ import { holdSettings, isSettingsConflict, readSettings, replaceMenuStatement, r
 import { emailHash, nameHash } from "../forms/common";
 import { randomId, sha256Hex } from "../lib/crypto";
 import { safeUrl } from "../lib/html";
-import { isReservedPath, isUnderPath, normalizePath, PathError } from "../lib/paths";
+import { isReservedPath, isUnderPath, normalizePath, PathError, tagPath } from "../lib/paths";
+import { slugHolders, termSlug } from "../lib/term-slugs";
 import { nowIso } from "../lib/time";
 import { holdPublishingStatement, RELEASE_HOLD_SQL } from "../publisher/holds";
 import { recordOp, sendJob } from "../publisher/ops";
@@ -28,13 +30,17 @@ import { PRIVACY_PATH } from "../render/privacy";
 import type { MenuLink } from "../render/types";
 import { settleImages } from "./images";
 import { copyImage, imageFileName, storeImage } from "./media";
-import { GHOST_PLACEHOLDER, type ImportedMenuLink, PACKED_PREFIX, type PreparedItem } from "./model";
+import { GHOST_PLACEHOLDER, type ImportedMenuLink, type ImportedTerm, PACKED_PREFIX, type PreparedItem } from "./model";
 import { firstCategory, type ImportChoices, NEW_SECTION, newSectionPath, sectionBasePath } from "./plan";
+import { REDIRECT_RECORDED_SQL } from "./report";
 import { republishImages } from "./republish";
 import { deletePrepared, type ImportMeta, readChunk, readMeta, readPacked } from "./store";
 import { ownValue, setOwn } from "../lib/own";
 
 export const IMPORT_STEPS = ["items", "comments", "images", "redirects", "publish"] as const;
+/** import_items.published once the publish step has dealt with an item. */
+const ITEM_LIVE = 1;
+const ITEM_LEFT_ALONE = 2;
 export type ImportStep = (typeof IMPORT_STEPS)[number] | "finished";
 
 export interface ImportProgress {
@@ -449,22 +455,40 @@ function menuLabel(label: string): string {
   return result;
 }
 
+/** Where the old menu's links lead now; a link whose target is not on the site is missing. */
+interface MenuPaths {
+  /** By an item's seq. */
+  items: ReadonlyMap<number, string>;
+  /** By termName(). */
+  terms: ReadonlyMap<string, string>;
+}
+
+/** WordPress treats a category's or tag's name the same in any case. */
+const termName = ({ kind, name }: ImportedTerm): string => `${kind}:${name.toLowerCase()}`;
+
+/** A menu link's address here, or null when it leads nowhere on this site or is one the menu cannot hold. */
+function menuLinkUrl(link: ImportedMenuLink, paths: MenuPaths): string | null {
+  if (link.itemSeq !== null) return paths.items.get(link.itemSeq) ?? null;
+  if (link.term) return paths.terms.get(termName(link.term)) ?? null;
+  return link.url !== null && link.url.length <= MENU_LIMITS.urlChars ? safeUrl(link.url) : null;
+}
+
 /**
- * The header menu's links for the old menu. A link to an item that is not published, or to an address the
- * menu cannot hold, is left out; its children then stand in its place.
+ * The header menu's links for the old menu. A link to an item that is not published, to a list with no page,
+ * or to an address the menu cannot hold, is left out; its children then stand in its place.
  */
-function headerLinks(links: readonly ImportedMenuLink[], livePaths: ReadonlyMap<number, string>, room: { left: number }): MenuLink[] {
+function headerLinks(links: readonly ImportedMenuLink[], paths: MenuPaths, room: { left: number }): MenuLink[] {
   const result: MenuLink[] = [];
   for (const link of links) {
     if (room.left === 0) break;
-    const url = link.itemSeq !== null ? livePaths.get(link.itemSeq) ?? null : link.url !== null && link.url.length <= MENU_LIMITS.urlChars ? safeUrl(link.url) : null;
+    const url = menuLinkUrl(link, paths);
     const label = menuLabel(link.label);
     if (!url || !label) {
-      result.push(...headerLinks(link.children, livePaths, room));
+      result.push(...headerLinks(link.children, paths, room));
       continue;
     }
     room.left--;
-    result.push({ label, url, children: headerLinks(link.children, livePaths, room) });
+    result.push({ label, url, children: headerLinks(link.children, paths, room) });
   }
   return result;
 }
@@ -476,8 +500,42 @@ async function livePathsFor(context: RunContext, links: readonly ImportedMenuLin
   collect(links);
   if (seqs.size === 0) return new Map();
   // A menu is read from at most MENU_LIMITS.links * 10 rows, so the seqs fit in one json_each list.
-  const { results } = await context.env.DB.prepare("SELECT i.seq, e.public_path FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ? AND i.seq IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL AND e.published_publication_id IS NOT NULL").bind(context.run.id, JSON.stringify([...seqs])).all<{ seq: number; public_path: string }>();
-  return new Map(results.map((row) => [row.seq, row.public_path] as const));
+  const { results } = await context.env.DB.prepare(`SELECT i.seq, ${LIVE_PATH_SQL} AS path FROM import_items i JOIN entries e ON e.id = i.entry_id WHERE i.import_id = ? AND i.seq IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL AND e.published_publication_id IS NOT NULL`).bind(context.run.id, JSON.stringify([...seqs])).all<{ seq: number; path: string }>();
+  return new Map(results.map((row) => [row.seq, row.path] as const));
+}
+
+/**
+ * The lists the menu's categories and tags opened, by termName(). A category's posts went to its section, or,
+ * where it was never a post's first category, became a tag. A tag has a page only while a live entry carries it.
+ */
+async function termPathsFor(context: RunContext, links: readonly ImportedMenuLink[]): Promise<Map<string, string>> {
+  const db = context.env.DB;
+  const terms = new Map<string, ImportedTerm>();
+  const collect = (list: readonly ImportedMenuLink[]): void => list.forEach((link) => (link.term && terms.set(termName(link.term), link.term), collect(link.children)));
+  collect(links);
+  if (terms.size === 0) return new Map();
+  // A section the owner removed while the import ran has no page to link to.
+  const sections = new Set((await readSettings(db, "reading")).sections.map((section) => section.path));
+  const names = [...terms.values()].map(({ name }) => name);
+  const holders = await slugHolders(db, "tag", names);
+  const slugOf = (name: string): string => termSlug("tag", name, holders);
+  const { results } = await db
+    .prepare(
+      `SELECT t.slug FROM terms t WHERE t.kind = 'tag' AND t.slug IN (SELECT value FROM json_each(?)) AND EXISTS (
+         SELECT 1 FROM entry_terms et JOIN entries e ON e.id = et.entry_id JOIN entry_publications p ON p.id = e.published_publication_id, json_each(p.data_json, '$.tags') tag
+         WHERE et.term_id = t.id AND e.deleted_at IS NULL AND tag.value = t.name)`,
+    )
+    .bind(JSON.stringify([...new Set(names.map(slugOf))]))
+    .all<{ slug: string }>();
+  const liveTags = new Set(results.map((row) => row.slug));
+  const paths = new Map<string, string>();
+  for (const [key, { kind, name }] of terms) {
+    const section = kind === "category" ? ownValue(context.progress.sectionPaths, name) : undefined;
+    const tag = slugOf(name);
+    if (section !== undefined && sections.has(section)) paths.set(key, section);
+    else if (liveTags.has(tag)) paths.set(key, tagPath(tag));
+  }
+  return paths;
 }
 
 /**
@@ -490,7 +548,7 @@ async function publishMenu(context: RunContext): Promise<void> {
   if (links.length === 0) return;
   const stored = (await env.DB.prepare("SELECT items_json FROM menus WHERE location = 'header'").first<{ items_json: string }>())?.items_json ?? null;
   if (stored !== null && (JSON.parse(stored) as unknown[]).length > 0) return;
-  const items = headerLinks(links, await livePathsFor(context, links), { left: MENU_LIMITS.links });
+  const items = headerLinks(links, { items: await livePathsFor(context, links), terms: await termPathsFor(context, links) }, { left: MENU_LIMITS.links });
   if (items.length === 0) return;
   const change = await menusChange(env.DB, "header", items, run.created_by);
   // The save holds only while the menu is still as it was read: a menu the owner saved meanwhile wins.
@@ -534,12 +592,16 @@ async function publishStep(context: RunContext): Promise<ImportStep> {
   for (const item of items) {
     const entry = await getEntry(env.DB, item.entry_id);
     // Already live (an earlier try published it and stopped before marking it, or someone published it) or
-    // scheduled by someone since: either way it is left as it is. A schedule set after this read changes the
+    // scheduled by someone since: either way it has a publication and is left as it is. A schedule set after this read changes the
     // version, so publishNow's version check refuses instead.
-    const outcome = entry && entry.published_publication_id === null && entry.scheduled_publication_id === null ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, unchangedSince(entry, item.saved_version)) : null;
+    // One that was published or scheduled before and is not any more was taken off since: that stands, too. This is
+    // read after the entry, so a publication made and taken back in between makes the version stale.
+    const hadPublication = entry ? await env.DB.prepare("SELECT 1 FROM entry_publications WHERE entry_id = ? LIMIT 1").bind(entry.id).first() : null;
+    const outcome = entry && !hadPublication ? await publishNow(env.DB, entry, entry.version, await actorFor(env.DB, run, entry), null, unchangedSince(entry, item.saved_version)) : null;
     if (outcome?.ok) progress.jobId = outcome.jobId ?? progress.jobId;
-    // An entry someone has since deleted or edited is left as it is; it counts as done either way.
-    await env.DB.prepare("UPDATE import_items SET published = 1 WHERE import_id = ? AND seq = ?").bind(run.id, item.seq).run();
+    // An entry someone has since deleted, edited or taken off is left as it is: done, but not live.
+    const isLive = outcome?.ok || entry?.status === "published";
+    await env.DB.prepare("UPDATE import_items SET published = ? WHERE import_id = ? AND seq = ?").bind(isLive ? ITEM_LIVE : ITEM_LEFT_ALONE, run.id, item.seq).run();
   }
   if (items.length > 0) return "publish";
   // The menu comes last, once every item that goes live has, so it links only to published entries.
@@ -559,6 +621,22 @@ const STEP_RUNNERS: Record<(typeof IMPORT_STEPS)[number], (context: RunContext) 
   publish: publishStep,
 };
 
+/** True once finish() ended the run: a runner whose lease went to another one ends nothing and changes nothing. */
+const ENDED_SQL = "EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')";
+
+/**
+ * Takes away the redirects of a run that ended before it published them. The site never answers them, so
+ * Settings › Reading would list redirects that do nothing, and importing the file again would find their
+ * addresses taken. The import's own list keeps them for its Done screen.
+ */
+function dropUnpublishedRedirects(db: D1Database, id: string): D1PreparedStatement[] {
+  const unpublished = `SELECT r.from_path FROM import_redirects r WHERE r.import_id = ? AND r.state = 'added' AND NOT ${REDIRECT_RECORDED_SQL}`;
+  return [
+    db.prepare(`DELETE FROM redirects WHERE source = 'import' AND from_path IN (${unpublished}) AND ${ENDED_SQL}`).bind(id, id),
+    db.prepare(`DELETE FROM path_owners WHERE owner_kind = 'redirect' AND path IN (${unpublished}) AND NOT EXISTS (SELECT 1 FROM redirects WHERE from_path = path_owners.path) AND ${ENDED_SQL}`).bind(id, id),
+  ];
+}
+
 /**
  * Ends the run. The Publisher's hold and any unused section claims go in the same batch as the status,
  * and the job is sent after it, so everything the import recorded goes live together, in one build.
@@ -569,7 +647,9 @@ async function finish(env: Env, id: string, leaseId: string, status: "done" | "s
   const [ended] = await db.batch([
     db.prepare("UPDATE imports SET status = ?, step = 'finished', progress_json = ?, error = ?, finished_at = ?, updated_at = ?, lease_id = NULL, lease_until = NULL WHERE id = ? AND lease_id = ?").bind(status, JSON.stringify(progress), error, now, now, id, leaseId),
     db.prepare(RELEASE_HOLD_SQL).bind(id, id),
-    db.prepare("DELETE FROM path_owners WHERE owner_kind = 'section' AND owner_id = ? AND EXISTS (SELECT 1 FROM imports WHERE id = ? AND step = 'finished')").bind(sectionClaimOwner(id), id),
+    db.prepare(`DELETE FROM path_owners WHERE owner_kind = 'section' AND owner_id = ? AND ${ENDED_SQL}`).bind(sectionClaimOwner(id), id),
+    // Try again leaves redirects alone: those of the first run were settled when it ended.
+    ...(status !== "done" && !progress.retry ? dropUnpublishedRedirects(db, id) : []),
   ]);
   if (!ended?.meta.changes) return;
   await sendJob(env, progress.jobId);
@@ -635,7 +715,7 @@ export async function resolveSections(db: D1Database, adminPath: string, choices
       continue;
     }
     // The same base path newSectionPath starts from, so every candidate it tries is in this set.
-    const owned = new Set((await db.prepare("SELECT path FROM path_owners WHERE path = ?1 OR path LIKE ?1 || '-%'").bind(sectionBasePath(name)).all<{ path: string }>()).results.map((row) => row.path));
+    const owned = new Set((await db.prepare(`SELECT path FROM path_owners WHERE path = ?1 OR ${startsWithSql("path", "?1 || '-'")}`).bind(sectionBasePath(name)).all<{ path: string }>()).results.map((row) => row.path));
     const taken = (candidate: string) => owned.has(candidate) || isTakenSectionPath(candidate, adminPath, sections.map((section) => section.path)) || newSections.some((section) => section.path === candidate);
     const path = newSectionPath(name, taken);
     newSections.push({ name, path });

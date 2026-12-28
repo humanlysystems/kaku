@@ -8,7 +8,7 @@ import { listPath, onChipClick, type QueryValues, writeListQuery } from "../comp
 import { searchBox } from "../components/lists-search";
 import { chips, emptyState, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
 import { h, replace, s } from "../dom";
-import { href, navigate, type Screen } from "../router";
+import { href, navigateFromHere, type Screen } from "../router";
 import { can } from "../session";
 
 const DEFAULTS: QueryValues = { status: "all", q: "" };
@@ -132,7 +132,6 @@ function projectsBoard(view: ProjectsView): HTMLElement[] {
   const chipsHolder = h("div", { class: "lists-chips" });
   const list = h("ol", { class: "lists-projects", "aria-label": "Projects in display order" });
   const announcer = h("p", { class: "vh", role: "status", "aria-live": "polite" });
-  let saving = Promise.resolve();
 
   const draw = (focus?: { id: string; control: string }) => {
     replace(chipsHolder, statusChips(view, chooseStatus));
@@ -149,18 +148,17 @@ function projectsBoard(view: ProjectsView): HTMLElement[] {
     draw();
   }
 
-  /** Applies a new order at once, then saves it in the background, one save after another. */
+  /** Applies a new order at once, then saves it in the background. */
   const commit = (next: ProjectRow[], movedId: string, focusControl?: string) => {
+    const go = navigateFromHere();
     view.rows = next;
     draw(focusControl ? { id: movedId, control: focusControl } : undefined);
     const moved = next.find((row) => row.id === movedId);
     if (moved) announcer.textContent = `${moved.title || "Untitled"} moved to position ${next.indexOf(moved) + 1} of ${next.length}.`;
-    saving = saving.then(() =>
-      saveOrder(view.rows).catch(async (error: unknown) => {
-        toast(errorMessage(error), "error");
-        await navigate(listPath({ status: view.status, q: view.q }, DEFAULTS), { replace: true });
-      }),
-    );
+    void saveOrder(view.rows).catch(async (error: unknown) => {
+      toast(errorMessage(error), "error");
+      await go(listPath({ status: view.status, q: view.q }, DEFAULTS), { replace: true });
+    });
   };
 
   function move(id: string, step: number, focusControl: string): void {

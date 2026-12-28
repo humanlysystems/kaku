@@ -5,7 +5,7 @@ import { h, uid } from "../dom";
 import { menuList } from "./appearance-menu-list";
 import { aside, columns, group, row, rowText } from "./appearance-parts";
 import type { AppearanceSettings, AppearanceStore } from "./appearance-state";
-import type { MenuPlacement } from "./appearance-themes";
+import { menuPlacementIn, menuPlacesText, type MenuPlacement } from "./appearance-themes";
 import { SOCIAL_PROFILES } from "./settings-social";
 import { notice, segmented, switchRow } from "./ui";
 
@@ -20,8 +20,8 @@ const PLACEMENT_WORDS: Record<Exclude<MenuPlacement, "off">, string> = { top: "a
 const FOOTER_TEXT_MAX = 300;
 
 function placementRow(store: AppearanceStore): HTMLElement {
-  const label = rowText("Show the header menu", "Every theme offers these. Off makes the footer menu the site’s navigation.", uid("ap-place"));
-  const control = segmented("Show the header menu", store.appearance.menuPlacement, PLACEMENTS);
+  const label = rowText("Show the header menu", `Places in ${store.theme.label}: ${menuPlacesText(store.theme)}. Off makes the footer menu the site’s navigation.`, uid("ap-place"));
+  const control = segmented("Show the header menu", menuPlacementIn(store.theme, store.appearance.menuPlacement), PLACEMENTS.filter(({ value }) => value === "off" || store.theme.menuPlaces.includes(value)));
   control.element.removeAttribute("aria-label");
   control.element.setAttribute("aria-labelledby", label.id);
   for (const input of control.inputs)
@@ -51,8 +51,9 @@ function footerTextRow(store: AppearanceStore): HTMLElement {
   return h("label", { class: "ap-row" }, h("span", { class: "ap-row-text" }, "Footer text"), input);
 }
 
-function whereMenusAppear(settings: AppearanceSettings, themeLabel: string): string {
-  const header = settings.menuPlacement === "off" ? "The header menu is off, so the footer menu is the site’s navigation." : `${themeLabel} puts the header menu ${PLACEMENT_WORDS[settings.menuPlacement]} and folds it into a menu button on phones.`;
+function whereMenusAppear(settings: AppearanceSettings, theme: AppearanceStore["theme"]): string {
+  const placement = menuPlacementIn(theme, settings.menuPlacement);
+  const header = placement === "off" ? "The header menu is off, so the footer menu is the site’s navigation." : `${theme.label} puts the header menu ${PLACEMENT_WORDS[placement]} and folds it into a menu button on phones.`;
   return `${header} The footer menu sits under every page. A menu item can point to a page, a section or any address.`;
 }
 
@@ -74,7 +75,7 @@ function socialHint(store: AppearanceStore): string {
 export function menusTab(store: AppearanceStore): HTMLElement {
   const sections = store.sections.map((section) => ({ name: section.name, path: section.path }));
   const asideText = h("span", { class: "ap-aside-text" });
-  const drawAside = () => (asideText.textContent = whereMenusAppear(store.appearance, store.theme.label));
+  const drawAside = () => (asideText.textContent = whereMenusAppear(store.appearance, store.theme));
   drawAside();
   store.onChange(drawAside);
   return columns(

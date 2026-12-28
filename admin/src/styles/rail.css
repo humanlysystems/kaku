@@ -1,60 +1,118 @@
-/* The icon rail: 56 px closed, 248 px over the page on hover or keyboard focus (RailClosed and
-   Sidebar mockups). The open panel is a translucent layer, so the page stays in view behind it. */
+/* The rail and the menus beside it (Rail mockup). The rail is always the same width; everything that
+   opens floats over the page, so nothing on it moves. On a phone it is two bars (RailPhone mockup). */
 
-.rail { position: sticky; top: 0; align-self: flex-start; width: var(--rail-closed); height: 100vh; flex-shrink: 0; background: var(--rail); border-right: 1px solid var(--line); z-index: 20; }
-.rail-panel { position: absolute; inset: 0 auto 0 0; width: var(--rail-closed); overflow: hidden; white-space: nowrap; padding: 16px 8px 14px; display: flex; flex-direction: column; gap: 2px; background: var(--rail); border-radius: 0 16px 16px 0;
-  transition: width 260ms var(--spring), box-shadow 260ms ease, background-color 260ms ease; }
-.rail:hover .rail-panel, .rail:focus-within .rail-panel, .rail-held .rail-panel { width: var(--rail-width); background: var(--rail-open); backdrop-filter: blur(24px) saturate(180%); box-shadow: var(--shadow-float); transition-delay: 120ms; }
-.rail-label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.rail-label, .rail-count { opacity: 0; transition: opacity 180ms ease; }
-.rail:hover .rail-label, .rail:focus-within .rail-label, .rail:hover .rail-count, .rail:focus-within .rail-count, .rail-held .rail-label, .rail-held .rail-count { opacity: 1; transition-delay: 180ms; }
-.rail-desc { font-size: 11px; font-weight: 400; color: var(--text-3); }
-.rail-site { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 2px; margin-bottom: 14px; border-radius: 10px; }
-.rail-site-name { font-size: 13px; font-weight: 600; }
-.rail-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 11px; border-radius: 10px; font-size: 13px; font-weight: 500; color: var(--text-2); transition: min-height 260ms var(--spring); }
-.rail:hover .rail-item, .rail:focus-within .rail-item, .rail-held .rail-item { min-height: 50px; }
-.rail-item:hover { background: rgba(0, 0, 0, 0.05); color: var(--text); }
-:root[data-theme="dark"] .rail-item:hover { background: rgba(255, 255, 255, 0.08); }
-.rail-item[aria-current="page"] { background: var(--rail-current); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04); }
-.rail-dot { position: absolute; left: 23px; top: 7px; width: 13px; height: 13px; border-radius: 7px; background: var(--accent); border: 2px solid var(--rail); transition: top 260ms var(--spring); }
-.rail:hover .rail-dot, .rail:focus-within .rail-dot, .rail-held .rail-dot { top: 12px; }
-/* The + button and its menu (Dashboard mockup). The menu opens beside the open rail. */
-.rail-quick { border: 0; background: transparent; width: 100%; margin-bottom: 10px; padding: 0 4px; text-align: left; cursor: pointer; }
-.rail-quick:hover { background: transparent; }
-.rail-quick-mark { width: 32px; height: 32px; flex-shrink: 0; border-radius: 16px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent, #fff); transition: transform 160ms var(--spring); }
-:root[data-theme="dark"] .rail-quick-mark { color: var(--on-strong); }
-.rail-quick:hover .rail-quick-mark { transform: scale(1.06); }
-.rail-quick:active .rail-quick-mark { transform: scale(0.96); }
-.rail-quick[aria-expanded="true"] .rail-quick-mark .icon { transform: rotate(45deg); }
-.rail-quick-mark .icon { transition: transform 180ms ease-out; }
-.quick-menu { position: absolute; left: calc(var(--rail-width) + 8px); top: 64px; z-index: 30; width: 248px; padding: 6px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-float); transform-origin: top left; animation: quick-in 160ms var(--spring); }
-.quick-menu[hidden] { display: none; }
-/* An invisible bridge over the gap between the open rail and the menu, so the pointer crossing it stays on the rail. */
-.quick-menu::before { content: ""; position: absolute; top: -8px; bottom: -8px; right: 100%; width: 12px; }
-.quick-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 9px; color: var(--text); outline-offset: -2px; }
-.quick-item:hover, .quick-item:focus-visible { background: var(--muted-soft); }
-.quick-item[aria-disabled="true"] { opacity: 0.55; cursor: default; }
-.quick-icon { width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; display: grid; place-items: center; background: var(--muted-soft); color: var(--text-3); }
-.quick-item:hover .quick-icon, .quick-item:focus-visible .quick-icon { background: var(--panel); }
-.quick-text { display: flex; flex-direction: column; min-width: 0; }
-.quick-text b { font-size: 14px; font-weight: 500; }
-.quick-text small { font-size: 12px; color: var(--text-3); }
-.quick-item kbd { margin-left: auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: 500 11px var(--font-ui); color: var(--line-strong); }
-.quick-rule { margin: 6px 4px; border: 0; border-top: 1px solid var(--line-soft); }
-@keyframes quick-in { from { opacity: 0; transform: scale(0.96); } }
-@media (prefers-reduced-motion: reduce) { .quick-menu { animation: none; } .rail-quick-mark, .rail-quick-mark .icon { transition: none; } }
-.rail-rule { height: 1px; background: var(--line); margin: 8px 10px; }
-.rail-spacer { flex: 1; }
-.rail-account { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 5px; border-radius: 10px; }
-.rail-account[aria-current="page"] { background: var(--rail-current); }
-.rail-modes { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 11px; color: var(--text-2); }
-.rail-modes .rail-label { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-3); }
-.rail-seg { display: flex; padding: 2px; border-radius: 9px; background: var(--line); }
-.rail-seg label { position: relative; width: 30px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-2); }
-.rail-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.rail-seg label:has(input:checked) { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
-.rail-seg label:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
-.rail:hover .rail-logout, .rail:focus-within .rail-logout { min-height: 44px; }
-.rail-logout { border: 0; background: transparent; width: 100%; text-align: left; cursor: pointer; }
-@media (prefers-reduced-transparency: reduce) { .rail:hover .rail-panel, .rail:focus-within .rail-panel { background: var(--rail); backdrop-filter: none; } }
-@media (max-width: 720px) { .rail { position: fixed; left: 0; top: 0; } .frame { padding-left: var(--rail-closed); } }
+/* The labels' medium weight, under its own name so the rest of the admin keeps its two weights. */
+@font-face { font-family: "IBM Plex Sans Medium"; font-style: normal; font-weight: 500; font-display: swap; src: url("@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+
+.rail { position: sticky; top: var(--rail-safe-top); align-self: flex-start; width: var(--rail-width); height: calc(100vh - var(--rail-safe-top) - var(--rail-safe)); height: calc(100dvh - var(--rail-safe-top) - var(--rail-safe)); flex-shrink: 0; z-index: 20; line-height: 1.4; --font-medium: "IBM Plex Sans Medium", var(--font-ui); }
+.rail :focus-visible { outline-offset: 1px; }
+.rail-nav { height: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; background: var(--rail); border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
+.rail-nav button, .rail-row { border: 0; background: none; padding: 0; cursor: pointer; }
+.rail-site { flex: none; border-radius: 10px; }
+.rail-site .site-mark { width: 38px; height: 38px; }
+
+/* The items stand in the rail's own column; on a phone they are a bar of their own. */
+.rail-items { display: contents; }
+
+.rail-nav .rail-plus { flex: none; width: 38px; height: 38px; margin: 10px 0 12px; border-radius: 19px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); transition: transform 120ms ease-out; }
+.rail-plus:active { transform: scale(0.95); }
+.rail-plus .icon { transition: transform 180ms ease-out; }
+/* A close mark only once a click keeps the menu open. */
+.rail-plus[data-kept] .icon { transform: rotate(45deg); }
+
+.rail-nav .rail-go { position: relative; flex: none; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; font-family: var(--font-medium); font-size: 11.5px; font-weight: 500; line-height: 1.4; color: var(--rail-text); }
+.rail-go-icon { position: relative; width: 46px; height: 34px; border-radius: 11px; display: grid; place-items: center; }
+.rail-go:hover .rail-go-icon, .rail-go[aria-expanded="true"] .rail-go-icon { background: var(--rail-hover); }
+.rail-nav .rail-go[aria-current] { font-family: var(--font-ui); font-weight: 600; color: var(--text); }
+.rail-go[aria-current] .rail-go-icon { background: var(--rail-current); box-shadow: var(--rail-shade); }
+/* The corner mark of a button that opens a menu. */
+.rail-go-more { position: absolute; right: 3px; bottom: 3px; width: 0; height: 0; border: 3px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: 0.55; }
+.rail-go-count { position: absolute; top: 0; left: 38px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; }
+.rail-gap { flex: 1; }
+.rail-nav .rail-me { flex: none; border-radius: 18px; }
+.rail-me .avatar { width: 36px; height: 36px; border-radius: 18px; font-size: 13px; }
+
+.rail-menu { position: fixed; left: calc(env(safe-area-inset-left, 0px) + var(--rail-width) + 8px); width: 266px; padding: 7px; border-radius: 15px; background: var(--rail-menu); box-shadow: var(--rail-float); transform-origin: 0 var(--from, 30px); animation: rail-menu-in 150ms var(--spring); }
+/* Scrolls in a window shorter than itself, with the margin place() keeps (WINDOW_MARGIN, 12px). */
+.rail-menu { max-height: calc(100vh - 24px - var(--rail-safe-top) - var(--rail-safe)); max-height: calc(100dvh - 24px - var(--rail-safe-top) - var(--rail-safe)); overflow-y: auto; overscroll-behavior: contain; }
+/* In a narrow window a message can lie where a menu opens, and the menu's rows must take the click. */
+body:has(.rail-menu:not([hidden])) .toasts { z-index: 19; }
+@keyframes rail-menu-in { from { opacity: 0.6; transform: translateX(-6px) scale(0.98); } }
+.rail-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 6px 11px; border-radius: 10px; font-family: var(--font-medium); font-size: 14px; font-weight: 500; line-height: 1.4; text-align: left; color: var(--text); }
+.rail-row .icon { color: var(--rail-text); }
+/* A long name or email address ends in an ellipsis; a description may take a second line. */
+.rail-row-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-row small { display: block; white-space: normal; font-family: var(--font-ui); font-size: 12px; font-weight: 400; color: var(--text-3); }
+.rail-row-count { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rail-row:hover, .rail-row:focus-visible { background: var(--rail-hover); color: var(--text); }
+.rail-row[aria-current] { background: var(--rail-hover); font-family: var(--font-ui); font-weight: 600; }
+.rail-row[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.rail-menu hr { margin: 6px 8px; border: 0; border-top: 1px solid var(--line); }
+.rail-row kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: 500 11px var(--font-medium); color: var(--text-3); }
+
+.rail-mode { position: relative; flex: none; width: 38px; height: 38px; margin-bottom: 6px; }
+.rail-mode-pill { position: absolute; inset: auto 0 0; border-radius: 19px; transition: background 160ms, box-shadow 160ms; }
+.rail-mode.is-up .rail-mode-pill { background: var(--rail-menu); box-shadow: var(--rail-float); }
+.rail-mode-others { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows 200ms var(--spring), opacity 140ms, visibility 200ms; }
+.rail-mode.is-up .rail-mode-others { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
+.rail-mode-others > div { overflow: hidden; min-height: 0; }
+.rail-mode button { width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; color: var(--rail-text); }
+.rail-mode button:hover { background: var(--rail-hover); color: var(--text); }
+.rail-mode button:active { transform: scale(0.94); }
+
+
+@media (max-width: 720px) {
+  .rail { display: contents; }
+  body:has(.rail) { padding-top: 0; padding-bottom: 0; }
+  .frame { padding: var(--rail-top-bar) 0 var(--rail-bottom-bar); }
+  /* A control reached with the keyboard stops clear of the bars. */
+  html:has(.rail) { scroll-padding: calc(var(--rail-top-bar) + 8px) 0 calc(var(--rail-bottom-bar) + 8px); }
+  body:has(.rail) .toasts { bottom: calc(var(--rail-bottom-bar) + 12px); }
+
+  /* The top bar. Above the menus, which come out from behind the bars. */
+  .rail-nav { position: fixed; inset: 0 0 auto; z-index: 21; height: var(--rail-top-bar); flex-direction: row; gap: 4px; padding: var(--rail-safe-top) calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px)); border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .rail-gap { display: none; }
+  .rail-site, .rail-nav .rail-me { width: 44px; height: 44px; display: grid; place-items: center; }
+  .rail-site { margin-right: auto; }
+  .rail-site .site-mark { width: 36px; height: 36px; }
+  .rail-site .site-mark, .rail-me .avatar { transition: transform 120ms ease-out; }
+  .rail-site:active .site-mark, .rail-me:active .avatar { transform: scale(0.94); }
+  /* Drawn at 36px, pressed at 44. */
+  .rail-nav .rail-plus { position: relative; width: 36px; height: 36px; margin: 4px; }
+  .rail-plus::after { content: ""; position: absolute; inset: -4px; }
+  .rail-plus:active { transform: scale(0.94); }
+  .rail-plus .icon, .rail-mode .icon, .rail-row .icon { width: 20px; height: 20px; }
+
+  /* The other colours, below the current one. */
+  .rail-mode { width: 44px; height: 44px; margin: 0; }
+  .rail-mode-pill { inset: 0 0 auto; display: flex; flex-direction: column; border-radius: 22px; }
+  .rail-mode button { flex: none; width: 44px; height: 44px; border-radius: 22px; }
+  .rail-mode button:hover { background: none; color: var(--rail-text); }
+  .rail-mode button:active { transform: none; background: var(--rail-hover); color: var(--text); }
+
+  /* The bottom bar. */
+  .rail-items { position: fixed; inset: auto 0 0; display: flex; height: var(--rail-bottom-bar); padding: 0 calc(4px + env(safe-area-inset-right, 0px)) var(--rail-safe) calc(4px + env(safe-area-inset-left, 0px)); background: var(--rail); border-top: 1px solid var(--line); }
+  .rail-nav .rail-go { flex: 1 1 0; width: auto; min-width: 0; justify-content: center; gap: 2px; padding: 0; }
+  .rail-go-icon { height: 32px; transition: transform 120ms ease-out; }
+  .rail-go-icon .icon { width: 21px; height: 21px; }
+  /* A touch leaves the hover behind, so only the press and the open menu show. */
+  .rail-go:hover .rail-go-icon { background: none; }
+  .rail-go:active .rail-go-icon { background: var(--rail-hover); transform: scale(0.94); }
+  .rail-go[aria-expanded="true"] .rail-go-icon { background: var(--rail-hover); }
+  .rail-go[aria-current] .rail-go-icon { background: var(--rail-current); }
+  .rail-go-more { top: 3px; bottom: auto; border-top-color: currentColor; border-bottom-color: transparent; }
+  .rail-go-count { top: calc(50% - 28px); left: calc(50% + 6px); }
+
+  .rail-menu { z-index: 20; top: calc(var(--rail-top-bar) + 6px); left: auto; width: min(300px, calc(100vw - 20px)); border-radius: 17px; transform-origin: var(--from, 50%) 0; animation: rail-menu-drop 170ms var(--spring); }
+  .rail-menu { max-height: calc(100vh - var(--rail-top-bar) - var(--rail-bottom-bar) - 16px); max-height: calc(100dvh - var(--rail-top-bar) - var(--rail-bottom-bar) - 16px); }
+  .rail-menu-rises { top: auto; bottom: calc(var(--rail-bottom-bar) + 8px); transform-origin: var(--from, 50%) 100%; animation-name: rail-menu-rise; }
+  .rail-row { gap: 13px; min-height: 54px; padding: 6px 12px; border-radius: 11px; font-size: 15px; }
+  .rail-row small { font-size: 12.5px; }
+  .rail-row-count { font-size: 13px; }
+  .rail-row:hover { background: none; }
+  .rail-row:active, .rail-row:focus-visible, .rail-row[aria-current] { background: var(--rail-hover); }
+  /* The letters are for a keyboard. */
+  .rail-row kbd { display: none; }
+}
+@keyframes rail-menu-rise { from { opacity: 0.6; transform: translateY(8px) scale(0.97); } }
+@keyframes rail-menu-drop { from { opacity: 0.6; transform: translateY(-8px) scale(0.97); } }

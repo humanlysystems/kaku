@@ -34,6 +34,8 @@ export interface PublicationData {
   author_id?: string;
   published_at: string;
   updated_at: string;
+  /** When the revision it was made from was saved. That revision may be gone by now. Missing in publications of Kaku 1.0. */
+  saved_at?: string;
 }
 
 export interface MediaInfo {
@@ -159,6 +161,8 @@ export interface BuildInput {
   media: Record<string, MediaInfo>;
   /** Old addresses kept by the entries that used them. */
   redirects: { from: string; entryId: string }[];
+  /** The names of tags that keep a slug from before codes, by slug (src/lib/term-slugs.ts). Missing from older site versions. */
+  heldTagSlugs?: Record<string, string>;
   /** Comments on published posts, oldest first. Missing from site versions built before comments existed. */
   comments?: StoredComment[];
   /** When the video services that pages embed last changed, for the policy's date; the Publisher keeps it. */

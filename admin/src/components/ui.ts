@@ -119,6 +119,11 @@ export function toast(message: string, kind: "info" | "error" = "info"): void {
   setTimeout(() => item.remove(), kind === "error" ? 6000 : 3200);
 }
 
+/** Takes every message off the page: one may name something of the person who saw it. */
+export function clearToasts(): void {
+  for (const item of document.querySelectorAll(".toast")) item.remove();
+}
+
 /** The message to show for any failure: the server's own words, or a plain fallback. */
 export const errorMessage = (error: unknown): string => (error instanceof ApiError ? error.message : error instanceof Error && error.name === "NotAllowedError" ? "The passkey request was cancelled." : "Something went wrong. Try again.");
 
@@ -186,11 +191,21 @@ export async function busy<T>(control: HTMLButtonElement | null, action: () => P
   }
 }
 
-/** Marks the field an API error names, so the message sits next to it. */
+/** Shows an error in its place on the screen, or as a message once the person has left that screen. */
+export function showProblem(holder: HTMLElement, error: unknown): void {
+  if (holder.isConnected) holder.replaceChildren(notice(errorMessage(error), "danger", "warning"));
+  else toast(errorMessage(error), "error");
+}
+
+/**
+ * Marks the field an API error names, so the message sits next to it. False when there is no such field, or
+ * when it left the page with its screen: the caller then shows the message.
+ */
 export function showFieldError(form: HTMLElement, error: unknown, fields: Record<string, HTMLElement>): boolean {
   if (!(error instanceof ApiError) || !error.field || !fields[error.field]) return false;
-  for (const old of form.querySelectorAll(".field-error")) old.remove();
   const input = fields[error.field]!;
+  if (!input.isConnected) return false;
+  for (const old of form.querySelectorAll(".field-error")) old.remove();
   input.setAttribute("aria-invalid", "true");
   input.insertAdjacentElement("afterend", h("span", { class: "field-error", role: "alert" }, error.message));
   input.focus();

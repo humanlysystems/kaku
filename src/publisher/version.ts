@@ -9,6 +9,8 @@
 // file, so a request reads only the one its path falls in. Lists written before route files hold
 // every path in the one object; readers accept both.
 
+import { hash32 } from "../lib/hash32";
+
 export const OBJECT_PREFIX = "site/objects/";
 export const versionListKey = (versionId: string) => `site/versions/${versionId}.json`;
 export const buildInputKey = (versionId: string) => `site/inputs/${versionId}.json`;
@@ -64,13 +66,6 @@ export const isVersionIndex = (stored: StoredVersionList): stored is VersionInde
 const ROUTE_FILE_MIN_PATHS = 500;
 const ROUTE_BOUNDARY_MODULUS = 512;
 
-/** FNV-1a, 32-bit: cheap and stable across isolates, which is all a chunk boundary needs. */
-function pathHash(path: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < path.length; index++) hash = Math.imul(hash ^ path.charCodeAt(index), 0x01000193);
-  return hash >>> 0;
-}
-
 /** Plain code-unit order, the same in every runtime, so the writer and every reader agree. */
 export const comparePaths = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
@@ -80,7 +75,7 @@ export function splitRoutes(paths: Record<string, ListedObject>, redirects: Reco
   const files: { first: string; file: RouteFile }[] = [];
   let current: { first: string; file: RouteFile; size: number } | null = null;
   for (const path of all) {
-    const boundary = current !== null && (current.size >= maxPaths || (current.size >= Math.min(ROUTE_FILE_MIN_PATHS, maxPaths) && pathHash(path) % ROUTE_BOUNDARY_MODULUS === 0));
+    const boundary = current !== null && (current.size >= maxPaths || (current.size >= Math.min(ROUTE_FILE_MIN_PATHS, maxPaths) && hash32(path) % ROUTE_BOUNDARY_MODULUS === 0));
     if (current === null || boundary) {
       if (current) files.push({ first: current.first, file: current.file });
       current = { first: path, file: { paths: {}, redirects: {} }, size: 0 };

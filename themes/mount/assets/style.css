@@ -224,3 +224,7 @@ main { flex: 1; padding-top: 32px; padding-bottom: 64px; border-radius: 0 0 30px
   .rows { grid-template-columns: minmax(0, 1fr); }
   .cover .shot { aspect-ratio: 4 / 3; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }

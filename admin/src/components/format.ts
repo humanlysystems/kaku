@@ -2,6 +2,7 @@
 
 import { NOTE_LIMITS } from "../../../src/config";
 import { relativeTime } from "../../../src/lib/relative-time";
+import { session } from "../session";
 
 const DAY_MS = 86_400_000;
 
@@ -20,10 +21,25 @@ export const formatDateTime = (iso: string): string => `${formatDayMonth(iso)}, 
 /** "Monday, 21 December". */
 export const formatLongDay = (date: Date = new Date()): string => `${weekday.format(date)}, ${longDayMonth.format(date)}`;
 
+// When an entry goes live is chosen in the site's time zone and shown in it, as in WordPress. What people did
+// (an edit, a comment, a sign-in) is on the reader's own clock. The browser's zone stands in until /me is read.
+const onSiteClock = (iso: string, options: Intl.DateTimeFormatOptions): string => threeLetterMonth(new Intl.DateTimeFormat("en-GB", { ...options, timeZone: session.siteTimeZone ?? undefined }).format(new Date(iso)));
+
+/** "21 Dec 2026" on the site's clock. */
+export const siteDate = (iso: string): string => onSiteClock(iso, { day: "numeric", month: "short", year: "numeric" });
+/** "21 Dec" on the site's clock. */
+export const siteDayMonth = (iso: string): string => onSiteClock(iso, { day: "numeric", month: "short" });
+/** "21 Dec, 09:00" on the site's clock. */
+export const siteDateTime = (iso: string): string => `${siteDayMonth(iso)}, ${onSiteClock(iso, { hour: "2-digit", minute: "2-digit" })}`;
+/** "Mon 28, 09:00" on the site's clock. */
+export const siteWeekdayTime = (iso: string): string => `${onSiteClock(iso, { weekday: "short" })} ${onSiteClock(iso, { day: "numeric" })}, ${onSiteClock(iso, { hour: "2-digit", minute: "2-digit" })}`;
+/** "2026-12-21", the day on the site's clock. */
+export const siteDayKey = (iso: string): string => onSiteClock(iso, { day: "2-digit", month: "2-digit", year: "numeric" }).split("/").reverse().join("-");
+
 /** "Edited 20 Dec" for drafts, the schedule for scheduled posts, the date for published ones. */
 export function entryDate(entry: { status: string; updated_at: string; published_at: string | null; scheduled_for: string | null }): string {
-  if (entry.status === "scheduled" && entry.scheduled_for) return formatDateTime(entry.scheduled_for);
-  if (entry.status === "published" && entry.published_at) return formatDate(entry.published_at);
+  if (entry.status === "scheduled" && entry.scheduled_for) return siteDateTime(entry.scheduled_for);
+  if (entry.status === "published" && entry.published_at) return siteDate(entry.published_at);
   return `Edited ${formatDayMonth(entry.updated_at)}`;
 }
 

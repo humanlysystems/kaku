@@ -8,7 +8,8 @@ import { mayUseCodes } from "../auth/codes";
 import { createInvite } from "../auth/invites";
 import { confirmEmailChange, emailChangedNotice, requestEmailChange } from "../auth/email-change";
 import { finishRegistration, registrationOptions } from "../auth/passkeys";
-import { cancelCodeInvitesStatement, cancelEmailChangesStatement, endAllSessionsStatements, endOtherSessionsStatements, mustAddPasskey, ownerSessionLive, passkeyDeadline, readSession, rotateSessionStatement, sessionCookie, sessionLive } from "../auth/sessions";
+import { cancelCodeInvitesStatement, cancelEmailChangesStatement, endAllSessionsStatements, endOtherSessionsStatements, type MovedSession, mustAddPasskey, ownerSessionLive, passkeyDeadline, pendingEmailChange, readSession, rotateSessionStatement, sessionCookie, sessionLive } from "../auth/sessions";
+import { sessionOpen } from "../auth/session-limits";
 import { WebAuthnError } from "../auth/webauthn";
 import { auditRowWritten, type SqlCondition } from "../db/audit";
 import { readSettings, type SettingsGroups } from "../db/settings";
@@ -21,24 +22,29 @@ import { badRequest, conflict, json, notFound, readJson, tooMany, unauthorized }
 import { asBody, bool, email, oneOf, text } from "../http/validate";
 import type { Router } from "../http/router";
 import { nameChangeOp, profileRoutes } from "./profiles";
+import { REAUTH_PATHS, reauthRoutes } from "./reauth";
 import { sendJob } from "../publisher/ops";
 
 async function me(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
   // Every writer dates and schedules entries in the site's time zone, and only owners can read Settings.
-  const siteTimeZone = (await readSettings(context.env.DB, "general")).timeZone;
-  return json({ siteTimeZone, user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeyDeadline: passkeyDeadline(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
+  const [{ timeZone: siteTimeZone }, security] = await Promise.all([readSettings(context.env.DB, "general"), readSettings(context.env.DB, "security")]);
+  // Lengths of time rather than times of day, so a computer with a wrong clock still counts them right.
+  const signsOutInMs = Math.max(0, session.signsOutAt - Date.now());
+  const signedInAgoMs = Math.max(0, Date.now() - Date.parse(session.authenticatedAt));
+  return json({ siteTimeZone, signsOutInMs, signedInAgoMs, codesAllowed: mayUseCodes(session.user, security), user: session.user, method: session.method, authenticatedAt: session.authenticatedAt, mustAddPasskey: mustAddPasskey(session, OWNER_PASSKEY_GRACE_MS), passkeyDeadline: passkeyDeadline(session, OWNER_PASSKEY_GRACE_MS), passkeysForAll: session.passkeysForAll });
 }
 
 async function updateMe(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
   const body = asBody(await readJson(context.request, 8_000));
-  const name = text(body, "name", { max: 100 });
+  // The colour switch sends no name: the page may hold one that was changed elsewhere since.
+  const name = body.name === undefined ? session.user.name : text(body, "name", { max: 100 });
   const adminTheme = oneOf(body, "adminTheme", ["light", "dark", "auto"] as const);
   const changed = [...(name !== session.user.name ? ["name"] : []), ...(adminTheme !== session.user.adminTheme ? ["adminTheme"] : [])];
   const recorded = name !== session.user.name ? nameChangeOp(context.env.DB, session.user.id) : null;
   await context.env.DB.batch([
-    context.env.DB.prepare("UPDATE users SET name = ?, admin_theme = ? WHERE id = ?").bind(name, adminTheme, session.user.id),
+    context.env.DB.prepare("UPDATE users SET name = COALESCE(?, name), admin_theme = ? WHERE id = ?").bind(body.name === undefined ? null : name, adminTheme, session.user.id),
     ...(recorded?.statements ?? []),
     ...(changed.length ? [auditFor(context, { action: "profile_updated", target: changed.join(","), outcome: "done" })] : []),
   ]);
@@ -75,13 +81,13 @@ async function addPasskey(context: ApiContext): Promise<Response> {
     const added = await finishRegistration(
       context.env,
       session.tokenHash,
+      rotated,
       session.user.id,
       { clientDataJSON: text(response, "clientDataJSON", { max: 4096 }), attestationObject: text(response, "attestationObject", { max: 16_384 }), transports },
       text(body, "label", { max: 60, optional: true }) || "Passkey",
       (id, stored) => [
         ...(rotated
           ? [
-              rotated.statement,
               // Before the sessions end, so one that is still open counts however late its invite arrived.
               cancelCodeInvitesStatement(context.env.DB, rotated.tokenHash, { sql: `invited_by = ? AND ${stored.sql}`, bindings: [session.user.id, ...stored.bindings] }),
               ...endOtherSessionsStatements(context.env.DB, session.user.id, rotated.tokenHash, stored),
@@ -91,7 +97,7 @@ async function addPasskey(context: ApiContext): Promise<Response> {
       ],
     );
     await noticePasskeyChange(context, "added");
-    return json({ ok: true, ...added }, 200, rotated ? { "Set-Cookie": sessionCookie(rotated.token) } : {});
+    return json({ ok: true, ...added }, 200, rotated ? { "Set-Cookie": sessionCookie(rotated.token, session.endsAt) } : {});
   } catch (error) {
     if (!(error instanceof WebAuthnError)) throw error;
     await auditFor(context, { action: "passkey_added", outcome: "refused" }).run();
@@ -151,27 +157,57 @@ async function removePasskey(context: ApiContext, params: Record<string, string>
 
 async function listMySessions(context: ApiContext): Promise<Response> {
   const session = requireSession(context);
-  const { results } = await context.env.DB.prepare("SELECT token_hash, created_at, last_seen_at, user_agent, ip_prefix, place, method FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 50")
-    .bind(session.user.id, new Date().toISOString())
-    .all<{ token_hash: string; created_at: string; last_seen_at: string; user_agent: string; ip_prefix: string; place: string; method: string }>();
+  // A confirmation in another tab may have moved this session to a new token since the request was let in, and for a
+  // moment both rows are open: a sign-in is told by its id, as in endMySession, and listed once.
+  const { results } = await context.env.DB.prepare(
+    `SELECT token_hash, created_at, last_seen_at, user_agent, ip_prefix, place, method, COALESCE(sign_in_id, created_at) AS sign_in,
+       COALESCE(sign_in_id, created_at) = (SELECT COALESCE(sign_in_id, created_at) FROM sessions WHERE token_hash = ?) AS current
+     FROM sessions s WHERE user_id = ? AND ${sessionOpen("s")} ORDER BY last_seen_at DESC LIMIT 50`,
+  )
+    .bind(session.tokenHash, session.user.id)
+    .all<{ sign_in: string; current: number; token_hash: string; created_at: string; last_seen_at: string; user_agent: string; ip_prefix: string; place: string; method: string }>();
   // The hash identifies a session to end it; it is not the cookie and cannot sign anyone in.
   return json({
-    sessions: results.map(({ token_hash: tokenHash, ...row }) => ({ ...row, id: tokenHash.slice(0, 16), current: tokenHash === session.tokenHash })),
+    sessions: results
+      .filter((row, index) => results.findIndex((one) => one.sign_in === row.sign_in) === index)
+      .map(({ token_hash: tokenHash, sign_in: _signIn, current, ...row }) => ({ ...row, id: tokenHash.slice(0, 16), current: current === 1 })),
   });
 }
 
 /**
  * Ends one of the person's own sessions. Ending another one also cancels their pending email change:
- * the session may be a stranger's, and the link it asked for would still move the account.
+ * the session may be a stranger's, and the link it asked for would still move the account. A
+ * confirmation moves a session to a new token, so the row the person was shown may have ended while its
+ * sign-in goes on: every open row of that sign-in ends. Rows stored before migration 0011 have no sign-in id
+ * and go by their start time, which a confirmation keeps. A session that has ended by itself since it was listed
+ * still has its email change cancelled, and that counts as done; with nothing left to do the answer is 404.
  */
 async function endMySession(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (!/^[0-9a-f]{16}$/.test(params.id ?? "")) throw notFound();
-  await context.env.DB.batch([
-    context.env.DB.prepare(`UPDATE sessions SET ended_at = ${SQL_NOW} WHERE user_id = ? AND substr(token_hash, 1, 16) = ? AND ended_at IS NULL`).bind(session.user.id, params.id),
-    ...(session.tokenHash.startsWith(params.id ?? "") ? [] : [cancelEmailChangesStatement(context.env.DB, session.user.id)]),
-    auditFor(context, { action: "session_ended", target: params.id ?? "", outcome: "done" }),
+  const { DB } = context.env;
+  const id = params.id ?? "";
+  const sameSignIn: SqlCondition = {
+    sql: "user_id = ? AND (substr(token_hash, 1, 16) = ? OR COALESCE(sign_in_id, created_at) IN (SELECT COALESCE(sign_in_id, created_at) FROM sessions WHERE user_id = ? AND substr(token_hash, 1, 16) = ?))",
+    bindings: [session.user.id, id, session.user.id, id],
+  };
+  const isOther: SqlCondition = {
+    sql: `EXISTS (SELECT 1 FROM sessions WHERE ${sameSignIn.sql}) AND NOT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND ${sameSignIn.sql})`,
+    bindings: [...sameSignIn.bindings, session.tokenHash, ...sameSignIn.bindings],
+  };
+  const isOpen: SqlCondition = { sql: `EXISTS (SELECT 1 FROM sessions WHERE ${sessionOpen("sessions")} AND ${sameSignIn.sql})`, bindings: sameSignIn.bindings };
+  const pending = pendingEmailChange();
+  const hasWork: SqlCondition = {
+    sql: `(${isOpen.sql}) OR (${isOther.sql} AND EXISTS (SELECT 1 FROM email_changes WHERE user_id = ? AND ${pending.sql}))`,
+    bindings: [...isOpen.bindings, ...isOther.bindings, session.user.id, ...pending.bindings],
+  };
+  // The log comes first and the session ends last: each looks at what the statements after it change.
+  const [, cancelled, ended] = await DB.batch([
+    auditFor(context, { action: "session_ended", target: id, outcome: "done" }, hasWork),
+    cancelEmailChangesStatement(DB, session.user.id, isOther),
+    DB.prepare(`UPDATE sessions SET ended_at = ${SQL_NOW} WHERE ${sessionOpen("sessions")} AND ${sameSignIn.sql}`).bind(...sameSignIn.bindings),
   ]);
+  if (!ended?.meta.changes && !cancelled?.meta.changes) throw notFound();
   return json({ ok: true });
 }
 
@@ -192,7 +228,7 @@ async function endMyOtherSessions(context: ApiContext): Promise<Response> {
     auditFor(context, { action: "session_ended", target: "others", outcome: "done" }, kept),
   ]);
   if (!stored?.meta.changes) throw unauthorized();
-  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(rotated.token) });
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(rotated.token, session.endsAt) });
 }
 
 // Changing the sign-in email (src/auth/email-change.ts)
@@ -235,11 +271,11 @@ async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
   // The body may have arrived slowly, and nothing is written while the database is restored.
   if (await maintenanceOn(context.env)) throw maintenanceError();
   const siteName = (await readSettings(DB, "general")).title;
-  const stored: { newToken: string | null; noticeId: string } = { newToken: null, noticeId: "" };
+  const stored: { moved: MovedSession | null; noticeId: string } = { moved: null, noticeId: "" };
   const outcome = await confirmEmailChange(DB, token, async (change, applied) => {
     const kept = context.session?.user.id === change.userId ? await rotateSessionStatement(DB, context.session.tokenHash, applied) : null;
     const notice = outboxInsert(DB, emailChangedNotice(siteName, change.oldEmail, change.newEmail), applied);
-    stored.newToken = kept?.token ?? null;
+    stored.moved = kept;
     stored.noticeId = notice.id;
     return [
       ...(kept ? [kept.statement] : []),
@@ -253,8 +289,11 @@ async function confirmEmailChangeRoute(context: ApiContext): Promise<Response> {
     throw badRequest(EMAIL_CHANGE_REFUSALS[outcome.reason]);
   }
   await nudgeMailQueue(context.env, [stored.noticeId]);
-  const body = { ok: true, email: outcome.newEmail, signedIn: stored.newToken !== null };
-  return stored.newToken ? json(body, 200, { "Set-Cookie": sessionCookie(stored.newToken) }) : json(body);
+  const { moved } = stored;
+  // The session may have run out or been ended by now; the address changed all the same.
+  const isOpen = moved && context.session && (await DB.prepare(`SELECT 1 FROM sessions WHERE token_hash = ? AND ${sessionOpen("sessions")}`).bind(moved.tokenHash).first());
+  const body = { ok: true, email: outcome.newEmail, signedIn: Boolean(isOpen) };
+  return isOpen ? json(body, 200, { "Set-Cookie": sessionCookie(moved.token, context.session!.endsAt) }) : json(body);
 }
 
 // Users (owners only)
@@ -383,7 +422,8 @@ async function readUser(context: ApiContext, params: Record<string, string>): Pr
   if (!user) throw notFound();
   const [passkeys, sessions] = await DB.batch<Record<string, unknown>>([
     DB.prepare("SELECT id, label, algorithm, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at").bind(params.id),
-    DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND ended_at IS NULL AND expires_at > ?").bind(params.id, new Date().toISOString()),
+    // By sign-in, as in listMySessions: a confirmation has two open rows for a moment.
+    DB.prepare(`SELECT COUNT(DISTINCT COALESCE(sign_in_id, created_at)) AS n FROM sessions s WHERE user_id = ? AND ${sessionOpen("s")}`).bind(params.id),
   ]);
   const blocked = await codesBlocked(context, { ...user, passkeys: passkeys?.results.length ?? 0 }, await readSettings(DB, "security"));
   return json({ user, codesBlocked: blocked, passkeys: passkeys?.results ?? [], sessions: Number(sessions?.results[0]?.n ?? 0) });
@@ -441,9 +481,10 @@ async function logOutEverywhere(context: ApiContext, params: Record<string, stri
 async function signInHistory(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (params.id !== session.user.id) requireCapability(context, "users");
+  // Confirming it's you with an emailed code (`reauth`) is listed too: it opens what a fresh sign-in does.
   // Anyone can fail to sign in as someone, so refused tries have their own, shorter limit and cannot
   // push the sign-ins that worked off the list.
-  const newest = "SELECT * FROM (SELECT action, target, outcome, ip_prefix, place, user_agent, at FROM audit_log WHERE user_id = ?1 AND action = 'sign_in' AND outcome";
+  const newest = "SELECT * FROM (SELECT action, target, outcome, ip_prefix, place, user_agent, at FROM audit_log WHERE user_id = ?1 AND action IN ('sign_in', 'reauth') AND outcome";
   const rows = `${newest} = 'done' ORDER BY at DESC LIMIT 40) UNION ALL ${newest} != 'done' ORDER BY at DESC LIMIT 10)`;
   // A passkey removed since leaves its sign-ins without a name.
   const label = "(SELECT label FROM passkeys WHERE user_id = ?1 AND 'passkey:' || id = target) AS passkey_label";
@@ -475,10 +516,11 @@ export function accountRoutes(router: Router<ApiContext>): void {
     .post("/users/:id/allow-codes", allowCodes)
     .get("/users/:id/sign-ins", signInHistory);
   profileRoutes(router);
+  reauthRoutes(router);
 }
 
 /** What someone who must add a passkey may still call, by method and path. */
-export const PASSKEY_SETUP_ROUTES: ReadonlySet<string> = new Set(["GET /me", "GET /me/passkeys", "POST /me/passkeys", "POST /me/passkeys/options"]);
+export const PASSKEY_SETUP_ROUTES: ReadonlySet<string> = new Set(["GET /me", "GET /me/passkeys", "POST /me/passkeys", "POST /me/passkeys/options", ...REAUTH_PATHS.map((path) => `POST ${path}`)]);
 
 /** Account routes a signed-out visitor may call: confirming a new email from the link in its mailbox. */
 export const PUBLIC_ACCOUNT_ROUTES = new Set(["/account/email/confirm"]);

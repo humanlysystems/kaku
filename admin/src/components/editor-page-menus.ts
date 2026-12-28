@@ -4,6 +4,7 @@
 
 import { api } from "../api";
 import { h, uid } from "../dom";
+import { markUnsent } from "../idle";
 
 export interface MenuItem {
   label: string;
@@ -62,6 +63,9 @@ export function menuPlaceField(menus: Menus, currentPath: string): MenuPlace {
   const syncPosition = () => (positionRow.hidden = !footer.input.checked);
   footer.input.addEventListener("change", syncPosition);
   syncPosition();
+  const shown = () => JSON.stringify([header.input.checked, footer.input.checked, footer.input.checked && position.value]);
+  const atFirst = shown();
+  for (const control of [header.input, footer.input, position]) control.addEventListener("change", () => markUnsent(header.input, shown() !== atFirst));
   const element = h(
     "fieldset",
     { class: "ed-fieldset" },

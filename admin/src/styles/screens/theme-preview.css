@@ -1,6 +1,6 @@
 /* Theme preview (ThemePreview mockup): a bar over the whole window, the site in a frame below it. */
 
-.tp { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; background: var(--ground); }
+.tp { position: fixed; inset: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); z-index: 1; display: flex; flex-direction: column; background: var(--ground); }
 .tp-bar { flex: none; min-height: 60px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 10px 16px; background: var(--panel); box-shadow: 0 1px 0 var(--line); }
 .tp-back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px 0 4px; border-radius: 20px; color: var(--text); font-weight: 600; text-decoration: none; }
 .tp-back:hover { background: var(--muted-soft); color: var(--text); }
@@ -15,7 +15,6 @@
 .tp-seg-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tp-device { min-width: 40px; padding: 0; }
 .tp-active-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--switch-on); }
-.tp-active-dot[hidden] { display: none; }
 .tp-tools { display: flex; align-items: center; gap: 10px; }
 .tp-page { min-height: 36px; max-width: 220px; padding: 0 12px; border: 1px solid var(--chip-line); border-radius: 18px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
 .tp-use { white-space: nowrap; }

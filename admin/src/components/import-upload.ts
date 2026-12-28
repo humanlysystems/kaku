@@ -3,11 +3,11 @@
 
 import { api } from "../api";
 import { h, s as svg } from "../dom";
-import { href, navigate } from "../router";
+import { href, navigate, navigateFromHere } from "../router";
 import { fileSize } from "./format";
 import { type ImportFound, type ImportSourceName, importFrame, importGroup } from "./import-parts";
 import { withRecentSignIn } from "./reauth";
-import { busy, button, errorMessage, notice } from "./ui";
+import { busy, button, showProblem } from "./ui";
 
 /** How to get the file, under the panel. WordPress's is the mockup's; the others follow it. */
 const HELP: Record<ImportSourceName, string> = {
@@ -52,7 +52,8 @@ export function uploadScreen(source: ImportSourceName, initial: UploadState | nu
       if (!state) return;
       event.preventDefault();
       // The file was read and kept for the preview; Cancel forgets it.
-      void api.delete(`/imports/${state.id}`).catch(() => undefined).finally(() => void navigate("/tools"));
+      const go = navigateFromHere();
+      void api.delete(`/imports/${state.id}`).catch(() => undefined).finally(() => void go("/tools"));
     },
   }, "Cancel");
 
@@ -72,17 +73,22 @@ export function uploadScreen(source: ImportSourceName, initial: UploadState | nu
     if (!file) return;
     const choose = panelHolder.querySelector<HTMLButtonElement>(".set-row-btn");
     message.replaceChildren();
+    // The server keeps one file waiting, so the one shown is gone once this one arrives.
+    continueButton.disabled = true;
     void busy(choose, async () => {
       try {
         const uploaded = await withRecentSignIn(() => api.upload<{ id: string }>(`/imports?source=${source}&filename=${encodeURIComponent(file.name)}`, file), "Importing");
         if (!uploaded) return;
         const sent = uploaded.value;
-        if (state) await api.delete(`/imports/${state.id}`).catch(() => undefined);
+        const replaced = state;
+        state = null;
+        if (replaced) await api.delete(`/imports/${replaced.id}`).catch(() => undefined);
         const view = await api.get<{ found: ImportFound }>(`/imports/${sent.id}`);
         state = { id: sent.id, found: view.found };
-        draw();
       } catch (error) {
-        message.replaceChildren(notice(errorMessage(error), "danger", "warning"));
+        showProblem(message, error);
+      } finally {
+        draw();
       }
     });
   });

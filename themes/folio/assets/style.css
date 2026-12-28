@@ -660,3 +660,12 @@ mark { background: var(--plate); color: inherit; padding: 0 1px; }
   .note-entry .nt blockquote p { font-size: 1.4375rem; }
   .home-notes .note-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* A project's details as lines of the contents, and its photos as plates. */
+.project-details { width: min(100%, 360px); margin: 10px 0 4px; display: grid; gap: 4px; font-size: 1.0625rem; }
+.project-details div { display: flex; align-items: baseline; gap: 8px; }
+.project-details div::before { content: ""; order: 1; flex: 1; border-bottom: 1px dotted var(--ink-2); }
+.project-details dt { color: var(--ink-2); font-style: italic; }
+.project-details dd { order: 2; margin: 0; text-align: right; }
+.project-photos { width: 100%; max-width: 720px; }
+.project-photos .gallery { margin: 0; }

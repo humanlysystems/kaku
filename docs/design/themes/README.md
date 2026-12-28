@@ -4,6 +4,15 @@ These are the screen designs for the bundled public themes: Minimal, Night, Iki,
 
 Each screen is one `.dc.html` file, and `canvas.json` places them on one design canvas. As with the admin screens, the files are design-canvas source, so opening one straight in a browser shows it only partly. The sample site belongs to Sam Lee. Photos are empty picture slots, and each screen's accent colour can be switched between the theme's own accents.
 
+## A project's details and photos, in every theme
+
+These two are pictures of one project page drawn by each theme, with its year, kind, client, role and six photos.
+
+| Screen | File |
+| --- | --- |
+| Project page, desktop | `ProjectDetails.webp` |
+| Project page, phone | `ProjectDetailsPhone.webp` |
+
 ## Minimal
 
 Text-first. Light, dark, or the visitor's setting. Posts grouped by year; Charter for reading text, IBM Plex Sans for everything else.

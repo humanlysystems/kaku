@@ -34,9 +34,17 @@ export interface CloudflareRow {
 async function withTitles(db: D1Database, pages: Visitors["topPages"]): Promise<TitledPage[]> {
   const paths = pages.map((page) => page.path).filter((path) => path !== "/");
   const { results } = paths.length
-    ? await db.prepare(`SELECT public_path, title FROM entries WHERE status = 'published' AND deleted_at IS NULL AND public_path IN (${paths.map(() => "?").join(", ")})`).bind(...paths).all<{ public_path: string; title: string }>()
+    ? await db
+        .prepare(
+          `SELECT h.path, e.title FROM path_holds h
+           JOIN entry_publications p ON p.id = h.holder_id
+           JOIN entries e ON e.id = p.entry_id AND p.id = e.published_publication_id
+           WHERE h.holder_kind = 'publication' AND e.deleted_at IS NULL AND h.path IN (${paths.map(() => "?").join(", ")})`,
+        )
+        .bind(...paths)
+        .all<{ path: string; title: string }>()
     : { results: [] };
-  const titles = new Map(results.filter((row) => row.title.trim()).map((row) => [row.public_path, row.title]));
+  const titles = new Map(results.filter((row) => row.title.trim()).map((row) => [row.path, row.title]));
   return pages.map((page) => ({ ...page, title: page.path === "/" ? "Home" : (titles.get(page.path) ?? null) }));
 }
 

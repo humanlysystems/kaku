@@ -3,11 +3,11 @@
 
 import { api, query } from "../api";
 import { type Child, h, replace, s } from "../dom";
-import type { ScreenContext } from "../router";
+import { type ScreenContext, screenGuard } from "../router";
 import { can } from "../session";
 import { chips, emptyState, errorMessage, linkButton, notice, pageHead } from "./ui";
-import { listSkeleton, whileLoading } from "./lists-loading";
-import { DEFAULT_PER_PAGE, PER_PAGE_CHOICES, pager } from "./lists-pager";
+import { listSkeleton, newestLoad, whileLoading } from "./lists-loading";
+import { DEFAULT_PER_PAGE, pageInstead, PER_PAGE_CHOICES, pager } from "./lists-pager";
 import { intParam, listPath, onChipClick, type QueryValues, writeListQuery } from "./lists-query";
 import { inlineSelect, searchBox } from "./lists-search";
 
@@ -18,6 +18,8 @@ export interface EntryRow {
   title: string;
   slug: string;
   public_path: string;
+  /** Where visitors reach it, while a new address waits to be published. */
+  live_path: string;
   section: string | null;
   status: EntryStatus;
   published_at: string | null;
@@ -49,7 +51,7 @@ export interface EntryList {
   total: number;
   page: number;
   pageSize: number;
-  counts: Partial<Record<EntryStatus | typeof PINNED_FILTER, number>>;
+  counts: Partial<Record<"all" | EntryStatus | typeof PINNED_FILTER, number>>;
 }
 
 interface MenuLink {
@@ -89,7 +91,7 @@ export interface EntryListConfig {
   /** How the empty list says where the first entry comes from, when there is no New button. */
   firstHint?: string;
   /** Hands the screen a way to load the list again after it changed an entry. */
-  connect?: (reload: () => void) => void;
+  connect?: (reload: () => Promise<void>) => void;
   statuses: { value: "all" | EntryStatus | typeof PINNED_FILTER; label: string }[];
   /** Posts filter by section and category; pages do not. */
   filters: boolean;
@@ -135,11 +137,9 @@ const fetchList = (type: string, state: ListState) =>
   api.get<EntryList>(`/entries${query({ type, status: state.status === "all" ? undefined : state.status, q: state.q, section: state.section, category: state.category, page: state.page, perPage: state.perPage })}`);
 
 function statusChips(config: EntryListConfig, state: ListState, counts: EntryList["counts"], choose: (status: string) => void): HTMLElement {
-  // Pinned posts are counted under their status too, so All adds up the statuses only.
-  const total = Object.entries(counts).reduce((sum, [key, n]) => (key === PINNED_FILTER ? sum : sum + (n ?? 0)), 0);
   const items = config.statuses.map((status) => ({
     label: status.label,
-    count: status.value === "all" ? total : (counts[status.value] ?? 0),
+    count: counts[status.value] ?? 0,
     to: listPath({ ...state, status: status.value, page: 1 }, DEFAULTS),
     current: state.status === status.value,
   }));
@@ -167,7 +167,7 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
   const loading = whileLoading(`Loading ${config.many}`, listSkeleton);
   let state = readState(context.query);
   let lookups = EMPTY_LOOKUPS;
-  let latestRequest = 0;
+  const inOrder = newestLoad();
   const chipsHolder = h("div", { class: "lists-chips" });
   const summary = h("span", { class: "lists-summary" });
   const results = h("section", { class: ["panel", "lists-table"], "aria-label": config.title });
@@ -191,19 +191,30 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
     );
   };
 
-  /** Loads the current view; an answer to an older request is dropped. */
-  const load = async (): Promise<void> => {
-    const request = ++latestRequest;
-    results.setAttribute("aria-busy", "true");
-    try {
-      const data = await fetchList(config.type, state);
-      if (request === latestRequest) show(data);
-    } catch (error) {
-      if (request === latestRequest) replace(results, notice(errorMessage(error), "danger"));
-    } finally {
-      if (request === latestRequest) results.removeAttribute("aria-busy");
-    }
+  const stillHere = screenGuard();
+  const read = async (isWanted: () => boolean): Promise<EntryList> => {
+    const data = await fetchList(config.type, state);
+    const page = pageInstead(data, data.entries.length, state.page);
+    // The address belongs to the screen that is open now.
+    if (page === null || !isWanted() || !stillHere()) return data;
+    state = { ...state, page };
+    writeListQuery({ ...state }, DEFAULTS, "replace");
+    return fetchList(config.type, state);
   };
+
+  /** Loads the current view; an answer to an older request is dropped. */
+  const load = (): Promise<void> =>
+    inOrder(async (isNewest) => {
+      results.setAttribute("aria-busy", "true");
+      try {
+        const data = await read(isNewest);
+        if (isNewest()) show(data);
+      } catch (error) {
+        if (isNewest()) replace(results, notice(errorMessage(error), "danger"));
+      } finally {
+        if (isNewest()) results.removeAttribute("aria-busy");
+      }
+    });
 
   const change = (next: Partial<ListState>, mode: "push" | "replace") => {
     state = { ...state, ...next };
@@ -228,10 +239,11 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
     );
 
   const head = (): Child => pageHead(config.title, { actions: [config.newLabel && config.newPath ? linkButton(config.newLabel, config.newPath, { icon: "plus" }) : summary] });
-  config.connect?.(() => void load());
+  config.connect?.(load);
 
-  void Promise.all([loadLookups(config), fetchList(config.type, state)])
+  void Promise.all([loadLookups(config), read(() => true)])
     .then(([loaded, data]) => {
+      if (!stillHere()) return;
       lookups = loaded;
       show(data);
       loading.done(head(), config.before ?? null, toolbar(), results, h("p", { class: "lists-note" }, config.note));

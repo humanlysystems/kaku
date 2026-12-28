@@ -206,6 +206,9 @@ describe("the audit log", () => {
       await put("/me", { name: "New name", adminTheme: "dark" });
       await put(`/media/${mediaId}`, { alt: "A quiet street" });
     }
+    // The colour switch sends no name, which stays as it is.
+    await put("/me", { adminTheme: "light" });
+    expect(((await (await call("/ctrl/api/me", { cookie })).json()) as { user: object }).user).toMatchObject({ name: "New name", adminTheme: "light" });
     await put("/settings/security", { ...settings.security, ownerEmailCodes: true });
     await put("/settings/security", settings.security);
     const { reading } = settings;
@@ -215,6 +218,7 @@ describe("the audit log", () => {
     expect(results).toEqual([
       { action: "profile_updated", target: "name,adminTheme" },
       { action: "media_alt_updated", target: mediaId },
+      { action: "profile_updated", target: "adminTheme" },
       { action: "settings_saved", target: "security:ownerEmailCodes=true" },
       { action: "settings_saved", target: "security:ownerEmailCodes=false" },
       { action: "settings_saved", target: `reading:comments.enabled=${!reading.comments.enabled}` },

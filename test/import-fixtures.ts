@@ -10,7 +10,9 @@ export const WXR = `<?xml version="1.0" encoding="UTF-8"?>
   <wp:wxr_version>1.2</wp:wxr_version>
   <wp:base_blog_url>${OLD_ORIGIN}</wp:base_blog_url>
   <wp:author><wp:author_login><![CDATA[alex]]></wp:author_login><wp:author_display_name><![CDATA[Alex Writer]]></wp:author_display_name></wp:author>
-  <wp:category><wp:category_nicename>travel</wp:category_nicename><wp:cat_name><![CDATA[Travel]]></wp:cat_name></wp:category>
+  <wp:category><wp:term_id>7</wp:term_id><wp:category_nicename>travel</wp:category_nicename><wp:cat_name><![CDATA[Travel]]></wp:cat_name></wp:category>
+  <wp:tag><wp:term_id>8</wp:term_id><wp:tag_slug>tea</wp:tag_slug><wp:tag_name><![CDATA[Tea]]></wp:tag_name></wp:tag>
+  <wp:tag><wp:term_id>9</wp:term_id><wp:tag_slug>unused</wp:tag_slug><wp:tag_name><![CDATA[Unused]]></wp:tag_name></wp:tag>
   <item>
     <title>Notes on slow mornings</title>
     <link>${OLD_ORIGIN}/2024/03/18/notes-on-slow-mornings/</link>
@@ -140,6 +142,33 @@ Then the window. [contact-form id="3"]
     <wp:post_type>nav_menu_item</wp:post_type>
     <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
     <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[43]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[custom]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[${OLD_ORIGIN}/notes/?view=all#latest]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title></title>
+    <wp:post_id>49</wp:post_id>
+    <wp:menu_order>8</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[taxonomy]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[8]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[post_tag]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Never used</title>
+    <wp:post_id>50</wp:post_id>
+    <wp:menu_order>9</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[taxonomy]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[9]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[post_tag]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta>
+  </item>
+  <item>
+    <title>Mugs</title>
+    <wp:post_id>51</wp:post_id>
+    <wp:menu_order>10</wp:menu_order>
+    <wp:status>publish</wp:status>
+    <wp:post_type>nav_menu_item</wp:post_type>
+    <category domain="nav_menu" nicename="main"><![CDATA[main]]></category>
+    <wp:postmeta><wp:meta_key>_menu_item_type</wp:meta_key><wp:meta_value><![CDATA[taxonomy]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_menu_item_parent</wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object_id</wp:meta_key><wp:meta_value><![CDATA[7]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_object</wp:meta_key><wp:meta_value><![CDATA[product_cat]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>_menu_item_url</wp:meta_key><wp:meta_value><![CDATA[]]></wp:meta_value></wp:postmeta>
   </item>
 </channel>
 </rss>`;

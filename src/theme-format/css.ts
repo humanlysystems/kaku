@@ -66,14 +66,14 @@ function stringEnd(css: string, start: number): number {
   return index + 1;
 }
 
+/** A comment or string still open at the end of a stylesheet: joined to the next file, it would run on into it. */
+class UnclosedComment extends Error {}
+
 /**
  * The CSS with each comment turned into spaces, keeping offsets and line breaks for error lines. It
  * reads escapes and strings as a browser does: `\/*` is an escaped slash and `"/*"` a string, so
  * neither opens a comment that could hide the rule after it from the scans below.
  */
-/** A comment or string still open at the end of a stylesheet: joined to the next file, it would run on into it. */
-class UnclosedComment extends Error {}
-
 function withoutComments(css: string): string {
   let out = "";
   let index = 0;

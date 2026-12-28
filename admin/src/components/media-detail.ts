@@ -1,12 +1,15 @@
 // The selected file's panel (Media mockup): preview, size, alt text, its address with Copy, where it
 // is used, and Move to trash or Restore. A file in use cannot go to the trash; the panel says why.
 
-import { api } from "../api";
+import { MEDIA_LIMITS } from "../../../src/config";
+import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
-import { href } from "../router";
+import { markSaved, markUnsent, workSoFar } from "../idle";
+import { href, router, screenGuard } from "../router";
 import { can, session } from "../session";
 import { entryEditPath, entryLinkText, type LinkedEntryType } from "./entry-links";
 import { fileSize } from "./format";
+import { itemActions } from "./item-actions";
 import { mediaPreview, type MediaRow } from "./media-grid";
 import { busy, errorMessage, toast } from "./ui";
 
@@ -23,8 +26,8 @@ interface UsedIn {
 }
 
 export interface DetailActions {
-  /** Called after the file moved to or from the trash, so the grid reloads. */
-  moved: () => void;
+  /** Called after the file moved to or from the trash, so the grid reloads. The buttons stay off until it has. */
+  moved: () => Promise<void>;
 }
 
 /** Authors may change only their own uploads; owners and editors may change any (the server checks too). */
@@ -37,35 +40,142 @@ function metaLine(item: MediaRow): string {
   return `${item.folder}/ · ${fileSize(item.bytes)}${size}`;
 }
 
+/** The alt text of one file on its way to the server. */
+interface AltSave {
+  /** The row the text belongs to, as the list holds it now. */
+  item: MediaRow;
+  /** The text in the box, which may still be waiting for a pause in the typing. */
+  text: string;
+  /** The work so far as `text` was typed, for markSaved. */
+  textTyped: number;
+  /** The text last handed over to be stored. */
+  wanted: string;
+  /** The text the server holds, or null while a failed save leaves that open. */
+  stored: string | null;
+  running: boolean;
+  /**
+   * Every text the server may hold unless someone else changed it: the one before the unsaved change, and the
+   * ones sent since, as a save whose answer was lost may have been stored.
+   */
+  known: string[];
+  /** The field on the page, marked as unsent until the text is stored. */
+  field: HTMLTextAreaElement;
+}
+
+/**
+ * Kept per file rather than per panel: a file can be left and opened again while its text is on its way,
+ * and two panels saving at once could store the older text last. An entry goes once its text is stored.
+ */
+const altSaves = new Map<string, AltSave>();
+// Text given up at the end of a session does not come back, or get stored, after the next sign-in.
+router.forgetters.push(() => altSaves.clear());
+
+/** The texts stored from this page, and when: a list asked for before that still brings the older text. */
+const altsStored = new Map<string, { alt: string; turn: number }>();
+let storeTurns = 0;
+router.forgetters.push(() => altsStored.clear());
+
+/** The point in time a list is asked for at, for takeAlts. */
+export const altTurn = (): number => storeTurns;
+
+/** Brings the rows of a list asked for at `turn` up to date with the texts this page has stored or is still storing. */
+export function takeAlts(rows: MediaRow[], turn: number): void {
+  for (const row of rows) {
+    const waiting = altSaves.get(row.id);
+    if (waiting) waiting.item = row;
+    const stored = altsStored.get(row.id);
+    if (stored && stored.turn > turn) row.alt = stored.alt;
+  }
+}
+
+function altStored(save: AltSave): void {
+  altSaves.delete(save.item.id);
+  markUnsent(save.field, false);
+  // Not the edit that was sent: a space typed at the end since then changes nothing that is stored.
+  markSaved(save.textTyped);
+}
+
+/**
+ * One save at a time, so the last text typed is the last one stored, also when it is the first one again.
+ * `isRetry` marks failed text that is sent again unedited: the server then refuses it when someone else has
+ * changed the text meanwhile, and it stays unsaved here until it is edited. Only the server's answer settles a
+ * failed save: the list may have been read before it.
+ */
+async function storeAlt(save: AltSave, isRetry: boolean): Promise<void> {
+  if (save.running) return;
+  save.running = true;
+  const failed = isRetry ? save.wanted : null;
+  try {
+    while (save.wanted !== save.stored && altSaves.get(save.item.id) === save) {
+      const alt = save.wanted;
+      save.stored = null;
+      const [before = "", ...since] = save.known;
+      // Each text once, the latest sent last: only the ones sent longest ago drop out.
+      const others = since.filter((one) => one !== alt).slice((alt === before ? 1 : 2) - MEDIA_LIMITS.altTextsKnown);
+      save.known = alt === before ? [before, ...others] : [before, ...others, alt];
+      try {
+        await api.put(`/media/${save.item.id}`, { alt, ...(alt === failed ? { was: save.known } : {}) });
+        save.stored = save.item.alt = alt;
+        altsStored.set(save.item.id, { alt, turn: ++storeTurns });
+        save.known = [alt];
+      } catch (error) {
+        if (alt === failed && error instanceof ApiError && error.status === 409) {
+          // Text typed since then is an edit, which goes out as it is.
+          if (save.wanted !== alt) continue;
+          return;
+        }
+        toast(errorMessage(error), "error");
+        // Text typed since then has had no try of its own.
+        if (save.wanted === alt) return;
+      }
+    }
+    // Text typed since then is still waiting for a pause in the typing.
+    if (altSaves.get(save.item.id) === save && save.text.trim() === save.wanted) altStored(save);
+  } finally {
+    save.running = false;
+  }
+}
+
 function altField(item: MediaRow): HTMLElement {
   const id = uid("alt");
   let timer = 0;
-  let saved = item.alt;
-  const save = async () => {
+  const waiting = altSaves.get(item.id);
+  /** Recorded at once: the panel may be drawn again, with a new box, before the typing pauses. */
+  const record = () => {
+    if (!session.me) return;
+    const current = altSaves.get(item.id) ?? { item, text: item.alt, textTyped: -1, wanted: item.alt, stored: item.alt, running: false, known: [item.alt], field: input };
+    altSaves.set(item.id, Object.assign(current, { text: input.value, textTyped: workSoFar() }));
+  };
+  const save = () => {
     window.clearTimeout(timer);
-    const alt = input.value.trim();
-    if (alt === saved) return;
-    try {
-      await api.put(`/media/${item.id}`, { alt });
-      saved = alt;
-      item.alt = alt;
-    } catch (error) {
-      toast(errorMessage(error), "error");
-    }
+    // The session is over: nothing can be stored, and nothing is kept for the next one.
+    if (!session.me) return;
+    // Not from this box, which may have been replaced since by one with newer text.
+    const current = altSaves.get(item.id);
+    if (!current) return;
+    const wanted = current.text.trim();
+    const isRetry = current.stored === null && wanted === current.wanted;
+    current.wanted = wanted;
+    void storeAlt(current, isRetry);
   };
   const input = h("textarea", {
     id,
     class: "media-alt",
     rows: 2,
     maxlength: 500,
-    value: item.alt,
+    value: waiting?.text ?? item.alt,
     readonly: !mayChange(item),
     oninput: () => {
+      record();
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void save(), ALT_SAVE_PAUSE_MS);
+      timer = window.setTimeout(save, ALT_SAVE_PAUSE_MS);
     },
-    onblur: () => void save(),
+    onblur: save,
   });
+  if (waiting) {
+    Object.assign(waiting, { item, field: input });
+    markUnsent(input, true, true);
+  }
   return h("div", { class: "media-field" }, h("label", { for: id }, "Alt text"), input);
 }
 
@@ -93,15 +203,10 @@ function entryCount(entries: UsedIn[]): string {
 
 /** Why the file cannot go to the trash yet, built from what still refers to it. */
 function inUseReason(entries: UsedIn[], refs: UsedIn[]): string {
-  const revisions = refs.filter((ref) => ref.ref_kind === "revision").length;
-  const versions = refs.filter((ref) => ref.ref_kind === "site_version").length;
-  const settings = refs.filter((ref) => ref.ref_kind === "menu" || ref.ref_kind === "setting").length;
-  const kept = [revisions && plural(revisions, "earlier revision"), versions && plural(versions, "kept site version")].filter(Boolean).join(" and ");
   const parts = [
-    kept && `${entries.length ? "Also kept" : "Kept"} by ${kept}.`,
-    settings && "Also used in a menu or the site settings.",
-    "It can go to trash only once nothing refers to it, including revisions and kept site versions.",
-    entries.length && `Remove it from the ${entryCount(entries)} above first${kept ? "; it stays until the revisions and site versions that use it are gone too." : "."}`,
+    refs.some((ref) => ref.ref_kind === "setting") && "Also used in the site settings or a profile.",
+    "It can go to trash only once nothing refers to it, including kept site versions.",
+    entries.length && `Remove it from the ${entryCount(entries)} above first.`,
   ];
   return parts.filter(Boolean).join(" ");
 }
@@ -114,7 +219,7 @@ function entriesUsing(refs: UsedIn[]): UsedIn[] {
 }
 
 function usedInList(entries: UsedIn[]): HTMLElement {
-  if (!entries.length) return h("div", { class: "media-used" }, h("span", { class: "media-used-title" }, "Not used in any post, page or project"));
+  if (!entries.length) return h("div", { class: "media-used" }, h("span", { class: "media-used-title" }, can("edit_others") ? "Not used in any post, page or project" : "Not used in any post, page or project of yours"));
   return h(
     "div",
     { class: "media-used" },
@@ -125,14 +230,17 @@ function usedInList(entries: UsedIn[]): HTMLElement {
 
 function trashControl(item: MediaRow, entries: UsedIn[], refs: UsedIn[], actions: DetailActions): HTMLElement | null {
   if (!mayChange(item)) return null;
+  const holder = h("div", { class: "media-trash" });
+  const run = itemActions(`file/${item.id}`, holder, actions.moved);
   if (item.trashed_at) {
     const restoreFile = async () => {
       await api.post(`/media/${item.id}/restore`);
       toast("Restored.");
-      actions.moved();
+      await actions.moved();
     };
-    const restore = h("button", { type: "button", class: "btn2", onclick: () => void busy(restore, restoreFile) }, "Restore");
-    return h("div", { class: "media-trash" }, restore, h("span", { class: "hint" }, `Files in the trash are removed for good after ${TRASH_DAYS} days unless something uses them again.`));
+    const restore = h("button", { type: "button", class: "btn2", onclick: () => void run(restore, restoreFile) }, "Restore");
+    replace(holder, restore, h("span", { class: "hint" }, `Files in the trash are removed for good after ${TRASH_DAYS} days unless something uses them again.`));
+    return holder;
   }
   const reasonId = uid("trash-why");
   const inUse = refs.length > 0;
@@ -140,18 +248,22 @@ function trashControl(item: MediaRow, entries: UsedIn[], refs: UsedIn[], actions
   const trashFile = async () => {
     await api.delete(`/media/${item.id}`);
     toast("Moved to trash.");
-    actions.moved();
+    await actions.moved();
   };
-  const trash = h("button", { type: "button", class: "media-trash-button", disabled: inUse, "aria-describedby": inUse ? reasonId : undefined, onclick: () => void busy(trash, trashFile) }, "Move to trash");
-  return h("div", { class: "media-trash" }, trash, inUse ? h("span", { class: "hint", id: reasonId }, inUseReason(entries, refs)) : null);
+  const trash = h("button", { type: "button", class: "media-trash-button", disabled: inUse, "aria-describedby": inUse ? reasonId : undefined, onclick: () => void run(trash, trashFile) }, "Move to trash");
+  replace(holder, trash, inUse ? h("span", { class: "hint", id: reasonId }, inUseReason(entries, refs)) : null);
+  return holder;
 }
 
 /** Draws the panel for `item`; where it is used is filled in once the server answers. */
 export function mediaDetail(item: MediaRow, actions: DetailActions): HTMLElement {
   const usage = h("div", { class: "media-usage-holder" }, h("span", { class: "hint" }, "Checking where it is used…"));
+  const stillHere = screenGuard();
   void api
     .get<{ usedIn: UsedIn[] }>(`/media/${item.id}`)
     .then(({ usedIn }) => {
+      // Buttons drawn after the screen was left would pass for those of the one open now (item-actions.ts).
+      if (!stillHere()) return;
       const entries = entriesUsing(usedIn);
       replace(usage, usedInList(entries), trashControl(item, entries, usedIn, actions));
     })

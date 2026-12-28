@@ -113,6 +113,32 @@ export async function matchPath(env: Env, versionId: string, path: string): Prom
   return { object: file?.paths[path], redirect: file?.redirects[path], notFound: stored.notFound };
 }
 
+/** How many route files are read at once. */
+const ROUTE_READS_AT_ONCE = 8;
+
+/** The paths among `paths` that a site version answers, with a page or a redirect. Each route file is read once. */
+export async function servedPaths(env: Env, versionId: string, paths: readonly string[]): Promise<Set<string>> {
+  const stored = paths.length ? await cached(`${siteKey(env)}version:${versionId}`, () => readStoredList(env, versionId)) : null;
+  if (!stored) return new Set();
+  const answeredBy = (file: Pick<RouteFile, "paths" | "redirects">, asked: readonly string[]) => asked.filter((path) => file.paths[path] ?? file.redirects[path]);
+  if (!isVersionIndex(stored)) return new Set(answeredBy(stored, paths));
+  const askedOf = new Map<string, string[]>();
+  for (const path of paths) {
+    const key = stored.routes[routeFor(stored, path)]?.key;
+    if (!key) continue;
+    const here = askedOf.get(key);
+    if (here) here.push(path);
+    else askedOf.set(key, [path]);
+  }
+  const served = new Set<string>();
+  const asked = [...askedOf];
+  for (let start = 0; start < asked.length; start += ROUTE_READS_AT_ONCE) {
+    const found = await Promise.all(asked.slice(start, start + ROUTE_READS_AT_ONCE).map(async ([key, here]) => answeredBy((await cached(`${siteKey(env)}route:${key}`, () => readRouteFile(env, key))) ?? { paths: {}, redirects: {} }, here)));
+    for (const path of found.flat()) served.add(path);
+  }
+  return served;
+}
+
 export const NO_CACHE = { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" };
 const IMMUTABLE = "public, max-age=31536000, immutable";
 

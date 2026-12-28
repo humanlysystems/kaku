@@ -1,6 +1,8 @@
 // The media library: upload, sized copies, list, alt text, where a file is used, trash and restore.
 
+import { containsSql, startsWithSql } from "../db/search";
 import type { ApiContext } from "./context";
+import type { SqlCondition } from "../db/audit";
 import { auditFor, requireCapability, requireStillSignedIn } from "./context";
 import { MEDIA_LIMITS } from "../config";
 import { can } from "../auth/permissions";
@@ -95,8 +97,8 @@ async function listMedia(context: ApiContext): Promise<Response> {
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
   const conditions = [trash ? "m.trashed_at IS NOT NULL" : "m.trashed_at IS NULL"];
   const bindings: unknown[] = [];
-  if (folder) conditions.push("(m.folder = ? OR m.folder LIKE ? ESCAPE '\\')"), bindings.push(folder, `${folder.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`);
-  if (query) conditions.push("(m.filename LIKE ? ESCAPE '\\' OR m.alt LIKE ? ESCAPE '\\')"), bindings.push(...Array(2).fill(`%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
+  if (folder) conditions.push(`(m.folder = ? OR ${startsWithSql("m.folder")})`), bindings.push(folder, `${folder}/`);
+  if (query) conditions.push(`(${containsSql("m.filename")} OR ${containsSql("m.alt")})`), bindings.push(query, query);
   if (missingAlt) conditions.push(MISSING_ALT);
   const where = conditions.join(" AND ");
   const [rows, total, folders, library] = await context.env.DB.batch<Record<string, unknown>>([
@@ -133,16 +135,30 @@ async function readMedia(context: ApiContext, params: Record<string, string>): P
   return json({ media: present(media), usedIn });
 }
 
+/**
+ * What must hold for alt text that failed to be stored and is sent again: the file still has a text the
+ * sender knows of. `was` lists them, with those of saves whose answer was lost. Without it anything goes.
+ */
+function altStillOneOf(mediaId: string, was: unknown): SqlCondition {
+  if (was === undefined) return { sql: "1", bindings: [] };
+  if (!Array.isArray(was) || was.length > MEDIA_LIMITS.altTextsKnown) throw badRequest(`was must be a list of at most ${MEDIA_LIMITS.altTextsKnown} texts.`, { field: "was" });
+  const known = was.map((one: unknown) => text({ was: one }, "was", { max: 500, optional: true }));
+  return { sql: "EXISTS (SELECT 1 FROM media WHERE id = ? AND alt IN (SELECT value FROM json_each(?)))", bindings: [mediaId, JSON.stringify(known)] };
+}
+
 async function updateMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "upload_media");
   const media = await findMedia(context, params.id);
   if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
-  const body = asBody(await readJson(context.request, 4_000));
+  const body = asBody(await readJson(context.request, 40_000));
   const alt = text(body, "alt", { max: 500, optional: true });
-  await context.env.DB.batch([
-    context.env.DB.prepare("UPDATE media SET alt = ? WHERE id = ?").bind(alt, media.id),
-    ...(alt === media.alt ? [] : [auditFor(context, { action: "media_alt_updated", target: media.id, outcome: "done" })]),
+  const unchanged = altStillOneOf(media.id, body.was);
+  // The log comes first: it looks at what the update changes.
+  const results = await context.env.DB.batch([
+    ...(alt === media.alt ? [] : [auditFor(context, { action: "media_alt_updated", target: media.id, outcome: "done" }, unchanged)]),
+    context.env.DB.prepare(`UPDATE media SET alt = ? WHERE id = ? AND ${unchanged.sql}`).bind(alt, media.id, ...unchanged.bindings),
   ]);
+  if (!results.at(-1)?.meta.changes) throw conflict("Someone else changed this alt text in the meantime.");
   return json({ ok: true });
 }
 
@@ -160,7 +176,7 @@ async function trashMedia(context: ApiContext, params: Record<string, string>): 
   )
     .bind(nowIso(), media.id, media.id, media.id, media.id)
     .first();
-  if (!trashed) throw conflict("This file is in use. Remove it from the posts and pages that use it first.");
+  if (!trashed) throw conflict("This file is still in use, in a post, page, project or note, a profile, the site icon, the share image or an earlier site version.");
   await auditFor(context, { action: "media_trashed", target: media.id, outcome: "done" }).run();
   return json({ ok: true });
 }

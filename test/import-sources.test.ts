@@ -59,13 +59,23 @@ describe("WordPress", () => {
   });
 
   it("reads the menu with the most links as the main menu, nesting a child under its parent", () => {
-    // A link that shows the page's own title has an empty title in the export. A link to a category,
-    // a menu item still in draft and the smaller menu are left out.
+    // A link that shows the page's own title has an empty title in the export. A link to a
+    // plugin's own list, a menu item still in draft and the smaller menu are left out.
     expect(parsed.menu).toEqual([
       { label: "Home", itemSeq: null, url: "/", children: [] },
       { label: "About", itemSeq: 2, url: null, children: [{ label: "Shop", itemSeq: null, url: "https://elsewhere.example/shop", children: [] }] },
       { label: "Draft link", itemSeq: 1, url: null, children: [{ label: "Notes", itemSeq: null, url: "/notes/?view=all#latest", children: [] }] },
+      { label: "Travel", itemSeq: null, url: null, term: { kind: "category", name: "Travel" }, children: [] },
+      { label: "Tea", itemSeq: null, url: null, term: { kind: "tag", name: "Tea" }, children: [] },
+      { label: "Never used", itemSeq: null, url: null, term: { kind: "tag", name: "Unused" }, children: [] },
     ]);
+  });
+
+  it("reads titles and names as the text WordPress shows, not as the HTML it stores", () => {
+    const stored = WXR.replaceAll("[CDATA[Travel]]", "[CDATA[Food &amp; Drink]]").replaceAll("[CDATA[Tea]]", "[CDATA[R&amp;B]]").replaceAll("[CDATA[Alex Writer]]", "[CDATA[Alex &amp; Sam]]").replace("<title>Notes on slow mornings</title>", "<title><![CDATA[Salt &amp; <em>stone</em> &lt;3]]></title>");
+    const { items, categories, authors, menu } = parseWordPress(stored);
+    expect(items[0]).toMatchObject({ title: "Salt & stone <3", categories: ["Food & Drink"], tags: ["R&B"] });
+    expect([categories[0]?.name, authors[0]?.name, menu?.find((link) => link.term?.kind === "tag")?.label]).toEqual(["Food & Drink", "Alex & Sam", "R&B"]);
   });
 
   it("refuses a file that is not a WordPress export", () => expect(() => parseWordPress("<rss><channel/></rss>")).toThrow(/not a WordPress export/));

@@ -137,3 +137,43 @@ describe("your home page shows", () => {
     expect(root.textContent).toContain("Every block is on the home page.");
   });
 });
+
+describe("unsaved changes in Settings", () => {
+  it("count a new redirect only while it is typed and not yet added", async () => {
+    await openReadingAs("reading-unsaved@site.example");
+    const { session } = await import("#admin/session");
+    const screen = (await import("#admin/screens/settings")).default;
+    const page = (globalThis as unknown as { document: { querySelectorAll: (selector: string) => FakeElement[] } }).document;
+    const { querySelectorAll } = page;
+    const person = session.me;
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("HTMLInputElement", FakeElement);
+    vi.stubGlobal("HTMLSelectElement", FakeElement);
+    Object.assign(session, { me: { id: "asha", role: "owner" } });
+    try {
+      const holder = screen.render({ params: { tab: "reading" }, query: new URLSearchParams(), onLeave: () => undefined, isCurrent: () => true }) as FakeElement;
+      await vi.waitFor(() => expect(holder.querySelector(".rd-add")).not.toBeNull());
+      page.querySelectorAll = () => holder.querySelectorAll("input").filter((input) => "unsent" in input.dataset);
+      const type = (field: FakeElement, text: string) => {
+        field.value = text;
+        // The fake page has no bubbling, so every part around the field hears of it here.
+        for (let part: FakeElement | null = field; part; part = part.parentNode as FakeElement | null) part.dispatchEvent(new FakeEvent("input", { target: field }));
+      };
+      const [from, to] = holder.querySelector(".rd-add")!.querySelectorAll("input");
+      const asks = () => screen.leaveWarning!() !== null;
+      const seen = [asks()];
+      type(from!, "/old-page");
+      type(to!, "/new-page");
+      seen.push(asks());
+      holder.querySelectorAll("button").find((one) => one.textContent === "Add redirect")!.click();
+      await vi.waitFor(() => expect(from!.value).toBe(""));
+      seen.push(asks());
+      type(radio(holder, "latest"), "latest");
+      seen.push(asks());
+      expect(seen).toEqual([false, true, false, true]);
+    } finally {
+      page.querySelectorAll = querySelectorAll;
+      session.me = person;
+    }
+  });
+});

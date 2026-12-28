@@ -5,12 +5,14 @@
 import { api, apiConfig } from "../api";
 import { type Child, h, uid } from "../dom";
 import { themePreviewPath } from "../components/appearance-themes";
+import { itemActions } from "../components/item-actions";
+import { newestLoad } from "../components/lists-loading";
 import { withRecentSignIn } from "../components/reauth";
 import { group, rowButton, switchRow } from "../components/settings-rows";
 import { categoryPills, colourText, factRow, fontText, themeFrame } from "../components/theme-upload-parts";
 import { sizeText, themeShot, type ThemesResponse, type UploadedTheme, type UploadedVersion, useUploadedThemes } from "../components/uploaded-themes";
-import { busy, confirmDialog, emptyState, errorMessage, linkButton, notice, skeleton, toast } from "../components/ui";
-import { navigate, type Screen, type ScreenContext } from "../router";
+import { confirmDialog, emptyState, errorMessage, linkButton, notice, skeleton, toast } from "../components/ui";
+import { navigateFromHere, type Screen, type ScreenContext } from "../router";
 import { can } from "../session";
 
 const API = "/appearance/themes";
@@ -25,8 +27,10 @@ interface DetailState {
   theme: UploadedTheme;
   activeKey: string;
   owner: boolean;
-  /** Runs an owner change, then draws the page again from the list the server sends back. */
-  change: (action: () => Promise<ThemesResponse>, reason: string, done: string) => Promise<void>;
+  /** Runs an owner change, then reads the theme again and draws the page. */
+  change: (control: HTMLButtonElement | null, action: () => Promise<ThemesResponse>, reason: string, done: string) => Promise<unknown>;
+  /** Runs one change of this theme at a time; the page takes no input meanwhile. */
+  run: ReturnType<typeof itemActions>;
 }
 
 function previewGroup({ theme }: DetailState): HTMLElement {
@@ -47,14 +51,14 @@ function versionsGroup(state: DetailState): HTMLElement {
     const action = version.id === theme.current.id
       ? h("span", { class: ["pill", "pill-strong"] }, "Current")
       : state.owner
-        ? rowButton("Roll back", (event) => void busy(event.currentTarget as HTMLButtonElement, () => state.change(() => api.post<ThemesResponse>(`${API}/${theme.id}/rollback`, { versionId: version.id }), "Rolling back a theme", `${theme.name} is back to version ${version.version}.`)), { ariaLabel: `Roll back to ${version.version}` })
+        ? rowButton("Roll back", (event) => void state.change(event.currentTarget as HTMLButtonElement, () => api.post<ThemesResponse>(`${API}/${theme.id}/rollback`, { versionId: version.id }), "Rolling back a theme", `${theme.name} is back to version ${version.version}.`), { ariaLabel: `Roll back to ${version.version}` })
         : null;
     return h("tr", {}, h("td", {}, h("strong", {}, version.version)), h("td", {}, uploadedText(version.uploadedAt)), h("td", {}, version.uploadedBy), h("td", { class: "tu-action" }, action));
   };
   return group(
     "Versions",
     [h("div", { class: "panel-scroll" }, h("table", { class: ["tbl", "tu-table"] }, h("caption", { class: "vh" }, `Versions of ${theme.name}`), h("thead", {}, h("tr", {}, ["Version", "Uploaded", "By"].map((heading) => h("th", { scope: "col" }, heading)), h("th", { scope: "col" }, h("span", { class: "vh" }, "Action")))), h("tbody", {}, theme.versions.map(row))))],
-    "Kaku keeps every version until you delete the theme. Roll back makes that version current and rebuilds every page, as a theme change does; earlier site versions keep the theme files they were built with.",
+    "Kaku keeps every version until you delete the theme. Roll back makes that version current and, if your site uses this theme, rebuilds every page; earlier site versions keep the theme files they were built with.",
   );
 }
 
@@ -80,10 +84,11 @@ function scriptsGroup(state: DetailState): HTMLElement | null {
   const files = theme.current.scripts.map((script) => `${script.path} (${sizeText(script.bytes)})`).join(", ");
   const toggle = switchRow("Run this theme’s scripts", `${files}. They run on every page of your site. The public site and the admin share one address, so this theme’s scripts could act for a signed-in owner. Turn them on only for a theme whose scripts you trust.`, theme.scriptsEnabled);
   toggle.input.disabled = !state.owner;
+  toggle.input.dataset.savesAtOnce = "";
   toggle.input.addEventListener("change", () => {
     const enabled = toggle.input.checked;
     toggle.input.checked = !enabled;
-    void state.change(() => api.put<ThemesResponse>(`${API}/${theme.id}/scripts`, { enabled, versionId: theme.current.id }), enabled ? "Turning on a theme’s scripts" : "Turning off a theme’s scripts", enabled ? `${theme.name}’s scripts are on.` : `${theme.name}’s scripts are off.`);
+    void state.change(null, () => api.put<ThemesResponse>(`${API}/${theme.id}/scripts`, { enabled, versionId: theme.current.id }), enabled ? "Turning on a theme’s scripts" : "Turning off a theme’s scripts", enabled ? `${theme.name}’s scripts are on.` : `${theme.name}’s scripts are off.`);
   });
   return group("Scripts", [toggle.element]);
 }
@@ -92,16 +97,19 @@ function deleteGroup(state: DetailState): HTMLElement | null {
   const { theme } = state;
   if (!state.owner) return null;
   const active = state.activeKey.startsWith(`uploaded-${theme.id}-`);
-  const remove = async (): Promise<void> => {
+  const remove = async (control: HTMLButtonElement): Promise<void> => {
     const confirmed = await confirmDialog({ title: `Delete ${theme.name}?`, text: "Deleting removes every version from this site. Earlier site versions keep the files they were built with.", confirm: "Delete", danger: true });
     if (!confirmed) return;
-    const done = await withRecentSignIn(() => api.delete<ThemesResponse>(`${API}/${theme.id}`), "Deleting a theme");
-    if (!done) return;
-    useUploadedThemes(done.value.themes);
-    toast(`${theme.name} deleted.`);
-    await navigate("/appearance");
+    await state.run(control, async () => {
+      const go = navigateFromHere();
+      const done = await withRecentSignIn(() => api.delete<ThemesResponse>(`${API}/${theme.id}`), "Deleting a theme");
+      if (!done) return;
+      useUploadedThemes(done.value.themes);
+      toast(`${theme.name} deleted.`);
+      await go("/appearance");
+    });
   };
-  const deleteButton = rowButton("Delete", (event) => void busy(event.currentTarget as HTMLButtonElement, () => remove().catch((error: unknown) => toast(errorMessage(error), "error"))), { danger: true });
+  const deleteButton = rowButton("Delete", (event) => void remove(event.currentTarget as HTMLButtonElement), { danger: true });
   deleteButton.disabled = active;
   const textId = uid("delete-why");
   deleteButton.setAttribute("aria-describedby", textId);
@@ -126,7 +134,7 @@ function page(state: DetailState): HTMLElement {
 }
 
 function detail(id: string, context: ScreenContext): HTMLElement {
-  const holder = h("div", {}, h("div", { class: "tu-stack", "aria-hidden": "true" }, skeleton("30%", 28), skeleton("100%", 160), skeleton("100%", 120)), h("p", { class: "vh", role: "status" }, "Loading the theme"));
+  const holder = h("div", {}, h("div", { class: ["tu-stack", "late"], "aria-hidden": "true" }, skeleton("30%", 28), skeleton("100%", 160), skeleton("100%", 120)), h("p", { class: "vh", role: "status" }, "Loading the theme"));
   const draw = (themes: UploadedTheme[], activeKey: string): void => {
     if (!context.isCurrent()) return;
     useUploadedThemes(themes);
@@ -136,23 +144,29 @@ function detail(id: string, context: ScreenContext): HTMLElement {
       theme,
       activeKey,
       owner: can("uploadThemes"),
-      change: async (action, reason, done) => {
-        try {
+      run,
+      change: (control, action, reason, done) =>
+        run(control, async () => {
           const changed = await withRecentSignIn(action, reason);
           if (!changed) return;
           toast(done);
-          const { appearance } = await api.get<{ appearance: { theme: string } }>("/appearance");
-          draw(changed.value.themes, appearance.theme);
-        } catch (error) {
-          toast(errorMessage(error), "error");
-        }
-      },
+          await load();
+        }),
     };
     holder.replaceChildren(page(state));
   };
-  Promise.all([api.get<ThemesResponse>(API), api.get<{ appearance: { theme: string } }>("/appearance")])
-    .then(([listed, settings]) => draw(listed.themes, settings.appearance.theme))
-    .catch((error: unknown) => holder.replaceChildren(themeFrame("Theme", [], [notice(errorMessage(error), "danger", "warning")])));
+  const inOrder = newestLoad();
+  const load = (): Promise<void> =>
+    inOrder(async (isNewest) => {
+      try {
+        const [listed, settings] = await Promise.all([api.get<ThemesResponse>(API), api.get<{ appearance: { theme: string } }>("/appearance")]);
+        if (isNewest()) draw(listed.themes, settings.appearance.theme);
+      } catch (error) {
+        if (isNewest()) holder.replaceChildren(themeFrame("Theme", [], [notice(errorMessage(error), "danger", "warning")]));
+      }
+    });
+  const run = itemActions(`theme/${id}`, holder, load);
+  void load();
   return holder;
 }
 

@@ -90,14 +90,11 @@ describe("the add-a-passkey reminder", () => {
     expect(reminders.passkeyReminder("editor", null, true)).toEqual({ title: "Add a passkey", audience: "other" });
   });
 
-  it("has a button of its own that runs the same action as the Passkeys group's", () => {
-    const pressed: unknown[] = [];
-    const panel = reminders.passkeyReminderPanel({ title: "Add a passkey by 28 Dec", audience: "owner" }, (control) => pressed.push(control), { disabled: false }) as FakeElement;
-    const control = panel.querySelector("button")!;
-    expect(control.textContent).toBe("Add a passkey");
+  it("shows the button it is given beside its text", () => {
+    const control = new FakeElement("button");
+    const panel = reminders.passkeyReminderPanel({ title: "Add a passkey by 28 Dec", audience: "owner" }, control) as FakeElement;
+    expect(panel.querySelector("button")).toBe(control);
     expect(panel.querySelector("code")?.textContent).toBe("npx kaku reset-owner");
-    control.click();
-    expect(pressed).toEqual([control]);
   });
 });
 

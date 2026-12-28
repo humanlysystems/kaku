@@ -98,7 +98,7 @@ main { flex: 1; padding-top: 24px; padding-bottom: 96px; }
 .row-link:not(:has(.row-shot)) .row-date::after { background: repeating-linear-gradient(to bottom, var(--chip-line) 0 1.5px, transparent 1.5px 6px); }
 .row-link:not(:has(.row-shot)) .row-title { font-weight: 500; font-size: 1.25rem; }
 .row-link:not(:has(.row-shot)) :is(.row-pin, .row-cat) { background: var(--bg); }
-.row-link:not(:has(.row-shot)) .row-read { color: var(--muted); }
+.row-link:not(:has(.row-shot)) :is(.row-read, .row-excerpt) { color: var(--muted); }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .tile-link { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px; border-radius: 14px; background: var(--panel); }
 .tile-link:hover { text-decoration: none; }
@@ -229,3 +229,13 @@ main { flex: 1; padding-top: 24px; padding-bottom: 96px; }
   .entry-words { padding: 20px; }
   .entry-title { font-size: 2.125rem; }
 }
+
+/* A page set to Wide or Full in its settings is as wide here as in every other theme. */
+.width-wide .page-entry { max-width: 912px; }
+.width-full .page-entry { max-width: none; }
+
+/* Pages and projects have no cover card, so their heads sit on the page in the page's own colours. */
+:is(.page-entry, .project-entry) .entry-head { display: flex; flex-direction: column; gap: 12px; }
+:is(.page-entry, .project-entry) .entry-head::before { content: none; }
+:is(.page-entry, .project-entry) .entry-title { color: var(--text); }
+:is(.page-entry, .project-entry) .standfirst { color: var(--muted); }

@@ -20,7 +20,7 @@ import { integrationRoutes } from "./integrations";
 import { aiRoutes } from "./ai";
 import { importRoutes } from "./import";
 import { type ApiContext, auditFor } from "./context";
-import { OWNER_PASSKEY_GRACE_MS } from "../config";
+import { OWNER_PASSKEY_GRACE_MS, SESSION } from "../config";
 import { isSettingsConflict, readSettings } from "../db/settings";
 import { mustAddPasskey, readSession } from "../auth/sessions";
 import { rateLimit } from "../limiter";
@@ -81,6 +81,10 @@ export async function handleApi(incoming: Request, env: Env, ctx: ExecutionConte
   // Looked up before the body too, so a made-up cookie cannot make the Worker read a large one.
   const arriving = await readSession(env.DB, incoming);
   if (!arriving && !isPublicRoute) throw unauthorized();
+  // A page left open by one person never acts for another who has signed in from a second tab since, and
+  // never logs them out. Signing in from such a page is allowed: that replaces whoever is there.
+  const pageOf = incoming.headers.get(SESSION.personHeader);
+  if (arriving && pageOf !== null && pageOf !== arriving.user.id && (!isPublicRoute || apiPath === "/auth/logout")) throw unauthorized();
   const request = arriving ? await receiveJson(incoming) : incoming;
   const session = request === incoming ? arriving : await readSession(env.DB, request);
   if (!session && !isPublicRoute) throw unauthorized();

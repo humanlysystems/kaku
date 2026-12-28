@@ -78,10 +78,10 @@ export function feedsGroup(initial: Pick<SettingsGroups["reading"], "feedContent
   let drawnSections = sections;
   const drawAddresses = (current: FeedSection[]) => {
     drawnSections = current;
-    const tagRow = tag ? [addressRow(`/tag/${tag}/feed.xml`, `Atom, posts tagged ${tag}. Every tag has one at /tag/<name>/feed.xml`, copyButton(`/tag/${tag}/feed.xml`, status))] : [];
+    const tagRow = tag ? [addressRow(`/tag/${tag}/feed.xml`, `Atom, entries tagged ${tag}. Every tag in use on the site has one at /tag/<name>/feed.xml`, copyButton(`/tag/${tag}/feed.xml`, status))] : [];
     addresses.replaceChildren(
-      addressRow("/feed.xml", "Atom, every post on the site", copyButton("/feed.xml", status)),
-      addressRow("/rss.xml", "RSS 2.0, every post on the site", copyButton("/rss.xml", status)),
+      addressRow("/feed.xml", "Atom, the newest posts and notes", copyButton("/feed.xml", status)),
+      addressRow("/rss.xml", "RSS 2.0, the newest posts and notes", copyButton("/rss.xml", status)),
       addressRow("/feed and /rss", "The addresses WordPress and Ghost use, so readers who follow an old site keep getting posts", h("span", { class: "set-value" }, "Redirect to /rss.xml")),
       ...current.map((section) => addressRow(`${section.path}/feed.xml`, `Atom, ${section.type === "project" ? "projects" : "posts"} in ${section.name}`, copyButton(`${section.path}/feed.xml`, status))),
       ...tagRow,

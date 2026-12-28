@@ -16,13 +16,15 @@ export interface SignInSwitches {
   everyone: HTMLInputElement;
   ownerCodes: HTMLInputElement;
   value(): SignInRules;
+  /** The choice for owners' codes, also while the passkey rule holds that switch off. */
+  ownerCodesWanted(): boolean;
   /** Shows these rules in the switches. */
   show(rules: SignInRules): void;
   setBusy(busy: boolean): void;
 }
 
 const RULE_ON = "Anyone without one adds it before they see any other screen. Emailed codes only take them to that step.";
-const RULE_OFF = "Off: editors and authors can use emailed codes instead.";
+const RULE_OFF = "Off: editors and authors can use emailed codes until they add a passkey.";
 const CODES_UNAVAILABLE = "Not available while everyone must use a passkey.";
 
 export function signInSwitches(initial: SignInRules, ownerCodesHint: string): SignInSwitches {
@@ -46,6 +48,7 @@ export function signInSwitches(initial: SignInRules, ownerCodesHint: string): Si
     everyone: everyone.input,
     ownerCodes: ownerCodes.input,
     value: () => ({ requirePasskeys: everyone.input.checked, ownerEmailCodes: ownerCodes.input.checked }),
+    ownerCodesWanted: () => ownerCodesWanted,
     show(rules) {
       everyone.input.checked = rules.requirePasskeys;
       ownerCodesWanted = rules.ownerEmailCodes;

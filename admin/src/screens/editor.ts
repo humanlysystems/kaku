@@ -9,7 +9,7 @@ import type { EntryResponse, EntryType, PostSection } from "../components/editor
 import { supportProvider } from "../components/integrations-types";
 import { errorMessage, linkButton, notice, skeleton } from "../components/ui";
 import { h, replace } from "../dom";
-import { adminPath, navigate, type Screen } from "../router";
+import { adminPath, navigateFromHere, type Screen } from "../router";
 import { can } from "../session";
 
 let active: EditorSession | null = null;
@@ -29,7 +29,7 @@ function loadingView(): HTMLElement {
     h("p", { class: "vh", role: "status" }, "Loading the editor…"),
     h(
       "div",
-      { "aria-busy": "true", "aria-hidden": "true" },
+      { class: "late", "aria-busy": "true", "aria-hidden": "true" },
       h("header", { class: "ed-bar" }, h("span", { class: "ed-bar-side" }, sized("32px", 32, "ed-sk-mark"), sized("160px", 14, "ed-sk-line")), h("span", { class: "ed-bar-side" }, sized("70px", 32, "ed-sk-pill"), sized("130px", 32, "ed-sk-pill"))),
       h("div", { class: ["ed-writing", "ed-article"] }, sized("80%", 40, "ed-sk-title"), sized("70%", 24, "ed-sk-line"), h("div", { class: ["skeleton", "ed-sk-cover"] }), lines.map((width) => sized(width, 14, "ed-sk-line"))),
     ),
@@ -68,9 +68,10 @@ async function open(holder: HTMLElement, id: string, listPath: string, onSchedul
 }
 
 async function createDraft(holder: HTMLElement, type: EntryType, listPath: string): Promise<void> {
+  const go = navigateFromHere();
   try {
     const { id } = await api.post<{ id: string }>("/entries", { type });
-    await navigate(`${listPath}/${id}`, { replace: true });
+    await go(`${listPath}/${id}`, { replace: true });
   } catch (error) {
     replace(holder, failedView(error, listPath));
   }
@@ -80,6 +81,7 @@ const screen: Screen = {
   rail: "posts",
   bare: true,
   leaveWarning: () => active?.leaveWarning() ?? null,
+  holdsUnsent: () => active?.holdsUnsent() ?? false,
   render(context) {
     const listPath = adminPath().startsWith("/pages") ? "/pages" : "/posts";
     const type: EntryType = listPath === "/pages" ? "page" : "post";

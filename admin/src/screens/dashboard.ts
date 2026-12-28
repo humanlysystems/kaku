@@ -5,15 +5,16 @@
 import { api } from "../api";
 import { fanChart, gauge, lineChart, meter, type Series, seriesTable, sparkBars, sparkLine, stackedBars, swatch, type Tone } from "../components/dashboard-charts";
 import { maintenanceNotice } from "../components/maintenance";
-import { ago, clockTime, fileSize, formatDayMonth, formatLongDay, greeting } from "../components/format";
+import { ago, clockTime, fileSize, formatLongDay, greeting, siteDayKey, siteDayMonth, siteWeekdayTime } from "../components/format";
 import { cloudflareRow } from "../components/dashboard-cloudflare";
 import { entryEditPath, entryLinkText, type LinkedEntryType } from "../components/entry-links";
 import { bone } from "../components/lists-loading";
 import { avatar, busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { icon } from "../icons";
-import { href, navigate, type Screen } from "../router";
-import { session } from "../session";
+import { href, navigate, navigateFromHere, type Screen } from "../router";
+import { countsTaker, session } from "../session";
+import { redrawRail } from "../shell";
 
 type Kind = LinkedEntryType;
 type Period = "7d" | "30d" | "12m";
@@ -183,7 +184,7 @@ function checkLine(check: SeoCheck, data: Dashboard): CheckLine {
   const ok = (text: string): CheckLine => ({ state: "ok", lead: "", rest: text, why: "", action: null });
   switch (check.id) {
     case "description":
-      return failing ? { state: "bad", lead: plural(failing, "entry", "entries"), rest: failing === 1 ? " has no description" : " have no description", why: "Search results show the first lines instead", action: openFirst(check, "Fix") } : ok("Every entry has a description");
+      return failing ? { state: "bad", lead: plural(failing, "entry", "entries"), rest: failing === 1 ? " has no description" : " have no description", why: "The site’s own description goes out instead", action: openFirst(check, "Fix") } : ok("Every entry has a description");
     case "altText":
       return failing ? { state: "bad", lead: plural(failing, "image", "images"), rest: failing === 1 ? " has no alt text" : " have no alt text", why: "Screen readers and image search skip them", action: { label: "Fix", to: "/media" } } : ok("Every image has alt text");
     case "longTitles":
@@ -193,6 +194,7 @@ function checkLine(check: SeoCheck, data: Dashboard): CheckLine {
     case "goneLinks":
       return failing ? { state: "warn", lead: plural(failing, "entry", "entries"), rest: failing === 1 ? " links to a page that is gone" : " link to pages that are gone", why: check.first ? `In “${check.first.title || "Untitled"}”` : "", action: openFirst(check, "Fix") } : ok("No links point to pages that are gone");
     case "files":
+      if (failing && !data.liveVersion) return { state: "bad", lead: "Nothing", rest: " is published yet", why: "", action: null };
       return failing ? { state: "bad", lead: "The sitemap", rest: " is behind the site", why: "An update failed; see the notice above", action: null } : ok(data.llmsTxt ? "Sitemap, robots.txt and llms.txt are up to date" : "Sitemap and robots.txt are up to date");
     case "duplicateTitles":
       return failing ? { state: "warn", lead: plural(failing, "entry", "entries"), rest: " share a title with another", why: "Search results can’t tell them apart", action: null } : ok("No two pages share a title");
@@ -201,6 +203,7 @@ function checkLine(check: SeoCheck, data: Dashboard): CheckLine {
   }
 }
 
+const DAY_MS = 86_400_000;
 const CHECK_ORDER: Record<CheckState, number> = { bad: 0, warn: 1, ok: 2 };
 const CHECK_MARK: Record<CheckState, string> = { bad: "!", warn: "–", ok: "✓" };
 
@@ -233,29 +236,25 @@ function seoPanel(data: Dashboard, seo: NonNullable<Dashboard["seo"]>): HTMLElem
   );
 }
 
-/** "Mon 28, 09:00", in the browser's own zone, like every other time in the admin. */
-const whenScheduled = (iso: string): string => `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(new Date(iso))} ${new Date(iso).getDate()}, ${clockTime(iso).includes(":") ? clockTime(iso) : new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso))}`;
-
 function upcomingPanel(data: Dashboard): HTMLElement {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const days = Array.from({ length: 7 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index));
-  const sameDay = (iso: string, day: Date) => new Date(iso).toDateString() === day.toDateString();
+  // The site's days, from the server's `today`; each is midnight UTC, so it is read in UTC.
+  const days = Array.from({ length: 7 }, (_, index) => new Date(Date.parse(data.today) + index * DAY_MS));
+  const sameDay = (iso: string, day: Date) => siteDayKey(iso) === day.toISOString().slice(0, 10);
   const week = h(
     "div",
     { class: "dash-week", "aria-hidden": "true" },
     days.map((day, index) =>
-      h("div", { class: ["dash-day", index === 0 && "dash-today"] }, new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(day), h("b", {}, String(day.getDate())), h("span", { class: "dash-day-dots" }, data.upcoming.filter((entry) => sameDay(entry.scheduledFor, day)).map((entry) => swatch(toneOf(entry.type))))),
+      h("div", { class: ["dash-day", index === 0 && "dash-today"] }, weekdayShort.format(day), h("b", {}, String(day.getUTCDate())), h("span", { class: "dash-day-dots" }, data.upcoming.filter((entry) => sameDay(entry.scheduledFor, day)).map((entry) => swatch(toneOf(entry.type))))),
     ),
   );
   const listed = data.upcoming.slice(0, UPCOMING_LISTED);
   return panel(
     "dash-upcoming",
     "Coming up",
-    h("a", { class: "dash-sub", href: href("/posts?status=scheduled") }, "All scheduled"),
+    h("a", { class: "dash-sub", href: href("/posts?status=scheduled") }, "Scheduled posts"),
     week,
     listed.length
-      ? h("div", { class: "dash-list" }, listed.map((entry) => h("a", { class: "dash-li", href: href(entryEditPath(entry.type, entry.id)) }, swatch(toneOf(entry.type)), h("span", { class: "ellipsis" }, entryLinkText(entry.type, entry.title)), h("span", { class: "dash-when" }, whenScheduled(entry.scheduledFor)))))
+      ? h("div", { class: "dash-list" }, listed.map((entry) => h("a", { class: "dash-li", href: href(entryEditPath(entry.type, entry.id)) }, swatch(toneOf(entry.type)), h("span", { class: "ellipsis" }, entryLinkText(entry.type, entry.title)), h("span", { class: "dash-when" }, siteWeekdayTime(entry.scheduledFor)))))
       : h("p", { class: "dash-sub" }, "Nothing is scheduled. Set a date in the Publish step to schedule a post."),
   );
 }
@@ -342,10 +341,10 @@ function draftsPanel(data: Dashboard): HTMLElement {
   return panel(
     "dash-drafts",
     "Drafts to finish",
-    h("a", { class: "dash-sub", href: href("/posts?status=draft") }, "All drafts"),
+    h("a", { class: "dash-sub", href: href("/posts?status=draft") }, "Draft posts"),
     data.drafts.length
       ? h("div", { class: "dash-list" }, data.drafts.map((draft) => h("a", { class: "dash-li", href: href(entryEditPath(draft.type, draft.id)) }, swatch(toneOf(draft.type)), h("span", { class: "ellipsis" }, entryLinkText(draft.type, draft.title)), h("span", { class: "dash-when" }, ago(draft.updatedAt)))))
-      : h("p", { class: "dash-sub" }, "No drafts. Everything you started is published."),
+      : h("p", { class: "dash-sub" }, "No drafts to finish."),
   );
 }
 
@@ -354,9 +353,9 @@ function failureText(failure: UpdateFailure, waiting: number, liveGeneration: nu
   const time = clockTime(failure.failedAt);
   const gaveUp = `Kaku retried it and gave up ${time.includes(":") ? `at ${time}` : time === "yesterday" ? time : `on ${time}`}.`;
   const reason = failure.error ? `Last error: ${failure.error.replace(/\.$/, "")}.` : "";
-  const missed = failure.kind === "unpublish" ? "It is still on the site." : failure.entry ? "Your edit didn’t reach the site." : "Your change didn’t reach the site.";
+  const missed = failure.kind === "unpublish" ? "It is still on the site." : failure.entry ? "The edit didn’t reach the site." : "The change didn’t reach the site.";
   const seen = failure.visitorsSee
-    ? `Visitors still see the copy published on ${formatDayMonth(failure.visitorsSee.publishedAt)}${failure.visitorsSee.firstVersion ? ` (first published in v${failure.visitorsSee.firstVersion})` : ""}.`
+    ? `Visitors still see the copy published on ${siteDayMonth(failure.visitorsSee.publishedAt)}${failure.visitorsSee.firstVersion ? ` (first published in v${failure.visitorsSee.firstVersion})` : ""}.`
     : failure.entry && failure.kind === "publish"
       ? "Visitors can’t see it yet."
       : liveGeneration
@@ -368,9 +367,10 @@ function failureText(failure: UpdateFailure, waiting: number, liveGeneration: nu
 
 function failureBanner(failure: UpdateFailure, data: Dashboard): HTMLElement {
   const retry = button("Retry now", () => void busy(retry, async () => {
+    const go = navigateFromHere();
     await api.post("/dashboard/retry");
     toast("Trying again. This takes a few seconds.");
-    await navigate(`/?period=${data.period}`, { replace: true });
+    await go(`/?period=${data.period}`, { replace: true });
   }), { extraClass: "dash-failure-button" });
   const { entry } = failure;
   return h(
@@ -385,7 +385,7 @@ function failureBanner(failure: UpdateFailure, data: Dashboard): HTMLElement {
 function loading(): HTMLElement {
   const count = () => h("div", { class: ["panel", "dash-sk-stat"] }, bone("lists-sk-w50p"), bone("dash-sk-value"));
   const card = () => h("section", { class: ["panel", "dash-sk-card"] }, bone("lists-sk-w60p", "dash-sk-heading"), bone("dash-sk-block"));
-  return h("div", { class: "dash-sk", "aria-hidden": "true" }, bone("dash-sk-title"), h("div", { class: "dash-sk-stats" }, [1, 2, 3, 4].map(count)), h("div", { class: "dash-row" }, card(), card()), h("div", { class: "dash-row" }, card(), card()));
+  return h("div", { class: ["dash-sk", "late"], "aria-hidden": "true" }, bone("dash-sk-title"), h("div", { class: "dash-sk-stats" }, [1, 2, 3, 4].map(count)), h("div", { class: "dash-row" }, card(), card()), h("div", { class: "dash-row" }, card(), card()));
 }
 
 /** Matches the one-column breakpoint in dashboard.css. */
@@ -445,8 +445,15 @@ function load(holder: HTMLElement): void {
   replace(holder, h("p", { class: "vh", role: "status" }, "Loading the dashboard…"), loading());
   const name = (session.me?.name || "").split(" ")[0];
   const title = name ? `${greeting()}, ${name}` : greeting();
+  const takeCounts = countsTaker();
   api
     .get<Dashboard>(`/dashboard?period=${period}`)
+    // The rail beside it shows the same numbers.
+    .then((data) => {
+      const before = JSON.stringify(session.counts);
+      if (JSON.stringify(takeCounts(data)) !== before) redrawRail();
+      return data;
+    })
     // An answer that arrives after the person moved on (another period, another screen) is dropped,
     // so it neither draws over nothing nor takes the live dashboard's breakpoint arrangement.
     .then((data) => (holder.isConnected ? draw(holder, data, title) : undefined))

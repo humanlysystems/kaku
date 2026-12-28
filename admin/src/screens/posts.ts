@@ -16,7 +16,7 @@ const COLUMNS: Column[] = [
     label: "Title",
     className: "lists-col-title",
     cell: (row) =>
-      h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(row.status === "scheduled" ? `/posts/${row.id}?open=schedule` : `/posts/${row.id}`) }, titleLine(row), h("span", { class: "lists-path" }, row.public_path))),
+      h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(row.scheduled_for ? `/posts/${row.id}?open=schedule` : `/posts/${row.id}`) }, titleLine(row), h("span", { class: "lists-path" }, row.live_path))),
   },
   { label: "Section", className: "lists-col-section", cell: (row, lookups) => h("td", {}, sectionName(row, lookups)) },
   { label: "Category", className: "lists-col-category", cell: (row) => h("td", {}, row.category ?? "") },

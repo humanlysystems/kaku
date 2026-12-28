@@ -66,7 +66,7 @@ class BubbleView {
     );
     // A text field with the URL keyboard: native url validation refuses /about, #part and bare
     // domains, which cleanLink accepts and normalises in applyLink.
-    this.linkInput = h("input", { type: "text", inputmode: "url", class: "ed-bubble-input", placeholder: "Paste a link and press Enter", "aria-label": "Link address", autocomplete: "off" });
+    this.linkInput = h("input", { type: "text", inputmode: "url", class: "ed-bubble-input", dataset: { unsent: "" }, placeholder: "Paste a link and press Enter", "aria-label": "Link address", autocomplete: "off" });
     this.linkForm = h("form", { class: "ed-bubble-link", hidden: true, onsubmit: (event: SubmitEvent) => (event.preventDefault(), this.applyLink()) }, this.linkInput);
     this.linkInput.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
@@ -74,7 +74,13 @@ class BubbleView {
       event.stopPropagation();
       this.closeLink(true);
     });
-    this.linkInput.addEventListener("blur", () => setTimeout(() => this.linkMode && !this.element.contains(document.activeElement) && this.closeLink(false)));
+    this.linkInput.addEventListener("blur", () =>
+      setTimeout(() => {
+        // A dialog over the page, such as the one asking about unsaved work, takes the focus only for a while.
+        const covered = this.linkInput.value.trim() !== "" && document.querySelector("dialog[open]") !== null;
+        if (this.linkMode && !covered && !this.element.contains(document.activeElement)) this.closeLink(false);
+      }),
+    );
     this.element = h("div", { class: "ed-bubble", role: "toolbar", "aria-label": "Format selection", hidden: true }, this.buttons, this.linkForm);
     view.dom.parentElement?.appendChild(this.element);
     this.update();
@@ -117,6 +123,11 @@ class BubbleView {
     this.linkForm.hidden = true;
     if (refocus) this.view.focus();
     this.update();
+  }
+
+  /** Drops an address being typed: another text took the place of the one it was for. */
+  dropLink(): void {
+    if (this.linkMode) this.closeLink(false);
   }
 
   /** Closes the bubble; returns true when it was open, so Escape stops here. */

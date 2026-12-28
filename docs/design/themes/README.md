@@ -1,6 +1,6 @@
 # Kaku theme designs
 
-These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire, Corridor and ArcanaDashline. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
+These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire, Corridor, Arcana and Dashline. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
 
 Each screen is one `.dc.html` file, and `canvas.json` places them on one design canvas. As with the admin screens, the files are design-canvas source, so opening one straight in a browser shows it only partly. The sample site belongs to Sam Lee. Photos are empty picture slots, and each screen's accent colour can be switched between the theme's own accents.
 

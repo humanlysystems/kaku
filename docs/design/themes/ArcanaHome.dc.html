@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sam Lee · Home (Arcana theme)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=EB+Garamond:ital@0;1&display=swap">
+<style>
+:root{--table:{{accent}};--table-deep:color-mix(in srgb,{{accent}} 78%,#000);--card:#f5ebdc;--ink:{{accent}};--text:#33423f;--gold:#b98b35;--gold-light:#dcb668;--on-table:#f1e6d3;--on-table-soft:#b9cbc4;--serif:'Cormorant Garamond',Garamond,Georgia,serif;--read:'EB Garamond',Georgia,serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--table);color:var(--on-table);font:18px/1.55 var(--read)}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:2px solid var(--gold-light);outline-offset:5px;border-radius:6px}
+h1,h2,h3,p,ul,ol,figure,blockquote{margin:0;padding:0}
+ul,ol{list-style:none}
+.slot{display:block;width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 40px}
+.caps{font-family:var(--serif);font-weight:600;text-transform:uppercase;letter-spacing:.14em;text-wrap:balance;font-variant-numeric:lining-nums}
+.rule{width:96px;height:2px;background:var(--gold);border:0;margin:0 auto}
+
+header.wrap{display:flex;align-items:center;justify-content:space-between;gap:32px;padding-top:32px;padding-bottom:32px}
+header .caps{font-size:26px;line-height:1}
+header nav ul{display:flex;flex-wrap:wrap;gap:8px 32px}
+header nav a{padding:6px 0;border-bottom:2px solid transparent}
+header nav a:hover,header nav a[aria-current]{border-color:var(--gold-light)}
+details.menu{display:none}
+
+.intro{text-align:center;padding:56px 0 72px}
+.intro h1{font-size:64px;line-height:1.08;max-width:960px;margin:0 auto 28px}
+.intro p{font:italic 500 25px/1.4 var(--serif);max-width:640px;margin:28px auto 0;color:var(--on-table)}
+
+/* The card: art in a cream frame, spaced capitals, gold rule, the excerpt in italics. */
+.card{display:flex;flex-direction:column;height:100%;padding:12px 12px 0;background:var(--card);color:var(--ink);border-radius:14px;box-shadow:0 1px 0 #fff8 inset,0 10px 24px #021c1e80;transition:transform .25s ease,box-shadow .25s ease}
+.card .slot{aspect-ratio:4/5;object-fit:cover;border-radius:4px}
+.card .face{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px 12px 14px}
+.card h3{font-size:22px;line-height:1.2}
+.card .rule{width:72px}
+.card .line{font:italic 500 19px/1.3 var(--serif);color:var(--text);text-wrap:balance}
+.card .date{padding:0 0 16px;text-align:center;font-size:15px;color:#5b6763}
+a.card:hover{transform:translateY(-8px);box-shadow:0 1px 0 #fff8 inset,0 22px 40px #021c1ea0}
+.card.plain{padding-top:12px}
+.card.plain .face{border:1px solid var(--gold);border-radius:4px;gap:22px;padding:32px 20px}
+.card.plain h3{font-size:30px}
+.card.plain .line{font-size:22px}
+.card.plain .date{padding-top:16px}
+
+.draw{display:grid;grid-template-columns:1fr 1.16fr 1fr;gap:36px;max-width:1120px;margin:0 auto}
+.draw li:nth-child(1){order:2}.draw li:nth-child(2){order:1}.draw li:nth-child(3){order:3}.draw li:nth-child(n+2){margin:32px 0}
+.draw li:nth-child(1) h3{font-size:28px}
+.draw li:nth-child(1) .line{font-size:22px}
+.spread{display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
+section.block{padding-top:104px}
+.head{text-align:center;margin-bottom:48px}
+.head h2{font-size:40px;line-height:1.1;margin-bottom:18px}
+.head p{font:italic 500 21px/1.4 var(--serif);color:var(--on-table-soft);margin-top:16px}
+.more{display:block;width:max-content;margin:48px auto 0;padding:12px 28px;border:1px solid var(--gold-light);border-radius:8px}
+.more:hover{background:var(--card);color:var(--ink);border-color:var(--card)}
+
+.work{display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
+.work .card{background:var(--table-deep);color:var(--on-table);box-shadow:0 0 0 1px var(--gold)}
+.work .line{color:var(--on-table-soft)}
+.work a.card:hover{box-shadow:0 0 0 1px var(--gold-light),0 22px 40px #021c1ea0}
+.notes{max-width:720px;margin:0 auto}
+.notes li{display:grid;grid-template-columns:120px 1fr;gap:24px;padding:18px 0;border-top:1px solid #dcb66855}
+.notes li:last-child{border-bottom:1px solid #dcb66855}
+.notes time{color:var(--on-table-soft)}
+.notes a:hover{text-decoration:underline;text-underline-offset:4px}
+footer{margin-top:112px;border-top:1px solid #dcb66855}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 32px;padding-top:28px;padding-bottom:36px;font-size:16px;color:var(--on-table-soft)}
+footer ul{display:flex;gap:24px}
+
+/* Post: the drawn card stays in view beside its reading. */
+.reading{display:grid;grid-template-columns:400px minmax(0,1fr);gap:48px;align-items:start;padding-top:24px}
+.reading .drawn{position:sticky;top:32px}
+.drawn .card{height:auto}.drawn .face,.work .face{padding-bottom:28px}
+.drawn h1{font-size:32px;line-height:1.15}
+.drawn .line{font-size:23px}
+.sheet{background:var(--card);color:#26312f;border-radius:14px;padding:64px 72px;box-shadow:0 10px 24px #021c1e80;font-size:21px;line-height:1.65}
+.sheet .prose{max-width:620px;margin:0 auto}
+.prose>*+*{margin-top:26px}
+.prose .meta{font-size:17px;color:#5b6763;text-align:center}
+.prose .meta+.rule{margin-top:18px}
+.prose .first::first-letter{font:600 104px/.7 var(--serif);float:left;padding:12px 12px 0 0;color:var(--ink)}
+.prose a{color:#8a4b1f;text-decoration:underline;text-underline-offset:3px}
+.prose h2{font-size:26px;line-height:1.25;color:var(--ink);margin-top:48px}
+.prose blockquote{margin:44px 0;padding:32px 0;border-top:1px solid var(--gold);border-bottom:1px solid var(--gold);text-align:center;font:italic 500 32px/1.3 var(--serif);color:var(--ink);text-wrap:balance}
+.prose figure .slot{border-radius:4px;aspect-ratio:3/2;object-fit:cover}
+.prose figcaption{margin-top:12px;text-align:center;font:italic 500 19px/1.4 var(--serif);color:var(--text)}
+.tags{display:flex;justify-content:center;gap:12px;font-size:17px}
+.tags a{color:var(--ink);text-decoration:none;border:1px solid var(--gold);border-radius:8px;padding:4px 14px}
+.next{display:grid;grid-template-columns:repeat(3,300px);justify-content:center;gap:36px}
+
+@media(max-width:1000px){.spread{grid-template-columns:repeat(2,1fr)}.draw{gap:20px}.reading{grid-template-columns:1fr}.reading .drawn{position:static;max-width:440px;margin:0 auto}.next{grid-template-columns:repeat(3,1fr);gap:20px} }
+@media(max-width:700px){
+.wrap{padding-left:20px;padding-right:20px}
+header.wrap{padding-top:20px;padding-bottom:20px}header .tools>nav{display:none}
+details.menu{display:block}.menu summary{list-style:none;cursor:pointer;padding:10px 0;min-height:44px}.menu summary::-webkit-details-marker{display:none}
+details.menu[open] nav>ul{position:absolute;left:0;right:0;z-index:2;background:var(--table-deep);border-bottom:1px solid var(--gold);padding:12px 20px 20px}
+.menu li a{display:block;padding:10px 0;border:0}
+.intro{padding:32px 0 48px}.intro h1{font-size:36px;letter-spacing:.08em}.intro p{font-size:21px}
+.draw,.work,.next{grid-template-columns:1fr;gap:28px;max-width:360px;margin-left:auto;margin-right:auto}
+.draw li:nth-child(n) h3,.work h3{font-size:26px}.draw li:nth-child(n) .line,.work .line{font-size:21px}
+.draw li:nth-child(n){order:0;margin:0}.spread .card.plain h3{font-size:20px}.spread .card.plain .line{font-size:18px}.spread{gap:14px}.spread .card{padding:8px 8px 0;border-radius:10px}.spread .face{padding:16px 4px 12px;gap:10px}.spread .card h3{font-size:16px;letter-spacing:.07em}.spread .line{font-size:17px}.spread .plain .face{padding:16px 10px}
+section.block{padding-top:72px}.head{margin-bottom:32px}.head h2{font-size:32px}
+.notes li{grid-template-columns:72px 1fr;gap:16px}
+.sheet{padding:36px 22px;font-size:19px}.prose blockquote{font-size:27px}.reading{gap:24px;padding-top:0}
+.drawn h1{font-size:28px}
+}
+@media(prefers-reduced-motion:reduce){.card{transition:none}a.card:hover{transform:none} }
+
+/* Shared by the full set of pages. */
+html{scroll-padding-top:24px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+header .tools{display:flex;align-items:center;gap:28px}
+.find{display:grid;place-items:center;width:44px;height:44px;margin-right:-12px}
+header nav li{position:relative}
+header nav li ul{display:none;position:absolute;top:100%;left:-20px;z-index:3;min-width:190px;padding:12px 20px;background:var(--table-deep);border:1px solid var(--gold);border-radius:8px}
+header nav li:hover ul,header nav li:focus-within ul{display:block}
+header nav li li a{display:block}
+.page-head{text-align:center;padding:40px 0 56px}
+.page-head h1{font-size:52px;line-height:1.1;margin-bottom:22px}
+.page-head p{font:italic 500 23px/1.4 var(--serif);max-width:640px;margin:20px auto 0}
+.spread li,.draw li,.work li{min-width:0}
+.date .pin{color:#8a4b1f}
+.work+.head{margin-top:88px}
+.blank{display:grid;place-items:center;aspect-ratio:4/5;border:1px solid var(--gold);border-radius:4px;font:600 110px/1 var(--serif);color:var(--gold-light)}
+
+.pager{display:flex;justify-content:center;align-items:center;gap:24px;margin-top:56px}
+.pager ol{display:flex;gap:8px}
+.pager a,.pager span{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0 8px;border-radius:8px}
+.pager ol a:hover{box-shadow:inset 0 0 0 1px var(--gold)}
+.pager [aria-current]{background:var(--gold-light);color:#12302f}
+.pager .off{opacity:.55}
+
+/* Stacked sheets: the reading, then the comments. */
+.sheets{display:grid;gap:28px;min-width:0}
+.sheet h2{font-size:26px;line-height:1.25;color:var(--ink)}
+.sheet a{text-underline-offset:3px}
+.solo{max-width:860px;margin:0 auto}
+.prose ol.list,.prose ul.list{padding-left:28px;list-style:decimal}.prose ul.list{list-style:disc}
+.list li+li{margin-top:8px}.list ::marker{color:#8a4b1f}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.prose .pair .slot{aspect-ratio:4/5}
+code,pre{font:16px/1.6 ui-monospace,Menlo,monospace}
+pre{margin:0;padding:18px 20px;overflow-x:auto;background:#0b3336;color:#f1e6d3;border-radius:8px}
+.foot{display:grid;gap:36px;margin-top:52px;padding-top:44px;border-top:1px solid var(--gold)}
+.button{display:inline-block;min-height:48px;padding:10px 26px;border:0;border-radius:8px;background:var(--ink);color:var(--card);font:18px/28px var(--read);cursor:pointer;text-decoration:none}
+.button:hover{background:#1d5a58}
+.sheet .button{color:var(--card);text-decoration:none}
+.button:focus-visible,.sheet :is(a,summary,input,textarea,button,label):focus-visible{outline:2px solid #8a4b1f;outline-offset:3px}
+.support{text-align:center}
+.share{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 22px;font-size:17px}
+.share span{color:#5b6763}
+.share a{display:block;padding:9px 0;color:var(--ink);text-decoration:underline}
+.author{display:grid;grid-template-columns:96px 1fr;gap:24px;align-items:center}
+.author .slot{aspect-ratio:4/5;object-fit:cover;object-position:50% 20%;border-radius:4px}
+.author .caps{font-size:21px;color:var(--ink)}
+.author p+p{margin-top:6px;font-size:18px;line-height:1.5}
+.links{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px;font-size:17px}
+.links a{color:#8a4b1f;text-decoration:underline}
+.field{display:block;min-width:0}
+.field>span{display:block;margin-bottom:6px;font-size:17px;line-height:1.4;color:var(--ink)}
+.field small{font-size:16px;color:#5b6763}
+input:not([type=radio]),textarea{display:block;width:100%;min-height:48px;padding:10px 14px;border:1px solid #6d7a73;border-radius:8px;background:#fffaf1;color:#26312f;font:18px/1.5 var(--read)}
+textarea{resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+form.stack{display:grid;gap:20px}
+.note{font-size:16px;line-height:1.5;color:#5b6763}
+.act{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.act .note{flex:1;min-width:220px}
+.turnstile{display:flex;align-items:center;justify-content:space-between;width:300px;max-width:100%;height:65px;padding:0 14px;border:1px solid #d0d0d5;background:#fafafa;color:#222;font:14px/1 system-ui,sans-serif}
+.turnstile i{display:inline-grid;place-items:center;width:24px;height:24px;margin-right:10px;border-radius:50%;background:#1f7a3a;color:#fff;font-style:normal}
+.letter{display:grid;gap:14px}
+.letter .row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+.home-letter{max-width:720px;margin:104px auto 0;background:var(--card);color:var(--ink);border-radius:14px;padding:12px;box-shadow:0 10px 24px #021c1e80}
+.home-letter form{border:1px solid var(--gold);border-radius:4px;padding:36px 40px}
+.home-letter h2{font-size:26px;line-height:1.25;text-align:center}
+
+/* Comments */
+.comments>h2{text-align:center;font-size:30px}
+.comments>.rule{margin:16px auto 20px}
+.comment{padding-top:26px}
+.comments>.wrap-in>ol>.comment+.comment{margin-top:26px;border-top:1px solid #b98b3566}
+.comment .who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
+.comment .who b{font:600 23px/1.3 var(--serif);color:var(--ink)}
+.comment time,.comment .gone{font-size:16px;color:#5b6763}
+.badge{padding:1px 10px;border:1px solid var(--gold);border-radius:6px;font-size:15px;line-height:1.5;color:var(--ink)}
+.comment .body{margin-top:4px;font-size:19px;line-height:1.6}
+.replybtn{display:inline-block;padding:8px 0;font-size:17px;color:#8a4b1f;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.comment ol{margin-left:14px;padding-left:26px;border-left:1px solid var(--gold)}
+.comment ol .comment{padding-top:18px}
+.gone{font-style:italic}
+.pill{margin-top:40px}
+.pill summary{display:block;width:max-content;max-width:100%;margin:0 auto;list-style:none}.pill summary::-webkit-details-marker{display:none}
+.pill form{margin-top:36px;padding-top:36px;border-top:1px solid var(--gold)}
+.formhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 20px}
+.formhead .t{display:none;font:600 26px/1.3 var(--serif);color:var(--ink)}
+.formhead input:checked+.t{display:block}
+.formhead .cancel{display:none}.formhead:has(.to:checked) .cancel{display:block}
+.notice{display:none;margin-top:28px;padding:14px 20px;border:1px solid #2f7d5b;border-radius:8px;background:#e3efe2;font-size:18px}.notice:target{display:block}
+
+/* Notes: small cards with no art, set as text. */
+.slips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.slip{display:flex;flex-direction:column;height:100%;padding:10px;background:var(--card);color:#26312f;border-radius:14px;box-shadow:0 10px 24px #021c1e80}
+.slip>div{flex:1;display:flex;flex-direction:column;gap:16px;padding:22px 24px;border:1px solid var(--gold);border-radius:4px}
+.slip .body{flex:1;font-size:19px;line-height:1.55}
+.slip .body>*+*{margin-top:12px}
+.slip .when{font-size:16px;color:#5b6763}.slip .when a{text-decoration:underline;text-underline-offset:3px}
+.slip blockquote{font:italic 500 25px/1.3 var(--serif);color:var(--ink)}
+.slip .body a{color:#8a4b1f;text-decoration:underline}
+.slip .slot{border-radius:4px;aspect-ratio:4/3;object-fit:cover}
+.slip .tags{justify-content:flex-start;flex-wrap:wrap;font-size:16px}
+.onenote{max-width:760px;margin:24px auto 0}
+.onenote .slip>div{padding:56px 64px;gap:28px}
+.onenote .body{font-size:26px;line-height:1.5}
+.onenote .when{text-align:center}
+.onenote .tags,.onenote .share{justify-content:center}
+.onenote+.sheet{margin-top:28px;max-width:760px}
+.older{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:760px;margin:40px auto 0}
+.older a{padding:18px 22px;border:1px solid var(--gold);border-radius:10px}
+.older a:hover{background:var(--table-deep)}
+.older span{display:block;font-size:16px;color:var(--on-table-soft)}
+.older a+a{text-align:right}
+
+/* Project, about, author: a dark card beside its sheet. */
+.dark{background:var(--table-deep)!important;color:var(--on-table)!important;box-shadow:0 0 0 1px var(--gold)!important}
+.dark .line{color:var(--on-table-soft)!important}
+.facts{display:grid;gap:0;width:100%;margin:6px 0 0;font-size:17px;text-align:left}
+.facts div{display:grid;grid-template-columns:76px 1fr;gap:12px;padding:8px 4px;border-top:1px solid #dcb66855}
+.facts dt{color:var(--on-table-soft)}.facts dd{margin:0}
+.drawn .links{justify-content:center}.dark .links a{color:var(--gold-light)}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:44px}
+.photos button{padding:0;border:0;background:none;cursor:zoom-in;border-radius:4px}
+.photos .slot{aspect-ratio:4/5;object-fit:cover;border-radius:4px}
+.photos button:first-child{grid-column:1/-1}.photos button:first-child .slot{aspect-ratio:3/2}
+.photos button:last-child:nth-child(even){grid-column:1/-1}.photos button:last-child:nth-child(even) .slot{aspect-ratio:2/1}
+dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:20px;border:0;background:#031f21f5;color:var(--on-table)}
+dialog[open]{display:grid;grid-template:1fr auto/64px minmax(0,1fr) 64px;align-items:center;gap:16px}
+dialog .card{height:auto;width:min(100%,calc((100vh - 170px)*.8));margin:0 auto}
+dialog .cap{padding:14px;text-align:center;font:italic 500 21px/1.3 var(--serif)}
+dialog button{min-width:48px;min-height:48px;border:1px solid var(--gold-light);border-radius:8px;background:none;color:inherit;font:18px var(--read);cursor:pointer}
+dialog .bar{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:24px}dialog .bar button{padding:0 20px}
+
+/* Dated lists: tag, author, search */
+.dated li{display:grid;grid-template-columns:130px 1fr;gap:20px;padding:14px 0;border-top:1px solid #b98b3566}
+.dated li:last-child{border-bottom:1px solid #b98b3566}
+.dated time{font-size:17px;color:#5b6763}
+.dated a{color:var(--ink)}.dated a:hover{text-decoration:underline}
+.sheet .pager{margin-top:36px;font-size:18px}
+.sheet section+section,.sheet .pager+section{margin-top:52px}
+.sheet section>h2{margin-bottom:20px}
+.counts{display:flex;flex-wrap:wrap;gap:12px;font-size:18px}
+.counts a{display:block;padding:5px 14px;border:1px solid var(--gold);border-radius:8px;color:var(--ink)}
+.counts a:hover,.counts [aria-current]{background:var(--ink);color:var(--card)}
+.searchform .row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+.results li{padding:22px 0;border-top:1px solid #b98b3566;line-height:1.5}
+.results a{font:600 27px/1.25 var(--serif);color:var(--ink)}.results a:hover{text-decoration:underline}
+.results small{display:block;font-size:16px;color:#5b6763}
+.results p{font-size:19px;margin-top:4px}
+mark{background:#f0cd86;color:inherit}
+.searchform+p{margin:28px 0 14px;font-size:18px;color:#5b6763}
+
+/* 404: the card nobody turned over. */
+.lost{display:grid;grid-template-columns:320px minmax(0,520px);justify-content:center;gap:72px;align-items:center;padding:40px 0}
+.back{aspect-ratio:4/6.1;padding:12px;background:var(--card);border-radius:14px;box-shadow:0 10px 24px #021c1e80;transform:rotate(-3deg)}
+.back svg{display:block;width:100%;height:100%;border-radius:4px;background:var(--table-deep)}
+.lost h1{font-size:46px;line-height:1.12}
+.lost .rule{margin:24px 0}
+.lost p{font:italic 500 24px/1.4 var(--serif)}
+.lost ul{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.lost ul a{display:block;padding:10px 22px;border:1px solid var(--gold-light);border-radius:8px}.lost ul a:hover{background:var(--card);color:var(--ink)}
+.cookie{position:fixed;right:24px;bottom:24px;z-index:9;width:400px;max-width:calc(100vw - 32px);padding:10px;background:var(--card);color:#26312f;border-radius:14px;box-shadow:0 16px 40px #021c1ecc;font-size:18px}
+.cookie>div{padding:20px;border:1px solid var(--gold);border-radius:4px}
+.cookie a{color:#8a4b1f;text-decoration:underline}
+.cookie .two{margin-top:16px;gap:12px}
+@media(max-width:1000px){.slips{grid-template-columns:repeat(2,minmax(0,1fr))}.lost{grid-template-columns:260px 1fr;gap:40px} }
+@media(max-width:700px){
+header .tools{gap:10px}
+header details.menu nav li ul{display:block;position:static;border:0;padding:0 0 0 20px;background:none}
+.page-head{padding:20px 0 36px}.page-head h1{font-size:34px;letter-spacing:.08em}.page-head p{font-size:21px}
+.work{grid-template-columns:1fr}.slips{grid-template-columns:minmax(0,1fr);gap:18px}
+.pager{gap:4px;font-size:17px}.pager ol{gap:0}
+.two,.older,.lost,.letter .row{grid-template-columns:1fr}
+.cookie .two{grid-template-columns:1fr 1fr}
+.home-letter{margin-top:72px}.home-letter form{padding:26px 18px}
+.author{grid-template-columns:72px 1fr;gap:16px}
+.comment ol{margin-left:4px;padding-left:16px}
+.onenote .slip>div{padding:32px 22px}.onenote .body{font-size:22px}
+.older{gap:12px}.lost{text-align:center;gap:36px;padding:12px 0}.back{width:210px;margin:0 auto}.lost h1{font-size:34px}.lost .rule{margin:20px auto}.lost ul{justify-content:center}
+.dated li{grid-template-columns:1fr;gap:0}
+.cookie{right:16px;bottom:16px;width:auto;left:16px}
+dialog[open]{grid-template-columns:1fr 1fr}dialog .card{grid-column:1/-1;grid-row:1}dialog .bar{grid-row:3}
+}
+.formhead h2,.letter h2{margin-top:0}
+.pager a,.pager span{white-space:nowrap}
+@media(max-width:700px){header details.menu nav>ul{display:block}.pager ol a,.pager ol span{min-width:36px;padding:0}.pager a,.pager span{padding:0 6px}.date{padding-left:4px;padding-right:4px} }
+
+.slot{display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--table) 70%,#fff);color:#f1e6d3;font-size:13px;line-height:1.4;text-align:center;padding:12px;box-sizing:border-box}
+</style>
+</helmet>
+<header class="wrap"><a href="ArcanaHome.dc.html" class="caps">Sam Lee</a><div class="tools"><nav aria-label="Main"><ul><li><a href="ArcanaHome.dc.html" aria-current="page">Home</a></li><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a><ul><li><a href="#">Furniture</a></li><li><a href="#">Rooms</a></li></ul></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav><a class="find" href="#" aria-label="Search"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></a><details class="menu"><summary>Menu</summary><nav aria-label="Main"><ul><li><a href="ArcanaHome.dc.html" aria-current="page">Home</a></li><li><a href="#">Journal</a></li><li><a href="#">Notes</a></li><li><a href="#">Work</a><ul><li><a href="#">Furniture</a></li><li><a href="#">Rooms</a></li></ul></li><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></nav></details></div></header>
+<main class="wrap"><section class="intro"><h1 class="caps">Chairs, coastlines and slow mornings</h1><hr class="rule"><p>I make chairs by the sea and write about slow work, small tools and the places I walk to.</p></section>
+<section aria-label="Newest posts"><ul class="draw"><li><a href="ArcanaPost.dc.html" class="card"><span class="slot" role="img" aria-label="Painting: a cup under a rising sun">Painting: a cup under a rising sun</span><div class="face"><h3 class="caps">Notes on slow mornings</h3><hr class="rule"><p class="line">Why I keep the first hour of the day for the kettle, not the inbox.</p></div><p class="date">18 December 2026</p></a></li><li><a href="ArcanaPost.dc.html" class="card"><span class="slot" role="img" aria-label="Painting: a moon over snowy peaks">Painting: a moon over snowy peaks</span><div class="face"><h3 class="caps">Ten days in the north with one camera</h3><hr class="rule"><p class="line">One lens, short days and a lot of waiting for the light.</p></div><p class="date">18 December 2026</p></a></li><li><a href="ArcanaPost.dc.html" class="card"><span class="slot" role="img" aria-label="Painting: a lamp over a workbench">Painting: a lamp over a workbench</span><div class="face"><h3 class="caps">The workshop at night</h3><hr class="rule"><p class="line">Sawdust, a radio and the best two hours of the day.</p></div><p class="date">12 December 2026</p></a></li></ul></section>
+<section class="block" aria-labelledby="j"><div class="head"><h2 id="j" class="caps">Journal</h2><hr class="rule"><p>Travel, making and the odd essay.</p></div><ul class="spread"><li><a href="ArcanaPost.dc.html" class="card"><span class="slot" role="img" aria-label="Painting: an open notebook">Painting: an open notebook</span><div class="face"><h3 class="caps">A year of paper notebooks</h3><hr class="rule"><p class="line">Twelve notebooks, one pen, and the habits that stuck.</p></div><p class="date">30 November 2026</p></a></li><li><a href="ArcanaPost.dc.html" class="card"><span class="slot" role="img" aria-label="Painting: a heron before a low sun">Painting: a heron before a low sun</span><div class="face"><h3 class="caps">Heron</h3><hr class="rule"><p class="line">The same bird, the same bend in the canal, most days at eight.</p></div><p class="date">21 November 2026</p></a></li><li><a href="ArcanaPost.dc.html" class="card plain"><div class="face"><h3 class="caps">A lamp from a green bottle</h3><hr class="rule"><p class="line">An evening job with a drill, some patience and one spare bottle.</p></div><p class="date">9 November 2026</p></a></li><li><a href="ArcanaPost.dc.html" class="card"><span class="slot" role="img" aria-label="Painting: a bright flower at night">Painting: a bright flower at night</span><div class="face"><h3 class="caps">What the garden kept</h3><hr class="rule"><p class="line">Four things that came back without being asked.</p></div><p class="date">2 November 2026</p></a></li></ul><a class="more" href="#">All journal</a></section>
+<section class="block" aria-labelledby="w"><div class="head"><h2 id="w" class="caps">Work</h2><hr class="rule"><p>Furniture, rooms and photographs.</p></div><ul class="work"><li><a class="card" href="#"><span class="slot" role="img" aria-label="Painting: an oak chair">Painting: an oak chair</span><div class="face"><h3 class="caps">Field Chair</h3><hr class="rule"><p class="line">Oak and wool, a batch of twelve.</p></div></a></li><li><a class="card" href="#"><span class="slot" role="img" aria-label="Painting: a cottage">Painting: a cottage</span><div class="face"><h3 class="caps">Salt House</h3><hr class="rule"><p class="line">A fisherman's cottage, kept simple.</p></div></a></li><li><a class="card" href="#"><span class="slot" role="img" aria-label="Painting: a window at dusk">Painting: a window at dusk</span><div class="face"><h3 class="caps">Low Light</h3><hr class="rule"><p class="line">Rooms at dusk, one frame each.</p></div></a></li></ul><a class="more" href="#">All work</a></section>
+<section class="block" aria-labelledby="n"><div class="head"><h2 id="n" class="caps">Notes</h2><hr class="rule"></div><ol class="notes"><li><time>20 Dec</time><a href="#">The heron is back on the canal.</a></li><li><time>16 Dec</time><a href="#">Oiled the oak for the last batch of chairs.</a></li><li><time>4 Dec</time><a href="#">First frost on the shed roof.</a></li></ol><a class="more" href="#">All notes</a></section>
+<div class="home-letter"><form class="letter" action="#letter-sent" aria-labelledby="nl"><h2 class="caps" id="nl">Get new posts by email</h2><p class="notice" id="letter-sent" role="status">Thanks. Check your inbox to confirm the subscription.</p><div class="row"><label class="field"><span>Email</span><input type="email" required autocomplete="email"></label><button class="button">Subscribe</button></div><div class="turnstile" role="group" aria-label="Cloudflare Turnstile check"><span><i aria-hidden="true">✓</i>Success!</span><small>Cloudflare</small></div><p class="note">Your email goes to Buttondown, which sends the newsletter. Unsubscribe from any issue.</p></form></div></main>
+<footer><div class="wrap"><ul><li><a href="#">Feed</a></li><li><a href="#">Instagram</a></li><li><a href="#">Mastodon</a></li><li><a href="#">Privacy</a></li></ul><span>© 2026 Sam Lee. Built with Kaku.</span></div></footer>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#073B3E","options":["#073B3E","#3A1D3F","#14284B","#4A1620"]},"$preview":{"width":1440,"height":4207}}'>
+class Component extends DCLogic {
+  renderVals() { return { accent: this.props.accent ?? '#073B3E' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<article class="reading">
+<header class="drawn"><div class="arcana arcana-dark">{{#if entry.cover}}{{> entry-art}}{{else}}<span class="arcana-blank" aria-hidden="true">{{first-letter entry.title}}</span>{{/if}}<div class="arcana-face"><h1 class="caps arcana-title">{{entry.title}}</h1>{{#if entry.project.line}}<span class="rule"></span><p class="arcana-line">{{entry.project.line}}</p>{{/if}}
+<dl class="facts" aria-label="Project facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{> project-details}}</dl>{{#if entry.project.links}}<ul class="card-links">{{#each entry.project.links}}<li><a href="{{url}}" rel="noopener">{{label}}</a></li>{{/each}}</ul>{{/if}}</div></div></header>
+<div class="sheet">{{#if share.underTitle}}{{> kaku/share}}{{/if}}{{#if entry.project.photos}}<section class="project-photos" aria-label="Photos, {{entry.project.photos}}">{{entry.project.gallery}}</section>{{/if}}
+<div class="prose has-drop-cap">{{entry.html}}</div>
+{{#if share.belowPost}}<div class="sheet-foot">{{> kaku/share}}</div>{{/if}}</div>
+</article>

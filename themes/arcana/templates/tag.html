@@ -1,0 +1,4 @@
+<div class="page-head"><h1 class="caps page-title">Tagged “{{tag.name}}”</h1><span class="rule"></span><p class="page-line">{{plural tag.count "post" "posts"}}.{{#if list.pagination.paged}} Page {{list.pagination.page}} of {{list.pagination.pages}}.{{/if}}</p></div>
+<div class="sheet solo"><section aria-label="Posts">{{> dated}}</section>
+{{> kaku/pagination}}
+<section class="tag-counts" aria-labelledby="all-tags"><h2 class="caps sheet-title" id="all-tags">All tags</h2>{{> tag-counts}}</section></div>

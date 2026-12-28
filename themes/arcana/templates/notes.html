@@ -1,0 +1,3 @@
+<div class="page-head"><h1 class="caps page-title">Notes</h1><span class="rule"></span><p class="page-line">Short thoughts, quotes and snippets. {{plural list.total "note" "notes"}}.</p></div>
+{{#if list.entries}}<ol class="note-cards" aria-label="Notes, newest first">{{#each list.entries}}<li><article class="slip" aria-label="Note from {{date publishedAt}}"><p class="slip-when">{{#if pinned}}Pinned, {{/if}}<a href="{{url}}"><time datetime="{{publishedAt}}">{{date publishedAt "short"}}</time></a></p>{{> note-body}}</article></li>{{/each}}</ol>{{/if}}
+{{> kaku/pagination}}

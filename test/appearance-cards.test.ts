@@ -63,7 +63,7 @@ describe("the built-in theme cards", () => {
   it("name the places each theme can draw the header menu", () => {
     const places = (name: string) => themes.menuPlacesText(themes.THEMES.find((theme) => theme.name === name)!);
     expect([places("byline"), places("index"), places("minimal")]).toEqual(["top only", "left or right", "top, left or right"]);
-    expect(themes.THEMES.filter((theme) => theme.menuPlaces.length === 1)).toHaveLength(19);
+    expect(themes.THEMES.filter((theme) => theme.menuPlaces.length === 1)).toHaveLength(20);
   });
 
   it("take a place the theme cannot draw as the theme's own, and leave off alone", () => {

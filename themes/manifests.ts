@@ -40,8 +40,9 @@ import graphiteTheme from "./graphite/theme.json";
 import tackTheme from "./tack/theme.json";
 import indexTheme from "./index/theme.json";
 import corridorTheme from "./corridor/theme.json";
+import arcanaTheme from "./arcana/theme.json";
 
-export const MANIFESTS = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme, "corridor": corridorTheme } as unknown as Record<ThemeName, ThemeManifest>;
+export const MANIFESTS = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme, "corridor": corridorTheme, "arcana": arcanaTheme } as unknown as Record<ThemeName, ThemeManifest>;
 
 /**
  * A bundled theme's manifest; any other name, an uploaded theme's included, reads Minimal's. Code that

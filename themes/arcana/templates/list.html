@@ -1,0 +1,7 @@
+<div class="page-head"><h1 class="caps page-title">{{section.name}}</h1><span class="rule"></span><p class="page-line">{{#if section.description}}{{section.description}} {{/if}}{{#if section.isProjects}}{{plural section.total "project" "projects"}}.{{else}}{{plural section.total "post" "posts"}}.{{/if}}</p></div>
+{{#if section.isProjects}}
+{{#each list.groups}}<section class="work-group"{{#if name}} aria-labelledby="project-group-{{number}}"{{else}} aria-label="{{section.name}}"{{/if}}>{{#if name}}<h2 class="caps block-title" id="project-group-{{number}}">{{name}}</h2>{{/if}}<ul class="work">{{#each entries}}<li class="card-cell"><a class="arcana arcana-dark" href="{{project.url}}">{{#if section.showCovers}}{{> work-art}}{{/if}}<div class="arcana-face"><h3 class="caps arcana-title">{{title}}</h3>{{#if section.showExcerpts}}{{#if project.line}}<span class="rule"></span><span class="arcana-line">{{project.line}}</span>{{/if}}{{/if}}</div></a></li>{{/each}}</ul></section>{{/each}}
+{{else}}
+<ol class="spread">{{#each list.entries}}<li class="card-cell"><a class="arcana{{#unless cover}} is-text{{/unless}}" href="{{url}}">{{> card-art}}<div class="arcana-face"><h3 class="caps arcana-title">{{title}}</h3>{{#if section.showExcerpts}}{{> card-line}}{{/if}}</div>{{#if section.showDates}}{{> card-date}}{{else}}{{#if pinned}}<span class="arcana-date"><span class="pin">Pinned</span></span>{{/if}}{{/if}}</a></li>{{/each}}</ol>
+{{/if}}
+{{> kaku/pagination}}

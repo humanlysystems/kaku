@@ -1,0 +1,29 @@
+/*
+ * Colours for code blocks, shared by every theme. Kaku colours code when it builds the site
+ * (src/render/code.ts), adding <span class="hljs-..."> around keywords, strings and the rest. Each
+ * colour is a hue mixed with the code's own text colour, so it stays readable on light and dark
+ * themes alike. A theme sets any of the --code-* variables to use its own colours. A theme folder
+ * carries a copy of this file as assets/code.css; it loads before style.css (stylesheets load in name
+ * order), so a theme's rules win.
+ */
+.hljs {
+  --code-keyword: color-mix(in oklab, currentColor 30%, #a626a4);
+  --code-string: color-mix(in oklab, currentColor 30%, #3d8a2a);
+  --code-number: color-mix(in oklab, currentColor 30%, #b76b01);
+  --code-title: color-mix(in oklab, currentColor 30%, #2f6fd6);
+  --code-type: color-mix(in oklab, currentColor 30%, #0e8a8a);
+  --code-comment: color-mix(in oklab, currentColor 62%, transparent);
+  --code-deleted: color-mix(in oklab, currentColor 30%, #d13438);
+}
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--code-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: var(--code-string); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-variable.constant_ { color: var(--code-number); }
+.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class { color: var(--code-title); }
+.hljs-type, .hljs-built_in, .hljs-class .hljs-title, .hljs-title.class_, .hljs-attr, .hljs-meta { color: var(--code-type); }
+.hljs-comment, .hljs-quote { color: var(--code-comment); font-style: italic; }
+.hljs-deletion { color: var(--code-deleted); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+@media (forced-colors: active) {
+  .hljs * { color: CanvasText; }
+}

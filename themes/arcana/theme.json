@@ -1,0 +1,20 @@
+{
+  "name": "Arcana",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["art-and-comic", "editorial"],
+  "modes": ["light"],
+  "defaultMode": "light",
+  "accents": ["#073B3E", "#3A1D3F", "#14284B", "#4A1620"],
+  "accentsOnDark": { "#073B3E": "#B9CBC4", "#3A1D3F": "#D2C1D3", "#14284B": "#BDC8DC", "#4A1620": "#DDC2C0" },
+  "fonts": { "heading": ["Cormorant Garamond"], "body": ["EB Garamond"] },
+  "layouts": [{ "id": "card-spread", "label": "Card spread", "kind": "photo" }],
+  "imageShape": "4:5",
+  "noImage": "text-card",
+  "menuDefault": "top",
+  "menuPlaces": ["top"],
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "projects:work"],
+  "socialLinks": "footer"
+}

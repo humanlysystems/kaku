@@ -1,0 +1,11 @@
+{{#if entry.cover}}
+<article class="reading">
+<header class="drawn"><div class="arcana">{{> entry-art}}<div class="arcana-face"><h1 class="caps arcana-title">{{entry.title}}</h1>{{#if entry.subtitle}}<span class="rule"></span><p class="arcana-line">{{entry.subtitle}}</p>{{/if}}</div></div></header>
+<div class="sheet">{{#if share.underTitle}}{{> kaku/share}}{{/if}}{{#if entry.html}}<div class="prose has-drop-cap">{{entry.html}}</div>{{/if}}{{> kaku/contact-form}}{{#if share.belowPost}}<div class="sheet-foot">{{> kaku/share}}</div>{{/if}}</div>
+</article>
+{{else}}
+<article>
+<header class="page-head"><h1 class="caps page-title">{{entry.title}}</h1><span class="rule"></span>{{#if entry.subtitle}}<p class="page-line">{{entry.subtitle}}</p>{{/if}}</header>
+<div class="sheet solo">{{#if share.underTitle}}{{> kaku/share}}{{/if}}{{#if entry.html}}<div class="prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>{{/if}}{{> kaku/contact-form}}{{#if share.belowPost}}<div class="sheet-foot">{{> kaku/share}}</div>{{/if}}</div>
+</article>
+{{/if}}

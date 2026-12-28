@@ -1,0 +1,7 @@
+<div class="note-page">
+<article class="slip slip-large"><h1 class="visually-hidden">Note from {{date entry.publishedAt}}</h1><p class="slip-when">{{#if entry.pinned}}Pinned, {{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>{{#if share.underTitle}}{{> kaku/share}}{{/if}}<div class="nt prose">{{entry.html}}</div>{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}</article>
+{{#if comments}}
+<div class="sheet comments-sheet">{{> kaku/comments}}</div>
+{{/if}}
+{{#if related.older}}<nav class="post-nav note-nav" aria-label="More notes">{{> older-newer}}</nav>{{else}}{{#if related.newer}}<nav class="post-nav note-nav" aria-label="More notes">{{> older-newer}}</nav>{{/if}}{{/if}}
+</div>

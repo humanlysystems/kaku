@@ -1,0 +1,29 @@
+<div class="home">
+{{#unless home.hasIntro}}
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{/unless}}
+{{#each home.blocks}}
+{{#if intro}}
+<section class="intro" aria-label="Introduction"><h1 class="caps intro-title">{{#if site.tagline}}{{site.tagline}}{{else}}{{site.displayName}}{{/if}}</h1><span class="rule"></span>{{#each intro.paragraphs}}<p class="intro-text">{{this}}</p>{{/each}}</section>
+{{/if}}
+{{#if latest}}
+<section class="home-block home-latest" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="caps block-title" id="home-block-{{number}}">{{latest.section.name}}</h2><span class="rule"></span>{{#if latest.section.description}}<p class="block-text">{{latest.section.description}}</p>{{/if}}</div>
+<ol class="spread">{{#each latest.entries}}<li class="card-cell"><a class="arcana{{#unless cover}} is-text{{/unless}}" href="{{url}}">{{> card-art}}<div class="arcana-face"><h3 class="caps arcana-title">{{title}}</h3>{{#if latest.section.showExcerpts}}{{> card-line}}{{/if}}</div>{{#if latest.section.showDates}}{{> card-date}}{{else}}{{#if pinned}}<span class="arcana-date"><span class="pin">Pinned</span></span>{{/if}}{{/if}}</a></li>{{/each}}</ol>
+<p class="block-foot"><a class="more" href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></p></section>
+{{/if}}
+{{#if projects}}
+<section class="home-block home-projects" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="caps block-title" id="home-block-{{number}}">{{projects.section.name}}</h2><span class="rule"></span>{{#if projects.section.description}}<p class="block-text">{{projects.section.description}}</p>{{/if}}</div>
+<ul class="work">{{#each projects.entries}}<li class="card-cell"><a class="arcana arcana-dark" href="{{project.url}}">{{#if projects.section.showCovers}}{{> work-art}}{{/if}}<div class="arcana-face"><h3 class="caps arcana-title">{{title}}</h3>{{#if projects.section.showExcerpts}}{{#if project.line}}<span class="rule"></span><span class="arcana-line">{{project.line}}</span>{{/if}}{{/if}}</div></a></li>{{/each}}</ul>
+<p class="block-foot"><a class="more" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></p></section>
+{{/if}}
+{{#if notes}}
+<section class="home-block home-notes" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="caps block-title" id="home-block-{{number}}">Notes</h2><span class="rule"></span></div>
+<ol class="note-rows">{{#each notes.entries}}<li class="note-row"><a class="note-row-date" href="{{url}}" aria-label="Note from {{date publishedAt}}"><time datetime="{{publishedAt}}">{{date publishedAt "month-day"}}</time></a><div class="nt prose">{{html}}</div></li>{{/each}}</ol>
+<p class="block-foot"><a class="more" href="{{notes.url}}">All notes</a></p></section>
+{{/if}}
+{{#if page}}
+<section class="home-block home-page" aria-labelledby="home-block-{{number}}"><div class="block-head"><h2 class="caps block-title" id="home-block-{{number}}">{{page.entry.title}}</h2><span class="rule"></span></div><div class="sheet solo"><div class="prose">{{page.entry.html}}</div></div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

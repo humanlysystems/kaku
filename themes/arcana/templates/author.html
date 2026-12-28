@@ -1,0 +1,5 @@
+<div class="reading">
+<header class="drawn"><div class="arcana{{#unless author.photo}} is-text{{/unless}}">{{#if author.photo}}<span class="shot arcana-art"><img src="{{author.photo.url}}" alt="{{author.name}}"{{#if author.photo.hasSize}} width="{{author.photo.width}}" height="{{author.photo.height}}"{{/if}}{{#if author.photo.srcset}} srcset="{{author.photo.srcset}}" sizes="(min-width: 480px) 400px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{/if}}<div class="arcana-face"><h1 class="caps arcana-title">{{author.name}}</h1>{{#if author.bio}}<span class="rule"></span><p class="arcana-line">{{author.bio}}</p>{{/if}}{{#if author.website}}{{> author-links}}{{else}}{{#if author.social}}{{> author-links}}{{/if}}{{/if}}</div></div></header>
+<div class="sheet"><section aria-labelledby="author-posts-title"><h2 class="caps sheet-title" id="author-posts-title">{{plural list.total "post" "posts"}}</h2>{{> dated}}</section>
+{{> kaku/pagination}}</div>
+</div>

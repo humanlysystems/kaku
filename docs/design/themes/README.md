@@ -1,6 +1,6 @@
 # Kaku theme designs
 
-These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire, Corridor and Dashline. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
+These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire, Corridor and ArcanaDashline. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
 
 Each screen is one `.dc.html` file, and `canvas.json` places them on one design canvas. As with the admin screens, the files are design-canvas source, so opening one straight in a browser shows it only partly. The sample site belongs to Sam Lee. Photos are empty picture slots, and each screen's accent colour can be switched between the theme's own accents.
 
@@ -456,6 +456,16 @@ Photography and portfolio. A page whose body is a gallery becomes a wall: the ti
 | Gallery | `CorridorGallery.dc.html` |
 | Contact | `CorridorContact.dc.html` |
 | Gallery, phone | `CorridorGalleryPhone.dc.html` |
+
+## Arcana
+
+Art and comic, and editorial. Posts are oracle cards on a dark table: a cream frame around the art, the title in spaced capitals, a gold rule and the excerpt in italics. The home page opens with a draw of three, the newest card in the middle. An open post keeps its card beside the reading, with the comments on a second sheet. The accent colour paints the table: teal, plum, navy or oxblood. Cormorant Garamond for titles, EB Garamond for everything else.
+
+| Screen | File |
+| --- | --- |
+| Home | `ArcanaHome.dc.html` |
+| Post | `ArcanaPost.dc.html` |
+| Home, phone | `ArcanaHomePhone.dc.html` |
 
 ## Dashline
 

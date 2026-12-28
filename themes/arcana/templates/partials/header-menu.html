@@ -1,0 +1,1 @@
+{{#each menus.header}}<li{{#if hasChildren}} class="has-children"{{/if}}><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a>{{#if hasChildren}}<ul>{{#each children}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a></li>{{/each}}</ul>{{/if}}</li>{{/each}}

@@ -1,6 +1,6 @@
 # Kaku theme designs
 
-These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire and Corridor. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
+These are the screen designs for the bundled public themes: Minimal, Night, Iki, Ma, Satori, Wall, Stage, Gazette, Front Page, Interview, Reference, Journal, Panel, Initial, Rail, Folio, Index, Tack, Graphite, Square, Byline, Facet, Dusk, Desk, Margin, Spread, Totem, Pane, Patch, Leaf, Silver, Postcard, Trail, Folder, Mount, Quire, Corridor and Dashline. The admin screens are in [the folder above](../README.md), and the behaviour behind both is described in [the design document](../../design.md).
 
 Each screen is one `.dc.html` file, and `canvas.json` places them on one design canvas. As with the admin screens, the files are design-canvas source, so opening one straight in a browser shows it only partly. The sample site belongs to Sam Lee. Photos are empty picture slots, and each screen's accent colour can be switched between the theme's own accents.
 
@@ -456,6 +456,16 @@ Photography and portfolio. A page whose body is a gallery becomes a wall: the ti
 | Gallery | `CorridorGallery.dc.html` |
 | Contact | `CorridorContact.dc.html` |
 | Gallery, phone | `CorridorGalleryPhone.dc.html` |
+
+## Dashline
+
+Tech and editorial. A plain page drawn with dashed construction lines that meet in small squares. The newest post opens the home page with its cover, and the rest sit in a ruled grid. A post reads between two rails: share buttons on the left, the contents list on the right. A project keeps its facts in the left rail. Light or dark. Inter Tight for titles, Inter for reading, JetBrains Mono for dates and labels.
+
+| Screen | File |
+| --- | --- |
+| Home | `DashlineHome.dc.html` |
+| Post | `DashlinePost.dc.html` |
+| Home, phone | `DashlineHomePhone.dc.html` |
 
 ## Features shown in Minimal
 

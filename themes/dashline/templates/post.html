@@ -1,0 +1,23 @@
+<article>
+<div class="row read"><div class="mid"><div class="col">{{> crumb}}</div><div class="row"><div class="col">
+<header class="title">{{#if entry.pinned}}<p class="mono"><span class="pin">Pinned</span> · <time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>{{else}}<p class="mono"><time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time></p>{{/if}}<h1>{{entry.title}}</h1>{{> entry-byline}}{{#if site.showReadingTime}}<p class="mono time"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5l3-3M10 2.5h4"/></svg>{{entry.readingMinutes}} min read</p>{{/if}}</header>
+{{#if share.underTitle}}<div class="share-rail under-title">{{> kaku/share}}</div>{{/if}}
+{{#if entry.cover}}<figure class="cover{{#if entry.coverInline}} cover-inline{{/if}}"><span class="shot">{{> entry-cover}}</span>{{#if entry.coverCaption}}<figcaption class="cover-caption">{{entry.coverCaption}}</figcaption>{{/if}}</figure>{{/if}}
+{{#if entry.contents}}<div class="contents-rail">{{> kaku/contents}}</div>{{/if}}
+<div class="prose">{{entry.html}}</div>
+{{#if share.belowPost}}<div class="share-rail">{{> kaku/share}}</div>{{/if}}
+</div></div></div></div>
+<div class="read after"><div class="mid">
+{{#if entry.tags}}<div class="row"><div class="col part"><p class="mono" aria-hidden="true">Tags</p><ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}</div></div>{{else}}{{#if support}}<div class="row"><div class="col part"><p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p></div></div>{{/if}}{{/if}}
+{{#if entry.authorProfile.showBox}}<div class="row">{{> author-box}}</div>{{/if}}
+<div class="row signup"><div class="col part">{{> kaku/newsletter}}</div></div>
+{{#if comments}}
+<div class="row"><div class="col part">{{> kaku/comments}}</div></div>
+{{/if}}
+</div></div>
+</article>
+{{#if related.latest}}
+<section aria-labelledby="more-posts"><div class="row node bar"><h2 id="more-posts">More to read</h2></div><ol class="cells three">{{#each related.latest}}<li class="cell">{{> date-line}}<h3 class="cell-title"><a href="{{url}}">{{title}}</a></h3>{{> byline}}</li>{{/each}}</ol></section>
+{{else}}
+{{#if related.older}}<nav class="row node sides" aria-label="More writing">{{> older-newer}}</nav>{{else}}{{#if related.newer}}<nav class="row node sides" aria-label="More writing">{{> older-newer}}</nav>{{/if}}{{/if}}
+{{/if}}

@@ -1,0 +1,4 @@
+<div class="row lead no-section"><h1>Tagged “{{tag.name}}”</h1><p>{{plural tag.count "post" "posts"}}.{{#if list.pagination.paged}} Page {{list.pagination.page}} of {{list.pagination.pages}}.{{/if}}</p></div>
+<section aria-label="Posts">{{> lines}}</section>
+{{> kaku/pagination}}
+<section aria-labelledby="all-tags"><div class="row node bar"><h2 id="all-tags">All tags</h2></div><div class="tag-list">{{> tag-counts}}</div></section>

@@ -1,0 +1,8 @@
+<article class="row read page-{{entry.pageWidth}}"><div class="mid"><div class="col">
+<header class="title"><h1>{{entry.title}}</h1>{{#if entry.subtitle}}<p class="sub">{{entry.subtitle}}</p>{{/if}}</header>
+{{#if share.underTitle}}<div class="share-inline under-title">{{> kaku/share}}</div>{{/if}}
+{{#if entry.cover}}<figure class="cover{{#if entry.coverInline}} cover-inline{{/if}}"><span class="shot">{{> entry-cover}}</span>{{#if entry.coverCaption}}<figcaption class="cover-caption">{{entry.coverCaption}}</figcaption>{{/if}}</figure>{{/if}}
+{{#if entry.html}}<div class="prose{{#if policyPage}} prose-policy{{/if}}">{{entry.html}}</div>{{/if}}
+{{> kaku/contact-form}}
+{{#if share.belowPost}}<div class="share-inline">{{> kaku/share}}</div>{{/if}}
+</div></div></article>

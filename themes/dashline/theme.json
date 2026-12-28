@@ -1,0 +1,20 @@
+{
+  "name": "Dashline",
+  "version": "1.0.0",
+  "author": "Kaku",
+  "categories": ["tech", "editorial"],
+  "modes": ["light", "dark", "auto"],
+  "defaultMode": "auto",
+  "accents": ["#C2410C", "#1D5FD1", "#1C7A4A", "#6D3FC4"],
+  "accentsOnDark": { "#C2410C": "#FF8F61", "#1D5FD1": "#8DB4FF", "#1C7A4A": "#6FCF9B", "#6D3FC4": "#BBA1FF" },
+  "fonts": { "heading": ["Inter Tight"], "body": ["Inter"] },
+  "layouts": [{ "id": "ruled-grid", "label": "Ruled grid", "kind": "photo" }],
+  "imageShape": "16:9",
+  "noImage": "hide-image",
+  "menuDefault": "top",
+  "menuPlaces": ["top"],
+  "textCase": "as-written",
+  "motion": "none",
+  "homeDefault": ["intro", "latest:blog", "projects:work"],
+  "socialLinks": "footer"
+}

@@ -1,0 +1,9 @@
+<article class="row read has-facts"><div class="mid"><div class="col">{{> crumb}}</div><div class="row"><div class="col">
+<header class="title"><h1>{{entry.title}}</h1>{{#if entry.project.line}}<p class="sub">{{entry.project.line}}</p>{{/if}}</header>
+<div class="facts-rail"><dl class="facts" aria-label="Project facts"><div><dt>Status</dt><dd>{{entry.project.status}}</dd></div>{{> project-details}}</dl></div>
+{{#if share.underTitle}}<div class="share-inline under-title">{{> kaku/share}}</div>{{/if}}
+{{#if entry.project.photos}}<section class="project-photos" aria-label="Photos, {{entry.project.photos}}">{{entry.project.gallery}}</section>{{else}}{{#if entry.cover}}<figure class="cover{{#if entry.coverInline}} cover-inline{{/if}}"><span class="shot">{{> entry-cover}}</span>{{#if entry.coverCaption}}<figcaption class="cover-caption">{{entry.coverCaption}}</figcaption>{{/if}}</figure>{{/if}}{{/if}}
+<div class="prose">{{entry.html}}</div>
+{{#if share.belowPost}}<div class="share-inline">{{> kaku/share}}</div>{{/if}}
+</div></div></div></article>
+{{#if related.older}}<nav class="row node sides" aria-label="More {{entry.sectionLink.nameInSentence}}">{{> previous-next}}</nav>{{else}}{{#if related.newer}}<nav class="row node sides" aria-label="More {{entry.sectionLink.nameInSentence}}">{{> previous-next}}</nav>{{/if}}{{/if}}

@@ -1,0 +1,3 @@
+<div class="row lead"><h1>Notes</h1><p>Short thoughts, quotes and snippets. {{plural list.total "note" "notes"}}.</p></div>
+{{#if list.entries}}<ol class="cells notes-grid" aria-label="Notes, newest first">{{#each list.entries}}<li class="cell note">{{> note-cell}}</li>{{/each}}</ol>{{/if}}
+{{> kaku/pagination}}

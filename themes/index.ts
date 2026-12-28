@@ -44,8 +44,9 @@ const tackTheme = templateTheme(BUNDLED_THEMES["tack"]);
 const indexTheme = templateTheme(BUNDLED_THEMES["index"]);
 const corridorTheme = templateTheme(BUNDLED_THEMES["corridor"]);
 const arcanaTheme = templateTheme(BUNDLED_THEMES["arcana"]);
+const dashlineTheme = templateTheme(BUNDLED_THEMES["dashline"]);
 
-export const THEMES: Record<ThemeName, Theme> = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme, "corridor": corridorTheme, "arcana": arcanaTheme };
+export const THEMES: Record<ThemeName, Theme> = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme, "corridor": corridorTheme, "arcana": arcanaTheme, "dashline": dashlineTheme };
 
 /** The theme for a setting value; an unknown name falls back to Minimal rather than failing a build. */
 export const themeFor = (name: string): Theme => THEMES[name as ThemeName] ?? minimal;

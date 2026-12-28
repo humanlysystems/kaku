@@ -1,0 +1,29 @@
+<div class="home">
+{{#unless home.hasIntro}}
+<h1 class="visually-hidden">{{site.title}}</h1>
+{{/unless}}
+{{#each home.blocks}}
+{{#if intro}}
+<section class="row lead" aria-label="Introduction"><h1>{{#if site.tagline}}{{site.tagline}}{{else}}{{site.displayName}}{{/if}}</h1>{{#each intro.paragraphs}}<p>{{this}}</p>{{/each}}</section>
+{{/if}}
+{{#if latest}}
+<section class="home-block home-latest" aria-labelledby="home-block-{{number}}">{{#if latest.isLead}}<h2 class="visually-hidden" id="home-block-{{number}}">{{latest.section.name}}</h2>{{else}}<div class="row node bar"><div><h2 id="home-block-{{number}}">{{latest.section.name}}</h2>{{#if latest.section.description}}<p>{{latest.section.description}}</p>{{/if}}</div></div>{{/if}}
+{{#each latest.entries}}{{#if @first}}<article class="row node first{{#unless cover}} plain{{/unless}}"><div>{{#if latest.section.showDates}}{{> date-line}}{{else}}{{> pin-line}}{{/if}}<h3 class="cell-title"><a href="{{url}}">{{title}}</a></h3>{{#if latest.section.showExcerpts}}{{#if excerpt}}<p class="say">{{excerpt}}</p>{{/if}}{{/if}}{{> byline}}</div>{{> first-cover}}</article>{{/if}}{{/each}}
+{{#if latest.afterFirst}}<ol class="cells">{{#each latest.afterFirst}}<li class="cell">{{#if latest.section.showDates}}{{> date-line}}{{else}}{{> pin-line}}{{/if}}<h3 class="cell-title"><a href="{{url}}">{{title}}</a></h3>{{#if latest.section.showExcerpts}}{{#if excerpt}}<p class="say">{{excerpt}}</p>{{/if}}{{/if}}{{> byline}}</li>{{/each}}</ol>{{/if}}
+<p class="row block-foot"><a class="more" href="{{latest.section.url}}">All {{latest.section.nameInSentence}}</a></p></section>
+{{/if}}
+{{#if projects}}
+<section class="home-block home-projects" aria-labelledby="home-block-{{number}}"><div class="row node bar"><div><h2 id="home-block-{{number}}">{{projects.section.name}}</h2>{{#if projects.section.description}}<p>{{projects.section.description}}</p>{{/if}}</div><a class="more" href="{{projects.section.url}}">All {{projects.section.nameInSentence}}</a></div>
+<ul class="cells three">{{#each projects.entries}}<li class="cell tile">{{> tile-cover}}<h3 class="cell-title"><a href="{{project.url}}">{{title}}</a></h3>{{#if projects.section.showExcerpts}}{{#if project.line}}<p class="say">{{project.line}}</p>{{/if}}{{/if}}</li>{{/each}}</ul></section>
+{{/if}}
+{{#if notes}}
+<section class="home-block home-notes" aria-labelledby="home-block-{{number}}"><div class="row node bar"><div><h2 id="home-block-{{number}}">Notes</h2></div><a class="more" href="{{notes.url}}">All notes</a></div>
+<ol class="cells three">{{#each notes.entries}}<li class="cell note">{{> note-cell}}</li>{{/each}}</ol></section>
+{{/if}}
+{{#if page}}
+<section class="home-block home-page" aria-labelledby="home-block-{{number}}"><div class="row node bar"><div><h2 id="home-block-{{number}}">{{page.entry.title}}</h2></div></div>
+<div class="row"><div class="col prose">{{page.entry.html}}</div></div></section>
+{{/if}}
+{{/each}}
+{{> kaku/newsletter}}
+</div>

@@ -1,0 +1,1 @@
+{{#if cover}}<a class="shot cell-shot" href="{{url}}" tabindex="-1"><img src="{{cover.url}}" alt="{{cover.alt}}"{{#if cover.hasSize}} width="{{cover.width}}" height="{{cover.height}}"{{/if}}{{#if cover.srcset}} srcset="{{cover.srcset}}" sizes="(min-width: 901px) 480px, 100vw"{{/if}} fetchpriority="high" decoding="async"></a>{{/if}}

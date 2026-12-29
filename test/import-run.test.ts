@@ -35,10 +35,14 @@ async function currentHeader(): Promise<unknown[]> {
   return row ? (JSON.parse(row.items_json) as unknown[]) : [];
 }
 
-/** Runs queue tasks until the import ends; the queue itself is not relied on in tests. */
+/**
+ * Runs queue tasks until the import ends, without relying on the queue. The queue may run a task too, so its lease
+ * is waited for: taking it away lets two runners publish the same entry, and one of them counts it as left alone.
+ */
 async function drain(id: string): Promise<string> {
+  const free = async () => (await env.DB.prepare("SELECT lease_id FROM imports WHERE id = ?").bind(id).first<{ lease_id: string | null }>())?.lease_id === null;
   for (let round = 0; round < 200; round++) {
-    await env.DB.prepare("UPDATE imports SET lease_id = NULL, lease_until = NULL WHERE id = ?").bind(id).run();
+    await vi.waitFor(async () => expect(await free()).toBe(true), { timeout: 4000, interval: 10 });
     await runImportTask(env, id);
     const row = await env.DB.prepare("SELECT status FROM imports WHERE id = ?").bind(id).first<{ status: string }>();
     if (row && !["running", "stopping"].includes(row.status)) return row.status;

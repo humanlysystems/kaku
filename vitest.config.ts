@@ -163,6 +163,7 @@ export default defineConfig(async () => {
     ],
     // The playground has its own Worker and its own tests (playground/vitest.config.ts).
     // Theme and admin stylesheets are processed so a test's `?raw` import reads the file; Vitest leaves CSS empty otherwise.
-    test: { setupFiles: ["./test/apply-migrations.ts"], include: ["test/**/*.test.ts"], css: { include: [/\/(themes|admin)\/.+\.css(\?|$)/] } },
+    // A GitHub runner can take twice as long as usual, and some tests wait PUBLISH.liveWaitMs, so 5 seconds, the default, is too short there.
+    test: { testTimeout: 15_000, setupFiles: ["./test/apply-migrations.ts"], include: ["test/**/*.test.ts"], css: { include: [/\/(themes|admin)\/.+\.css(\?|$)/] } },
   };
 });

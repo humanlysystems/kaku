@@ -31,4 +31,12 @@ body:has(#app > .frame > .rail)::after { content: none; }
 @media (max-width: 1200px) {
   body:has(#app .rail-menu:not([hidden])) .pg-bar { visibility: hidden; }
 }
+/* So do the admin's own buttons at the bottom of the window: the save bar in Themes, and on a phone those of Style and Publish. */
+body:has(#app .ap-save-bar:not([inert])) .pg-bar { visibility: hidden; }
+@media (max-width: 900px) {
+  body:has(#app .st) .pg-bar { visibility: hidden; }
+}
+@media (max-width: 760px) {
+  body:has(#app .ed-pub-one) .pg-bar { visibility: hidden; }
+}
 @media print { .pg-bar { display: none; } }

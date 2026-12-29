@@ -106,6 +106,44 @@ test("a Coolors palette is tried, cancelled, used, undone and published", async 
   await seen.close();
 });
 
+test("a Coolors link that is cleared or goes wrong takes its colours back", async ({ site, admin, page, browser }) => {
+  await openStyle(page, site, admin);
+  await page.getByRole("radio", { name: "Light", exact: true }).check({ force: true });
+  // Saved first, so that anything Save changes still offers after Cancel comes from the import.
+  await save(page);
+  await expect(page.getByRole("button", { name: "Save changes" }).first()).toBeDisabled();
+  await page.getByRole("button", { name: "Import palette" }).click();
+  const field = page.getByLabel("Paste a Coolors link");
+  const use = page.getByRole("button", { name: "Use palette" });
+  const colours = page.locator(".st-strip .st-code");
+  const isOnThePage = (hex: string) => expect.poll(() => colourIn(preview(page), "body", "background-color")).toBe(rgb(hex));
+  for (const [link, note] of [["", "The colours are read from the link itself."], ["https://coolors.co/missing", "This Coolors link has no colours in it."]] as const) {
+    await field.fill(COOLORS_LINK);
+    await expect(colours).toHaveCount(5);
+    await isOnThePage("#FEFAE0");
+    await field.fill(link);
+    await expect(page.getByText(note)).toBeVisible();
+    await expect(colours).toHaveCount(0);
+    await expect(use).toBeDisabled();
+    await isOnThePage("#FFFFFF");
+  }
+  await field.press("Enter");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(swatch(page, "page")).toContainText("#FFFFFF");
+  await expect(page.getByRole("button", { name: "Save changes" }).first()).toBeDisabled();
+
+  await page.getByRole("button", { name: "Import palette" }).click();
+  await field.fill("https://coolors.co/missing");
+  await field.fill(COOLORS_LINK);
+  await expect(colours).toHaveCount(5);
+  await use.press("Enter");
+  await expect(swatch(page, "page")).toContainText("#FEFAE0");
+  await save(page);
+  const seen = await visitor(browser, `${site.origin}/slow-mornings`);
+  expect(await colourIn(seen.page, "body", "background-color")).toBe(rgb("#FEFAE0"));
+  await seen.close();
+});
+
 test("a title gets a font of another theme, found by clicking the page", async ({ site, admin, page, browser }) => {
   await openStyle(page, site, admin);
   await page.getByRole("button", { name: "Click to edit" }).click();

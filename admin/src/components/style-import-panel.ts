@@ -148,14 +148,13 @@ export function importPanel(view: StyleView): StylePanel {
     const error = field.value.trim() && "error" in found ? found.error : "";
     field.toggleAttribute("aria-invalid", Boolean(error));
     note.toggleAttribute("data-bad", Boolean(error));
-    if ("colours" in found) {
-      swatches = found.colours.map((hex) => ({ id: uid("colour"), hex }));
-      editor.restore(before);
-      roles = suggestRoles(editor, swatches);
-      side = "after";
-      picked = null;
-      draw();
-    }
+    // Without a link that has colours, those of the link before go too: Use palette takes only what the field says.
+    swatches = "colours" in found ? found.colours.map((hex) => ({ id: uid("colour"), hex })) : [];
+    editor.restore(before);
+    roles = swatches.length ? suggestRoles(editor, swatches) : {};
+    side = "after";
+    picked = null;
+    draw();
     note.textContent = error || (swatches.length ? `${swatches.length} ${swatches.length === 1 ? "colour" : "colours"}, in the link’s order. Click one to change it.` : READ_NOTE);
   };
   field.addEventListener("input", read);

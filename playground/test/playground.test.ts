@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCron } from "../../src/cron";
+import { PlaygroundCopy } from "../src/copy";
 import { PLAYGROUND } from "../src/env";
 import { call, ORIGIN, start, submitStart, visit } from "./start";
 
@@ -247,6 +248,25 @@ describe("playground", () => {
     expect(logged.mock.calls.map((args) => String(args[0])).join("\n")).toContain('"reason":"network_daily"');
     // The refused start left the open copy alone.
     expect((await asVisitor(first, "/ctrl")).status).toBe(200);
+  });
+
+  it("gives one playground to a network that sends two starts at once", async () => {
+    const answers = await Promise.all([submitStart("203.0.113.24"), submitStart("203.0.113.24")]);
+    expect(answers.map((answer) => [answer.status, answer.headers.has("Set-Cookie")]).sort()).toEqual([[303, true], [429, false]]);
+  });
+
+  it("charges nobody for a start that fails or is refused", async () => {
+    const everyone = env.LIMITER.getByName("copy:all");
+    const started = () => runInDurableObject(everyone, (_limiter, state) => state.storage.kv.get<number[]>("hits")?.length ?? 0);
+    const before = await started();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(PlaygroundCopy.prototype, "begin").mockRejectedValueOnce(new Error("No room"));
+    const failed = await submitStart("203.0.113.25");
+    expect(failed.headers.get("Set-Cookie")).toBeNull();
+    expect(await started()).toBe(before);
+    expect((await submitStart("203.0.113.25")).status).toBe(303);
+    expect((await submitStart("203.0.113.25")).status).toBe(429);
+    expect(await started()).toBe(before + 1);
   });
 
   // Last, since it uses up the hour's copies for everyone.

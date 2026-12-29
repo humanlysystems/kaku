@@ -100,28 +100,31 @@ async function botCheckRefusal(request: Request, env: PlaygroundEnv): Promise<Re
 }
 
 /**
- * Starts a copy for a visitor whose bot check passed. Both counters are only looked at before the copy
- * starts and charged once it has, so a start that fails on our side costs the visitor nothing. Each
- * start needs a fresh Turnstile token, which keeps two at once from slipping past the daily count.
+ * Starts a copy for a visitor whose bot check passed. Both counters are charged before the copy starts,
+ * so of two starts at once only one gets past the daily count. A start that is refused or fails on our
+ * side gets its charge back, so it costs the visitor nothing.
  */
 async function startCopy(request: Request, env: PlaygroundEnv): Promise<Response> {
   const { network, everyone } = await startCounters(request, env);
-  if (!(await everyone.peek(PLAYGROUND.allCopies.limit, PLAYGROUND.allCopies.windowMs))) {
+  const { allCopies, newCopies } = PLAYGROUND;
+  const chargedAt = Date.now();
+  if (!(await everyone.hit(allCopies.limit, allCopies.windowMs, false, chargedAt)).allowed) {
     logEvent("playground_refused", { reason: "everyone" });
     return refusal("busy", BUSY_RETRY_SECONDS, env);
   }
-  if (!(await network.peek(PLAYGROUND.newCopies.limit, PLAYGROUND.newCopies.windowMs))) {
+  if (!(await network.hit(newCopies.limit, newCopies.windowMs, false, chargedAt)).allowed) {
+    await everyone.refund(1, chargedAt);
     logEvent("playground_refused", { reason: "network_daily" });
-    return refusal("daily", PLAYGROUND.newCopies.windowMs / 1000, env);
+    return refusal("daily", newCopies.windowMs / 1000, env);
   }
   const copyName = randomToken();
   try {
     await copyFor(env, copyName).begin();
   } catch (error) {
     console.error(JSON.stringify({ event: "playground_start_failed", message: error instanceof Error ? error.message : String(error) }));
+    await Promise.all([network.refund(1, chargedAt), everyone.refund(1, chargedAt)]);
     return noticePage("failed", { siteKey: env.TURNSTILE_SITE_KEY });
   }
-  await Promise.all([network.hit(PLAYGROUND.newCopies.limit, PLAYGROUND.newCopies.windowMs), everyone.hit(PLAYGROUND.allCopies.limit, PLAYGROUND.allCopies.windowMs)]);
   return new Response(null, { status: 303, headers: { ...NO_STORE, Location: "/ctrl", "Set-Cookie": cookieFor(`${copyName}.${await signatureOf(env, copyName)}`) } });
 }
 

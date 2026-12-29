@@ -425,7 +425,8 @@ p.label{margin:0}
 .site-header{flex-wrap:nowrap;padding:20px;gap:16px}
 .site-name{display:flex;align-items:center;min-height:44px;margin-block:var(--ma-tap);font-size:13px}
 .menu-wide{display:none}
-.menu-phone{display:block}
+.menu-phone{display:block;order:2}
+.search-toggle{margin-left:auto}
 .main,.view-home .main{padding:64px 20px 80px}
 .main:has(>.post-article,>.project-article,>.page-article){padding:32px 20px 64px}
 .site-footer{padding:24px 20px 32px}

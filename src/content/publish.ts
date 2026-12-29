@@ -15,14 +15,14 @@ import { entryLabels, type EntryRow } from "./entries";
  */
 export type PublishOutcome = { ok: true; version: number; jobId: string | null; entry: EntryRow } | { ok: false; reason: "stale" | "not_published" | "not_scheduled" } | { ok: false; reason: "already_published"; entry: EntryRow };
 
-interface Actor {
+export interface Actor {
   userId: string;
   userName: string;
   ipPrefix: string;
   userAgent: string;
 }
 
-const savedGuard = (entryId: string, saveId: string): Guard => ({ sql: "EXISTS (SELECT 1 FROM entries WHERE id = ? AND save_id = ?)", binds: [entryId, saveId] });
+export const savedGuard = (entryId: string, saveId: string): Guard => ({ sql: "EXISTS (SELECT 1 FROM entries WHERE id = ? AND save_id = ?)", binds: [entryId, saveId] });
 
 /** The frozen copy of a working copy, as a publication stores it and the draft preview draws it. */
 export async function publicationData(db: D1Database, entry: EntryRow, author: string, publishedAt: string, now: string): Promise<PublicationData> {
@@ -63,7 +63,7 @@ function publicationStatements(db: D1Database, entry: EntryRow, publicationId: s
   ];
 }
 
-const auditStatement = (db: D1Database, action: string, entryId: string, actor: Actor, guard: Guard, now: string) =>
+export const auditStatement = (db: D1Database, action: string, entryId: string, actor: Actor, guard: Guard, now: string) =>
   db.prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, 'done', ?, ?, ? WHERE ${guard.sql}`).bind(randomId(), actor.userId, action, entryId, actor.ipPrefix, actor.userAgent, now, ...guard.binds);
 
 async function runGuarded(db: D1Database, entryId: string, saveId: string, statements: D1PreparedStatement[], jobId: string | null): Promise<PublishOutcome> {
@@ -187,7 +187,7 @@ export async function unpublish(db: D1Database, entry: EntryRow, expectedVersion
  * Gives every entry the status it has on the site version that Make live goes back to: published with the copy
  * and date shown there, or back in Drafts (or waiting for its time) when it was not on it. They run in the batch that
  * records the operation, so a change numbered after it finds them done. The version is left alone, as with a due
- * publish: the working copy an editor may have open does not change. An entry in the bin stays there. `guard` holds
+ * publish: the working copy an editor may have open does not change. An entry in the trash stays there. `guard` holds
  * while the operation is recorded.
  */
 export function followMakeLiveStatements(db: D1Database, shown: readonly { entryId: string; publicationId: string }[], guard: Guard): D1PreparedStatement[] {

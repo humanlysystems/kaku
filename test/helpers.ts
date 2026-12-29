@@ -202,7 +202,7 @@ export async function holdPublisher(): Promise<() => Promise<void>> {
 }
 
 /** Creates, saves and publishes an entry through the admin API; returns its id. */
-export async function publishEntry(cookie: string, type: "post" | "page", slug: string, extra: Record<string, unknown> = {}): Promise<string> {
+export async function publishEntry(cookie: string, type: "post" | "page" | "project", slug: string, extra: Record<string, unknown> = {}): Promise<string> {
   const { id } = (await (await call("/ctrl/api/entries", { body: { type }, cookie })).json()) as { id: string };
   const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie })).json()) as { entry: { version: number } };
   const saved = await call(`/ctrl/api/entries/${id}`, { method: "PUT", cookie, body: { version: entry.version, title: `Title ${slug}`, slug, body_json: plain("Some words here."), ...extra } });

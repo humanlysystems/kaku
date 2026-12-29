@@ -3,7 +3,7 @@
 // from old addresses, Stop, and the owner-only rule.
 
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getEntry } from "../src/content/entries";
 import { settleImages } from "../src/import/images";
 import { runCron } from "../src/cron";
@@ -46,7 +46,15 @@ async function drain(id: string): Promise<string> {
   throw new Error("The import did not finish.");
 }
 
+/**
+ * What was imported from the sample file so far counts as another old site's. Every test uploads that file,
+ * so each starts as a first import does; the tests about importing again upload it twice without this.
+ */
+const asAnotherOldSite = async (): Promise<void> => void (await env.DB.prepare("UPDATE import_items SET source_ref = 'another site ' || COALESCE(source_ref, '')").run());
+
 describe("an import", () => {
+  beforeEach(asAnotherOldSite);
+
   it("is for owners only", async () => {
     const editor = await signedInAs("import-editor@example.com", "editor");
     expect((await call("/ctrl/api/imports?source=wordpress&filename=a.xml", { cookie: editor, raw: bytes(WXR) })).status).toBe(403);
@@ -278,6 +286,7 @@ describe("an import", () => {
     const body = await env.DB.prepare("SELECT body_json FROM entries WHERE slug = 'retry-notes'").first<{ body_json: string }>();
     expect(body?.body_json).toContain("https://oldsite.example/wp-content/uploads/2024/03/window.jpg");
     // While another import runs, Try again is refused and changes nothing.
+    await asAnotherOldSite();
     const other = await upload(owner, WXR.replaceAll("notes-on-slow-mornings", "retry-other").replaceAll("<wp:post_name><![CDATA[about]]>", "<wp:post_name><![CDATA[about-other]]>"));
     await env.DB.prepare("UPDATE imports SET status = 'running' WHERE id = ?").bind(other).run();
     expect((await call(`/ctrl/api/imports/${id}/retry-images`, { cookie: owner, body: {} })).status).toBe(409);

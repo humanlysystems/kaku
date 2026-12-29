@@ -216,8 +216,9 @@ main { flex: 1; padding-top: 16px; padding-bottom: 96px; }
   :root { --gutter: 16px; }
   .page { grid-template-columns: 44px minmax(0, 1fr); }
   .spine-name { font-size: 3.5rem; padding: 16px 0; }
-  .site-header { padding-block: 20px; }
+  .site-header { flex-wrap: nowrap; padding-block: 20px; }
   .site-header .menu-phone { margin-left: auto; }
+  .site-header:has(.search-toggle) .menu-phone { margin-left: 0; }
   .intro-title, .entry-title, .list-title { font-size: 3.25rem; }
   :is(.intro, .visually-hidden) + .lead + .home-latest .block-title { font-size: 2.5rem; }
   :is(:is(.intro, .visually-hidden) + .lead + .home-latest, .view-list, .more-posts) .row-link { grid-template-columns: minmax(0, 1fr); gap: 14px; }

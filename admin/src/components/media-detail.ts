@@ -219,7 +219,7 @@ function entriesUsing(refs: UsedIn[]): UsedIn[] {
 }
 
 function usedInList(entries: UsedIn[]): HTMLElement {
-  if (!entries.length) return h("div", { class: "media-used" }, h("span", { class: "media-used-title" }, can("edit_others") ? "Not used in any post, page or project" : "Not used in any post, page or project of yours"));
+  if (!entries.length) return h("div", { class: "media-used" }, h("span", { class: "media-used-title" }, can("editOthers") ? "Not used in any post, page or project" : "Not used in any post, page or project of yours"));
   return h(
     "div",
     { class: "media-used" },

@@ -48,18 +48,14 @@
 .note-zone { font-size: 12px; color: var(--text-3); }
 .note-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
 
-.note-act { display: inline-flex; align-items: center; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; }
-.note-act:hover { background: var(--muted-soft); color: var(--text); }
-.note-act-delete { color: var(--danger); }
-.note-act-delete:hover { color: var(--danger); }
-
 .notes-col-note { width: 50%; }
 .notes-col-tags { width: 15%; }
 .notes-col-status { width: 11%; }
 .tbl .notes-col-date { width: 12%; text-align: right; }
-.notes-col-actions { width: 12%; }
 .notes-tags { color: var(--text-2); }
-.notes-actions { text-align: right; white-space: nowrap; }
 .notes-title-line { flex-wrap: nowrap; min-width: 0; }
 .notes-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A table cell grows with its text. This limit makes a long note end in "…" and leaves room for its status and menu. */
+.tbl tbody th:has(.notes-title) { max-width: 0; }
+@media (max-width: 760px) { .tbl tbody th:has(.notes-title) { width: 100%; } }
 .notes-title-line .lists-pinned { flex-shrink: 0; }

@@ -42,6 +42,36 @@ The site is then at http://localhost:8787. `npm run dev` uses local copies of D1
 - No new runtime dependency without a reason in the pull request. The admin and the Worker stay small.
 - User-facing text in the admin is plain and short. Kaku calls frozen copies of the site "site versions", never "releases".
 
+## Browser tests
+
+`e2e/` tests Kaku in a real browser: the admin's screens, the Worker and the pages a visitor gets. Each test starts an empty site in a temporary folder and deletes it afterwards, so the development site is never touched. The tests need `npm run build`, `wrangler.local.jsonc` (see [README.md](README.md)) and the browsers:
+
+```bash
+npx playwright install chromium webkit
+```
+
+```bash
+npm run test:e2e
+```
+
+One engine at a time takes about two minutes: `npm run test:e2e -- --project=chromium`. The comment test asks Cloudflare to check its published test token, so it needs the internet. Run these tests after a change to a screen, to publishing or to a theme.
+
+## Speed
+
+`npm run benchmark` times everyday actions, such as publishing a post or changing the theme, on local sites with 10, 100 and 1,000 posts, and `npm run benchmark -- 3000` on another size. It takes about a minute and needs what the browser tests need, apart from the browsers. Compare its numbers with those of the commit before yours on the same computer. They leave out the distance to Cloudflare.
+
+## Theme pictures
+
+Appearance › Themes shows a picture of each built-in theme, kept in `admin/theme-pictures/`. `npm run check` fails when a theme has changed since its picture was taken. The script that takes them needs Chromium and `wrangler.local.jsonc`, which [README.md](README.md) describes:
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run theme:pictures
+```
+
 ## Commits
 
 Write the subject in the imperative and say what changed: "Fix the schedule time on the Publish step", not "fixes" or "updates". Explain the reason in the body when it is not obvious.

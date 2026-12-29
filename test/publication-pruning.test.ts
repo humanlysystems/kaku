@@ -246,8 +246,8 @@ describe("publication pruning", () => {
       env.DB.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES ('/left-held', 'exact', 'entry', ?)").bind(id),
       env.DB.prepare("INSERT INTO path_holds (path, holder_kind, holder_id) VALUES ('/left-held', 'publication', 'pruned-before')"),
       env.DB.prepare("INSERT INTO path_owners (path, match, owner_kind, owner_id) VALUES ('/left-owned', 'exact', 'entry', ?)").bind(id),
-      env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('redirect:/left-owned', '\"another-entry\"', 0)"),
-      env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('redirect:/left-held', '\"another-entry\"', 0)"),
+      env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('redirect:/left-owned', ?, 0)").bind(JSON.stringify(id)),
+      env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES ('redirect:/left-held', ?, 0)").bind(JSON.stringify(id)),
     ]);
     await cleanUp();
     expect(await held("/left-held")).toEqual({ holds: 1, owners: 1 });

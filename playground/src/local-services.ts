@@ -8,15 +8,22 @@ import { Publisher } from "../../src/publisher/publisher";
 export interface BuildAlarm {
   get(): number | null;
   set(at: number): Promise<void>;
+  /** False while the copy is being made, when no alarm runs. */
+  canRun(): boolean;
 }
 
 /** Kaku's Publisher, run inside the visitor's copy instead of in an object of its own. */
 export class CopyPublisher extends Publisher {
-  constructor(state: DurableObjectState, env: Env, buildAlarm: BuildAlarm) {
+  constructor(state: DurableObjectState, env: Env, private readonly buildAlarm: BuildAlarm) {
     super(state, env);
     const storage = { kv: state.storage.kv, getAlarm: async () => buildAlarm.get(), setAlarm: (at: number) => buildAlarm.set(at) };
     // The Publisher reads only these three from its context.
     this.ctx = { storage } as unknown as DurableObjectState<{}>;
+  }
+
+  /** The sample site's posts are published while no run can start, so nothing waits for one: begin() builds them together. */
+  override async whenLive(jobId: string, waitMs: number): Promise<boolean> {
+    return this.buildAlarm.canRun() && super.whenLive(jobId, waitMs);
   }
 }
 

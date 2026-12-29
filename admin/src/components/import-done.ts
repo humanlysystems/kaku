@@ -6,7 +6,7 @@ import { type Child, h, uid } from "../dom";
 import { icon } from "../icons";
 import { href, navigateFromHere } from "../router";
 import { fileSize, formatDate } from "./format";
-import { commentsSkippedText, countRow, failedImages, type ImportView, importFrame, importGroup, listing, plural, publishedAndDrafts, sectionsText } from "./import-parts";
+import { alreadyHereIn, commentsSkippedText, countRow, failedImages, type ImportView, importFrame, importGroup, listing, plural, publishedAndDrafts, sectionsText } from "./import-parts";
 import { withRecentSignIn } from "./reauth";
 import { busy, errorMessage, linkButton, notice, toast } from "./ui";
 
@@ -105,6 +105,12 @@ function skippedGroup(view: ImportView): HTMLElement | null {
       group.titles.map((item) => `${item.title || "(untitled)"}, published ${formatDate(item.date)}`),
     ),
   );
+  const alreadyHere = alreadyHereIn(view.found);
+  if (alreadyHere.count > 0) {
+    const titles = alreadyHere.titles.map((title) => title || "(untitled)");
+    const more = alreadyHere.count - titles.length;
+    rows.unshift(disclosure(`${alreadyHere.count} already here`, "An earlier import added these. They were left as they are.", more > 0 ? [...titles, `and ${more} more`] : titles));
+  }
   const failed = failedImages(report);
   // Every reason has its row, also one whose images are all past the listed ones.
   const byReason = new Map<string, typeof report.images.failed>(Object.keys(report.images.failedByReason).map((reason) => [reason, []]));
@@ -142,23 +148,26 @@ function skippedGroup(view: ImportView): HTMLElement | null {
     rows.push(h("div", { class: ["set-row", "imp-row-top-line"] }, h("span", { class: "set-hint" }, `${plural(failed, "image")} ${failed === 1 ? "was" : "were"} not copied`), retry));
   }
   if (rows.length === 0) return null;
-  const total = view.found.skipped.reduce((sum, group) => sum + group.count, 0) + failed;
+  const total = view.found.skipped.reduce((sum, group) => sum + group.count, 0) + alreadyHere.count + failed;
   return importGroup(`Skipped, ${plural(total, "item")}`, rows, failed > 0 ? `Each skipped image is now a line with its description, linked to the picture on the old site. ${canRetry ? "Try again puts back each one it copies. To keep the others," : "To keep them,"} upload them in Media and add them in the editor.` : undefined);
 }
+
+/** The Changed lists hold both kinds of entry. */
+const postsAndPages = (count: number): string => plural(count, "post or page", "posts and pages");
 
 function changedGroup(view: ImportView): HTMLElement | null {
   const { changed, unreadable, drafted } = view.report!;
   const draftedRows = Object.entries(DRAFTED_REASON).map(([reason, hint]) => {
     const titles = drafted.filter((item) => item.reason === reason).map((item) => item.title);
-    return titles.length > 0 ? disclosure(plural(titles.length, "post"), titles.length === 1 ? hint.one : hint.many, titles) : null;
+    return titles.length > 0 ? disclosure(postsAndPages(titles.length), titles.length === 1 ? hint.one : hint.many, titles) : null;
   });
   const rows = [
     ...draftedRows,
-    changed.length > 0 ? disclosure(plural(changed.length, "post"), `Plugin shortcodes such as [contact-form] were removed, because Kaku cannot run them. The rest of ${changed.length === 1 ? "the" : "each"} post is as it was.`, changed) : null,
-    unreadable.length > 0 ? disclosure(plural(unreadable.length, "post"), `${unreadable.length === 1 ? "Its" : "Their"} text could not be read, or is longer than the editor takes, so ${unreadable.length === 1 ? "it" : "they"} came in empty. Copy the text over from the old site.`, unreadable) : null,
+    changed.length > 0 ? disclosure(postsAndPages(changed.length), `Plugin shortcodes such as [contact-form] were removed, because Kaku cannot run them. The rest ${changed.length === 1 ? "" : "of each one "}is as it was.`, changed) : null,
+    unreadable.length > 0 ? disclosure(postsAndPages(unreadable.length), `${unreadable.length === 1 ? "Its" : "Their"} text could not be read, or is longer than the editor takes, so ${unreadable.length === 1 ? "it" : "they"} came in empty. Copy the text over from the old site.`, unreadable) : null,
   ];
   const total = changed.length + unreadable.length + drafted.length;
-  return total > 0 ? importGroup(`Changed, ${plural(total, "post")}`, rows) : null;
+  return total > 0 ? importGroup(`Changed, ${postsAndPages(total)}`, rows) : null;
 }
 
 /** Redirects a stopped import made and never published: they answer nothing and are not under Settings. */

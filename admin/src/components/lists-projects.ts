@@ -1,6 +1,6 @@
 // Projects are entries of type project. Their card fields (one line, group, status, links, icon and
 // whether they have their own page), their details (year, kind, client, role) and their photo gallery
-// live in fields_json; their order is menu_order.
+// live in fields_json; their order is stored on its own, for all of them at once.
 
 import { GALLERY_LAYOUTS, type GalleryImage } from "../../../src/content/body";
 import { api } from "../api";
@@ -18,7 +18,7 @@ export const PROJECT_STATUSES: { value: ProjectStatus; label: string; pill: stri
 /** Room for the one line on a card (ProjectEditor mockup, "26 / 80"). */
 export const PROJECT_LINE_MAX = 80;
 /** The list endpoint's largest page; projects are read whole because they are ordered by hand. */
-const PROJECTS_PER_REQUEST = 100;
+export const PROJECTS_PER_REQUEST = 100;
 
 export interface ProjectLink {
   label: string;
@@ -44,8 +44,8 @@ export interface ProjectRow {
   id: string;
   title: string;
   slug: string;
+  live_path: string;
   status: "draft" | "scheduled" | "published";
-  menu_order: number;
   version: number;
   fields_json: string;
   icon_url: string | null;
@@ -94,8 +94,8 @@ export function projectTile(title: string, iconUrl: string | null, big = false):
 let savingOrder: Promise<unknown> = Promise.resolve();
 
 /**
- * Waits until a new order is stored, or has failed, which its own message says. Storing it gives each project it
- * moves a new version, so a project read before that could not be saved.
+ * Waits until a new order is stored, or has failed, which its own message says. A list read before that would
+ * show the old order.
  */
 export const orderSettled = (): Promise<unknown> => savingOrder.catch(() => undefined);
 
@@ -106,28 +106,27 @@ export async function loadAllProjects(): Promise<ProjectRow[]> {
   for (let page = 1; ; page++) {
     const data = await api.get<{ entries: ProjectRow[]; total: number }>(`/entries?type=project&perPage=${PROJECTS_PER_REQUEST}&page=${page}`);
     rows.push(...data.entries);
-    if (rows.length >= data.total || data.entries.length === 0) return rows;
+    if (rows.length < data.total && data.entries.length > 0) continue;
+    storedOrder = rows.map((row) => row.id);
+    return rows;
   }
 }
+
+/** The order the server has, as last read or stored here. */
+let storedOrder: string[] = [];
 
 /**
- * Saves each project's position as its menu_order, writing only the rows that moved. Rows start
- * at 0 when new, so the first reorder numbers them all. `skipId` is left to its own form's save.
- * One order is saved after another: two at once would send the same version of a row, and the second is refused.
+ * Stores the order of all the projects at once. The server refuses it when someone else changed the list since it
+ * was read here. One order is stored after another, so each names the one before it.
  */
-export function saveOrder(rows: ProjectRow[], skipId?: string): Promise<void> {
-  const saved = orderSettled().then(() => savePositions(rows, skipId));
+export function saveOrder(rows: readonly ProjectRow[]): Promise<void> {
+  const ids = rows.map((row) => row.id);
+  const saved = orderSettled().then(async () => {
+    await api.put("/entries/order", { ids, was: storedOrder });
+    storedOrder = ids;
+  });
   savingOrder = saved;
   return saved;
-}
-
-async function savePositions(rows: ProjectRow[], skipId?: string): Promise<void> {
-  for (const [index, row] of rows.entries()) {
-    if (row.menu_order === index || row.id === skipId) continue;
-    const saved = await api.put<{ version: number }>(`/entries/${row.id}`, { version: row.version, menu_order: index });
-    row.version = saved.version;
-    row.menu_order = index;
-  }
 }
 
 /** Moves `id` by `step` places among `visible` (a filtered view of `rows`), keeping hidden rows where they are. */

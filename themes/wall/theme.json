@@ -29,7 +29,12 @@
     {
       "id": "wall",
       "label": "Wall",
-      "kind": "photo"
+      "kind": "photo",
+      "hides": {
+        "post": [
+          "dates"
+        ]
+      }
     }
   ],
   "imageShape": "4:5",

@@ -214,11 +214,41 @@ describe("removed fonts and earlier site versions", () => {
     await settleSite();
     expect(await liveStylesheets()).toContain('font-family:"Archive Serif"');
 
-    // The next appearance save names only fonts that exist, so the restored list stops applying.
-    expect((await saveAppearance(cookie, await readAppearance(cookie))).status).toBe(200);
+    // The font is in Your fonts again, so a save of something else keeps it.
+    expect(await env.DB.prepare("SELECT family FROM fonts WHERE id = ?").bind(id).first("family")).toBe("Archive Serif");
+    expect(await env.DB.prepare("SELECT 1 FROM removed_fonts WHERE id = ?").bind(id).first()).toBeNull();
+    const restored = await readAppearance(cookie);
+    expect(restored.headingFont).toBe("Archive Serif");
+    expect((await saveAppearance(cookie, { ...restored, footerText: "After the restore" })).status).toBe(200);
+    await settleSite();
+    expect(await liveStylesheets()).toContain('font-family:"Archive Serif"');
+
+    // Another font is a choice of its own, and the restored list stops applying.
+    expect((await saveAppearance(cookie, { ...restored, headingFont: current.headingFont })).status).toBe(200);
     await settleSite();
     expect(await env.DB.prepare("SELECT 1 FROM published_state WHERE key = ?").bind(RESTORED_FONTS_KEY).first()).toBeNull();
     expect(await liveStylesheets()).not.toContain('font-family:"Archive Serif"');
+  });
+
+  it("draws the restored version in its own file while a font uploaded since has the same name", { timeout: 60_000 }, async () => {
+    const cookie = await signedInAs("fonts-same-name@site.example", "owner");
+    const first = await uploadFont(cookie, "Twice Uploaded");
+    const current = await readAppearance(cookie);
+    expect((await saveAppearance(cookie, { ...current, headingFont: "Twice Uploaded" })).status).toBe(200);
+    await settleSite();
+    const withFirst = await liveVersion();
+    expect((await call(`/ctrl/api/appearance/fonts/${first}`, { method: "DELETE", cookie })).status).toBe(200);
+    const second = await uploadFont(cookie, "Twice Uploaded");
+    await settleSite();
+    expect((await call(`/ctrl/api/site-versions/${withFirst}/make-live`, { cookie, body: {} })).status).toBe(202);
+    await settleSite();
+    expect((await saveAppearance(cookie, { ...(await readAppearance(cookie)), footerText: "Same name" })).status).toBe(200);
+    await settleSite();
+    const drawn = await env.DB.prepare("SELECT fonts_json FROM site_versions WHERE status = 'live'").first<string>("fonts_json");
+    expect(JSON.parse(drawn!)).toEqual([first]);
+    expect(await env.DB.prepare("SELECT id FROM fonts WHERE family = 'Twice Uploaded'").first("id")).toBe(second);
+    expect((await saveAppearance(cookie, { ...(await readAppearance(cookie)), headingFont: current.headingFont })).status).toBe(200);
+    await settleSite();
   });
 
   it("deletes a removed font's files at the next clean-up when no kept site version used it", { timeout: 30_000 }, async () => {

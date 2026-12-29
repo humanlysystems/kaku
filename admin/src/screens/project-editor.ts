@@ -2,15 +2,16 @@
 // like the post editor; Publish puts the saved working copy on the site. /projects/new makes a
 // draft project first and then shows its form at its own address.
 
+import { placeholderSlug } from "../../../src/lib/paths";
 import { api, ApiError } from "../api";
 import { ago } from "../components/format";
 import { whileLoading } from "../components/lists-loading";
 import { pickManyFromMedia } from "../components/editor-media-picker";
 import { tagNames } from "../components/editor-publish-fields";
 import { backLink, basicsPanel, detailsPanel, type FormActions, linksPanel, photosPanel, placePanel, previewAside, previewCard, hasUnsavedLink, type ProjectDraft, projectSkeleton, savableLinks, slugFromName } from "../components/lists-project-form";
-import { loadAllProjects, moveAmong, orderSettled, projectFields, saveOrder } from "../components/lists-projects";
+import { loadAllProjects, moveAmong, orderSettled, projectFields, type ProjectRow, saveOrder } from "../components/lists-projects";
 import { whileLocked } from "../components/settings-rows";
-import { busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
+import { busy, button, errorMessage, linkButton, notice, pageHead, publishedMessage, toast } from "../components/ui";
 import { isUploadingHere, pickFiles, uploadFile, uploadsReady } from "../components/upload";
 import type { MediaItem } from "../components/upload";
 import { h, replace } from "../dom";
@@ -32,7 +33,6 @@ interface ProjectEntry {
   slug: string;
   status: "draft" | "scheduled" | "published";
   version: number;
-  menu_order: number;
   fields_json: string;
   updated_at: string;
 }
@@ -47,10 +47,6 @@ let openLinks: () => ProjectDraft["fields"]["links"] = () => [];
 async function createProject(): Promise<void> {
   const go = navigateFromHere();
   const { id } = await api.post<{ id: string }>("/entries", { type: "project" });
-  // A new project goes to the end of the list rather than the top, where menu_order 0 would put it.
-  const [all, { entry }] = await Promise.all([loadAllProjects(), api.get<{ entry: ProjectEntry }>(`/entries/${encodeURIComponent(id)}`)]);
-  const last = Math.max(0, ...all.filter((row) => row.id !== id).map((row) => row.menu_order + 1));
-  await api.put(`/entries/${encodeURIComponent(id)}`, { version: entry.version, menu_order: last });
   await refreshRail();
   await go(`/projects/${id}`, { replace: true });
 }
@@ -69,12 +65,16 @@ async function iconAddress(mediaId: string | null): Promise<string | null> {
     .catch(() => null);
 }
 
+/** The list leaves a project out until its first save. Its place is then the last one, so the form shows that. */
+const withProject = (all: ProjectRow[], entry: ProjectEntry): ProjectRow[] => (all.some((row) => row.id === entry.id) ? all : [...all, { ...entry, live_path: "", icon_url: null }]);
+
 /** Everything the form needs: the entry, the full ordered list, the section and the icon. */
 async function loadDraft(id: string): Promise<{ entry: ProjectEntry; draft: ProjectDraft }> {
   await orderSettled();
   const [{ entry, tags }, all, section] = await Promise.all([api.get<{ entry: ProjectEntry; tags: string[] }>(`/entries/${encodeURIComponent(id)}`), loadAllProjects(), loadSections()]);
   const fields = projectFields(entry.fields_json);
-  const draft: ProjectDraft = { id, title: entry.title, slug: entry.slug, fields, tags, iconUrl: await iconAddress(fields.iconMediaId), all, sectionName: section.name, sectionPath: section.path };
+  const iconUrl = await iconAddress(fields.iconMediaId);
+  const draft: ProjectDraft = { id, title: entry.title, slug: entry.slug, fields, tags, iconUrl, all: withProject(all, entry), sectionName: section.name, sectionPath: section.path };
   return { entry, draft };
 }
 
@@ -121,6 +121,7 @@ class ProjectForm {
   private readonly title = h("h1", { class: "page-title" });
   private readonly preview = h("div");
   private refreshAddress = () => {};
+  private refreshPosition = () => {};
   /** Never-published projects take their address from the name, as WordPress does for drafts. */
   private slugFollowsName: boolean;
 
@@ -130,7 +131,7 @@ class ProjectForm {
     private readonly isCurrent: () => boolean,
   ) {
     this.savedAt = entry.updated_at;
-    this.slugFollowsName = entry.status === "draft" && (entry.slug.startsWith("draft-") || entry.slug === slugFromName(entry.title));
+    this.slugFollowsName = entry.status === "draft" && (entry.slug === placeholderSlug(entry.id) || entry.slug === slugFromName(entry.title));
   }
 
   isUnsaved = (): boolean => this.dirty || this.inFlight !== null;
@@ -141,6 +142,7 @@ class ProjectForm {
     const actions: FormActions = { changed: () => this.changed(), changeIcon: (control) => this.changeIcon(control), removeIcon: () => this.removeIcon(), move: (step) => this.move(step) };
     const place = placePanel(this.draft, actions);
     this.refreshAddress = place.refreshAddress;
+    this.refreshPosition = place.refreshPosition;
     this.drawTitle();
     this.drawStatus();
     this.drawPreview();
@@ -226,14 +228,10 @@ class ProjectForm {
   }
 
   private async put(retriedSlug = false): Promise<void> {
-    const position = this.draft.all.findIndex((row) => row.id === this.draft.id);
-    const body = { version: this.entry.version, title: this.draft.title, slug: this.draft.slug, menu_order: position, tags: this.draft.tags, fields: { ...this.draft.fields, links: savableLinks(this.draft.fields.links) } };
+    const body = { version: this.entry.version, title: this.draft.title, slug: this.draft.slug, tags: this.draft.tags, fields: { ...this.draft.fields, links: savableLinks(this.draft.fields.links) } };
     try {
       const saved = await api.put<{ version: number; updatedAt: string }>(`/entries/${encodeURIComponent(this.draft.id)}`, body);
-      this.entry = { ...this.entry, version: saved.version, menu_order: position, slug: this.draft.slug };
-      // The project may have been moved again meanwhile.
-      const row = this.draft.all.find((one) => one.id === this.draft.id);
-      if (row) Object.assign(row, { version: saved.version, menu_order: position });
+      this.entry = { ...this.entry, version: saved.version, slug: this.draft.slug };
       this.savedAt = saved.updatedAt;
       this.failed = null;
     } catch (error) {
@@ -309,13 +307,36 @@ class ProjectForm {
     this.changed();
   }
 
-  /** Moves this project; the others that shift are saved here, this one with its own form. */
+  /** Moves this project in the list, which is stored on its own: the form's text is not part of it. */
   private move(step: number): void {
     const next = moveAmong(this.draft.all, this.draft.all, this.draft.id, step);
     if (!next) return;
     this.draft.all = next;
-    this.changed();
-    void saveOrder(next, this.draft.id).catch((error: unknown) => toast(errorMessage(error), "error"));
+    void this.saveMove(next).catch((error: unknown) => this.orderFailed(error));
+  }
+
+  /** A project gets its place in the list with its first save, so a move saves a new one before it stores the order. */
+  private async saveMove(next: ProjectRow[]): Promise<void> {
+    // An imported project is at version 1 as well, with an address of its own and a place in the list.
+    if (this.entry.version === 1 && this.entry.slug === placeholderSlug(this.entry.id)) {
+      this.dirty = true;
+      await this.flush();
+      // Why it was not saved is on the screen already.
+      if (this.failed) return this.showStoredPlace();
+      await loadAllProjects();
+    }
+    await saveOrder(next);
+  }
+
+  /** Says why the order was not stored, and shows the place the project has. */
+  private async orderFailed(error: unknown): Promise<void> {
+    toast(errorMessage(error), "error");
+    await this.showStoredPlace();
+  }
+
+  private async showStoredPlace(): Promise<void> {
+    this.draft.all = withProject(await loadAllProjects(), this.entry);
+    this.refreshPosition();
   }
 
   /** The form is drawn again once the project is out, so it takes no edits from the press until then. */
@@ -333,14 +354,15 @@ class ProjectForm {
     if (this.failed || this.isReplaced || !this.isCurrent()) return;
     const done = await busy(control, async () => {
       try {
-        const sent = api.post<{ version: number }>(`/entries/${encodeURIComponent(this.draft.id)}/publish`, { version: this.entry.version, scheduledFor: null }).then(({ version }) => void (this.entry = { ...this.entry, version }));
-        this.publishing = sent.catch(() => undefined);
-        await sent;
-        return true;
+        const sent = api.post<{ version: number; live: boolean }>(`/entries/${encodeURIComponent(this.draft.id)}/publish`, { version: this.entry.version, scheduledFor: null });
+        const kept = sent.then(({ version }) => void (this.entry = { ...this.entry, version }));
+        this.publishing = kept.catch(() => undefined);
+        await kept;
+        return publishedMessage((await sent).live);
       } catch (error) {
         if (this.mustLoadNewer(error)) {
           await this.reloadAfterConflict();
-          return false;
+          return null;
         }
         throw error;
       } finally {
@@ -348,7 +370,7 @@ class ProjectForm {
       }
     });
     if (!done) return;
-    toast("Published.");
+    toast(done);
     void refreshRail();
     // Anything that changed the form meanwhile is saved before it is drawn again.
     await this.flush();

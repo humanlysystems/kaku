@@ -3,7 +3,7 @@
 // template receives with an example, all from the same constants and schema the checker uses. It is
 // plain text, so it reads the same in any editor.
 
-import type { ThemeManifest } from "../render/types";
+import { LAYOUT_DETAILS, type ThemeManifest } from "../render/types";
 import { DATE_FORMS } from "./helpers";
 import { MAX_NESTING_DEPTH, MAX_OUTPUT_CHARS, MAX_PARTIAL_DEPTH, MAX_RENDER_STEPS, MAX_TEMPLATE_CHARS, MAX_THEME_OPTIONS } from "./limits";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, entrySchema, templateSchema, type FieldSchema, type ObjectSchema, type TemplateName } from "./schema";
@@ -94,6 +94,8 @@ assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), i
 ${wrap(`Required: ${REQUIRED_TEMPLATES.map((name) => `${name}.html`).join(", ")}. A missing template falls back the way WordPress's do: ${fallbacks}.`, "")}
 
 ${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices, each written as {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates read them as {{options.<name>}}. Appearance has no control for them, so each keeps its first value.`, "")}
+
+${wrap(`theme.json layouts: a layout that never draws a detail lists it in "hides", for posts or for projects: "hides": {"post": ["covers", "excerpts"]}. The details are ${LAYOUT_DETAILS.join(", ")}; on a project they are its icon, its one-line description and its status. Appearance leaves out their checkboxes.`, "")}
 
 ${wrap("A stylesheet loads only the theme's own files: url() must name a file under assets/, written relative to the stylesheet, and @import is refused. Scripts under assets/scripts load on every page with defer; an uploaded theme's scripts load only once the owner turns them on, and every theme works without them. Kaku's own image-frames script runs on pages holding a loading frame (class shot): it adds the class js to <html>, loaded to each picture that has arrived, and data-failed with the description to the frame of a picture that failed. Kaku also adds a small stylesheet of CSS variables from Style settings: --accent, --accent-on-dark, --font-heading and --font-body. The <html> element carries data-mode, data-text-size, data-menu and data-rounded.", "")}
 

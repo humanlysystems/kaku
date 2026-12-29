@@ -37,12 +37,13 @@ a:focus-visible, summary:focus-visible { outline-color: var(--accent-text); outl
 .site-header { display: grid; grid-template-columns: 260px minmax(0, 1fr) auto; align-items: stretch; border-bottom: 1px solid var(--line); }
 .site-name { display: flex; align-items: center; gap: 10px; height: 80px; padding: 0 32px; border-right: 1px solid var(--line); font-size: 1.1875rem; font-weight: 400; letter-spacing: -0.01em; }
 .menu-desktop { display: flex; align-items: center; justify-content: center; }
+.site-header:has(.search-toggle) .menu-desktop { margin-left: 0; }
 .menu-desktop > ul { display: flex; flex-wrap: wrap; gap: 6px 36px; font-size: 0.75rem; color: var(--muted); }
 .menu-desktop a[aria-current] { color: var(--text); padding-bottom: 4px; border-bottom: 1px solid var(--accent-text); }
 .menu-desktop .has-children { position: relative; }
 .menu-desktop .has-children > ul { display: none; position: absolute; top: 100%; left: -16px; z-index: 5; min-width: 180px; margin-top: 8px; padding: 10px 16px; background: var(--bg); border: 1px solid var(--line); }
 .menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: block; }
-.search-toggle { display: flex; align-items: center; justify-content: center; padding: 0 32px; border-left: 1px solid var(--line); }
+.site-header > .search-toggle { width: auto; height: auto; margin: 0; padding: 0 32px; border-left: 1px solid var(--line); border-radius: 0; }
 .search-box { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; padding: 16px 32px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .site-header { position: relative; }
 .search-field { border: 1px solid var(--line); background: var(--field-bg); }
@@ -198,7 +199,7 @@ main { flex: 1; }
   .menu-desktop { display: none; }
   .site-name { height: 64px; padding: 0 16px; border-right: 0; font-size: 1rem; }
   .menu-phone { display: flex; align-items: center; padding: 0 20px; border-left: 1px solid var(--line); }
-  .search-toggle { padding: 0 16px; }
+  .site-header > .search-toggle { padding: 0 16px; }
   .stack { display: flex; flex-direction: column; }
   .intro { padding: 48px var(--gutter) 40px; }
   .intro-title, .list-title { font-size: 1.75rem; }

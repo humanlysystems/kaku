@@ -9,7 +9,7 @@
 import type { SqlCondition } from "../db/audit";
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
-import { AI_PROVIDERS, type AiProvider, type HeldSettings, holdSettings, readSettings, replaceSettingsStatement, type SettingsGroups, SUPPORT_PROVIDERS, type SupportLink, type SupportProvider } from "../db/settings";
+import { AI_PROVIDERS, type AiProvider, type HeldSettings, holdSettings, readSettings, replaceSettingsStatement, type SettingsGroups, SUPPORT_PAGE_BASES, SUPPORT_PROVIDERS, type SupportLink, type SupportProvider } from "../db/settings";
 import { activeConnection, connectionFor, deleteProviderConfigStatement, holdProviderConfig, readProviderConfig, saveProviderConfigStatement, type StoredProviderConfig } from "../ai/config";
 import { completeChat, listProviderModels, type ModelConnection } from "../ai/client";
 import { CustomUrlError, validateCustomBaseUrl } from "../ai/custom-url";
@@ -75,8 +75,6 @@ const SUPPORT_PLACEMENTS = ["end-of-post", "block-only"] as const;
 const SUPPORT_BUTTON_TEXT_MAX = 30;
 const SUPPORT_USERNAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const SUPPORT_LINK_MAX = 300;
-/** Where a username becomes a page address. */
-const SUPPORT_PAGE_BASES: Partial<Record<SupportProvider, string>> = { buymeacoffee: "https://buymeacoffee.com/", kofi: "https://ko-fi.com/", paypal: "https://paypal.me/" };
 /** The only hosts a pasted payment link may point at. */
 const SUPPORT_LINK_HOSTS: Partial<Record<SupportProvider, readonly string[]>> = { stripe: ["buy.stripe.com"], razorpay: ["pages.razorpay.com", "rzp.io"] };
 const DEFAULT_BUTTON_TEXT: Record<SupportProvider, string> = { buymeacoffee: "Buy me a coffee", kofi: "Support me on Ko-fi", paypal: "Support me", stripe: "Support", razorpay: "Support" };

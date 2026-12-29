@@ -28,12 +28,22 @@
     {
       "id": "numbered-list",
       "label": "Numbered list",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers"
+        ]
+      }
     },
     {
       "id": "plain-list",
       "label": "Plain list",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers"
+        ]
+      }
     }
   ],
   "imageShape": "3:2",

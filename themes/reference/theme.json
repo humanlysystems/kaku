@@ -17,6 +17,9 @@
     "#8A3B55",
     "#1C2320"
   ],
+  "accentsOnDark": {
+    "#1C2320": "#C6C8C7"
+  },
   "fonts": {
     "heading": [
       "Alegreya",
@@ -31,12 +34,23 @@
     {
       "id": "index",
       "label": "Index",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers"
+        ]
+      }
     },
     {
       "id": "dense",
       "label": "Dense list",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers",
+          "excerpts"
+        ]
+      }
     }
   ],
   "imageShape": "4:3",

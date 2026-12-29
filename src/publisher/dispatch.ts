@@ -1,13 +1,10 @@
-// Getting work to the Publisher. The publish queue only carries nudges; publish_jobs rows are the
-// record, so the Cron Trigger re-sends what a lost message or a crashed run left behind.
+// Getting work to the Publisher when the request that asked for it could not (sendJob in ops.ts). The
+// publish queue only carries nudges; publish_jobs rows are the record, so the Cron Trigger re-sends what a lost message or a crashed run left behind.
 
 import { PUBLISH } from "../config";
 import { dispatchDueSchedules } from "../content/publish";
 import { isoBefore, nowIso } from "../lib/time";
-import { sendJob, type PublishMessage } from "./ops";
-
-/** The one Publisher of this site. */
-export const publisherStub = (env: Env) => env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
+import { publisherStub, sendJob, type PublishMessage } from "./ops";
 
 /**
  * Queue consumer: the messages are acknowledged once the Publisher has the work, which is when its

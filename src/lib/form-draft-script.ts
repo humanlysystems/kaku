@@ -2,7 +2,8 @@
 // page with only an error code, never their text (src/forms/common.ts), so the browser keeps the text
 // itself: written to sessionStorage as the form is sent, put back when the page opens again, and
 // dropped once the page says the form went through. A copy older than 10 minutes is
-// deleted, not put back: by then someone else may be using the browser. Without the script the form still works.
+// deleted, not put back: by then someone else may be using the browser. It also sends a form once when its
+// button is pressed twice. Without the script the form still works.
 
 /** The parts of the browser the script touches, named so a test can stand in for them. */
 export interface DraftField {
@@ -15,10 +16,11 @@ export interface DraftField {
 export interface DraftForm {
   id: string;
   elements: Iterable<DraftField>;
-  addEventListener(type: "submit", listener: () => void): void;
+  addEventListener(type: "submit", listener: (event: { preventDefault(): void }) => void): void;
 }
 
 export interface DraftPage {
+  addEventListener(type: "pageshow", listener: () => void): void;
   document: { querySelectorAll(selector: string): Iterable<DraftForm> };
   location: { pathname: string; hash: string };
   sessionStorage: { readonly length: number; key(index: number): string | null; getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
@@ -32,6 +34,8 @@ export function runFormDraftScript(page: DraftPage): void {
   const fields = ["name", "email", "body", "parent_id"];
   const wentThrough = ["#comment-sent", "#comment-waiting", "#message-sent"].includes(page.location.hash);
   const keepMs = 10 * 60_000;
+  // After this long without an answer the visitor may press the button again.
+  const answerMs = 60_000;
   const read = (key: string): { at: number; fields: Record<string, string> } | null => {
     try {
       const copy = JSON.parse(page.sessionStorage.getItem(key) ?? "null") as { at: number; fields: Record<string, string> } | null;
@@ -63,7 +67,10 @@ export function runFormDraftScript(page: DraftPage): void {
     } catch {
       // Storage is refused or holds something unreadable: the form stays as the page drew it.
     }
-    form.addEventListener("submit", () => {
+    let sentAt = 0;
+    form.addEventListener("submit", (event) => {
+      if (Date.now() - sentAt < answerMs) return event.preventDefault();
+      sentAt = Date.now();
       try {
         const sent = kept().filter((field) => field.type !== "radio" || field.checked);
         page.sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), fields: Object.fromEntries(sent.map((field) => [field.name, field.value])) }));
@@ -71,6 +78,8 @@ export function runFormDraftScript(page: DraftPage): void {
         // Storage is refused: the form is sent as usual, without a copy to put back.
       }
     });
+    // Back can show this page as it was left, with the form sent: it can be sent anew.
+    page.addEventListener("pageshow", () => (sentAt = 0));
   }
 }
 

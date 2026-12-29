@@ -24,8 +24,13 @@ export interface ImportFound {
   images: { count: number; bytes: number | null; place: string | null };
   comments: number;
   skipped: { type: string; count: number; titles: { title: string; date: string }[]; comments?: number }[];
+  /** Items an earlier import added; this one leaves them out. Imports made with Kaku 1.1.0 and before have no such list. */
+  alreadyHere?: { count: number; titles: string[] };
   example: { from: string; to: string } | null;
 }
+
+/** The items left out because an earlier import added them. */
+export const alreadyHereIn = (found: ImportFound) => found.alreadyHere ?? { count: 0, titles: [] };
 
 export interface ImportReport {
   items: { posts: number; pages: number; total: number; added: number; live: number; livePosts: number; livePages: number; publishedPosts: number; publishedPages: number };

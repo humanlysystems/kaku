@@ -3,13 +3,16 @@
 
 import { api, query } from "../api";
 import { type Child, h, replace, s } from "../dom";
-import { type ScreenContext, screenGuard } from "../router";
+import { href, type ScreenContext, screenGuard } from "../router";
 import { can } from "../session";
 import { chips, emptyState, errorMessage, linkButton, notice, pageHead } from "./ui";
 import { listSkeleton, newestLoad, whileLoading } from "./lists-loading";
+import { itemActions } from "./item-actions";
+import { moveToTrash, nameOf, TRASH_FILTER, type TrashList, trashView } from "./lists-trash";
 import { DEFAULT_PER_PAGE, pageInstead, PER_PAGE_CHOICES, pager } from "./lists-pager";
 import { intParam, listPath, onChipClick, type QueryValues, writeListQuery } from "./lists-query";
 import { inlineSelect, searchBox } from "./lists-search";
+import { rowMenu } from "./row-menu";
 
 export type EntryStatus = "draft" | "scheduled" | "published";
 
@@ -51,7 +54,7 @@ export interface EntryList {
   total: number;
   page: number;
   pageSize: number;
-  counts: Partial<Record<"all" | EntryStatus | typeof PINNED_FILTER, number>>;
+  counts: Partial<Record<"all" | EntryStatus | typeof PINNED_FILTER | typeof TRASH_FILTER, number>>;
 }
 
 interface MenuLink {
@@ -90,6 +93,10 @@ export interface EntryListConfig {
   before?: Child;
   /** How the empty list says where the first entry comes from, when there is no New button. */
   firstHint?: string;
+  /** Where Edit in a row's menu goes. */
+  editPath: (row: EntryRow) => string;
+  /** Opens a row on this screen instead, as Notes does in its box. */
+  openHere?: (row: EntryRow) => Promise<unknown>;
   /** Hands the screen a way to load the list again after it changed an entry. */
   connect?: (reload: () => Promise<void>) => void;
   statuses: { value: "all" | EntryStatus | typeof PINNED_FILTER; label: string }[];
@@ -134,26 +141,47 @@ async function loadLookups(config: EntryListConfig): Promise<ListLookups> {
 }
 
 const fetchList = (type: string, state: ListState) =>
-  api.get<EntryList>(`/entries${query({ type, status: state.status === "all" ? undefined : state.status, q: state.q, section: state.section, category: state.category, page: state.page, perPage: state.perPage })}`);
+  api.get<EntryList>(
+    `/entries${query({ type, status: state.status === "all" ? undefined : state.status, ...(state.status === TRASH_FILTER ? {} : { q: state.q, section: state.section, category: state.category }), page: state.page, perPage: state.perPage })}`,
+  );
 
 function statusChips(config: EntryListConfig, state: ListState, counts: EntryList["counts"], choose: (status: string) => void): HTMLElement {
-  const items = config.statuses.map((status) => ({
+  const filters = [...config.statuses, { value: TRASH_FILTER, label: "Trash" } as const];
+  const items = filters.map((status) => ({
     label: status.label,
     count: counts[status.value] ?? 0,
     to: listPath({ ...state, status: status.value, page: 1 }, DEFAULTS),
     current: state.status === status.value,
   }));
   const nav = chips(`Filter ${config.many} by status`, items);
-  onChipClick(nav, (index) => choose(config.statuses[index]?.value ?? "all"));
+  onChipClick(nav, (index) => choose(filters[index]?.value ?? "all"));
   return nav;
 }
 
-function table(config: EntryListConfig, rows: EntryRow[], lookups: ListLookups): HTMLElement {
+/** The "…" menu at the end of a row (gallery-trash-publish mockup). */
+function actionsCell(config: EntryListConfig, row: EntryRow, reload: () => Promise<unknown>): HTMLElement {
+  const { openHere } = config;
+  const cell = h("td", { class: "lists-actions" });
+  const run = itemActions(`${config.type}/${row.id}`, cell, reload);
+  const dots = rowMenu(nameOf(config, row), () => [
+    {
+      label: "Edit",
+      href: href(config.editPath(row)),
+      ...(openHere ? { onPick: (event: MouseEvent) => (event.preventDefault(), void run(dots, () => openHere(row))) } : {}),
+    },
+    ...(row.status === "published" ? [{ label: "View on site", href: row.live_path, newTab: true }] : []),
+    { label: "Move to trash", danger: true, onPick: () => void run(dots, () => moveToTrash(config, row.id, reload)) },
+  ]);
+  cell.append(dots);
+  return cell;
+}
+
+function table(config: EntryListConfig, rows: EntryRow[], lookups: ListLookups, reload: () => Promise<unknown>): HTMLElement {
   return h(
     "table",
     { class: "tbl" },
-    h("thead", {}, h("tr", {}, config.columns.map((column) => h("th", { scope: "col", class: column.className }, column.label)))),
-    h("tbody", {}, rows.map((row) => h("tr", {}, config.columns.map((column) => column.cell(row, lookups))))),
+    h("thead", {}, h("tr", {}, config.columns.map((column) => h("th", { scope: "col", class: column.className }, column.label)), h("th", { scope: "col", class: "lists-col-actions" }, h("span", { class: "vh" }, "Actions")))),
+    h("tbody", {}, rows.map((row) => h("tr", {}, config.columns.map((column) => column.cell(row, lookups)), actionsCell(config, row, reload)))),
   );
 }
 
@@ -172,23 +200,29 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
   const summary = h("span", { class: "lists-summary" });
   const results = h("section", { class: ["panel", "lists-table"], "aria-label": config.title });
 
+  const trash = h("div", { class: "trash-view" });
+  const filters = h("div", { class: "toolbar-group" });
+  const note = h("p", { class: "lists-note" }, config.note);
+
+  const pagerFor = (data: EntryList) => ({
+    total: data.total,
+    page: state.page,
+    perPage: state.perPage,
+    noun: config.many,
+    label: `Pages of ${config.many}`,
+    pathFor: (page: number) => listPath({ ...state, page }, DEFAULTS),
+    onPage: (page: number) => change({ page }, "push"),
+    onPerPage: (perPage: number) => change({ perPage, page: 1 }, "push"),
+  });
+
   const show = (data: EntryList) => {
+    const inTrash = state.status === TRASH_FILTER;
+    trash.hidden = !inTrash;
+    for (const part of [results, filters, note]) part.hidden = inTrash;
     if (config.summary) summary.textContent = config.summary(data.counts);
     replace(chipsHolder, statusChips(config, state, data.counts, (status) => change({ status, page: 1 }, "push")));
-    replace(
-      results,
-      h("div", { class: "panel-scroll" }, data.entries.length ? table(config, data.entries, lookups) : emptyRows(config, state)),
-      pager({
-        total: data.total,
-        page: state.page,
-        perPage: state.perPage,
-        noun: config.many,
-        label: `Pages of ${config.many}`,
-        pathFor: (page) => listPath({ ...state, page }, DEFAULTS),
-        onPage: (page) => change({ page }, "push"),
-        onPerPage: (perPage) => change({ perPage, page: 1 }, "push"),
-      }),
-    );
+    if (inTrash) replace(trash, trashView(config, data as unknown as TrashList, load, pagerFor(data)));
+    else replace(results, h("div", { class: "panel-scroll" }, data.entries.length ? table(config, data.entries, lookups, load) : emptyRows(config, state)), pager(pagerFor(data)));
   };
 
   const stillHere = screenGuard();
@@ -210,7 +244,7 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
         const data = await read(isNewest);
         if (isNewest()) show(data);
       } catch (error) {
-        if (isNewest()) replace(results, notice(errorMessage(error), "danger"));
+        if (isNewest()) replace(state.status === TRASH_FILTER ? trash : results, notice(errorMessage(error), "danger"));
       } finally {
         if (isNewest()) results.removeAttribute("aria-busy");
       }
@@ -222,21 +256,18 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
     void load();
   };
 
-  const toolbar = () =>
-    h(
-      "div",
-      { class: "toolbar" },
-      chipsHolder,
-      h(
-        "div",
-        { class: "toolbar-group" },
+  const toolbar = () => {
+    filters.append(
+      ...[
         searchBox(`Search ${config.many}`, state.q, (q) => change({ q, page: 1 }, "replace")),
         config.filters && can("menusTheme")
           ? inlineSelect("Section", state.section, [{ value: "", label: "All" }, ...lookups.sections.filter((section) => section.type === "post").map((section) => ({ value: section.path, label: section.name }))], (section) => change({ section, page: 1 }, "push"))
           : null,
         config.filters ? inlineSelect("Category", state.category, [{ value: "", label: "All" }, ...lookups.categories.map((term) => ({ value: term.slug, label: term.name }))], (category) => change({ category, page: 1 }, "push")) : null,
-      ),
+      ].filter((part): part is HTMLElement => part !== null),
     );
+    return h("div", { class: "toolbar" }, chipsHolder, filters);
+  };
 
   const head = (): Child => pageHead(config.title, { actions: [config.newLabel && config.newPath ? linkButton(config.newLabel, config.newPath, { icon: "plus" }) : summary] });
   config.connect?.(load);
@@ -246,7 +277,7 @@ export function entryListScreen(config: EntryListConfig, context: ScreenContext)
       if (!stillHere()) return;
       lookups = loaded;
       show(data);
-      loading.done(head(), config.before ?? null, toolbar(), results, h("p", { class: "lists-note" }, config.note));
+      loading.done(head(), config.before ?? null, toolbar(), results, trash, note);
     })
     .catch((error: unknown) => loading.done(head(), notice(errorMessage(error), "danger")));
   return loading.element;

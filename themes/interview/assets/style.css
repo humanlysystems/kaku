@@ -305,7 +305,7 @@ main:focus { outline: none; }
 /* The end of a post. */
 .post-foot { margin: 48px 0 0 var(--gutter-mark); display: flex; flex-direction: column; gap: 24px; }
 .byline { font-size: 0.875rem; font-style: italic; color: var(--ink-soft); }
-.byline a { color: var(--ink); }
+.byline a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.875rem; }
 .tags a { display: inline-block; padding: 5px 12px; border: 1px solid var(--chip-line); background: var(--card); color: var(--ink-soft); }
 .tags a:hover { text-decoration: none; border-color: var(--ink); color: var(--ink); }

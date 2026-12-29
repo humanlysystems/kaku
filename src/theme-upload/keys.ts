@@ -21,6 +21,9 @@ export function parseUploadedThemeKey(value: string): UploadedThemeRef | null {
   return match ? { themeId: match[1]!, versionId: match[2]! } : null;
 }
 
+/** The name a theme's own choices are kept under: every version of an uploaded theme shares them. */
+export const themeChoicesKey = (theme: string): string => parseUploadedThemeKey(theme)?.themeId ?? theme;
+
 export const isUploadedThemeKey = (value: string): value is UploadedThemeKey => KEY.test(value);
 
 /** The R2 folder that holds one version: themes/<theme>/<version>/, as docs/design.md names it. */

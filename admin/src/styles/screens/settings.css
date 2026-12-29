@@ -99,6 +99,14 @@ textarea.set-input { height: auto; }
 .set-choice-panel { margin-block: 10px 0; margin-inline: 30px 0; display: flex; flex-direction: column; gap: 8px; }
 .set-choice-panel .set-row { padding-inline: 0; border-bottom: 0; }
 
+/* Reading: the theme's own home page, the last row of the card (home-projects-guide mockup). */
+.set-theme-home { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-top: 1px solid var(--line-soft); }
+.set-theme-home .btn2 { flex: none; }
+@media (max-width: 760px) {
+  .set-theme-home { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .set-theme-home .btn2 { min-height: 44px; }
+}
+
 /* The home page's blocks: a list put in order by dragging (components/sortable-list.ts). */
 .sort-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; position: relative; }
 .sort-row { background: var(--muted-soft); border: 0; border-radius: 10px; min-height: 52px; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s, background 0.15s; }
@@ -115,7 +123,6 @@ body.sort-dragging { cursor: grabbing; user-select: none; }
 .set-block-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 
 /* Reading: sections, their Edit section dialog, and Sharing. */
-.set-hint-empty { color: var(--line-strong); }
 .set-light { font-weight: 400; color: var(--text-3); }
 .set-locked:disabled { background: var(--ground); color: var(--text-3); }
 .set-dialog-section { width: min(420px, calc(100vw - 32px)); border-radius: 18px; }
@@ -188,6 +195,8 @@ body.sort-dragging { cursor: grabbing; user-select: none; }
 
 @media (max-width: 720px) {
   .set-row { flex-wrap: wrap; }
+  /* A switch, and a block's Edit and remove buttons, stay beside their label however long its hint is. */
+  .set-row:has(> .switch), .sort-row { flex-wrap: nowrap; }
   .set-control, .set-control-wide, .set-control:has(> .set-input-narrow) { width: 100%; }
   .set-control:has(> select) { max-width: 100%; }
   .set-form .set-input { text-align: left; }

@@ -2,6 +2,7 @@
 // what is on the site, SEO health, what is coming up, recent activity and drafts to finish. Everything
 // here is read from Kaku's own tables; visitor numbers and Cloudflare usage are not.
 
+import { neverSavedSql } from "../content/entries";
 import { entryTitle, FROZEN_TITLE_COLUMNS_SQL } from "../content/note";
 import { dayKey, monthKey, zoneOffsetMinutes } from "../lib/month";
 import { nowIso } from "../lib/time";
@@ -70,8 +71,8 @@ async function periodCounts(db: D1Database, viewer: Viewer, window: Window, time
   const published = window.keyOf("published_at");
   const [publishedRows, draftRows, draftTotals] = await Promise.all([
     all<{ k: string; n: number }>(db.prepare(`SELECT ${published} AS k, COUNT(*) AS n FROM entries WHERE status = 'published' AND deleted_at IS NULL AND published_at IS NOT NULL AND ${published} >= ?${mine} GROUP BY k`).bind(window.previousFirst, ...mineBinding)),
-    all<{ k: string; n: number }>(db.prepare(`SELECT ${window.keyOf("created_at")} AS k, COUNT(*) AS n FROM entries WHERE status = 'draft' AND deleted_at IS NULL AND ${window.keyOf("created_at")} >= ?${mine} GROUP BY k`).bind(window.keys[0], ...mineBinding)),
-    db.prepare(`SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM entries WHERE status = 'draft' AND deleted_at IS NULL${mine}`).bind(...mineBinding).first<{ n: number; oldest: string | null }>(),
+    all<{ k: string; n: number }>(db.prepare(`SELECT ${window.keyOf("created_at")} AS k, COUNT(*) AS n FROM entries WHERE status = 'draft' AND deleted_at IS NULL AND NOT ${neverSavedSql()} AND ${window.keyOf("created_at")} >= ?${mine} GROUP BY k`).bind(window.keys[0], ...mineBinding)),
+    db.prepare(`SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM entries WHERE status = 'draft' AND deleted_at IS NULL AND NOT ${neverSavedSql()}${mine}`).bind(...mineBinding).first<{ n: number; oldest: string | null }>(),
   ]);
   const first = window.keys[0]!;
   return {
@@ -276,7 +277,7 @@ async function upcoming(db: D1Database, viewer: Viewer) {
 async function draftsToFinish(db: D1Database, viewer: Viewer) {
   const mine = viewer.seesAll ? "" : " AND created_by = ?";
   return all<{ id: string; type: EntryKind; title: string; updatedAt: string }>(
-    db.prepare(`SELECT id, type, ${LIST_TITLE} AS title, updated_at AS updatedAt FROM entries WHERE status = 'draft' AND deleted_at IS NULL${mine} ORDER BY updated_at DESC LIMIT ?`).bind(...(viewer.seesAll ? [] : [viewer.userId]), DRAFTS_LIMIT),
+    db.prepare(`SELECT id, type, ${LIST_TITLE} AS title, updated_at AS updatedAt FROM entries WHERE status = 'draft' AND deleted_at IS NULL AND NOT ${neverSavedSql()}${mine} ORDER BY updated_at DESC LIMIT ?`).bind(...(viewer.seesAll ? [] : [viewer.userId]), DRAFTS_LIMIT),
   );
 }
 

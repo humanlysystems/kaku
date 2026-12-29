@@ -26,9 +26,10 @@ async function openReadingAs(email: string, before?: (cookie: string, settings: 
   const cookie = await signedInAs(email, "owner");
   apiModule.apiConfig.base = "/ctrl/api";
   vi.stubGlobal("fetch", (path: string, init: { method: string; body?: string }) => call(path, { method: init.method, cookie, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}) }));
-  const readSettings = async () => ((await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups }).settings;
+  const readAll = async () => (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups; theme: object };
+  const readSettings = async () => (await readAll()).settings;
   if (before) await before(cookie, await readSettings());
-  const tab = reading.readingTab(await readSettings());
+  const tab = reading.readingTab(await readAll());
   if (waitForLookups) await settle();
   const root = tab.element as unknown as FakeElement;
   const save = () => tab.save!(new FakeElement("button") as unknown as never);
@@ -175,5 +176,52 @@ describe("unsaved changes in Settings", () => {
       page.querySelectorAll = querySelectorAll;
       session.me = person;
     }
+  });
+});
+
+describe("the theme’s own home page (home-projects-guide mockup)", () => {
+  const WORK = { path: "/work", name: "Work", type: "project", layout: "grid", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true };
+  const own = [{ kind: "latest", section: "/blog", count: 3 }, { kind: "notes", count: 3 }];
+  const withOwnHome = (extra: object = {}) => async (cookie: string, settings: SettingsGroups) => {
+    const sections = [...settings.reading.sections.filter((section) => section.path !== "/work"), WORK];
+    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...settings.reading, sections, home: own, homeShows: { kind: "mix" }, ...extra } })).status).toBe(200);
+  };
+  const row = (root: FakeElement) => root.querySelector(".set-theme-home")!;
+  const useIt = (root: FakeElement) => row(root).querySelector("button")!.click();
+  const blocks = (root: FakeElement) => root.querySelectorAll("button.sort-handle").map((handle) => handle.dataset.name);
+  const undo = () => body.querySelectorAll(".toast-undo").at(-1)!.click();
+
+  it("offers the theme’s home page, names what is on it, and saves it only with Save changes", async () => {
+    const { root, save, readSettings } = await openReadingAs("theme-home-use@site.example", withOwnHome());
+    expect(row(root).hidden).toBe(false);
+    expect(row(root).textContent).toBe("Minimal’s own home pageIntro, Latest from Blog, ProjectsUse it");
+    useIt(root);
+    expect(row(root).hidden).toBe(true);
+    expect(blocks(root)).toEqual(["Intro", "Latest from Blog", "Projects from Work"]);
+    expect(body.textContent).toContain("Your home page now follows Minimal. Save changes to put it on your site.");
+    expect((await readSettings()).reading.home).toEqual(own);
+    expect(await save()).toBe(true);
+    // The owner’s number of posts stays.
+    expect((await readSettings()).reading.home).toEqual([{ kind: "intro" }, { kind: "latest", section: "/blog", count: 3 }, { kind: "projects", section: "/work" }]);
+  });
+
+  it("picks Your own mix, and Undo puts back the choice and the blocks", async () => {
+    const { root } = await openReadingAs("theme-home-undo@site.example", withOwnHome({ homeShows: { kind: "latest", section: "/blog" } }));
+    useIt(root);
+    expect(radio(root, "mix").checked).toBe(true);
+    undo();
+    expect(radio(root, "latest").checked).toBe(true);
+    expect(blocks(root)).toEqual(["Latest from Blog", "Notes"]);
+    expect(row(root).hidden).toBe(false);
+  });
+
+  it("shows only while the home page differs from the theme’s", async () => {
+    const { root } = await openReadingAs("theme-home-same@site.example", withOwnHome({ home: [{ kind: "intro" }, { kind: "latest", section: "/blog", count: 9 }, { kind: "projects", section: "/work" }] }));
+    expect(row(root).hidden).toBe(true);
+    const handle = root.querySelectorAll("button.sort-handle")[0]!;
+    press(handle, " ");
+    press(handle, "ArrowDown");
+    press(handle, " ");
+    expect(row(root).hidden).toBe(false);
   });
 });

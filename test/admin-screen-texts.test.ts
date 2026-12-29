@@ -58,9 +58,17 @@ describe("an import's Done screen", () => {
   it("speaks of one post as one", async () => {
     const says = async (titles: string[]) => (await done(view("done", {}, { redirects: { items: titles.length }, lists: { changed: titles, unreadable: titles, drafted: titles.map((title) => ({ title, reason: "members" })) } }))).textContent!;
     const one = await says(["Harbour"]);
-    for (const text of ["1 post or page", "It was for members", "The rest of the post", "Its text could not be read, or is longer than the editor takes, so it came in empty."]) expect(one).toContain(text);
+    for (const text of ["1 post or page", "It was for members", "cannot run them. The rest is as it was.", "Its text could not be read, or is longer than the editor takes, so it came in empty."]) expect(one).toContain(text);
     const two = await says(["Harbour", "Hills"]);
-    for (const text of ["2 posts and pages", "They were for members", "The rest of each post", "so they came in empty."]) expect(two).toContain(text);
+    for (const text of ["2 posts and pages", "They were for members", "The rest of each one is as it was.", "so they came in empty."]) expect(two).toContain(text);
+  });
+
+  it("names what an earlier import had added, and stays silent for an import made before Kaku kept that list", async () => {
+    const state = view("done", {});
+    expect((await done(state)).textContent).not.toContain("already here");
+    const again = { ...state, found: { ...state.found, alreadyHere: { count: 3, titles: ["Harbour", ""] } } };
+    const text = (await done(again)).textContent!;
+    for (const part of ["Skipped, 3 items", "3 already here", "They were left as they are.", "Harbour", "(untitled)", "and 1 more"]) expect(text).toContain(part);
   });
 
   it("counts all images that were not copied, with a row for each reason and what the list leaves out", async () => {

@@ -2,7 +2,7 @@
 // running theme code, so every field is checked here, with a message naming the field. See
 // docs/design.md, "What a theme is made of".
 
-import { THEME_CATEGORIES, type ThemeManifest } from "../render/types";
+import { LAYOUT_DETAILS, THEME_CATEGORIES, type ThemeManifest } from "../render/types";
 import { TemplateError } from "./errors";
 import { MAX_THEME_OPTIONS } from "./limits";
 
@@ -31,6 +31,13 @@ function oneOf<T extends string>(problems: Problems, name: string, value: unknow
   if (!allowed.includes(value as T)) problems.push(`${name} must be one of ${allowed.join(", ")}.`);
 }
 
+function checkHides(problems: Problems, name: string, hides: unknown): void {
+  if (hides === undefined) return;
+  const isDetail = (detail: unknown) => (LAYOUT_DETAILS as readonly unknown[]).includes(detail);
+  const valid = isRecord(hides) && Object.entries(hides).every(([type, details]) => ["post", "project"].includes(type) && isTextList(details, isDetail));
+  if (!valid) problems.push(`${name} must map post or project to a list of ${LAYOUT_DETAILS.join(", ")}.`);
+}
+
 function checkLayouts(problems: Problems, layouts: unknown): void {
   if (!Array.isArray(layouts) || layouts.length === 0) return void problems.push("layouts must list at least one layout.");
   const ids = new Set<string>();
@@ -43,6 +50,7 @@ function checkLayouts(problems: Problems, layouts: unknown): void {
     else ids.add(layout.id);
     if (!isText(layout.label)) problems.push(`${name}.label must be a short text.`);
     oneOf(problems, `${name}.kind`, layout.kind, ["photo", "text"]);
+    checkHides(problems, `${name}.hides`, layout.hides);
     if (layout.options === undefined) return;
     if (!isRecord(layout.options)) return void problems.push(`${name}.options must map each option to its values.`);
     for (const [option, values] of Object.entries(layout.options)) {

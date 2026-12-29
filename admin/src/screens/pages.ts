@@ -19,11 +19,11 @@ function menuPlaces(row: EntryRow, lookups: ListLookups): string {
 }
 
 const COLUMNS: Column[] = [
-  { label: "Page", cell: (row) => h("th", { scope: "row" }, h("a", { class: "lists-title", href: href(`/pages/${row.id}`) }, row.title || "Untitled")) },
-  { label: "Address", cell: (row) => h("td", { class: ["mono", "muted"] }, row.live_path) },
+  { label: "Page", cell: (row) => h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(`/pages/${row.id}`) }, h("span", { class: "lists-title" }, row.title || "Untitled"), h("span", { class: "lists-phone" }, row.live_path), h("span", { class: "lists-phone" }, formatDayMonth(row.updated_at)))) },
+  { label: "Address", cell: (row) => h("td", { class: ["mono", "muted", "lists-wide"] }, row.live_path) },
   { label: "Status", cell: (row) => h("td", {}, statusPill(row.status)) },
-  { label: "In menu", cell: (row, lookups) => h("td", { class: "lists-menu" }, menuPlaces(row, lookups)) },
-  { label: "Updated", cell: (row) => h("td", { class: "muted" }, formatDayMonth(row.updated_at)) },
+  { label: "In menu", cell: (row, lookups) => h("td", { class: ["lists-menu", "lists-wide"] }, menuPlaces(row, lookups)) },
+  { label: "Updated", cell: (row) => h("td", { class: ["muted", "lists-wide"] }, formatDayMonth(row.updated_at)) },
 ];
 
 const screen: Screen = {
@@ -42,6 +42,7 @@ const screen: Screen = {
           { value: "published", label: "Published" },
           { value: "draft", label: "Drafts" },
         ],
+        editPath: (row) => `/pages/${row.id}`,
         filters: false,
         columns: COLUMNS,
         note: "Pages have no date, section or tags, and each has its own address such as /now. They open in the same editor as posts; their Publish step asks for the menu place and width instead. To show a page under another one, drag it right in Appearance › Menus.",

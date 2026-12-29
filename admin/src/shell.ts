@@ -1,6 +1,7 @@
 // The frame around every signed-in screen: the rail on the left and the screen beside it. On a phone the
 // rail is a bar at the top and one at the bottom, with the screen between them.
 
+import { SESSION_CHANNEL } from "../../src/config";
 import { api, apiConfig, ApiError } from "./api";
 import { colourSwitch, type ColourSwitch, saveColours } from "./components/colour-switch";
 import { loadMaintenance, maintenanceNotice } from "./components/maintenance";
@@ -120,9 +121,6 @@ export function rail(active: string | undefined): { element: HTMLElement; menus:
   );
   return { element, menus, colours };
 }
-
-/** Other open admin tabs hear about a log-out here and leave signed-in screens at once. */
-export const SESSION_CHANNEL = "kaku-session";
 
 /**
  * Asks about unsaved work before anything ends, so Cancel means still signed in. Logs out on the server first. If that request fails the session is still open, so the person

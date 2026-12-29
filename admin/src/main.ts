@@ -5,6 +5,7 @@ import "./styles/app.css";
 import "./styles/screens/pins-feeds-redirects.css";
 import "./styles/screens/import.css";
 import "./styles/screens/theme-upload.css";
+import { SESSION_CHANNEL } from "../../src/config";
 import { apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { freeHolds } from "./holds";
@@ -16,7 +17,7 @@ import { applyTheme, currentTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_
 import { confirmDialog } from "./components/ui";
 import { loadMaintenance } from "./components/maintenance";
 import { pendingCode } from "./components/pending-code";
-import { mountScreen, redrawRail, refreshMaintenanceNotice, SESSION_CHANNEL } from "./shell";
+import { mountScreen, redrawRail, refreshMaintenanceNotice } from "./shell";
 
 const PUBLIC_PATHS = ["/login", "/login/code", "/invite", "/confirm-email"];
 

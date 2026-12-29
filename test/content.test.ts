@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { KEEP, MEDIA_LIMITS } from "../src/config";
+import { KEEP, MEDIA_LIMITS, RATE_LIMITS } from "../src/config";
+import { rateLimit } from "../src/limiter";
 import { sniffMedia } from "../src/media/sniff";
 import { call, signedInAs } from "./helpers";
 import { plain } from "./body";
@@ -24,6 +25,24 @@ const png = (width: number, height: number): Uint8Array => {
 };
 const GIF_1X1 = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
 const jpeg = (width: number, height: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+/** The same JPEG with an Exif block that says how a viewer turns it (tag 0x0112), in either byte order. */
+function photoTurned(orientation: number, bigEndian: boolean): Uint8Array {
+  const exif = new Uint8Array(36);
+  const view = new DataView(exif.buffer);
+  view.setUint16(0, 0xffe1);
+  view.setUint16(2, 34);
+  exif.set(new TextEncoder().encode("Exif\0\0"), 4);
+  exif.set(new TextEncoder().encode(bigEndian ? "MM" : "II"), 10);
+  view.setUint16(12, 42, !bigEndian);
+  view.setUint32(14, 8, !bigEndian);
+  view.setUint16(18, 1, !bigEndian);
+  view.setUint16(20, 0x0112, !bigEndian);
+  view.setUint16(22, 3, !bigEndian);
+  view.setUint32(24, 1, !bigEndian);
+  view.setUint16(28, orientation, !bigEndian);
+  const plain = jpeg(1200, 800);
+  return new Uint8Array([...plain.subarray(0, 2), ...exif, ...plain.subarray(2)]);
+}
 const webp = (width: number, height: number): Uint8Array => {
   const bytes = new Uint8Array(30);
   bytes.set(new TextEncoder().encode("RIFF"), 0);
@@ -39,6 +58,11 @@ describe("media type and size checks", () => {
     expect(sniffMedia(png(640, 480))).toMatchObject({ kind: "png", width: 640, height: 480 });
     expect(sniffMedia(GIF_1X1)).toMatchObject({ kind: "gif", width: 1, height: 1, frames: 1 });
     expect(sniffMedia(jpeg(1200, 800))).toMatchObject({ kind: "jpeg", width: 1200, height: 800 });
+    // An upright phone photo is stored on its side with a note to turn it: its size is the one it is shown at.
+    for (const bigEndian of [true, false]) {
+      expect(sniffMedia(photoTurned(6, bigEndian))).toMatchObject({ width: 800, height: 1200 });
+      expect(sniffMedia(photoTurned(3, bigEndian))).toMatchObject({ width: 1200, height: 800 });
+    }
     expect(sniffMedia(webp(600, 400))).toMatchObject({ kind: "webp", width: 600, height: 400 });
     expect(() => sniffMedia(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toThrow("SVG");
     expect(() => sniffMedia(png(MEDIA_LIMITS.maxDimension + 1, 10))).toThrow("at most");
@@ -193,6 +217,15 @@ describe("media library", () => {
     expect(await put({ alt: "Mine", was: ["Theirs", "Mine"] })).toBe(200);
     expect(await stored()).toEqual({ alt: "Mine", logged: 2 });
     for (const was of ["Mine", Array(11).fill("Mine"), [1]]) expect(await put({ alt: "Other", was })).toBe(400);
+  });
+
+  it("counts uploaded files against the hourly limit, and not the sized copies of a picture", async () => {
+    const email = "uploads-a-lot@site.example";
+    const uploader = await signedInAs(email, "editor");
+    const { media } = await json<{ media: { id: string } }>(await call("/ctrl/api/media?filename=wide.png&place=library", { raw: png(2400, 1600), cookie: uploader }));
+    for (let file = 1; file < RATE_LIMITS.upload.limit; file++) await rateLimit(env, "upload", [{ email }]);
+    expect((await call("/ctrl/api/media?filename=more.png&place=library", { raw: png(64, 64), cookie: uploader })).status).toBe(429);
+    expect((await call(`/ctrl/api/media/${media.id}/variants/1200`, { raw: webp(1200, 800), cookie: uploader })).status).toBe(200);
   });
 
   it("filters images without alt text and reports library totals", async () => {

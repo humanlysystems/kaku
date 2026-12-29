@@ -17,7 +17,7 @@ async function publishPost(cookie: string, title: string, slug: string): Promise
 
 /** The text of every stylesheet the page links under the preview's address. */
 async function stylesheetsOf(page: string, cookie: string): Promise<string> {
-  const links = [...page.matchAll(/href="(\/ctrl\/preview-styles\/[a-f0-9]{20}\.css)"/g)].map((match) => match[1]!);
+  const links = [...page.matchAll(/href="(\/ctrl\/preview-styles\/[a-z0-9-]+\/[a-f0-9]{20}\.css)"/g)].map((match) => match[1]!);
   expect(links).toHaveLength(2);
   const sheets = await Promise.all(links.map(async (link) => {
     const sheet = await call(link, { cookie });

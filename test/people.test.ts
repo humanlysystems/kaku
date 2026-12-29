@@ -59,6 +59,20 @@ describe("Manage a user", () => {
     }
   });
 
+  it("asks for a recent sign-in before logging someone out everywhere, and ends nothing without one", async () => {
+    const boss = await signedInAs("log-out-boss@site.example", "owner");
+    const other = await signedInAs("log-out-other@site.example", "editor");
+    const id = (await json<{ user: { id: string } }>(await call("/ctrl/api/me", { cookie: other }))).user.id;
+    const logOut = () => call(`/ctrl/api/users/${id}/log-out-everywhere`, { cookie: boss, body: {} });
+    const signedInAt = (at: number) => env.DB.prepare("UPDATE sessions SET authenticated_at = ? WHERE user_id = (SELECT id FROM users WHERE email = 'log-out-boss@site.example')").bind(new Date(at).toISOString()).run();
+    await signedInAt(Date.now() - 3600_000);
+    expect((await logOut()).status).toBe(403);
+    expect((await call("/ctrl/api/me", { cookie: other })).status).toBe(200);
+    await signedInAt(Date.now());
+    expect((await logOut()).status).toBe(200);
+    expect((await call("/ctrl/api/me", { cookie: other })).status).toBe(401);
+  });
+
   it("lets an owner step down, ending their own sessions", async () => {
     await signedInAs("stays-owner@site.example", "owner");
     const cookie = await signedInAs("steps-down@site.example", "owner");

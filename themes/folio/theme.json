@@ -28,7 +28,16 @@
     {
       "id": "contents",
       "label": "Contents",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers",
+          "excerpts"
+        ],
+        "project": [
+          "covers"
+        ]
+      }
     }
   ],
   "imageShape": "4:3",

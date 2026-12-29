@@ -315,16 +315,22 @@ describe("two at once", () => {
     expect(toasts()).toContain("Not stored.");
   });
 
-  it("send the second order of the projects with the versions the first one gave", async () => {
-    const { saveOrder } = await import("#admin/components/lists-projects");
-    const [a, b] = [{ id: "a", version: 1, menu_order: 0 }, { id: "b", version: 1, menu_order: 1 }];
-    const saves = [saveOrder([b!, a!]), saveOrder([a!, b!])];
-    for (let answered = 0; answered < 4; answered += 1) {
-      await vi.waitFor(() => expect(asked).toHaveLength(answered + 1));
-      asked[answered]!.answer({ version: (asked[answered]!.body.version as number) + 1 });
+  it("send the second order of the projects after the first, naming the one before it", async () => {
+    const { loadAllProjects, saveOrder } = await import("#admin/components/lists-projects");
+    const [a, b] = [{ id: "a" }, { id: "b" }];
+    const loaded = loadAllProjects();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0]!.answer({ entries: [a, b], total: 2 });
+    await loaded;
+    const saves = [saveOrder([b, a]), saveOrder([a, b])];
+    for (const nth of [1, 2]) {
+      await vi.waitFor(() => expect(asked).toHaveLength(nth + 1));
+      await pause();
+      expect(asked).toHaveLength(nth + 1);
+      asked[nth]!.answer({ ok: true });
     }
     await Promise.all(saves);
-    expect(asked.map((one) => `${one.path} v${String(one.body.version)} at ${String(one.body.menu_order)}`)).toEqual(["/entries/b v1 at 0", "/entries/a v1 at 1", "/entries/a v2 at 0", "/entries/b v2 at 1"]);
+    expect(asked.slice(1).map((one) => [one.path, one.body])).toEqual([["/entries/order", { ids: ["b", "a"], was: ["a", "b"] }], ["/entries/order", { ids: ["a", "b"], was: ["b", "a"] }]]);
   });
 });
 
@@ -378,6 +384,10 @@ describe("a project", () => {
     expect(toasts()).toContain("A link has no address the site can use");
     expect(waitingFor("/entries/p1/publish", "POST")).toEqual([]);
     expect(holder.querySelector(".pe-link")).not.toBeNull();
+    // The edit saves itself a moment later: the next test starts with no save on its way.
+    await vi.waitFor(() => expect(waitingFor("/entries/p1", "PUT")).toHaveLength(1), 2000);
+    waitingFor("/entries/p1", "PUT")[0]!.answer({ version: 2, updatedAt: entry.updated_at });
+    await pause();
   });
 
   it("is not published once it was left while saving", async () => {
@@ -404,23 +414,37 @@ describe("a project", () => {
     await vi.waitFor(() => expect(waitingFor("/entries/p1/publish", "POST")).toHaveLength(1));
   });
 
-  it("gives a project the version of its own save when it was moved again meanwhile", async () => {
-    const row = (id: string, menu_order: number) => ({ ...entry, id, menu_order });
-    const { holder } = await open(undefined, [row("a", 0), row("b", 1), row("p1", 2)]);
-    const up = () => holder.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Move Lamp up")!;
-    up().click();
-    await vi.waitFor(() => expect(waitingFor("/entries/p1", "PUT")).toHaveLength(1), 2000);
-    up().click();
-    waitingFor("/entries/p1", "PUT")[0]!.answer({ version: 7, updatedAt: "2026-12-27T00:00:01.000Z" });
-    await pause();
-    waitingFor("/entries/b", "PUT")[0]!.answer({ version: 2 });
-    await vi.waitFor(() => expect(waitingFor("/entries/a", "PUT")).toHaveLength(1));
-    expect(waitingFor("/entries/a", "PUT")[0]!.body).toMatchObject({ version: 1, menu_order: 1 });
-    // One order is stored after another: the next test starts with none waiting.
-    waitingFor("/entries/a", "PUT")[0]!.answer({ version: 2 });
-    await (await import("#admin/components/lists-projects")).orderSettled();
-    await vi.waitFor(() => expect(waitingFor("/entries/p1", "PUT")).toHaveLength(2), 2000);
-    waitingFor("/entries/p1", "PUT")[1]!.answer({ version: 8, updatedAt: "2026-12-27T00:00:02.000Z" });
+  it("is moved without saving its text, and shows the place it has when the order was not stored", async () => {
+    const row = (id: string) => ({ ...entry, id });
+    const { holder } = await open(undefined, [row("a"), row("b"), row("p1")]);
+    const place = () => holder.querySelector(".pe-position-text")!.textContent;
+    holder.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Move Lamp up")!.click();
+    await vi.waitFor(() => expect(waitingFor("/entries/order", "PUT")).toHaveLength(1));
+    expect(waitingFor("/entries/order", "PUT")[0]!.body).toEqual({ ids: ["a", "p1", "b"], was: ["a", "b", "p1"] });
+    expect(place()).toContain("2 of 3");
+    waitingFor("/entries/order", "PUT")[0]!.answer({ error: "conflict", message: "The projects changed." }, 409);
+    await vi.waitFor(() => expect(place()).toContain("3 of 3"));
+    expect(toasts()).toContain("The projects changed.");
+    expect(waitingFor("/entries/p1", "PUT")).toEqual([]);
+  });
+
+  it("is saved before it is moved when it is new, because the list has it from its first save on", async () => {
+    entry.slug = "draft-p1";
+    try {
+      const { holder } = await open(undefined, [{ ...entry, id: "a" }]);
+      expect(holder.querySelector(".pe-position-text")!.textContent).toContain("2 of 2");
+      holder.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Move Lamp up")!.click();
+      await vi.waitFor(() => expect(waitingFor("/entries/p1", "PUT")).toHaveLength(1));
+      expect(waitingFor("/entries/order", "PUT")).toEqual([]);
+      waitingFor("/entries/p1", "PUT")[0]!.answer({ version: 2, updatedAt: "2026-12-28T00:00:00.000Z" });
+      await vi.waitFor(() => expect(waitingFor("/entries/order", "PUT")).toHaveLength(1));
+      expect((waitingFor("/entries/order", "PUT")[0]!.body as { ids: string[] }).ids).toEqual(["p1", "a"]);
+      // Reads of the projects wait for a pending order, also those of the next test.
+      waitingFor("/entries/order", "PUT")[0]!.answer({ ok: true });
+      await pause();
+    } finally {
+      entry.slug = "lamp";
+    }
   });
 
   it("asks before it is left while its icon is on its way, which then changes nothing", async () => {
@@ -1375,9 +1399,9 @@ describe("the Publish step", () => {
 });
 
 describe("projects read while a new order is saved", () => {
-  it("wait for it, also when it fails, so they come with the versions it gave", async () => {
+  it("wait for it, also when it fails, so they come in the order it gave", async () => {
     const { loadAllProjects, saveOrder } = await import("#admin/components/lists-projects");
-    const saved = saveOrder([{ id: "a", version: 1, menu_order: 5 }]).catch(() => "failed");
+    const saved = saveOrder([{ id: "a" }]).catch(() => "failed");
     const rows = loadAllProjects();
     await pause();
     expect(asked.map((one) => one.method)).toEqual(["PUT"]);
@@ -1390,11 +1414,11 @@ describe("projects read while a new order is saved", () => {
 
   it("so does the project opened then", async () => {
     const { saveOrder } = await import("#admin/components/lists-projects");
-    const saved = saveOrder([{ id: "p1", version: 1, menu_order: 5 }]);
+    const saved = saveOrder([{ id: "p1" }]);
     (await import("#admin/screens/project-editor")).default.render(context({ id: "p1" }));
     await pause();
     expect(waitingFor("/entries/p1")).toEqual([]);
-    waitingFor("/entries/p1", "PUT")[0]!.answer({ version: 2 });
+    waitingFor("/entries/order", "PUT")[0]!.answer({ ok: true });
     await saved;
     await vi.waitFor(() => expect(waitingFor("/entries/p1")).toHaveLength(1));
   });
@@ -1657,7 +1681,7 @@ describe("a list drawn again while an action on one of its items is under way", 
     const { versionsTab } = await import("#admin/components/settings-versions");
     const open = async () => {
       const tab = versionsTab().element as FakeElement;
-      const live = () => tab.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Make v2 live")!;
+      const live = () => tab.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Make live: v2")!;
       await vi.waitFor(() => expect(live()).toBeDefined());
       return live;
     };
@@ -1705,6 +1729,26 @@ describe("a list drawn again while an action on one of its items is under way", 
     waitingFor("/media/m9")[0]!.answer({ usedIn: [] });
     await pause(20);
     expect(named(left, "Move to trash")).toBeUndefined();
+  });
+
+  it("says a file is unused anywhere to someone who sees everyone's posts, and in their own to an author", async () => {
+    const { mediaDetail } = await import("#admin/components/media-detail");
+    const signedIn = session.me;
+    const file = { id: "m10", alt: "", url: "/media/b.jpg", folder: "library", filename: "b.jpg", mime: "image/jpeg", variants: [], bytes: 10, width: 1, height: 1, uploaded_by: "asha" };
+    const unusedFor = async (role: string) => {
+      session.me = { ...signedIn, role };
+      const panel = mediaDetail(file, { moved: () => undefined }) as FakeElement;
+      waitingFor("/media/m10").at(-1)!.answer({ usedIn: [] });
+      await vi.waitFor(() => expect(panel.textContent).toContain("Not used in any"));
+      return panel.textContent.includes("of yours");
+    };
+    try {
+      expect(await unusedFor("owner")).toBe(false);
+      expect(await unusedFor("editor")).toBe(false);
+      expect(await unusedFor("author")).toBe(true);
+    } finally {
+      session.me = signedIn;
+    }
   });
 
   it("draws no list whose screen was left before its answer came", async () => {
@@ -1863,7 +1907,7 @@ describe("a list drawn again while an action on one of its items is under way", 
     reply = ({ method, path }) =>
       method !== "GET" ? null : path === "/site-versions" ? { versions: [version(3, "live"), version(2, "replaced"), version(1, "replaced")] } : path === "/maintenance" ? { on: true, since: null, publishing: false, recoveryNumber } : path === "/me" ? { user: { id: api.pageOwner.id, passkeys: 1 }, codesAllowed: false, signedInAgoMs: 0 } : { added: ["/kept-old", "/back"], removed: ["/own-page", "/off"], changed: ["/here", "/"], entries: [change("Off", "/off", "goes"), change("Card", "/card", "goes"), change("Kept", "/kept-old", "text"), change("Back", "/back", "comes"), change("Here", "/here", "text"), change("Project", "/own-page", "text")], menus: [] };
     const tab = (await import("#admin/components/settings-versions")).versionsTab().element as FakeElement;
-    const live = (name: string) => tab.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === `Make ${name} live`)!;
+    const live = (name: string) => tab.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === `Make live: ${name}`)!;
     await vi.waitFor(() => expect(named(tab, "Raise recovery number")).toBeDefined());
     const made = page.createElement;
     page.createElement = (tag) => {

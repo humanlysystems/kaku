@@ -20,11 +20,13 @@ declare module "#admin/components/settings-save" {
 declare module "#admin/components/appearance-state" {
   export const openDraft: { store: AppearanceStore | null };
   export class AppearanceStore {
+    constructor(data: unknown);
     static load(): Promise<AppearanceStore>;
-    appearance: { theme: string };
+    appearance: { theme: string; accent: string };
     sections: { path: string; layout: string; layoutOptions: object }[];
-    get theme(): { layouts: { id: string }[] };
+    get theme(): { layouts: { id: string }[]; accents: { value: string }[] };
     switchTheme(name: string): void;
+    previewOf(theme: string): { appearance: { theme: string; accent: string }; sections: { layout: string }[] } | null;
     changed(): void;
     save(): Promise<void>;
     dirty(): boolean;
@@ -163,6 +165,14 @@ declare module "#admin/screens/account-security" {
 }
 
 declare module "#admin/screens/pages" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+declare module "#admin/screens/posts" {
+  const screen: { render(context: object): unknown };
+  export default screen;
+}
+declare module "#admin/screens/projects" {
   const screen: { render(context: object): unknown };
   export default screen;
 }
@@ -310,7 +320,7 @@ declare module "#admin/components/editor-media-picker" {
 declare module "#admin/components/lists-projects" {
   export function loadAllProjects(): Promise<object[]>;
   export function orderSettled(): Promise<unknown>;
-  export function saveOrder(rows: { id: string; version: number; menu_order: number }[], skipId?: string): Promise<void>;
+  export function saveOrder(rows: { id: string }[]): Promise<void>;
 }
 
 declare module "#admin/components/upload" {
@@ -552,4 +562,17 @@ declare module "#admin/components/settings-seo" {
 
 declare module "#admin/components/appearance-menus-tab" {
   export function menusTab(store: object): object;
+}
+
+declare module "#admin/components/appearance-layouts-tab" {
+  import type { AppearanceStore } from "#admin/components/appearance-state";
+  export function layoutsTab(store: AppearanceStore): unknown;
+}
+
+declare module "#admin/components/dashboard-guide" {
+  export function setupGuide(guide: { steps: Record<"name" | "theme" | "post" | "page", boolean>; open: boolean } | null): object | null;
+}
+
+declare module "#admin/components/settings-email" {
+  export function emailTab(data: { settings: { email: { contactForm: boolean; notifyUserId: string | null; translateMessages: boolean } }; mailFrom: string }): { element: object; save(button: never): Promise<boolean> };
 }

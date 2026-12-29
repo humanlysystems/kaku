@@ -111,12 +111,19 @@ export const when = (iso: string): HTMLElement => h("time", { datetime: iso, tit
 
 export const avatar = (name: string) => h("span", { class: "avatar", "aria-hidden": "true" }, (name.trim()[0] ?? "?").toUpperCase());
 
+/** What Publish says when it is done: a larger site takes longer to build, and visitors get the change after that. */
+export const publishedMessage = (live: boolean): string => (live ? "Published." : "Published. The site updates in a moment.");
+
 const toastHost = () => document.querySelector(".toasts") ?? document.body.appendChild(h("div", { class: "toasts", role: "status", "aria-live": "polite" }));
 
-export function toast(message: string, kind: "info" | "error" = "info"): void {
-  const item = h("div", { class: ["toast", kind === "error" && "toast-error"] }, message);
+const TOAST_MS = { info: 3_200, error: 6_000, undo: 8_000 };
+
+/** A message in the corner. With `undo` it has an Undo button and stays longer. */
+export function toast(message: string, kind: "info" | "error" = "info", undo?: () => void): void {
+  const item = h("div", { class: ["toast", kind === "error" && "toast-error", undo && "toast-row"] }, message);
+  if (undo) item.append(h("button", { type: "button", class: "toast-undo", onclick: () => (item.remove(), undo()) }, "Undo"));
   toastHost().appendChild(item);
-  setTimeout(() => item.remove(), kind === "error" ? 6000 : 3200);
+  setTimeout(() => item.remove(), undo ? TOAST_MS.undo : TOAST_MS[kind]);
 }
 
 /** Takes every message off the page: one may name something of the person who saw it. */

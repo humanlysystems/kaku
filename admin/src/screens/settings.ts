@@ -34,7 +34,7 @@ interface TabDefinition {
 
 const TABS: TabDefinition[] = [
   { key: "general", label: "General", build: (data) => generalTab(data.settings.general) },
-  { key: "reading", label: "Reading", build: (data) => readingTab(data.settings) },
+  { key: "reading", label: "Reading", build: (data) => readingTab(data) },
   { key: "seo", label: "SEO", build: (data) => seoTab(data.settings) },
   { key: "email", label: "Email & forms", build: (data) => emailTab(data) },
   { key: "privacy", label: "Privacy", build: (data, integrations) => privacyTab(data, integrations as IntegrationsData), needsIntegrations: true },

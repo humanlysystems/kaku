@@ -102,7 +102,7 @@ main { flex: 1; padding-top: 64px; padding-bottom: 128px; }
 .entry-kicker { grid-row: 1; color: var(--accent-text) !important; font-weight: 600; }
 .entry-meta { grid-row: 2 / span 3; display: flex; flex-direction: column; align-items: flex-end; }
 .entry-title, .standfirst, .entry-words > .share { grid-column: 2; }
-.entry-title { grid-row: 1 / span 2; font-family: var(--ui); font-size: 1.75rem; line-height: 64px; font-weight: 700; letter-spacing: -0.01em; }
+.entry-title { grid-row: 1 / span 2; font-family: var(--ui); font-size: 1.75rem; line-height: var(--rule); font-weight: 700; letter-spacing: -0.01em; }
 .standfirst { font-family: var(--reading); font-size: 1rem; line-height: var(--rule); font-style: italic; color: var(--secondary); }
 .cover { margin-top: var(--rule); align-items: end; }
 .cover > .shot { grid-column: 2; grid-row: 1; aspect-ratio: 7 / 4; max-width: 600px; }
@@ -162,17 +162,20 @@ main { flex: 1; padding-top: 64px; padding-bottom: 128px; }
   .page::before { left: 21px; }
   .site-header, .intro, .block-head, .block-foot, .row-link, .tile-link, .list-head, .entry-words, .cover, .entry-body, .post-foot, .post-comments, .more-posts, .post-nav, .rows-list, .site-footer, .pager { grid-template-columns: 0 minmax(0, 1fr); column-gap: 22px; }
   .site-header { padding-left: 38px; display: flex; justify-content: space-between; }
-  .site-header:has(.search-toggle) .menu-desktop { display: none; }
+  .site-header:has(.search-toggle) .menu-desktop { margin-right: 52px; }
   .site-header > .site-name { justify-self: start; font-size: 1.25rem; }
   .block-title, .row-meta, .tile-meta, .entry-words .entry-kicker, .entry-words .entry-meta, .cover-caption, .entry-aside { grid-column: 2; grid-row: auto; justify-self: start; text-align: left; }
   .row-meta, .tile-meta, .entry-meta { flex-direction: row; flex-wrap: wrap; gap: 0; }
-  .row-meta > * + *::before { content: ",\a0"; color: var(--muted); font-weight: 400; }
+  .row-meta > :not(.row-cat) ~ *::before, .entry-meta > * + *::before { content: ",\a0"; color: var(--muted); font-weight: 400; }
   .entry-title, .tile-title { grid-row: auto; }
   .block-title { font-size: 1.75rem; }
   .intro-title { font-size: 1.625rem; }
   .prose blockquote::before { left: -40px; font-size: 3rem; }
   .stack > .newsletter { margin-left: 22px; }
-  .search-toggle { right: 70px; top: 30px; }
+}
+@media (max-width: 640px) {
+  .site-header:has(.search-toggle) .menu-desktop { display: none; }
+  .search-toggle { right: 70px; }
 }
 
 /* Notes, on Margin's ruled page: a note's date sits left of the margin line, its words on the ruled

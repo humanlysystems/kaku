@@ -70,12 +70,15 @@ export function sitemapXml(site: SiteData, htmlPaths: string[], entries: Publish
   return `<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${htmlPaths.sort().map(url).join("")}</urlset>\n`;
 }
 
+/**
+ * While the site is hidden from search, search engines may still fetch its pages: they have to read the noindex on
+ * them, and an address they may not fetch can stay in their results. AI crawlers are refused, and no sitemap is named.
+ */
 export function robotsTxt(site: SiteData, seo: SettingsGroups["seo"]): string {
-  if (seo.noindex) return "User-agent: *\nDisallow: /\n";
   const lines = ["User-agent: *", "Allow: /", ""];
-  for (const bot of ANSWER_ENGINE_BOTS) lines.push(`User-agent: ${bot}`, seo.answerEngines ? "Allow: /" : "Disallow: /", "");
-  for (const bot of TRAINING_BOTS) lines.push(`User-agent: ${bot}`, seo.trainingCrawlers ? "Allow: /" : "Disallow: /", "");
-  lines.push(`Sitemap: ${site.origin}/sitemap.xml`, "");
+  for (const bot of ANSWER_ENGINE_BOTS) lines.push(`User-agent: ${bot}`, seo.answerEngines && !seo.noindex ? "Allow: /" : "Disallow: /", "");
+  for (const bot of TRAINING_BOTS) lines.push(`User-agent: ${bot}`, seo.trainingCrawlers && !seo.noindex ? "Allow: /" : "Disallow: /", "");
+  if (!seo.noindex) lines.push(`Sitemap: ${site.origin}/sitemap.xml`, "");
   return lines.join("\n");
 }
 

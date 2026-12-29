@@ -6,6 +6,9 @@ import { statusPill } from "../components/ui";
 import { h } from "../dom";
 import { href, type Screen } from "../router";
 
+/** A scheduled post opens on its schedule. */
+const editPath = (row: EntryRow): string => (row.scheduled_for ? `/posts/${row.id}?open=schedule` : `/posts/${row.id}`);
+
 /** The section's name from Appearance; authors cannot read it, so they see the address part. */
 const sectionName = (row: EntryRow, lookups: ListLookups): string => (row.section ? (lookups.sections.find((section) => section.path === row.section)?.name ?? row.section.replace(/^\//, "")) : "");
 
@@ -16,12 +19,12 @@ const COLUMNS: Column[] = [
     label: "Title",
     className: "lists-col-title",
     cell: (row) =>
-      h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(row.scheduled_for ? `/posts/${row.id}?open=schedule` : `/posts/${row.id}`) }, titleLine(row), h("span", { class: "lists-path" }, row.live_path))),
+      h("th", { scope: "row" }, h("a", { class: "lists-title-link", href: href(editPath(row)) }, titleLine(row), h("span", { class: "lists-path" }, row.live_path), h("span", { class: "lists-phone" }, entryDate(row)))),
   },
-  { label: "Section", className: "lists-col-section", cell: (row, lookups) => h("td", {}, sectionName(row, lookups)) },
-  { label: "Category", className: "lists-col-category", cell: (row) => h("td", {}, row.category ?? "") },
+  { label: "Section", className: "lists-col-section", cell: (row, lookups) => h("td", { class: "lists-wide" }, sectionName(row, lookups)) },
+  { label: "Category", className: "lists-col-category", cell: (row) => h("td", { class: "lists-wide" }, row.category ?? "") },
   { label: "Status", className: "lists-col-status", cell: (row) => h("td", {}, statusPill(row.status)) },
-  { label: "Date", className: "lists-col-date", cell: (row) => h("td", { class: "lists-date" }, entryDate(row)) },
+  { label: "Date", className: "lists-col-date", cell: (row) => h("td", { class: ["lists-date", "lists-wide"] }, entryDate(row)) },
 ];
 
 const screen: Screen = {
@@ -42,6 +45,7 @@ const screen: Screen = {
           { value: "scheduled", label: "Scheduled" },
           { value: PINNED_FILTER, label: "Pinned" },
         ],
+        editPath,
         filters: true,
         columns: COLUMNS,
         note: "Posts are listed newest first: drafts by their last edit, scheduled posts by the time they are set for. A scheduled post opens on its schedule, where it can be moved, cancelled or published now. A pinned post shows first in its section and on the home page; here it keeps its place by date.",

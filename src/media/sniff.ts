@@ -20,6 +20,11 @@ export class MediaError extends Error {}
 const MIME: Record<MediaKind, string> = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", pdf: "application/pdf" };
 const EXTENSION: Record<MediaKind, string> = { jpeg: "jpg", png: "png", webp: "webp", gif: "gif", avif: "avif", pdf: "pdf" };
 
+const JPEG_EXIF_MARKER = 0xe1;
+/** The Exif tag that says how to turn the picture, and the size of one tag. */
+const EXIF_ORIENTATION = 0x0112;
+const EXIF_ENTRY_BYTES = 12;
+
 const ascii = (bytes: Uint8Array, start: number, length: number): string => String.fromCharCode(...bytes.subarray(start, start + length));
 const u16be = (bytes: Uint8Array, at: number): number => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
 const u16le = (bytes: Uint8Array, at: number): number => (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8);
@@ -37,8 +42,28 @@ function detect(bytes: Uint8Array): MediaKind | null {
   return null;
 }
 
+/**
+ * Whether the Exif block at `at` says the picture is shown on its side (orientations 5 to 8), as an upright
+ * phone photo does. Browsers turn it, so its width and height are the other way round from the stored ones.
+ */
+function isTurned(bytes: Uint8Array, at: number): boolean {
+  if (ascii(bytes, at + 4, 6) !== "Exif\0\0") return false;
+  const start = at + 10;
+  const littleEndian = ascii(bytes, start, 2) === "II";
+  const u16 = littleEndian ? u16le : u16be;
+  const directory = start + (littleEndian ? u32le : u32be)(bytes, start + 4);
+  // The block's own length bounds the walk, whatever entry count the file claims.
+  const end = Math.min(at + 2 + u16be(bytes, at + 2), directory + 2 + u16(bytes, directory) * EXIF_ENTRY_BYTES);
+  for (let entry = directory + 2; entry + EXIF_ENTRY_BYTES <= end; entry += EXIF_ENTRY_BYTES) {
+    if (u16(bytes, entry) === EXIF_ORIENTATION) return u16(bytes, entry + 8) >= 5 && u16(bytes, entry + 8) <= 8;
+  }
+  return false;
+}
+
+/** The size a JPEG is shown at. */
 function jpegSize(bytes: Uint8Array): [number, number] {
   let at = 2;
+  let turned = false;
   while (at + 9 < bytes.length) {
     if (bytes[at] !== 0xff) throw new MediaError("The JPEG file is damaged.");
     const marker = bytes[at + 1] ?? 0;
@@ -48,8 +73,12 @@ function jpegSize(bytes: Uint8Array): [number, number] {
     }
     const length = u16be(bytes, at + 2);
     // Start-of-frame markers carry the size; C4, C8 and CC are other tables.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [u16be(bytes, at + 7), u16be(bytes, at + 5)];
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const [width, height] = [u16be(bytes, at + 7), u16be(bytes, at + 5)];
+      return turned ? [height, width] : [width, height];
+    }
     if (length < 2) throw new MediaError("The JPEG file is damaged.");
+    if (marker === JPEG_EXIF_MARKER) turned ||= isTurned(bytes, at);
     at += 2 + length;
   }
   throw new MediaError("The JPEG file has no size.");

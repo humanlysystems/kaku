@@ -1,9 +1,10 @@
 // The theme preview (ThemePreview mockup), for owners and editors: the site's own published pages
 // drawn by any bundled or uploaded theme in a frame, with the themes along the top to flip through, a page
 // picker and a desktop or phone size. Nothing changes until Use <theme>, which takes the theme to the
-// Appearance draft, where Save changes lists what moves and asks as usual.
+// Appearance draft, where the bar at the bottom saves it or takes it back.
 
 import { api } from "../api";
+import { openDraft } from "../components/appearance-state";
 import { allThemes, type PreviewView, themePreviewPath, type ThemeDefinition, type ThemeName } from "../components/appearance-themes";
 import { loadUploadedThemes, uploadedDefinition, type UploadedVersion } from "../components/uploaded-themes";
 import { emptyState, notice, errorMessage } from "../components/ui";
@@ -67,6 +68,15 @@ function deviceSwitch(phone: boolean, choose: (phone: boolean) => void): HTMLEle
   return h("span", { class: "tp-seg", role: "group", "aria-label": "Screen size" }, choice(false, "Desktop"), choice(true, "Phone"));
 }
 
+/**
+ * Gives the server the unsaved Appearance changes the preview draws with, or takes back the ones it
+ * has. A version that is only checked is no theme the draft can use, so its preview shows what is saved.
+ */
+async function sendUnsavedChanges(theme: ThemeName, installed: boolean): Promise<void> {
+  const draft = installed ? openDraft.store?.previewOf(theme) : null;
+  await (draft ? api.put("/appearance/preview", draft) : api.delete("/appearance/preview"));
+}
+
 const UPLOADED_KEY = /^uploaded-[0-9a-f]{32}-([0-9a-f]{32})$/;
 
 /**
@@ -98,7 +108,7 @@ const screen: Screen = {
     let view = viewFrom(context.query);
     let active: ThemeName | null = null;
 
-    const frame = h("iframe", { class: "tp-frame", src: frameAddress(theme.name, view.page), title: `Your site in ${theme.label}`, sandbox: "allow-same-origin" });
+    const frame = h("iframe", { class: "tp-frame", title: `Your site in ${theme.label}`, sandbox: "allow-same-origin" });
     context.onLeave(watchFrame(frame));
     const stage = h("main", { class: ["tp-stage", view.phone && "tp-stage-phone"] }, frame);
     const homeOption = h("option", { value: "/" }, "Home");
@@ -148,6 +158,10 @@ const screen: Screen = {
       h("span", { class: "tp-tools" }, pagePicker, sizes, actionHolder),
     );
 
+    // The frame waits for the unsaved changes, so it never shows the page without them first.
+    sendUnsavedChanges(theme.name, installed)
+      .then(() => context.isCurrent() && (frame.src = frameAddress(theme.name, view.page)))
+      .catch((error: unknown) => messageHolder.replaceChildren(notice(errorMessage(error), "danger", "warning")));
     Promise.all([api.get<{ appearance: { theme: ThemeName } }>("/appearance"), api.get<{ pages: PreviewPage[] }>("/appearance/preview-pages")])
       .then(([appearance, listed]) => {
         if (!context.isCurrent()) return;

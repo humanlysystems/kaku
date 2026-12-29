@@ -27,17 +27,32 @@
     {
       "id": "offset-grid",
       "label": "Offset grid",
-      "kind": "photo"
+      "kind": "photo",
+      "hides": {
+        "project": [
+          "dates"
+        ]
+      }
     },
     {
       "id": "alternating",
       "label": "Alternating",
-      "kind": "photo"
+      "kind": "photo",
+      "hides": {
+        "project": [
+          "dates"
+        ]
+      }
     },
     {
       "id": "journal-list",
       "label": "Journal list",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "project": [
+          "dates"
+        ]
+      }
     }
   ],
   "imageShape": "4:5",

@@ -1,12 +1,12 @@
 // What visitors get, kept apart from the admin's own copies in published_state and changed only by the
-// Publisher: it applies site_ops in number order, and drops the records of entries in the bin (settleEntries). Each operation is one D1 batch whose first statement
+// Publisher: it applies site_ops in number order, and drops the records of entries in the trash or deleted for good (settleEntries). Each operation is one D1 batch whose first statement
 // moves the applied_seq watermark from the previous number to this one; every later statement runs
 // only where the watermark holds this number, so an operation applied out of turn changes nothing.
 //
 // Keys: applied_seq, settings, menus, entry:<id> (its publication id), schedule:<id> (the schedule
 // revision a due-publish must match), redirect:<old path> (the entry that used it), custom_redirect:<old
 // path> (a redirect added by hand or by an import, with where it points), fonts (the uploaded fonts of
-// the site version Make live brought back, until the next appearance save).
+// the site version Make live brought back, until other fonts are chosen).
 
 import { fontsInUse } from "../fonts/fonts";
 import { nowIso } from "../lib/time";
@@ -30,6 +30,14 @@ export const CUSTOM_REDIRECT_PREFIX = "custom_redirect:";
  * from the fonts table (src/publisher/build.ts).
  */
 export const RESTORED_FONTS_KEY = "fonts";
+
+/**
+ * The published record of the projects' order, entry id to position. It goes over the position each publication
+ * was frozen with, so a reorder reaches the site without publishing anyone's unfinished changes.
+ */
+export const ORDER_KEY = "order";
+/** The order a site version shows its projects in, as the record holds it. */
+export const projectPositions = (entries: BuildInput["entries"]): Record<string, number> => Object.fromEntries(entries.filter((entry) => entry.type === "project").map((entry) => [entry.entryId, entry.menu_order]));
 
 /** The published records Make live clears before it writes its own. */
 export const MAKE_LIVE_CLEARS = ["entry:", "redirect:"] as const;
@@ -86,15 +94,17 @@ function restoredSettings(restored: PublicSettings, current: PublicSettings | un
  * What Make live puts in the published state in place of its entries, redirects, settings, menus and fonts. Its
  * preview (readBuildInput) builds from the same.
  */
-export function makeLiveState(input: BuildInput, current: PublicSettings | undefined): Map<string, unknown> {
+export function makeLiveState(input: BuildInput, current: PublishedSettings | undefined): Map<string, unknown> {
   return new Map<string, unknown>([
     ...input.entries.map((entry): [string, unknown] => [`entry:${entry.entryId}`, entry.publicationId]),
     ...input.redirects.map((redirect): [string, unknown] => [`redirect:${redirect.from}`, redirect.entryId]),
     // Redirects added by hand or by an import are left as they are: they live in the redirects
     // table and own their addresses there, and Settings › Reading lists that table, so restoring an
     // older list would serve redirects the screen no longer shows, or drop ones it still shows.
-    ["settings", { settings: restoredSettings(input.settings, current), adminPath: input.adminPath }],
+    // The admin address is security configuration: it stays where it is now, as the Security screen shows it.
+    ["settings", { settings: restoredSettings(input.settings, current?.settings), adminPath: current?.adminPath ?? input.adminPath }],
     ["menus", input.menus],
+    [ORDER_KEY, projectPositions(input.entries)],
     // Only the fonts the restored settings draw: those are the files kept for this version. A version
     // built before fonts could be uploaded used none.
     [RESTORED_FONTS_KEY, fontsInUse(input.fonts ?? [], input.settings.appearance)],
@@ -123,17 +133,18 @@ async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersi
   const current = (await reader.get("settings")) as PublishedSettings | undefined;
   return [
     ...MAKE_LIVE_CLEARS.map((prefix) => deletePrefixStatement(db, prefix, seq)),
-    ...[...makeLiveState(input, current?.settings)].map(([key, value]) => setStatement(db, key, value, seq)),
+    ...[...makeLiveState(input, current)].map(([key, value]) => setStatement(db, key, value, seq)),
   ];
 }
 
 /**
- * True when a settings operation replaces the public appearance. The admin's appearance can only name
- * fonts in the fonts table, so the restored version's own font list no longer applies.
+ * True when a settings operation picks other fonts, which the fonts table has. Until then the site keeps drawing
+ * the restored version's own files: a change to the footer text is no reason to swap them for a font uploaded
+ * under the same name since.
  */
-const appearanceReplaced = (op: SettingsOp): boolean => !op.groups || op.groups.includes("appearance");
+const picksOtherFonts = (before: PublicSettings["appearance"] | undefined, after: PublicSettings["appearance"]): boolean => before?.headingFont !== after.headingFont || before.bodyFont !== after.bodyFont;
 
-type PublishedSettings = { settings: PublicSettings; adminPath: string };
+export type PublishedSettings = { settings: PublicSettings; adminPath: string };
 type SettingsOp = Extract<SiteOp, { kind: "settings" }>;
 type MenusOp = Extract<SiteOp, { kind: "menus" }>;
 
@@ -181,10 +192,15 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
       return [setStatement(db, `schedule:${op.entryId}`, { revision: op.revision, publicationId: op.publicationId }, seq)];
     case "cancel_schedule":
       return [deleteStatement(db, `schedule:${op.entryId}`, seq)];
-    case "settings":
-      return [setStatement(db, "settings", mergedSettings((await reader.get("settings")) as PublishedSettings | undefined, op), seq), ...(appearanceReplaced(op) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : [])];
+    case "settings": {
+      const current = (await reader.get("settings")) as PublishedSettings | undefined;
+      const next = mergedSettings(current, op);
+      return [setStatement(db, "settings", next, seq), ...(picksOtherFonts(current?.settings.appearance, next.settings.appearance) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : [])];
+    }
     case "menus":
       return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
+    case "order":
+      return [setStatement(db, ORDER_KEY, op.positions, seq)];
     case "make_live":
       return makeLiveStatements(db, reader, op.siteVersionId, seq);
     case "redirect":
@@ -193,6 +209,7 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
       return [deleteStatement(db, `redirect:${op.from}`, seq)];
     case "comments":
     case "profile":
+    case "media":
     case "rebuild":
       return [];
   }
@@ -206,14 +223,14 @@ const DECIDED_LATER = `EXISTS (
 /**
  * Brings the entries and the published state in line, once operations are applied and before a build. The request
  * that records an operation sets its entries itself, except a Make live recorded by Kaku 1.0: its entries kept a
- * status that says something else than what visitors get. An entry in the bin has no page, whatever a Make live
+ * status that says something else than what visitors get. An entry in the trash, or deleted for good, has no page, whatever a Make live
  * brought back. Entries that a waiting operation decides are left to it.
  */
 export async function settleEntries(db: D1Database): Promise<void> {
   await db.batch([
-    db.prepare("DELETE FROM published_state WHERE key LIKE 'entry:%' AND substr(key, 7) IN (SELECT id FROM entries WHERE deleted_at IS NOT NULL)"),
+    db.prepare("DELETE FROM published_state WHERE key LIKE 'entry:%' AND substr(key, 7) NOT IN (SELECT id FROM entries WHERE deleted_at IS NULL)"),
     // Nor has it old addresses: such a record would keep each of them taken for good, and no screen lists it.
-    db.prepare("DELETE FROM published_state WHERE key LIKE 'redirect:%' AND json_extract(value_json, '$') IN (SELECT id FROM entries WHERE deleted_at IS NOT NULL)"),
+    db.prepare("DELETE FROM published_state WHERE key LIKE 'redirect:%' AND json_extract(value_json, '$') NOT IN (SELECT id FROM entries WHERE deleted_at IS NULL)"),
     db.prepare(
       `UPDATE entries SET status = 'published', published_publication_id = json_extract(s.value_json, '$'),
          published_at = COALESCE((SELECT json_extract(p.data_json, '$.published_at') FROM entry_publications p WHERE p.id = json_extract(s.value_json, '$')), entries.published_at)

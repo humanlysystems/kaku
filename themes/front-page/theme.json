@@ -34,7 +34,13 @@
     {
       "id": "notes",
       "label": "Notes band",
-      "kind": "photo"
+      "kind": "photo",
+      "hides": {
+        "post": [
+          "covers",
+          "excerpts"
+        ]
+      }
     }
   ],
   "imageShape": "4:5",

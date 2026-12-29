@@ -20,7 +20,8 @@
 /* The rail: the initials in a brass box at the top, the menu centred in the middle, the copyright set
    upright at the foot. Footer menu items, social links and the privacy link, when the site has them,
    stand upright beside the copyright. */
-.site-rail { background: var(--side-bg); color: var(--side-text); }
+/* An accent picked for the pale page can be too dark on the rail. */
+.site-rail { --accent-text: var(--accent-on-dark, var(--accent, #B68A3E)); background: var(--side-bg); color: var(--side-text); }
 .rail-name { display: block; flex: none; }
 .rail-logo { display: grid; place-items: center; width: 56px; height: 56px; border: 1.5px solid var(--accent-text); color: var(--accent-text); font-family: var(--heading); font-weight: 800; font-stretch: 62%; font-size: 1.375rem; line-height: 1; letter-spacing: 0.02em; }
 .rail-icon { display: block; width: 56px; height: 56px; object-fit: contain; }

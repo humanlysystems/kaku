@@ -84,6 +84,8 @@ export interface SettingsGroups {
 
 export interface SettingsData {
   settings: SettingsGroups;
+  /** The theme the site has: its name and the home page it sets out (themes/home.ts). */
+  theme: { name: string; homeDefault: string[] };
   mailFrom: string;
   policyCovers: PolicyCovers;
 }

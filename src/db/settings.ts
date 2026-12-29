@@ -1,11 +1,12 @@
 // Site settings, stored as one JSON row per group. Each group has typed defaults; a stored row is
 // merged over them, so a setting added in a later release reads its default until someone saves it.
 
+import type { HomeBlock } from "../../themes/home";
 import { sessionLimitsOf } from "../auth/session-limits";
 import { DEFAULT_ADMIN_PATH, DEFAULT_FEED_ITEMS, type FEED_ITEM_CHOICES, SESSION } from "../config";
 import { nowIso } from "../lib/time";
 import type { SqlCondition } from "./audit";
-import type { UploadedThemeKey } from "../theme-upload/keys";
+import { themeChoicesKey, type UploadedThemeKey } from "../theme-upload/keys";
 
 export interface Section {
   /** The list's address, such as /blog. */
@@ -62,13 +63,7 @@ export interface PhotoSettings {
   polaroidCaption: boolean;
 }
 
-export type HomeBlock =
-  | { kind: "intro" }
-  | { kind: "latest"; section: string; count: number }
-  | { kind: "projects"; section: string }
-  | { kind: "page"; entryId: string }
-  /** The newest notes, a pinned one first (MinimalHomeNotes mockup). */
-  | { kind: "notes"; count: number };
+export type { HomeBlock };
 
 /**
  * What the home page shows (SettingsReading mockup), as in WordPress's Reading settings: one section's
@@ -186,6 +181,15 @@ export interface SettingsGroups {
 
 export const SUPPORT_PROVIDERS = ["buymeacoffee", "kofi", "paypal", "stripe", "razorpay"] as const;
 export type SupportProvider = (typeof SUPPORT_PROVIDERS)[number];
+
+/** Where a page name becomes an address, for the services that give each person a page. */
+export const SUPPORT_PAGE_BASES: Partial<Record<SupportProvider, string>> = { buymeacoffee: "https://buymeacoffee.com/", kofi: "https://ko-fi.com/", paypal: "https://paypal.me/" };
+
+/** The page name in a support address; empty for a pasted payment link, as SupportLink.username is. */
+export function supportPageName(provider: SupportProvider, url: string): string {
+  const base = SUPPORT_PAGE_BASES[provider];
+  return base && url.startsWith(base) ? url.slice(base.length) : "";
+}
 
 /** The support button from Integrations › Manage. `url` is the full https address the button opens. */
 export interface SupportLink {
@@ -361,6 +365,33 @@ export const writeSettingsStatement = <G extends SettingsGroup>(db: D1Database, 
   db
     .prepare("INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
     .bind(group, JSON.stringify(value), nowIso(), userId);
+
+/** The family names of the uploaded fonts, which work in every theme. */
+export const uploadedFontFamilies = async (db: D1Database): Promise<string[]> => (await db.prepare("SELECT family FROM fonts").all<{ family: string }>()).results.map((row) => row.family);
+
+/** What the owner chose in one theme. It is kept while another theme is active and is back on return. */
+export interface ThemeChoices extends Pick<SettingsGroups["appearance"], "mode" | "accent" | "headingFont" | "bodyFont"> {
+  /** By section address. */
+  layouts: Record<string, Pick<Section, "layout" | "layoutOptions">>;
+}
+
+/** The settings row for ThemeChoices, by themeChoicesKey. It is no settings group: no screen saves it as a whole. */
+const THEME_CHOICES_ROW = "theme_choices";
+
+export const readThemeChoices = async (db: D1Database): Promise<Record<string, ThemeChoices>> =>
+  JSON.parse((await db.prepare("SELECT value_json FROM settings WHERE key = ?").bind(THEME_CHOICES_ROW).first<{ value_json: string }>())?.value_json ?? "{}") as Record<string, ThemeChoices>;
+
+/** Keeps the choices of the theme being left. It writes that one theme's entry, so it never undoes another's. */
+export function keepThemeChoicesStatement(db: D1Database, appearance: SettingsGroups["appearance"], sections: Section[], userId: string): D1PreparedStatement {
+  const { mode, accent, headingFont, bodyFont } = appearance;
+  const choices: ThemeChoices = { mode, accent, headingFont, bodyFont, layouts: Object.fromEntries(sections.map(({ path, layout, layoutOptions }) => [path, { layout, layoutOptions }])) };
+  return db
+    .prepare(
+      `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, json_set('{}', ?2, json(?3)), ?4, ?5)
+       ON CONFLICT (key) DO UPDATE SET value_json = json_set(value_json, ?2, json(?3)), updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    )
+    .bind(THEME_CHOICES_ROW, `$."${themeChoicesKey(appearance.theme)}"`, JSON.stringify(choices), nowIso(), userId);
+}
 
 /**
  * What a site's home page shows. Settings saved before the choice existed have none: there, a home

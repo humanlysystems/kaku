@@ -7,6 +7,7 @@ import { startsWithSql } from "../db/search";
 import { isReservedPath, isValidSlug } from "../lib/paths";
 import { readSettings } from "../db/settings";
 import { PRIVACY_PATH } from "../render/privacy";
+import type { Guard } from "../publisher/ops";
 
 export type PathCheck = { ok: true } | { ok: false; reason: string; suggestion: string };
 
@@ -93,12 +94,12 @@ export function releaseWorkingStatements(db: D1Database, entryId: string, path: 
 
 /**
  * Drops every working-copy hold an entry has, and the ownerships nothing else holds. Used when an
- * entry is deleted: a save that moved its address after the caller read the row leaves its hold on
- * a path the caller never saw, so the release goes by entry rather than by path.
+ * entry goes to the trash: a save that moved its address after the caller read the row leaves its hold on
+ * a path the caller never saw, so the release goes by entry rather than by path. Both run only while `guard` holds.
  */
-export function releaseAllWorkingStatements(db: D1Database, entryId: string): D1PreparedStatement[] {
+export function releaseAllWorkingStatements(db: D1Database, entryId: string, guard: Guard): D1PreparedStatement[] {
   return [
-    db.prepare("DELETE FROM path_holds WHERE holder_kind = 'working' AND holder_id = ?").bind(entryId),
-    db.prepare("DELETE FROM path_owners WHERE owner_kind = 'entry' AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)").bind(entryId),
+    db.prepare(`DELETE FROM path_holds WHERE holder_kind = 'working' AND holder_id = ? AND ${guard.sql}`).bind(entryId, ...guard.binds),
+    db.prepare(`DELETE FROM path_owners WHERE owner_kind = 'entry' AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path) AND ${guard.sql}`).bind(entryId, ...guard.binds),
   ];
 }

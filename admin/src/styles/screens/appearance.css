@@ -18,6 +18,9 @@
 /* A row's height comes from its padding, so its short lines keep the font's own spacing. */
 .ap-row .ap-row-text, .ap-row .ap-row-hint, .ap-row .switch-text { line-height: normal; }
 .ap-row .switch-text { font-size: 14px; font-weight: 400; }
+/* On a narrow screen the choices move under their label before they squeeze it. */
+.ap-row:has(> .seg) { flex-wrap: wrap; }
+.ap-row:has(> .seg) > :first-child { flex: 1 1 150px; }
 .ap-note { margin: 0 16px; font-size: 12px; line-height: 1.45; color: var(--text-3); }
 .ap-intro { max-width: 760px; margin-top: -4px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 
@@ -33,7 +36,33 @@
 .ap-select { width: auto; height: 32px; padding: 0 8px; }
 
 /* Themes tab. */
-.ap-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 340px)); gap: 16px; }
+.ap-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 20px; align-items: start; }
+.ap-theme-tools { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ap-theme-tools .ap-filter { flex: 1 1 520px; }
+.ap-theme-tools .search { flex: 0 1 240px; }
+.ap-theme-group { display: flex; flex-direction: column; gap: 10px; }
+.ap-themes-empty { padding: 40px 16px; text-align: center; color: var(--text-2); }
+.ap-themes-empty:empty { display: none; }
+.ap-more summary { width: max-content; padding: 6px 0; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.ap-more .ap-facts { margin-top: 6px; }
+
+/* Undo and Save changes, at the bottom of the screen while a picked theme is not saved. */
+.ap-save-bar { position: fixed; z-index: 40; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 24px; padding: 12px 12px 12px 20px; border-radius: 20px; background: var(--panel); box-shadow: var(--shadow-float); transition: translate 0.35s var(--spring), opacity 0.2s; }
+.ap-save-bar[inert] { translate: -50% 140%; opacity: 0; }
+.ap-save-bar p { margin: 0; font-size: 14px; }
+.ap-save-bar small { display: block; font-size: 13px; color: var(--text-3); }
+.ap-save-bar span { display: flex; gap: 8px; flex: none; }
+.ap-section-themes:has(.ap-save-bar:not([inert])) { padding-bottom: 90px; }
+@media (max-width: 760px) {
+  .ap-theme-tools .ap-filter { flex-basis: 100%; }
+  .ap-theme-tools .search { flex: 1 1 100%; order: -1; }
+  .ap-save-bar { left: 12px; right: 12px; translate: 0 0; width: auto; max-width: none; bottom: calc(var(--rail-bottom-bar) + 10px); flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+  .ap-save-bar[inert] { translate: 0 160%; }
+  .ap-save-bar span > * { flex: 1; min-height: 44px; }
+  .ap-section-themes:has(.ap-save-bar:not([inert])) { padding-bottom: 150px; }
+  body:has(.ap-save-bar:not([inert])) .toasts { bottom: calc(var(--rail-bottom-bar) + 150px); }
+}
+@media (prefers-reduced-motion: reduce) { .ap-save-bar { transition: none; } }
 .ap-theme { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel), 0 0 0 1px var(--line); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
 .ap-theme-chosen { box-shadow: 0 0 0 2px var(--strong); }
 .ap-theme-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -47,7 +76,7 @@
 .ap-mode-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; background: var(--muted-soft); color: var(--text); }
 .ap-mode-pill-dark { background: var(--strong); color: var(--on-strong); }
 
-.ap-tile { height: 150px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; background: var(--tp-bg); color: var(--tp-ink); }
+.ap-tile { aspect-ratio: 16 / 10; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; background: var(--tp-bg); color: var(--tp-ink); }
 .ap-tile-side { flex-direction: row; gap: 14px; }
 .ap-tile-name { font-size: 18px; font-weight: 700; }
 .ap-tile-lines { flex: 1; display: flex; flex-direction: column; gap: 8px; width: 100%; }
@@ -208,8 +237,6 @@
 .ap-pv-pager b { color: var(--tp-ink); }
 
 /* The list in the theme change confirmation. */
-.ap-confirm { display: flex; flex-direction: column; gap: 8px; }
-.ap-confirm-list { margin: 0; padding-left: 18px; color: var(--text-2); }
 
 @media (max-width: 720px) {
   .ap-lay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -269,9 +296,10 @@
 .ap-style-preview-photo-wide { padding: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
 .ap-style-preview-photo-polaroid { padding: 8px 8px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
 .ap-style-preview-photo-polaroid:not(:has(.ap-style-preview-caption)) { padding-bottom: 28px; }
-.ap-style-preview-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; background: #eef0f2; color: var(--text-3); font-size: 11px; }
-.ap-style-preview-caption { padding: 4px 0 10px; text-align: center; font-family: var(--font-writing); font-size: 13px; font-style: italic; color: var(--text-2); }
+.ap-style-preview-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; background: #eef0f2; color: #636366; font-size: 11px; }
+/* The sample is drawn on the theme's own page and frame, so its colours do not follow the admin's light or dark. */
+.ap-style-preview-caption { padding: 4px 0 10px; text-align: center; font-family: var(--font-writing); font-size: 13px; font-style: italic; color: #3a3a3c; }
 .ap-frame-colour-black .ap-style-preview-caption { color: #f2f2f7; }
 /* Under the frame the caption keeps its look and only moves out of the band. */
-.ap-style-preview-caption-under { padding: 0; }
+.ap-style-preview-caption-under { padding: 0; color: inherit; }
 .ap-style-preview-justify .ap-style-preview-body { text-align: justify; hyphens: auto; }

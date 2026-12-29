@@ -191,6 +191,15 @@ export class FakeElement extends FakeNode {
   focus(): void {
     this.focused = true;
   }
+  after(...nodes: FakeNode[]): void {
+    const at = this.parentNode?.childNodes.indexOf(this) ?? -1;
+    for (const node of nodes.reverse()) this.parentNode?.insertBefore(node, this.parentNode.childNodes[at + 1] ?? null);
+  }
+  showPopover(): void {}
+  /** The browser sends the event after the closing code; nothing the tests draw depends on that. */
+  hidePopover(): void {
+    this.dispatchEvent(new FakeEvent("toggle", { newState: "closed" }));
+  }
   getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
     return { left: 0, top: 0, width: 100, height: 100 };
   }

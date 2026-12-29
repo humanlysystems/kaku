@@ -283,7 +283,7 @@ function listLinkOf(entry: PublishedEntry, sections: PageContext["site"]["readin
 }
 
 /** A project's card fields as the admin stores them (fields.line, group, status, links, ownPage). */
-function projectData(entry: PublishedEntry, sectionUrl: string, sections: PageContext["site"]["reading"]["sections"]): TemplateProject {
+function projectData(entry: PublishedEntry, sectionUrl: string, sections: PageContext["site"]["reading"]["sections"], shows: ListSwitches): TemplateProject {
   const { fields } = entry;
   const links = Array.isArray(fields.links)
     ? fields.links.flatMap((link: unknown) => {
@@ -296,11 +296,12 @@ function projectData(entry: PublishedEntry, sectionUrl: string, sections: PageCo
   const [year, kind, client, role] = [fields.year, fields.kind, fields.client, fields.role].map(asText) as [string, string, string, string];
   const gallery = fields.gallery as { images?: unknown } | undefined;
   const photos = entry.gallery.toString() && Array.isArray(gallery?.images) ? gallery.images.length : 0;
-  const knownStatus = ownValue(STATUS_LABELS, asText(fields.status)) ?? "";
+  // For projects, the third switch is Status: a project has no date in a list.
+  const knownStatus = shows.showDates ? (ownValue(STATUS_LABELS, asText(fields.status)) ?? "") : "";
   return {
-    line: asText(fields.line) || asText(fields.oneLine),
+    line: shows.showExcerpts ? asText(fields.line) || asText(fields.oneLine) : "",
     group: asText(fields.group),
-    status: knownStatus || "Active",
+    status: shows.showDates ? knownStatus || "Active" : "",
     knownStatus,
     links,
     ownPage,
@@ -333,18 +334,28 @@ export function authorData(profile: AuthorProfile): TemplateAuthor {
 }
 
 /**
- * One entry as templates see it. In a section's list, `cover` is empty when the section's Layouts
- * setting hides covers, so a template asks one question: is there a cover to show.
+ * What a section's list leaves out of its entries: the switches under Appearance › Layouts. They are
+ * applied here rather than in each theme, so a switch works the same in every theme.
  */
-export function entryData(context: PageContext, entry: PublishedEntry, options: { sectionUrl?: string; showCover?: boolean; place?: number } = {}): TemplateEntry {
-  const cover = options.showCover === false ? null : imageData(entry.cover);
+type ListSwitches = Pick<SectionInfo, "showCovers" | "showExcerpts" | "showDates">;
+
+const ALL_SHOWN: ListSwitches = { showCovers: true, showExcerpts: true, showDates: true };
+
+/**
+ * One entry as templates see it. In a section's list, `cover`, `excerpt`, `publishedAt` and a
+ * project's `line` and `status` are empty when the section hides them, so a template asks one
+ * question: is there one to show.
+ */
+export function entryData(context: PageContext, entry: PublishedEntry, options: { sectionUrl?: string; shows?: ListSwitches; place?: number } = {}): TemplateEntry {
+  const shows = options.shows ?? ALL_SHOWN;
+  const cover = shows.showCovers ? imageData(entry.cover) : null;
   const shownStyle = cover ? entry.coverStyle : "none";
   const term = (tag: TermRef) => (tag.path ? [{ label: tag.name, url: safePath(tag.path) }] : []);
   return {
     title: entry.title,
     subtitle: entry.subtitle,
     url: safePath(entryLink(entry)),
-    excerpt: entry.excerpt,
+    excerpt: shows.showExcerpts ? entry.excerpt : "",
     html: entry.html,
     htmlPhotoBesideQuote: besideTallPhotos(entry.html, "quote"),
     htmlPhotoBesideText: besideTallPhotos(entry.html, "paragraph"),
@@ -353,7 +364,7 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     coverInline: shownStyle === "inline",
     coverCaption: entry.coverCaption,
     pageWidth: entry.pageWidth,
-    publishedAt: entry.publishedAt,
+    publishedAt: shows.showDates ? entry.publishedAt : "",
     updatedAt: entry.updatedAt,
     updatedLater: entry.updatedAt.slice(0, 10) > entry.publishedAt.slice(0, 10),
     author: entry.author || context.site.ownerName || context.site.title,
@@ -369,7 +380,7 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     pinned: entry.pinned,
     authorProfile: entry.authorProfile ? { ...authorData(entry.authorProfile), showBox: entry.authorProfile.showBox } : null,
     contents: entry.contents.map(({ id, text }) => ({ id, text })),
-    project: entry.type === "project" ? projectData(entry, options.sectionUrl ?? safePath(entry.section ?? "/"), context.site.reading.sections) : null,
+    project: entry.type === "project" ? projectData(entry, options.sectionUrl ?? safePath(entry.section ?? "/"), context.site.reading.sections, shows) : null,
     listNumber: options.place ? twoDigits(options.place) : "",
     sectionLink: sectionLinkOf(context, entry),
   };
@@ -538,7 +549,7 @@ function byGroup(mapped: readonly TemplateEntry[]): TemplateList["groups"] {
   return groups;
 }
 
-function listData(context: PageContext, list: ListData, options: { sectionUrl?: string; showCover?: boolean }): TemplateList {
+function listData(context: PageContext, list: ListData, options: { sectionUrl?: string; shows?: ListSwitches }): TemplateList {
   const entries = list.entries.map((entry, index) => entryData(context, entry, { ...options, place: index + 1 }));
   const { page, pages, previous, next } = list.pagination;
   // A list that leads with its pinned entries draws them as their own group before the years, as the
@@ -557,7 +568,7 @@ export function homeData(context: PageContext, manifest: ThemeManifest, blocks: 
         return { ...empty, intro: introData(block.text) };
       case "latest": {
         const section = sectionData(manifest, block.section);
-        const entries = block.entries.map((entry, index) => entryData(context, entry, { sectionUrl: section.url, showCover: section.showCovers, place: index + 1 }));
+        const entries = block.entries.map((entry, index) => entryData(context, entry, { sectionUrl: section.url, shows: section, place: index + 1 }));
         const unpinned = block.entries.filter((entry) => !entry.pinned);
         const pinned = entries.filter((entry) => entry.pinned);
         const cuts = { first: entries[0] ?? null, afterFirst: entries.slice(1), firstThree: entries.slice(0, 3), afterThree: entries.slice(3) };
@@ -566,7 +577,7 @@ export function homeData(context: PageContext, manifest: ThemeManifest, blocks: 
       }
       case "projects": {
         const section = sectionData(manifest, block.section);
-        return { ...empty, projects: { section, entries: block.entries.map((entry, index) => entryData(context, entry, { sectionUrl: section.url, showCover: section.showCovers, place: index + 1 })) } };
+        return { ...empty, projects: { section, entries: block.entries.map((entry, index) => entryData(context, entry, { sectionUrl: section.url, shows: section, place: index + 1 })) } };
       }
       case "page":
         return { ...empty, page: { entry: entryData(context, block.entry) } };
@@ -623,7 +634,7 @@ export function entryPageData(context: PageContext, manifest: ThemeManifest, ent
 
 export function listPageData(context: PageContext, manifest: ThemeManifest, section: SectionInfo, list: ListData): ListPageData {
   const shown = sectionData(manifest, section);
-  return { ...commonData(context, manifest, section.path), section: shown, list: listData(context, list, { sectionUrl: shown.url, showCover: section.showCovers }) };
+  return { ...commonData(context, manifest, section.path), section: shown, list: listData(context, list, { sectionUrl: shown.url, shows: section }) };
 }
 
 export function tagPageData(context: PageContext, manifest: ThemeManifest, term: TermRef, list: ListData): TagData {

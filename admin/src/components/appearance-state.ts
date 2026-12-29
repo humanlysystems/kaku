@@ -2,6 +2,7 @@
 // and Layouts and save everything with one Save changes. The last saved copy sits beside the draft:
 // comparing the two tells which of the three endpoints a save needs to call.
 
+import { themeChoicesKey } from "../../../src/theme-upload/keys";
 import { api } from "../api";
 import { workChanged } from "../idle";
 import { router } from "../router";
@@ -55,6 +56,11 @@ export interface Section {
   showDates: boolean;
 }
 
+/** What was chosen in one theme (src/db/settings.ts holds the server's copy). */
+interface ThemeChoices extends Pick<AppearanceSettings, "mode" | "accent" | "headingFont" | "bodyFont"> {
+  layouts: Record<string, Pick<Section, "layout" | "layoutOptions">>;
+}
+
 export type MenuLocation = "header" | "footer";
 
 export interface AppearanceResponse {
@@ -65,14 +71,14 @@ export interface AppearanceResponse {
   postsPerPage?: number;
   /** The networks with a profile in Settings › General. */
   socialNetworks: SocialNetwork[];
+  /** What was chosen in each theme used before, by themeChoicesKey. */
+  themeChoices: Record<string, ThemeChoices>;
+  /** True while nobody has changed the home page from the one the theme sets out. */
+  homeFollowsTheme: boolean;
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
-
-/** The layout a section moves to under another theme: its own when offered, else the first of its kind, else the theme's default. */
-const layoutUnder = (theme: ReturnType<typeof themeByName>, layoutId: string) =>
-  theme.layouts.find((item) => item.id === layoutId) ?? theme.layouts.find((item) => item.kind === anyLayout(layoutId)?.kind) ?? theme.layouts[0]!;
 
 export class AppearanceStore {
   saved: AppearanceResponse;
@@ -85,12 +91,15 @@ export class AppearanceStore {
   fonts: UploadedFont[] = [];
   /** Uploaded themes. They change on install, roll back and delete, outside the draft. */
   uploadedThemes: UploadedTheme[] = [];
+  /** The choices each theme opens with; the draft's own are added as the person tries themes. */
+  private themeChoices: Record<string, ThemeChoices>;
   private listeners = new Set<() => void>();
 
   constructor(data: AppearanceResponse) {
     this.saved = clone(data);
     this.appearance = clone(data.appearance);
     this.sections = clone(data.sections);
+    this.themeChoices = clone(data.themeChoices);
     this.menus = { header: rowsFromItems(data.menus.header ?? []), footer: rowsFromItems(data.menus.footer ?? []) };
   }
 
@@ -134,68 +143,66 @@ export class AppearanceStore {
   }
 
   /**
-   * Picks a theme in the draft and carries the other settings across the way docs/design.md
-   * ("Appearance settings") describes: each section moves to the new theme's first layout of the
-   * same kind (photo or text), or its default layout; the colour mode, accent and fonts move to the
-   * theme's defaults only when the old value is not one it offers. Menu placement is kept.
+   * Picks a theme in the draft. The theme opens with what was chosen in it before, else with its own
+   * default layouts, colours and fonts, as the server's settingsInTheme has it. The draft's choices
+   * in the theme being left are kept for when the person comes back to it. Everything else stays.
    */
   switchTheme(name: ThemeName): void {
-    const theme = themeByName(name);
     const settings = this.appearance;
+    const { mode, accent, headingFont, bodyFont } = settings;
+    const layouts = Object.fromEntries(this.sections.map((section) => [section.path, { layout: section.layout, layoutOptions: clone(section.layoutOptions) }]));
+    this.themeChoices[themeChoicesKey(settings.theme)] = { mode, accent, headingFont, bodyFont, layouts };
+
+    const theme = themeByName(name);
+    const kept = this.themeChoices[themeChoicesKey(name)];
+    // A new version of an uploaded theme may no longer offer a kept choice, and a font may have been removed.
+    const font = (list: readonly string[], value: string | undefined) => (value !== undefined && (list.includes(value) || this.uploadedFamilies().includes(value)) ? value : list[0]!);
     settings.theme = name;
-    if (!theme.modes.includes(settings.mode)) settings.mode = theme.defaultMode;
-    if (!theme.accents.some((accent) => accent.value.toLowerCase() === settings.accent.toLowerCase())) settings.accent = theme.accents[0]!.value;
-    // An uploaded font works under every theme, so it stays chosen.
-    const uploaded = this.uploadedFamilies();
-    if (!theme.fonts.heading.includes(settings.headingFont) && !uploaded.includes(settings.headingFont)) settings.headingFont = theme.fonts.heading[0]!;
-    if (!theme.fonts.body.includes(settings.bodyFont) && !uploaded.includes(settings.bodyFont)) settings.bodyFont = theme.fonts.body[0]!;
+    settings.mode = kept && theme.modes.includes(kept.mode) ? kept.mode : theme.defaultMode;
+    settings.accent = theme.accents.find((item) => item.value.toLowerCase() === kept?.accent.toLowerCase())?.value ?? theme.accents[0]!.value;
+    settings.headingFont = font(theme.fonts.heading, kept?.headingFont);
+    settings.bodyFont = font(theme.fonts.body, kept?.bodyFont);
     for (const section of this.sections) {
-      const next = layoutUnder(theme, section.layout);
-      if (next.id === section.layout) continue;
-      section.layout = next.id;
-      section.layoutOptions = defaultLayoutOptions(next);
+      const chosen = kept?.layouts[section.path];
+      const layout = theme.layouts.find((item) => item.id === chosen?.layout);
+      section.layout = (layout ?? theme.layouts[0]!).id;
+      section.layoutOptions = layout && chosen ? clone(chosen.layoutOptions) : defaultLayoutOptions(theme.layouts[0]!);
     }
     this.changed();
   }
 
-  /** The lines Kaku lists before a theme change is saved and every page is rebuilt. */
-  themeChanges(): string[] {
-    const before = this.saved.appearance;
-    const after = this.appearance;
-    if (before.theme === after.theme) return [];
-    const modeLabel = (mode: ColourMode) => singleModeLabel(this.theme) ?? MODE_LABEL[mode];
-    const lines = [`Theme: ${themeByName(before.theme).label} to ${this.theme.label}`, `Home page: ${this.theme.homePage}, as ${this.theme.label} sets it out`];
-    if (before.mode !== after.mode) lines.push(`Colour: ${MODE_LABEL[before.mode]} to ${modeLabel(after.mode)}`);
-    if (before.accent.toLowerCase() !== after.accent.toLowerCase()) lines.push(`Accent colour: ${this.theme.accents.find((accent) => accent.value.toLowerCase() === after.accent.toLowerCase())?.label ?? after.accent}`);
-    if (before.headingFont !== after.headingFont) lines.push(`Headings: ${before.headingFont} to ${after.headingFont}`);
-    if (before.bodyFont !== after.bodyFont) lines.push(`Body text: ${before.bodyFont} to ${after.bodyFont}`);
-    for (const section of this.sections) {
-      const old = this.saved.sections.find((item) => item.path === section.path);
-      if (old && old.layout !== section.layout) lines.push(`${section.name}: ${anyLayout(old.layout)?.label ?? old.layout} to ${anyLayout(section.layout)?.label ?? section.layout}`);
-    }
-    return lines;
+  /**
+   * What the preview of `name` draws with: this draft, or the draft as it would be after Use this theme.
+   * Null while nothing is changed: the preview then shows what is saved.
+   */
+  previewOf(name: ThemeName): { appearance: AppearanceSettings; sections: Section[]; menus: Record<MenuLocation, MenuItem[]> } | null {
+    if (!this.dirty()) return null;
+    const trial = new AppearanceStore({ ...this.saved, themeChoices: this.themeChoices });
+    Object.assign(trial, { fonts: this.fonts, appearance: clone(this.appearance), sections: clone(this.sections) });
+    if (trial.appearance.theme !== name) trial.switchTheme(name);
+    return { appearance: trial.appearance, sections: trial.sections, menus: { header: itemsFromRows(this.menus.header), footer: itemsFromRows(this.menus.footer) } };
   }
 
   /**
    * Saves each part that changed. A part that saves stays saved even if a later part fails. The theme
    * goes first: the server fits every layout to the stored theme, so a layout only the new theme has
-   * would not survive being saved before it.
+   * would not survive being saved before it. Resolves to whether visitors already get the theme that was saved.
    */
-  async save(): Promise<void> {
+  async save(): Promise<boolean> {
+    let isLive = true;
     if (this.appearanceDirty()) {
       const switched = this.appearance.theme !== this.saved.appearance.theme;
-      const result = await api.put<{ appearance: AppearanceSettings; sections: Section[] }>("/appearance", changesFrom(this.saved.appearance, this.appearance));
+      const result = await api.put<{ appearance: AppearanceSettings; sections: Section[]; homeFollowsTheme: boolean; live: boolean }>("/appearance", changesFrom(this.saved.appearance, this.appearance));
+      isLive = result.live;
       this.saved.appearance = clone(result.appearance);
       this.appearance = clone(result.appearance);
-      // A new theme moves the stored layouts and drops options it does not have, so what it left is what
-      // a layout saved next replaces. Anything else that differs is another person's choice: it stays
-      // unseen here, and the server refuses to replace it.
+      this.saved.homeFollowsTheme = result.homeFollowsTheme;
+      // The new theme set every section's layout, so that is what a layout saved next replaces. The other
+      // fields stay as this screen read them: the server refuses to replace another person's change to one.
       if (switched)
         this.saved.sections = this.saved.sections.map((section) => {
           const stored = result.sections.find((item) => item.path === section.path);
-          const moved = layoutUnder(this.theme, section.layout).id;
-          const fromTheme = stored?.layout === moved && (moved !== section.layout || Object.entries(stored.layoutOptions).every(([option, value]) => same(value, section.layoutOptions[option])));
-          return stored && fromTheme ? { ...section, layout: stored.layout, layoutOptions: clone(stored.layoutOptions) } : section;
+          return stored ? { ...section, layout: stored.layout, layoutOptions: clone(stored.layoutOptions) } : section;
         });
     }
     if (this.sectionsDirty()) {
@@ -213,6 +220,7 @@ export class AppearanceStore {
       this.saved.menus[location] = clone(result.items);
     }
     this.tellListeners();
+    return isLive;
   }
 }
 

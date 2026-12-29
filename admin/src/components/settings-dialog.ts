@@ -4,6 +4,13 @@
 import { type Child, h, uid } from "../dom";
 import { button, showDialog } from "./ui";
 
+/** The control itself, or the one with its name when the page was drawn again while the dialog was open. */
+function stillThere(opener: HTMLElement | null): HTMLElement | null {
+  const name = opener?.getAttribute("aria-label");
+  if (!opener || opener.isConnected || !name) return opener;
+  return [...document.querySelectorAll<HTMLElement>("button")].find((control) => control.getAttribute("aria-label") === name) ?? null;
+}
+
 /**
  * Shows `body` with Cancel and a confirm button. `check` runs before closing and may return a
  * message to keep the dialog open, such as a missing name. `extraClass` sizes the card where a
@@ -19,7 +26,7 @@ export function formDialog(title: string, body: Child[], confirm: string, check:
     const close = (answer: boolean) => {
       dialog.close();
       dialog.remove();
-      returnFocus?.focus();
+      stillThere(returnFocus)?.focus();
       resolve(answer);
     };
     const form = h(

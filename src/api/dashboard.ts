@@ -4,9 +4,11 @@
 import { can } from "../auth/permissions";
 import { entryTitle } from "../content/note";
 import { type EntryRow, getEntry } from "../content/entries";
-import { readSettings } from "../db/settings";
-import { conflict, json, tooMany } from "../http/respond";
+import { DEFAULT_SETTINGS, readSettings } from "../db/settings";
+import { readSiteState, writeSiteStateStatement } from "../db/site-state";
+import { conflict, json, readJson, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
+import { asBody, oneOf } from "../http/validate";
 import { readCloudflareToken } from "../lib/cloudflare-analytics";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
@@ -64,6 +66,30 @@ async function describeFailure(context: ApiContext, job: FailedJob): Promise<Upd
   return { error: job.error, failedAt: job.updated_at, kind: job.kind, entry, visitorsSee: visible };
 }
 
+/** The first-run guide of one owner (home-projects-guide mockup): "open" once they have seen it, "closed" once it is done or hidden. */
+const GUIDE_STATES = ["open", "closed"] as const;
+const guideKey = (userId: string): string => `setup_guide:${userId}`;
+const GUIDE_BODY_BYTES = 200;
+
+/** What the guide ticks off, or null when this owner has hidden or finished it. */
+async function setupGuide(db: D1Database, userId: string, siteTitle: string): Promise<{ steps: Record<"name" | "theme" | "post" | "page", boolean>; open: boolean } | null> {
+  const state = await readSiteState(db, guideKey(userId));
+  if (state === "closed") return null;
+  const published = (type: "post" | "page") => `EXISTS (SELECT 1 FROM entries WHERE type = '${type}' AND status = 'published' AND deleted_at IS NULL)`;
+  // A theme counts as picked after any save of the theme, its style or its layouts, so keeping the first one counts too.
+  const row = await db
+    .prepare(`SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'appearance') OR EXISTS (SELECT 1 FROM audit_log WHERE action = 'layouts_saved') AS theme, ${published("post")} AS post, ${published("page")} AS page`)
+    .first<{ theme: number; post: number; page: number }>();
+  return { steps: { name: siteTitle !== DEFAULT_SETTINGS.general.title, theme: Boolean(row?.theme), post: Boolean(row?.post), page: Boolean(row?.page) }, open: state === "open" };
+}
+
+async function saveGuide(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "settings");
+  const state = oneOf(asBody(await readJson(context.request, GUIDE_BODY_BYTES)), "state", GUIDE_STATES);
+  await writeSiteStateStatement(context.env.DB, guideKey(session.user.id), state).run();
+  return json({ ok: true });
+}
+
 async function dashboard(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "write_own");
   const seesAll = can(session.user.role, "edit_others");
@@ -80,9 +106,13 @@ async function dashboard(context: ApiContext): Promise<Response> {
   ]);
   const failures = failed.results;
   const viewer = { userId: session.user.id, seesAll, seesMessages: can(session.user.role, "messages"), seesActivity: can(session.user.role, "settings") };
-  const insights = await dashboardInsights(db, viewer, { period, timeZone: general.timeZone, origin: context.env.SITE_ORIGIN, servedOf: servedBy(context.env, live?.id), noindex: seo.noindex, filesFresh: Boolean(live) && failures.length === 0 });
+  const [guide, insights] = await Promise.all([
+    can(session.user.role, "settings") ? setupGuide(db, session.user.id, general.title) : null,
+    dashboardInsights(db, viewer, { period, timeZone: general.timeZone, origin: context.env.SITE_ORIGIN, servedOf: servedBy(context.env, live?.id), noindex: seo.noindex, filesFresh: Boolean(live) && failures.length === 0 }),
+  ]);
   return json({
     ...insights,
+    guide,
     media: media?.n ?? 0,
     mediaBytes: media?.bytes ?? 0,
     missingAlt: media?.missing_alt ?? 0,
@@ -130,5 +160,6 @@ export async function recordMonthlySeoScore(env: Env, now: number): Promise<void
 
 export function dashboardRoutes(router: Router<ApiContext>): void {
   router.get("/dashboard", dashboard);
+  router.put("/dashboard/guide", saveGuide);
   router.post("/dashboard/retry", retryUpdates);
 }

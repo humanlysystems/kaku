@@ -2,13 +2,15 @@
 // updates the entry only if its version still matches and stamps a new random save id; every later
 // statement runs only where the entry carries that save id, so a stale save changes no row at all.
 
-import { ENTRY_LIMITS, KEEP, MEDIA_LIMITS, NOTE_LIMITS, NOTES_PATH } from "../config";
+import { DAY_MS, ENTRY_LIMITS, KEEP, MEDIA_LIMITS, NOTE_LIMITS, NOTES_PATH } from "../config";
 import { randomId } from "../lib/crypto";
 import { slugHolders, type SlugHolders, type TermKind, termSlug } from "../lib/term-slugs";
-import { nowIso } from "../lib/time";
+import { placeholderSlug } from "../lib/paths";
+import { isoBefore, nowIso } from "../lib/time";
 import { readBody } from "./body";
 import { noteText } from "./note";
-import { moveClaimStatements, releaseAllWorkingStatements, releaseWorkingStatements } from "./paths";
+import { moveClaimStatements, releaseWorkingStatements } from "./paths";
+import type { Guard } from "../publisher/ops";
 
 export type EntryType = "post" | "note" | "page" | "project";
 
@@ -38,11 +40,12 @@ export interface WorkingCopy {
   fields_json: string;
   slug: string;
   section: string | null;
-  menu_order: number;
   pinned: number;
 }
 
 export interface EntryRow extends WorkingCopy {
+  /** A project's place in the list. Only src/content/project-order.ts and Make live move it, so a save of the text never does. */
+  menu_order: number;
   id: string;
   type: EntryType;
   public_path: string;
@@ -60,7 +63,7 @@ export interface EntryRow extends WorkingCopy {
   updated_by: string;
 }
 
-export const WORKING_FIELDS = ["title", "subtitle", "body_json", "excerpt", "cover_media_id", "seo_title", "seo_description", "preview_title", "preview_description", "fields_json", "slug", "section", "menu_order", "pinned"] as const;
+export const WORKING_FIELDS = ["title", "subtitle", "body_json", "excerpt", "cover_media_id", "seo_title", "seo_description", "preview_title", "preview_description", "fields_json", "slug", "section", "pinned"] as const;
 
 export const getEntry = (db: D1Database, id: string): Promise<EntryRow | null> =>
   db.prepare("SELECT * FROM entries WHERE id = ? AND deleted_at IS NULL").bind(id).first<EntryRow>();
@@ -86,20 +89,38 @@ const SHORT_ID_TRIES = 5;
 export async function createDraft(db: D1Database, type: EntryType, userId: string, section: string | null): Promise<string> {
   for (let attempt = 0; attempt < (type === "note" ? SHORT_ID_TRIES : 1); attempt++) {
     const id = randomId();
-    const slug = type === "note" ? shortId() : `draft-${id.slice(0, 8)}`;
+    const slug = type === "note" ? shortId() : placeholderSlug(id);
     const path = entryPath(type, slug);
     const now = nowIso();
     // The entry is written only if its claim on the path won, so two drafts never share an address.
     await db.batch([
       ...moveClaimStatements(db, id, null, path),
       db
-        .prepare("INSERT INTO entries (id, type, public_path, section, slug, save_id, created_by, created_at, updated_at, updated_by) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)")
-        .bind(id, type, path, type === "post" ? section : null, slug, randomId(), userId, now, now, userId, path, id),
+        .prepare("INSERT INTO entries (id, type, public_path, section, slug, menu_order, save_id, created_by, created_at, updated_at, updated_by) SELECT ?, ?, ?, ?, ?, CASE ? WHEN 'project' THEN (SELECT COALESCE(MAX(menu_order) + 1, 0) FROM entries WHERE type = 'project' AND deleted_at IS NULL) ELSE 0 END, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)")
+        .bind(id, type, path, type === "post" ? section : null, slug, type, randomId(), userId, now, now, userId, path, id),
     ]);
     if (await db.prepare("SELECT 1 FROM entries WHERE id = ?").bind(id).first()) return id;
     await db.batch(releaseWorkingStatements(db, id, path));
   }
   throw new Error("No free note address was found.");
+}
+
+/**
+ * True for an entry that was opened with New and never saved: nobody wrote anything, so no list or count shows it.
+ * Every save raises the version. An import also starts at version 1, with an address of its own. A note is made by
+ * its first save. The id's length here is the one in placeholderSlug. `entries` is the table's name in the query.
+ */
+export const neverSavedSql = (entries = "entries"): string => `(${entries}.version = 1 AND ${entries}.status = 'draft' AND ${entries}.type != 'note' AND ${entries}.slug = 'draft-' || substr(${entries}.id, 1, 8))`;
+
+/** Deletes the entries nobody has saved within KEEP.unusedDraftDays, and frees their addresses. From the cron. */
+export async function deleteUnusedDrafts(db: D1Database): Promise<void> {
+  const before = isoBefore(KEEP.unusedDraftDays * DAY_MS);
+  const unused = `SELECT id FROM entries WHERE ${neverSavedSql()} AND deleted_at IS NULL AND created_at < ?`;
+  await db.batch([
+    db.prepare(`DELETE FROM path_holds WHERE holder_kind = 'working' AND holder_id IN (${unused})`).bind(before),
+    db.prepare(`DELETE FROM path_owners WHERE owner_kind = 'entry' AND owner_id IN (${unused}) AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)`).bind(before),
+    db.prepare(`DELETE FROM entries WHERE id IN (${unused})`).bind(before),
+  ]);
 }
 
 /** A project's icon lives in its fields, so it counts as a use of that file like a cover does. */
@@ -237,11 +258,11 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
     db
       .prepare(
         `UPDATE entries SET title = ?, subtitle = ?, body_json = ?, note_text = ?, excerpt = ?, cover_media_id = ?, seo_title = ?, seo_description = ?, preview_title = ?, preview_description = ?,
-           fields_json = ?, slug = ?, section = ?, menu_order = ?, pinned = ?, public_path = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
+           fields_json = ?, slug = ?, section = ?, pinned = ?, public_path = ?, version = version + 1, save_id = ?, updated_at = ?, updated_by = ?
          WHERE id = ? AND version = ? AND deleted_at IS NULL
            AND EXISTS (SELECT 1 FROM path_owners WHERE path = ? AND owner_kind = 'entry' AND owner_id = ?)${mediaSql}`,
       )
-      .bind(next.title, next.subtitle, next.body_json, entry.type === "note" && next.body_json.trim() ? noteText(readBody(next.body_json)) : "", next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.menu_order, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id, ...mediaIds),
+      .bind(next.title, next.subtitle, next.body_json, entry.type === "note" && next.body_json.trim() ? noteText(readBody(next.body_json)) : "", next.excerpt, next.cover_media_id, next.seo_title, next.seo_description, next.preview_title, next.preview_description, next.fields_json, next.slug, next.section, next.pinned, newPath, saveId, now, userId, entry.id, expectedVersion, newPath, entry.id, ...mediaIds),
     ...(pathChanged ? pathMoveStatements(db, entry.id, guard, saveId) : []),
     db.prepare(`INSERT INTO entry_revisions (id, entry_id, version, snapshot_json, saved_by, saved_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${guard}`).bind(randomId(), entry.id, expectedVersion + 1, snapshot, userId, now, entry.id, saveId),
     db.prepare(`DELETE FROM entry_revisions WHERE entry_id = ? AND ${guard} AND id NOT IN (SELECT id FROM entry_revisions WHERE entry_id = ? ORDER BY saved_at DESC, version DESC LIMIT ?)`).bind(entry.id, entry.id, saveId, entry.id, KEEP.revisionsPerEntry),
@@ -315,7 +336,7 @@ export type MediaHolder = Pick<WorkingCopy, "body_json" | "fields_json" | "cover
  * every /media/ address in its body and fields. Each statement runs only where `guard` holds, so a caller
  * can put them in the same batch as the write they belong to.
  */
-export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" | "publication"; id: string }, holder: MediaHolder, guard: { sql: string; binds: unknown[] }): D1PreparedStatement[] {
+export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" | "publication"; id: string }, holder: MediaHolder, guard: Guard): D1PreparedStatement[] {
   // A project's gallery lives in its fields, and each of its photos counts as a use like a photo in the body.
   const keys = mediaKeysIn(`${holder.body_json}\n${holder.fields_json}`);
   const statements = [
@@ -339,15 +360,4 @@ export function mediaRefInsertStatements(db: D1Database, ref: { kind: "working" 
     );
   }
   return statements;
-}
-
-/** Moves a draft to the bin and frees its address. A published or scheduled entry is refused. */
-export async function deleteDraft(db: D1Database, entry: EntryRow): Promise<boolean> {
-  const deleted = await db
-    .prepare("UPDATE entries SET deleted_at = ? WHERE id = ? AND published_publication_id IS NULL AND scheduled_publication_id IS NULL AND deleted_at IS NULL RETURNING id")
-    .bind(nowIso(), entry.id)
-    .first();
-  if (!deleted) return false;
-  await db.batch([...releaseAllWorkingStatements(db, entry.id), db.prepare("DELETE FROM media_refs WHERE ref_kind = 'working' AND ref_id = ?").bind(entry.id)]);
-  return true;
 }

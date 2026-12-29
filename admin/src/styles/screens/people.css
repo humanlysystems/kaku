@@ -11,6 +11,20 @@
 .ppl-actions { display: inline-flex; gap: 6px; justify-content: flex-end; }
 .ppl-small-btn { min-height: 30px; padding: 0 14px; font-weight: 500; }
 
+/* On a phone a person is one block: the avatar beside the name, the facts, the status and the actions. */
+@media (max-width: 760px) {
+  .ppl-table tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+  .ppl-table tbody tr:last-child { border-bottom: 0; }
+  .ppl-table tbody tr:hover { background: var(--panel-hover); }
+  .ppl-table .tbl td:not(.lists-wide) { grid-column: 2; padding: 0; border: 0; text-align: left; }
+  .ppl-table .tbl td:first-child, .ppl-table .ppl-person { display: contents; }
+  .ppl-table .avatar { grid-row: 1 / span 3; }
+  .ppl-table .ppl-person-text { grid-column: 2; overflow-wrap: anywhere; }
+  .ppl-table .pill { margin-top: 6px; }
+  .ppl-table .ppl-actions, .ppl-table .end > .link { margin-top: 8px; }
+  .ppl-table .end > .link { display: inline-block; }
+}
+
 /* The note under the table for an invite that was not delivered. */
 .ppl-failed { margin: 0 16px 14px; padding: 12px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger-text); font-size: 13px; line-height: 1.5; }
 .ppl-invites-off { display: flex; align-items: center; gap: 14px; padding: 14px 16px; font-size: 13px; line-height: 1.5; }

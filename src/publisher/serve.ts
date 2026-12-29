@@ -4,11 +4,13 @@
 // `no-cache` with the object's hash as ETag, so an unchanged page costs a 304; theme files are
 // content-named and cached for a year.
 
-import { PUBLISH } from "../config";
+import { version as KAKU_VERSION } from "../../package.json";
+import { PUBLISH, SESSION } from "../config";
 import { isoBefore, nowIso } from "../lib/time";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
 import { recordOp, sendJob } from "./ops";
-import { livePointer, siteKey } from "./pointer";
+import { readCookie } from "../auth/sessions";
+import { livePointer, newestPointer, siteKey } from "./pointer";
 import { readRouteFile, readStoredList } from "./build";
 import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type ListedRedirect, type RouteFile, type StoredVersionList } from "./version";
 
@@ -229,17 +231,51 @@ const settingUpPage = () =>
     { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/html; charset=utf-8", "Retry-After": String(FIRST_BUILD_RELOAD_SECONDS) } },
   );
 
+/** By site: the live activation this isolate has already asked to have drawn again, so a busy site asks once, not on every visit. */
+const redrawAsked = new Map<string, string>();
+
+/**
+ * Pages are stored files, so after an update they still are what the earlier version drew. The first
+ * visit that finds this asks for one rebuild of the site as it is published; that visitor gets the
+ * stored page. The key names the activation, so visits elsewhere add nothing, and a build that fails
+ * is not asked for again until something else goes live. It runs beside the answer: a database
+ * problem here never reaches a visitor.
+ */
+async function requestRedraw(env: Env, activationId: string): Promise<void> {
+  if (redrawAsked.get(siteKey(env)) === activationId) return;
+  redrawAsked.set(siteKey(env), activationId);
+  try {
+    const { statements, jobId } = recordOp(env.DB, { kind: "rebuild" }, `redraw:${KAKU_VERSION}:${activationId}`, null);
+    const results = await env.DB.batch(statements);
+    if (results.at(-1)?.meta.changes) await sendJob(env, jobId);
+  } catch (error) {
+    redrawAsked.delete(siteKey(env));
+    console.error(JSON.stringify({ event: "redraw_request_failed", error: error instanceof Error ? error.message : "unknown" }));
+  }
+}
+
+/** Finds a path in the live site version. A missing one is looked up again in the newest, where it can be a page published since. */
+async function matchNewest(env: Env, versionId: string, path: string): Promise<Match | null> {
+  const match = await matchPath(env, versionId, path);
+  if (match?.object || match?.redirect) return match;
+  const newest = await newestPointer(env, PUBLISH.missingPageRereadMs);
+  return newest.versionId && newest.versionId !== versionId ? matchPath(env, newest.versionId, path) : match;
+}
+
 /** Answers a public request: page, then an old address kept as a redirect, then the 404 page. */
-export async function servePublic(request: Request, env: Env, path: string, rawPath: string): Promise<Response> {
+export async function servePublic(request: Request, env: Env, ctx: ExecutionContext, path: string, rawPath: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
   // A trailing slash goes to the address without one, so each page has one address.
   if (rawPath.length > 1 && rawPath.endsWith("/")) return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: path } });
-  const { versionId } = await livePointer(env);
+  // Someone signed in comes to look at what they changed a moment ago: they get it wherever this Worker runs. The
+  // cookie is not checked, as it shows nothing that visitors do not get within 30 seconds.
+  const { versionId, activationId, drawnBy } = readCookie(request, SESSION.cookieName) ? await newestPointer(env) : await livePointer(env);
   if (!versionId) {
     await requestFirstBuild(env);
     return settingUpPage();
   }
-  const match = await matchPath(env, versionId, path);
+  if (drawnBy !== KAKU_VERSION) ctx.waitUntil(requestRedraw(env, activationId));
+  const match = await matchNewest(env, versionId, path);
   // The live version's list could not be read: say so rather than answer that the page is missing.
   if (!match) return new Response("This page is unavailable right now.", { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" } });
   const { object, redirect } = match;

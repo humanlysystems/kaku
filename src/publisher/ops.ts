@@ -3,11 +3,13 @@
 // written; the Publisher applies them strictly in number order. See docs/design.md, "Building a site
 // version" and "Scheduling and undo".
 
+import { PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import type { MenuLink } from "../render/types";
 import type { PublicSettings } from "../render/input";
 import type { SettingsGroup } from "../db/settings";
+import { forgetPointer } from "./pointer";
 
 export type SiteOp =
   // `keepsSchedule`: the live copy changed by itself (an import's Try again), and changes that wait for their time still do.
@@ -26,10 +28,14 @@ export type SiteOp =
   // A person's public profile changed. Profiles are read fresh at build time, like comments, so the
   // operation only asks for a build that redraws their posts, their author page and the feeds.
   | { kind: "profile"; userId: string }
+  // A file's alt text changed. The build reads every file's text fresh, like comments, so the operation only asks for one.
+  | { kind: "media"; mediaId: string }
   // A redirect added by hand or by an import (`to` set), or removed (`to` null).
   | { kind: "redirect"; from: string; to: string | null }
   // An entry's address-change redirect removed in Settings › Reading; the old address then answers 404.
   | { kind: "drop_redirect"; from: string }
+  // The order of all the projects, by entry id: it is no part of a project's copy, so it publishes none.
+  | { kind: "order"; positions: Record<string, number> }
   | { kind: "rebuild" };
 
 /** The publish_jobs kind for an operation that needs a build; null for one that only changes order. */
@@ -44,31 +50,36 @@ const JOB_KIND: Record<SiteOp["kind"], "publish" | "unpublish" | "rebuild" | "ma
   make_live: "make_live",
   comments: "rebuild",
   profile: "rebuild",
+  media: "rebuild",
   redirect: "rebuild",
   drop_redirect: "rebuild",
+  order: "rebuild",
   rebuild: "rebuild",
 };
 
+/** The kinds whose changes share one waiting build. */
+const SHARED_JOB_KINDS: ReadonlySet<SiteOp["kind"]> = new Set(["comments", "media"]);
+
 /**
- * Comment changes share one waiting build. Approving, deleting or auto-approving a comment records
+ * Comment changes share one waiting build, and so do changes to alt text, which are saved while someone types. Approving, deleting or auto-approving a comment records
  * its operation every time, but adds a job only when no comments job is still waiting: builds read
  * comments fresh (src/publisher/build.ts), and a waiting job is marked building before its build
  * reads anything, so the waiting one picks up this change too. A busy post's comments then cost one
  * build, not one each. Once that job is building, the next comment change gets a job of its own.
  */
-const NO_WAITING_COMMENTS_JOB = "NOT EXISTS (SELECT 1 FROM publish_jobs waiting JOIN site_ops waiting_op ON waiting_op.seq = waiting.op_seq WHERE waiting.status = 'waiting' AND waiting_op.kind = 'comments')";
+const NO_WAITING_JOB_OF_KIND = "NOT EXISTS (SELECT 1 FROM publish_jobs waiting JOIN site_ops waiting_op ON waiting_op.seq = waiting.op_seq WHERE waiting.status = 'waiting' AND waiting_op.kind = ?)";
 
 export interface Guard {
   /** A condition the batch's earlier statement made true, such as the entry carrying a new save id. */
   sql: string;
-  binds: unknown[];
+  binds: readonly unknown[];
 }
 
 export interface RecordedOp {
   statements: D1PreparedStatement[];
   /**
    * Set when the operation needs a build; send it to the publish queue after the batch commits. For
-   * a comments operation merged into a waiting job no row has this id, and the send is only a nudge.
+   * an operation merged into a waiting job no row has this id, and the send is only a nudge.
    */
   jobId: string | null;
 }
@@ -86,13 +97,14 @@ export function recordOp(db: D1Database, op: SiteOp, idempotencyKey: string, use
   const jobKind = JOB_KIND[op.kind];
   if (!jobKind) return { statements, jobId: null };
   const jobId = randomId();
+  const isShared = SHARED_JOB_KINDS.has(op.kind);
   const entryId = "entryId" in op ? op.entryId : null;
   const publicationId = "publicationId" in op ? op.publicationId : null;
   const siteVersionId = op.kind === "make_live" ? op.siteVersionId : null;
   statements.push(
     db
-      .prepare(`INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ?${op.kind === "comments" ? ` AND ${NO_WAITING_COMMENTS_JOB}` : ""} ON CONFLICT (idempotency_key) DO NOTHING`)
-      .bind(jobId, jobKind, entryId, publicationId, siteVersionId, now, now, idempotencyKey),
+      .prepare(`INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ?${isShared ? ` AND ${NO_WAITING_JOB_OF_KIND}` : ""} ON CONFLICT (idempotency_key) DO NOTHING`)
+      .bind(jobId, jobKind, entryId, publicationId, siteVersionId, now, now, idempotencyKey, ...(isShared ? [op.kind] : [])),
   );
   if (op.kind === "make_live") {
     // Make live is a barrier: builds asked for before it are covered by it, not run on their own.
@@ -105,15 +117,42 @@ export interface PublishMessage {
   jobId: string;
 }
 
+/** The one Publisher of this site. */
+export const publisherStub = (env: Env) => env.PUBLISHER.get(env.PUBLISHER.idFromName("site"));
+
 /**
- * Nudges the Publisher through the queue. A lost send loses nothing: the job row is the record, and
- * the Cron Trigger re-sends jobs still waiting after two minutes.
+ * Wakes the Publisher. The queue takes over when the call fails, because it retries: used for every job, it
+ * would hold each one until its batch is full or its wait is over. A lost nudge loses nothing: the job row is
+ * the record, and the Cron Trigger re-sends jobs still waiting after two minutes.
  */
 export async function sendJob(env: Env, jobId: string | null): Promise<void> {
   if (!jobId) return;
   try {
-    await env.PUBLISH_QUEUE.send({ jobId } satisfies PublishMessage);
+    await publisherStub(env).wake();
+  } catch (wakeError) {
+    console.error(JSON.stringify({ message: "publisher wake failed; the queue retries it", jobId, error: String(wakeError) }));
+    try {
+      await env.PUBLISH_QUEUE.send({ jobId } satisfies PublishMessage);
+    } catch (error) {
+      console.error(JSON.stringify({ message: "publish queue send failed; the cron re-sends it", jobId, error: String(error) }));
+    }
+  }
+}
+
+/**
+ * Wakes the Publisher and waits up to PUBLISH.liveWaitMs for the job. Returns true once visitors get the change, so
+ * the admin says so only then. A larger site, or a build that failed and is tried again, answers false.
+ */
+export async function sendJobAndWait(env: Env, jobId: string | null): Promise<boolean> {
+  if (!jobId) return false;
+  try {
+    if (!(await publisherStub(env).whenLive(jobId, PUBLISH.liveWaitMs))) return false;
+    // The Publisher drops its own location's copy only; the next page from here is the new one.
+    await forgetPointer(env);
+    return true;
   } catch (error) {
-    console.error(JSON.stringify({ message: "publish queue send failed; the cron re-sends it", jobId, error: String(error) }));
+    console.error(JSON.stringify({ message: "waiting for the publisher failed", jobId, error: String(error) }));
+    await sendJob(env, jobId);
+    return false;
   }
 }

@@ -84,6 +84,20 @@ const ENTRIES: BuildInput["entries"] = [
 const render = () => renderSite(buildInput(ENTRIES), async () => null);
 const page = (site: Awaited<ReturnType<typeof render>>, path: string): string => String(site.files.get(path)?.body ?? "");
 
+describe("A menu link to a page whose address changed", () => {
+  it("opens the page's address of today, at any depth, and marks it as current there", async () => {
+    const input = buildInput(ENTRIES);
+    const moved = { label: "Chair", url: "/old-chair", children: [] };
+    input.menus = { header: [moved, { label: "More", url: "/harbour", children: [moved] }], footer: [] };
+    input.redirects = [{ from: "/old-chair", entryId: "w1" }, { from: "/harbour", entryId: "w1" }, { from: "/gone", entryId: "unpublished" }];
+    const html = page(await renderSite(input, async () => null), "/field-chair");
+    expect(html).not.toContain('href="/old-chair"');
+    expect(html).toMatch(/href="\/field-chair"[^>]*aria-current="page"/);
+    // A page of today keeps its own address, whatever once redirected from it.
+    expect(html).toContain('href="/harbour"');
+  });
+});
+
 describe("Notes on the site", () => {
   it("draws the notes list with the pinned note first, and each note at its short address", async () => {
     const site = await render();

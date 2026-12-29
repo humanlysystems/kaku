@@ -254,3 +254,9 @@ main { flex: 1; padding-bottom: 96px; }
 
 /* The text of a page or project starts at the same edge as its title. */
 :is(.page-entry, .project-entry) > .col { margin-inline: 0; }
+
+/* The words over a photo sit on a shade that starts above them, so they stay readable on a pale photo. */
+.lead-text { padding-top: 88px; background: linear-gradient(to bottom, rgba(36, 27, 58, 0), rgba(36, 27, 58, 0.66) 84px, rgba(36, 27, 58, 0.92)); }
+.lead-meta .lead-section { top: 56px; }
+.row-text { padding-top: 64px; background: linear-gradient(to bottom, rgba(36, 27, 58, 0), rgba(36, 27, 58, 0.66) 58px, rgba(36, 27, 58, 0.92)); }
+.entry-head.has-cover .entry-words { padding-top: 104px; background: linear-gradient(to bottom, rgba(36, 27, 58, 0), rgba(36, 27, 58, 0.66) 96px, rgba(36, 27, 58, 0.92)); }

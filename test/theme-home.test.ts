@@ -1,51 +1,110 @@
-// A theme switch sets the home page out the way the new theme declares (its homeDefault), on the site's
-// own sections, and keeps the pages the owner placed there.
+// Each theme opens with its own layouts, colours and fonts. What the owner changes in a theme belongs to that theme
+// and is back when they return to it. A home page they set out themselves stays as it is in every theme. The theme
+// preview shows the settings a change to the theme saves.
 
-import { describe, expect, it } from "vitest";
-import type { HomeBlock, SettingsGroups, ThemeName } from "../src/db/settings";
+import { env } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { HomeBlock, Section, SettingsGroups, ThemeName } from "../src/db/settings";
 import { manifestFor } from "../themes/manifests";
-import { call, signedInAs } from "./helpers";
+import { call, publishEntry, settleSite, signedInAs } from "./helpers";
 
-/** What Appearance sends for a theme switch: the theme and its first choices. */
-function themeBody(theme: ThemeName) {
+type Choices = Record<string, { mode: string; accent: string; headingFont: string; bodyFont: string; layouts: Record<string, { layout: string; layoutOptions: object }> }>;
+
+/** What Appearance sends for a theme the site has not used: the theme and its first choices. */
+function firstChoices(theme: ThemeName) {
   const manifest = manifestFor(theme);
-  return { theme, mode: manifest.defaultMode, accent: manifest.accents[0], headingFont: manifest.fonts.heading[0], bodyFont: manifest.fonts.body[0] };
+  return { theme, mode: manifest.defaultMode, accent: manifest.accents[0]!, headingFont: manifest.fonts.heading[0]!, bodyFont: manifest.fonts.body[0]! };
 }
 
-const readReading = async (cookie: string) => ((await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups }).settings.reading;
+let cookie = "";
+const readSettings = async () => ((await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: SettingsGroups }).settings;
+const readAppearance = async () => (await (await call("/ctrl/api/appearance", { cookie })).json()) as { sections: Section[]; themeChoices: Choices };
 
-const post = { type: "post", layout: "year-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: true, showDates: true };
-const project = { ...post, type: "project", layout: "cards" };
+async function put<T>(path: string, body: object): Promise<T> {
+  const response = await call(`/ctrl/api${path}`, { method: "PUT", cookie, body });
+  expect(response.status, `${path}: ${await response.clone().text()}`).toBe(200);
+  return (await response.json()) as T;
+}
 
-describe("switching theme", () => {
-  it("sets the home page out in the new theme's order, on the site's own sections", async () => {
-    const cookie = await signedInAs("theme-home@site.example", "owner");
-    const reading = await readReading(cookie);
-    const ownHome: HomeBlock[] = [{ kind: "latest", section: "/journal", count: 8 }, { kind: "intro" }, { kind: "page", entryId: "kept-page" }];
-    const sections = [{ ...post, path: "/journal", name: "Journal" }, { ...project, path: "/work", name: "Work" }];
-    const put = await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...reading, sections, home: ownHome } });
-    expect(put.status, await put.clone().text()).toBe(200);
+const post = { type: "post", layout: "year-list", layoutOptions: {}, perPage: null, showCovers: true, showExcerpts: false, showDates: true };
+const SECTIONS = [{ ...post, path: "/journal", name: "Journal" }, { ...post, type: "project", layout: "cards", path: "/work", name: "Work" }];
+const OWN_HOME: HomeBlock[] = [{ kind: "latest", section: "/journal", count: 8 }, { kind: "intro" }, { kind: "notes", count: 4 }, { kind: "page", entryId: "kept-page" }];
 
-    const switchTo = async (theme: ThemeName) => {
-      const saved = await call("/ctrl/api/appearance", { method: "PUT", cookie, body: themeBody(theme) });
-      expect(saved.status).toBe(200);
-      return ((await saved.json()) as { home: HomeBlock[] }).home;
-    };
-
-    // Ma: intro, projects, latest. The journal keeps the 8 posts its owner chose; the page stays last.
-    const ma = [{ kind: "intro" }, { kind: "projects", section: "/work" }, { kind: "latest", section: "/journal", count: 8 }, { kind: "page", entryId: "kept-page" }];
-    expect(await switchTo("ma")).toEqual(ma);
-    expect((await readReading(cookie)).home).toEqual(ma);
-    // Iki: the latest posts, then the intro.
-    expect(await switchTo("iki")).toEqual([{ kind: "latest", section: "/journal", count: 8 }, { kind: "intro" }, { kind: "page", entryId: "kept-page" }]);
+describe("changing theme", () => {
+  beforeAll(async () => {
+    cookie = await signedInAs("theme-home@site.example", "owner");
+    await publishEntry(cookie, "post", "seen-in-preview");
+  });
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'theme_choices'").run();
+    await put("/appearance", firstChoices("satori"));
+    await put("/settings/reading", { ...(await readSettings()).reading, sections: SECTIONS, home: OWN_HOME, homeShows: { kind: "mix" } });
   });
 
-  it("leaves out a block the site has no section for, and keeps the order when the theme stays", async () => {
-    const cookie = await signedInAs("theme-home-2@site.example", "owner");
-    const reading = await readReading(cookie);
-    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...reading, sections: [{ ...post, path: "/jottings", name: "Jottings" }], home: [{ kind: "intro" }] } })).status).toBe(200);
-    expect((await (await call("/ctrl/api/appearance", { method: "PUT", cookie, body: themeBody("night") })).json()) as { home: HomeBlock[] }).toMatchObject({ home: [{ kind: "latest", section: "/jottings", count: 5 }] });
-    expect((await call("/ctrl/api/settings/reading", { method: "PUT", cookie, body: { ...(await readReading(cookie)), home: [{ kind: "intro" }] } })).status).toBe(200);
-    expect((await (await call("/ctrl/api/appearance", { method: "PUT", cookie, body: { accent: "#F97362" } })).json()) as { home: HomeBlock[] }).toMatchObject({ home: [{ kind: "intro" }] });
+  it("keeps the home page as the owner set it, in every theme", async () => {
+    for (const theme of ["ma", "iki", "stage", "satori"] as const) {
+      expect((await put<{ home: HomeBlock[] }>("/appearance", firstChoices(theme))).home, theme).toEqual(OWN_HOME);
+      expect((await readSettings()).reading).toMatchObject({ home: OWN_HOME, homeShows: { kind: "mix" } });
+    }
+  });
+
+  it("sets out a home page the owner never changed the way each theme does", async () => {
+    const { reading } = await readSettings();
+    await put("/settings/reading", { ...reading, home: [{ kind: "intro" }, { kind: "latest", section: "/journal", count: 8 }, { kind: "projects", section: "/work" }] });
+    const homeIn = async (theme: ThemeName) => (await put<{ home: HomeBlock[] }>("/appearance", firstChoices(theme))).home;
+    expect(await homeIn("ma")).toEqual([{ kind: "intro" }, { kind: "projects", section: "/work" }, { kind: "latest", section: "/journal", count: 8 }]);
+    expect(await homeIn("night")).toEqual([{ kind: "latest", section: "/journal", count: 8 }, { kind: "projects", section: "/work" }]);
+    expect(await homeIn("satori")).toEqual([{ kind: "intro" }, { kind: "latest", section: "/journal", count: 8 }, { kind: "projects", section: "/work" }]);
+  });
+
+  it("opens each theme with that theme's default layout in every section", async () => {
+    for (const theme of ["minimal", "ma", "gazette", "initial", "night"] as const) {
+      await put("/appearance", firstChoices(theme));
+      const first = manifestFor(theme).layouts[0]!;
+      const options = Object.fromEntries(Object.entries(first.options ?? {}).map(([key, values]) => [key, values[0]]));
+      for (const section of (await readAppearance()).sections) expect(section, `${theme} ${section.path}`).toMatchObject({ layout: first.id, layoutOptions: options });
+    }
+  });
+
+  it("brings back a theme's list layouts and names its other choices when the owner returns to it", async () => {
+    const satori = manifestFor("satori");
+    const layout = satori.layouts.at(-1)!.id as string;
+    await put("/appearance", { accent: satori.accents[1]!, headingFont: satori.fonts.heading.at(-1)! });
+    await put("/appearance/layouts", { sections: [{ path: "/journal", layout }] });
+    const before = await readAppearance();
+
+    await put("/appearance", firstChoices("journal"));
+    const { satori: kept } = (await readAppearance()).themeChoices;
+    expect(kept).toMatchObject({ mode: satori.defaultMode, accent: satori.accents[1], headingFont: satori.fonts.heading.at(-1) });
+
+    const { mode, accent, headingFont, bodyFont } = kept!;
+    await put("/appearance", { theme: "satori", mode, accent, headingFont, bodyFont });
+    expect((await readAppearance()).sections).toEqual(before.sections);
+  });
+
+  it("gives a section made since a layout of the theme it returns to", async () => {
+    await put("/appearance", firstChoices("journal"));
+    const { reading } = await readSettings();
+    await put("/settings/reading", { ...reading, sections: [...reading.sections, { ...post, layout: "list", path: "/later", name: "Later" }] });
+    await put("/appearance", firstChoices("satori"));
+    const offered = manifestFor("satori").layouts.map((item) => item.id as string);
+    for (const section of (await readSettings()).reading.sections) expect(offered, section.path).toContain(section.layout);
+  });
+
+  it("previews a theme with its own defaults, or with what the owner chose in it", async () => {
+    const styles = async () => {
+      const page = await (await call("/ctrl/theme-preview/minimal", { cookie })).text();
+      const sheets = [...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]!);
+      return (await Promise.all(sheets.map(async (sheet) => (await call(sheet, { cookie })).text()))).join("\n");
+    };
+    const minimal = manifestFor("minimal");
+    const [first, other] = [minimal.accents[0]!, minimal.accents[1]!];
+    await settleSite();
+    expect(await styles()).toContain(first);
+
+    await put("/appearance", { ...firstChoices("minimal"), accent: other });
+    await put("/appearance", firstChoices("satori"));
+    await settleSite();
+    expect(await styles()).toContain(other);
   });
 });

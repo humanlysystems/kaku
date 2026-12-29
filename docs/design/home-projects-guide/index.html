@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaku: home page, projects and guide</title>
+<link rel="stylesheet" href="assets/admin.css">
+<style>
+body { margin: 0; padding: 32px clamp(16px, 4vw, 48px) 64px; background: var(--ground); color: var(--text); font-family: var(--font-ui); }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { margin: 0; font-size: 30px; letter-spacing: -0.025em; }
+section { margin-top: 48px; }
+h2 { margin: 0 0 6px; font-size: 20px; }
+p { margin: 0 0 16px; max-width: 70ch; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.row { display: flex; flex-wrap: wrap; gap: 24px; }
+figure { margin: 0; min-width: 0; }
+figcaption { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+iframe { display: block; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); }
+.wide { flex: 1 1 820px; }
+.wide iframe { width: 100%; height: 760px; }
+.phone iframe { width: 390px; height: 760px; max-width: calc(100vw - 32px); border-radius: 28px; }
+</style>
+</head>
+<body>
+<header><h1>Home page, projects and guide</h1><button class="btn2" type="button" id="mode">Show in dark</button></header>
+<section><h2>1. Use the theme’s own home page</h2><p>A new row at the end of Settings › Reading › Home page. It shows only while your home page differs from the theme’s. Use it sets the blocks out, Undo puts yours back, and nothing reaches the site until Save changes.</p>
+<div class="row"><figure class="wide"><figcaption>Computer</figcaption><iframe data-src="1-theme-home.html" title="Use the theme’s own home page on a computer"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="1-theme-home.html" title="Use the theme’s own home page on a phone"></iframe></figure></div></section>
+<section><h2>2. Projects: on your site or not</h2><p>A line on every card says whether the project is on your site. Active, Paused and Archived stay as they are. The … menu on a draft gets Publish; try it on Pocket Atlas.</p>
+<div class="row"><figure class="wide"><figcaption>Computer</figcaption><iframe data-src="2-project-state.html" title="Projects: on your site or not on a computer"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="2-project-state.html" title="Projects: on your site or not on a phone"></iframe></figure></div></section>
+<section><h2>3. First-run guide</h2><p>At the top of a new site’s dashboard, for the owner. In this mock each button marks its step as done. In Kaku a step ticks itself once it has happened. The guide goes when all four are done, or with Hide this.</p>
+<div class="row"><figure class="wide"><figcaption>Computer</figcaption><iframe data-src="3-first-run-guide.html" title="First-run guide on a computer"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="3-first-run-guide.html" title="First-run guide on a phone"></iframe></figure></div></section>
+<script>
+const button = document.querySelector("#mode");
+const draw = (mode) => {
+  document.documentElement.dataset.theme = mode;
+  button.textContent = mode === "dark" ? "Show in light" : "Show in dark";
+  const frames = [...document.querySelectorAll("iframe")];
+  frames.forEach((frame, at) => (frame.onload = () => frames[at + 1]?.load?.()));
+  for (const frame of frames) frame.load = () => frame.src = `${frame.dataset.src}?mode=${mode}${frame.dataset.hash ?? ""}`;
+  frames[0].load();
+};
+button.onclick = () => draw(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+draw("light");
+</script>
+</body>
+</html>

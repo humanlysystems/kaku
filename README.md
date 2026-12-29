@@ -105,7 +105,7 @@ npm test
 npm run check
 ```
 
-`npm test` runs the Worker tests in the Workers runtime. `npm run check` confirms the generated binding types match `wrangler.jsonc` and type-checks the Worker, the tests and the admin.
+`npm test` runs the Worker tests in the Workers runtime. `npm run check` confirms the generated binding types match `wrangler.jsonc` and type-checks the Worker, the tests and the admin. Browser tests of the whole site run with `npm run test:e2e`; [CONTRIBUTING.md](CONTRIBUTING.md) says what they need.
 
 ## Design
 

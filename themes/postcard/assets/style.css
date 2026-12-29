@@ -239,3 +239,10 @@ main { flex: 1; padding-top: 24px; padding-bottom: 96px; }
 :is(.page-entry, .project-entry) .entry-head::before { content: none; }
 :is(.page-entry, .project-entry) .entry-title { color: var(--text); }
 :is(.page-entry, .project-entry) .standfirst { color: var(--muted); }
+
+/* The words over a photo sit on a shade of their own, so they stay readable on a pale photo. */
+.row-link:has(.row-shot) .row-date { background: rgba(28, 34, 48, 0.7); }
+.row-link:has(.row-shot) .row-meta > :is(.row-pin, .row-cat) { background: rgba(28, 34, 48, 0.72); }
+.row-link:has(.row-shot) .row-text { padding-top: 64px; background: linear-gradient(to bottom, rgba(28, 34, 48, 0), rgba(28, 34, 48, 0.74) 58px, rgba(28, 34, 48, 0.88)); }
+.has-cover .entry-words { min-height: 0; padding-top: 120px; border-radius: 0 0 18px 18px; background: linear-gradient(to bottom, rgba(28, 34, 48, 0), rgba(28, 34, 48, 0.74) 110px, rgba(28, 34, 48, 0.88)); }
+.entry-head.has-cover::before { background: none; }

@@ -1,5 +1,5 @@
-// Posts, notes, pages and projects: list, create, read, save (autosave), delete drafts, revisions and
-// restore. Publishing is in src/api/publish.ts. Each action accepts only the fields the caller's
+// Posts, notes, pages and projects: list, create, read, save (autosave), revisions and
+// restore. Publishing is in src/api/publish.ts, the trash in src/api/trash.ts. Each action accepts only the fields the caller's
 // role may set (docs/design.md, "Data model").
 
 import { containsSql } from "../db/search";
@@ -10,17 +10,21 @@ import { can } from "../auth/permissions";
 import type { Session } from "../auth/sessions";
 import { checkSlug } from "../content/paths";
 import { checkedBody, GALLERY_LAYOUTS, isGalleryImages, MEDIA_ADDRESS_MAX_CHARS, readBody } from "../content/body";
+import { reorderProjects } from "../content/project-order";
 import { normalisedText, noteLabel, noteProblem } from "../content/note";
-import { createDraft, deleteDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, frozenCopies, getEntry, LIVE_PATH_SQL, projectIconId, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { createDraft, type EntryRow, type EntryLabels, type EntryType, entryLabels, fillMissingNoteText, frozenCopies, getEntry, LIVE_PATH_SQL, neverSavedSql, projectIconId, saveWorkingCopy, type WorkingCopy } from "../content/entries";
+import { trashedStatus } from "../content/trash";
 import { readSettings } from "../db/settings";
 import { badRequest, conflict, forbidden, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, int, oneOf, stringList, text } from "../http/validate";
 import { safeUrl } from "../lib/html";
+import { sendJob } from "../publisher/ops";
 import { isValidSlug } from "../lib/paths";
+import { nowIso } from "../lib/time";
 import { isInLibrary } from "../media/store";
 
-const ENTRY_TYPES = ["post", "note", "page", "project"] as const satisfies readonly EntryType[];
+export const ENTRY_TYPES = ["post", "note", "page", "project"] as const satisfies readonly EntryType[];
 /** The kinds of entry that take tags; pages have none (docs/design.md, "Data model"). */
 const TAGGED_TYPES: readonly EntryType[] = ["post", "note", "project"];
 /** The kinds an author writes; pages and projects need the pages_projects capability. */
@@ -28,6 +32,8 @@ const AUTHOR_TYPES: readonly EntryType[] = ["post", "note"];
 const STATUSES = ["all", "draft", "scheduled", "published"] as const;
 /** The Pinned chip of Posts (PostsPinned mockup): a filter beside the statuses, not a status of its own. */
 const PINNED_FILTER = "pinned";
+/** The Trash chip: the entries every other filter leaves out. */
+const TRASH_FILTER = "trash";
 const PAGE_SIZE = 20;
 /** The row counts an admin list may ask for (docs/design.md, "Admin at /ctrl"); others get PAGE_SIZE. */
 const PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -48,7 +54,7 @@ const OTHER_FIELDS_JSON_MAX_CHARS = 20_000;
 export const FIELDS_JSON_MAX_CHARS = OTHER_FIELDS_JSON_MAX_CHARS + GALLERY_JSON_MAX_CHARS;
 
 /** Throws unless the session may work on entries of this type at all. */
-function assertTypeAllowed(session: Session, type: EntryType): void {
+export function assertTypeAllowed(session: Session, type: EntryType): void {
   if (!AUTHOR_TYPES.includes(type) && !can(session.user.role, "pages_projects")) throw forbidden();
 }
 
@@ -83,7 +89,8 @@ async function listEntries(context: ApiContext): Promise<Response> {
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.get("page") ?? "1", 10) || 1));
   const requestedSize = Number.parseInt(params.get("perPage") ?? "", 10);
   const pageSize = (PAGE_SIZES as readonly number[]).includes(requestedSize) ? requestedSize : PAGE_SIZE;
-  const conditions = ["e.type = ?", "e.deleted_at IS NULL"];
+  const inTrash = params.get("status") === TRASH_FILTER;
+  const conditions = ["e.type = ?", `e.deleted_at IS ${inTrash ? "NOT NULL" : "NULL"}`, `NOT ${neverSavedSql("e")}`];
   const bindings: unknown[] = [type];
   // Changes to a live post can wait for a time as well: that post is under Published and under Scheduled.
   if (status === "scheduled") conditions.push("e.scheduled_publication_id IS NOT NULL");
@@ -106,10 +113,11 @@ async function listEntries(context: ApiContext): Promise<Response> {
   // By the date each row shows: an entry taken off the site keeps its publication date for when it is published again.
   // Under Scheduled all of them go by the time they wait for, live ones too.
   const shownDate = status === "scheduled" ? "e.scheduled_for" : "COALESCE(CASE e.status WHEN 'published' THEN e.published_at WHEN 'scheduled' THEN e.scheduled_for END, e.updated_at)";
-  const order = type === "post" ? `${shownDate} DESC` : type === "note" ? `e.status = 'draft' DESC, ${shownDate} DESC` : "e.menu_order, e.title";
+  const order = inTrash ? "e.deleted_at DESC, e.id" : type === "post" ? `${shownDate} DESC` : type === "note" ? `e.status = 'draft' DESC, ${shownDate} DESC` : "e.menu_order, e.title";
+  const asOf = nowIso();
   const [rows, total, counts] = await context.env.DB.batch<Record<string, unknown>>([
     context.env.DB.prepare(
-      `SELECT e.id, e.type, e.title, e.slug, e.public_path, ${LIVE_PATH_SQL} AS live_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.fields_json, e.version, u.name AS author,
+      `SELECT e.id, e.type, e.title, e.slug, e.public_path, ${LIVE_PATH_SQL} AS live_path, e.section, e.status, e.pinned, e.menu_order, e.published_at, e.scheduled_for, e.updated_at, e.deleted_at, e.trashed_from, e.fields_json, e.version, u.name AS author,
          (SELECT '/' || m.r2_key FROM media m WHERE m.id = json_extract(e.fields_json, '$.iconMediaId') AND m.trashed_at IS NULL) AS icon_url,
          (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'category') AS category,
          (SELECT json_group_array(name) FROM (SELECT t.name FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'tag' ORDER BY t.name)) AS tags_json,
@@ -119,21 +127,22 @@ async function listEntries(context: ApiContext): Promise<Response> {
     context.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e WHERE ${where}`).bind(...bindings),
     // Pinned and scheduled overlap the other statuses, so All is a count of its own.
     context.env.DB.prepare(
-      `SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ?1 AND e.status <> 'scheduled' AND e.deleted_at IS NULL ${ownOnly} GROUP BY status
-       UNION ALL SELECT 'all', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NULL ${ownOnly}
+      `SELECT status, COUNT(*) AS n FROM entries e WHERE e.type = ?1 AND e.status <> 'scheduled' AND e.deleted_at IS NULL AND NOT ${neverSavedSql("e")} ${ownOnly} GROUP BY status
+       UNION ALL SELECT 'all', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NULL AND NOT ${neverSavedSql("e")} ${ownOnly}
        UNION ALL SELECT 'scheduled', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.scheduled_publication_id IS NOT NULL AND e.deleted_at IS NULL ${ownOnly}
-       UNION ALL SELECT 'pinned', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.type IN ('post', 'note') AND e.pinned = 1 AND e.deleted_at IS NULL ${ownOnly}`,
+       UNION ALL SELECT 'pinned', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.type IN ('post', 'note') AND e.pinned = 1 AND e.deleted_at IS NULL ${ownOnly}
+       UNION ALL SELECT 'trash', COUNT(*) FROM entries e WHERE e.type = ?1 AND e.deleted_at IS NOT NULL ${ownOnly}`,
     ).bind(
       ...(can(session.user.role, "edit_others") ? [type] : [type, session.user.id]),
     ),
   ]);
-  return json({ entries: (rows?.results ?? []).map(listedEntry), total: Number(total?.results[0]?.n ?? 0), page, pageSize, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
+  return json({ entries: (rows?.results ?? []).map(listedEntry), total: Number(total?.results[0]?.n ?? 0), page, pageSize, asOf, counts: Object.fromEntries((counts?.results ?? []).map((row) => [row.status, row.n])) });
 }
 
 /** A list row as the admin reads it: tags as a list, and a note's text as one line in place of a title. */
-function listedEntry({ tags_json, note_body, ...row }: Record<string, unknown>): Record<string, unknown> {
+function listedEntry({ tags_json, note_body, trashed_from, ...row }: Record<string, unknown>): Record<string, unknown> {
   const tags = JSON.parse(String(tags_json ?? "[]")) as string[];
-  return { ...row, tags, ...(row.type === "note" ? { label: note_body ? noteLabel(readBody(String(note_body))) : "" } : {}) };
+  return { ...row, tags, ...(row.deleted_at ? { was: trashedStatus(trashed_from as string | null) } : {}), ...(row.type === "note" ? { label: note_body ? noteLabel(readBody(String(note_body))) : "" } : {}) };
 }
 
 async function createEntry(context: ApiContext): Promise<Response> {
@@ -243,8 +252,7 @@ function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSect
     fields_json: fields,
     slug,
     section: entry.type === "post" && body.section !== undefined ? postSection(body, postSections) : entry.section,
-    // An author cannot pin a post or reorder pages and projects.
-    menu_order: editorOnly && body.menu_order !== undefined ? (int(body, "menu_order", { min: -10_000, max: 10_000 }) ?? 0) : entry.menu_order,
+    // An author cannot pin a post.
     pinned: editorOnly && body.pinned !== undefined ? (body.pinned === true ? 1 : 0) : entry.pinned,
   };
 }
@@ -299,14 +307,6 @@ async function saveEntry(context: ApiContext, params: Record<string, string>): P
     throw conflict("Someone saved a newer version.", { code: "stale_version", version: current?.version, updatedBy: current?.updated_by, updatedAt: current?.updated_at });
   }
   return json({ version: result.version, updatedAt: new Date().toISOString() });
-}
-
-async function removeEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  const { entry } = await loadEditable(context, params.id);
-  // Published and scheduled entries are unpublished first; only a draft goes straight to the bin.
-  if (!(await deleteDraft(context.env.DB, entry))) throw conflict("Unpublish this entry before deleting it.");
-  await auditFor(context, { action: "entry_deleted", target: entry.id, outcome: "done" }).run();
-  return json({ ok: true });
 }
 
 async function listRevisions(context: ApiContext, params: Record<string, string>): Promise<Response> {
@@ -394,12 +394,30 @@ async function slugCheck(context: ApiContext): Promise<Response> {
   return json(await checkSlug(context.env.DB, slug, entryId, context.adminPath));
 }
 
+/** A list of project ids: 32 characters and the JSON around them, for more projects than a build can hold. */
+const ORDER_BODY_BYTES = 400_000;
+const ORDER_MAX_PROJECTS = 5_000;
+
+/** Stores the whole order of the projects, unless it changed since the caller read `was`. */
+async function orderProjects(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "pages_projects");
+  const body = asBody(await readJson(context.request, ORDER_BODY_BYTES));
+  const [ids, was] = ["ids", "was"].map((field) => stringList(body, field, { maxItems: ORDER_MAX_PROJECTS, maxLength: 64 })) as [string[], string[]];
+  const members = new Set(ids);
+  if (members.size !== ids.length || ids.length !== was.length || !was.every((id) => members.has(id))) throw badRequest("Send every project once.", { field: "ids" });
+  const order = await reorderProjects(context.env.DB, ids, was, session.user.id, (onlyIf) => auditFor(context, { action: "projects_reordered", outcome: "done" }, onlyIf));
+  if (!order.ok) throw conflict("The projects changed since this list was opened, so the new order was not saved.", { code: "stale_order" });
+  await sendJob(context.env, order.jobId);
+  return json({ ok: true });
+}
+
 export function entryRoutes(router: Router<ApiContext>): void {
   router.get("/entries", listEntries);
+  // Before /entries/:id, which matches it too.
+  router.put("/entries/order", orderProjects);
   router.post("/entries", createEntry);
   router.get("/entries/:id", readEntry);
   router.put("/entries/:id", saveEntry);
-  router.delete("/entries/:id", removeEntry);
   router.get("/entries/:id/revisions", listRevisions);
   router.get("/entries/:id/revisions/:revisionId", readRevision);
   router.post("/entries/:id/revisions/:revisionId/restore", restoreRevision);

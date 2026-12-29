@@ -7,7 +7,7 @@
   "defaultMode": "light",
   "accents": ["#2E3033", "#2D4F7C", "#5B4A3A", "#3F5E4A"],
   "fonts": { "heading": ["Public Sans"], "body": ["Public Sans"] },
-  "layouts": [{ "id": "column", "label": "One column", "kind": "text" }],
+  "layouts": [{ "id": "column", "label": "One column", "kind": "text", "hides": { "post": ["covers"] } }],
   "imageShape": "3:2",
   "noImage": "hide-image",
   "menuDefault": "top",

@@ -76,7 +76,7 @@ const project = (order: number, title: string, line: string, group: string, cove
   type: "project",
   cover,
   publish: { daysAgo: 60 + order },
-  fields: { title, slug: slugOf(title), menu_order: order, body_json: body(...blocks), fields: { line, group, status: "active", ownPage: true, iconMediaId: null, links: [] } },
+  fields: { title, slug: slugOf(title), body_json: body(...blocks), fields: { line, group, status: "active", ownPage: true, iconMediaId: null, links: [] } },
 });
 
 export const COMMENTED_POST = "Notes on slow mornings";

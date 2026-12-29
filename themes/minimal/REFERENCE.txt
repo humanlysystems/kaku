@@ -27,6 +27,11 @@ theme.json options: up to 12 switches and choices, each written as {"name": "pho
 "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates
 read them as {{options.<name>}}. Appearance has no control for them, so each keeps its first value.
 
+theme.json layouts: a layout that never draws a detail lists it in "hides", for posts or for
+projects: "hides": {"post": ["covers", "excerpts"]}. The details are covers, excerpts, dates; on a
+project they are its icon, its one-line description and its status. Appearance leaves out their
+checkboxes.
+
 A stylesheet loads only the theme's own files: url() must name a file under assets/, written
 relative to the stylesheet, and @import is refused. Scripts under assets/scripts load on every page
 with defer; an uploaded theme's scripts load only once the owner turns them on, and every theme
@@ -1020,8 +1025,8 @@ entry.subtitle (text)
 entry.url (url)
     The entry's address. Example: /notes-on-slow-mornings
 entry.excerpt (text)
-    The excerpt, used as the opening short answer. Example: Why I keep the first hour of the day for
-    the kettle.
+    The excerpt, used as the opening short answer; in a section's list it is empty when the section
+    hides excerpts. Example: Why I keep the first hour of the day for the kettle.
 entry.html (html)
     The body, already made safe; placed as it is. Example: <p>Most mornings…</p>
 entry.htmlPhotoBesideQuote (html)
@@ -1059,8 +1064,8 @@ entry.coverCaption (text)
 entry.pageWidth (text)
     A page's reading width: standard, wide or full. Example: standard
 entry.publishedAt (date)
-    When it was published, as an ISO date. Format it with the date helper. Example:
-    2026-12-18T09:00:00.000Z
+    When it was published, as an ISO date. Format it with the date helper. In a section's list it is
+    empty when the section hides dates. May be empty. Example: 2026-12-18T09:00:00.000Z
 entry.updatedAt (date)
     When it was last updated. Example: 2026-12-19T10:30:00.000Z
 entry.updatedLater (boolean)
@@ -1151,11 +1156,13 @@ entry.contents[].text (text)
 entry.project (group)
     A project's own fields; empty for posts and pages. May be empty.
 entry.project.line (text)
-    Its one-line description. Example: A tiny tool for daily notes.
+    Its one-line description; in a section's list it is empty when the section hides descriptions.
+    Example: A tiny tool for daily notes.
 entry.project.group (text)
     The group it is listed under; empty when it has none. Example: Making now
 entry.project.status (text)
-    Active, Paused or Archived; Active when no known status is set. Example: Active
+    Active, Paused or Archived; Active when no known status is set. In a section's list it is empty
+    when the section hides the status. Example: Active
 entry.project.knownStatus (text)
     Active, Paused or Archived as the owner set it; empty when no known status is set. Example:
     Paused

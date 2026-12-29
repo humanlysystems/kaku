@@ -327,6 +327,9 @@ describe("theme.json", () => {
     expect(messages({ ...valid, defaultMode: "sepia" })[0]).toContain("defaultMode must be one of the theme's modes");
     expect(messages({ ...valid, accents: ["red"] })[0]).toContain("accents must list colours");
     expect(messages({ ...valid, layouts: [{ id: "a", label: "A", kind: "text" }, { id: "a", label: "B", kind: "photo" }] })[0]).toContain('"a" is used twice');
+    const hiding = (hides: unknown) => messages({ ...valid, layouts: [{ id: "a", label: "A", kind: "text", hides }] });
+    expect(hiding({ post: ["covers", "dates"], project: ["excerpts"] })).toEqual([]);
+    for (const wrong of [["covers"], { note: ["covers"] }, { post: ["cover"] }, { post: [] }]) expect(hiding(wrong)[0]).toContain("layouts[0].hides must map post or project");
     expect(messages({ ...valid, menuPlaces: ["top"] })).toEqual([]);
     expect(messages({ ...valid, menuPlaces: ["left", "right"] })[0]).toContain("menuDefault must be one of the theme's menuPlaces, or off");
     expect(messages({ ...valid, menuPlaces: ["left", "right"], menuDefault: "off" })).toEqual([]);

@@ -18,7 +18,7 @@ import { endStep, hasTypedAddress, publishPanel, type PublishDraft } from "./edi
 import { KEPT_REVISIONS, revisionsPanel } from "./editor-revisions";
 import { type AiProviderId, providerLabel } from "./integrations-types";
 import { type Entry, type EntryResponse, type EntryType, parseFields, type PostSection, type RevisionSummary, type FrozenCopy, sectionName } from "./editor-types";
-import { confirmDialog, errorMessage, toast } from "./ui";
+import { confirmDialog, errorMessage, publishedMessage, toast } from "./ui";
 import { isUploadingHere, type MediaItem, pickFiles, uploadFile, uploadsReady } from "./upload";
 
 type Mode = "edit" | "revisions" | "conflict" | "publish";
@@ -58,6 +58,8 @@ export interface EditorFeatures {
 /** What a publish, schedule, cancelled schedule or unpublish answers (src/api/publish.ts, answer). */
 interface StepResult {
   version: number;
+  /** Whether visitors have the change already. */
+  live: boolean;
   status: Entry["status"];
   publishedAt: string | null;
   scheduledFor: string | null;
@@ -137,7 +139,7 @@ export class EditorSession {
     for (const field of [this.titleField, this.subtitleField]) field.addEventListener("input", () => this.changed());
     const body = h("div", { class: "ed-body" });
     this.article = h(
-      "article",
+      "main",
       { class: ["ed-writing", "ed-article"] },
       h("div", { class: "ed-title-wrap" }, h("label", { class: "ed-side-label", for: this.titleField.id }, "Title"), this.titleField),
       this.subtitleField,
@@ -256,8 +258,9 @@ export class EditorSession {
     this.bar.closeMenu();
     // Write with AI belongs to the writing view; other views close it.
     if (mode !== "edit") this.ai?.close();
-    if (mode === "publish" && content) replace(this.root, content);
-    else replace(this.root, this.bar.element, mode === "edit" ? [this.article, this.ai?.launcher, this.ai?.panel] : content);
+    // The editor fills the window without the shell, so each of its views brings the page's main landmark itself.
+    if (mode === "publish" && content) replace(this.root, h("main", {}, content));
+    else replace(this.root, this.bar.element, mode === "edit" ? [this.article, this.ai?.launcher, this.ai?.panel] : content && h("main", {}, content));
     this.root.classList.toggle("ed-root-publish", mode === "publish");
     this.root.classList.toggle("ed-root-revisions", mode === "revisions");
     this.updatePublishButton();
@@ -652,7 +655,7 @@ export class EditorSession {
     const result = await this.autosave.during((version) => api.post<StepResult>(`/entries/${this.entry.id}/publish`, { version, scheduledFor, ...(publishedAt ? { publishedAt } : {}) }));
     // The server schedules a post given a date in the future.
     this.settle(result, result.scheduledFor ? "schedule" : "publish");
-    toast(result.scheduledFor ? "Scheduled." : "Published. The site updates in a moment.");
+    toast(result.scheduledFor ? "Scheduled." : publishedMessage(result.live));
   }
 
   private async cancelSchedule(): Promise<void> {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { recordMonthlySeoScore } from "../src/api/dashboard";
 import { servedPaths } from "../src/publisher/serve";
 import { versionListKey } from "../src/publisher/version";
-import { call, publishEntry, settleSite, signedInAs } from "./helpers";
+import { call, holdPublisher, publishEntry, settleSite, signedInAs } from "./helpers";
 
 interface SeoCheck {
   id: string;
@@ -30,12 +30,15 @@ const check = (data: Dashboard, id: string): SeoCheck => data.seo!.checks.find((
 
 /** Publishes an entry again and leaves that update as one the Publisher gave up on. */
 async function failNextUpdate(cookie: string, id: string): Promise<void> {
+  const releasePublisher = await holdPublisher();
   const { entry } = (await (await call(`/ctrl/api/entries/${id}`, { cookie })).json()) as { entry: { version: number } };
   expect((await call(`/ctrl/api/entries/${id}/publish`, { cookie, body: { version: entry.version } })).status).toBe(200);
   await env.DB.prepare("UPDATE publish_jobs SET status = 'failed', attempts = 3, error = 'R2 did not answer.' WHERE status IN ('waiting', 'building')").run();
+  await releasePublisher();
 }
 
-describe("an update that failed", () => {
+// Publishing waits its full time for the held Publisher, so these take longer than the default limit allows for.
+describe("an update that failed", { timeout: 15_000 }, () => {
   let owner: string;
   let post: string;
 

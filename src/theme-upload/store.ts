@@ -9,7 +9,7 @@ import type { ThemeBundle } from "../theme-format/compile";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import type { CheckedTheme, ThemeScript } from "./check";
-import { bundleKey, fileKey, fileSource, parseUploadedThemeKey, type UploadedThemeKey, type UploadedThemeRef, uploadedThemeKey, versionFolder, zipKey } from "./keys";
+import { bundleKey, fileKey, fileSource, parseUploadedThemeKey, type UploadedThemeRef, versionFolder, zipKey } from "./keys";
 
 export interface ThemeRow {
   id: string;
@@ -72,21 +72,6 @@ export async function pickableManifest(db: D1Database, key: string): Promise<The
     .bind(ref.themeId, ref.versionId)
     .first<Pick<VersionRow, "manifest_json">>();
   return row ? manifestOf(row) : null;
-}
-
-/** The most uploaded versions whose preview stylesheets the preview looks through. */
-const PREVIEWABLE_VERSIONS = 20;
-
-/**
- * The uploaded versions a theme preview may be showing: each theme's current version and the
- * versions checked but not yet installed, newest first.
- */
-export async function previewableThemeKeys(db: D1Database): Promise<{ key: UploadedThemeKey; manifest: ThemeManifest }[]> {
-  const { results } = await db
-    .prepare("SELECT v.id, v.theme_id, v.manifest_json FROM uploaded_theme_versions v WHERE v.status = 'checked' OR v.id IN (SELECT current_version_id FROM uploaded_themes) ORDER BY v.uploaded_at DESC LIMIT ?")
-    .bind(PREVIEWABLE_VERSIONS)
-    .all<Pick<VersionRow, "id" | "theme_id" | "manifest_json">>();
-  return results.map((row) => ({ key: uploadedThemeKey(refOf(row)), manifest: manifestOf(row) }));
 }
 
 /** The bundle with each asset pointing at where Kaku serves this version's copy. */

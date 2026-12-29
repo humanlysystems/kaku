@@ -57,7 +57,10 @@ export const session = {
 // pageOwner outlives the session, so this page had one before.
 apiConfig.sessionState = () => (pageOwner.id === null || session.me ? "open" : session.keptToCopy ? "kept" : "left");
 
-const CAPABILITIES: Record<string, Role[]> = {
+/** Listed by name, so a misspelt one is a type error rather than a "no" for everyone. */
+type Capability = "editOthers" | "pagesProjects" | "menusTheme" | "uploadThemes" | "messages" | "settings" | "users";
+
+const CAPABILITIES: Record<Capability, Role[]> = {
   editOthers: ["owner", "editor"],
   pagesProjects: ["owner", "editor"],
   menusTheme: ["owner", "editor"],
@@ -68,7 +71,7 @@ const CAPABILITIES: Record<string, Role[]> = {
 };
 
 /** Mirrors the server's role table for showing and hiding controls; the server still checks. */
-export const can = (capability: keyof typeof CAPABILITIES, person: Me | null = session.me): boolean => Boolean(person && CAPABILITIES[capability]?.includes(person.role));
+export const can = (capability: Capability, person: Me | null = session.me): boolean => Boolean(person && CAPABILITIES[capability].includes(person.role));
 
 /** The admin's tab icon: the site icon from Settings › General, or Kaku's own when none is set. */
 export function showTabIcon(iconUrl: string | null): void {

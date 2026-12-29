@@ -60,9 +60,13 @@ function describe(op: OpRow, payload: OpPayload, publicationTitles: Map<string, 
       return "Settings changed";
     case "profile":
       return "Profile changed";
+    case "media":
+      return "Alt text changed";
     case "redirect":
     case "drop_redirect":
       return "Redirects changed";
+    case "order":
+      return "Projects reordered";
     case "menus":
       return payload.locations?.length === 1 ? `Changed the ${payload.locations[0]} menu` : "Menus changed";
     case "make_live": {
@@ -220,7 +224,7 @@ type Addresses = Pick<VersionList, "paths" | "redirects">;
 
 /**
  * The site as Make live would leave it, drawn by the build itself from what it would read, and nothing stored. `target`
- * is the older version's input without the entries in the bin. It is drawn as of the live version's build, so that a
+ * is the older version's input without the entries in the trash. It is drawn as of the live version's build, so that a
  * date in a feed, for one, is no difference that Make live makes.
  */
 export async function afterMakeLive(env: Env, target: BuildInput, liveList: VersionList | null, live: BuildInput | null): Promise<Addresses> {

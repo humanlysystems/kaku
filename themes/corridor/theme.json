@@ -16,6 +16,11 @@
     "#2F5D73",
     "#1C1B18"
   ],
+  "accentsOnDark": {
+    "#9E3B2C": "#C58980",
+    "#2F5D73": "#829EAB",
+    "#1C1B18": "#D9D5CB"
+  },
   "fonts": {
     "heading": [
       "Archivo"
@@ -28,7 +33,12 @@
     {
       "id": "year-list",
       "label": "List by year",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers"
+        ]
+      }
     }
   ],
   "imageShape": "3:2",

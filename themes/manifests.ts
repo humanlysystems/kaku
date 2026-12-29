@@ -1,7 +1,8 @@
 // The themes' theme.json files on their own, for code that checks settings without loading any
 // template: the admin API validates modes, accents, fonts and layouts against these.
 
-import type { HomeBlock, Section, SettingsGroups, ThemeKey, ThemeName } from "../src/db/settings";
+import { homeFollowsTheme, themeHome } from "./home";
+import type { Section, SettingsGroups, ThemeChoices, ThemeKey, ThemeName } from "../src/db/settings";
 import type { ThemeLayout, ThemeManifest } from "../src/render/types";
 import iki from "./iki/theme.json";
 import ma from "./ma/theme.json";
@@ -73,43 +74,19 @@ export function nearestLayout(manifest: ThemeManifest, layoutId: string): string
   return manifest.layouts.find((layout) => layout.kind === kind)?.id ?? manifest.layouts[0]?.id ?? layoutId;
 }
 
-const DEFAULT_LATEST_COUNT = 5;
-
 /**
- * The home page a theme sets out, from its homeDefault, on the site's own sections: "latest:<name>"
- * takes the post section at /<name>, else the first post section; "projects:<name>" the same for
- * projects. A block with no section to show is left out. Pages and the Notes block the owner placed on
- * the home page stay, after the theme's blocks, since notes are not a section a theme can name; a
- * latest block keeps the count the owner gave that section.
+ * The style choices with each one `manifest` does not offer replaced by the theme's first (its default
+ * colour mode). Uploaded fonts work in every theme, so one of `uploadedFonts` stays.
  */
-export function themeHome(manifest: ThemeManifest, sections: Section[], current: HomeBlock[]): HomeBlock[] {
-  const sectionFor = (type: Section["type"], name: string) => sections.find((item) => item.type === type && item.path === `/${name}`) ?? sections.find((item) => item.type === type);
-  const blocks = manifest.homeDefault.flatMap((entry): HomeBlock[] => {
-    const [kind, name = ""] = entry.split(":");
-    if (kind === "intro") return [{ kind: "intro" }];
-    const found = sectionFor(kind === "projects" ? "project" : "post", name);
-    if (!found) return [];
-    if (kind === "projects") return [{ kind: "projects", section: found.path }];
-    const count = current.find((block) => block.kind === "latest" && block.section === found.path);
-    return [{ kind: "latest", section: found.path, count: count?.kind === "latest" ? count.count : DEFAULT_LATEST_COUNT }];
-  });
-  return [...blocks, ...current.filter((block) => block.kind === "page" || block.kind === "notes")];
-}
-
-/**
- * The style choices a theme switch leaves: each one the new theme also offers stays, and each one it
- * does not takes the theme's first (its default colour mode). The admin's AppearanceStore.switchTheme
- * makes the same choices for the draft it saves.
- */
-export function switchedAppearance(appearance: SettingsGroups["appearance"], theme: ThemeKey, manifest: ThemeManifest = manifestFor(theme)): SettingsGroups["appearance"] {
+export function fitAppearance(appearance: SettingsGroups["appearance"], manifest: ThemeManifest, uploadedFonts: readonly string[] = []): SettingsGroups["appearance"] {
   const offers = (list: readonly string[], value: string) => list.some((item) => item.toLowerCase() === value.toLowerCase());
+  const font = (list: readonly string[], value: string) => (list.includes(value) || uploadedFonts.includes(value) ? value : (list[0] ?? value));
   return {
     ...appearance,
-    theme,
     mode: (manifest.modes as readonly string[]).includes(appearance.mode) ? appearance.mode : manifest.defaultMode,
     accent: offers(manifest.accents, appearance.accent) ? appearance.accent : (manifest.accents[0] ?? appearance.accent),
-    headingFont: manifest.fonts.heading.includes(appearance.headingFont) ? appearance.headingFont : (manifest.fonts.heading[0] ?? appearance.headingFont),
-    bodyFont: manifest.fonts.body.includes(appearance.bodyFont) ? appearance.bodyFont : (manifest.fonts.body[0] ?? appearance.bodyFont),
+    headingFont: font(manifest.fonts.heading, appearance.headingFont),
+    bodyFont: font(manifest.fonts.body, appearance.bodyFont),
   };
 }
 
@@ -121,11 +98,36 @@ export function fitSectionLayouts(sections: Section[], theme: ThemeKey, manifest
   });
 }
 
-/** The settings a switch to `theme` saves: style, section layouts and the theme's home page. */
-export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "reading">>(settings: T, theme: ThemeKey, manifest: ThemeManifest = manifestFor(theme)): T {
+/** What a theme change starts from: the manifests of both themes, the new theme's kept choices and the uploaded fonts. */
+export interface ThemeChange {
+  from: ThemeManifest;
+  to: ThemeManifest;
+  kept?: ThemeChoices | undefined;
+  uploadedFonts?: readonly string[];
+}
+
+/**
+ * The reading settings a theme change saves: each section on the layout the owner chose in the new
+ * theme, else on that theme's default layout, and the theme's own home page unless the owner has
+ * set out their own.
+ */
+export function readingInTheme(reading: SettingsGroups["reading"], { from, to, kept }: ThemeChange): SettingsGroups["reading"] {
+  const defaultLayout = to.layouts[0]!;
+  const defaultOptions = Object.fromEntries(Object.entries(defaultLayout.options ?? {}).map(([key, values]) => [key, values[0]!]));
+  const sections = reading.sections.map((item) => {
+    const chosen = kept?.layouts[item.path];
+    const offered = chosen && to.layouts.some((layout) => layout.id === chosen.layout);
+    return { ...item, ...(offered ? { layout: chosen.layout, layoutOptions: validLayoutOptions(to, chosen.layout, chosen.layoutOptions) } : { layout: defaultLayout.id, layoutOptions: defaultOptions }) };
+  });
+  return { ...reading, sections, ...(homeFollowsTheme(from, reading) ? { home: themeHome(to, reading.sections, reading.home) } : {}) };
+}
+
+/** The settings a switch to `theme` saves: what the owner chose in it before, else its defaults. */
+export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "reading">>(settings: T, theme: ThemeKey, change: ThemeChange = { from: manifestFor(settings.appearance.theme), to: manifestFor(theme) }): T {
   if (settings.appearance.theme === theme) return settings;
-  const { reading } = settings;
-  return { ...settings, appearance: switchedAppearance(settings.appearance, theme, manifest), reading: { ...reading, sections: fitSectionLayouts(reading.sections, theme, manifest), home: themeHome(manifest, reading.sections, reading.home) } };
+  const { to, kept, uploadedFonts } = change;
+  const { mode, accent, headingFont, bodyFont } = kept ?? { mode: to.defaultMode, accent: to.accents[0]!, headingFont: to.fonts.heading[0]!, bodyFont: to.fonts.body[0]! };
+  return { ...settings, appearance: fitAppearance({ ...settings.appearance, theme, mode, accent, headingFont, bodyFont }, to, uploadedFonts), reading: readingInTheme(settings.reading, change) };
 }
 
 /** Keeps only the options the layout declares, with values from its fixed set. */

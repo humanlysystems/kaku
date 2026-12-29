@@ -42,7 +42,7 @@ import { fontSource } from "../fonts/fonts";
 import { buildSearchIndex } from "../search/index";
 import { LIVE_SEARCH_SCRIPT } from "../search/script";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, siteSearchData } from "./search";
-import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, NotesHomeBlockData, ListData, MediaRef, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
+import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, NotesHomeBlockData, ListData, MediaRef, MenuLink, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
 import { ownValue } from "../lib/own";
 
 export interface RenderedFile {
@@ -379,7 +379,8 @@ function homeBlocks(input: BuildInput, theme: Theme, sections: SectionInfo[], en
       const listed = withLayoutCovers(theme, section, block.kind === "projects" ? chosenEntries.filter(isActiveProject) : chosenEntries);
       // sectionEntries already puts a post section's pinned posts first.
       const ordered = block.kind === "latest" ? listed.slice(0, block.count) : listed;
-      blocks.push(block.kind === "latest" ? { kind: "latest", section, entries: ordered } : { kind: "projects", section, entries: ordered });
+      // With no published post, or every project paused or archived, there is nothing to list, so the heading goes too.
+      if (ordered.length > 0) blocks.push({ kind: block.kind, section, entries: ordered });
     }
   }
   return blocks;
@@ -551,9 +552,22 @@ export function renderData(input: BuildInput): Pick<RenderBase, "site" | "entrie
   return { site, entries, sections };
 }
 
+/**
+ * A menu keeps the address an entry had when it was added. Its link follows the entry to a new address, as the
+ * redirect from the old one does, so it is marked as current there. An address that is a page today stays as it is.
+ */
+function followMovedEntries(menu: MenuLink[], input: BuildInput, entries: PublishedEntry[]): MenuLink[] {
+  const pathOf = new Map(entries.map((entry) => [entry.id, entry.path]));
+  const taken = new Set(pathOf.values());
+  const movedTo = new Map(input.redirects.filter(({ from }) => !taken.has(from)).map(({ from, entryId }) => [from, pathOf.get(entryId)]));
+  const follow = (link: MenuLink): MenuLink => ({ ...link, url: movedTo.get(link.url) ?? link.url, children: link.children.map(follow) });
+  return menu.map(follow);
+}
+
 async function renderBase(input: BuildInput, source: ThemeSource): Promise<RenderBase> {
   const files = new Map<string, RenderedFile>();
-  const { site, entries, sections } = renderData(input);
+  const { site: stored, entries, sections } = renderData(input);
+  const site: SiteData = { ...stored, menus: { header: followMovedEntries(stored.menus.header, input, entries), footer: followMovedEntries(stored.menus.footer, input, entries) } };
   const theme = await themeOf(input, source.loadAsset);
   const { stylesheets, assetUrls } =
     source.kind === "build"
@@ -940,14 +954,14 @@ export async function renderPagePreview(input: BuildInput, path: string, stylesh
  * as renderSite; its stylesheet links point under `stylesheetPrefix`, where previewStylesheets
  * answers them, so they never depend on what the live site version stored.
  */
-export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets): Promise<RenderedFile> {
+export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets, headScripts: string[] = []): Promise<RenderedFile> {
   const substituted: BuildInput = { ...input, entries: [...input.entries.filter((publication) => publication.entryId !== working.entryId), working] };
   const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
   if (!entry) throw new Error("The previewed entry is missing from its own build input.");
   const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), true);
   const context = withoutVisitorServices(base.contextFor(entry.path, listPathOf(entry, base.sections)));
-  return { body: renderDocument(context, view.head, view.render(context), { stylesheets: base.stylesheets }), contentType: HTML_TYPE };
+  return { body: renderDocument(context, view.head, view.render(context), { stylesheets: base.stylesheets, headScripts }), contentType: HTML_TYPE };
 }
 
 /**

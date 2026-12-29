@@ -33,7 +33,13 @@
     {
       "id": "year-list",
       "label": "List by year",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers",
+          "excerpts"
+        ]
+      }
     }
   ],
   "imageShape": "4:3",

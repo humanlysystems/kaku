@@ -2,7 +2,7 @@
 
 These are the screen designs for the Kaku admin at `/ctrl`. The bundled public themes have their own screens in [themes/](themes/README.md). The behaviour behind them is described in [the design document](../design.md). Where a public page appears in both folders, such as the 404 page or a post with comments, the one in `themes/` is the design.
 
-Each screen is one `.dc.html` file. `canvas.json` places most of the screens on a single design canvas, with their titles and notes. `Rail.html`, `RailPhone.html` and `SessionAndReauth.html` are plain pages that open in any browser, and they are the design for what they show. The other files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
+Each screen is one `.dc.html` file. `canvas.json` places most of the screens on a single design canvas, with their titles and notes. `Rail.html`, `RailPhone.html`, `SessionAndReauth.html` and the pages in `gallery-trash-publish/` and `home-projects-guide/` are plain pages that open in any browser, and they are the design for what they show. The other files are design-canvas source: the `{{...}}` placeholders, `<dc-import>` components and `support.js` are filled in by the canvas when it renders them, so opening a file straight in a browser shows it only partly. The sample site is called Your Site, at `yoursite.example`. The photos in the canvas are replaced here by plain placeholder images in `images/`.
 
 ## Screens
 
@@ -14,6 +14,7 @@ Sign-in and dashboard
 | Sign in, enter the code | `LoginCode.dc.html` |
 | Add your passkey, where everyone must use one | `PasskeyRequired.dc.html` |
 | Dashboard, light and dark | `Dashboard.dc.html` |
+| Dashboard of a new site, with the guide | [`home-projects-guide/3-first-run-guide.html`](home-projects-guide/3-first-run-guide.html) |
 | The rail and its menus, on a computer | `Rail.html` |
 | The rail on a phone, a bar at the top and one at the bottom | `RailPhone.html` |
 | Confirm it's you, and the session limits in Settings | `SessionAndReauth.html` |
@@ -35,6 +36,8 @@ Writing and publishing
 | Editor revisions | `EditorRevisions.dc.html` |
 | Editor when someone saved a newer version | `EditorConflict.dc.html` |
 | Publish step for a post | `Publish.dc.html` |
+| Publish step on a phone | [`gallery-trash-publish/3-publish-phone.html`](gallery-trash-publish/3-publish-phone.html) |
+| Row menu, moving to the trash, and the Trash filter of posts, notes, pages and projects | [`gallery-trash-publish/2-trash.html`](gallery-trash-publish/2-trash.html) |
 | Publish step with a schedule | `PublishSchedule.dc.html` |
 | Publish step for a page | `PublishPage.dc.html` |
 | Publish step, pin to the top of its section | `PublishPinned.dc.html` |
@@ -48,6 +51,7 @@ Writing and publishing
 | Unpublish a post | `PostUnpublish.dc.html` |
 | Pages | `Pages.dc.html` |
 | Projects | `Projects.dc.html` |
+| Projects, whether each one is on the site, and Publish in its menu | [`home-projects-guide/2-project-state.html`](home-projects-guide/2-project-state.html) |
 | Project editor | `ProjectEditor.dc.html` |
 | Project editor, details, tags and photos | `ProjectEditorPortfolio.dc.html` |
 | Projects, with kind and year | `ProjectsPortfolio.dc.html` |
@@ -57,6 +61,7 @@ Appearance
 
 | Screen | File |
 | --- | --- |
+| Themes: cards with pictures, search, and the bar with Undo and Save changes | [`gallery-trash-publish/1-theme-gallery.html`](gallery-trash-publish/1-theme-gallery.html), which replaces the cards in the three files below |
 | Themes | `Appearance.dc.html` |
 | Themes, My themes picked | `AppearanceThemesMine.dc.html` |
 | Themes, one kind picked (Travel) | `AppearanceThemesFilter.dc.html` |
@@ -112,6 +117,7 @@ Settings, users and account
 | --- | --- |
 | General | `SettingsGeneral.dc.html` |
 | Reading | `SettingsReading.dc.html` |
+| Reading, the theme’s own home page | [`home-projects-guide/1-theme-home.html`](home-projects-guide/1-theme-home.html) |
 | Reading, edit a section | `SettingsReadingSectionEdit.dc.html` |
 | Reading, sharing off | `SettingsReadingSharingOff.dc.html` |
 | Reading, search | `SettingsReadingSearch.dc.html` |

@@ -7,7 +7,7 @@
   "defaultMode": "light",
   "accents": ["#2B45C2", "#B04A2F", "#2F6E4F", "#1A1C20"],
   "fonts": { "heading": ["Funnel Display"], "body": ["Funnel Sans"] },
-  "layouts": [{ "id": "squares", "label": "Squares", "kind": "photo" }],
+  "layouts": [{ "id": "squares", "label": "Squares", "kind": "photo", "hides": { "post": ["excerpts"] } }],
   "imageShape": "3:2",
   "noImage": "text-card",
   "menuDefault": "top",

@@ -7,7 +7,7 @@ import { asBody, bool } from "../http/validate";
 import { conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { REAUTH_PATHS } from "./reauth";
-import { publisherStub } from "../publisher/dispatch";
+import { publisherStub } from "../publisher/ops";
 
 /** Paths that keep working during maintenance: these routes, confirming it's you for them, and everything under /auth. */
 export const MAINTENANCE_ROUTES = new Set<string>(["/maintenance", "/maintenance/recovery", ...REAUTH_PATHS]);

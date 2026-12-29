@@ -7,7 +7,7 @@
   "defaultMode": "light",
   "accents": ["#0B7A75", "#C2410C", "#3949AB", "#202124"],
   "fonts": { "heading": ["Archivo"], "body": ["Archivo"] },
-  "layouts": [{ "id": "index-list", "label": "Index", "kind": "text" }],
+  "layouts": [{ "id": "index-list", "label": "Index", "kind": "text", "hides": { "post": ["covers"], "project": ["covers"] } }],
   "imageShape": "3:2",
   "noImage": "hide-image",
   "menuDefault": "right",

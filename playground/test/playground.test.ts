@@ -67,6 +67,16 @@ describe("playground", () => {
     expect(await page.text()).toContain("Written in the playground");
   });
 
+  it("takes a post the visitor moves to the trash off their site, and puts it back", async () => {
+    const cookie = await start("203.0.113.61");
+    const list = (await (await api(cookie, "GET", "/entries?type=post&status=published")).json()) as { entries: { id: string; public_path: string }[] };
+    const { id, public_path: path } = list.entries[0]!;
+    expect(await (await api(cookie, "DELETE", `/entries/${id}`)).json()).toEqual({ was: "published", live: true });
+    expect((await asVisitor(cookie, path)).status).toBe(404);
+    expect(await (await api(cookie, "POST", `/entries/${id}/untrash`, { undo: true })).json()).toEqual({ status: "published", live: true });
+    expect((await asVisitor(cookie, path)).status).toBe(200);
+  });
+
   it("exports the site however long ago the last change was", async () => {
     const cookie = await start("203.0.113.15");
     const stub = copyOf(cookie);

@@ -30,7 +30,16 @@
     {
       "id": "grid",
       "label": "Square grid",
-      "kind": "photo"
+      "kind": "photo",
+      "hides": {
+        "post": [
+          "excerpts",
+          "dates"
+        ],
+        "project": [
+          "excerpts"
+        ]
+      }
     }
   ],
   "imageShape": "1:1",

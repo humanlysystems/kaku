@@ -8,7 +8,7 @@ import { session } from "../session";
 import { layoutPreview, layoutThumb, type PageCounts } from "./appearance-layout-drawings";
 import { settingsLink } from "./appearance-parts";
 import type { AppearanceStore, Section } from "./appearance-state";
-import { anyLayout, defaultLayoutOptions, type LayoutOption, type ThemeLayout } from "./appearance-themes";
+import { anyLayout, defaultLayoutOptions, type LayoutDetail, type LayoutOption, type ThemeLayout } from "./appearance-themes";
 import { emptyState, segmented } from "./ui";
 
 const PER_PAGE_CHOICES = [6, 9, 12, 24];
@@ -17,10 +17,11 @@ const PER_PAGE_CHOICES = [6, 9, 12, 24];
  * The three detail switches are stored as showCovers, showExcerpts and showDates for every section;
  * a projects section shows them as icons, one-line descriptions and status (docs/design.md).
  */
-const DETAIL_LABELS: Record<Section["type"], [string, string, string]> = {
-  post: ["Cover images", "Excerpts", "Dates"],
-  project: ["Icons", "One-line descriptions", "Status"],
-};
+const DETAILS: { name: LayoutDetail; key: "showCovers" | "showExcerpts" | "showDates"; label: Record<Section["type"], string> }[] = [
+  { name: "covers", key: "showCovers", label: { post: "Cover images", project: "Icons" } },
+  { name: "excerpts", key: "showExcerpts", label: { post: "Excerpts", project: "One-line descriptions" } },
+  { name: "dates", key: "showDates", label: { post: "Dates", project: "Status" } },
+];
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -95,7 +96,7 @@ function perPageSelect(section: Section, siteDefault: number | undefined, onChan
   return h("label", { class: "ap-inline-field" }, "Per page", select);
 }
 
-function detailBox(section: Section, key: "showCovers" | "showExcerpts" | "showDates", label: string, onChange: () => void): HTMLElement {
+function detailBox(section: Section, key: (typeof DETAILS)[number]["key"], label: string, onChange: () => void): HTMLElement {
   const input = h("input", { type: "checkbox", class: "ap-check", checked: section[key] });
   input.addEventListener("change", () => {
     section[key] = input.checked;
@@ -117,7 +118,7 @@ function sectionNote(section: Section, counts: SectionCounts | null, siteDefault
   // Iki's and Ma's rows without a photo still count when the side alternates.
   const swapsSides = layout.id === "alternating" && section.showCovers && (section.layoutOptions.imageSide ?? "alternate") === "alternate";
   const rowsWithoutPhoto = swapsSides ? "A post without a cover image keeps a text-only row, so the photo side still alternates. " : "";
-  return `${rowsWithoutPhoto}If you switch to a theme without ${label}, ${section.name} moves to the closest layout it offers, and Kaku tells you before it rebuilds.`;
+  return `${rowsWithoutPhoto}If you switch theme, ${section.name} uses that theme’s layout. ${label} is back when you return to this theme.`;
 }
 
 function sectionCard(store: AppearanceStore, section: Section, onCounts: (counts: SectionCounts) => void): HTMLElement {
@@ -125,6 +126,7 @@ function sectionCard(store: AppearanceStore, section: Section, onCounts: (counts
   const meta = h("span", { class: "ap-row-hint" }, section.path);
   const note = h("p", { class: "ap-row-hint" });
   const options = h("div", { class: "ap-option-holder" });
+  const details = h("div", { class: "ap-details" });
   let counts: SectionCounts | null = null;
   const siteDefault = store.saved.postsPerPage;
 
@@ -138,9 +140,14 @@ function sectionCard(store: AppearanceStore, section: Section, onCounts: (counts
     refresh();
     store.changed();
   };
-  const drawOptions = () => {
-    const box = optionsBox(store.theme.layouts.find((item) => item.id === section.layout), section, changed);
+  // Both depend on the layout chosen: its own options, and a checkbox for each detail it can draw. A detail
+  // without a checkbox keeps its saved value for a layout that draws it.
+  const drawChoices = () => {
+    const layout = store.theme.layouts.find((item) => item.id === section.layout);
+    const box = optionsBox(layout, section, changed);
     options.replaceChildren(...(box ? [box] : []));
+    const drawn = DETAILS.filter(({ name }) => !layout?.hides[section.type]?.includes(name));
+    details.replaceChildren(perPage, ...drawn.map(({ key, label }) => detailBox(section, key, label[section.type], changed)));
   };
 
   void countEntries(section)
@@ -150,20 +157,20 @@ function sectionCard(store: AppearanceStore, section: Section, onCounts: (counts
       onCounts(result);
     })
     .catch(() => undefined);
+  const perPage = perPageSelect(section, siteDefault, changed);
   refresh();
-  drawOptions();
+  drawChoices();
 
-  const [covers, excerpts, dates] = DETAIL_LABELS[section.type];
   return h(
     "section",
     { class: ["panel", "ap-layout-card"], "aria-labelledby": titleId },
     h("header", { class: "ap-layout-head" }, h("h2", { class: "ap-layout-title", id: titleId }, section.name), meta),
     layoutChoices(store, section, () => {
-      drawOptions();
+      drawChoices();
       changed();
     }),
     options,
-    h("div", { class: "ap-details" }, perPageSelect(section, siteDefault, changed), detailBox(section, "showCovers", covers, changed), detailBox(section, "showExcerpts", excerpts, changed), detailBox(section, "showDates", dates, changed)),
+    details,
     note,
   );
 }

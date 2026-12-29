@@ -55,7 +55,9 @@ const ROLE_RIGHTS: [string, boolean, boolean, boolean][] = [
   ["Settings, users, export, site versions", true, false, false],
 ];
 
-const personCell = (name: string, email: string) => h("span", { class: "ppl-person" }, avatar(name), h("span", { class: "ppl-person-text" }, h("span", { class: "ppl-person-name" }, name), name !== email ? h("span", { class: "ppl-person-email" }, email) : null));
+/** `facts` stand under the name on a phone, where the columns that hold them are not shown. */
+const personCell = (name: string, email: string, facts: string[]) =>
+  h("span", { class: "ppl-person" }, avatar(name), h("span", { class: "ppl-person-text" }, h("span", { class: "ppl-person-name" }, name), name !== email ? h("span", { class: "ppl-person-email" }, email) : null, h("span", { class: "lists-phone" }, facts.join(" · "))));
 
 const signsInWith = (count: number) => (count === 0 ? "Emailed code" : `${count} ${count === 1 ? "passkey" : "passkeys"}`);
 
@@ -80,10 +82,10 @@ function personRow(person: Person): HTMLElement {
   return h(
     "tr",
     {},
-    h("td", {}, personCell(name, person.email)),
-    h("td", {}, h("span", { class: "ppl-role" }, ROLE_LABEL[person.role], signInMark(person.passkeys))),
-    h("td", {}, signsInWith(person.passkeys)),
-    h("td", { class: "nowrap" }, person.last_seen_at ? lastSignIn(person.last_seen_at) : "—"),
+    h("td", {}, personCell(name, person.email, [ROLE_LABEL[person.role], signsInWith(person.passkeys), ...(person.last_seen_at ? [clockDayTime(person.last_seen_at)] : [])])),
+    h("td", { class: "lists-wide" }, h("span", { class: "ppl-role" }, ROLE_LABEL[person.role], signInMark(person.passkeys))),
+    h("td", { class: "lists-wide" }, signsInWith(person.passkeys)),
+    h("td", { class: ["nowrap", "lists-wide"] }, person.last_seen_at ? lastSignIn(person.last_seen_at) : "—"),
     h("td", {}, statusPill(person)),
     h("td", { class: "end" }, isMe ? h("a", { class: "link", href: href("/account") }, "Your account") : h("a", { class: "link", href: href(`/users/${person.id}`), "aria-label": `Manage ${name}` }, "Manage")),
   );
@@ -124,7 +126,7 @@ function inviteRow(invite: Invite, reload: Reload): HTMLElement {
   resend.setAttribute("aria-label", `Resend invite to ${invite.email}`);
   const cancel: HTMLButtonElement = button("Cancel", () => void cancelInvite(invite, run, cancel, reload), { kind: "btn-quiet", extraClass: "ppl-small-btn" });
   cancel.setAttribute("aria-label", `Cancel invite to ${invite.email}`);
-  const row = h("tr", {}, h("td", {}, personCell(invite.email, invite.email)), h("td", {}, ROLE_LABEL[invite.role]), h("td", {}, "—"), h("td", {}, "—"), h("td", {}, inviteStatus(invite)), h("td", { class: "end" }, h("span", { class: "ppl-actions" }, resend, cancel)));
+  const row = h("tr", {}, h("td", {}, personCell(invite.email, invite.email, [ROLE_LABEL[invite.role]])), h("td", { class: "lists-wide" }, ROLE_LABEL[invite.role]), h("td", { class: "lists-wide" }, "—"), h("td", { class: "lists-wide" }, "—"), h("td", {}, inviteStatus(invite)), h("td", { class: "end" }, h("span", { class: "ppl-actions" }, resend, cancel)));
   const run = inviteActions(invite, row, reload);
   return row;
 }
@@ -141,7 +143,7 @@ function peopleTable(data: UsersData, reload: Reload): HTMLElement {
   const failed = data.invites.filter((invite) => invite.delivery_status === "failed");
   return h(
     "section",
-    { class: ["panel", "panel-scroll"], "aria-label": "People" },
+    { class: ["panel", "panel-scroll", "lists-table", "ppl-table"], "aria-label": "People" },
     h(
       "table",
       { class: ["tbl", "tbl-bold-head"] },

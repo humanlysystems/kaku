@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaku: three mocks</title>
+<link rel="stylesheet" href="assets/admin.css">
+<style>
+body { margin: 0; padding: 32px clamp(16px, 4vw, 48px) 64px; background: var(--ground); color: var(--text); font-family: var(--font-ui); }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { margin: 0; font-size: 30px; letter-spacing: -0.025em; }
+section { margin-top: 48px; }
+h2 { margin: 0 0 6px; font-size: 20px; }
+p { margin: 0 0 16px; max-width: 70ch; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.row { display: flex; flex-wrap: wrap; gap: 24px; }
+figure { margin: 0; min-width: 0; }
+figcaption { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+iframe { display: block; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); }
+.wide { flex: 1 1 820px; }
+.wide iframe { width: 100%; height: 760px; }
+.phone iframe { width: 390px; height: 760px; max-width: calc(100vw - 32px); border-radius: 28px; }
+</style>
+</head>
+<body>
+<header><h1>Three mocks to approve</h1><button class="btn2" type="button" id="mode">Show in dark</button></header>
+<section><h2>1. Theme gallery</h2><p>Click Use this theme on any card. Search, the filters, Undo and Save changes all work.</p>
+<div class="row"><figure class="wide"><figcaption>Computer</figcaption><iframe data-src="1-theme-gallery.html" title="Theme gallery on a computer"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="1-theme-gallery.html" data-hash="#picked" title="Theme gallery on a phone"></iframe></figure></div></section>
+<section><h2>2. Trash</h2><p>Open the … menu on a post and move it to the trash, then restore it from Trash. Pages, projects and notes work the same way.</p>
+<div class="row"><figure class="wide"><figcaption>Computer</figcaption><iframe data-src="2-trash.html" title="Trash on a computer"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="2-trash.html" title="Trash on a phone"></iframe></figure></div></section>
+<section><h2>3. Publish on a phone</h2><p>The buttons stay at the bottom of the screen while you scroll. The computer layout does not change.</p>
+<div class="row"><figure class="phone"><figcaption>New</figcaption><iframe data-src="3-publish-phone.html" title="New Publish step on a phone"></iframe></figure><figure class="phone"><figcaption>Today</figcaption><iframe data-src="3-publish-phone.html" data-hash="#now" title="Today's Publish step on a phone"></iframe></figure></div></section>
+<script>
+const button = document.querySelector("#mode");
+const draw = (mode) => {
+  document.documentElement.dataset.theme = mode;
+  button.textContent = mode === "dark" ? "Show in light" : "Show in dark";
+  for (const frame of document.querySelectorAll("iframe")) frame.src = `${frame.dataset.src}?mode=${mode}${frame.dataset.hash ?? ""}`;
+};
+button.onclick = () => draw(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+draw("light");
+</script>
+</body>
+</html>

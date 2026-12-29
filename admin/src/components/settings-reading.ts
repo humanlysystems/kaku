@@ -2,6 +2,7 @@
 // the home page's blocks, the site's sections, lists, feeds, redirects and comments.
 
 import { NOTE_LIMITS } from "../../../src/config";
+import { homeFollowsTheme, ownThemeHome } from "../../../themes/home";
 import { api, query } from "../api";
 import { type Child, h, uid } from "../dom";
 import { href } from "../router";
@@ -13,8 +14,8 @@ import { saveSettings } from "./settings-save";
 import { feedsGroup } from "./settings-feeds";
 import { redirectsGroup } from "./settings-redirects";
 import { checkGroup, sharingPanel } from "./settings-sharing";
-import type { HomeBlock, HomeShows, Section, SettingsGroups, SettingsTab } from "./settings-types";
-import { busy, selectField, showFieldError, textField, toast } from "./ui";
+import type { HomeBlock, HomeShows, Section, SettingsData, SettingsGroups, SettingsTab } from "./settings-types";
+import { busy, button, selectField, showFieldError, textField, toast } from "./ui";
 
 type Reading = SettingsGroups["reading"];
 
@@ -238,7 +239,7 @@ function sectionRow(section: Section, detail: string, onEdit: () => void): HTMLE
   return h(
     "div",
     { class: "set-row" },
-    h("span", { class: "set-label" }, h("span", {}, section.name), h("span", { class: ["set-hint", !description && "set-hint-empty"] }, description || "No description")),
+    h("span", { class: "set-label" }, h("span", {}, section.name), h("span", { class: "set-hint" }, description || "No description")),
     h("span", { class: "set-inline" }, h("span", { class: ["set-value", "set-value-short"] }, detail), rowButton("Edit", onEdit, { ariaLabel: `Edit ${section.name}` })),
   );
 }
@@ -254,6 +255,23 @@ function blockRow(state: ReadingState, block: HomeBlock, actions: { edit: () => 
   );
 }
 
+/**
+ * Redraws part of the page and gives the focus back to the control that had it, or to the one now in its place: the
+ * lists are drawn again when their counts arrive, which may be while someone is on one of their buttons.
+ */
+function redrawKeepingFocus(part: HTMLElement, redraw: () => void): void {
+  const controls = () => [...part.querySelectorAll<HTMLElement>("button, input, select")];
+  const focused = controls().find((control) => control === document.activeElement);
+  const [name, place] = focused ? [focused.getAttribute("aria-label"), controls().indexOf(focused)] : [null, -1];
+  redraw();
+  if (!focused) return;
+  const next = focused.isConnected ? focused : ((name ? controls().find((control) => control.getAttribute("aria-label") === name) : undefined) ?? controls()[place]);
+  next?.focus();
+}
+
+/** What a theme's home page holds, in a few words: "Intro, Latest from Blog, Projects". */
+const homeInWords = (state: ReadingState, home: HomeBlock[]): string => home.map((block) => (block.kind === "projects" ? "Projects" : blockText(state, block).name)).join(", ");
+
 /** One choice of "Your home page shows": a radio with its title and line, and what it opens under it. */
 function homeChoice(value: HomeShows["kind"], title: string, hint: string, checked: boolean, opens: Child[]): { element: HTMLElement; input: HTMLInputElement; panel: HTMLElement } {
   const input = h("input", { type: "radio", name: "home-shows", value, checked }) as HTMLInputElement;
@@ -263,7 +281,7 @@ function homeChoice(value: HomeShows["kind"], title: string, hint: string, check
   return { element, input, panel };
 }
 
-export function readingTab(settings: SettingsGroups): SettingsTab {
+export function readingTab({ settings, theme }: Pick<SettingsData, "settings" | "theme">): SettingsTab {
   const initial = settings.reading;
   const state: ReadingState = { home: structuredClone(initial.home), sections: structuredClone(initial.sections), intro: settings.general.intro, pages: [], counts: new Map() };
   const startShows: HomeShows = initial.homeShows ?? { kind: "mix" };
@@ -285,6 +303,7 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
       const [moved] = state.home.splice(from, 1);
       state.home.splice(to, 0, moved!);
       markChanged();
+      drawThemeHome();
     },
   });
 
@@ -299,11 +318,11 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     homeChoice("mix", "Your own mix", "Stack blocks, top to bottom: an intro, latest posts, projects, notes or a page", startShows.kind === "mix", [blocks.element, h("div", { class: "set-row" }, addBlock), allUsed, h("p", { class: "set-hint" }, "Drag a block by its handle to change the order.")]),
   ];
   const choiceGroup = h("div", { class: "set-choices", role: "radiogroup", "aria-label": "Your home page shows", tabindex: "-1" }, h("p", { class: "set-choices-title" }, "Your home page shows"), choices.map((choice) => choice.element));
-  for (const choice of choices) {
-    choice.input.addEventListener("change", () => {
-      for (const other of choices) other.panel.hidden = !other.input.checked;
-    });
+  function showChosen(): void {
+    for (const choice of choices) choice.panel.hidden = !choice.input.checked;
+    drawThemeHome();
   }
+  for (const choice of choices) choice.input.addEventListener("change", showChosen);
   const chosenKind = () => (choices.find((choice) => choice.input.checked)?.input.value ?? "mix") as HomeShows["kind"];
   function homeShowsWanted(): HomeShows {
     const kind = chosenKind();
@@ -312,7 +331,43 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     return { kind };
   }
 
-  function drawHome(): void {
+  // The theme's own home page (home-projects-guide mockup), offered while the home page is another one.
+  const themeHomeWords = h("span", { class: "set-hint" });
+  const themeHomeButton = button("Use it", useThemeHome, { kind: "btn2" });
+  const themeHomeRow = h("div", { class: "set-theme-home" }, h("span", { class: "set-label" }, h("span", {}, `${theme.name}’s own home page`), themeHomeWords), themeHomeButton);
+
+  function drawThemeHome(): void {
+    const own = ownThemeHome(theme, state.sections, state.home);
+    themeHomeWords.textContent = homeInWords(state, own);
+    // A theme may set out only blocks this site has no section for, which leaves nothing to offer.
+    themeHomeRow.hidden = own.length === 0 || (chosenKind() === "mix" && homeFollowsTheme(theme, state));
+  }
+
+  /** Puts the theme's blocks in Your own mix. Like any change here, it is on the site after Save changes. */
+  function useThemeHome(): void {
+    const before = { home: state.home, chosen: choices.find((choice) => choice.input.checked)! };
+    const mix = choices.find((choice) => choice.input.value === "mix")!;
+    const put = (home: HomeBlock[], chosen: (typeof choices)[number]) => {
+      state.home = home;
+      chosen.input.checked = true;
+      markChanged();
+      showChosen();
+      drawHome();
+    };
+    // A row picked up from the keyboard is dropped first: the list it belongs to is about to be another one.
+    blocks.settle();
+    put(ownThemeHome(theme, state.sections, state.home), mix);
+    mix.input.focus();
+    toast(`Your home page now follows ${theme.name}. Save changes to put it on your site.`, "info", () => {
+      put(before.home, before.chosen);
+      themeHomeButton.focus();
+    });
+  }
+
+  const drawHome = () => redrawKeepingFocus(homeCard, drawHomeRows);
+  const drawSections = () => redrawKeepingFocus(sectionsCard, drawSectionRows);
+
+  function drawHomeRows(): void {
     blocks.draw(() =>
       state.home.map((block) =>
         blockRow(state, block, {
@@ -340,7 +395,8 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     const missing = wantedPage && !choices.some((choice) => choice.value === wantedPage) ? [{ value: wantedPage, label: pagesLoaded ? "A page that is no longer published" : "Loading pages…" }] : [];
     homePage.select.replaceChildren(...[{ value: "", label: "Choose a page" }, ...missing, ...choices].map((choice) => h("option", { value: choice.value }, choice.label)));
     homePage.select.value = wantedPage;
-    homeCard.replaceChildren(choiceGroup);
+    homeCard.replaceChildren(choiceGroup, themeHomeRow);
+    drawThemeHome();
   }
 
   async function editBlock(block: HomeBlock): Promise<void> {
@@ -359,7 +415,8 @@ export function readingTab(settings: SettingsGroups): SettingsTab {
     drawHome();
   }
 
-  function drawSections(): void {
+  function drawSectionRows(): void {
+    drawThemeHome();
     feeds.drawAddresses(state.sections);
     const rows = state.sections.map((section) => {
       const count = state.counts.get(section.path);

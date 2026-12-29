@@ -14,8 +14,10 @@ import { badRequest, conflict, HttpError, json, notFound, readJson, tooMany } fr
 import { LAST_ERASE_KEY, readSiteState } from "../db/site-state";
 import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
+import { placeholderSlug } from "../lib/paths";
 import { randomId } from "../lib/crypto";
-import { recordOp, sendJob } from "../publisher/ops";
+import { recordOp, sendJobAndWait } from "../publisher/ops";
+import { restoreAdminStatements, takenSection, type TakenSection } from "../publisher/restore";
 import { PRIVACY_PATH } from "../render/privacy";
 import { versionListKey } from "../publisher/version";
 import { readStoredInput, readVersionList } from "../publisher/build";
@@ -39,7 +41,7 @@ async function loadForPublishing(context: ApiContext, id: string | undefined): P
 }
 
 /** Each call starts a site build, so a loop of publish and unpublish is capped per person and address. */
-async function limitPublishing(context: ApiContext, email: string): Promise<void> {
+export async function limitPublishing(context: ApiContext, email: string): Promise<void> {
   if (!(await rateLimit(context.env, "publish", [{ ip: context.ip }, { email }]))) throw tooMany();
 }
 
@@ -59,8 +61,8 @@ async function answer(context: ApiContext, outcome: PublishOutcome): Promise<Res
     if (outcome.reason === "already_published") throw conflict("This post was already published on schedule. Unpublish it to take it down.", { code: "already_published", ...(await entryState(context.env.DB, outcome.entry)) });
     throw conflict(outcome.reason === "not_published" ? "This entry is not published." : "This entry has no schedule.", { code: outcome.reason });
   }
-  await sendJob(context.env, outcome.jobId);
-  return json({ version: outcome.version, ...(await entryState(context.env.DB, outcome.entry)) });
+  const live = await sendJobAndWait(context.env, outcome.jobId);
+  return json({ version: outcome.version, live, ...(await entryState(context.env.DB, outcome.entry)) });
 }
 
 /**
@@ -101,7 +103,7 @@ function setDate(entry: EntryRow, body: Record<string, unknown>): { dated: strin
 function unpublishable(entry: EntryRow): { message: string; field: string } | null {
   if (entry.type === "note") return entry.body_json.trim() && !noteIsEmpty(readBody(entry.body_json)) ? null : { message: "Write the note before publishing.", field: "body_json" };
   if (!entry.title.trim()) return { message: "Add a title before publishing.", field: "title" };
-  if (entry.slug.startsWith("draft-")) return { message: "Pick an address (URL slug) before publishing.", field: "slug" };
+  if (entry.slug === placeholderSlug(entry.id)) return { message: "Pick an address (URL slug) before publishing.", field: "slug" };
   return null;
 }
 
@@ -178,21 +180,29 @@ async function siteVersionDiff(context: ApiContext, params: Record<string, strin
   return json({ liveId, ...diff, menus, entries: changes.map(({ entryId, ...change }) => ({ ...change, title: titleOf.get(entryId) ?? "" })) });
 }
 
-/** The entries a kept site version brings back: a page whose entry is in the bin stays off the site. */
+/** The entries a kept site version brings back: one whose entry is in the trash or deleted for good stays off the site. */
 async function shownEntries(db: D1Database, input: BuildInput): Promise<BuildInput["entries"]> {
-  const { results } = await db.prepare("SELECT id FROM entries WHERE deleted_at IS NOT NULL").all<{ id: string }>();
-  const inBin = new Set(results.map((row) => row.id));
-  return input.entries.filter((entry) => !inBin.has(entry.entryId));
+  const { results } = await db.prepare("SELECT id FROM entries WHERE deleted_at IS NULL").all<{ id: string }>();
+  const present = new Set(results.map((row) => row.id));
+  return input.entries.filter((entry) => present.has(entry.entryId));
 }
 
 /**
- * True when the privacy policy is on and the site version has its own page, section or admin at the
+ * True when the privacy policy is on and the site version has its own page or section at the
  * policy's address. Make live keeps the policy on, and that page would take its place without a word.
  */
 async function hidesPrivacyPolicy(db: D1Database, input: BuildInput): Promise<boolean> {
   if (!(await policyHolds(db, PRIVACY_PATH))) return false;
-  return input.adminPath === PRIVACY_PATH || input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || (await shownEntries(db, input)).some((entry) => entry.path === PRIVACY_PATH);
+  return input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || (await shownEntries(db, input)).some((entry) => entry.path === PRIVACY_PATH);
 }
+
+/** What to do first about a section address that something else has now, by what has it. */
+const FREE_SECTION_STEP: Record<TakenSection["by"], (path: string) => string> = {
+  admin: () => "First give the admin another address in Settings › Security.",
+  entry: (path) => `First give the page or post at ${path} another address.`,
+  redirect: (path) => `First remove the redirect from ${path} in Settings › Reading.`,
+};
+const SECTION_HOLDER: Record<TakenSection["by"], string> = { admin: "your admin", entry: "a page or post", redirect: "a redirect" };
 
 /**
  * Make live: owner only, with a sign-in in the last 10 minutes, checked here on the server. A refusal
@@ -213,13 +223,15 @@ async function makeLive(context: ApiContext, params: Record<string, string>): Pr
   const input = await readStoredInput(context.env, target.id);
   if (!input) throw notFound("That site version is no longer kept.");
   if (await hidesPrivacyPolicy(db, input)) throw conflict(`This site version uses ${PRIVACY_PATH}, where your privacy policy is now, and making it live would take that path away from the policy.`, { step: `To make v${target.generation} live, first turn the privacy policy off under Settings › Privacy. That is its own step, recorded like any other change.` });
+  const taken = await takenSection(db, input, context.adminPath);
+  if (taken) throw conflict(`In v${target.generation}, ${taken.path} is a section, and ${SECTION_HOLDER[taken.by]} has that address now.`, { step: FREE_SECTION_STEP[taken.by](taken.path) });
   // Clean-up can let go of the version since it was read above: then nothing changes.
   const stillKept = { sql: "EXISTS (SELECT 1 FROM site_versions WHERE id = ?)", binds: [target.id] };
   const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id, stillKept);
-  const [taken] = await db.batch([...recorded.statements, ...followMakeLiveStatements(db, input.entries, stillKept), auditFor(context, { action: "make_live", target: target.id, outcome: "done" }, { sql: stillKept.sql, bindings: stillKept.binds })]);
-  if (!taken?.meta.changes) throw notFound("That site version is no longer kept.");
-  await sendJob(context.env, recorded.jobId);
-  return json({ ok: true, scheduled: await scheduledEntries(db) }, 202);
+  const [asked] = await db.batch([...recorded.statements, ...followMakeLiveStatements(db, input.entries, stillKept), ...(await restoreAdminStatements(context.env, input, session.user.id, stillKept)), auditFor(context, { action: "make_live", target: target.id, outcome: "done" }, { sql: stillKept.sql, bindings: stillKept.binds })]);
+  if (!asked?.meta.changes) throw notFound("That site version is no longer kept.");
+  const live = await sendJobAndWait(context.env, recorded.jobId);
+  return json({ ok: true, live, scheduled: await scheduledEntries(db) }, 202);
 }
 
 export function publishRoutes(router: Router<ApiContext>): void {

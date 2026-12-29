@@ -525,7 +525,7 @@ mark { background: var(--slot); color: inherit; padding: 0 1px; box-shadow: inse
   .masthead { flex-direction: column; align-items: stretch; gap: 0; padding: 12px 0 12px; border-bottom-width: 6px; }
   .masthead-name { padding-bottom: 8px; font-size: min(9.5rem, 33cqi); line-height: 0.82; }
   .masthead-tagline { flex: none; margin: 0; font-size: 1rem; text-align: left; }
-  .section-bar { display: block; }
+  .section-bar:has(li) { display: block; }
   .section-bar ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--ink); font-family: var(--ui); font-size: 0.8125rem; font-weight: 600; text-align: center; }
   .section-bar li + li { border-left: 1px solid var(--ink); }
   .section-bar a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 6px; }
@@ -655,7 +655,7 @@ mark { background: var(--slot); color: inherit; padding: 0 1px; box-shadow: inse
   .site-header::after { border-bottom-width: 6px; }
   .site-name { font-size: 2.25rem; }
   .menu-desktop, .header-feed { display: none; }
-  .menu-phone { display: block; grid-column: 2; grid-row: 1; justify-self: end; }
+  .menu-phone { display: block; grid-column: 2; grid-row: 1; place-self: start end; }
   .site-header:has(.search-toggle) .menu-phone { margin-right: 52px; }
   .search-toggle { position: absolute; top: 10px; translate: none; margin: 0; width: 44px; height: 44px; }
   .view-home .search-toggle { margin: 0; }

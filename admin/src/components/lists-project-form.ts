@@ -270,8 +270,8 @@ export function linksPanel(draft: ProjectDraft, actions: FormActions): HTMLEleme
   return sectionPanel("Links", list, add, h("span", { class: "hint" }, "The first link is the card’s main link."));
 }
 
-/** The Place and page panel, with a way to refresh the page address after the slug changes. */
-export function placePanel(draft: ProjectDraft, actions: FormActions): { element: HTMLElement; refreshAddress: () => void } {
+/** The Place and page panel, with ways to refresh the page address after the slug changes and the position after the list does. */
+export function placePanel(draft: ProjectDraft, actions: FormActions): { element: HTMLElement; refreshAddress: () => void; refreshPosition: () => void } {
   const holder = h("div", { class: "pe-place" });
   const siteHost = (() => {
     try {
@@ -316,7 +316,7 @@ export function placePanel(draft: ProjectDraft, actions: FormActions): { element
     const hint = holder.querySelector("[data-page-address]");
     if (hint) hint.textContent = `At ${siteHost}/${draft.slug}.`;
   };
-  return { element: sectionPanel("Place and page", holder), refreshAddress };
+  return { element: sectionPanel("Place and page", holder), refreshAddress, refreshPosition: () => draw() };
 }
 
 /** Kind as free text, with the kinds used on other projects offered as a list and as buttons. */
@@ -351,7 +351,7 @@ export function detailsPanel(draft: ProjectDraft, actions: FormActions, kinds: P
   };
   return explainedPanel(
     "Details",
-    "All optional. Themes that have a place for them, such as Minimal, show the ones you fill in on the project’s page.",
+    "All optional. Every built-in theme shows the ones you fill in on the project’s page.",
     h("div", { class: "fld-row" }, textInput("Year", draft.fields.year, set("year"), { max: 4, inputMode: "numeric" }), kindField(draft, actions, kinds)),
     h("div", { class: "fld-row" }, textInput("Client", draft.fields.client, set("client"), { max: PROJECT_LIMITS.clientChars }), textInput("Role", draft.fields.role, set("role"), { max: PROJECT_LIMITS.roleChars })),
     tagField(
@@ -402,7 +402,7 @@ export function photosPanel(draft: ProjectDraft, actions: FormActions, sources: 
   draw();
   return explainedPanel(
     "Photos",
-    "A gallery at the top of the project’s page, in themes that have a place for it, such as Minimal. Visitors click a photo to see it full screen.",
+    "A gallery on the project’s page, in every built-in theme. Visitors click a photo to see it full screen.",
     holder,
     h("span", { class: "hint" }, "Drag a photo by its handle to move it. Add images picks more from Media or uploads new ones. The first photo is the project’s cover in photo layouts."),
   );

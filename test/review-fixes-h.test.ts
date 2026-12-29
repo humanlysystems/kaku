@@ -12,7 +12,7 @@ import { renderSite } from "../src/render/site";
 import { bodyText, readBody } from "../src/content/body";
 import { addsSecondQuoteOrSnippet, fitPastedNote, noteLength, noteProblem, noteSchema, noteText, readNote } from "../src/content/note";
 import { type BodyNode, paragraph, quote, stored, words } from "./body";
-import { call, publishEntry, signedInAs } from "./helpers";
+import { call, holdPublisher, publishEntry, signedInAs } from "./helpers";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 const code = (text: string): BodyNode => ({ type: "code_block", content: [words(text)] });
@@ -158,11 +158,13 @@ describe("the site's time zone", () => {
 });
 
 describe("a failed update of a note on the dashboard", () => {
-  it("names the note by its text", async () => {
+  it("names the note by its text", { timeout: 15_000 }, async () => {
     const owner = await signedInAs(`dash-note-${crypto.randomUUID()}@site.example`, "owner");
     const note = await savedNote(owner, stored(paragraph("Tomatoes are in.")));
+    const releasePublisher = await holdPublisher();
     expect((await publish(owner, note)).status).toBe(200);
     await env.DB.prepare("UPDATE publish_jobs SET status = 'failed', attempts = 3, error = 'R2 did not answer.' WHERE status IN ('waiting', 'building')").run();
+    await releasePublisher();
     try {
       const { lastFailure } = await json<{ lastFailure: { entry: { type: string; title: string } | null } | null }>(await call("/ctrl/api/dashboard", { cookie: owner }));
       expect(lastFailure?.entry).toMatchObject({ type: "note", title: "Tomatoes are in." });

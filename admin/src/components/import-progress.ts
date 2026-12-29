@@ -5,7 +5,7 @@ import { api } from "../api";
 import { type Child, h, uid } from "../dom";
 import { icon } from "../icons";
 import { clockTime } from "./format";
-import { commentsSkippedText, failedImages, type ImportReport, type ImportView, importFrame, importGroup, newSectionsText, plural, progressBar } from "./import-parts";
+import { alreadyHereIn, commentsSkippedText, failedImages, type ImportReport, type ImportView, importFrame, importGroup, newSectionsText, plural, progressBar } from "./import-parts";
 import { busy, button, errorMessage, toast } from "./ui";
 
 const STEP_TITLE: Record<string, string> = {
@@ -42,7 +42,8 @@ const NOT_FOUND = new Set(["not_found", "not_in_file"]);
 function stepDetail(view: ImportView, step: ImportReport["steps"][number]): string {
   const { report, found } = view;
   if (!report) return "";
-  const notImported = found.skipped.map((group) => `${group.count} ${group.type} ${group.count === 1 ? "post" : "posts"} not imported`);
+  const alreadyHere = alreadyHereIn(found).count;
+  const notImported = [...(alreadyHere > 0 ? [`${alreadyHere} already here`] : []), ...found.skipped.map((group) => `${group.count} ${group.type} ${group.count === 1 ? "post" : "posts"} not imported`)];
   switch (step.key) {
     case "items":
       return [`${step.detail?.done ?? 0} of ${step.detail?.total ?? 0} added`, ...notImported].join("; ");

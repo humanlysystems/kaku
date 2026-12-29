@@ -2,7 +2,7 @@
 // can name, so the owner's Notes block stays, like pages they placed there.
 
 import { describe, expect, it } from "vitest";
-import { themeHome } from "../themes/manifests";
+import { themeHome } from "../themes/home";
 import { MANIFESTS } from "../themes/manifests";
 import type { HomeBlock, Section } from "../src/db/settings";
 

@@ -18,7 +18,8 @@
     "#1D1D1F"
   ],
   "accentsOnDark": {
-    "#C2410C": "#FB923C"
+    "#C2410C": "#FB923C",
+    "#1D1D1F": "#C6C6C7"
   },
   "fonts": {
     "heading": [
@@ -34,7 +35,13 @@
     {
       "id": "year-list",
       "label": "List by year",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers",
+          "excerpts"
+        ]
+      }
     },
     {
       "id": "cards",

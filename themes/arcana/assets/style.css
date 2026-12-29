@@ -428,7 +428,7 @@ mark { color: var(--ink); }
 }
 @media (max-width: 700px) {
   :root { --gutter: 20px; }
-  .site-header { gap: 8px 10px; padding-block: 20px; }
+  .site-header { flex-wrap: nowrap; gap: 8px 10px; padding-block: 20px; }
   .menu-desktop { display: none; }
   .menu-phone { display: block; }
   .menu-phone > summary { min-height: 44px; font-size: 1.125rem; }

@@ -225,7 +225,8 @@ describe("bodies that arrive slowly", () => {
     // The body never ends, so an answer means it was not waited for.
     const answer = await exports.default.fetch(`${env.SITE_ORIGIN}/ctrl/api/me`, { method: "PUT", headers, body: readable });
     expect(answer.status).toBe(401);
-    await writable.abort().catch(() => undefined);
+    // Ends the body so the test leaves nothing open; the refused request has already let go of it.
+    await writable.close().catch(() => undefined);
   });
 
   it("knows JSON by one rule, however the type is written", () => {

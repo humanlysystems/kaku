@@ -29,7 +29,12 @@
     {
       "id": "rows",
       "label": "Dated rows",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers"
+        ]
+      }
     },
     {
       "id": "prints",

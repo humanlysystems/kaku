@@ -1,6 +1,7 @@
 // One site version's build: read the published state in one D1 read transaction, store it as the
-// build input, render, upload the objects that are new, write the list and check every new object is
-// there. Switching the pointer is separate (publisher.ts), so a failure here leaves the live site alone.
+// build input, render, upload the objects that are new and write the list. R2 answers a write once
+// the object can be read everywhere, so none is asked for again. Switching the pointer is separate
+// (publisher.ts), so a failure here leaves the live site alone.
 
 import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
 import { sha256Hex } from "../lib/crypto";
@@ -11,7 +12,7 @@ import { renderSite, type AssetLoader, type RenderedFile } from "../render/site"
 import type { MenuLink } from "../render/types";
 import { PUBLISH } from "../config";
 import type { SiteOp } from "./ops";
-import { applyKeptByMakeLive, CUSTOM_REDIRECT_PREFIX, KEPT_BY_MAKE_LIVE_SQL, MAKE_LIVE_CLEARS, makeLiveState, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
+import { applyKeptByMakeLive, CUSTOM_REDIRECT_PREFIX, KEPT_BY_MAKE_LIVE_SQL, MAKE_LIVE_CLEARS, makeLiveState, ORDER_KEY, type PublishedSettings, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
 import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { type FontStyle, keyForFontSource, type UploadedFont } from "../fonts/fonts";
 import { loaderKeyForSource } from "../theme-upload/load";
@@ -118,19 +119,20 @@ export async function readBuildInput(env: Env, goingBackTo: BuildInput | null = 
   if (goingBackTo) {
     applyKeptByMakeLive(stateMap, ((waiting?.results ?? []) as { payload_json: string }[]).map((row) => JSON.parse(row.payload_json) as SiteOp));
     for (const key of [...stateMap.keys()]) if (MAKE_LIVE_CLEARS.some((prefix) => key.startsWith(prefix))) stateMap.delete(key);
-    for (const [key, value] of makeLiveState(goingBackTo, (stateMap.get("settings") as { settings: PublicSettings } | undefined)?.settings)) stateMap.set(key, value);
+    for (const [key, value] of makeLiveState(goingBackTo, stateMap.get("settings") as PublishedSettings | undefined)) stateMap.set(key, value);
   }
   const recordsUnder = (prefix: string) => [...stateMap].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ from: key.slice(prefix.length), value: value as string }));
   const admin = adminSettings((settings?.results ?? []) as StateRow[]);
-  const publishedSettings = stateMap.get("settings") as { settings: PublicSettings; adminPath: string } | undefined;
+  const publishedSettings = stateMap.get("settings") as PublishedSettings | undefined;
   const menuRows = (menus?.results ?? []) as { location: string; items_json: string }[];
   const adminMenus = { header: [] as MenuLink[], footer: [] as MenuLink[] };
   for (const row of menuRows) if (row.location === "header" || row.location === "footer") adminMenus[row.location] = JSON.parse(row.items_json) as MenuLink[];
 
+  const positions = (stateMap.get(ORDER_KEY) as Record<string, number> | undefined) ?? {};
   const entries = ((publications?.results ?? []) as { id: string; data_json: string; created_by: string | null }[]).map((row) => {
     const data = JSON.parse(row.data_json) as PublicationData;
     const authorId = data.author_id ?? row.created_by;
-    return { ...data, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
+    return { ...data, menu_order: positions[data.entryId] ?? data.menu_order, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
   });
   const mediaMap: Record<string, MediaInfo> = {};
   for (const row of (media?.results ?? []) as MediaRow[]) {
@@ -185,14 +187,33 @@ export interface BuiltVersion {
 /** Picks the object key for content; a retired name (see the Publisher's clean-up) gets a fresh one. */
 export type ObjectNamer = (hash: string) => string;
 
+/**
+ * Runs `work` on every item, PUBLISH.uploadsAtOnce at a time. After a failure nothing new starts, and the error is
+ * thrown once the work under way has ended, so nothing is written after this returns.
+ */
+async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const lane = async () => {
+    try {
+      while (next < items.length) await work(items[next++]!);
+    } catch (error) {
+      next = items.length;
+      throw error;
+    }
+  };
+  const failed = (await Promise.allSettled(Array.from({ length: PUBLISH.uploadsAtOnce }, lane))).find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+}
+
 const toBytes = (body: string | Uint8Array) => (typeof body === "string" ? new TextEncoder().encode(body) : body);
 
 async function storeBytes(env: Env, bytes: Uint8Array, contentType: string, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<string> {
   const key = `${OBJECT_PREFIX}${namer(await sha256Hex(bytes))}`;
   if (!known.has(key)) {
-    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType } });
+    // Noted before the write, so another path with the same content does not store it a second time.
     known.add(key);
     newKeys.push(key);
+    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType } });
   }
   return key;
 }
@@ -210,7 +231,7 @@ export const listedKeys = (list: VersionList): string[] => [...Object.values(lis
 
 /**
  * Renders the site version and uploads what it needs. `previous` is the live list: objects it already
- * uses were checked when an earlier site version first used them, so they are not uploaded again.
+ * uses are in storage, so they are not uploaded again.
  * `checkRunner` is called after every write so a runner whose lease has passed stops at once.
  */
 export async function buildVersion(env: Env, versionId: string, input: BuildInput, previous: VersionList | null, namer: ObjectNamer, loadAsset: AssetLoader, checkRunner: () => void): Promise<BuiltVersion> {
@@ -220,10 +241,10 @@ export async function buildVersion(env: Env, versionId: string, input: BuildInpu
   const known = new Set<string>(previous ? listedKeys(previous) : []);
   const newKeys: string[] = [];
   const paths: VersionList["paths"] = {};
-  for (const [path, file] of rendered.files) {
+  await eachAtOnce([...rendered.files], async ([path, file]) => {
     paths[path] = await storeObject(env, file, known, namer, newKeys);
     checkRunner();
-  }
+  });
   const notFound = await storeObject(env, rendered.notFound, known, namer, newKeys);
   const redirects: VersionList["redirects"] = Object.fromEntries(rendered.redirects);
   // Route files go up before the index that names them, so a reader never finds a name with no object.
@@ -236,9 +257,6 @@ export async function buildVersion(env: Env, versionId: string, input: BuildInpu
   await env.MEDIA.put(versionListKey(versionId), JSON.stringify(index), { httpMetadata: { contentType: "application/json" } });
   checkRunner();
   const list: VersionList = { id: versionId, paths, redirects, notFound, routeFiles: routes.map((route) => route.key) };
-  for (const key of newKeys) {
-    if (!(await env.MEDIA.head(key))) throw new Error(`Object ${key} is missing after upload.`);
-  }
   return { list, newKeys };
 }
 

@@ -67,13 +67,19 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
   private publisher: CopyPublisher | null = null;
   /** When the owner's session was last marked as freshly signed in. */
   private signedInAt = 0;
+  private isBeingMade = false;
 
   /**
    * Makes the copy: the tables, the sample site and its first build. Leaves nothing behind when it
    * fails. Nothing else runs in the object meanwhile, so an alarm never builds a half-made copy.
    */
   async begin(): Promise<void> {
-    await this.ctx.blockConcurrencyWhile(() => this.make());
+    this.isBeingMade = true;
+    try {
+      await this.ctx.blockConcurrencyWhile(() => this.make());
+    } finally {
+      this.isBeingMade = false;
+    }
   }
 
   private async make(): Promise<void> {
@@ -190,6 +196,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
         this.kv.put(BUILD_AT, at);
         await this.setNextAlarm();
       },
+      canRun: () => !this.isBeingMade,
     });
     return this.publisher;
   }

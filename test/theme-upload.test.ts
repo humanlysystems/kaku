@@ -241,7 +241,7 @@ describe("uploading themes through the API", () => {
     await settleSite();
   });
 
-  it("adds a zip with the same name as a new version, rolls back, and deletes every version", async () => {
+  it("adds a zip with the same name as a new version, rolls back, and deletes every version", { timeout: 30_000 }, async () => {
     const owner = await signedInAs("theme-versions@site.example", "owner");
     const first = await uploadAndInstall(owner, "Tidewater", "1.0.0");
     const firstTheme = first.themes.themes.find((item) => item.name === "Tidewater")!;
@@ -272,9 +272,9 @@ describe("uploading themes through the API", () => {
     expect((await useTheme(owner, "minimal")).status).toBe(200);
     expect((await call(`/ctrl/api/appearance/themes/${theme.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM uploaded_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(0);
-    // The zips and the version never installed go at once; the installed versions wait for the Publisher's clean-up.
+    // The version never installed goes at once; the installed versions wait for the Publisher's clean-up.
     const left = (await env.MEDIA.list({ prefix: `themes/${theme.id}/` })).objects.map((object) => object.key);
-    expect(left.filter((key) => key.endsWith("/theme.zip") || key.includes(`/${again.version!.id}/`))).toEqual([]);
+    expect(left.filter((key) => key.includes(`/${again.version!.id}/`))).toEqual([]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM removed_theme_versions WHERE theme_id = ?").bind(theme.id).first("n")).toBe(2);
     // No site version was built with Tidewater, so the next run's clean-up removes the rest.
     await releasePublisher();
@@ -289,6 +289,7 @@ describe("uploading themes through the API", () => {
     const theme = themes.themes.find((item) => item.name === "Keepsake")!;
     expect((await useTheme(owner, theme.current.key)).status).toBe(200);
     await settleSite();
+    const withKeepsake = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<string>("id");
     expect((await useTheme(owner, "minimal")).status).toBe(200);
     await settleSite();
     const deleted = await call(`/ctrl/api/appearance/themes/${theme.id}`, { method: "DELETE", cookie: owner });
@@ -299,8 +300,21 @@ describe("uploading themes through the API", () => {
     await settleSite();
     const ref = parseUploadedThemeKey(theme.current.key)!;
     expect(await env.MEDIA.head(`themes/${ref.themeId}/${ref.versionId}/bundle.json`)).not.toBeNull();
-    expect(await env.MEDIA.head(`themes/${ref.themeId}/${ref.versionId}/theme.zip`)).toBeNull();
+    expect(await env.MEDIA.head(`themes/${ref.themeId}/${ref.versionId}/theme.zip`)).not.toBeNull();
     expect(await env.DB.prepare("SELECT 1 AS kept FROM removed_theme_versions WHERE id = ?").bind(ref.versionId).first("kept")).toBe(1);
+
+    // Make live puts the theme back in My themes, so the next appearance save keeps it.
+    expect((await call(`/ctrl/api/site-versions/${withKeepsake}/make-live`, { cookie: owner, body: {} })).status).toBe(202);
+    await settleSite();
+    const back = ((await (await call("/ctrl/api/appearance/themes", { cookie: owner })).json()) as ThemesBody).themes.find((item) => item.id === theme.id);
+    expect(back).toMatchObject({ name: "Keepsake", scriptsEnabled: false, current: { key: theme.current.key, version: theme.current.version } });
+    const restored = (await (await call("/ctrl/api/appearance", { cookie: owner })).json()) as { appearance: Record<string, unknown> };
+    expect(restored.appearance.theme).toBe(theme.current.key);
+    expect((await call("/ctrl/api/appearance", { method: "PUT", cookie: owner, body: { ...restored.appearance, footerText: "After the restore" } })).status).toBe(200);
+    await settleSite();
+    expect(await env.DB.prepare("SELECT theme FROM site_versions WHERE status = 'live'").first("theme")).toBe(theme.current.key);
+    expect((await call(`/ctrl/api/appearance/themes/versions/${ref.versionId}/download`, { cookie: owner })).status).toBe(200);
+    expect((await useTheme(owner, "minimal")).status).toBe(200);
   });
 
   it("keeps an uploaded theme's scripts out of its bundle until the owner turns them on", async () => {

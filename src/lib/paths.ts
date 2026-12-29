@@ -44,6 +44,12 @@ export function slugify(title: string, maxLength: number): string {
   return slug || "untitled";
 }
 
+/**
+ * The address a new entry has until someone gives it one. Compare with this, never with how it starts: "draft-notes"
+ * is an address a person can pick.
+ */
+export const placeholderSlug = (entryId: string): string => `draft-${entryId.slice(0, 8)}`;
+
 /** The longest a tag's slug gets, where it is stored and where its page is named. */
 export const TAG_SLUG_CHARS = 60;
 

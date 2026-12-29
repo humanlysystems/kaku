@@ -33,12 +33,23 @@
     {
       "id": "index",
       "label": "Two-column index",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers",
+          "excerpts"
+        ]
+      }
     },
     {
       "id": "grid",
       "label": "Photo grid",
-      "kind": "photo"
+      "kind": "photo",
+      "hides": {
+        "post": [
+          "excerpts"
+        ]
+      }
     }
   ],
   "imageShape": "4:5",

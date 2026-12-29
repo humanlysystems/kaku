@@ -94,12 +94,15 @@ export function sizeText(bytes: number): string {
 /** "20 Dec 2026". */
 export const dayText = (iso: string): string => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+/** A theme's screenshot, in the size theme zips carry. */
+export const themeShot = (address: string, label: string, eager = false): HTMLElement => pictureFrame(address, `${label} screenshot`, { width: 1200, height: 800 }, eager);
+
 /**
- * The screenshot in a frame of the tile's size: it shimmers while loading and fades in, and a file
+ * A picture of a theme in a frame of its final size: it shimmers while loading and fades in, and a file
  * that fails leaves the frame showing the theme's name, never the browser's broken-image icon.
  */
-export function themeShot(address: string, label: string, eager = false): HTMLElement {
-  const image = h("img", { src: address, alt: `${label} screenshot`, width: 1200, height: 800, decoding: "async", loading: eager ? undefined : "lazy" });
+export function pictureFrame(address: string, alt: string, size: { width: number; height: number }, eager = false): HTMLElement {
+  const image = h("img", { src: address, alt, ...size, decoding: "async", loading: eager ? undefined : "lazy" });
   const frame = h("span", { class: "ap-shot" }, image);
   image.addEventListener("load", () => image.classList.add("loaded"));
   image.addEventListener("error", () => frame.setAttribute("data-failed", image.alt));

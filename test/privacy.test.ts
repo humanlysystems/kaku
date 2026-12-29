@@ -338,10 +338,12 @@ describe("the privacy policy on the site", () => {
 
   it("refuses Make live for a version whose own page would replace the policy", async () => {
     const owner = await signedInAs("privacy-restore@site.example", "owner");
+    // The version's page is an entry that still exists: one deleted for good stays off the site and is no conflict.
+    const { id: entryId } = (await (await call("/ctrl/api/entries", { cookie: owner, body: { type: "page" } })).json()) as { id: string };
     const version = async (path: string) => {
       const id = randomId();
       const reading = { sections: [] };
-      await env.MEDIA.put(buildInputKey(id), JSON.stringify({ adminPath: "/ctrl", settings: { reading }, entries: [{ path }] }));
+      await env.MEDIA.put(buildInputKey(id), JSON.stringify({ adminPath: "/ctrl", settings: { reading }, entries: [{ entryId, path }] }));
       await env.MEDIA.put(versionListKey(id), "{}");
       await env.DB.prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at) VALUES (?, 0, ?, ?, 0, 'replaced', ?)").bind(id, versionListKey(id), buildInputKey(id), new Date().toISOString()).run();
       return id;

@@ -6,6 +6,7 @@
 // cleaning) with a runner id and a lease in this object's storage, and checks it between its steps,
 // always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there.
 
+import { version as KAKU_VERSION } from "../../package.json";
 import { DurableObject } from "cloudflare:workers";
 import { DAY_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
@@ -116,9 +117,35 @@ export class Publisher extends DurableObject<Env> {
     return next;
   }
 
-  /** Asks for a run soon. Called by the publish queue consumer and the Cron Trigger. */
+  /**
+   * Asks for a run now. Called by every request that records a job, the publish queue consumer and the Cron Trigger.
+   * A run set for later, such as the retry of a failed build, comes forward. The alarm is set whatever getAlarm says:
+   * an overdue one that the runtime lost would otherwise hold back every run after it.
+   */
   async wake(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now());
+    await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  /** Asks for a run, and answers whether the job is live, at the latest `waitMs` from now. A failed attempt ends the wait. */
+  async whenLive(jobId: string, waitMs: number): Promise<boolean> {
+    const until = Date.now() + waitMs;
+    await this.wake();
+    for (;;) {
+      // Taken before the read, so a build that ends between the two is not missed.
+      const buildEnded = new Promise<void>((resolve) => this.waiting.push(resolve));
+      const job = await this.env.DB.prepare("SELECT status, attempts FROM publish_jobs WHERE id = ?").bind(jobId).first<{ status: string; attempts: number }>();
+      if (job?.status === "done") return true;
+      const left = until - Date.now();
+      if (!job || job.status === "failed" || job.status === "superseded" || job.attempts > 0 || left <= 0) return false;
+      await Promise.race([buildEnded, new Promise((resolve) => setTimeout(resolve, left))]);
+    }
+  }
+
+  /** Requests waiting for a build to end. Held in memory: they last no longer than the request. */
+  private waiting: (() => void)[] = [];
+
+  private tellWaiting(): void {
+    for (const resolve of this.waiting.splice(0)) resolve();
   }
 
   async status(): Promise<{ phase: PhaseName }> {
@@ -205,17 +232,24 @@ export class Publisher extends DurableObject<Env> {
     const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
     try {
       if (jobs.length > 0) await this.buildAndSwitch(runnerId, applied);
-      await this.cleanUp(runnerId);
+      this.tellWaiting();
+      // Clean-up reads every kept site version, and a job that came during the build does not wait for it: the last run does it.
+      if (!(await this.hasLaterJob())) await this.cleanUp(runnerId);
     } catch (error) {
       if (error instanceof LeaseLost) return;
       await this.recordFailure(error);
+      this.tellWaiting();
       return;
     }
-    // Jobs that arrived while this run was building get their own run straight away.
-    // Jobs of held operations wait for the hold's release, which sends a job of its own.
-    const later = await this.env.DB.prepare(`SELECT 1 FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq < ${HELD_FROM_SQL} LIMIT 1`).first();
+    // Jobs that arrived while this run was building or cleaning up get their own run straight away.
     // A group stopped short of its end by a newer hold waits for that hold's release job, not a timer.
-    if (later && !(inGroup && !more)) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (!(inGroup && !more) && (await this.hasLaterJob())) await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  /** Whether a job waits for a run. Jobs of held operations wait for the hold's release, which sends a job of its own. */
+  private async hasLaterJob(): Promise<boolean> {
+    const later = await this.env.DB.prepare(`SELECT 1 FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq < ${HELD_FROM_SQL} LIMIT 1`).first();
+    return later !== null;
   }
 
   /**
@@ -238,7 +272,7 @@ export class Publisher extends DurableObject<Env> {
     await settleEntries(db);
     // More operations than one run applies: come back for the rest straight away.
     const more = results.length === OPS_PER_RUN;
-    if (more) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (more) await this.ctx.storage.setAlarm(Date.now());
     return { applied, more };
   }
 
@@ -289,7 +323,7 @@ export class Publisher extends DurableObject<Env> {
       this.check(runnerId);
       await buildVersion(this.env, versionId, input, previous, (hash) => this.objectName(hash), assetLoader(this.env), () => this.check(runnerId));
       this.enter(runnerId, "switching");
-      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath };
+      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, drawnBy: KAKU_VERSION };
       // R2 answers null, not an error, when the pointer changed since it was read: build again on top of it.
       const written = await this.env.MEDIA.put(POINTER_KEY, JSON.stringify(next), { httpMetadata: { contentType: "application/json" }, ...(etag ? { onlyIf: { etagMatches: etag } } : {}) });
       if (!written) {

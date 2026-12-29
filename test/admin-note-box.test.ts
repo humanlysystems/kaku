@@ -25,6 +25,11 @@ vi.mock("../admin/src/components/note-editor", () => ({
 let sent: string[] = [];
 let settle: ((response: Response) => void)[] = [];
 const named = (root: FakeElement, name: string) => root.querySelectorAll("button").find((one) => one.textContent === name)!;
+/** Opens the row's menu and picks from it. */
+const pick = (root: FakeElement, name: string) => {
+  root.querySelector(".row-dots")!.click();
+  root.querySelectorAll(".row-menu-item").find((one) => one.textContent === name)!.click();
+};
 
 async function openBox() {
   const { noteBox } = await import("#admin/components/note-box");
@@ -47,7 +52,7 @@ beforeEach(() => {
 });
 
 describe("the list of notes", () => {
-  it("opens no note while it is deleted, and deletes none while it is opened", async () => {
+  it("opens no note while it is moved to the trash, and moves none while it is opened", async () => {
     Object.assign(globalThis, { location: { pathname: "/ctrl/notes", search: "", origin: "https://site.example" }, history: { state: null, pushState: () => undefined, replaceState: () => undefined } });
     const made = page.createElement;
     page.createElement = (tag) => {
@@ -62,39 +67,30 @@ describe("the list of notes", () => {
     try {
       await vi.waitFor(() => expect(sent).toHaveLength(1));
       settle[0]!(Response.json({ entries: [note], counts: { draft: 1 }, total: 1 }));
-      await vi.waitFor(() => expect(named(screen, "Delete")).toBeDefined());
-      const [title, edit] = screen.querySelectorAll("a").filter((one) => one.getAttribute("href")?.includes("edit=n1"));
+      await vi.waitFor(() => expect(screen.querySelector(".row-dots")).toBeTruthy());
+      const title = screen.querySelectorAll("a").find((one) => one.getAttribute("href")?.includes("edit=n1"));
       const press = (link: FakeElement) => link.dispatchEvent(Object.assign(new FakeEvent("click"), { button: 0 }));
-      const cells = [title!.closest("th"), edit!.closest("td")] as (FakeElement & { inert?: boolean })[];
+      const cells = [title!.closest("th"), screen.querySelector(".row-dots")!.closest("td")] as (FakeElement & { inert?: boolean })[];
       Object.assign(page, { querySelectorAll: () => cells });
-      press(edit!);
+      pick(screen, "Edit");
       await vi.waitFor(() => expect(sent.at(-1)).toBe("GET /entries/n1"));
       expect(cells.map((cell) => cell.inert)).toEqual([true, true]);
-      named(screen, "Delete").click();
-      expect(named(body, "Delete")).toBeUndefined();
+      pick(screen, "Move to trash");
+      expect(sent).toHaveLength(2);
       settle[1]!(Response.json({ entry: { id: "n1", version: 1, status: "draft", pinned: 0, published_at: null, scheduled_for: null, body_json: "Text" }, tags: [] }));
       await vi.waitFor(() => expect(writing.text).toBe("Text"));
       await new Promise((resolve) => setTimeout(resolve, 20));
-      named(screen, "Delete").click();
-      named(body, "Delete").click();
-      // The list says draft, but the note has gone live since: it comes off the site first.
-      await vi.waitFor(() => expect(sent).toHaveLength(3));
-      settle[2]!(Response.json({ entry: { version: 4, status: "published" } }));
-      // The first question did not say so, so it is asked again.
-      await vi.waitFor(() => expect(body.textContent).toContain("The note comes off the site and goes to the bin."));
-      expect(sent).toHaveLength(3);
-      named(body, "Delete").click();
-      await vi.waitFor(() => expect(sent.at(-1)).toBe("POST /entries/n1/unpublish"));
-      settle[3]!(Response.json({ version: 5 }));
+      pick(screen, "Move to trash");
       await vi.waitFor(() => expect(sent.at(-1)).toBe("DELETE /entries/n1"));
       press(title!);
-      press(edit!);
+      pick(screen, "Edit");
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(sent).toHaveLength(5);
-      settle[4]!(Response.json({ ok: true }));
+      expect(sent).toHaveLength(3);
+      settle[2]!(Response.json({ was: "published", live: true }));
       // The list is read again, and is not left on its way for the next test.
-      await vi.waitFor(() => expect(sent).toHaveLength(6));
-      settle[5]!(Response.json({ entries: [], counts: {}, total: 0 }));
+      await vi.waitFor(() => expect(sent).toHaveLength(4));
+      expect(body.textContent).toContain("Moved to trash. It is off your site.");
+      settle[3]!(Response.json({ entries: [], counts: {}, total: 0 }));
       await new Promise((resolve) => setTimeout(resolve, 20));
     } finally {
       session.me = null;
@@ -124,7 +120,7 @@ describe("a note opened while another is on its way", () => {
 });
 
 describe("a note opened from a link", () => {
-  it("cannot be deleted from the list while it is on its way", async () => {
+  it("cannot be moved to the trash from the list while it is on its way", async () => {
     Object.assign(globalThis, { location: { pathname: "/ctrl/notes", search: "?edit=n2", origin: "https://site.example" }, history: { state: null, pushState: () => undefined, replaceState: () => undefined } });
     const note = { id: "n2", label: "Harbour", type: "note", status: "draft", public_path: "/notes/2", pinned: 0, tags: [], updated_at: "2026-12-27T00:00:00.000Z", published_at: null, scheduled_for: null };
     const { session } = await import("#admin/session");
@@ -135,8 +131,8 @@ describe("a note opened from a link", () => {
       await vi.waitFor(() => expect(sent).toHaveLength(2));
       const opening = sent.indexOf("GET /entries/n2");
       settle[1 - opening]!(Response.json({ entries: [note], counts: { draft: 1 }, total: 1 }));
-      await vi.waitFor(() => expect(named(screen, "Delete")).toBeDefined());
-      const cell = named(screen, "Delete").closest("td") as FakeElement & { inert?: boolean };
+      await vi.waitFor(() => expect(screen.querySelector(".row-dots")).toBeTruthy());
+      const cell = screen.querySelector(".row-dots")!.closest("td") as FakeElement & { inert?: boolean };
       expect(cell.inert).toBe(true);
       settle[opening]!(Response.json({ entry: { id: "n2", version: 1, status: "draft", pinned: 0, published_at: null, scheduled_for: null, body_json: "Text" }, tags: [] }));
       await vi.waitFor(() => expect(cell.inert).toBe(false));

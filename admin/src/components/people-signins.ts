@@ -63,7 +63,8 @@ function reason(row: SignIn, of: SignInsOf): string {
 const result = (row: SignIn): string => (row.action === "reauth" ? "Confirmed" : row.target === "invite" ? "Joined" : "Signed in");
 
 function table(label: string, columns: string[], body: HTMLTableSectionElement): HTMLElement {
-  return h("div", { class: ["panel", "panel-scroll"] }, h("table", { class: ["tbl", "tbl-bold-head"], "aria-label": label }, h("thead", {}, h("tr", {}, columns.map((title) => h("th", { scope: "col" }, title)))), body));
+  // It scrolls sideways on a phone and holds nothing to tab to, so it takes the focus for the arrow keys itself.
+  return h("div", { class: ["panel", "panel-scroll"], tabindex: "0", role: "region", "aria-label": label }, h("table", { class: ["tbl", "tbl-bold-head"], "aria-label": label }, h("thead", {}, h("tr", {}, columns.map((title) => h("th", { scope: "col" }, title)))), body));
 }
 
 function section(title: string, columns: string[], body: HTMLTableSectionElement, note: string): HTMLElement {

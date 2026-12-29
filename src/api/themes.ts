@@ -7,7 +7,7 @@
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn, requireStillSignedIn } from "./context";
 import { THEME_UPLOAD_LIMITS } from "../config";
-import { holdSettings, replaceSettingsStatement } from "../db/settings";
+import { holdSettings, replaceSettingsStatement, uploadedFontFamilies } from "../db/settings";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
@@ -19,7 +19,7 @@ import type { ThemeManifest } from "../render/types";
 import { badRequest, conflict, json, notFound, readJson, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, bool, text } from "../http/validate";
-import { fitSectionLayouts, switchedAppearance } from "../../themes/manifests";
+import { fitAppearance, fitSectionLayouts } from "../../themes/manifests";
 import { checkThemeZip, passedCheck, type ThemeCheck, uncheckedTheme } from "../theme-upload/check";
 import { fileSource, parseUploadedThemeKey, uploadedThemeKey, type UploadedThemeRef, versionFolder, zipKey } from "../theme-upload/keys";
 import { deletePrefix, manifestOf, refOf, scriptsOf, storeCheckedVersion, themeById, type ThemeRow, VERSION_COLUMNS, versionById, type VersionRow, ZIP_NAME_METADATA } from "../theme-upload/store";
@@ -191,7 +191,7 @@ async function moveActiveTheme(context: ApiContext, themeId: string, ref: Upload
   const held = await holdSettings(context.env.DB, "appearance");
   if (parseUploadedThemeKey(held.value.theme)?.themeId !== themeId) return { statements: [], jobId: null };
   const key = uploadedThemeKey(ref);
-  const appearance = switchedAppearance(held.value, key, manifest);
+  const appearance = fitAppearance({ ...held.value, theme: key }, manifest, await uploadedFontFamilies(context.env.DB));
   const heldReading = await holdSettings(context.env.DB, "reading");
   const reading = { ...heldReading.value, sections: fitSectionLayouts(heldReading.value.sections, key, manifest) };
   const change = await settingsChange(context.env.DB, "appearance", appearance, userId, { reading });
@@ -292,7 +292,8 @@ async function setScripts(context: ApiContext, params: Record<string, string>): 
  * deleted. A kept site version may have been built with one of its installed versions, and Make live
  * on it draws pages with that version's bundle and assets again, so those files stay: each installed
  * version waits in removed_theme_versions, and the Publisher's clean-up deletes its files once no kept
- * site version uses it, as it does for removed fonts. The zips, and versions never installed, go now.
+ * site version uses it, as it does for removed fonts. Making such a site version live puts the theme back in
+ * My themes (src/publisher/restore.ts), so its zip stays for Download too. Versions never installed go now.
  */
 async function deleteTheme(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { user } = requireThemeOwner(context);
@@ -310,10 +311,7 @@ async function deleteTheme(context: ApiContext, params: Record<string, string>):
     auditFor(context, { action: "theme_deleted", target: theme.id, outcome: "done" }),
   ]);
   // A failed delete here leaves files with no row, which the daily removeOrphanThemeFiles finds.
-  for (const version of versions) {
-    if (version.status === "installed") await context.env.MEDIA.delete(zipKey(refOf(version)));
-    else await deletePrefix(context.env, versionFolder(refOf(version)));
-  }
+  for (const version of versions) if (version.status !== "installed") await deletePrefix(context.env, versionFolder(refOf(version)));
   return json({ themes: await themeViews(db) });
 }
 

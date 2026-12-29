@@ -51,7 +51,7 @@ describe("saving from the admin", () => {
     expect(await statusOf(store.save())).toBe(200);
   });
 
-  it("refuses a theme switch that would replace a layout another person just chose", async () => {
+  it("keeps a layout another person just chose with the theme it was chosen in", async () => {
     const cookie = await signedInAs("theme-over-layout@site.example", "owner");
     const other = await signedInAs("layout-chooser@site.example", "owner");
     useAdminAs(cookie);
@@ -60,11 +60,46 @@ describe("saving from the admin", () => {
     expect(layout).toBe("year-list");
     expect((await call("/ctrl/api/appearance/layouts", { method: "PUT", cookie: other, body: { sections: [{ path, layout: "cards" }] } })).status).toBe(200);
     store.switchTheme("night");
-    expect(await statusOf(store.save())).toBe(409);
+    expect(await statusOf(store.save())).toBe(200);
     expect((await AppearanceStore.load()).sections[0]!.layout).toBe("photo-cards");
     const back = await AppearanceStore.load();
     back.switchTheme("minimal");
+    expect(back.sections[0]!.layout).toBe("cards");
     expect(await statusOf(back.save())).toBe(200);
+    expect((await AppearanceStore.load()).sections[0]!.layout).toBe("cards");
+  });
+
+  it("shows a theme's own choices again when the person tries another theme and comes back", async () => {
+    useAdminAs(await signedInAs("theme-back-and-forth@site.example", "owner"));
+    const store = await AppearanceStore.load();
+    store.switchTheme("satori");
+    const [first, other] = store.theme.accents;
+    expect(store.appearance.accent).toBe(first!.value);
+    store.appearance.accent = other!.value;
+    store.sections[0]!.layout = store.theme.layouts[1]!.id;
+    store.switchTheme("night");
+    expect(store.appearance.accent).toBe(store.theme.accents[0]!.value);
+    expect(store.sections[0]!.layout).toBe(store.theme.layouts[0]!.id);
+    store.switchTheme("satori");
+    expect([store.appearance.accent, store.sections[0]!.layout]).toEqual([other!.value, store.theme.layouts[1]!.id]);
+  });
+
+  it("previews the draft, in its own theme and in another, without changing it", async () => {
+    useAdminAs(await signedInAs("draft-preview@site.example", "owner"));
+    const store = await AppearanceStore.load();
+    store.switchTheme("satori");
+    await store.save();
+    expect(store.previewOf("satori")).toBeNull();
+    const accent = store.theme.accents[1]!.value;
+    store.appearance.accent = accent;
+    expect(store.previewOf("satori")!.appearance).toMatchObject({ theme: "satori", accent });
+    const other = store.previewOf("night")!;
+    expect(other.appearance.theme).toBe("night");
+    expect(other.appearance.accent).not.toBe(accent);
+    expect(other.sections[0]!.layout).toBe("photo-cards");
+    expect(store.appearance).toMatchObject({ theme: "satori", accent });
+    store.switchTheme("minimal");
+    await store.save();
   });
 
   it("saves a layout after a theme switch, and one picked together with it", async () => {

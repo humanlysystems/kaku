@@ -53,6 +53,32 @@ describe("export", () => {
     expect(files.get(media.url.slice(1))).toEqual(png);
   });
 
+  it("says who wrote an entry, how it is shared and that it is pinned", async () => {
+    const cookie = await signedInAs("export-details@site.example", "owner");
+    const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
+    await env.DB.batch([
+      env.DB.prepare("UPDATE entries SET title = 'Shared', slug = 'export-shared', preview_title = 'For sharing', preview_description = 'In a few words', pinned = 1, version = version + 1 WHERE id = ?").bind(id),
+      env.DB.prepare("UPDATE users SET name = 'Ari Lund' WHERE id = (SELECT created_by FROM entries WHERE id = ?)").bind(id),
+    ]);
+    const files = unzip(new Uint8Array(await (await call("/ctrl/api/export", { cookie })).arrayBuffer()));
+    const page = new TextDecoder().decode(files.get("entries/posts/export-shared.html"));
+    for (const [name, value] of [["author", "Ari Lund"], ["sharing_title", "For sharing"], ["sharing_description", "In a few words"], ["pinned", "yes"]]) expect(page).toContain(`<meta name="${name}" content="${value}">`);
+  });
+
+  it("names the files missing from storage, and says nothing when none is", async () => {
+    const cookie = await signedInAs("export-missing@site.example", "owner");
+    const png = new Uint8Array(33);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 11, 0, 0, 0, 10]);
+    const { media } = await json<{ media: { url: string } }>(await call("/ctrl/api/media?filename=lost.png&place=library", { raw: png, cookie }));
+    const exported = async () => unzip(new Uint8Array(await (await call("/ctrl/api/export", { cookie })).arrayBuffer()));
+    expect((await exported()).has("missing-files.txt")).toBe(false);
+
+    await env.MEDIA.delete(media.url.slice(1));
+    const files = await exported();
+    expect(files.has(media.url.slice(1))).toBe(false);
+    expect(new TextDecoder().decode(files.get("missing-files.txt"))).toContain(`${media.url.slice(1)}\n`);
+  });
+
   it("logs a structured error when the archive is cut short", async () => {
     let writes = 0;
     // A download cancelled after the first file: every later write rejects.

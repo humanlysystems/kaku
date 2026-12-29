@@ -12,6 +12,8 @@ import { notifyNewMessages, notifyWaitingComments } from "./forms/notify";
 import { livePointer } from "./publisher/pointer";
 import { isoBefore, nowIso } from "./lib/time";
 import { outboxCleanupStatement, redispatchStuckMail } from "./mail/outbox";
+import { deleteUnusedDrafts } from "./content/entries";
+import { purgeExpiredEntries } from "./content/trash";
 import { purgeExpiredTrash, removeOrphanFiles } from "./media/cleanup";
 import { redispatchStalledImports } from "./import/run";
 import { removeOrphanThemeFiles, removeStaleCheckedVersions } from "./theme-upload/store";
@@ -56,6 +58,9 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
     const { adminPath } = await livePointer(env);
     await notifyWaitingComments(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
     await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
+    // Entries first: a picture only they used is free to go once its own time is over.
+    await purgeExpiredEntries(env.DB);
+    await deleteUnusedDrafts(env.DB);
     await purgeExpiredTrash(env);
   } finally {
     if (daily) await runDailyCleanup(env, scheduledTime);

@@ -7,6 +7,7 @@ import { fanChart, gauge, lineChart, meter, type Series, seriesTable, sparkBars,
 import { maintenanceNotice } from "../components/maintenance";
 import { ago, clockTime, fileSize, formatLongDay, greeting, siteDayKey, siteDayMonth, siteWeekdayTime } from "../components/format";
 import { cloudflareRow } from "../components/dashboard-cloudflare";
+import { type Guide, setupGuide } from "../components/dashboard-guide";
 import { entryEditPath, entryLinkText, type LinkedEntryType } from "../components/entry-links";
 import { bone } from "../components/lists-loading";
 import { avatar, busy, button, errorMessage, linkButton, notice, pageHead, toast } from "../components/ui";
@@ -35,6 +36,7 @@ interface SeoCheck {
 }
 
 interface Dashboard {
+  guide: Guide | null;
   media: number;
   mediaBytes: number;
   missingAlt: number;
@@ -425,6 +427,7 @@ function draw(holder: HTMLElement, data: Dashboard, title: string): void {
     pageHead(title, { kicker: formatLongDay(), actions: [periodSwitch(data.period), linkButton("View site", session.config?.siteOrigin ?? "/", { kind: "btn2", external: true, extraClass: "dash-view" })] }),
     maintenanceOn ? maintenanceNotice(data.liveVersion?.generation) : null,
     data.lastFailure ? failureBanner(data.lastFailure, data) : null,
+    setupGuide(data.guide),
     tiles(data),
     data.cloudflare ? cloudflareRow(data.period) : null,
     // Two columns that stack on their own, so a short card never leaves a hole beside a tall one.

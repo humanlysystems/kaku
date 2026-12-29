@@ -3,6 +3,7 @@
 // Publish or Schedule on the right. Settings changes go
 // into the working copy through the editor's autosave, like any edit.
 
+import { placeholderSlug } from "../../../src/lib/paths";
 import { api, ApiError } from "../api";
 import { type Child, h, replace, uid } from "../dom";
 import { hold } from "../holds";
@@ -179,7 +180,16 @@ interface Column {
   refresh: () => void;
 }
 
-function previewColumn(options: OpenStep, onChange: () => void): Column {
+/** The parts of the preview column, named for the phone, which spreads them over its page. */
+interface PreviewColumn extends Column {
+  cover: HTMLElement;
+  caption: HTMLElement | null;
+  title: HTMLElement;
+  description: HTMLElement;
+  excerpt: HTMLElement;
+}
+
+function previewColumn(options: OpenStep, onChange: () => void): PreviewColumn {
   const { draft, entry } = options;
   const noun = entry.type === "page" ? "page" : "post";
   const title = underlineField("Preview title", { stored: draft.preview_title, fallback: () => draft.title || "Untitled", hint: `Uses the ${noun} title until you change it.`, max: PREVIEW_TITLE_MAX, big: true, onInput: (value) => ((draft.preview_title = value), onChange()) });
@@ -193,6 +203,8 @@ function previewColumn(options: OpenStep, onChange: () => void): Column {
   });
   const intro = h("p", { class: "ed-pub-intro" }, previewIntro(options));
   const cover = coverBlock(options, onChange);
+  const caption = entry.type === "post" ? coverCaptionField(options) : null;
+  const excerptField = h("div", { class: "fld" }, h("label", { for: excerptId }, "Excerpt"), excerpt);
   const note = h("p", { class: "ed-pub-note" }, previewNote(options));
   const element = h(
     "section",
@@ -200,10 +212,10 @@ function previewColumn(options: OpenStep, onChange: () => void): Column {
     h("h2", { class: "ed-pub-h2" }, "Search and share preview"),
     intro,
     cover.element,
-    entry.type === "post" ? coverCaptionField(options) : null,
+    caption,
     title.element,
     description.element,
-    h("div", { class: "fld" }, h("label", { for: excerptId }, "Excerpt"), excerpt),
+    excerptField,
     note,
   );
   const refresh = () => {
@@ -211,7 +223,7 @@ function previewColumn(options: OpenStep, onChange: () => void): Column {
     note.textContent = previewNote(options);
     cover.refresh();
   };
-  return { element, refresh };
+  return { element, refresh, cover: cover.element, caption, title: title.element, description: description.element, excerpt: excerptField };
 }
 
 /**
@@ -293,7 +305,7 @@ export const hasTypedAddress = (draft: PublishDraft): boolean => Boolean(typedAd
 /** The posts set to Photo here rather than by the author: text that arrives later, such as an uploaded PDF, undoes it. */
 const automaticPhotos = new WeakSet<PublishDraft>();
 
-function searchSection(options: StepOptions, open: boolean): Column & { ready: () => Promise<boolean> } {
+function searchSection(options: StepOptions): Column & { fields: HTMLElement; ready: () => Promise<boolean> } {
   const { draft, entry } = options;
   const host = siteHost();
   const siteTitle = session.config?.siteTitle ?? "";
@@ -304,7 +316,7 @@ function searchSection(options: StepOptions, open: boolean): Column & { ready: (
   const drawPreview = () => preview.update({ path, title: draft.seo_title || titleFallback(), description: draft.seo_description || descriptionFallback() });
   // A draft keeps its placeholder address until it is published; like Ghost, the first publish step
   // offers one made from the title instead.
-  const placeholder = entry.status === "draft" && !entry.published_at && /^draft-[0-9a-f]{8}$/.test(draft.slug);
+  const placeholder = entry.status === "draft" && !entry.published_at && draft.slug === placeholderSlug(entry.id);
   const suggested = placeholder ? slugFromTitle(draft.title) || draft.slug : draft.slug;
   const slug = slugField(
     entry.id,
@@ -329,8 +341,10 @@ function searchSection(options: StepOptions, open: boolean): Column & { ready: (
   const seoTitle = counterField("Search title", { stored: draft.seo_title, fallback: titleFallback, guidance: SEO_GUIDANCE.title, max: SEO_LIMITS.title, onInput: (value) => ((draft.seo_title = value), drawPreview(), options.changed()) });
   const seoDescription = counterField("Search description", { stored: draft.seo_description, fallback: descriptionFallback, guidance: SEO_GUIDANCE.description, max: SEO_LIMITS.description, rows: 3, onInput: (value) => ((draft.seo_description = value), drawPreview(), options.changed()) });
   drawPreview();
+  const fields = h("div", { class: "ed-details-body" }, slug.element, seoTitle.element, seoDescription.element, preview.element);
   return {
-    element: h("details", { class: "ed-details", open }, h("summary", {}, "Search and sharing"), h("div", { class: "ed-details-body" }, slug.element, seoTitle.element, seoDescription.element, preview.element)),
+    element: h("details", { class: "ed-details" }, h("summary", {}, h("span", {}, "Search and sharing", h("small", {}, "Address, search result and link preview"))), fields),
+    fields,
     refresh: () => (seoTitle.refresh(), seoDescription.refresh(), drawPreview()),
     ready: slug.ready,
   };
@@ -593,7 +607,18 @@ function actionsArea(options: StepOptions, menuPlace: MenuPlace | null, zone: Pr
   return area;
 }
 
-function settingsColumn(options: StepOptions, menus: Menus | null, onSection: () => void): Column & { refreshForCopy: () => void; ready: () => Promise<boolean> } {
+/** The parts of the settings column, named for the phone, where the time goes before the cover and the search fields fold away. */
+interface SettingsColumn extends Column {
+  head: HTMLElement;
+  time: HTMLElement | null;
+  search: HTMLDetailsElement;
+  searchFields: HTMLElement;
+  actions: HTMLElement;
+  refreshForCopy: () => void;
+  ready: () => Promise<boolean>;
+}
+
+function settingsColumn(options: StepOptions, menus: Menus | null, onSection: () => void): SettingsColumn {
   const { entry, draft } = options;
   const isPost = entry.type === "post";
   const isLive = entry.status === "published";
@@ -610,7 +635,7 @@ function settingsColumn(options: StepOptions, menus: Menus | null, onSection: ()
   // The zone may have changed since the page was loaded, and the fields below use the one just read.
   void zone.then(() => (status.textContent = statusLine(entry, draft.title || "Untitled")));
   const timing: Timing = { when: null, dated: null, redraw: () => undefined, copyEdited: () => undefined, addressChanged: () => undefined };
-  const search = searchSection({ ...options, changed: () => (timing.addressChanged(), options.changed()) }, isPost);
+  const search = searchSection({ ...options, changed: () => (timing.addressChanged(), options.changed()) });
   const dateFields = timingFields(options, zone, timing);
   const format = h("div", {});
   // The cover and the note under the preview follow the Format, so the preview draws again.
@@ -631,10 +656,12 @@ function settingsColumn(options: StepOptions, menus: Menus | null, onSection: ()
     pin?.refresh();
     onSection();
   };
+  const head = h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), status);
+  const actions = actionsArea(options, menuPlace, zone, timing);
   const element = h(
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
-    h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), status),
+    head,
     dateFields,
     isPost ? sectionAndCategory(options, categories, onSectionChange) : null,
     isPost ? format : null,
@@ -672,7 +699,7 @@ function settingsColumn(options: StepOptions, menus: Menus | null, onSection: ()
           (value) => fields({ width: value as PageWidth }),
         ),
     search.element,
-    actionsArea(options, menuPlace, zone, timing),
+    actions,
     isPost ? null : h("p", { class: "ed-pub-note" }, "Pages have no section, category, tags or date, and are not scheduled."),
   );
   const refreshForCopy = () => {
@@ -680,15 +707,50 @@ function settingsColumn(options: StepOptions, menus: Menus | null, onSection: ()
     onSection();
     timing.copyEdited();
   };
-  return { element, refresh: search.refresh, ready: search.ready, refreshForCopy };
+  return { element, refresh: search.refresh, ready: search.ready, refreshForCopy, head, time: dateFields, search: search.element as HTMLDetailsElement, searchFields: search.fields, actions };
+}
+
+/** Matches the Publish step's phone breakpoint in editor.css. */
+const PHONE = "(max-width: 760px)";
+/** One query for the whole module; each step that opens swaps in its own arrangement, so none is left behind. */
+const phone = typeof matchMedia === "function" ? matchMedia(PHONE) : null;
+let arrangeShown: (() => void) | null = null;
+phone?.addEventListener("change", () => arrangeShown?.());
+
+/**
+ * Lays the step out: two columns, or on a phone one page with the time first and the search fields folded at its end
+ * (gallery-trash-publish mockup). The fields themselves move, so what was typed stays and Tab follows what is on screen.
+ */
+function arrangeStep(columns: HTMLElement, preview: PreviewColumn, settings: SettingsColumn, entry: Entry): () => void {
+  const [previewOrder, settingsOrder, searchOrder] = [preview.element, settings.element, settings.searchFields].map((part) => [...part.children]) as [Element[], Element[], Element[]];
+  const placed: (Element | null)[] = [settings.head, settings.time, settings.search, settings.actions];
+  const others = settingsOrder.filter((part) => !placed.includes(part));
+  return () => {
+    const isPhone = phone?.matches ?? false;
+    const focused = document.activeElement;
+    settings.search.open = !isPhone && entry.type === "post";
+    if (isPhone) {
+      replace(settings.searchFields, preview.title, preview.description, searchOrder);
+      // A schedule says when, so it takes the place of the time; the buttons stay at the bottom of the screen.
+      const [inPage, atBottom] = entry.scheduled_for ? [settings.actions, null] : [settings.time, settings.actions];
+      replace(columns, h("div", { class: "ed-pub-one" }, settings.head, inPage, preview.cover, preview.caption, preview.excerpt, others, settings.search), atBottom);
+    } else {
+      replace(settings.searchFields, searchOrder);
+      replace(preview.element, previewOrder);
+      replace(settings.element, settingsOrder);
+      replace(columns, preview.element, settings.element);
+    }
+    if (focused instanceof HTMLElement && focused !== document.activeElement && columns.contains(focused)) focused.focus();
+  };
 }
 
 /** The whole publish step. Pages load their menus first, to show where they sit. */
 export function publishPanel(given: PublishOptions): HTMLElement {
   const columns = h("div", { class: "ed-pub-cols" });
+  let parts: HTMLElement[] = [];
   const isActions = (part: Element) => part.classList.contains("ed-pub-actions-area");
   // Of the buttons only the way to a schedule is held, as "Back to editing" is one of them. A card with a date and a time is a form of its own.
-  const fields = () => ([...columns.children] as HTMLElement[]).flatMap((column) => ([...column.children] as HTMLElement[]).flatMap((part) => (isActions(part) ? [...part.querySelectorAll<HTMLElement>(".ed-sched-card, .ed-pub-second")] : [part])));
+  const fields = () => parts.flatMap((part) => (isActions(part) ? [...part.querySelectorAll<HTMLElement>(".ed-sched-card, .ed-pub-second")] : [part]));
   const holding = async (step: () => Promise<void>) => {
     const free = hold(fields());
     try {
@@ -721,7 +783,9 @@ export function publishPanel(given: PublishOptions): HTMLElement {
     const settings = settingsColumn(options, menus, () => preview.refresh());
     addressReady = settings.ready;
     given.whenBodyChanges(settings.refreshForCopy);
-    replace(columns, preview.element, settings.element);
+    parts = [preview, settings].flatMap((column) => [...column.element.children] as HTMLElement[]);
+    arrangeShown = arrangeStep(columns, preview, settings, options.entry);
+    arrangeShown();
   };
   if (options.entry.type === "page") {
     void api.get<{ menus: Menus }>("/appearance").then(

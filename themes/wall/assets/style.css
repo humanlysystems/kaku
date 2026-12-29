@@ -225,7 +225,7 @@ mark { background: #E4D9B4; color: inherit; }
 .entry-foot { display: flex; flex-direction: column; gap: 24px; }
 .entry-tags { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: var(--graphite); }
 .byline { font-size: 0.8125rem; color: var(--graphite); }
-.byline a { color: var(--ink); }
+.byline a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .post-nav { display: flex; justify-content: space-between; gap: 16px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 0.8125rem; }
 .post-nav a { display: flex; flex-direction: column; }
 .post-nav a:hover { text-decoration: none; }

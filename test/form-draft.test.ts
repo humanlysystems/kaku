@@ -15,10 +15,17 @@ function tab(storageWorks = true) {
     : { get length(): number { return refuse(); }, key: refuse, getItem: refuse, setItem: refuse, removeItem: refuse };
   const open = (pathname: string, hash = "") => {
     const fields = { name: field("name"), body: field("body", "textarea"), top: field("parent_id", "radio", "", true), reply: field("parent_id", "radio", "c1"), trap: field("website"), token: field("cf-turnstile-response", "hidden") };
-    let send = () => {};
-    const form = { id: "comment-form", elements: Object.values(fields), addEventListener: (_type: "submit", listener: () => void) => void (send = listener) };
-    runFormDraftScript({ document: { querySelectorAll: () => [form] }, location: { pathname, hash }, sessionStorage });
-    return { ...fields, send: () => send() };
+    let send: (event: { preventDefault(): void }) => void = () => {};
+    let shownAgain = () => {};
+    const form = { id: "comment-form", elements: Object.values(fields), addEventListener: (_type: "submit", listener: (event: { preventDefault(): void }) => void) => void (send = listener) };
+    runFormDraftScript({ document: { querySelectorAll: () => [form] }, location: { pathname, hash }, sessionStorage, addEventListener: (_type, listener) => void (shownAgain = listener) });
+    /** Sends the form as a click does, and says whether the browser was let to. */
+    const sends = (): boolean => {
+      let goes = true;
+      send({ preventDefault: () => (goes = false) });
+      return goes;
+    };
+    return { ...fields, send: sends, shownAgain: () => shownAgain() };
   };
   return { stored, open };
 }
@@ -77,6 +84,18 @@ describe("keeping what a visitor typed", () => {
     open("/other-post");
     expect([...stored.keys()]).toEqual(["someone-elses-key"]);
     expect(open("/a-post").body.value).toBe("");
+  });
+
+  it("sends a form once however often the button is pressed, and again after Back or a minute without an answer", () => {
+    vi.useFakeTimers();
+    for (const works of [true, false]) {
+      const page = tab(works).open("/a-post");
+      expect([page.send(), page.send(), page.send()]).toEqual([true, false, false]);
+      page.shownAgain();
+      expect([page.send(), page.send()]).toEqual([true, false]);
+      vi.advanceTimersByTime(60_000);
+      expect(page.send()).toBe(true);
+    }
   });
 
   it("sends the browser the same function with nothing to import", () => {

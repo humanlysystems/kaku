@@ -7,7 +7,7 @@ import { menusTab } from "../components/appearance-menus-tab";
 import { styleTab } from "../components/appearance-style-tab";
 import { themesTab } from "../components/appearance-themes-tab";
 import { allThemes } from "../components/appearance-themes";
-import { busy, button, linkButton, confirmDialog, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
+import { busy, button, linkButton, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
 import { h, replace } from "../dom";
 import { hold } from "../holds";
 import { adminPath, href, pushAddress, render, replaceAddress, type Screen } from "../router";
@@ -15,7 +15,7 @@ import { can, session } from "../session";
 
 type TabKey = "themes" | "style" | "menus" | "layouts";
 
-const TABS: { key: TabKey; label: string; path: string; draw: (store: AppearanceStore) => HTMLElement }[] = [
+const TABS: { key: TabKey; label: string; path: string; draw: (store: AppearanceStore, save: (control: HTMLButtonElement) => void) => HTMLElement }[] = [
   { key: "themes", label: "Themes", path: "/appearance", draw: themesTab },
   { key: "style", label: "Style", path: "/appearance/style", draw: styleTab },
   { key: "menus", label: "Menus", path: "/appearance/menus", draw: menusTab },
@@ -71,22 +71,12 @@ function refusedWithoutSession(): boolean {
 async function save(control: HTMLButtonElement, current: AppearanceStore): Promise<void> {
   if (saving === current || refusedWithoutSession()) return;
   if (!current.dirty()) return void toast("Nothing to save.");
-  const changes = current.themeChanges();
-  if (changes.length) {
-    const confirmed = await confirmDialog({
-      title: `Change the theme to ${current.theme.label}?`,
-      text: h("div", { class: "ap-confirm" }, h("p", {}, "Changing theme rebuilds every page. These settings change:"), h("ul", { class: "ap-confirm-list" }, changes.map((line) => h("li", {}, line)))),
-      confirm: "Change theme",
-    });
-    // The session may have ended while the question was open.
-    if (!confirmed || refusedWithoutSession()) return;
-  }
+  const isSwitched = current.appearance.theme !== current.saved.appearance.theme;
   const done = await busy(control, async () => {
     saving = current;
     lockControls(true);
     try {
-      await current.save();
-      return true;
+      return { isLive: await current.save() };
     } finally {
       if (saving === current) {
         saving = null;
@@ -94,7 +84,7 @@ async function save(control: HTMLButtonElement, current: AppearanceStore): Promi
       }
     }
   });
-  if (done) toast("Appearance saved.");
+  if (done) toast(!isSwitched ? "Appearance saved." : done.isLive ? `Saved. Your site now uses ${current.theme.label}.` : "Saved. The site updates in a moment.");
   // Drawn again after a failure too: the parts saved before it have new copies in the draft, and the
   // controls on the screen would go on changing the old ones. Not once the session has ended: that has
   // already asked about the unsaved changes, and a redraw would ask again.
@@ -106,7 +96,7 @@ function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[
   const saveButton = button("Save changes", () => void save(saveButton, current));
   // Upload theme sits beside Save changes on Themes, for owners (Appearance mockup).
   const upload = tab.key === "themes" && can("uploadThemes") ? linkButton("Upload theme", "/appearance/themes/upload", { kind: "btn2" }) : null;
-  controls = [saveButton, tabNav(tab.key), tab.draw(current)];
+  controls = [saveButton, tabNav(tab.key), tab.draw(current, (control) => void save(control, current))];
   // Back and Forward can open another tab during a save.
   lockControls(saving === current);
   replace(holder, pageHead("Appearance", { actions: upload ? [upload, saveButton] : [saveButton] }), ...controls.slice(1));

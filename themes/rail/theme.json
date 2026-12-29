@@ -27,7 +27,12 @@
     {
       "id": "year-list",
       "label": "List by year",
-      "kind": "text"
+      "kind": "text",
+      "hides": {
+        "post": [
+          "covers"
+        ]
+      }
     }
   ],
   "imageShape": "3:2",

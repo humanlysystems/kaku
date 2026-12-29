@@ -63,12 +63,17 @@ export interface LayoutOption {
   values: { value: string | number; label: string }[];
 }
 
+export type LayoutDetail = "covers" | "excerpts" | "dates";
+type LayoutHides = Partial<Record<"post" | "project", readonly LayoutDetail[]>>;
+
 export interface ThemeLayout {
   id: string;
   label: string;
   kind: LayoutKind;
   shape: LayoutShape;
   options: LayoutOption[];
+  /** The details the layout never draws (theme.json), which get no checkbox. */
+  hides: LayoutHides;
 }
 
 export interface ThemeAccent {
@@ -129,7 +134,7 @@ export interface ThemeManifestFile {
   defaultMode: ColourMode;
   accents: string[];
   fonts: { heading: string[]; body: string[] };
-  layouts: { id: string; label: string; kind: LayoutKind; options?: Record<string, readonly (string | number)[]> }[];
+  layouts: { id: string; label: string; kind: LayoutKind; options?: Record<string, readonly (string | number)[]>; hides?: LayoutHides }[];
   imageShape: ThemeDefinition["imageShape"];
   noImage: ThemeDefinition["noImage"];
   menuDefault: MenuPlacement;
@@ -209,7 +214,7 @@ export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinitio
     accents,
     fonts: manifest.fonts,
     categories: manifest.categories ?? [],
-    layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: (Object.hasOwn(extras.shapes, item.id) ? extras.shapes[item.id] : undefined) ?? "lines", options: layoutOptions(item.options) })),
+    layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: (Object.hasOwn(extras.shapes, item.id) ? extras.shapes[item.id] : undefined) ?? "lines", options: layoutOptions(item.options), hides: item.hides ?? {} })),
     imageShape: manifest.imageShape,
     noImage: manifest.noImage,
     menuDefault: manifest.menuDefault,

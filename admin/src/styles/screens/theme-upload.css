@@ -8,18 +8,18 @@
 .ap-subhead { margin: 8px 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .ap-theme-name .pill { margin-left: 6px; vertical-align: 2px; }
 .ap-details-link { margin-left: auto; font-size: 13px; color: var(--accent); }
-.ap-link { color: var(--accent); }
+.ap-link { color: var(--accent); text-decoration: underline; }
 .ap-upload { max-width: 640px; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel), 0 0 0 1px var(--line); }
 
-/* A theme's screenshot fills the tile's place. While it loads the frame shimmers with a spinner;
+/* A picture of a theme. While it loads the frame shimmers with a spinner;
    a file that fails shows the alt text, never the broken-image icon. */
-.ap-shot { position: relative; display: block; aspect-ratio: 3 / 2; overflow: hidden; background: var(--ground); }
-.ap-theme .ap-shot { aspect-ratio: auto; height: 150px; }
+.ap-shot { --shot: var(--ground); position: relative; display: block; aspect-ratio: 3 / 2; overflow: hidden; background: var(--shot); }
+.ap-theme .ap-shot { --shot: var(--skeleton); aspect-ratio: 16 / 10; border-bottom: 1px solid var(--line); }
 .ap-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; color: transparent; transition: opacity 0.3s ease-out; }
 .ap-shot img.loaded { opacity: 1; }
-.ap-shot:not(:has(img.loaded)) { background: linear-gradient(100deg, var(--ground) 30%, var(--line) 50%, var(--ground) 70%) 0 0 / 300% 100%; animation: ap-shot-sheen 1.4s ease-in-out infinite; }
+.ap-shot:not(:has(img.loaded)) { background: linear-gradient(100deg, var(--shot) 30%, var(--line) 50%, var(--shot) 70%) 0 0 / 300% 100%; animation: ap-shot-sheen 1.4s ease-in-out infinite; }
 .ap-shot:not(:has(img.loaded))::after { content: ""; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; box-sizing: border-box; animation: ap-shot-spin 0.8s linear infinite; }
-.ap-shot[data-failed]:not(:has(img.loaded)) { background: var(--ground); animation: none; }
+.ap-shot[data-failed]:not(:has(img.loaded)) { background: var(--shot); animation: none; }
 .ap-shot[data-failed]:not(:has(img.loaded))::after { content: attr(data-failed); inset: 0; width: auto; height: auto; margin: 0; padding: 16px; border: 0; border-radius: 0; display: grid; place-items: center; text-align: center; font-size: 12px; color: var(--text-3); animation: none; }
 .ap-shot[data-failed] img { visibility: hidden; }
 @keyframes ap-shot-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }

@@ -6,7 +6,7 @@ import { readVersionList } from "../src/publisher/build";
 import { forgetPointer, POINTER_KEY } from "../src/publisher/pointer";
 import { forgetLists, heldListBytes, servePublic } from "../src/publisher/serve";
 import { routeFor, splitRoutes, versionListKey, type ListedObject, type RouteFile, type VersionIndex, type VersionList } from "../src/publisher/version";
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { createExecutionContext, runDurableObjectAlarm } from "cloudflare:test";
 import { forgetLists as forgetHeldLists } from "../src/publisher/serve";
 import { call, publishEntry, signedInAs } from "./helpers";
 import { plain } from "./body";
@@ -30,7 +30,7 @@ async function settleSite(): Promise<void> {
 
 const PAGES = 2100;
 
-/** Pages published straight into D1: a publication each and its entry in the published state. */
+/** Pages published straight into D1: an entry each, its publication and its record in the published state. */
 async function seedPublishedPages(): Promise<void> {
   const now = new Date().toISOString();
   const statements: D1PreparedStatement[] = [];
@@ -43,6 +43,7 @@ async function seedPublishedPages(): Promise<void> {
       author: "Test", published_at: now, updated_at: now,
     };
     statements.push(
+      env.DB.prepare("INSERT INTO entries (id, type, public_path, slug, status, title, published_publication_id, published_at, save_id, created_by, created_at, updated_at, updated_by) VALUES (?, 'page', ?, ?, 'published', ?, ?, ?, ?, 'test', ?, ?, 'test')").bind(entryId, data.path, data.path.slice(1), data.title, publicationId, now, randomId(), now, now),
       env.DB.prepare("INSERT INTO entry_publications (id, entry_id, data_json, published_by, published_at) VALUES (?, ?, ?, 'test', ?)").bind(publicationId, entryId, JSON.stringify(data), now),
       env.DB.prepare("INSERT INTO published_state (key, value_json, op_seq) VALUES (?, ?, 0)").bind(`entry:${entryId}`, JSON.stringify(publicationId)),
     );
@@ -124,7 +125,7 @@ describe("route files", () => {
     const read: string[] = [];
     const counted = { get: (key: string) => (read.push(key), env.MEDIA.get(key)) };
     const requestEnv = new Proxy(env, { get: (target, name) => (name === "MEDIA" ? counted : Reflect.get(target, name)) });
-    const pages = await Promise.all(Array.from({ length: 5 }, () => servePublic(new Request(`${env.SITE_ORIGIN}/shared-load`), requestEnv, "/shared-load", "/shared-load")));
+    const pages = await Promise.all(Array.from({ length: 5 }, () => servePublic(new Request(`${env.SITE_ORIGIN}/shared-load`), requestEnv, createExecutionContext(), "/shared-load", "/shared-load")));
     for (const page of pages) expect(page.status).toBe(200);
     expect(read.filter((key) => key === indexKey)).toHaveLength(1);
     expect(heldListBytes()).toBe(alone);

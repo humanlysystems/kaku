@@ -1,3 +1,4 @@
+import { SESSION_CHANNEL } from "../src/config";
 import { FROZEN_TITLE_COLUMNS_SQL } from "../src/content/note";
 import { env } from "cloudflare:workers";
 import { runCron } from "../src/cron";
@@ -69,7 +70,13 @@ describe("draft preview", () => {
     const post = await draft(cookie, "Unseen draft", "unseen-draft", "Words nobody has read.");
     const preview = await call(`/ctrl/preview/${post.id}`, { cookie });
     expect(preview.status).toBe(200);
-    expect(await preview.text()).toContain("Words nobody has read.");
+    const page = await preview.text();
+    expect(page).toContain("Words nobody has read.");
+    // Logging out in the admin clears an open preview: the page listens on the admin's own channel.
+    expect(page).toContain('<script src="/ctrl/preview-log-out.js"></script>');
+    const script = await call("/ctrl/preview-log-out.js");
+    expect(script.headers.get("Content-Type")).toContain("text/javascript");
+    expect(await script.text()).toContain(`new BroadcastChannel("${SESSION_CHANNEL}")`);
     expect((await call("/unseen-draft")).status).toBe(404);
   });
 
@@ -581,7 +588,8 @@ describe("site version summaries and the Make live diff", () => {
     expect((await call("/ctrl/api/site-versions/nope/diff", { cookie })).status).toBe(404);
   });
 
-  it("names the people behind each version, and dates the texts and menus Make live brings back", async () => {
+  // Two publishes wait their full time for the held Publisher.
+  it("names the people behind each version, and dates the texts and menus Make live brings back", { timeout: 20_000 }, async () => {
     const owner = await signedInAs("versions-by-owner@example.com", "owner");
     const editor = await signedInAs("versions-by-editor@example.com", "editor");
     await env.DB.prepare("UPDATE users SET name = CASE role WHEN 'editor' THEN 'Eda' ELSE '' END WHERE email LIKE 'versions-by-%'").run();

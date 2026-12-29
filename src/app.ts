@@ -1,7 +1,8 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
 import { adminShell } from "./admin/shell";
-import { isPreviewStylesheet, previewEntryId, servePreview, servePreviewStylesheet, serveThemePreview, themePreviewTarget } from "./admin/preview";
+import { previewEntryId, previewStylesheetTarget, servePreview, servePreviewStylesheet, serveThemePreview, themePreviewTarget } from "./admin/preview";
+import { previewLogOutPath, servePreviewLogOut } from "./admin/preview-log-out";
 import { handleApi } from "./api/index";
 import { FORMS_PAUSED, maintenanceOn } from "./publisher/maintenance";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "./http/headers";
@@ -69,8 +70,8 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   if (path.startsWith(UPLOADED_FONT_PREFIX)) return (await serveUploadedFont(request, env, path)) ?? notFoundPage();
   // The raw address, not the lowercased one: a theme's file names keep their case. fileForSource checks every character.
   if (path.startsWith(UPLOADED_THEME_PREFIX)) return (await serveUploadedThemeFile(request, env, url.pathname)) ?? notFoundPage();
-  if (path === SEARCH_PATH) return (await serveSearch(request, env, url)) ?? servePublic(request, env, path, url.pathname);
-  return servePublic(request, env, path, url.pathname);
+  if (path === SEARCH_PATH) return (await serveSearch(request, env, url)) ?? servePublic(request, env, ctx, path, url.pathname);
+  return servePublic(request, env, ctx, path, url.pathname);
 }
 
 async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, path: string): Promise<Response> {
@@ -78,9 +79,11 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
     const apiPrefix = `${adminPath}/api`;
     if (isUnderPath(path, apiPrefix)) return withHeaders(await handleApi(request, env, ctx, url, adminPath, path.slice(apiPrefix.length) || "/"), ADMIN_HEADERS);
     if (request.method !== "GET" && request.method !== "HEAD") return withHeaders(new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } }), ADMIN_HEADERS);
+    if (path === previewLogOutPath(adminPath)) return servePreviewLogOut(request);
     const previewId = previewEntryId(path, adminPath);
     if (previewId) return await servePreview(request, env, adminPath, previewId);
-    if (isPreviewStylesheet(path, adminPath)) return await servePreviewStylesheet(request, env, adminPath, path);
+    const stylesheet = previewStylesheetTarget(path, adminPath);
+    if (stylesheet) return await servePreviewStylesheet(request, env, adminPath, path, stylesheet.theme);
     const themePreview = themePreviewTarget(path, adminPath);
     if (themePreview) return await serveThemePreview(request, env, adminPath, themePreview);
     return adminShell(adminPath);

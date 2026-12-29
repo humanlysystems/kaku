@@ -9,7 +9,7 @@
 {{#each latest.years.0.entries}}
 {{#if @first}}
 <article class="latest-card" aria-labelledby="latest-card-{{number}}" data-kind="{{category.name}}{{#each tags}} {{label}}{{/each}}">
-<p class="latest-card-meta">Latest in {{latest.section.nameInSentence}}, <time datetime="{{publishedAt}}">{{date publishedAt}}</time></p>
+<p class="latest-card-meta">Latest in {{latest.section.nameInSentence}}{{#if publishedAt}}, <time datetime="{{publishedAt}}">{{date publishedAt}}</time>{{/if}}</p>
 <h2 class="latest-card-title" id="latest-card-{{number}}"><a href="{{url}}">{{title}}</a></h2>
 {{#if contents}}<p class="exchange"><span class="speaker speaker-q" aria-hidden="true">Q</span><span class="exchange-question">{{contents.0.text}}</span></p>{{/if}}
 {{#if excerpt}}<p class="latest-card-excerpt">{{excerpt}}</p>{{/if}}

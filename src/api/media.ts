@@ -13,7 +13,9 @@ import { badRequest, conflict, forbidden, json, notFound, readJson, tooMany } fr
 import type { Router } from "../http/router";
 import { asBody, text } from "../http/validate";
 import { rateLimit } from "../limiter";
+import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
+import { recordOp, sendJob } from "../publisher/ops";
 import { MediaError } from "../media/sniff";
 import { keyPrefix, type MediaRow, readCapped, storeUpload, storeVariant } from "../media/store";
 import { assertMayEdit } from "./entries";
@@ -68,9 +70,8 @@ async function mediaForVariant(context: ApiContext, id: string | undefined): Pro
 }
 
 async function uploadVariant(context: ApiContext, params: Record<string, string>): Promise<Response> {
-  const session = requireCapability(context, "upload_media");
+  requireCapability(context, "upload_media");
   await mediaForVariant(context, params.id);
-  if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
   const bytes = await readCapped(context.request.body).catch(asMediaError);
   await requireStillSignedIn(context);
   const media = await mediaForVariant(context, params.id);
@@ -146,6 +147,10 @@ function altStillOneOf(mediaId: string, was: unknown): SqlCondition {
   return { sql: "EXISTS (SELECT 1 FROM media WHERE id = ? AND alt IN (SELECT value FROM json_each(?)))", bindings: [mediaId, JSON.stringify(known)] };
 }
 
+/** True for a file that a published entry, a profile, the site icon or the share picture shows. */
+const SHOWN_TO_VISITORS_SQL = `(EXISTS (SELECT 1 FROM media_refs r WHERE r.media_id = ?1 AND (r.ref_kind = 'setting' OR (r.ref_kind = 'publication' AND r.ref_id IN (SELECT published_publication_id FROM entries))))
+  OR EXISTS (SELECT 1 FROM settings WHERE (key = 'general' AND json_extract(value_json, '$.iconMediaId') = ?1) OR (key = 'seo' AND json_extract(value_json, '$.shareImageMediaId') = ?1)))`;
+
 async function updateMedia(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "upload_media");
   const media = await findMedia(context, params.id);
@@ -153,12 +158,16 @@ async function updateMedia(context: ApiContext, params: Record<string, string>):
   const body = asBody(await readJson(context.request, 40_000));
   const alt = text(body, "alt", { max: 500, optional: true });
   const unchanged = altStillOneOf(media.id, body.was);
-  // The log comes first: it looks at what the update changes.
+  const isShown = alt !== media.alt && (await context.env.DB.prepare(`SELECT ${SHOWN_TO_VISITORS_SQL} AS shown`).bind(media.id).first<number>("shown")) === 1;
+  const recorded = isShown ? recordOp(context.env.DB, { kind: "media", mediaId: media.id }, `media:${randomId()}`, session.user.id, { sql: unchanged.sql, binds: unchanged.bindings }) : null;
+  // The log and the operation come first: they look at what the update changes.
   const results = await context.env.DB.batch([
     ...(alt === media.alt ? [] : [auditFor(context, { action: "media_alt_updated", target: media.id, outcome: "done" }, unchanged)]),
+    ...(recorded?.statements ?? []),
     context.env.DB.prepare(`UPDATE media SET alt = ? WHERE id = ? AND ${unchanged.sql}`).bind(alt, media.id, ...unchanged.bindings),
   ]);
   if (!results.at(-1)?.meta.changes) throw conflict("Someone else changed this alt text in the meantime.");
+  await sendJob(context.env, recorded?.jobId ?? null);
   return json({ ok: true });
 }
 

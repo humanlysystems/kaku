@@ -95,7 +95,7 @@ function actionCell(version: SiteVersion, makeLive: MakeLive, reload: () => Prom
   if (version.status === "live") return h("span", { class: ["pill", "set-pill-live"] }, "Live");
   if (version.status === "building") return h("span", { class: ["pill", "pill-muted"] }, "Building");
   if (version.status === "failed") return h("span", { class: ["pill", "pill-danger"] }, "Failed");
-  const cell = h("span", {}, rowButton("Make live", () => makeLive(version, run), { ariaLabel: `Make ${versionName(version)} live` }));
+  const cell = h("span", {}, rowButton("Make live", () => makeLive(version, run), { ariaLabel: `Make live: ${versionName(version)}` }));
   // One item for the whole table: only one version goes live at a time.
   const run = itemActions("site-version/live", cell, reload);
   return cell;
@@ -104,7 +104,7 @@ function actionCell(version: SiteVersion, makeLive: MakeLive, reload: () => Prom
 function versionsTable(versions: SiteVersion[], makeLive: MakeLive, reload: () => Promise<void>): HTMLElement {
   return h(
     "section",
-    { class: ["panel", "set-wide", "panel-scroll"] },
+    { class: ["panel", "set-wide", "panel-scroll", "lists-table"] },
     h(
       "table",
       { class: ["tbl", "tbl-bold-head"] },
@@ -117,10 +117,10 @@ function versionsTable(versions: SiteVersion[], makeLive: MakeLive, reload: () =
           h(
             "tr",
             {},
-            h("td", {}, h("strong", {}, versionName(version))),
-            h("td", {}, version.status === "failed" ? (version.error ?? "The build failed.") : (version.summary ?? "—")),
-            h("td", { class: "nowrap" }, peopleLine(version.by)),
-            h("td", { class: "nowrap" }, shortWhen(version.live_at ?? version.started_at)),
+            h("td", { class: "lists-wide" }, h("strong", {}, versionName(version))),
+            h("td", {}, version.status === "failed" ? (version.error ?? "The build failed.") : (version.summary ?? "—"), h("span", { class: "lists-phone" }, [versionName(version), ...(version.by.length > 0 ? [peopleLine(version.by)] : []), shortWhen(version.live_at ?? version.started_at)].join(" · "))),
+            h("td", { class: ["nowrap", "lists-wide"] }, peopleLine(version.by)),
+            h("td", { class: ["nowrap", "lists-wide"] }, shortWhen(version.live_at ?? version.started_at)),
             h("td", { class: "end" }, actionCell(version, makeLive, reload)),
           ),
         ),
@@ -238,9 +238,9 @@ async function makeLive(version: SiteVersion, scheduled: Scheduled[], run: RunAc
   await run(null, async () => {
     if (!(await confirmMakeLive(version, scheduled))) return;
     try {
-      const result = await withRecentSignIn(() => api.post(`/site-versions/${version.id}/make-live`), "Making an earlier site version live");
+      const result = await withRecentSignIn(() => api.post<{ live: boolean }>(`/site-versions/${version.id}/make-live`), "Making an earlier site version live");
       if (!result) return;
-      toast(`${versionName(version)} is going live.`);
+      toast(`${versionName(version)} is ${result.value.live ? "live" : "going live"}.`);
       // Posts have come back or gone to Drafts with it, and the rail counts them.
       void refreshRail();
       await reload();

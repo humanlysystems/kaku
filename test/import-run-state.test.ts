@@ -4,7 +4,7 @@
 // file, comments are counted once, and the report names sections and says why comments were skipped.
 
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type EntryRow, getEntry, saveWorkingCopy, entryLabels } from "../src/content/entries";
 import { publishNow, schedule, unpublish } from "../src/content/publish";
 import { redispatchStalledImports, resolveSections, runImportTask } from "../src/import/run";
@@ -68,7 +68,55 @@ async function drain(id: string): Promise<string> {
 const entryBySlug = async (slug: string): Promise<EntryRow> => (await getEntry(env.DB, (await env.DB.prepare("SELECT id FROM entries WHERE slug = ?").bind(slug).first<{ id: string }>())!.id))!;
 const actor = (userId: string) => ({ userId, userName: "Owner", ipPrefix: "", userAgent: "test" });
 
+/**
+ * What was imported from the sample file so far counts as another old site's. Every test uploads that file,
+ * so each starts as a first import does; the tests about importing again upload it twice without this.
+ */
+const asAnotherOldSite = async (): Promise<void> => void (await env.DB.prepare("UPDATE import_items SET source_ref = 'another site ' || COALESCE(source_ref, '')").run());
+
 describe("an import's run", () => {
+  beforeEach(asAnotherOldSite);
+
+  it("leaves out what an earlier import added, keeps edits made since, and brings back what was deleted", async () => {
+    const owner = await signedInAs("import-again@example.com", "owner");
+    const text = exportFor("again");
+    const first = await uploaded(owner, text);
+    await start(owner, first.id, first.view, first.me);
+    expect(await drain(first.id)).toBe("done");
+    const added = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE slug LIKE 'again-%' AND deleted_at IS NULL").first<{ n: number }>())!.n;
+    const before = await added();
+
+    const same = await call("/ctrl/api/imports?source=wordpress&filename=export.xml", { cookie: owner, raw: bytes(text) });
+    expect(same.status).toBe(400);
+    expect((await json<{ message: string }>(same)).message).toContain("already on your site");
+
+    // The page is deleted here, so only it is new to the site; the post stays as it is.
+    await env.DB.prepare("UPDATE entries SET deleted_at = ? WHERE slug = 'again-about'").bind(new Date().toISOString()).run();
+    const second = await uploaded(owner, text);
+    const found = (second.view as unknown as { found: { posts: { published: number }; pages: { published: number }; alreadyHere: { count: number; titles: string[] } } }).found;
+    expect(found.posts.published).toBe(0);
+    expect(found.pages.published).toBe(1);
+    expect(found.alreadyHere.count).toBe(found.alreadyHere.titles.length);
+    expect(found.alreadyHere.count).toBeGreaterThanOrEqual(1);
+    await start(owner, second.id, second.view, second.me);
+    expect(await drain(second.id)).toBe("done");
+    expect(await added()).toBe(before);
+  });
+
+  it("recognises what was imported before items kept their identity, by title and date", async () => {
+    const owner = await signedInAs("import-older@example.com", "owner");
+    const text = exportFor("older");
+    const first = await uploaded(owner, text);
+    await start(owner, first.id, first.view, first.me);
+    expect(await drain(first.id)).toBe("done");
+    await env.DB.prepare("UPDATE import_items SET source_ref = NULL, title = title || ' (older)' WHERE import_id = ? AND kind = 'page'").bind(first.id).run();
+    await env.DB.prepare("UPDATE import_items SET source_ref = NULL WHERE import_id = ?").bind(first.id).run();
+    const { view } = await uploaded(owner, text);
+    const found = (view as unknown as { found: { posts: { published: number }; pages: { published: number } } }).found;
+    expect(found.posts.published).toBe(0);
+    expect(found.pages.published).toBe(1);
+  });
+
   it("imports a password-protected page as a draft and lists it in the report", async () => {
     const owner = await signedInAs("import-password@example.com", "owner");
     const text = exportFor("pw", (wxr) => wxr.replace("<wp:post_name><![CDATA[pw-about]]></wp:post_name>", "<wp:post_name><![CDATA[pw-about]]></wp:post_name><wp:post_password>secret</wp:post_password>"));
@@ -85,6 +133,7 @@ describe("an import's run", () => {
     const owner = await signedInAs("import-outside@example.com", "owner");
     for (const copyImages of [true, false]) {
       const tag = copyImages ? "copying" : "not-copying";
+      await asAnotherOldSite();
       const { id, view, me } = await uploaded(owner, exportFor(tag));
       await start(owner, id, view, me, { copyImages, status: "drafts" });
       expect(await drain(id)).toBe("done");

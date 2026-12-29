@@ -474,6 +474,7 @@ async function allowCodes(context: ApiContext, params: Record<string, string>): 
 async function logOutEverywhere(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireSession(context);
   if (params.id !== session.user.id) requireCapability(context, "users");
+  requireRecentSignIn(context);
   await context.env.DB.batch([...endAllSessionsStatements(context.env.DB, params.id ?? ""), auditFor(context, { action: "log_out_everywhere", target: params.id ?? "", outcome: "done" })]);
   return json({ ok: true });
 }

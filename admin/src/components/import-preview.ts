@@ -6,7 +6,7 @@ import { api } from "../api";
 import { h, uid } from "../dom";
 import { href, navigateFromHere } from "../router";
 import { fileSize } from "./format";
-import { countRow, IMPORT_SOURCE_NAMES, type ImportView, importFrame, importGroup, plural, publishedAndDrafts } from "./import-parts";
+import { alreadyHereIn, countRow, IMPORT_SOURCE_NAMES, type ImportView, importFrame, importGroup, plural, publishedAndDrafts } from "./import-parts";
 import { switchRow } from "./settings-rows";
 import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, notice, showProblem, toast } from "./ui";
@@ -20,9 +20,11 @@ function foundGroup(view: ImportView): HTMLElement {
   const posts = found.posts.published + found.posts.drafts;
   const pages = found.pages.published + found.pages.drafts;
   const categories = found.categories.filter((category) => category.name).length;
+  const alreadyHere = alreadyHereIn(found).count;
   const rows = [
     countRow("Posts", publishedAndDrafts(found.posts.published, found.posts.drafts), String(posts)),
     pages > 0 ? countRow("Pages", publishedAndDrafts(found.pages.published, found.pages.drafts), String(pages)) : null,
+    alreadyHere > 0 ? countRow("Already here", "An earlier import added these. They stay as they are", String(alreadyHere)) : null,
     countRow("Tags", "Kept as tags, up to 5 per post", String(found.tags)),
     HAS_CATEGORIES.has(source) ? countRow("Categories", "Mapped to sections below", String(categories)) : null,
     found.authors.length > 0 ? countRow("Authors", "Mapped to Kaku users below", String(found.authors.length)) : null,

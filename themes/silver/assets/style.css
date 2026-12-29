@@ -102,6 +102,7 @@ main > .stack { max-width: none; padding-inline: 0; }
 .view-home .stack > .home-latest + .lead + .home-latest .rows > li { padding: 6px 16px; border-left: 1px solid var(--line); }
 .view-home .stack > .home-latest + .lead + .home-latest .row-shot, .view-home .stack > .home-latest + .lead + .home-latest .row-excerpt { display: none; }
 .view-home .stack > .home-latest + .lead + .home-latest .row-meta > :not(.row-date) { display: none; }
+.view-home .stack > .home-latest + .lead + .home-latest .row-date::before { content: none; }
 .view-home .stack > .home-latest + .lead + .home-latest .row-date { font-weight: 700; color: var(--accent-text); }
 .view-home .stack > .home-latest + .lead + .home-latest .row-title { font-family: var(--ui); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; }
 .rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 16px; }
@@ -113,7 +114,8 @@ main > .stack { max-width: none; padding-inline: 0; }
 .view-home .stack > .home-latest + .lead + .home-latest .row-link::before { content: none; }
 .row-text { display: flex; flex-direction: column; gap: 4px; }
 .row-meta { display: flex; flex-wrap: wrap; gap: 0; font-size: 0.75rem; color: var(--muted); }
-.row-meta > * + *::before { content: ",\a0"; }
+/* The category is hidden, so it never earns the part after it a comma. */
+.row-meta > :not(.row-cat) ~ *::before { content: ",\a0"; }
 .row-meta > .row-cat { display: none; }
 .row-pin { color: var(--accent-text); }
 .row-title { font-family: var(--title); font-size: 1.25rem; line-height: 1.1; font-weight: 700; }
@@ -243,3 +245,8 @@ main > .stack { max-width: none; padding-inline: 0; }
 /* Pages and projects have no photo behind their head, so it starts below the site header. */
 :is(.page-entry, .project-entry) .entry-head { display: flex; flex-direction: column; gap: 12px; margin-top: 0; }
 :is(.page-entry, .project-entry) .entry-head::before { content: none; }
+
+/* The words over a photo sit on a shade that starts above them, so they stay readable on a pale photo. */
+.menu-desktop > ul { color: var(--text); }
+.lead::after, .entry-head.has-cover::before { background: linear-gradient(to bottom, rgba(27, 26, 24, 0.82), rgba(27, 26, 24, 0.8) 80px, rgba(27, 26, 24, 0.15) 40%); }
+.lead-text, .has-cover .entry-words { max-width: none; padding-inline: max(var(--gutter), calc((100% - var(--wide)) / 2 + var(--gutter))); padding-top: 140px; background: linear-gradient(to bottom, rgba(27, 26, 24, 0), rgba(27, 26, 24, 0.84) 130px, rgba(27, 26, 24, 0.95)); }

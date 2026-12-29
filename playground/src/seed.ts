@@ -7,7 +7,8 @@ import { nowIso } from "../../src/lib/time";
 import { DAY_MS } from "../../src/config";
 import { COMMENTED_POST, comments, EDITOR, ENTRIES, GENERAL, isoDaysAgo, MENUS, messages, OWNER, PICTURES, PICTURE_SIZE, type PictureName, type SampleEntry, SECTIONS, THEME } from "./sample";
 import { sampleKey } from "./local-r2";
-import { manifestFor, themeHome } from "../../themes/manifests";
+import { themeHome } from "../../themes/home";
+import { manifestFor } from "../../themes/manifests";
 import type { Section } from "../../src/db/settings";
 
 /** Calls the copy's admin API as the owner and returns the answer. Throws when it is refused. */

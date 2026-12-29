@@ -22,7 +22,8 @@
 // - later changes on main: the image frames script's new name, the privacy policy's line for
 //   signed-in sessions, a project without its own page linking to its section rather than to an
 //   address no page has, Ma's project links skipping such projects, as Minimal's do, paused and
-//   archived projects leaving the home page, and the forms' message for a check that can't be reached.
+//   archived projects leaving the home page, the forms' message for a check that can't be reached, and
+//   a home page block leaving out the descriptions its section switches off.
 
 import { describe, expect, it } from "vitest";
 import { renderSite } from "../src/render/site";

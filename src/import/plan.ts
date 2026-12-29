@@ -22,6 +22,8 @@ export interface ImportFound {
   comments: number;
   /** Published items of types Kaku does not import, with up to SKIPPED_TITLES titles each for the done screen. */
   skipped: { type: string; count: number; titles: { title: string; date: string }[]; comments?: number }[];
+  /** Posts and pages an earlier import added, which this one leaves as they are (repeats.ts). */
+  alreadyHere: { count: number; titles: string[] };
   /** One old address and where it leads, for the Old addresses panel. */
   example: { from: string; to: string } | null;
 }
@@ -57,7 +59,7 @@ function commonPlace(addresses: readonly string[]): string | null {
   return [...places].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null;
 }
 
-export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { name: string; bytes: number; label: string }): ImportFound {
+export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { name: string; bytes: number; label: string }, alreadyHere: readonly string[] = []): ImportFound {
   const count = (kind: "post" | "page", status: "published" | "draft") => prepared.items.filter((item) => item.kind === kind && item.status === status).length;
   const posts = prepared.items.filter((item) => item.kind === "post");
   const categories = new Map<string, number>();
@@ -80,6 +82,7 @@ export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { 
     // Comments on skipped items count as found, so the done screen can say why they were not imported.
     comments: posts.reduce((sum, post) => sum + post.comments.length, 0) + prepared.skipped.reduce((sum, group) => sum + (group.comments ?? 0), 0),
     skipped: prepared.skipped.map((group) => ({ type: group.type, count: group.titles.length, titles: group.titles.slice(0, SKIPPED_TITLES), comments: group.comments ?? 0 })),
+    alreadyHere: { count: alreadyHere.length, titles: alreadyHere.slice(0, SKIPPED_TITLES) },
     example: withPath ? { from: withPath.oldPaths[0]!, to: `/${withPath.slug}` } : null,
   };
 }

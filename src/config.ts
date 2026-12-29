@@ -32,6 +32,9 @@ export const GENERATED_PATHS = [
   "/search-index.json",
 ] as const;
 
+/** Open admin tabs and draft previews of one browser hear about a log-out on this channel. */
+export const SESSION_CHANNEL = "kaku-session";
+
 export const SESSION = {
   cookieName: "__Host-hp_session",
   tokenBytes: 32,
@@ -101,11 +104,12 @@ export const RATE_LIMITS = {
   cloudflareQueries: { limit: 280, windowMs: 5 * MINUTE_MS },
   /** Write with AI requests per signed-in user; each one is a paid call to the owner's provider. */
   aiWrite: { limit: 60, windowMs: HOUR_MS },
-  upload: { limit: 60, windowMs: HOUR_MS },
+  /** Uploaded files per person and per network. The sized copies of a picture are not counted: a file has a fixed set of them. */
+  upload: { limit: 300, windowMs: HOUR_MS },
   /** Publish, unpublish, schedule and make-live calls; each one starts a site build. */
   publish: { limit: 120, windowMs: HOUR_MS },
-  /** Draft and theme previews and Make live questions per signed-in user; each one reads the whole build input and renders from it. */
-  preview: { limit: 120, windowMs: HOUR_MS },
+  /** Draft and theme previews and Make live questions per signed-in user; each one reads the whole build input and renders from it. Room to look at several pages of every built-in theme within the hour. */
+  preview: { limit: 300, windowMs: HOUR_MS },
   /** Audit rows for refused requests, per network or user; past this they are refused without a row. */
   refusalRecord: { limit: 20, windowMs: HOUR_MS },
   /** Wrong sign-in codes per address. Past this, codes stop working for the address until the window clears (NIST SP 800-63B: at most 100 failures). */
@@ -179,6 +183,8 @@ export const KEEP = {
   siteVersions: 20,
   siteVersionDays: 30,
   trashDays: 30,
+  /** Posts, pages and projects opened with New and never saved, as WordPress keeps its auto-drafts. */
+  unusedDraftDays: 7,
   /** Spam, and the name, address and text of deleted comments. */
   discardedDays: 30,
   /** The hash of the network a comment or message came from, used only to spot repeated spam. */
@@ -259,12 +265,18 @@ export const ADMIN_PAGE_SIZES = [10, 25, 50, 100] as const;
 export const AUTOSAVE_DELAY_MS = 2000;
 
 export const PUBLISH = {
+  /** Files a build stores at the same time: the most requests a Worker may have waiting for an answer at once. */
+  uploadsAtOnce: 6,
   /** The live pointer is re-read at most this often per isolate. */
   pointerTtlMs: 30_000,
   /** Paths per route file in a site version's list. */
   routeFilePaths: 2000,
   /** Route files held in Worker memory, in bytes. */
   routeCacheBytes: 8 * 1024 * 1024,
+  /** How long the answer to Publish waits for visitors to get it. A larger site takes longer, and the answer says so. */
+  liveWaitMs: 2_500,
+  /** An address that is missing makes a Worker read the pointer again, at most this often. */
+  missingPageRereadMs: 1_000,
   jobLeaseMs: 2 * MINUTE_MS,
   resendAfterMs: 2 * MINUTE_MS,
   maxAttempts: 3,

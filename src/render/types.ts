@@ -411,7 +411,13 @@ export interface ThemeLayout {
   label: string;
   kind: "photo" | "text";
   options?: Record<string, readonly (string | number)[]>;
+  /** The details this layout never draws, so Appearance offers no switch for them; missing means it draws them all. */
+  hides?: Partial<Record<"post" | "project", readonly LayoutDetail[]>>;
 }
+
+/** The parts of a list row that Appearance › Layouts can switch off. On a project they are its icon, its line and its status. */
+export const LAYOUT_DETAILS = ["covers", "excerpts", "dates"] as const;
+export type LayoutDetail = (typeof LAYOUT_DETAILS)[number];
 
 /** The theme categories Appearance filters by. See docs/design.md, "Themes". */
 export const THEME_CATEGORIES = ["minimal", "editorial", "magazine", "fashion", "portfolio", "photography", "travel", "tech", "art-and-comic"] as const;

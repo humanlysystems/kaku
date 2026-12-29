@@ -78,7 +78,7 @@ export function seoTab(settings: SettingsGroups): SettingsTab {
           chooseImage.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
         });
       }),
-    { ariaLabel: "Choose share image" },
+    { ariaLabel: "Choose image for sharing" },
   );
 
   const files = h("ul", { class: "set-files" });

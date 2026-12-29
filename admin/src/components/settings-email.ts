@@ -2,7 +2,7 @@
 // contact form, who gets new messages, the bot check and message translation.
 
 import { api } from "../api";
-import { h } from "../dom";
+import { h, uid } from "../dom";
 import { href } from "../router";
 import { session } from "../session";
 import { factsCard, group, selectRow, switchRow, twoColumns, valueRow } from "./settings-rows";
@@ -29,6 +29,14 @@ async function messageReaders(): Promise<Person[]> {
   return users.filter((person) => (person.role === "owner" || person.role === "editor") && !person.disabled_at);
 }
 
+/** The form shows on the owner's own published page at this address (CONTACT_PAGE_PATH in src/render/comments.ts). */
+const CONTACT_PAGE_PATH = "/contact";
+
+async function hasContactPage(): Promise<boolean> {
+  const { entries } = await api.get<{ entries: { live_path: string }[] }>(`/entries?type=page&status=published&perPage=100&q=${encodeURIComponent(CONTACT_PAGE_PATH)}`);
+  return entries.some((page) => page.live_path === CONTACT_PAGE_PATH);
+}
+
 /** What GET /email/this-month answers (src/api/install-details.ts). */
 interface MonthCounts {
   month: string;
@@ -48,6 +56,12 @@ async function monthFacts(): Promise<string[]> {
 export function emailTab(data: SettingsData): SettingsTab {
   const initial = data.settings.email;
   const contactForm = switchRow("Contact form on /contact", undefined, initial.contactForm);
+  void hasContactPage().then((exists) => {
+    if (exists) return;
+    const hint = h("span", { class: "set-hint", id: uid("hint") }, "Your site has no published page at /contact yet, so visitors don’t see it. ", h("a", { class: "set-note-link", href: href("/pages/new") }, "Add the page"));
+    contactForm.element.querySelector(".set-label")!.append(hint);
+    contactForm.input.setAttribute("aria-describedby", hint.id);
+  }).catch(() => undefined); // The hint is extra help: without the answer the switch works as usual.
   // Until the list arrives, the menu holds the saved choice (or the signed-in owner) only.
   const fallbackId = initial.notifyUserId ?? session.me?.id ?? "";
   // The person who receives each new message, not the sender: mail always comes from mailFrom.
@@ -64,6 +78,9 @@ export function emailTab(data: SettingsData): SettingsTab {
     if (!people.some((person) => person.id === chosenRecipient)) chosenRecipient = null;
     const current = chosenRecipient ?? people.find((person) => person.id === session.me?.id)?.id ?? people.find((person) => person.role === "owner")?.id ?? "";
     recipient.select.replaceChildren(...people.map((person) => h("option", { value: person.id, selected: person.id === current }, personLabel(person))));
+  }).catch(() => {
+    // The saved choice stays in the menu and in the next save.
+    if (recipient.select.isConnected) toast("The list of people could not be loaded. Reload the page to try again.", "error");
   });
 
   const form = h(

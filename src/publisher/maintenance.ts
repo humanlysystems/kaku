@@ -6,7 +6,7 @@
 // owner needs to sign in to turn maintenance off again.
 
 import { HttpError } from "../http/respond";
-import { publisherStub } from "./dispatch";
+import { publisherStub } from "./ops";
 
 export const maintenanceOn = async (env: Env): Promise<boolean> => (await publisherStub(env).maintenance()).on;
 

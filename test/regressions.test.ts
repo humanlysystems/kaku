@@ -1,5 +1,5 @@
 // Regression tests for review findings: orphan clean-up across listing pages, sized-copy media
-// references, revision restore of `pinned`, draft deletion after a concurrent address change,
+// references, revision restore of `pinned`, a move to the trash after a concurrent address change,
 // Unpublish after Make live, racing settings and menu saves, retained theme files, and the SEO and
 // project-page rules of the site renderer.
 
@@ -7,7 +7,8 @@ import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DAY_MS } from "../src/config";
-import { deleteDraft, type EntryRow } from "../src/content/entries";
+import type { EntryRow } from "../src/content/entries";
+import { moveToTrash } from "../src/content/trash";
 import { publishNow } from "../src/content/publish";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
 import { runCron } from "../src/cron";
@@ -147,13 +148,17 @@ describe("entries", () => {
     expect(row).toEqual({ pinned: 1, title: "Pinned" });
   });
 
-  it("frees the address a draft moved to after the deleting request read it", async () => {
+  it("leaves a draft whose address changed after the moving request read it, and frees the new one on the next try", async () => {
     const cookie = await signedInAs("delete-race@site.example", "editor");
     const post = await newEntry(cookie);
     const first = await save(cookie, post.id, post.version, { slug: "race-first" });
     const stale = (await env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(post.id).first<EntryRow>())!;
     await save(cookie, post.id, first, { slug: "race-second" });
-    expect(await deleteDraft(env.DB, stale)).toBe(true);
+    const actor = { userId: "delete-race", userName: "Race", ipPrefix: "", userAgent: "" };
+    expect(await moveToTrash(env.DB, stale, actor)).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM path_owners WHERE path = '/race-second' AND owner_id = ?").bind(post.id).first()).not.toBeNull();
+    const fresh = (await env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(post.id).first<EntryRow>())!;
+    expect(await moveToTrash(env.DB, fresh, actor)).toMatchObject({ status: "draft" });
     expect(await env.DB.prepare("SELECT 1 FROM path_owners WHERE owner_id = ?").bind(post.id).first()).toBeNull();
     expect(await env.DB.prepare("SELECT 1 FROM path_holds WHERE holder_kind = 'working' AND holder_id = ?").bind(post.id).first()).toBeNull();
   });
@@ -173,10 +178,6 @@ describe("publishing", () => {
     expect((await call(`/ctrl/api/site-versions/${withPost?.id}/make-live`, { cookie, body: {} })).status).toBe(202);
     await settle();
     expect((await call("/comes-back")).status).toBe(200);
-    // Published again, it is unpublished before it goes to the bin.
-    const refused = await call(`/ctrl/api/entries/${post.id}`, { method: "DELETE", cookie });
-    expect([refused.status, (await json<{ message: string }>(refused)).message]).toEqual([409, "Unpublish this entry before deleting it."]);
-
     const again = await call(`/ctrl/api/entries/${post.id}/unpublish`, { cookie, body: { version: await currentVersion(cookie, post.id) } });
     expect(again.status).toBe(200);
     // Unpublished is enough, also before the site has taken that in.

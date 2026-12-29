@@ -17,6 +17,7 @@ import { readCapped } from "../media/store";
 import { IMPORT_SOURCES, type ImportSource } from "../import/model";
 import { defaultSections, foundIn, type ImportChoices, type ImportFound, NEW_SECTION, sectionOptions } from "../import/plan";
 import { ImportFileError, prepareExport, readExport, SOURCE_FILE_LABEL } from "../import/prepare";
+import { withoutEarlierImports } from "../import/repeats";
 import { importReport, type ImportRow, redirectsCsv } from "../import/report";
 import { claimSectionStatements, initialProgress, queueImport, resolveSections, sectionClaimOwner, STALLED_AFTER_MS } from "../import/run";
 import { forgetReadyImport, storePrepared } from "../import/store";
@@ -69,10 +70,12 @@ async function upload(context: ApiContext): Promise<Response> {
   }
   if (parsed.items.length === 0) throw badRequest("Kaku found no posts or pages in this file.");
   if (parsed.items.length > IMPORT_LIMITS.items) throw badRequest(`This file holds ${parsed.items.length} posts and pages; Kaku imports at most ${IMPORT_LIMITS.items} from one file.`);
-  const { prepared, packed } = prepareExport(parsed);
+  const fresh = await withoutEarlierImports(context.env.DB, parsed);
+  if (fresh.parsed.items.length === 0) throw badRequest("Everything in this file is already on your site from an earlier import.");
+  const { prepared, packed } = prepareExport(fresh.parsed);
   const id = randomId();
   await storePrepared(context.env, id, prepared, packed);
-  const found = foundIn(prepared, { name: fileName, bytes: bytes.byteLength, label: SOURCE_FILE_LABEL[source as ImportSource] });
+  const found = foundIn(prepared, { name: fileName, bytes: bytes.byteLength, label: SOURCE_FILE_LABEL[source as ImportSource] }, fresh.alreadyHere);
   const now = nowIso();
   const db = context.env.DB;
   // A file uploaded and never started is replaced by the next one.
@@ -81,7 +84,7 @@ async function upload(context: ApiContext): Promise<Response> {
   const statements = [
     db.prepare("INSERT INTO imports (id, source, file_name, file_bytes, status, found_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'ready', ?, ?, ?, ?)").bind(id, source, fileName, bytes.byteLength, JSON.stringify(found), session.user.id, now, now),
     ...prepared.items.map((item, seq) =>
-      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted, photo_wall) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null, item.photoWall ? 1 : 0),
+      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted, photo_wall, source_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null, item.photoWall ? 1 : 0, fresh.refs[seq] ?? null),
     ),
     auditFor(context, { action: "import_uploaded", target: id, outcome: "done" }),
   ];

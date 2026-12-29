@@ -48,6 +48,20 @@ describe("publishing", () => {
     await settleSite();
   });
 
+  it("goes live on the first attempt where the location's cache cannot be cleared", async () => {
+    const refuse = vi.spyOn(caches.default, "delete").mockRejectedValue(new Error("Unable to delete cached response."));
+    try {
+      const entry = await ready("speed-no-cache");
+      expect((await publish(entry)).live).toBe(true);
+      expect(refuse).toHaveBeenCalled();
+      const job = await env.DB.prepare("SELECT status, attempts FROM publish_jobs WHERE entry_id = ?").bind(entry.id).first();
+      expect(job).toEqual({ status: "done", attempts: 0 });
+    } finally {
+      refuse.mockRestore();
+    }
+    await settleSite();
+  });
+
   it("says so when it is not on the site yet, after a bounded wait", async () => {
     const release = await holdPublisher();
     const entry = await ready("speed-held");

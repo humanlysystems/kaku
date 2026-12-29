@@ -90,5 +90,12 @@ export async function newestPointer(env: Env, atMostEveryMs = 0): Promise<LivePo
  */
 export async function forgetPointer(env: SiteOf = {}): Promise<void> {
   held.delete(siteKey(env));
-  if (!env.SITE_COPY) await caches.default.delete(cacheUrl(env));
+  if (env.SITE_COPY) return;
+  try {
+    await caches.default.delete(cacheUrl(env));
+  } catch (error) {
+    // A site on a workers.dev address gets "Unable to delete cached response." The switch in R2 is already made, so
+    // this must not count as a failed build: a copy still in the cache expires 30 seconds after it was read.
+    console.warn(JSON.stringify({ message: "clearing the cached live pointer failed; it expires by itself", error: String(error) }));
+  }
 }

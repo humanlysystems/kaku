@@ -5,6 +5,7 @@
 import { MINUTE_MS } from "../config";
 import { cancelSchedule, followMakeLiveStatements, publishNow, schedule, unpublish, type PublishOutcome } from "../content/publish";
 import type { BuildInput } from "../render/input";
+import { menusLinkingTo } from "../content/menu-links";
 import { policyHolds } from "../content/paths";
 import { frozenCopies, getEntry, type EntryRow } from "../content/entries";
 import { readBody } from "../content/body";
@@ -16,12 +17,16 @@ import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
 import { placeholderSlug } from "../lib/paths";
 import { randomId } from "../lib/crypto";
-import { recordOp, sendJobAndWait } from "../publisher/ops";
+import { publisherStub, recordOp, sendJobAndWait } from "../publisher/ops";
 import { restoreAdminStatements, takenSection, type TakenSection } from "../publisher/restore";
 import { PRIVACY_PATH } from "../render/privacy";
+import { homePageId, settingsChanges } from "../publisher/settings-changes";
 import { versionListKey } from "../publisher/version";
-import { readStoredInput, readVersionList } from "../publisher/build";
-import { afterMakeLive, changedMenus, diffVersionLists, entryChanges, entryTitles, fillSummaries, versionAuthors, type ListedVersion } from "../publisher/summary";
+import { readStoredInput } from "../publisher/build";
+import { changedMenus, entryChanges, entryTitles, fillSummaries, versionAuthors, type ListedVersion } from "../publisher/summary";
+import { manifestFor } from "../../themes/manifests";
+import { isUploadedThemeKey } from "../theme-upload/keys";
+import { uploadedManifest } from "../theme-upload/store";
 import { assertMayEdit } from "./entries";
 import { auditFor, requestMeta, requireCapability, requireRecentSignIn, type ApiContext } from "./context";
 
@@ -55,14 +60,14 @@ async function entryState(db: D1Database, entry: EntryRow): Promise<Record<strin
   return { status: entry.status, publishedAt: entry.published_at, scheduledFor: entry.scheduled_for, ...(await frozenCopies(db, entry)) };
 }
 
-async function answer(context: ApiContext, outcome: PublishOutcome): Promise<Response> {
+async function answer(context: ApiContext, outcome: PublishOutcome, more: Record<string, unknown> = {}): Promise<Response> {
   if (!outcome.ok) {
     if (outcome.reason === "stale") throw conflict("Someone saved a newer version.", { code: "stale_version" });
     if (outcome.reason === "already_published") throw conflict("This post was already published on schedule. Unpublish it to take it down.", { code: "already_published", ...(await entryState(context.env.DB, outcome.entry)) });
     throw conflict(outcome.reason === "not_published" ? "This entry is not published." : "This entry has no schedule.", { code: outcome.reason });
   }
   const live = await sendJobAndWait(context.env, outcome.jobId);
-  return json({ version: outcome.version, live, ...(await entryState(context.env.DB, outcome.entry)) });
+  return json({ ...more, version: outcome.version, live, ...(await entryState(context.env.DB, outcome.entry)) });
 }
 
 /**
@@ -120,7 +125,10 @@ async function publishRoute(context: ApiContext, params: Record<string, string>)
 
 async function unpublishRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { entry, version } = await loadForPublishing(context, params.id);
-  return answer(context, await unpublish(context.env.DB, entry, version, actorOf(context)));
+  const { DB, SITE_ORIGIN } = context.env;
+  const outcome = await unpublish(DB, entry, version, actorOf(context));
+  // `entry` is as it was before, with the copy visitors had.
+  return answer(context, outcome, { linkedFrom: await menusLinkingTo(DB, entry, SITE_ORIGIN) });
 }
 
 async function unscheduleRoute(context: ApiContext, params: Record<string, string>): Promise<Response> {
@@ -155,7 +163,7 @@ async function listSiteVersions(context: ApiContext): Promise<Response> {
  */
 async function siteVersionDiff(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "site_versions");
-  // Each one draws the whole site.
+  // Each one draws every page that no build has drawn.
   if (!(await rateLimit(context.env, "preview", [{ user: session.user.id }]))) throw tooMany();
   const db = context.env.DB;
   const [target, live] = await db.batch<{ id: string; status: string }>([
@@ -165,19 +173,35 @@ async function siteVersionDiff(context: ApiContext, params: Record<string, strin
   const targetRow = target?.results[0];
   if (!targetRow || (targetRow.status !== "live" && targetRow.status !== "replaced")) throw notFound("That site version is no longer kept.");
   const liveId = live?.results[0]?.id ?? null;
-  const [liveList, targetInput, liveInput] = await Promise.all([
-    liveId ? readVersionList(context.env, liveId) : null,
+  const [targetInput, liveInput] = await Promise.all([
     readStoredInput(context.env, targetRow.id),
     liveId ? readStoredInput(context.env, liveId) : null,
   ]);
   if (!targetInput) throw notFound("That site version is no longer kept.");
   const shown = await shownEntries(db, targetInput);
-  const restored = { ...targetInput, entries: shown };
-  const diff = diffVersionLists(liveList, await afterMakeLive(context.env, restored, liveList, liveInput));
+  const diff = await publisherStub(context.env).makeLiveDiff(targetRow.id, liveId, shown.map((entry) => entry.entryId));
+  if (!diff) throw notFound("That site version is no longer kept.");
   const menus = liveInput ? await changedMenus(db, liveInput, targetInput) : [];
   const changes = entryChanges(liveInput?.entries ?? [], shown);
-  const titleOf = await entryTitles(db, changes.map((one) => one.entryId));
-  return json({ liveId, ...diff, menus, entries: changes.map(({ entryId, ...change }) => ({ ...change, title: titleOf.get(entryId) ?? "" })) });
+  const homePages = [liveInput, targetInput].map((input) => input && homePageId(input)).filter((id): id is string => id !== null);
+  const titleOf = await entryTitles(db, [...changes.map((one) => one.entryId), ...homePages]);
+  const settings = liveInput ? settingsChanges(liveInput, targetInput, { entry: (id) => titleOf.get(id), theme: await themeNames(db, liveInput, targetInput) }) : { lines: [], others: [] };
+  return json({ liveId, ...diff, menus, settings, entries: changes.map(({ entryId, ...change }) => ({ ...change, title: titleOf.get(entryId) ?? "" })) });
+}
+
+/** What the themes of these versions are called. An uploaded one has its version too, which may be all that differs. */
+async function themeNames(db: D1Database, ...inputs: BuildInput[]): Promise<(key: string) => string> {
+  const keys = [...new Set(inputs.map(({ settings }) => settings.appearance.theme))];
+  const names = new Map(
+    await Promise.all(
+      keys.map(async (key): Promise<[string, string]> => {
+        if (!isUploadedThemeKey(key)) return [key, manifestFor(key).name];
+        const manifest = await uploadedManifest(db, key);
+        return [key, manifest ? `${manifest.name} ${manifest.version}` : "an uploaded theme"];
+      }),
+    ),
+  );
+  return (key) => names.get(key) ?? key;
 }
 
 /** The entries a kept site version brings back: one whose entry is in the trash or deleted for good stays off the site. */

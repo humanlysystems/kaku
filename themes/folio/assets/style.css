@@ -226,7 +226,7 @@ main:focus { outline: none; }
 .prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) :is(.shot img),
 .prose .photo-block:not(.photo-block + *):has(+ .photo-block):not(:has(+ .photo-block + .photo-block)) + .photo-block .shot img { aspect-ratio: 4 / 5; height: auto; object-fit: cover; }
 .prose .photo-block + .photo-block + * { clear: both; }
-.prose > p + :is(.photo-block, .gallery, blockquote, h2, h3) + p, .prose > :is(.photo-block, .gallery, blockquote, h2, h3, ul, ol, pre, table, hr) + p { text-indent: 0; }
+.prose > p + :is(.photo-block, .gallery, blockquote, h2, h3) + p, .prose > :is(.photo-block, .gallery, blockquote, h2, h3, ul, ol, pre, .table-scroll, hr) + p { text-indent: 0; }
 .prose > .gallery { margin: 32px 0; }
 .kaku-viewer { font-family: var(--text); }
 

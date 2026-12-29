@@ -5,6 +5,7 @@
 import type { Section } from "../db/settings";
 import { slugify } from "../lib/paths";
 import type { PreparedExport } from "./model";
+import type { MayBeHere, NewItems } from "./repeats";
 
 export interface ImportFound {
   fileName: string;
@@ -24,6 +25,10 @@ export interface ImportFound {
   skipped: { type: string; count: number; titles: { title: string; date: string }[]; comments?: number }[];
   /** Posts and pages an earlier import added, which this one leaves as they are (repeats.ts). */
   alreadyHere: { count: number; titles: string[] };
+  /** Items that may be here from an import made before items kept their identity. Missing on uploads from before this list. */
+  mayBeHere?: MayBeHere[];
+  /** Titles of those the owner left out at Start import (withoutLeftOut). */
+  leftOut?: string[];
   /** One old address and where it leads, for the Old addresses panel. */
   example: { from: string; to: string } | null;
 }
@@ -36,6 +41,22 @@ export interface ImportChoices {
   copyImages: boolean;
   importComments: boolean;
   status: "keep" | "drafts";
+  /** Items of `mayBeHere` the owner does not want again, by seq. Missing on imports started before the question was asked. */
+  leaveOut?: number[];
+}
+
+/** What was found without what the owner left out, so the running and finished import count only what was asked for. */
+export function withoutLeftOut(found: ImportFound, choices: ImportChoices | null): ImportFound {
+  const left = (found.mayBeHere ?? []).filter(({ seq }) => choices?.leaveOut?.includes(seq));
+  if (left.length === 0) return found;
+  const count = (kind: "post" | "page", status: "published" | "draft") => left.filter((item) => item.kind === kind && item.status === status).length;
+  return {
+    ...found,
+    posts: { published: found.posts.published - count("post", "published"), drafts: found.posts.drafts - count("post", "draft") },
+    pages: { published: found.pages.published - count("page", "published"), drafts: found.pages.drafts - count("page", "draft") },
+    comments: found.comments - left.reduce((sum, item) => sum + item.comments, 0),
+    leftOut: left.map((item) => item.title),
+  };
 }
 
 export const NEW_SECTION = "new:";
@@ -59,7 +80,7 @@ function commonPlace(addresses: readonly string[]): string | null {
   return [...places].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null;
 }
 
-export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { name: string; bytes: number; label: string }, alreadyHere: readonly string[] = []): ImportFound {
+export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { name: string; bytes: number; label: string }, { alreadyHere, mayBeHere }: Pick<NewItems, "alreadyHere" | "mayBeHere"> = { alreadyHere: [], mayBeHere: [] }): ImportFound {
   const count = (kind: "post" | "page", status: "published" | "draft") => prepared.items.filter((item) => item.kind === kind && item.status === status).length;
   const posts = prepared.items.filter((item) => item.kind === "post");
   const categories = new Map<string, number>();
@@ -83,6 +104,7 @@ export function foundIn(prepared: Omit<PreparedExport, "packedImages">, file: { 
     comments: posts.reduce((sum, post) => sum + post.comments.length, 0) + prepared.skipped.reduce((sum, group) => sum + (group.comments ?? 0), 0),
     skipped: prepared.skipped.map((group) => ({ type: group.type, count: group.titles.length, titles: group.titles.slice(0, SKIPPED_TITLES), comments: group.comments ?? 0 })),
     alreadyHere: { count: alreadyHere.length, titles: alreadyHere.slice(0, SKIPPED_TITLES) },
+    mayBeHere,
     example: withPath ? { from: withPath.oldPaths[0]!, to: `/${withPath.slug}` } : null,
   };
 }

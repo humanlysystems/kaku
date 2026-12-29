@@ -1,0 +1,22 @@
+/* New rules only; everything else is the admin's own stylesheet. */
+.media-check { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 0; padding: 16px 20px; }
+.media-check-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 14px; }
+.media-check-text .hint { max-width: 74ch; line-height: 1.5; }
+.media-check-text .imp-bar { margin-top: 6px; }
+.media-check > .btn2 { flex: none; }
+.media-original { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.media-original .hint { line-height: 1.45; }
+.ap-menu-problem { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; font-weight: 500; line-height: 1.45; color: var(--warn); }
+.ap-menu-problem svg { flex: none; margin-top: 2px; }
+.ap-menu-fix { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ap-menu-fix .set-row-btn { min-height: 32px; }
+.set-dialog-list + .set-dialog-more { margin: 0; line-height: 1.5; }
+.imp-match a { color: var(--accent); text-decoration: underline; }
+@media (max-width: 720px) {
+  .media-check { flex-direction: column; align-items: stretch; }
+  .imp-matches, .imp-matches tbody, .imp-matches tr, .imp-matches td { display: block; }
+  .imp-matches thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .imp-matches td.imp-right { padding-top: 0; text-align: left; }
+  .imp-matches td:first-child { border-bottom: 0; }
+  .imp-matches .set-select { width: 100%; max-width: none; }
+}

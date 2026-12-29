@@ -167,15 +167,16 @@ const HAS_OWN_PAGE = `(json_extract(p.data_json, '$.type') != 'project' OR CASE 
  * An entry counts at every address it was published at, also one it left when Make live went back to an older one:
  * path_holds has them. `servedOf` says what the live site answers. An address that is on its way there counts too: a
  * page published just now, and a scheduled one, which goes live on its own.
+ * The publications on the site are one list: joined to their entries with OR, SQLite reads every entry for every address.
  */
 async function goneLinks(db: D1Database, { origin, servedOf }: Pick<SeoInput, "origin" | "servedOf">): Promise<SeoCheck> {
   const departed = await all<{ path: string }>(
     db
       .prepare(
         `WITH on_site AS MATERIALIZED (
-           SELECT h.path FROM entries e JOIN path_holds h ON h.holder_kind = 'publication' AND h.holder_id IN (e.published_publication_id, e.scheduled_publication_id)
-             JOIN entry_publications p ON p.id = h.holder_id
-           WHERE e.deleted_at IS NULL AND ${HAS_OWN_PAGE}
+           SELECT h.path FROM path_holds h JOIN entry_publications p ON p.id = h.holder_id
+           WHERE h.holder_kind = 'publication' AND ${HAS_OWN_PAGE}
+             AND h.holder_id IN (SELECT published_publication_id FROM entries WHERE deleted_at IS NULL UNION SELECT scheduled_publication_id FROM entries WHERE deleted_at IS NULL)
          ), departed AS (
            SELECT public_path AS path FROM entries WHERE deleted_at IS NOT NULL OR status = 'draft'
            UNION SELECT path FROM path_holds WHERE holder_kind = 'publication'

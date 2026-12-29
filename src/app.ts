@@ -10,8 +10,8 @@ import { errorResponse, htmlResponse } from "./http/respond";
 import { html } from "./lib/html";
 import { isUnderPath, normalizePath, PathError } from "./lib/paths";
 import { serveMedia } from "./media/serve";
-import { livePointer } from "./publisher/pointer";
-import { servePublic } from "./publisher/serve";
+import { type LivePointer, livePointer, PointerUnavailable } from "./publisher/pointer";
+import { serveKnownThemeFile, servePublic, unavailable } from "./publisher/serve";
 import { serveSearch } from "./publisher/search";
 import { serveUploadedFont } from "./fonts/serve";
 import { UPLOADED_FONT_PREFIX } from "./fonts/fonts";
@@ -64,14 +64,23 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
     if (await maintenanceOn(env)) return new Response(FORMS_PAUSED, { status: 503, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store", "Retry-After": "600" } });
     return formHandler(request, env);
   }
-  const { adminPath } = await livePointer(env);
-  if (isUnderPath(path, adminPath)) return handleAdmin(request, env, ctx, url, adminPath, path);
+  // These addresses are reserved, so the admin is never at one, and none of them depends on the live version.
   if (isUnderPath(path, "/media") && path !== "/media") return (await serveMedia(request, env, path)) ?? notFoundPage();
   if (path.startsWith(UPLOADED_FONT_PREFIX)) return (await serveUploadedFont(request, env, path)) ?? notFoundPage();
   // The raw address, not the lowercased one: a theme's file names keep their case. fileForSource checks every character.
   if (path.startsWith(UPLOADED_THEME_PREFIX)) return (await serveUploadedThemeFile(request, env, url.pathname)) ?? notFoundPage();
-  if (path === SEARCH_PATH) return (await serveSearch(request, env, url)) ?? servePublic(request, env, ctx, path, url.pathname);
-  return servePublic(request, env, ctx, path, url.pathname);
+  const themeFile = await serveKnownThemeFile(request, env, path);
+  if (themeFile) return themeFile;
+  let live: LivePointer;
+  try {
+    live = await livePointer(env);
+  } catch (error) {
+    if (error instanceof PointerUnavailable) return unavailable();
+    throw error;
+  }
+  if (isUnderPath(path, live.adminPath)) return handleAdmin(request, env, ctx, url, live.adminPath, path);
+  if (path === SEARCH_PATH) return (await serveSearch(request, env, url, live)) ?? servePublic(request, env, ctx, path, url.pathname, live);
+  return servePublic(request, env, ctx, path, url.pathname, live);
 }
 
 async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, path: string): Promise<Response> {
@@ -83,7 +92,7 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
     const previewId = previewEntryId(path, adminPath);
     if (previewId) return await servePreview(request, env, adminPath, previewId);
     const stylesheet = previewStylesheetTarget(path, adminPath);
-    if (stylesheet) return await servePreviewStylesheet(request, env, adminPath, path, stylesheet.theme);
+    if (stylesheet) return await servePreviewStylesheet(request, env, adminPath, path, stylesheet.look);
     const themePreview = themePreviewTarget(path, adminPath);
     if (themePreview) return await serveThemePreview(request, env, adminPath, themePreview);
     return adminShell(adminPath);

@@ -2,9 +2,11 @@
 // values: never bindings, never raw database rows. Everything here comes from one site version's build
 // input, so a page never mixes two moments.
 
+import type { ThemeOption } from "./theme-options";
 import type { SafeHtml } from "../lib/html";
 import type { HomeBlock, SettingsGroups, ShareButton, SocialNetwork } from "../db/settings";
 import type { PublicSupportLink } from "./input";
+import type { ThemeStyle } from "./theme-style";
 
 export interface MediaRef {
   url: string;
@@ -423,13 +425,6 @@ export type LayoutDetail = (typeof LAYOUT_DETAILS)[number];
 export const THEME_CATEGORIES = ["minimal", "editorial", "magazine", "fashion", "portfolio", "photography", "travel", "tech", "art-and-comic"] as const;
 export type ThemeCategory = (typeof THEME_CATEGORIES)[number];
 
-/** A switch or choice a theme declares, read by templates as {{options.<name>}}. Appearance has no control for it, so its value is the first one. */
-export interface ThemeOption {
-  name: string;
-  label: string;
-  values: (string | boolean)[];
-}
-
 /** theme.json: what the admin reads without running theme code. See docs/design.md, "What a theme is made of". */
 export interface ThemeManifest {
   name: string;
@@ -453,6 +448,8 @@ export interface ThemeManifest {
   homeDefault: string[];
   socialLinks: "header" | "footer" | "none";
   options?: ThemeOption[];
+  /** The colours and parts Appearance › Style › Advanced offers. A theme without it keeps the accent and font choices only. */
+  style?: ThemeStyle;
 }
 
 export interface ThemeAsset {

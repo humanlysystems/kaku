@@ -69,3 +69,13 @@
   .imp-chev, .imp-bar-fill { transition: none; }
   .imp-mark-running { animation: none; }
 }
+
+/* Items that may already be here (everyday mockup, 4). On a phone each choice stands under its item. */
+.imp-matches .set-label a { color: var(--accent); }
+@media (max-width: 720px) {
+  .imp-matches, .imp-matches tbody, .imp-matches tr, .imp-matches td { display: block; }
+  .imp-matches thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .imp-matches td.imp-right { padding-top: 0; text-align: left; }
+  .imp-matches td:first-child { border-bottom: 0; }
+  .imp-matches .set-select { width: 100%; max-width: none; }
+}

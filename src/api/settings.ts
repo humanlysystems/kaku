@@ -9,16 +9,21 @@ import { dropAppearanceDraft, keepAppearanceDraft } from "../db/appearance-draft
 import type { SqlCondition } from "../db/audit";
 import { bodyFromText } from "../content/body";
 import { LIVE_PATH_SQL } from "../content/entries";
+import { menuLinkProblems, menuUrls } from "../content/menu-links";
 import { adminPathTaken, policyHolds, privacyPathTaken } from "../content/paths";
 import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES, SESSION } from "../config";
-import { menusChange, settingsChange } from "../publisher/site-changes";
-import { sendJob, sendJobAndWait } from "../publisher/ops";
-import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, keepThemeChoicesStatement, readAllSettings, readSettings, readThemeChoices, uploadedFontFamilies, replaceMenuStatement, replaceSettingsStatement, type HomeBlock, type HomeShows, homeShowsOf, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
+import { appearanceChange, menusChange, settingsChange } from "../publisher/site-changes";
+import { publisherStub, sendJob, sendJobAndWait } from "../publisher/ops";
+import { appearanceStyles } from "./appearance-styles";
+import { DEVICE_FONTS, isKakuFont, KAKU_FONTS } from "../fonts/catalogue";
+import { fontFamiliesOf } from "../fonts/fonts";
+import { DEFAULT_SETTINGS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings, SEARCH_TYPES, type SearchSettings, holdSettings, isSettingsConflict, keepThemeChoicesStatement, readAllSettings, readSettings, readThemeChoices, uploadedFontFamilies, replaceMenuStatement, replaceSettingsStatement, settingsUnchangedStatement, type HomeBlock, type HomeShows, homeShowsOf, type Section, type SettingsGroups, SHARE_BUTTONS, type SharingSettings, SOCIAL_NETWORKS, type SocialNetwork, type ThemeKey } from "../db/settings";
 import { homeFollowsTheme } from "../../themes/home";
-import { fitSectionLayouts, readingInTheme } from "../../themes/manifests";
+import { fitSectionLayouts, readingInTheme, stylesIn } from "../../themes/manifests";
+import { fitThemeOptions, type ThemeOptionValues } from "../render/theme-options";
 import type { ThemeManifest } from "../render/types";
 import { themeChoicesKey } from "../theme-upload/keys";
 import { manifestForKey, pickableManifest } from "../theme-upload/store";
@@ -305,9 +310,12 @@ function photos(value: unknown): PhotoSettings {
   };
 }
 
-/** The uploaded families an appearance names: its fonts that are not the theme's own. */
+/** The fonts every theme can use. */
+const SHARED_FONTS = [...Object.keys(KAKU_FONTS), ...DEVICE_FONTS];
+
+/** The uploaded families an appearance names: its fonts that neither the theme nor Kaku has. */
 function uploadedFontsChosen(value: SettingsGroups["appearance"], { fonts }: ThemeManifest): string[] {
-  return [...new Set([fonts.heading.includes(value.headingFont) ? null : value.headingFont, fonts.body.includes(value.bodyFont) ? null : value.bodyFont].filter((family) => family !== null))];
+  return fontFamiliesOf(value).filter((family) => ![...fonts.heading, ...fonts.body].includes(family) && !isKakuFont(family));
 }
 
 /**
@@ -328,13 +336,25 @@ async function refuseRemovedFont(db: D1Database, error: unknown, value: Settings
   if (!isSettingsConflict(error) || !chosenUploads.length) return;
   const uploadedNow = new Set(await uploadedFontFamilies(db));
   const removed = chosenUploads.find((family) => !uploadedNow.has(family));
-  if (removed) throw badRequest(`${removed} was removed from Your fonts. Choose another font.`, { field: value.headingFont === removed ? "headingFont" : "bodyFont" });
+  if (removed) throw badRequest(`${removed} was removed from Your fonts. Choose another font.`, { field: value.headingFont === removed ? "headingFont" : value.bodyFont === removed ? "bodyFont" : "styles" });
+}
+
+/** The options the theme declares, each with a value it lists; undefined while all are at the theme's own. */
+function chosenThemeOptions(sent: unknown, { name, options = [] }: ThemeManifest): ThemeOptionValues | undefined {
+  if (sent === undefined || sent === null) return undefined;
+  const values = asBody(sent) as ThemeOptionValues;
+  for (const [key, value] of Object.entries(values)) {
+    const option = options.find((declared) => declared.name === key);
+    if (!option) throw badRequest(`${name} has no option called ${key}.`, { field: "themeOptions" });
+    if (!option.values.includes(value)) throw badRequest(`${option.label} takes ${option.values.join(", ")}.`, { field: "themeOptions" });
+  }
+  return fitThemeOptions(values, options);
 }
 
 /**
- * Theme and style. The mode, accent and fonts must be ones the chosen theme declares in theme.json,
- * or for fonts one the owner uploaded; Appearance shows nothing else, so anything outside them is a
- * stale or hand-made request.
+ * Theme and style. The mode and accent must be ones the chosen theme declares in theme.json, and a font
+ * one of the theme's, one Kaku ships or one the owner uploaded; Appearance shows nothing else, so
+ * anything outside them is a stale or hand-made request.
  */
 async function appearance(body: Body, uploaded: readonly string[], db: D1Database): Promise<SettingsGroups["appearance"]> {
   const theme = text(body, "theme", { max: 100 }) as ThemeKey;
@@ -345,12 +365,14 @@ async function appearance(body: Body, uploaded: readonly string[], db: D1Databas
   if (!manifest) throw badRequest("That theme is not installed, or a newer version of it is. Reload Appearance and choose it again.", { field: "theme" });
   const accent = text(body, "accent", { max: 7 });
   if (!HEX_COLOUR.test(accent) || !manifest.accents.some((offered) => offered.toLowerCase() === accent.toLowerCase())) throw badRequest(`${manifest.name} offers the accents ${manifest.accents.join(", ")}.`, { field: "accent" });
+  const styles = appearanceStyles(body.styles, manifest, uploaded);
+  const themeOptions = chosenThemeOptions(body.themeOptions, manifest);
   return {
     theme,
     mode: oneOf(body, "mode", manifest.modes),
     accent,
-    headingFont: oneOf(body, "headingFont", [...manifest.fonts.heading, ...uploaded]),
-    bodyFont: oneOf(body, "bodyFont", [...manifest.fonts.body, ...uploaded]),
+    headingFont: oneOf(body, "headingFont", [...manifest.fonts.heading, ...uploaded, ...SHARED_FONTS]),
+    bodyFont: oneOf(body, "bodyFont", [...manifest.fonts.body, ...uploaded, ...SHARED_FONTS]),
     textSize: oneOf(body, "textSize", ["small", "medium", "large"] as const),
     roundedImages: bool(body, "roundedImages"),
     menuPlacement: oneOf(body, "menuPlacement", ["top", "left", "right", "off"] as const),
@@ -359,6 +381,8 @@ async function appearance(body: Body, uploaded: readonly string[], db: D1Databas
     showSocial: bool(body, "showSocial"),
     textAlign: oneOf(body, "textAlign", ["left", "justify"] as const, "left"),
     photos: photos(body.photos),
+    ...(styles ? { styles } : {}),
+    ...(themeOptions ? { themeOptions } : {}),
   };
 }
 
@@ -538,20 +562,38 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
   return json({ settings: value });
 }
 
+/**
+ * The stored appearance with only the styles and options its theme still has. An update can drop a swatch, a
+ * part or an option; reads and saves both go through here, so what the screen shows is what its save is compared with.
+ */
+const withFittingStyles = ({ styles, themeOptions, ...rest }: SettingsGroups["appearance"], manifest: ThemeManifest, uploadedFonts: readonly string[]): SettingsGroups["appearance"] => {
+  const fitted = stylesIn(manifest, styles, uploadedFonts);
+  const options = fitThemeOptions(themeOptions, manifest.options);
+  return { ...rest, ...(fitted ? { styles: fitted } : {}), ...(options ? { themeOptions: options } : {}) };
+};
+
+/** What Appearance › Menus says beside the links that do not open their page. */
+const menuLinks = (context: ApiContext, menus: Iterable<unknown>, sections: { path: string }[]) =>
+  menuLinkProblems(context.env, [...menus].flatMap((items) => menuUrls(items as MenuItem[])), context.env.SITE_ORIGIN, context.adminPath, sections.map(({ path }) => path));
+
 async function readAppearance(context: ApiContext): Promise<Response> {
   requireCapability(context, "menus_theme");
-  const [appearanceSettings, readingSettings, generalSettings, menus, themeChoices] = await Promise.all([
+  const [stored, readingSettings, generalSettings, menus, themeChoices, uploadedFonts] = await Promise.all([
     readSettings(context.env.DB, "appearance"),
     readSettings(context.env.DB, "reading"),
     readSettings(context.env.DB, "general"),
     context.env.DB.prepare("SELECT location, items_json FROM menus").all<{ location: string; items_json: string }>(),
     readThemeChoices(context.env.DB),
+    uploadedFontFamilies(context.env.DB),
   ]);
+  const manifest = await manifestForKey(context.env.DB, stored.theme);
+  const appearanceSettings = withFittingStyles(stored, manifest, uploadedFonts);
   const menuMap: Record<string, unknown> = { header: [], footer: [] };
   for (const row of menus.results) menuMap[row.location] = JSON.parse(row.items_json);
   // Editors cannot open Settings, so they get the names of the networks and not the handles.
   const socialNetworks = SOCIAL_NETWORKS.filter((network) => generalSettings.social[network]);
-  return json({ appearance: appearanceSettings, sections: readingSettings.sections, postsPerPage: readingSettings.postsPerPage, socialNetworks, menus: menuMap, themeChoices, homeFollowsTheme: homeFollowsTheme(await manifestForKey(context.env.DB, appearanceSettings.theme), readingSettings) });
+  const linkProblems = await menuLinks(context, Object.values(menuMap), readingSettings.sections);
+  return json({ appearance: appearanceSettings, sections: readingSettings.sections, postsPerPage: readingSettings.postsPerPage, socialNetworks, menus: menuMap, menuLinks: linkProblems, themeChoices, homeFollowsTheme: homeFollowsTheme(manifest, readingSettings) });
 }
 
 /** The most published pages the theme preview's page picker lists, after home, the sections and the newest post. */
@@ -570,75 +612,121 @@ async function previewPages(context: ApiContext): Promise<Response> {
     context.env.DB.prepare(`SELECT e.title, ${LIVE_PATH_SQL} AS path FROM entries e WHERE e.type = 'page' AND ${published} ORDER BY e.menu_order, e.title LIMIT ?`).bind(PREVIEW_PAGE_LIMIT).all<{ title: string; path: string }>(),
   ]);
   const entryPage = (row: { title: string; path: string }) => ({ label: row.title || row.path, path: row.path });
+  // Appearance › Style opens its preview on the newest post: a post shows the most parts of a theme.
   return json({
-    pages: [{ label: "Home", path: "/" }, ...reading.sections.map((item) => ({ label: item.name, path: item.path })), ...(newest ? [entryPage(newest)] : []), ...pages.results.map(entryPage)],
+    pages: [{ label: "Home", path: "/" }, ...reading.sections.map((item) => ({ label: item.name, path: item.path })), ...(newest ? [{ ...entryPage(newest), newestPost: true }] : []), ...pages.results.map(entryPage)],
   });
 }
 
-/** Theme and style, for owners and editors (Appearance). */
+type LayoutFields = Pick<Section, "layout" | "layoutOptions" | "perPage" | "showCovers" | "showExcerpts" | "showDates">;
+
+/**
+ * The sections with the layout fields a save sends laid over `sections`. What the screen showed before
+ * (`was`) is checked against `stored`: after a change of theme `sections` have that theme's layouts already.
+ */
+function withLayouts(sent: unknown, stored: readonly Section[], sections: readonly Section[]): Section[] {
+  if (!Array.isArray(sent)) throw badRequest("sections must be a list.", { field: "sections" });
+  const updates = new Map(
+    sent.map((item): [string, LayoutFields] => {
+      const body = asBody(item);
+      const path = text(body, "path", { max: 120 });
+      const before = stored.find((candidate) => candidate.path === path);
+      const base = sections.find((candidate) => candidate.path === path);
+      if (!before || !base) throw conflict(CHANGED_ELSEWHERE);
+      overStored(body, before);
+      const { layout, layoutOptions, perPage, showCovers, showExcerpts, showDates } = section(overStored({ ...body, was: undefined }, base));
+      return [path, { layout, layoutOptions, perPage, showCovers, showExcerpts, showDates }];
+    }),
+  );
+  return sections.map((item) => ({ ...item, ...updates.get(item.path) }));
+}
+
+const MENU_LOCATIONS = ["header", "footer"] as const;
+type MenuLocation = (typeof MENU_LOCATIONS)[number];
+
+interface HeldMenu {
+  location: MenuLocation;
+  /** The row the save replaces, for replaceMenuStatement. */
+  stored: string | null;
+  items: MenuItem[];
+}
+
+/** One menu a save sends as `{ items, was: { items } }`, refused when somebody else has changed it since the screen showed it. */
+async function menuToSave(db: D1Database, location: MenuLocation, sent: unknown): Promise<HeldMenu> {
+  const body = asBody(sent);
+  const items = boundedMenu(body.items);
+  const stored = (await db.prepare("SELECT items_json FROM menus WHERE location = ?").bind(location).first<{ items_json: string }>())?.items_json ?? null;
+  overStored({ items, was: body.was }, { items: stored === null ? [] : JSON.parse(stored) });
+  return { location, stored, items };
+}
+
+/**
+ * The Appearance screen's one save, for owners and editors: theme and style, and with them the section
+ * layouts (`sections`) and menus (`menus`) that changed. Everything is checked against the theme being
+ * saved and stored in one transaction with one publishing operation, so either all of it is saved and
+ * reaches visitors in one site version, or none of it is.
+ */
 async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
-  const sent = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
-  const held = await holdSettings(context.env.DB, "appearance");
-  const value = await appearance(overStored(sent, held.value), await uploadedFontFamilies(context.env.DB), context.env.DB);
-  const manifest = await manifestForKey(context.env.DB, value.theme);
+  const db = context.env.DB;
+  const { sections: sentSections, menus: sentMenus, ...sent } = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
+  const held = await holdSettings(db, "appearance");
+  const [uploadedFonts, heldManifest] = await Promise.all([uploadedFontFamilies(db), manifestForKey(db, held.value.theme)]);
+  const value = await appearance(overStored(sent, withFittingStyles(held.value, heldManifest, uploadedFonts)), uploadedFonts, db);
+  const manifest = await manifestForKey(db, value.theme);
   // A theme change also moves the section layouts, and a home page the owner never changed, in the same
   // save. What the owner chose in the theme being left is kept for when they return to it.
-  const heldReading = await holdSettings(context.env.DB, "reading");
+  const heldReading = await holdSettings(db, "reading");
   const reading = heldReading.value;
   const switched = held.value.theme !== value.theme;
-  const nextReading = switched
-    ? readingInTheme(reading, { from: await manifestForKey(context.env.DB, held.value.theme), to: manifest, kept: (await readThemeChoices(context.env.DB))[themeChoicesKey(value.theme)] })
-    : { ...reading, sections: fitSectionLayouts(reading.sections, value.theme, manifest) };
-  const readingChanged = JSON.stringify(nextReading) !== JSON.stringify(reading);
-  const change = await settingsChange(context.env.DB, "appearance", value, session.user.id, readingChanged ? { reading: nextReading } : {});
+  const inTheme = switched ? readingInTheme(reading, { from: heldManifest, to: manifest, kept: (await readThemeChoices(db))[themeChoicesKey(value.theme)] }) : reading;
+  const nextReading = { ...inTheme, sections: fitSectionLayouts(sentSections === undefined ? inTheme.sections : withLayouts(sentSections, reading.sections, inTheme.sections), value.theme, manifest) };
+  const menuBody = asBody(sentMenus ?? {});
+  const menus = await Promise.all(MENU_LOCATIONS.filter((location) => menuBody[location] !== undefined).map((location) => menuToSave(db, location, menuBody[location])));
+  const readingChanged = !sameValue(nextReading, reading);
+  // A save that changes nothing still draws the site again, as it always has.
+  const appearanceChanged = !sameValue(value, held.value) || !(readingChanged || menus.length);
+  const changed = { ...(appearanceChanged ? { appearance: value } : {}), ...(readingChanged ? { reading: nextReading } : {}) };
+  const change = await appearanceChange(db, { ...changed, menus: Object.fromEntries(menus.map(({ location, items }) => [location, items])) }, session.user.id);
   const chosenUploads = uploadedFontsChosen(value, manifest);
   try {
-    await context.env.DB.batch([
-      replaceSettingsStatement(context.env.DB, "appearance", held.stored, value, session.user.id, uploadedFontsStillThere(chosenUploads)),
-      ...(readingChanged ? [replaceSettingsStatement(context.env.DB, "reading", heldReading.stored, nextReading, session.user.id)] : []),
-      ...(switched ? [keepThemeChoicesStatement(context.env.DB, held.value, reading.sections, session.user.id)] : []),
+    await db.batch([
+      // The layouts were fitted to the stored theme, so a save of layouts alone still needs it to be the one read above.
+      appearanceChanged ? replaceSettingsStatement(db, "appearance", held.stored, value, session.user.id, uploadedFontsStillThere(chosenUploads)) : settingsUnchangedStatement(db, "appearance", held.stored),
+      ...(readingChanged ? [replaceSettingsStatement(db, "reading", heldReading.stored, nextReading, session.user.id)] : []),
+      ...(switched ? [keepThemeChoicesStatement(db, held.value, reading.sections, session.user.id)] : []),
+      ...menus.map(({ location, stored, items }) => replaceMenuStatement(db, location, stored, JSON.stringify(items), session.user.id)),
       ...change.statements,
-      auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" }),
+      ...(appearanceChanged ? [auditFor(context, { action: "appearance_saved", target: "appearance", outcome: "done" })] : []),
+      ...(sentSections === undefined ? [] : [auditFor(context, { action: "layouts_saved", target: "reading", outcome: "done" })]),
+      ...menus.map(({ location }) => auditFor(context, { action: "menu_saved", target: location, outcome: "done" })),
     ]);
   } catch (error) {
-    await refuseRemovedFont(context.env.DB, error, value, chosenUploads);
+    await refuseRemovedFont(db, error, value, chosenUploads);
     throw error;
   }
   const live = await sendJobAndWait(context.env, change.jobId);
-  return json({ appearance: value, sections: nextReading.sections, home: nextReading.home, homeFollowsTheme: homeFollowsTheme(manifest, nextReading), live });
+  // Only a saved menu brings links this screen has not asked about yet.
+  const linkProblems = menus.length ? { menuLinks: await menuLinks(context, menus.map(({ items }) => items), nextReading.sections) } : {};
+  return json({ ...linkProblems, appearance: value, sections: nextReading.sections, home: nextReading.home, homeFollowsTheme: homeFollowsTheme(manifest, nextReading), menus: Object.fromEntries(menus.map(({ location, items }) => [location, items])), live, job: change.jobId });
 }
 
 /** Section layouts, for owners and editors: changes only the layout fields of existing sections. */
 async function saveLayouts(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
-  if (!Array.isArray(body.sections)) throw badRequest("sections is required.", { field: "sections" });
   const held = await holdSettings(context.env.DB, "reading");
   const current = held.value;
-  const updates = new Map(
-    body.sections.map((item) => {
-      const sent = asBody(item);
-      const path = text(sent, "path", { max: 120 });
-      const stored = current.sections.find((candidate) => candidate.path === path);
-      if (!stored) throw conflict(CHANGED_ELSEWHERE);
-      return [path, section(overStored(sent, stored))];
-    }),
-  );
-  const sections = current.sections.map((item) => {
-    const update = updates.get(item.path);
-    return update ? { ...item, layout: update.layout, layoutOptions: update.layoutOptions, showCovers: update.showCovers, showExcerpts: update.showExcerpts, showDates: update.showDates, perPage: update.perPage } : item;
-  });
   const { theme } = await readSettings(context.env.DB, "appearance");
-  const fitted = fitSectionLayouts(sections, theme, await manifestForKey(context.env.DB, theme));
-  const change = await settingsChange(context.env.DB, "reading", { ...current, sections: fitted }, session.user.id);
+  const sections = fitSectionLayouts(withLayouts(body.sections, current.sections, current.sections), theme, await manifestForKey(context.env.DB, theme));
+  const change = await settingsChange(context.env.DB, "reading", { ...current, sections }, session.user.id);
   await context.env.DB.batch([
-    replaceSettingsStatement(context.env.DB, "reading", held.stored, { ...current, sections: fitted }, session.user.id),
+    replaceSettingsStatement(context.env.DB, "reading", held.stored, { ...current, sections }, session.user.id),
     ...change.statements,
     auditFor(context, { action: "layouts_saved", target: "reading", outcome: "done" }),
   ]);
   await sendJob(context.env, change.jobId);
-  return json({ sections: fitted });
+  return json({ sections });
 }
 
 interface MenuItem {
@@ -665,24 +753,35 @@ function boundedMenu(value: unknown): MenuItem[] {
 }
 
 /** Keeps the person's unsaved Appearance changes for their own theme preview, checked as a save checks them. */
-async function keepPreviewDraft(context: ApiContext): Promise<Response> {
+const DRAFT_ID = /^[0-9a-f]{32}$/;
+
+/** The draft a preview address names is the admin tab's own, made up there, so it is only checked for its form. */
+function draftId(params: Record<string, string>): string {
+  if (!DRAFT_ID.test(params.draft ?? "")) throw badRequest("Unknown draft.");
+  return params.draft!;
+}
+
+async function keepPreviewDraft(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
+  const id = draftId(params);
   const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
   if (!Array.isArray(body.sections)) throw badRequest("sections is required.", { field: "sections" });
   const { DB } = context.env;
   const value = await appearance(asBody(body.appearance), await uploadedFontFamilies(DB), DB);
   const menus = asBody(body.menus);
   const sections = fitSectionLayouts(body.sections.map(section), value.theme, await manifestForKey(DB, value.theme));
-  await keepAppearanceDraft(DB, session.user.id, {
+  const revision = await keepAppearanceDraft(DB, session.user.id, id, {
     appearance: value,
     sections: sections.map(({ path, layout, layoutOptions, perPage, showCovers, showExcerpts, showDates }) => ({ path, layout, layoutOptions, perPage, showCovers, showExcerpts, showDates })),
     menus: { header: boundedMenu(menus.header), footer: boundedMenu(menus.footer) },
   });
-  return new Response(null, { status: 204 });
+  // Only a head start for the save, so a preview never waits for it or fails with it.
+  context.ctx.waitUntil(publisherStub(context.env).prepare(session.user.id, { id, revision }).catch((error) => console.error("Preparing a look failed", error)));
+  return json({ revision });
 }
 
-async function dropPreviewDraft(context: ApiContext): Promise<Response> {
-  await dropAppearanceDraft(context.env.DB, requireCapability(context, "menus_theme").user.id);
+async function dropPreviewDraft(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  await dropAppearanceDraft(context.env.DB, requireCapability(context, "menus_theme").user.id, draftId(params));
   return new Response(null, { status: 204 });
 }
 
@@ -690,10 +789,7 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
   const session = requireCapability(context, "menus_theme");
   const location = params.location;
   if (location !== "header" && location !== "footer") throw badRequest("Unknown menu.");
-  const body = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
-  const items = boundedMenu(body.items);
-  const stored = (await context.env.DB.prepare("SELECT items_json FROM menus WHERE location = ?").bind(location).first<{ items_json: string }>())?.items_json ?? null;
-  overStored({ items, was: body.was }, { items: stored === null ? [] : JSON.parse(stored) });
+  const { stored, items } = await menuToSave(context.env.DB, location, await readJson(context.request, SETTINGS_BODY_BYTES));
   const change = await menusChange(context.env.DB, location, items, session.user.id);
   await context.env.DB.batch([
     replaceMenuStatement(context.env.DB, location, stored, JSON.stringify(items), session.user.id),
@@ -711,8 +807,8 @@ export function settingsRoutes(router: Router<ApiContext>): void {
   router.put("/appearance", saveAppearance);
   router.put("/appearance/layouts", saveLayouts);
 router.get("/appearance/preview-pages", previewPages);
-  router.put("/appearance/preview", keepPreviewDraft);
-  router.delete("/appearance/preview", dropPreviewDraft);
+  router.put("/appearance/preview/:draft", keepPreviewDraft);
+  router.delete("/appearance/preview/:draft", dropPreviewDraft);
   router.put("/menus/:location", saveMenu);
   installDetailsRoutes(router);
   redirectRoutes(router);

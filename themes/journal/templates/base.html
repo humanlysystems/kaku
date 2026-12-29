@@ -2,7 +2,7 @@
 <div class="page">
 <div class="frame">
 <header class="site-header">
-<a class="site-mark" href="/" aria-label="{{site.title}}, home"><span class="site-initials">{{#if site.icon}}<img src="{{site.icon.url}}" alt="" width="44" height="44">{{else}}{{site.initials}}{{/if}}</span><span class="site-name" aria-hidden="true">{{site.title}}</span></a>
+<a class="site-mark" href="/" aria-label="{{#unless site.icon}}{{site.initials}}, {{/unless}}{{site.title}}, home"><span class="site-initials">{{#if site.icon}}<img src="{{site.icon.url}}" alt="" width="44" height="44">{{else}}{{site.initials}}{{/if}}</span><span class="site-name" aria-hidden="true">{{site.title}}</span></a>
 {{#if menus.headerShown}}
 <nav class="menu-desktop" aria-label="Main"><ul>{{> header-menu}}</ul></nav>
 <details class="menu-phone">

@@ -11,6 +11,8 @@
 // plain end record. An archive inside the plain limits is written exactly as plain ZIP, so it opens
 // everywhere.
 
+import { crc32 } from "../lib/crc32";
+
 const LOCAL_HEADER = 0x04034b50;
 const DATA_DESCRIPTOR = 0x08074b50;
 const CENTRAL_HEADER = 0x02014b50;
@@ -27,24 +29,6 @@ const VERSION_ZIP64 = 45;
 export const ZIP32_LIMIT = 0xffff_ffff;
 /** A 16-bit file count holding this says the real count is in the ZIP64 end record. */
 export const ZIP16_LIMIT = 0xffff;
-
-// The table CRC stays because wrangler.jsonc does not turn on nodejs_compat, so node:zlib's crc32 is
-// not available to the Worker.
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let index = 0; index < 256; index++) {
-    let value = index;
-    for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-    table[index] = value >>> 0;
-  }
-  return table;
-})();
-
-function updateCrc(crc: number, bytes: Uint8Array): number {
-  let value = crc ^ 0xffffffff;
-  for (let index = 0; index < bytes.length; index++) value = CRC_TABLE[(value ^ bytes[index]!) & 0xff]! ^ (value >>> 8);
-  return (value ^ 0xffffffff) >>> 0;
-}
 
 /** MS-DOS date and time, which ZIP headers use. */
 function dosDateTime(date: Date): { time: number; day: number } {
@@ -230,7 +214,7 @@ export class ZipWriter {
     let crc = 0;
     let size = 0;
     if (content instanceof Uint8Array) {
-      crc = updateCrc(crc, content);
+      crc = crc32(content, crc);
       size = content.length;
       await this.write(content);
     } else {
@@ -238,7 +222,7 @@ export class ZipWriter {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        crc = updateCrc(crc, value);
+        crc = crc32(value, crc);
         size += value.length;
         await this.write(value);
       }

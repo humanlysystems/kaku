@@ -54,11 +54,11 @@ npx playwright install chromium webkit
 npm run test:e2e
 ```
 
-One engine at a time takes about two minutes: `npm run test:e2e -- --project=chromium`. The comment test asks Cloudflare to check its published test token, so it needs the internet. Run these tests after a change to a screen, to publishing or to a theme.
+One engine at a time takes about four minutes: `npm run test:e2e -- --project=chromium`. The comment test asks Cloudflare to check its published test token, so it needs the internet. Run these tests after a change to a screen, to publishing or to a theme.
 
 ## Speed
 
-`npm run benchmark` times everyday actions, such as publishing a post or changing the theme, on local sites with 10, 100 and 1,000 posts, and `npm run benchmark -- 3000` on another size. It takes about a minute and needs what the browser tests need, apart from the browsers. Compare its numbers with those of the commit before yours on the same computer. They leave out the distance to Cloudflare.
+`npm run benchmark` times everyday actions, such as publishing a post or changing the theme, on local sites with 10, 100 and 1,000 posts, and `npm run benchmark -- 3000` on another size. `--samples 30` measures every action 30 times, `--json numbers.json` keeps the numbers, and `KAKU_BENCHMARK_ROOT` names another built copy of Kaku to measure with the same script. It takes a few minutes and needs what the browser tests need, apart from the browsers. Compare its numbers with those of the commit before yours on the same computer. They leave out the distance to Cloudflare.
 
 ## Theme pictures
 

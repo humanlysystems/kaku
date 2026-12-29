@@ -103,32 +103,16 @@
 .ap-swatch-input:checked + .ap-swatch-dot { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--strong); }
 .ap-swatch-input:focus-visible + .ap-swatch-dot { outline: 2px solid var(--focus); outline-offset: 4px; }
 
-.ap-style-preview { padding: 16px; border-radius: 10px; background: var(--tp-bg); color: var(--tp-ink); display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 1px var(--line-soft); }
-.ap-style-preview-paper { box-shadow: none; }
-.ap-style-preview-title { font-size: 22px; font-weight: 700; line-height: 1.2; }
-.ap-style-preview-meta { font-size: 11px; opacity: 0.7; }
-.ap-style-preview-body { font-size: 15px; line-height: 1.6; }
-.ap-size-small .ap-style-preview-title { font-size: 20px; }
-.ap-size-small .ap-style-preview-body { font-size: 14px; }
-.ap-size-large .ap-style-preview-title { font-size: 25px; }
-.ap-size-large .ap-style-preview-body { font-size: 17px; }
-.ap-style-preview-link { color: var(--tp-accent); text-decoration: underline; }
-.ap-font-charter { font-family: var(--font-writing); }
-.ap-font-ibm-plex-sans { font-family: var(--font-ui); }
-.ap-font-playfair-display { font-family: "Playfair Display", Georgia, serif; }
-.ap-font-bodoni-moda { font-family: "Bodoni Moda", Didot, Georgia, serif; }
-.ap-font-lora { font-family: Lora, Georgia, serif; }
-.ap-font-jost { font-family: Jost, var(--font-ui); }
-.ap-font-georgia { font-family: Georgia, serif; }
-.ap-font-courier-prime { font-family: "Courier Prime", "Courier New", var(--font-mono); }
-.ap-font-system { font-family: -apple-system, system-ui, sans-serif; }
-
 /* Menus tab. */
 .ap-menu { list-style: none; margin: 0; padding: 0; }
 .ap-menu > :last-child { border-bottom: 0; }
 .ap-menu-row { position: relative; background: var(--panel); }
 .ap-menu-child { margin-left: 36px; }
 .ap-menu-item { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ap-menu-problem { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; font-weight: 500; line-height: 1.45; color: var(--warn); }
+.ap-menu-problem svg { flex: none; margin-top: 2px; }
+.ap-menu-fix { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ap-menu-fix .set-row-btn { min-height: 32px; }
 .ap-menu-actions { display: flex; align-items: center; gap: 2px; }
 .ap-grip { display: flex; align-items: center; justify-content: center; width: 24px; height: 32px; flex-shrink: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: grab; touch-action: none; }
 .ap-grip:hover { background: var(--muted-soft); }
@@ -289,17 +273,3 @@
 .ap-frame-colour-black { --swatch: #1d1d1f; }
 .ap-swatch-dot.ap-frame-colour-white { box-sizing: border-box; border: 1px solid var(--line-strong); }
 .ap-swatch-dot.ap-frame-colour-cream { box-sizing: border-box; border: 1px solid #a39878; }
-.ap-style-preview-figure { align-self: center; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; width: 170px; }
-.ap-style-preview-photo { display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; background: var(--swatch); }
-.ap-style-preview-photo-none { background: none; }
-.ap-style-preview-photo-thin { padding: 1px; }
-.ap-style-preview-photo-wide { padding: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
-.ap-style-preview-photo-polaroid { padding: 8px 8px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
-.ap-style-preview-photo-polaroid:not(:has(.ap-style-preview-caption)) { padding-bottom: 28px; }
-.ap-style-preview-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; background: #eef0f2; color: #636366; font-size: 11px; }
-/* The sample is drawn on the theme's own page and frame, so its colours do not follow the admin's light or dark. */
-.ap-style-preview-caption { padding: 4px 0 10px; text-align: center; font-family: var(--font-writing); font-size: 13px; font-style: italic; color: #3a3a3c; }
-.ap-frame-colour-black .ap-style-preview-caption { color: #f2f2f7; }
-/* Under the frame the caption keeps its look and only moves out of the band. */
-.ap-style-preview-caption-under { padding: 0; color: inherit; }
-.ap-style-preview-justify .ap-style-preview-body { text-align: justify; hyphens: auto; }

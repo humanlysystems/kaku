@@ -3,6 +3,9 @@
 
 import { homeFollowsTheme, themeHome } from "./home";
 import type { Section, SettingsGroups, ThemeChoices, ThemeKey, ThemeName } from "../src/db/settings";
+import { isKakuFont } from "../src/fonts/catalogue";
+import { fitStyles, type StyleChoices } from "../src/render/theme-style";
+import { fitThemeOptions } from "../src/render/theme-options";
 import type { ThemeLayout, ThemeManifest } from "../src/render/types";
 import iki from "./iki/theme.json";
 import ma from "./ma/theme.json";
@@ -74,19 +77,28 @@ export function nearestLayout(manifest: ThemeManifest, layoutId: string): string
   return manifest.layouts.find((layout) => layout.kind === kind)?.id ?? manifest.layouts[0]?.id ?? layoutId;
 }
 
+/** An owner's own colours and type, without what the theme or the site no longer has. */
+export const stylesIn = (manifest: ThemeManifest, styles: StyleChoices | undefined, uploadedFonts: readonly string[]): StyleChoices | undefined =>
+  fitStyles(styles, manifest.style, (family) => isKakuFont(family) || uploadedFonts.includes(family) || [...manifest.fonts.heading, ...manifest.fonts.body].includes(family));
+
 /**
  * The style choices with each one `manifest` does not offer replaced by the theme's first (its default
- * colour mode). Uploaded fonts work in every theme, so one of `uploadedFonts` stays.
+ * colour mode). Kaku's fonts and uploaded fonts work in every theme, so those stay.
  */
 export function fitAppearance(appearance: SettingsGroups["appearance"], manifest: ThemeManifest, uploadedFonts: readonly string[] = []): SettingsGroups["appearance"] {
   const offers = (list: readonly string[], value: string) => list.some((item) => item.toLowerCase() === value.toLowerCase());
-  const font = (list: readonly string[], value: string) => (list.includes(value) || uploadedFonts.includes(value) ? value : (list[0] ?? value));
+  const font = (list: readonly string[], value: string) => (list.includes(value) || uploadedFonts.includes(value) || isKakuFont(value) ? value : (list[0] ?? value));
+  const { styles, themeOptions, ...rest } = appearance;
+  const fitted = stylesIn(manifest, styles, uploadedFonts);
+  const options = fitThemeOptions(themeOptions, manifest.options);
   return {
-    ...appearance,
+    ...rest,
     mode: (manifest.modes as readonly string[]).includes(appearance.mode) ? appearance.mode : manifest.defaultMode,
     accent: offers(manifest.accents, appearance.accent) ? appearance.accent : (manifest.accents[0] ?? appearance.accent),
     headingFont: font(manifest.fonts.heading, appearance.headingFont),
     bodyFont: font(manifest.fonts.body, appearance.bodyFont),
+    ...(fitted ? { styles: fitted } : {}),
+    ...(options ? { themeOptions: options } : {}),
   };
 }
 
@@ -126,8 +138,10 @@ export function readingInTheme(reading: SettingsGroups["reading"], { from, to, k
 export function settingsInTheme<T extends Pick<SettingsGroups, "appearance" | "reading">>(settings: T, theme: ThemeKey, change: ThemeChange = { from: manifestFor(settings.appearance.theme), to: manifestFor(theme) }): T {
   if (settings.appearance.theme === theme) return settings;
   const { to, kept, uploadedFonts } = change;
-  const { mode, accent, headingFont, bodyFont } = kept ?? { mode: to.defaultMode, accent: to.accents[0]!, headingFont: to.fonts.heading[0]!, bodyFont: to.fonts.body[0]! };
-  return { ...settings, appearance: fitAppearance({ ...settings.appearance, theme, mode, accent, headingFont, bodyFont }, to, uploadedFonts), reading: readingInTheme(settings.reading, change) };
+  // The styles and options belong to the theme being left, so none of them follow into the new one.
+  const { styles: _styles, themeOptions: _options, ...ownNothing } = settings.appearance;
+  const { mode, accent, headingFont, bodyFont, styles, themeOptions }: Omit<ThemeChoices, "layouts"> = kept ?? { mode: to.defaultMode, accent: to.accents[0]!, headingFont: to.fonts.heading[0]!, bodyFont: to.fonts.body[0]! };
+  return { ...settings, appearance: fitAppearance({ ...ownNothing, theme, mode, accent, headingFont, bodyFont, ...(styles ? { styles } : {}), ...(themeOptions ? { themeOptions } : {}) }, to, uploadedFonts), reading: readingInTheme(settings.reading, change) };
 }
 
 /** Keeps only the options the layout declares, with values from its fixed set. */

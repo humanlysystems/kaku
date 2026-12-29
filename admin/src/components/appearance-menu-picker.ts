@@ -27,8 +27,11 @@ async function publishedEntries(type: "page" | "post"): Promise<Choice[]> {
 
 const optionGroup = (label: string, choices: Choice[]) => (choices.length ? h("optgroup", { label }, choices.map((choice) => h("option", { value: choice.url, "data-label": choice.label }, `${choice.label} (${choice.url})`))) : null);
 
-/** Resolves the new item, or null when the dialog is cancelled, or `mayOpen` says no once the pages and posts were read. */
-export async function openMenuPicker(sections: { name: string; path: string }[], mayOpen: () => boolean): Promise<Choice | null> {
+/**
+ * Resolves the new item, or null when the dialog is cancelled, or `mayOpen` says no once the pages and posts were read.
+ * With `label` it chooses another page for the item called that.
+ */
+export async function openMenuPicker(sections: { name: string; path: string }[], mayOpen: () => boolean, label?: string): Promise<Choice | null> {
   const stillHere = screenGuard();
   const [pages, posts] = await Promise.all([publishedEntries("page").catch(() => null), publishedEntries("post").catch(() => null)]);
   if (!stillHere() || !mayOpen()) return null;
@@ -43,16 +46,16 @@ export async function openMenuPicker(sections: { name: string; path: string }[],
       optionGroup("Recent posts", posts ?? []),
       h("option", { value: CUSTOM }, "Another address…"),
     );
-    const label = textField("Label", "", { max: LABEL_MAX, required: true });
+    const labelField = textField("Label", label ?? "", { max: LABEL_MAX, required: true });
     const address = textField("Address", "", { max: URL_MAX, placeholder: "/now or https://example.com", hint: "A path on this site, or a full address." });
     const error = h("p", { class: "field-error", role: "alert", hidden: true });
-    let labelEdited = false;
-    label.input.addEventListener("input", () => (labelEdited = true));
+    let labelEdited = label !== undefined;
+    labelField.input.addEventListener("input", () => (labelEdited = true));
 
     const sync = () => {
       const custom = select.value === CUSTOM;
       address.element.hidden = !custom;
-      if (!labelEdited) label.input.value = custom ? "" : (select.selectedOptions[0]?.dataset.label ?? "");
+      if (!labelEdited) labelField.input.value = custom ? "" : (select.selectedOptions[0]?.dataset.label ?? "");
     };
     select.addEventListener("change", sync);
 
@@ -69,20 +72,20 @@ export async function openMenuPicker(sections: { name: string; path: string }[],
         onsubmit: (event: SubmitEvent) => {
           event.preventDefault();
           const url = select.value === CUSTOM ? address.input.value.trim() : select.value;
-          const text = label.input.value.trim();
+          const text = labelField.input.value.trim();
           const problem = !text ? "Give the item a label." : !url ? "Enter the address the item links to." : null;
           error.hidden = !problem;
           error.textContent = problem ?? "";
           if (!problem) close({ label: text, url });
         },
       },
-      h("h2", { class: "dialog-title", id: titleId }, "Add menu item"),
+      h("h2", { class: "dialog-title", id: titleId }, label === undefined ? "Add menu item" : "Choose another page"),
       h("div", { class: "fld" }, h("label", { for: selectId }, "Link to"), select),
-      label.element,
+      labelField.element,
       address.element,
       pages && posts ? null : h("p", { class: "hint" }, "Pages and posts could not be loaded. Sections and other addresses still work."),
       error,
-      h("div", { class: "dialog-actions" }, button("Cancel", () => close(null), { kind: "btn2" }), button("Add item", () => undefined, { type: "submit" })),
+      h("div", { class: "dialog-actions" }, button("Cancel", () => close(null), { kind: "btn2" }), button(label === undefined ? "Add item" : "Change link", () => undefined, { type: "submit" })),
     );
     dialog.append(form);
     dialog.addEventListener("cancel", () => close(null));

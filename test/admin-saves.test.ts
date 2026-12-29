@@ -1,19 +1,21 @@
 // The admin's own save code against the real API: what two people with the same screen open do to each
 // other, and what one person's saves in a row do.
 
+import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiConfig, ApiError } from "#admin/api";
+import { itemsFromRows, rowsFromItems } from "#admin/components/appearance-menu-model";
 import { AppearanceStore } from "#admin/components/appearance-state";
 import { scheduleZone } from "#admin/components/editor-schedule";
 import { saveSettings } from "#admin/components/settings-save";
 import { session } from "#admin/session";
 import type { SettingsGroups } from "../src/db/settings";
-import { call, signedInAs } from "./helpers";
+import { call, interleaved, settleSite, signedInAs } from "./helpers";
 
 /** Sends the admin's requests to the Worker as the person this cookie belongs to. */
 function useAdminAs(cookie: string): void {
   apiConfig.base = "/ctrl/api";
-  vi.stubGlobal("fetch", (path: string, init: { method: string; body?: string }) => call(path, { method: init.method, cookie, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}) }));
+  vi.stubGlobal("fetch", vi.fn((path: string, init: { method: string; body?: string }) => call(path, { method: init.method, cookie, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}) })));
 }
 
 const statusOf = (saving: Promise<unknown>): Promise<number> => saving.then(() => 200, (error: unknown) => (error instanceof ApiError ? error.status : 0));
@@ -123,6 +125,84 @@ describe("saving from the admin", () => {
       expect(await stored()).toBe(after);
       expect(store.dirty()).toBe(false);
     }
+  });
+
+  describe("everything in Appearance with one Save changes", () => {
+    const header = (label: string) => ({ header: [{ label, url: "/blog", children: [] }], footer: [] });
+    const lastOp = async () => (await env.DB.prepare("SELECT MAX(seq) AS seq FROM site_ops").first<{ seq: number }>())!.seq;
+    /** A screen with another theme, layout and header menu, not saved yet. */
+    async function changedScreen(label: string): Promise<AppearanceStore> {
+      const store = await AppearanceStore.load();
+      store.switchTheme(store.appearance.theme === "night" ? "iki" : "night");
+      const section = store.sections[0]!;
+      Object.assign(section, { layout: store.theme.layouts[1]!.id, layoutOptions: {}, showDates: !section.showDates });
+      store.menus.header = rowsFromItems(header(label).header);
+      return store;
+    }
+
+    it("is one request, one operation and one build", async () => {
+      useAdminAs(await signedInAs("one-save@site.example", "owner"));
+      const store = await changedScreen("Together");
+      const before = await lastOp();
+      const send = vi.mocked(fetch);
+      send.mockClear();
+      expect(await statusOf(store.save())).toBe(200);
+      expect(send.mock.calls.map(([path, init]) => `${init!.method} ${String(path)}`)).toEqual(["PUT /ctrl/api/appearance"]);
+      expect(store.dirty()).toBe(false);
+      const { results: jobs } = await env.DB.prepare("SELECT j.id FROM site_ops o JOIN publish_jobs j ON j.op_seq = o.seq WHERE o.seq > ?").bind(before).all();
+      expect([(await lastOp()) - before, jobs.length]).toEqual([1, 1]);
+      await settleSite();
+      const page = await (await call("/")).text();
+      expect(page).toContain(`data-theme="${store.appearance.theme}"`);
+      expect(page).toContain(">Together<");
+      const stored = await AppearanceStore.load();
+      expect(stored.sections[0]).toEqual(store.sections[0]);
+    });
+
+    it("stores nothing at all when another person has changed one part", async () => {
+      const cookie = await signedInAs("whole-or-nothing@site.example", "owner");
+      const other = await signedInAs("menu-between@site.example", "owner");
+      useAdminAs(cookie);
+      const store = await changedScreen("Mine");
+      expect((await call("/ctrl/api/menus/header", { method: "PUT", cookie: other, body: { items: header("Theirs").header } })).status).toBe(200);
+      const before = await lastOp();
+      expect(await statusOf(store.save())).toBe(409);
+      const stored = await AppearanceStore.load();
+      expect(stored.appearance.theme).toBe(store.saved.appearance.theme);
+      expect(stored.sections).toEqual(store.saved.sections);
+      expect(itemsFromRows(stored.menus.header)).toEqual(header("Theirs").header);
+      expect(await lastOp()).toBe(before);
+      // Nothing typed is lost: the screen still holds it, unsaved.
+      expect(itemsFromRows(store.menus.header)).toEqual(header("Mine").header);
+      expect(store.dirty()).toBe(true);
+    });
+
+    it("stores nothing when another person's change lands in the middle of the save", async () => {
+      const cookie = await signedInAs("middle-of-save@site.example", "owner");
+      const other = await signedInAs("lands-in-between@site.example", "owner");
+      useAdminAs(cookie);
+      const { appearance } = await AppearanceStore.load();
+      const body = { textSize: appearance.textSize === "large" ? "small" : "large", menus: { header: { items: header("Late").header } } };
+      expect(await interleaved("PUT", "/appearance", cookie, body, () => call("/ctrl/api/menus/header", { method: "PUT", cookie: other, body: { items: header("First").header } }))).toBe(409);
+      const stored = await AppearanceStore.load();
+      expect(stored.appearance.textSize).toBe(appearance.textSize);
+      expect(itemsFromRows(stored.menus.header)).toEqual(header("First").header);
+    });
+
+    it("leaves another person's style alone when only a menu or a layout changed", async () => {
+      const cookie = await signedInAs("only-menu@site.example", "owner");
+      const other = await signedInAs("only-style@site.example", "owner");
+      useAdminAs(cookie);
+      const store = await AppearanceStore.load();
+      const textSize = store.appearance.textSize === "large" ? "small" : "large";
+      expect((await call("/ctrl/api/appearance", { method: "PUT", cookie: other, body: { textSize } })).status).toBe(200);
+      store.menus.footer = rowsFromItems([{ label: "Colophon", url: "/colophon", children: [] }]);
+      store.sections[0]!.showCovers = !store.sections[0]!.showCovers;
+      expect(await statusOf(store.save())).toBe(200);
+      const stored = await AppearanceStore.load();
+      expect(stored.appearance.textSize).toBe(textSize);
+      expect(itemsFromRows(stored.menus.footer)[0]!.label).toBe("Colophon");
+    });
   });
 
   it("keeps the site's time zone for publishing dates in step with Settings › General", async () => {

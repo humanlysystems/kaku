@@ -7,6 +7,7 @@ import { type Child, h } from "../dom";
 import { icon } from "../icons";
 import { href } from "../router";
 import { can } from "../session";
+import { sendUnsavedChanges } from "./appearance-preview-draft";
 import type { AppearanceStore } from "./appearance-state";
 import { settingsLink, themeColours } from "./appearance-parts";
 import { menuPlacesText, MODE_LABEL, singleModeLabel, type ThemeDefinition, type ThemeName, themeByName, themePreviewPath, THEMES } from "./appearance-themes";
@@ -193,8 +194,11 @@ const ZIP_MB = 10;
 
 /** The theme cards with their filter and search, and the bar that saves or undoes a picked theme. */
 function gallery(store: AppearanceStore, save: (control: HTMLButtonElement) => void): Child[] {
+  /** A picked theme is given to the server at once, so its pages are drawn by the time it is saved. The save works without it, so a failure stays quiet. */
+  const drawAhead = () => void sendUnsavedChanges(store.appearance.theme).catch(() => undefined);
   const pick = (card: ThemeCard) => {
     store.switchTheme(card.name);
+    drawAhead();
     update();
     // The pressed button is gone now; the next step is in the bar.
     bar.save.focus();
@@ -206,6 +210,7 @@ function gallery(store: AppearanceStore, save: (control: HTMLButtonElement) => v
   const undo = () => {
     const picked = cards.find((card) => card.name === store.appearance.theme);
     store.switchTheme(store.saved.appearance.theme);
+    drawAhead();
     update();
     picked?.use.focus();
   };

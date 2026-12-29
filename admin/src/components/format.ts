@@ -103,3 +103,6 @@ export function noteCounter(length: number): { text: string; state: "" | "warn" 
   if (left < 0) return { text: `${-left} over`, state: "over" };
   return { text: `${left} left`, state: left <= NOTE_LIMITS.warnLeft ? "warn" : "" };
 }
+
+/** Says which menus still link to a page that has just left the site; empty when none does. */
+export const stillLinked = (menus: string[]): string => (menus.length ? ` The ${menus.join(" and ")} ${menus.length === 1 ? "menu still links" : "menus still link"} to it.` : "");

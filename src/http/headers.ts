@@ -88,9 +88,10 @@ export const PREVIEW_HEADERS: Readonly<Record<string, string>> = { ...PUBLIC_HEA
 
 /**
  * The theme preview: the draft preview's headers, except that the admin on the same origin may show
- * it in a frame. No other site may, so it cannot be framed to trick a signed-in owner.
+ * it in a frame. No other site may, so it cannot be framed to trick a signed-in owner. It draws the
+ * site's forms, and nothing can be sent from them.
  */
-export const THEME_PREVIEW_HEADERS: Readonly<Record<string, string>> = { ...PREVIEW_HEADERS, "Content-Security-Policy": PREVIEW_HEADERS["Content-Security-Policy"]!.replace("frame-ancestors 'none'", "frame-ancestors 'self'") };
+export const THEME_PREVIEW_HEADERS: Readonly<Record<string, string>> = { ...PREVIEW_HEADERS, "Content-Security-Policy": PREVIEW_HEADERS["Content-Security-Policy"]!.replace("frame-ancestors 'none'", "frame-ancestors 'self'").replace("form-action 'self'", "form-action 'none'") };
 
 /** Files a visitor downloads but the site never runs, such as PDFs. */
 export const SANDBOX_CSP = "sandbox";

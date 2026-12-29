@@ -10,6 +10,7 @@ import { checkComment, checkMessage, NO_SENDER } from "./forms/checks";
 import { eraseDiscarded } from "./forms/cleanup";
 import { notifyNewMessages, notifyWaitingComments } from "./forms/notify";
 import { livePointer } from "./publisher/pointer";
+import { expiredDraftsStatement } from "./db/appearance-drafts";
 import { isoBefore, nowIso } from "./lib/time";
 import { outboxCleanupStatement, redispatchStuckMail } from "./mail/outbox";
 import { deleteUnusedDrafts } from "./content/entries";
@@ -50,6 +51,7 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
       DB.prepare("DELETE FROM email_changes WHERE expires_at < ?").bind(isoBefore(KEEP.endedSessionsDays * DAY_MS)),
       DB.prepare("DELETE FROM audit_log WHERE at < ?").bind(isoBefore(KEEP.auditDays * DAY_MS)),
       outboxCleanupStatement(DB),
+      expiredDraftsStatement(DB),
     ]);
     await redispatchStuckMail(env, MAIL_REDISPATCH_AFTER_MS, PUBLISH.cronBatch);
     await recheckUnchecked(env);

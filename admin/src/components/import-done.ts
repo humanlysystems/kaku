@@ -55,11 +55,15 @@ function shortAddress(url: string, oldOrigin: string | null): string {
 /** "23 December 2026, 10:42", as the mockup writes when the import finished. */
 const finishedAt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** Everything in the file that is not in Kaku because of this import, as the Skipped group lists it. */
+const skippedCount = ({ found, report }: ImportView): number =>
+  found.skipped.reduce((sum, group) => sum + group.count, 0) + alreadyHereIn(found).count + (found.leftOut?.length ?? 0) + (report ? failedImages(report) : 0);
+
 function headline(view: ImportView): Child[] {
   const { report } = view;
   const finished = view.import.finishedAt;
   const minutes = view.import.startedAt && finished ? Math.max(1, Math.round((Date.parse(finished) - Date.parse(view.import.startedAt)) / 60_000)) : null;
-  const skipped = view.found.skipped.reduce((sum, group) => sum + group.count, 0) + (report ? failedImages(report) : 0);
+  const skipped = skippedCount(view);
   const status = view.import.status;
   const when = finished ? `${finishedAt.format(new Date(finished))}${minutes ? `, after ${plural(minutes, "minute")}` : ""}. ` : "";
   const counts = `${plural(report?.items.posts ?? 0, "post")} and ${plural(report?.items.pages ?? 0, "page")} are in Kaku${skipped > 0 ? `, and ${plural(skipped, "item")} ${skipped === 1 ? "was" : "were"} skipped` : ""}.`;
@@ -111,6 +115,8 @@ function skippedGroup(view: ImportView): HTMLElement | null {
     const more = alreadyHere.count - titles.length;
     rows.unshift(disclosure(`${alreadyHere.count} already here`, "An earlier import added these. They were left as they are.", more > 0 ? [...titles, `and ${more} more`] : titles));
   }
+  const leftOut = view.found.leftOut ?? [];
+  if (leftOut.length > 0) rows.unshift(disclosure(`${leftOut.length} left out`, "You chose to leave these out, because they may already be on your site.", leftOut));
   const failed = failedImages(report);
   // Every reason has its row, also one whose images are all past the listed ones.
   const byReason = new Map<string, typeof report.images.failed>(Object.keys(report.images.failedByReason).map((reason) => [reason, []]));
@@ -148,8 +154,7 @@ function skippedGroup(view: ImportView): HTMLElement | null {
     rows.push(h("div", { class: ["set-row", "imp-row-top-line"] }, h("span", { class: "set-hint" }, `${plural(failed, "image")} ${failed === 1 ? "was" : "were"} not copied`), retry));
   }
   if (rows.length === 0) return null;
-  const total = view.found.skipped.reduce((sum, group) => sum + group.count, 0) + alreadyHere.count + failed;
-  return importGroup(`Skipped, ${plural(total, "item")}`, rows, failed > 0 ? `Each skipped image is now a line with its description, linked to the picture on the old site. ${canRetry ? "Try again puts back each one it copies. To keep the others," : "To keep them,"} upload them in Media and add them in the editor.` : undefined);
+  return importGroup(`Skipped, ${plural(skippedCount(view), "item")}`, rows, failed > 0 ? `Each skipped image is now a line with its description, linked to the picture on the old site. ${canRetry ? "Try again puts back each one it copies. To keep the others," : "To keep them,"} upload them in Media and add them in the editor.` : undefined);
 }
 
 /** The Changed lists hold both kinds of entry. */
@@ -182,7 +187,7 @@ function redirectsGroup(view: ImportView): HTMLElement | null {
   if (total === 0) return null;
   const more = total - redirects.list.length;
   // A plain link: the browser downloads the file with the session cookie, as the API answers it.
-  const download = h("a", { class: "set-row-btn", href: `${apiConfig.base}/imports/${encodeURIComponent(view.import.id)}/redirects.csv`, download: "" }, "Download all as CSV");
+  const download = h("a", { class: "set-row-btn", href: `${apiConfig.base}/imports/${encodeURIComponent(view.import.id)}/redirects.csv` }, "Download all as CSV");
   return importGroup(
     "Redirects made",
     [

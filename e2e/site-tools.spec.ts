@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { WXR } from "../test/import-fixtures";
 import { acceptInvite, expect, test, toast, visit, visitorDoesNotSee, visitorGets, visitorSees } from "./site";
 
@@ -50,6 +51,9 @@ test("a WordPress export is imported, checked first, and its posts are on the si
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Start import" }).click();
   await expect(page.getByRole("link", { name: "View posts" })).toBeVisible({ timeout: 30_000 });
+  const redirects = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download all as CSV" }).click();
+  expect(readFileSync(await (await redirects).path(), "utf8")).toContain("slow-mornings");
   await page.getByRole("link", { name: "View posts" }).click();
   await expect(page.getByText("Notes on slow mornings").first()).toBeVisible();
   const { entries } = await admin.send<{ entries: { title: string; live_path: string | null }[] }>("GET", "/entries?type=post&status=published");
@@ -64,9 +68,13 @@ test("the export holds every entry and picture", async ({ site, admin, page, con
   await admin.write({ type: "post", title: "Bread", text: "Flour and water.", cover_media_id: cover });
   await admin.write({ type: "page", title: "About me", text: "I bake.", publish: false });
   await page.goto(`${site.origin}/ctrl/tools/export`);
+  // The browser saves the file itself: nothing of the zip passes through the page.
+  await page.evaluate(() => { URL.createObjectURL = () => { throw new Error("The page held the zip."); }; });
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download zip" }).click();
-  const archive = await (await download).path();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^kaku-export-\d{4}-\d\d-\d\d\.zip$/);
+  const archive = await file.path();
   // Read with the system's own tool, which also shows that others can open the file.
   const unzip = (...options: string[]) => execFileSync("unzip", options, { encoding: "latin1", maxBuffer: 50 * 1024 * 1024 });
   const files = unzip("-Z1", archive).split("\n");

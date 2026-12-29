@@ -19,7 +19,7 @@ interface View {
   found: { categories: { name: string }[] };
   options: { sections: { value: string; label: string }[]; users: { id: string; you: boolean }[] } | null;
   report: {
-    items: { live: number };
+    items: { live: number; total: number; added: number };
     comments: number;
     commentsSkipped: { reason: string; type?: string; count: number }[];
     sections: { existing: string[]; created: string[] };
@@ -39,7 +39,7 @@ async function uploaded(cookie: string, text: string): Promise<{ id: string; vie
   return { id, view, me: view.options!.users.find((user) => user.you)!.id };
 }
 
-async function start(cookie: string, id: string, view: View, me: string, choices: Partial<{ sections: Record<string, string>; copyImages: boolean; importComments: boolean; status: string }> = {}): Promise<void> {
+async function start(cookie: string, id: string, view: View, me: string, choices: Partial<{ sections: Record<string, string>; copyImages: boolean; importComments: boolean; status: string; leaveOut: number[] }> = {}): Promise<void> {
   const sections = choices.sections ?? Object.fromEntries(view.found.categories.map((category) => [category.name, view.options!.sections[0]!.value]));
   const response = await call(`/ctrl/api/imports/${id}/start`, { cookie, body: { authors: { alex: me }, copyImages: false, importComments: false, status: "keep", ...choices, sections } });
   expect(response.status).toBe(200);
@@ -115,6 +115,47 @@ describe("an import's run", () => {
     const found = (view as unknown as { found: { posts: { published: number }; pages: { published: number } } }).found;
     expect(found.posts.published).toBe(0);
     expect(found.pages.published).toBe(1);
+  });
+
+  it("asks about an older import's draft with the same title, and leaves out only what the owner says", async () => {
+    const owner = await signedInAs("import-matches@example.com", "owner");
+    // A draft kept no date from its file, so once its identity is unknown only the title is left.
+    const text = exportFor("match", (wxr) => wxr.replace("<title>A draft</title>", "<title>Draft strategy</title>"));
+    const first = await uploaded(owner, text);
+    await start(owner, first.id, first.view, first.me);
+    expect(await drain(first.id)).toBe("done");
+    await env.DB.prepare("UPDATE import_items SET source_ref = NULL WHERE import_id = ?").bind(first.id).run();
+    const entries = async () => (await env.DB.prepare("SELECT e.id, e.title, e.version FROM entries e WHERE e.title = 'Draft strategy' AND e.deleted_at IS NULL ORDER BY e.created_at").all<{ id: string; title: string; version: number }>()).results;
+    const [older] = await entries();
+    expect(older).toBeDefined();
+
+    // The same file with one more post, as a newer export has: the published items are recognised by their date.
+    const newer = text.replace(/<item>(?=\s*<title>Draft strategy)/, `<item><title>Another draft</title><wp:post_id>9001</wp:post_id><wp:post_name></wp:post_name><wp:post_date_gmt>2024-05-01 07:00:00</wp:post_date_gmt><wp:status>draft</wp:status><wp:post_type>post</wp:post_type><content:encoded><![CDATA[<p>New.</p>]]></content:encoded></item><item>`);
+    interface Found { posts: { drafts: number }; mayBeHere: { seq: number; title: string; here: { entryId: string; isDraft: boolean } }[]; leftOut?: string[] }
+    const foundIn = (view: View) => (view as unknown as { found: Found }).found;
+    const again = await uploaded(owner, newer);
+    expect(foundIn(again.view).posts.drafts).toBe(2);
+    expect(foundIn(again.view).mayBeHere).toMatchObject([{ title: "Draft strategy", status: "draft", here: { entryId: older!.id, isDraft: true } }]);
+    const { seq } = foundIn(again.view).mayBeHere[0]!;
+
+    const refused = await call(`/ctrl/api/imports/${again.id}/start`, { cookie: owner, body: { authors: { alex: again.me }, sections: Object.fromEntries(again.view.found.categories.map(({ name }) => [name, again.view.options!.sections[0]!.value])), status: "keep", leaveOut: [seq === 0 ? 1 : 0] } });
+    expect(refused.status).toBe(400);
+    await start(owner, again.id, again.view, again.me, { leaveOut: [seq] });
+    expect(await drain(again.id)).toBe("done");
+    expect(await entries()).toEqual([older]);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE title = 'Another draft'").first<{ n: number }>())!.n).toBe(1);
+    const done = await json<View>(await call(`/ctrl/api/imports/${again.id}`, { cookie: owner }));
+    expect(foundIn(done)).toMatchObject({ posts: { drafts: 1 }, leftOut: ["Draft strategy"] });
+    expect(done.report!.items).toMatchObject({ total: 1, added: 1 });
+
+    // Importing it too is the choice nobody has to make: the older draft stays as it is beside the new one.
+    const both = await uploaded(owner, newer);
+    expect(foundIn(both.view).mayBeHere).toHaveLength(1);
+    await start(owner, both.id, both.view, both.me);
+    expect(await drain(both.id)).toBe("done");
+    const now = await entries();
+    expect(now).toHaveLength(2);
+    expect(now).toContainEqual(older);
   });
 
   it("imports a password-protected page as a draft and lists it in the report", async () => {

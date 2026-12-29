@@ -69,6 +69,8 @@ describe("an import's Done screen", () => {
     const again = { ...state, found: { ...state.found, alreadyHere: { count: 3, titles: ["Harbour", ""] } } };
     const text = (await done(again)).textContent!;
     for (const part of ["Skipped, 3 items", "3 already here", "They were left as they are.", "Harbour", "(untitled)", "and 1 more"]) expect(text).toContain(part);
+    const chosen = (await done({ ...state, found: { ...state.found, leftOut: ["Draft strategy"] } })).textContent!;
+    for (const part of ["Skipped, 1 item", "1 left out", "You chose to leave these out", "Draft strategy"]) expect(chosen).toContain(part);
   });
 
   it("counts all images that were not copied, with a row for each reason and what the list leaves out", async () => {

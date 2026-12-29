@@ -12,7 +12,7 @@ import { asBody, oneOf } from "../http/validate";
 import { readCloudflareToken } from "../lib/cloudflare-analytics";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
-import { sendJob } from "../publisher/ops";
+import { IS_REDRAW_SQL, sendJob } from "../publisher/ops";
 import { servedPaths } from "../publisher/serve";
 import { type ApiContext, auditFor, requireCapability } from "./context";
 import { DASHBOARD_PERIODS, type DashboardPeriod, dashboardInsights, recordSeoScore } from "./dashboard-insights";
@@ -146,6 +146,24 @@ async function retryUpdates(context: ApiContext): Promise<Response> {
   return json({ ok: true }, 202);
 }
 
+const UPDATE_STAGE: Record<string, "updating" | "failed" | "live"> = { waiting: "updating", building: "updating", failed: "failed" };
+
+/**
+ * Whether visitors already get what was saved: for the update a save started (`?job=`), or for the newest
+ * one after a reload. A save that joined a waiting update has no row of its own, and one that a newer update
+ * replaced goes live with that one, so both read as the newest. A failure that a later update made good is over.
+ * The redraw after an update of Kaku changes nothing anybody saved, so it counts only once it has given up.
+ */
+async function updateStage(context: ApiContext): Promise<Response> {
+  requireCapability(context, "write_own");
+  const asked = new URL(context.request.url).searchParams.get("job") ?? "";
+  const job = await context.env.DB
+    .prepare(`SELECT CASE WHEN status = 'failed' AND NOT (${STILL_FAILED}) THEN 'done' ELSE status END AS status FROM publish_jobs WHERE status != 'superseded' AND (status = 'failed' OR NOT ${IS_REDRAW_SQL}) ORDER BY id = ? DESC, op_seq DESC LIMIT 1`)
+    .bind(asked)
+    .first<{ status: string }>();
+  return json({ stage: UPDATE_STAGE[job?.status ?? ""] ?? "live" });
+}
+
 /** The daily cron run's record of this month's SEO score, from the same facts the dashboard reads. */
 export async function recordMonthlySeoScore(env: Env, now: number): Promise<void> {
   const db = env.DB;
@@ -162,4 +180,5 @@ export function dashboardRoutes(router: Router<ApiContext>): void {
   router.get("/dashboard", dashboard);
   router.put("/dashboard/guide", saveGuide);
   router.post("/dashboard/retry", retryUpdates);
+  router.get("/update-stage", updateStage);
 }

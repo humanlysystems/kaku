@@ -8,7 +8,7 @@
 @font-face{font-family:"Jost";font-style:normal;font-weight:500;font-display:swap;src:url("fonts/jost-latin-500-normal.woff2") format("woff2")}
 
 :root{
---ma-bg:#FFFFFF;--ma-ink:#111111;--ma-muted:#6B6B6B;--ma-line:#E6E6E6;--ma-slot:#EEF1F2;
+--ma-bg:#FFFFFF;--ma-ink:#111111;--ma-muted:#6B6B6B;--ma-line:#E6E6E6;--ma-slot:#EEF1F2;--ma-field:#FFFFFF;
 --ma-accent:var(--accent,#111111);
 --ma-heading:var(--font-heading,"Jost"),"Jost",system-ui,sans-serif;
 --ma-body:var(--font-body,"Jost"),"Jost",system-ui,sans-serif;
@@ -372,7 +372,7 @@ p.label{margin:0}
 .comments,.comment-form,.contact-form,.support,.newsletter{
   --form-size:calc(15px * var(--ma-scale));
   --form-text:var(--ma-ink);--form-muted:var(--ma-muted);--form-line:var(--ma-line);
-  --form-field-bg:#FFFFFF;--form-field-border:#BDBDBD;--form-radius:var(--ma-radius);--form-field-height:48px;
+  --form-field-bg:var(--ma-field);--form-field-border:#BDBDBD;--form-radius:var(--ma-radius);--form-field-height:48px;
   --form-button-bg:var(--ma-ink);--form-button-text:var(--ma-bg);--form-button-radius:var(--ma-radius);
   --form-badge-bg:var(--ma-ink);--form-badge-text:var(--ma-bg);
   --form-title-font:var(--ma-heading);--form-title-weight:300;--form-body-font:var(--ma-body);--form-ui-font:var(--ma-body);

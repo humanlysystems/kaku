@@ -14,6 +14,25 @@ const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;"
 
 export const escapeHtml = (value: string): string => value.replace(/[&<>"'`]/g, (character) => ESCAPES[character] ?? character);
 
+/** Letters in a row from which a word may break: wider than a phone in the large type of a title. Scripts that break anywhere are left out. */
+const LONG_WORD = /[^\s\p{Ideographic}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]{20,}/gu;
+/** Up to eight characters, each with its accents and joined emoji. */
+const WORD_PIECE = /(?:[^](?:[\p{M}\p{Emoji_Modifier}]|\u200d[^])*){1,8}/gu;
+
+/**
+ * Escapes text that stands between tags, and gives a very long word or address places to break. Without them it makes the
+ * page wider than a phone, in every theme. Text without such a word is written as escapeHtml writes it.
+ */
+export function escapeText(value: string): string {
+  let out = "";
+  let from = 0;
+  for (const { 0: word, index } of value.matchAll(LONG_WORD)) {
+    out += escapeHtml(value.slice(from, index)) + word.match(WORD_PIECE)!.map(escapeHtml).join("<wbr>");
+    from = index + word.length;
+  }
+  return out + escapeHtml(value.slice(from));
+}
+
 type HtmlValue = SafeHtml | string | number | boolean | null | undefined | readonly HtmlValue[];
 
 function renderValue(value: HtmlValue): string {

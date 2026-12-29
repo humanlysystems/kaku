@@ -8,6 +8,7 @@
 @font-face { font-family: "Spectral"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/spectral-latin-600-normal.woff2") format("woff2"); }
 
 :root {
+  --shade: #241B3A;
   color-scheme: light;
   --bg: #FFFFFF;
   --text: #241B3A;
@@ -27,12 +28,13 @@
   --mark: #E3F2EC;
   --surface: var(--panel);
   /* The fade under a headline inside a photo, dark enough for white text at the foot. */
-  --fade: linear-gradient(to top, rgba(36, 27, 58, 0.92), rgba(36, 27, 58, 0.55) 55%, rgba(36, 27, 58, 0));
+  --fade: linear-gradient(to top, color-mix(in srgb, var(--shade) 92%, transparent), color-mix(in srgb, var(--shade) 55%, transparent) 55%, color-mix(in srgb, var(--shade) 0%, transparent));
   --ui: var(--font-heading, "Hanken Grotesk"), "Hanken Grotesk", system-ui, sans-serif;
   --reading: var(--font-body, "Spectral"), "Spectral", Georgia, serif;
   --title: var(--ui);
   --radius: 20px;
   --gutter: 40px;
+  --on-photo: #FFFFFF;
 }
 
 body { font-family: var(--ui); font-size: 1rem; line-height: 1.55; }
@@ -60,22 +62,22 @@ main { flex: 1; padding-bottom: 96px; }
 
 /* Story cards: a photo with the headline inside it, over the fade. A post without a photo keeps the
    card shape on the dark ink colour. */
-.lead, .row-link, .tile-link { position: relative; display: block; overflow: hidden; border-radius: 20px; background: var(--invert-bg); color: #FFFFFF; isolation: isolate; }
+.lead, .row-link, .tile-link { position: relative; display: block; overflow: hidden; border-radius: 20px; background: var(--invert-bg); color: var(--on-photo); isolation: isolate; }
 .lead:hover, .row-link:hover, .tile-link:hover { text-decoration: none; }
 :is(.lead-cover, .row-link, .tile-link) > .shot { position: absolute; inset: 0; z-index: -1; border-radius: 0; }
 .lead-cover { position: static; }
 :is(.lead, .row-link, .tile-link) .shot img { width: 100%; height: 100%; object-fit: cover; }
 .lead-text, .row-text, .tile-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px; padding: 28px; background: var(--fade); }
-.lead-meta, .row-meta { order: 9; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: rgba(255, 255, 255, 0.86); }
+.lead-meta, .row-meta { order: 9; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: color-mix(in srgb, var(--on-photo) 86%, transparent); }
 .lead-section, .row-cat, .row-pin, .tile-meta { order: -1; }
-.lead-section, .row-pin, .tile-meta::before { align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: var(--accent-text); color: #FFFFFF; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; }
+.lead-section, .row-pin, .tile-meta::before { align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: var(--accent-text); color: var(--on-photo); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; }
 .lead-meta .lead-section { position: absolute; top: -12px; }
-.lead-title, .row-title, .tile-title { font-weight: 800; letter-spacing: -0.02em; color: #FFFFFF; }
+.lead-title, .row-title, .tile-title { font-weight: 800; letter-spacing: -0.02em; color: var(--on-photo); }
 .lead-title a:hover, .row-link:hover .row-title, .tile-link:hover .tile-title { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-.lead-excerpt, .row-excerpt { font-size: 1.0625rem; color: rgba(255, 255, 255, 0.9); }
+.lead-excerpt, .row-excerpt { font-size: 1.0625rem; color: color-mix(in srgb, var(--on-photo) 90%, transparent); }
 .lead-more, .row-meta > .row-cat { display: none; }
 .tile-blank { display: none; }
-.tile-meta { font-size: 0.875rem; color: rgba(255, 255, 255, 0.9); }
+.tile-meta { font-size: 0.875rem; color: color-mix(in srgb, var(--on-photo) 90%, transparent); }
 
 /* Home: the lead story across the page, then the first post block as a grid of cards beside the
    next block in a soft panel, then the projects as a row of cards. */
@@ -127,13 +129,13 @@ main { flex: 1; padding-bottom: 96px; }
 .entry-head.has-cover .cover { display: contents; }
 .entry-head.has-cover .cover > .shot { grid-area: 1 / 1; height: min(70vh, 640px); border-radius: 20px; }
 .entry-head.has-cover .cover img { width: 100%; height: 100%; object-fit: cover; }
-.entry-head.has-cover .entry-words { grid-area: 1 / 1; z-index: 1; align-self: end; padding: 48px; border-radius: 0 0 20px 20px; background: var(--fade); color: #FFFFFF; }
-.entry-head.has-cover .standfirst, .entry-head.has-cover .entry-meta { color: rgba(255, 255, 255, 0.9); }
-.entry-head.has-cover .entry-author { color: #FFFFFF; }
+.entry-head.has-cover .entry-words { grid-area: 1 / 1; z-index: 1; align-self: end; padding: 48px; border-radius: 0 0 20px 20px; background: var(--fade); color: var(--on-photo); }
+.entry-head.has-cover .standfirst, .entry-head.has-cover .entry-meta { color: color-mix(in srgb, var(--on-photo) 90%, transparent); }
+.entry-head.has-cover .entry-author { color: var(--on-photo); }
 .cover-caption { grid-row: 2; display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.8125rem; color: var(--muted); text-align: left; }
 .cover-caption::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); }
 .entry-words { display: flex; flex-direction: column; gap: 14px; }
-.entry-kicker { align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: var(--accent-text); color: #FFFFFF; font-size: 0.75rem; font-weight: 600; }
+.entry-kicker { align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: var(--accent-text); color: var(--on-photo); font-size: 0.75rem; font-weight: 600; }
 .entry-title { font-size: 3.25rem; line-height: 1.08; font-weight: 800; letter-spacing: -0.025em; max-width: 900px; }
 .standfirst { font-family: var(--ui); font-size: 1.1875rem; color: var(--muted); }
 .entry-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; color: var(--muted); }
@@ -151,9 +153,11 @@ main { flex: 1; padding-bottom: 96px; }
 .prose h3 { font-size: 1.25rem; }
 .prose a { color: var(--accent-text); }
 .prose blockquote { margin: 36px 0; padding: 24px 28px; border: 0; border-radius: 20px; background: var(--accent-text); }
-.prose blockquote p { font-family: var(--ui); font-size: 1.5rem; line-height: 1.25; font-weight: 800; font-style: normal; letter-spacing: -0.015em; color: #FFFFFF; }
+.prose blockquote p { font-family: var(--ui); font-size: 1.5rem; line-height: 1.25; font-weight: 800; font-style: normal; letter-spacing: -0.015em; color: var(--on-photo); }
 .prose img, .prose .photo-block > .shot { border-radius: 20px; }
 .prose figcaption { text-align: left; }
+/* The frame colour behind code elsewhere is as dark as the text in this theme. */
+.prose code { background: var(--panel); }
 .tags a { border: 1.5px solid var(--line); border-radius: 999px; }
 .author-box { margin: 0; padding: 22px 24px; border: 0; border-radius: 20px; background: var(--panel); }
 .author-box-photo { border-radius: 50%; }
@@ -256,7 +260,7 @@ main { flex: 1; padding-bottom: 96px; }
 :is(.page-entry, .project-entry) > .col { margin-inline: 0; }
 
 /* The words over a photo sit on a shade that starts above them, so they stay readable on a pale photo. */
-.lead-text { padding-top: 88px; background: linear-gradient(to bottom, rgba(36, 27, 58, 0), rgba(36, 27, 58, 0.66) 84px, rgba(36, 27, 58, 0.92)); }
+.lead-text { padding-top: 88px; background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 0%, transparent), color-mix(in srgb, var(--shade) 66%, transparent) 84px, color-mix(in srgb, var(--shade) 92%, transparent)); }
 .lead-meta .lead-section { top: 56px; }
-.row-text { padding-top: 64px; background: linear-gradient(to bottom, rgba(36, 27, 58, 0), rgba(36, 27, 58, 0.66) 58px, rgba(36, 27, 58, 0.92)); }
-.entry-head.has-cover .entry-words { padding-top: 104px; background: linear-gradient(to bottom, rgba(36, 27, 58, 0), rgba(36, 27, 58, 0.66) 96px, rgba(36, 27, 58, 0.92)); }
+.row-text { padding-top: 64px; background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 0%, transparent), color-mix(in srgb, var(--shade) 66%, transparent) 58px, color-mix(in srgb, var(--shade) 92%, transparent)); }
+.entry-head.has-cover .entry-words { padding-top: 104px; background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 0%, transparent), color-mix(in srgb, var(--shade) 66%, transparent) 96px, color-mix(in srgb, var(--shade) 92%, transparent)); }

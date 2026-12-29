@@ -5,6 +5,7 @@ import { SEARCH_LIMITS } from "../config";
 import type { SearchSettings, SearchType } from "../db/settings";
 import { plainExcerpt } from "../lib/excerpt";
 import { raw } from "../lib/html";
+import type { PiecedFile } from "../render/generated";
 import type { PublishedEntry, SearchPageData, SectionInfo } from "../render/types";
 import { type SearchIndex, type SearchIndexEntry, searchTools } from "./tools";
 
@@ -40,21 +41,21 @@ function sectionLabel(entry: PublishedEntry, sections: readonly SectionInfo[]): 
  * first, then pages and projects. Drafts and scheduled posts never reach a build input, so they are
  * never in it. Entries without a page of their own are left out by the caller.
  */
-export function buildSearchIndex(entries: readonly PublishedEntry[], sections: readonly SectionInfo[], settings: SearchSettings, formatDate: (iso: string) => string): SearchIndex {
+export function searchIndexFile(entries: readonly PublishedEntry[], sections: readonly SectionInfo[], settings: SearchSettings, formatDate: (iso: string) => string): PiecedFile {
   const covered = entries.filter((entry) => settings.covers.includes(searchTypeOf(entry.type)));
   const ordered = [...covered].sort((a, b) => Number(isDated(b)) - Number(isDated(a)) || b.publishedAt.localeCompare(a.publishedAt));
-  return {
-    v: 1,
-    c: [...settings.covers],
-    entries: ordered.map((entry): SearchIndexEntry => ({
-      t: entry.title,
-      p: entry.path,
-      s: sectionLabel(entry, sections),
-      d: isDated(entry) ? formatDate(entry.publishedAt) : "",
-      e: excerptOf(entry),
-      w: tools.stemsOf(`${entry.title} ${entry.subtitle} ${entry.excerpt} ${entry.text} ${entry.tags.map((tag) => tag.name).join(" ")}`, SEARCH_LIMITS.wordsPerEntry),
-    })),
-  };
+  const indexed = (entry: PublishedEntry): SearchIndexEntry => ({
+    t: entry.title,
+    p: entry.path,
+    s: sectionLabel(entry, sections),
+    d: isDated(entry) ? formatDate(entry.publishedAt) : "",
+    e: excerptOf(entry),
+    w: tools.stemsOf(`${entry.title} ${entry.subtitle} ${entry.excerpt} ${entry.text} ${entry.tags.map((tag) => tag.name).join(" ")}`, SEARCH_LIMITS.wordsPerEntry),
+  });
+  // The list of entries is the last field, so the text ends with the end of the list and of the index.
+  const end = "]}";
+  const empty: SearchIndex = { v: 1, c: [...settings.covers], entries: [] };
+  return { before: JSON.stringify(empty).slice(0, -end.length), between: ",", after: end, pieces: ordered.map((entry) => ({ entry, draw: () => JSON.stringify(indexed(entry)) })) };
 }
 
 /** The query as the page reads it: trimmed, and no longer than SEARCH_LIMITS.queryChars. */

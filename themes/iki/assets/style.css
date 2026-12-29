@@ -11,7 +11,7 @@
 @font-face{font-family:"Lora";font-style:italic;font-weight:400;font-display:swap;src:url("fonts/lora-latin-400-italic.woff2") format("woff2")}
 
 :root{
---iki-bg:#FAF8F5;--iki-ink:#1A1A1A;--iki-muted:#6F6962;--iki-line:#E4DFD8;--iki-slot:#ECE7E0;
+--iki-bg:#FAF8F5;--iki-ink:#1A1A1A;--iki-muted:#6F6962;--iki-line:#E4DFD8;--iki-slot:#ECE7E0;--iki-field:#FFFFFF;
 --iki-footer-text:#EDE8E1;--iki-footer-muted:#B9B2A8;
 --iki-accent:var(--accent,#A8432B);
 --iki-heading:var(--font-heading,"Bodoni Moda"),"Bodoni Moda",Didot,Georgia,serif;
@@ -222,7 +222,7 @@ p.kicker{margin:0}
 .page-body{display:flex;flex-wrap:wrap;align-items:flex-start;gap:56px;max-width:1120px}
 .page-body.no-portrait{justify-content:center;max-width:none}
 .portrait{flex:0 0 280px}
-.page-body .prose{flex:1 1 360px;max-width:760px}
+.page-body .prose{flex:1 1 360px;min-width:0;max-width:760px}
 .page-body .prose>*{margin-bottom:24px}
 .page-body .prose>:last-child{margin-bottom:0}
 .page-body .prose>:is(h2,h3){margin-top:0}
@@ -359,9 +359,9 @@ p.kicker{margin:0}
 .comments,.comment-form,.contact-form,.support,.newsletter{
   --form-size:calc(15px * var(--iki-scale));
   --form-text:var(--iki-ink);--form-muted:var(--iki-muted);--form-line:var(--iki-line);
-  --form-field-bg:#FFFFFF;--form-field-border:#BDB5AB;--form-radius:var(--iki-radius);--form-field-height:48px;
+  --form-field-bg:var(--iki-field);--form-field-border:#BDB5AB;--form-radius:var(--iki-radius);--form-field-height:48px;
   --form-button-bg:var(--iki-ink);--form-button-text:var(--iki-bg);--form-button-radius:var(--iki-radius);
-  --form-badge-bg:var(--iki-accent);--form-badge-text:#FFFFFF;
+  --form-badge-bg:var(--iki-accent);--form-badge-text:var(--iki-field);
   --form-title-font:var(--iki-heading);--form-title-weight:400;--form-body-font:var(--iki-body);--form-ui-font:var(--iki-ui);
 }
 .support{margin-top:32px}

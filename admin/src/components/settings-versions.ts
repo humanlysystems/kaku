@@ -37,6 +37,8 @@ interface VersionDiff {
   /** The entries that leave the site, come back to it, or get the text of `textFrom` back, with their current titles. */
   entries: { path: string; title: string; change: "goes" | "comes" | "text"; textFrom: string | null }[];
   menus: { location: "header" | "footer"; savedAt: string | null }[];
+  /** Whole sentences, and the names of the settings that are too long to quote. */
+  settings: { lines: string[]; others: string[] };
 }
 
 /** An entry waiting for its schedule; Make live leaves it scheduled. */
@@ -178,17 +180,35 @@ function scheduleLines(scheduled: Scheduled[]): string[] {
 /** Entries named one by one in the dialog; the rest of a large change shows as a count. */
 const DIFF_LINES_NAMED = 8;
 
+/** The entries that go back to Drafts, since the version did not have them published. */
+function draftsSection(diff: VersionDiff, name: string): HTMLElement[] {
+  const titles = diff.entries.filter(({ change }) => change === "goes").map(({ title }) => `“${title || "Untitled"}”`);
+  if (!titles.length) return [];
+  const more = titles.length - DIFF_LINES_NAMED;
+  const [were, texts, them] = titles.length === 1 ? ["It was", "Its", "it"] : ["They were", "Their", "them"];
+  return [
+    ...listSection("Becomes a draft", [...titles.slice(0, DIFF_LINES_NAMED), ...(more > 0 ? [`${more} more`] : [])]),
+    h("p", { class: "hint set-dialog-more" }, `${were} not published yet in ${name}. ${texts} text is kept, and you can publish ${them} again.`),
+  ];
+}
+
+/** "Sections and their layouts and the site icon go back to how they were in v3.", for what is too long to quote. */
+function settingLines({ lines, others }: VersionDiff["settings"], name: string): string[] {
+  if (!others.length) return lines;
+  const listed = new Intl.ListFormat("en-GB").format(others);
+  return [...lines, `${listed[0]!.toUpperCase()}${listed.slice(1)} ${others.length === 1 ? "goes back to how it was" : "go back to how they were"} in ${name}.`];
+}
+
 /**
- * The entry-by-entry lines of the VersionsMakeLive mockup. An entry that comes, goes or gets an earlier
+ * The entry-by-entry lines of the VersionsMakeLive mockup. An entry that comes or gets an earlier
  * text back is named, and so is a menu. The rest is counted in one closing line: lists, tag pages,
  * feeds, and pages that differ only in what surrounds their text.
  */
 function diffLines(diff: VersionDiff, name: string): string[] {
   const line = ({ title, change, textFrom }: VersionDiff["entries"][number]): string => {
-    if (change === "goes") return `“${title || "Untitled"}” comes off the site; it wasn’t published yet in ${name}.`;
     return change === "comes" ? `“${title || "Untitled"}” comes back to the site as it was in ${name}.` : `${title || "Untitled"} goes back to its ${textFrom ? dayAndTime.format(new Date(textFrom)) : "earlier"} text.`;
   };
-  const named = diff.entries.map(line);
+  const named = diff.entries.filter(({ change }) => change !== "goes").map(line);
   // A named entry's own page is told by its line; an address it only leaves is not.
   const own = (goes: boolean) => new Set(diff.entries.filter((entry) => (entry.change === "goes") === goes).map((entry) => entry.path));
   const [gone, shown] = [own(true), own(false)];
@@ -197,7 +217,7 @@ function diffLines(diff: VersionDiff, name: string): string[] {
   const lines = [...named.slice(0, DIFF_LINES_NAMED), ...menus];
   const unnamed = others + Math.max(0, named.length - DIFF_LINES_NAMED);
   if (unnamed) lines.push(`${unnamed} other ${unnamed === 1 ? "page or file changes" : "pages and files change"} with them, such as lists, tag pages and feeds.`);
-  if (!lines.length) lines.push(`Every page is the same in ${name} as on the site now.`);
+  if (!lines.length && !diff.entries.length) lines.push(`Every page is the same in ${name} as on the site now.`);
   return lines;
 }
 
@@ -208,12 +228,15 @@ async function confirmMakeLive(version: SiteVersion, scheduled: Scheduled[]): Pr
   const read = await untilLeft(Promise.all([api.get<VersionDiff>(`/site-versions/${version.id}/diff`).catch(() => null), signInNote()]));
   if (!read || !stillHere()) return false;
   const [diff, note] = read;
+  const settings = diff ? settingLines(diff.settings, name) : [`Site settings and menus go back to how they were in ${name}.`];
   return versionDialog(
     `Make ${name} live?`,
     [
-      h("p", { class: "set-dialog-text" }, `Visitors will see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}, within about 30 seconds.`),
-      ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), `Site settings go back to how they were in ${name}, except privacy, analytics, spam checks, translation and redirects you added.`, "Other changes that were waiting to publish before now are replaced by this version and are not published."]),
-      ...listSection("What stays", ["Drafts and everyone’s unsaved work.", ...scheduleLines(scheduled), "Anything published after this is added on top, as usual."]),
+      h("p", { class: "set-dialog-text" }, `Visitors will see the site as it was on ${dayAndTime.format(when)} at ${clock.format(when)}.`),
+      ...(diff ? draftsSection(diff, name) : []),
+      ...listSection("What changes on the site", [...(diff ? diffLines(diff, name) : [`Posts, pages and projects go back to how they were in ${name}.`]), "Other changes that were waiting to publish before now are replaced by this version and are not published."]),
+      ...(settings.length ? listSection("Settings that go back", settings) : []),
+      ...listSection("What stays", ["Privacy, analytics, spam checks, translation and the redirects you added.", "Drafts and everyone’s unsaved work.", ...scheduleLines(scheduled), "Anything published after this is added on top, as usual."]),
       note,
     ],
     (close) => [button("Cancel", () => close(false), { kind: "btn2" }), button(`Make ${name} live`, () => close(true))],

@@ -16,8 +16,8 @@ export interface BuildAlarm {
 export class CopyPublisher extends Publisher {
   constructor(state: DurableObjectState, env: Env, private readonly buildAlarm: BuildAlarm) {
     super(state, env);
-    const storage = { kv: state.storage.kv, getAlarm: async () => buildAlarm.get(), setAlarm: (at: number) => buildAlarm.set(at) };
-    // The Publisher reads only these three from its context.
+    const storage = { kv: state.storage.kv, sql: state.storage.sql, getAlarm: async () => buildAlarm.get(), setAlarm: (at: number) => buildAlarm.set(at) };
+    // The Publisher reads only these from its context.
     this.ctx = { storage } as unknown as DurableObjectState<{}>;
   }
 

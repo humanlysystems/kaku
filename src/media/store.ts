@@ -5,6 +5,7 @@ import { MEDIA_LIMITS } from "../config";
 import { randomId, sha256Hex } from "../lib/crypto";
 import { slugify } from "../lib/paths";
 import { nowIso } from "../lib/time";
+import { withoutLocation } from "./location";
 import { MediaError, type SniffResult, sniffMedia } from "./sniff";
 
 export interface MediaRow {
@@ -22,6 +23,10 @@ export interface MediaRow {
   uploaded_by: string;
   uploaded_at: string;
   trashed_at: string | null;
+  /** 1 when the file as uploaded is kept beside the public one (originalKey). */
+  has_original: number;
+  /** 0 for a picture from before sizes were read as shown and places removed (repair.ts). */
+  checked: number;
 }
 
 /** Whether a media id names a file in the library that is not in the trash. */
@@ -75,16 +80,26 @@ export function fileKey(prefix: string, filename: string, extension: string): st
 
 export const folderOf = (prefix: string): string => prefix.replace(/^media\//, "").replace(/\/$/, "");
 
-const httpMetadata = (sniffed: SniffResult, filename: string): R2HTTPMetadata => ({
+export const httpMetadata = (sniffed: SniffResult, filename: string): R2HTTPMetadata => ({
   contentType: sniffed.mime,
   cacheControl: "public, max-age=31536000, immutable",
   ...(sniffed.kind === "pdf" ? { contentDisposition: `attachment; filename="${slugify(filename, 60) || "file"}.pdf"` } : {}),
 });
 
+/**
+ * Where the file as uploaded is kept when the public one differs from it. No row has this key, so no address opens it
+ * (serve.ts), and the sweep and the purge treat it as part of its file (cleanup.ts).
+ */
+export const originalKey = (key: string): string => `${key}.original`;
+
+/** Stores an upload. A photo is shown without the place it was taken, and the file as uploaded is kept for the admin. */
 export async function storeUpload(env: Env, bytes: Uint8Array, filename: string, prefix: string, userId: string): Promise<MediaRow> {
   const sniffed = sniffMedia(bytes);
   const key = fileKey(prefix, filename, sniffed.extension);
-  await env.MEDIA.put(key, bytes, { httpMetadata: httpMetadata(sniffed, filename) });
+  const cleaned = sniffed.kind === "pdf" ? null : withoutLocation(bytes);
+  const shown = cleaned ?? bytes;
+  if (cleaned) await env.MEDIA.put(originalKey(key), bytes, { httpMetadata: { contentType: sniffed.mime } });
+  await env.MEDIA.put(key, shown, { httpMetadata: httpMetadata(sniffed, filename) });
   const row: MediaRow = {
     id: randomId(),
     r2_key: key,
@@ -95,18 +110,20 @@ export async function storeUpload(env: Env, bytes: Uint8Array, filename: string,
     width: sniffed.width,
     height: sniffed.height,
     alt: "",
-    sha256: await sha256Hex(bytes),
+    sha256: await sha256Hex(shown),
     variants_json: "[]",
     uploaded_by: userId,
     uploaded_at: nowIso(),
     trashed_at: null,
+    has_original: cleaned ? 1 : 0,
+    checked: 1,
   };
   try {
-    await env.DB.prepare("INSERT INTO media (id, r2_key, folder, filename, mime, bytes, width, height, alt, sha256, variants_json, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(row.id, row.r2_key, row.folder, row.filename, row.mime, row.bytes, row.width, row.height, row.alt, row.sha256, row.variants_json, row.uploaded_by, row.uploaded_at)
+    await env.DB.prepare("INSERT INTO media (id, r2_key, folder, filename, mime, bytes, width, height, alt, sha256, variants_json, uploaded_by, uploaded_at, has_original, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(row.id, row.r2_key, row.folder, row.filename, row.mime, row.bytes, row.width, row.height, row.alt, row.sha256, row.variants_json, row.uploaded_by, row.uploaded_at, row.has_original, row.checked)
       .run();
   } catch (error) {
-    await env.MEDIA.delete(key);
+    await env.MEDIA.delete([key, originalKey(key)]);
     throw error;
   }
   return row;
@@ -141,7 +158,7 @@ export async function purgeMedia(env: Env, media: Pick<MediaRow, "id" | "r2_key"
   if (!claimed) return;
   // Every size is deleted, not only those listed: a sized copy uploaded after the listing has no row of its own.
   try {
-    await env.MEDIA.delete([media.r2_key, ...MEDIA_LIMITS.variantWidths.map((width) => variantKey(media.r2_key, width))]);
+    await env.MEDIA.delete([media.r2_key, originalKey(media.r2_key), ...MEDIA_LIMITS.variantWidths.map((width) => variantKey(media.r2_key, width))]);
   } catch (error) {
     // The row comes back, still trashed, so the next purge retries the objects rather than leaving
     // them to the orphan sweep, which reaches only so many objects per run.

@@ -144,7 +144,7 @@ main { flex: 1; }
 .entry-aside .contents-count, .entry-aside .contents-chevron { display: none; }
 .entry-aside .contents-list a { min-height: 0; padding: 3px 0; border: 0; font-size: 0.8125rem; }
 @supports selector(::details-content) { .entry-aside .contents-box::details-content { content-visibility: visible; height: auto; } }
-.entry-body > .prose { grid-column: 2; max-width: 760px; padding: 48px 120px 64px 80px; }
+.entry-body > .prose { grid-column: 2; max-width: min(760px, 100%); padding: 48px 120px 64px 80px; }
 .entry-body:not(.has-contents)::after { content: ""; grid-column: 1; grid-row: 1; border-right: 1px solid var(--line); }
 .prose > * + * { margin-top: 26px; }
 .prose p, .prose li { font-family: var(--reading); font-size: 1.1875rem; line-height: 1.65; }

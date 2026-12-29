@@ -11,6 +11,15 @@ export const IMPORT_SOURCE_NAMES = { wordpress: "WordPress", ghost: "Ghost", tum
 export type ImportSourceName = keyof typeof IMPORT_SOURCE_NAMES;
 export const isImportSource = (value: string): value is ImportSourceName => Object.hasOwn(IMPORT_SOURCE_NAMES, value);
 
+export interface MayBeHere {
+  seq: number;
+  kind: "post" | "page";
+  title: string;
+  status: "published" | "draft";
+  date: string;
+  here: { entryId: string; title: string; isDraft: boolean; importedAt: string };
+}
+
 export interface ImportFound {
   fileName: string;
   fileBytes: number;
@@ -26,6 +35,10 @@ export interface ImportFound {
   skipped: { type: string; count: number; titles: { title: string; date: string }[]; comments?: number }[];
   /** Items an earlier import added; this one leaves them out. Imports made with Kaku 1.1.0 and before have no such list. */
   alreadyHere?: { count: number; titles: string[] };
+  /** Items with the title of something an earlier import added; the owner says what to do with each. */
+  mayBeHere?: MayBeHere[];
+  /** Titles of those the owner left out; the counts above are without them. */
+  leftOut?: string[];
   example: { from: string; to: string } | null;
 }
 

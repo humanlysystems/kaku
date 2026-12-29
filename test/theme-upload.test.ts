@@ -241,6 +241,57 @@ describe("uploading themes through the API", () => {
     await settleSite();
   });
 
+  it("draws the options a theme declares, keeps them per theme, and drops a value a new version no longer has", { timeout: 30_000 }, async () => {
+    const owner = await signedInAs("theme-options@site.example", "owner");
+    const withOptions = (options: object[], version: string): Record<string, string> => ({
+      "theme.json": JSON.stringify({ ...(JSON.parse(minimalText["../themes/minimal/theme.json"]!) as object), name: "Optional", version, author: "Sam Lee", modes: ["light"], defaultMode: "light", options }),
+      "templates/not-found.html": '<p class="tone-{{options.tone}}">{{#if options.stamp}}Stamped{{else}}Plain{{/if}}</p>',
+    });
+    const stamp = { name: "stamp", label: "Stamp", values: [false, true] };
+    const { themes } = await uploadAndInstall(owner, "Optional", "1.0.0", withOptions([stamp, { name: "tone", label: "Tone", values: ["warm", "cool", "deep-blue"] }], "1.0.0"));
+    const { id, current } = themes.themes.find((item) => item.name === "Optional")!;
+    const stored = async () => ((await (await call("/ctrl/api/appearance", { cookie: owner })).json()) as { appearance: Record<string, unknown> }).appearance;
+    const save = async (themeOptions: unknown) => call("/ctrl/api/appearance", { method: "PUT", cookie: owner, body: { ...(await stored()), themeOptions } });
+    const missing = async () => (await settleSite(), (await call("/no-options-here")).text());
+
+    expect((await useTheme(owner, current.key)).status).toBe(200);
+    expect(await missing()).toContain('<p class="tone-warm">Plain</p>');
+
+    // What a preview shows is what a save publishes.
+    const draft = "0123456789abcdef0123456789abcdef";
+    const saved = (await (await call("/ctrl/api/appearance", { cookie: owner })).json()) as { sections: object[]; menus: object };
+    const kept = await call(`/ctrl/api/appearance/preview/${draft}`, { method: "PUT", cookie: owner, body: { appearance: { ...(await stored()), themeOptions: { stamp: true } }, sections: saved.sections, menus: saved.menus } });
+    expect(kept.status, await kept.clone().text()).toBe(200);
+    const { revision } = (await kept.json()) as { revision: number };
+    expect(await (await call(`/ctrl/theme-preview/${current.key}@${draft}.${revision}/no-options-here`, { cookie: owner })).text()).toContain('<p class="tone-warm">Stamped</p>');
+    expect(await missing()).toContain("Plain");
+
+    expect((await save({ stamp: true, tone: "deep-blue" })).status).toBe(200);
+    expect(await missing()).toContain('<p class="tone-deep-blue">Stamped</p>');
+
+    for (const [wrong, message] of [[{ tone: "green" }, "Tone takes warm, cool, deep-blue."], [{ stamp: "yes" }, "Stamp takes false, true."], [{ size: 3 }, "Optional has no option called size."]] as const) {
+      const refused = await save(wrong);
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as { message: string }).message).toBe(message);
+    }
+
+    // Another theme has none of them, and coming back finds them again.
+    expect((await useTheme(owner, "minimal")).status).toBe(400);
+    expect((await call("/ctrl/api/appearance", { method: "PUT", cookie: owner, body: { ...(await stored()), theme: "minimal", mode: "light", themeOptions: null } })).status).toBe(200);
+    expect(await stored()).not.toHaveProperty("themeOptions");
+    const choices = ((await (await call("/ctrl/api/appearance", { cookie: owner })).json()) as { themeChoices: Record<string, { themeOptions?: object }> }).themeChoices;
+    expect(Object.values(choices).map((one) => one.themeOptions)).toContainEqual({ stamp: true, tone: "deep-blue" });
+    expect((await call("/ctrl/api/appearance", { method: "PUT", cookie: owner, body: { ...(await stored()), theme: current.key, themeOptions: { stamp: true, tone: "deep-blue" } } })).status).toBe(200);
+
+    const next = await uploadAndInstall(owner, "Optional", "1.1.0", withOptions([stamp, { name: "tone", label: "Tone", values: ["cool", "warm"] }], "1.1.0"));
+    expect((await stored()).theme).toBe(next.themes.themes.find((item) => item.id === id)!.current.key);
+    expect(await stored()).toMatchObject({ themeOptions: { stamp: true } });
+    expect(await missing()).toContain('<p class="tone-cool">Stamped</p>');
+
+    expect((await call("/ctrl/api/appearance", { method: "PUT", cookie: owner, body: { ...(await stored()), theme: "minimal", mode: "light", themeOptions: null } })).status).toBe(200);
+    await settleSite();
+  });
+
   it("adds a zip with the same name as a new version, rolls back, and deletes every version", { timeout: 30_000 }, async () => {
     const owner = await signedInAs("theme-versions@site.example", "owner");
     const first = await uploadAndInstall(owner, "Tidewater", "1.0.0");

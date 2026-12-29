@@ -43,7 +43,7 @@ function stepDetail(view: ImportView, step: ImportReport["steps"][number]): stri
   const { report, found } = view;
   if (!report) return "";
   const alreadyHere = alreadyHereIn(found).count;
-  const notImported = [...(alreadyHere > 0 ? [`${alreadyHere} already here`] : []), ...found.skipped.map((group) => `${group.count} ${group.type} ${group.count === 1 ? "post" : "posts"} not imported`)];
+  const notImported = [...(alreadyHere > 0 ? [`${alreadyHere} already here`] : []), ...(found.leftOut?.length ? [`${found.leftOut.length} left out`] : []), ...found.skipped.map((group) => `${group.count} ${group.type} ${group.count === 1 ? "post" : "posts"} not imported`)];
   switch (step.key) {
     case "items":
       return [`${step.detail?.done ?? 0} of ${step.detail?.total ?? 0} added`, ...notImported].join("; ");

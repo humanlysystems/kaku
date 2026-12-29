@@ -48,6 +48,8 @@ const ICONS = {
   alert: [["path", "M12 8v5M12 16.5v.5"], ["circle", 12, 12, 9]],
   clock: [["circle", 12, 12, 8], ["path", "M12 7.5V12l3 2"]],
   drag: [["circle", 9, 7, 1.2, true], ["circle", 15, 7, 1.2, true], ["circle", 9, 12, 1.2, true], ["circle", 15, 12, 1.2, true], ["circle", 9, 17, 1.2, true], ["circle", 15, 17, 1.2, true]],
+  undo: [["path", "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"]],
+  redo: [["path", "m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"]],
   chevronDown: [["path", "m6 9 6 6 6-6"]],
   chevronRight: [["path", "m9 6 6 6-6 6"]],
   desktop: [["rect", 3, 4, 18, 12, 2], ["path", "M8 20h8M12 16v4"]],

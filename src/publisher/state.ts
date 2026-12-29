@@ -8,7 +8,7 @@
 // path> (a redirect added by hand or by an import, with where it points), fonts (the uploaded fonts of
 // the site version Make live brought back, until other fonts are chosen).
 
-import { fontsInUse } from "../fonts/fonts";
+import { fontFamiliesOf, fontsInUse } from "../fonts/fonts";
 import { nowIso } from "../lib/time";
 import type { BuildInput, PublicSettings } from "../render/input";
 import { withPolicyDate } from "../render/privacy";
@@ -142,11 +142,11 @@ async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersi
  * the restored version's own files: a change to the footer text is no reason to swap them for a font uploaded
  * under the same name since.
  */
-const picksOtherFonts = (before: PublicSettings["appearance"] | undefined, after: PublicSettings["appearance"]): boolean => before?.headingFont !== after.headingFont || before.bodyFont !== after.bodyFont;
+const picksOtherFonts = (before: PublicSettings["appearance"] | undefined, after: PublicSettings["appearance"]): boolean => !before || fontFamiliesOf(before).sort().join("\n") !== fontFamiliesOf(after).sort().join("\n");
 
 export type PublishedSettings = { settings: PublicSettings; adminPath: string };
 type SettingsOp = Extract<SiteOp, { kind: "settings" }>;
-type MenusOp = Extract<SiteOp, { kind: "menus" }>;
+type Menus = Extract<SiteOp, { kind: "menus" }>["menus"];
 
 /**
  * The public settings after a settings operation: only the groups it changed replace the public
@@ -160,13 +160,13 @@ function mergedSettings(current: PublishedSettings | undefined, op: SettingsOp):
   return { settings: withPolicyDate(settings, current.settings, nowIso()), adminPath: op.groups.includes("security") ? op.adminPath : current.adminPath };
 }
 
-/** The public menus after a menus operation: only the locations it changed replace the public copy. */
-async function mergedMenus(reader: StateReader, op: MenusOp): Promise<MenusOp["menus"]> {
-  const current = (await reader.get("menus")) as MenusOp["menus"] | undefined;
-  if (!current || !op.locations) return op.menus;
-  const menus = { ...current };
-  for (const location of op.locations) menus[location] = op.menus[location];
-  return menus;
+/** The public menus after an operation that changed `changed`: the other location keeps the public copy. */
+const mergedMenus = async (reader: StateReader, changed: Partial<Menus>): Promise<Menus> => ({ header: [], footer: [], ...((await reader.get("menus")) as Menus | undefined), ...changed });
+
+/** What a menus operation changed. One recorded without `locations` replaces both, and so does the first of all. */
+async function changedByMenusOp(reader: StateReader, op: Extract<SiteOp, { kind: "menus" }>): Promise<Partial<Menus>> {
+  if (!op.locations || !(await reader.get("menus"))) return op.menus;
+  return Object.fromEntries(op.locations.map((location) => [location, op.menus[location]]));
 }
 
 async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq: number): Promise<D1PreparedStatement[]> {
@@ -195,10 +195,10 @@ async function opStatements(db: D1Database, reader: StateReader, op: SiteOp, seq
     case "settings": {
       const current = (await reader.get("settings")) as PublishedSettings | undefined;
       const next = mergedSettings(current, op);
-      return [setStatement(db, "settings", next, seq), ...(picksOtherFonts(current?.settings.appearance, next.settings.appearance) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : [])];
+      return [setStatement(db, "settings", next, seq), ...(picksOtherFonts(current?.settings.appearance, next.settings.appearance) ? [deleteStatement(db, RESTORED_FONTS_KEY, seq)] : []), ...(op.menus ? [setStatement(db, "menus", await mergedMenus(reader, op.menus), seq)] : [])];
     }
     case "menus":
-      return [setStatement(db, "menus", await mergedMenus(reader, op), seq)];
+      return [setStatement(db, "menus", await mergedMenus(reader, await changedByMenusOp(reader, op)), seq)];
     case "order":
       return [setStatement(db, ORDER_KEY, op.positions, seq)];
     case "make_live":

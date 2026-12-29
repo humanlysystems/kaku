@@ -45,6 +45,10 @@ describe("theme preview", () => {
     // The admin frames it sandboxed: no scripts, not even structured data blocks.
     expect(page).not.toContain("<script");
     expect(await stylesheetsOf(page, cookie)).toContain("Courier Prime");
+    // Its colours can be seen on the comment form, and the form cannot send.
+    expect(page).toContain('class="form-button"');
+    expect(page).not.toContain("cf-turnstile");
+    expect(preview.headers.get("Content-Security-Policy")).toContain("form-action 'none'");
     // The home link stays in the preview, in the same theme.
     expect(page).toContain('href="/ctrl/theme-preview/satori"');
     expect(page).not.toMatch(/<a\b[^>]*\shref="\/theme-preview-walk"/);
@@ -55,7 +59,7 @@ describe("theme preview", () => {
 
     const listed = await json<{ pages: { label: string; path: string }[] }>(await call("/ctrl/api/appearance/preview-pages", { cookie }));
     expect(listed.pages[0]).toEqual({ label: "Home", path: "/" });
-    expect(listed.pages).toContainEqual({ label: "Theme preview walk", path: "/theme-preview-walk" });
+    expect(listed.pages).toContainEqual({ label: "Theme preview walk", path: "/theme-preview-walk", newestPost: true });
 
     // Nothing was saved: the site keeps its theme.
     expect((await json<{ settings: { appearance: { theme: string } } }>(await call("/ctrl/api/settings", { cookie }))).settings.appearance.theme).toBe(before);
@@ -82,13 +86,16 @@ describe("theme preview addresses", () => {
   it("reads the theme and the site address", () => {
     expect(themePreviewTarget("/ctrl/theme-preview/satori", "/ctrl")).toEqual({ theme: "satori", sitePath: "/" });
     expect(themePreviewTarget("/ctrl/theme-preview/ma/journal/page/2/", "/ctrl")).toEqual({ theme: "ma", sitePath: "/journal/page/2" });
+    const id = "0123456789abcdef0123456789abcdef";
+    expect(themePreviewTarget(`/ctrl/theme-preview/ma@${id}.12/journal`, "/ctrl")).toEqual({ theme: "ma", draft: { id, revision: 12 }, sitePath: "/journal" });
+    for (const broken of ["ma@", `ma@${id}`, `ma@${id}.0`, `ma@${id}.x`, "ma@short.1", `other@${id}.1`]) expect(themePreviewTarget(`/ctrl/theme-preview/${broken}`, "/ctrl")).toBeNull();
     expect(themePreviewTarget("/ctrl/theme-preview/other/journal", "/ctrl")).toBeNull();
     expect(themePreviewTarget("/ctrl/preview/abc", "/ctrl")).toBeNull();
   });
 
   it("keeps page links in the preview and leaves files, media, the admin and other sites alone", () => {
     const page = '<a href="/">Home</a><a class="x" href="/journal?page=2#top">J</a><a href="/feed.xml">Feed</a><a href="/media/a.jpg">M</a><a href="/ctrl">Admin</a><a href="//other.example/">O</a><a href="https://other.example/">O</a><link rel="stylesheet" href="/ctrl/preview-styles/x.css">';
-    const kept = keepLinksInPreview(page, "/ctrl", "night");
+    const kept = keepLinksInPreview(page, "/ctrl", { theme: "night" });
     expect(kept).toContain('<a href="/ctrl/theme-preview/night">Home</a>');
     expect(kept).toContain('<a class="x" href="/ctrl/theme-preview/night/journal?page=2#top">J</a>');
     for (const left of ['href="/feed.xml"', 'href="/media/a.jpg"', '<a href="/ctrl">', 'href="//other.example/"', 'href="https://other.example/"', 'href="/ctrl/preview-styles/x.css"']) expect(kept).toContain(left);

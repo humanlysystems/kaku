@@ -4,7 +4,7 @@
 
 import { DAY_MS, KEEP, MEDIA_LIMITS } from "../config";
 import { isoBefore } from "../lib/time";
-import { purgeMedia, variantKey } from "./store";
+import { originalKey, purgeMedia, variantKey } from "./store";
 
 const PURGE_BATCH = 50;
 const LIST_PAGE = 1000;
@@ -47,7 +47,7 @@ export async function removeOrphanFiles(env: Env, now: number = Date.now()): Pro
       const low = stemOf(old[0]!.key);
       const high = `${stemOf(old[old.length - 1]!.key)}\uffff`;
       const { results } = await env.DB.prepare("SELECT r2_key FROM media WHERE r2_key >= ? AND r2_key <= ?").bind(low, high).all<{ r2_key: string }>();
-      const known = new Set(results.flatMap((row) => [row.r2_key, ...MEDIA_LIMITS.variantWidths.map((width) => variantKey(row.r2_key, width))]));
+      const known = new Set(results.flatMap((row) => [row.r2_key, originalKey(row.r2_key), ...MEDIA_LIMITS.variantWidths.map((width) => variantKey(row.r2_key, width))]));
       const orphans = old.map((object) => object.key).filter((key) => !known.has(key));
       if (orphans.length > 0) await env.MEDIA.delete(orphans);
       removed += orphans.length;

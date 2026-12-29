@@ -15,7 +15,7 @@ import { rateLimit } from "../limiter";
 import { MediaError } from "../media/sniff";
 import { readCapped } from "../media/store";
 import { IMPORT_SOURCES, type ImportSource } from "../import/model";
-import { defaultSections, foundIn, type ImportChoices, type ImportFound, NEW_SECTION, sectionOptions } from "../import/plan";
+import { defaultSections, foundIn, type ImportChoices, type ImportFound, NEW_SECTION, sectionOptions, withoutLeftOut } from "../import/plan";
 import { ImportFileError, prepareExport, readExport, SOURCE_FILE_LABEL } from "../import/prepare";
 import { withoutEarlierImports } from "../import/repeats";
 import { importReport, type ImportRow, redirectsCsv } from "../import/report";
@@ -75,7 +75,7 @@ async function upload(context: ApiContext): Promise<Response> {
   const { prepared, packed } = prepareExport(fresh.parsed);
   const id = randomId();
   await storePrepared(context.env, id, prepared, packed);
-  const found = foundIn(prepared, { name: fileName, bytes: bytes.byteLength, label: SOURCE_FILE_LABEL[source as ImportSource] }, fresh.alreadyHere);
+  const found = foundIn(prepared, { name: fileName, bytes: bytes.byteLength, label: SOURCE_FILE_LABEL[source as ImportSource] }, fresh);
   const now = nowIso();
   const db = context.env.DB;
   // A file uploaded and never started is replaced by the next one.
@@ -97,7 +97,7 @@ async function upload(context: ApiContext): Promise<Response> {
 async function showImport(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const session = requireCapability(context, "settings");
   const row = await importRow(context, params.id);
-  const found = JSON.parse(row.found_json) as ImportFound;
+  const found = withoutLeftOut(JSON.parse(row.found_json) as ImportFound, row.choices_json ? (JSON.parse(row.choices_json) as ImportChoices) : null);
   const db = context.env.DB;
   const sections = (await readSettings(db, "reading")).sections;
   const { results: users } = await db.prepare("SELECT id, name FROM users WHERE disabled_at IS NULL ORDER BY name").all<{ id: string; name: string }>();
@@ -137,7 +137,10 @@ async function readChoices(context: ApiContext, found: ImportFound): Promise<Imp
     if (typeof choice !== "string" || !userIds.has(choice)) throw badRequest(`Choose a Kaku user for ${author.name}.`, { field: "authors" });
     setOwn(authors, author.key, choice);
   }
-  return { sections, authors, copyImages: bool(body, "copyImages", true), importComments: bool(body, "importComments", true), status: oneOf(body, "status", ["keep", "drafts"] as const) };
+  const leaveOut = body.leaveOut ?? [];
+  if (!Array.isArray(leaveOut) || !leaveOut.every((seq) => found.mayBeHere?.some((item) => item.seq === seq))) throw badRequest("Choose what to do with each item that may already be here.", { field: "leaveOut" });
+  if (new Set(leaveOut).size === found.posts.published + found.posts.drafts + found.pages.published + found.pages.drafts) throw badRequest("You left out everything in this file. Import at least one item, or choose Cancel.", { field: "leaveOut" });
+  return { leaveOut: [...new Set(leaveOut as number[])], sections, authors, copyImages: bool(body, "copyImages", true), importComments: bool(body, "importComments", true), status: oneOf(body, "status", ["keep", "drafts"] as const) };
 }
 
 async function startImport(context: ApiContext, params: Record<string, string>): Promise<Response> {

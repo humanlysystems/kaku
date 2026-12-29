@@ -160,7 +160,7 @@ a.project-name:hover{color:var(--accent-color)}
 .page-layout{display:flex;flex-wrap:wrap;gap:56px;align-items:flex-start;max-width:1120px}
 .page-portrait{flex:0 0 280px}
 .page-portrait img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:var(--photo-radius)}
-.page-body{flex:1 1 360px;max-width:760px;display:flex;flex-direction:column;gap:24px}
+.page-body{flex:1 1 360px;min-width:0;max-width:760px;display:flex;flex-direction:column;gap:24px}
 .width-wide .page-body{max-width:1120px}
 .width-wide .prose>*{max-width:none}
 .width-full{max-width:none}

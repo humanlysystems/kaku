@@ -14,6 +14,8 @@ export interface Site {
   origin: string;
   /** The code in the invite link of one person per role. */
   invites: Record<"owner" | "editor" | "author", string>;
+  /** Changes the database, for what only an older version of Kaku leaves in it. */
+  sql: (command: string) => void;
 }
 
 export interface NewEntry {
@@ -86,6 +88,22 @@ export async function visitorGets(origin: string, path: string, status: number):
 export const visit = async (origin: string, path: string) => (await fetch(origin + path)).text();
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** What says which theme a loaded page has: its own markup, the theme stylesheet that applied to it, and what that stylesheet does. */
+export const themeShown = (page: Page) =>
+  page.evaluate(() => ({
+    markup: document.documentElement.dataset.theme ?? "none",
+    stylesheet: getComputedStyle(document.documentElement).getPropertyValue("--kaku-theme").trim() || "none",
+    ground: getComputedStyle(document.body).backgroundColor,
+    font: getComputedStyle(document.body).fontFamily,
+  }));
+
+/** Fails unless the page's markup and its applied stylesheet both come from `theme`. A page that names no theme fails too. */
+export async function expectTheme(page: Page, theme: string): Promise<{ ground: string; font: string }> {
+  const { markup, stylesheet, ...look } = await themeShown(page);
+  expect({ markup, stylesheet }, page.url()).toEqual({ markup: theme, stylesheet: theme });
+  return look;
+}
+
 /** The message at the foot of the admin after an action. */
 export const toast = (page: Page, text: string | RegExp) => expect(page.locator(".toast", { hasText: text }).last()).toBeVisible();
 
@@ -105,7 +123,7 @@ export const test = base.extend<{ site: Site; admin: Admin; noPageErrors: void }
   site: async ({}, use, info) => {
     const site = await startLocalSite(FIRST_PORT + info.parallelIndex * PORTS_PER_WORKER + (info.repeatEachIndex + info.retry) % PORTS_PER_WORKER);
     try {
-      await use({ origin: site.origin, invites: site.invites as Site["invites"] });
+      await use({ origin: site.origin, invites: site.invites as Site["invites"], sql: site.sql });
     } finally {
       site.stop();
     }

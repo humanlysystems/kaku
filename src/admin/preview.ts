@@ -18,15 +18,15 @@ import { HttpError, htmlResponse } from "../http/respond";
 import { html } from "../lib/html";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
-import { assetLoader, readBuildInput } from "../publisher/build";
-import { previewStylesheets, renderEntryPreview, renderPagePreview } from "../render/site";
-import { readAppearanceDraft } from "../db/appearance-drafts";
-import { readThemeChoices, THEME_NAMES, type ThemeKey, uploadedFontFamilies } from "../db/settings";
-import { manifestFor, settingsInTheme } from "../../themes/manifests";
+import { assetLoader, readPreviewInput, readStyleInput } from "../publisher/build";
+import { drawPreview, previewStylesheets, renderEntryPreview, renderPagePreview } from "../render/site";
+import { type AppearanceDraft, type DraftRef, readAppearanceDraft } from "../db/appearance-drafts";
+import { THEME_NAMES, type ThemeKey } from "../db/settings";
+import { changesInTheme } from "../publisher/look";
+import { manifestFor } from "../../themes/manifests";
 import type { ThemeManifest } from "../render/types";
-import { isUploadedThemeKey, themeChoicesKey } from "../theme-upload/keys";
-import { manifestForKey, uploadedManifest } from "../theme-upload/store";
-import type { BuildInput } from "../render/input";
+import { isUploadedThemeKey } from "../theme-upload/keys";
+import { uploadedManifest } from "../theme-upload/store";
 
 export const PREVIEW_SEGMENT = "/preview/";
 
@@ -45,20 +45,36 @@ const messagePage = (status: number, title: string, text: string, link?: { href:
     PREVIEW_HEADERS,
   );
 
+/** What a theme preview draws: a theme, with the unsaved changes of one draft when there is one. */
+export interface PreviewLook {
+  theme: ThemeKey;
+  draft?: DraftRef;
+}
+
+/** The look as preview addresses carry it: `night`, or `night@<draft>.<revision>`. */
+const lookName = ({ theme, draft }: PreviewLook): string => (draft ? `${theme}@${draft.id}.${draft.revision}` : theme);
+
+function lookNamed(name: string): PreviewLook | null {
+  const match = /^([a-z0-9-]+)(?:@([0-9a-f]{32})\.([1-9][0-9]{0,8}))?$/.exec(name);
+  if (!match || !isThemeKey(match[1]!)) return null;
+  return { theme: match[1], ...(match[2] ? { draft: { id: match[2], revision: Number(match[3]) } } : {}) };
+}
+
 /**
  * Where the preview's stylesheets live: under the admin, so only a signed-in person reaches them. A
- * theme preview's address names its theme, so answering it renders that theme and no other.
+ * theme preview's address names its look, so answering it renders that theme and draft and no other.
  */
-export const previewStylesheetPrefix = (adminPath: string, theme?: ThemeKey): string => `${adminPath}/preview-styles/${theme ? `${theme}/` : ""}`;
+export const previewStylesheetPrefix = (adminPath: string, look?: PreviewLook): string => `${adminPath}/preview-styles/${look ? `${lookName(look)}/` : ""}`;
 
-/** The theme a preview stylesheet address names (null for the live theme, in a draft preview), or null when `path` is not one. */
-export function previewStylesheetTarget(path: string, adminPath: string): { theme: ThemeKey | null } | null {
+/** The look a preview stylesheet address names (null for the live theme, in a draft preview), or null when `path` is not one. */
+export function previewStylesheetTarget(path: string, adminPath: string): { look: PreviewLook | null } | null {
   const prefix = previewStylesheetPrefix(adminPath);
-  const match = path.startsWith(prefix) ? /^(?:([a-z0-9-]+)\/)?[0-9a-f]{20}\.css$/.exec(path.slice(prefix.length)) : null;
+  const match = path.startsWith(prefix) ? /^(?:([^/]+)\/)?[0-9a-f]{20}\.css$/.exec(path.slice(prefix.length)) : null;
   if (!match) return null;
   const name = match[1];
-  if (name === undefined) return { theme: null };
-  return isThemeKey(name) ? { theme: name } : null;
+  if (name === undefined) return { look: null };
+  const look = lookNamed(name);
+  return look && { look };
 }
 
 /** The person previewing, or the page that says why they cannot. Theme previews need menus_theme. */
@@ -76,37 +92,30 @@ const isThemeKey = (name: string): name is ThemeKey => (THEME_NAMES as readonly 
 /** The longest site address the theme preview draws; site addresses are far shorter. */
 const MAX_PREVIEW_PATH = 512;
 
-/** The theme and site address when `path` is a theme preview address under the admin, otherwise null. */
-export function themePreviewTarget(path: string, adminPath: string): { theme: ThemeKey; sitePath: string } | null {
+/** The look and site address when `path` is a theme preview address under the admin, otherwise null. */
+export function themePreviewTarget(path: string, adminPath: string): (PreviewLook & { sitePath: string }) | null {
   const prefix = `${adminPath}${THEME_PREVIEW_SEGMENT}`;
   if (!path.startsWith(prefix)) return null;
   const rest = path.slice(prefix.length);
   const slash = rest.indexOf("/");
   const name = slash === -1 ? rest : rest.slice(0, slash);
   const sitePath = slash === -1 ? "/" : rest.slice(slash).replace(/(.)\/+$/, "$1");
-  if (!isThemeKey(name) || sitePath.length > MAX_PREVIEW_PATH) return null;
-  return { theme: name, sitePath };
+  const look = lookNamed(name);
+  return look && sitePath.length <= MAX_PREVIEW_PATH ? { ...look, sitePath } : null;
 }
 
 /**
- * The build input for a preview, with every uploaded theme's scripts off. Previews are served on the
+ * A preview's input, with every uploaded theme's scripts off. Previews are served on the
  * admin's own origin under the admin path, where a theme script could call the admin API as the
  * signed-in person, so they never carry theme scripts, whatever the theme's switch says.
  */
-const previewInput = async (env: Env): Promise<BuildInput> => ({ ...(await readBuildInput(env)), uploadedThemeScripts: [] });
+const withoutThemeScripts = <Input extends object>(input: Input): Input & { uploadedThemeScripts: string[] } => ({ ...input, uploadedThemeScripts: [] });
 
-/**
- * The build input as the site would be after a switch to `theme`, whose theme.json is `manifest`, with
- * the unsaved changes `userId` has made in that theme.
- */
-async function inputInTheme(db: D1Database, input: BuildInput, theme: ThemeKey, manifest: ThemeManifest, userId: string): Promise<BuildInput> {
-  const [from, choices, uploadedFonts, draft] = await Promise.all([manifestForKey(db, input.settings.appearance.theme), readThemeChoices(db), uploadedFontFamilies(db), readAppearanceDraft(db, userId)]);
-  const change = { from, to: manifest, kept: choices[themeChoicesKey(theme)], uploadedFonts };
-  const settings = settingsInTheme(input.settings, theme, change);
-  if (draft?.appearance.theme !== theme) return { ...input, settings };
-  const looks = new Map(draft.sections.map((look) => [look.path, look]));
-  const sections = settings.reading.sections.map((section) => ({ ...section, ...looks.get(section.path) }));
-  return { ...input, menus: draft.menus, settings: { ...settings, appearance: draft.appearance, reading: { ...settings.reading, sections } } };
+/** The draft the look names, null when it names none, or "gone" when it is not this person's draft for that theme any more. */
+async function draftOf(db: D1Database, userId: string, { theme, draft }: PreviewLook): Promise<AppearanceDraft | null | "gone"> {
+  if (!draft) return null;
+  const found = await readAppearanceDraft(db, userId, draft);
+  return found?.appearance.theme === theme ? found : "gone";
 }
 
 /** The manifest of a theme to preview: a bundled one, or any stored version of an uploaded one, installed or only checked. */
@@ -117,8 +126,8 @@ const previewManifest = async (db: D1Database, theme: ThemeKey): Promise<ThemeMa
  * stays in the theme being previewed. Links to files (an address with an extension), media, Kaku's
  * own assets and the admin are left alone, and so are links to other sites.
  */
-export function keepLinksInPreview(page: string, adminPath: string, theme: ThemeKey): string {
-  const prefix = `${adminPath}${THEME_PREVIEW_SEGMENT}${theme}`;
+export function keepLinksInPreview(page: string, adminPath: string, look: PreviewLook): string {
+  const prefix = `${adminPath}${THEME_PREVIEW_SEGMENT}${lookName(look)}`;
   return page.replace(/(<a\b[^>]*?\shref=")(\/(?!\/)[^"]*)"/g, (match, start: string, target: string) => {
     const address = target.split(/[?#]/, 1)[0] ?? "";
     const isFile = /\.[a-z0-9]{1,8}$/i.test(address.slice(address.lastIndexOf("/")));
@@ -127,15 +136,18 @@ export function keepLinksInPreview(page: string, adminPath: string, theme: Theme
   });
 }
 
-export async function serveThemePreview(request: Request, env: Env, adminPath: string, target: { theme: ThemeKey; sitePath: string }): Promise<Response> {
+export async function serveThemePreview(request: Request, env: Env, adminPath: string, target: PreviewLook & { sitePath: string }): Promise<Response> {
   const session = await previewer(request, env, adminPath, "menus_theme");
   if (session instanceof Response) return session;
-  // Each page reads the whole build input and renders the site's pages, like the draft preview.
   if (!(await rateLimit(env, "preview", [{ user: session.user.id }]))) return messagePage(429, "Too many previews", "Too many previews in the last hour. Wait a while and try again.");
   const manifest = await previewManifest(env.DB, target.theme);
   if (!manifest) return messagePage(404, "Not found", "This theme is not on the site. It may have been deleted.");
-  const page = await renderPagePreview(await inputInTheme(env.DB, await previewInput(env), target.theme, manifest, session.user.id), target.sitePath, previewStylesheetPrefix(adminPath, target.theme), assetLoader(env));
-  return new Response(request.method === "HEAD" ? null : keepLinksInPreview(page.body, adminPath, target.theme), { status: page.found ? 200 : 404, headers: { ...THEME_PREVIEW_HEADERS, "Content-Type": "text/html; charset=utf-8" } });
+  const draft = await draftOf(env.DB, session.user.id, target);
+  if (draft === "gone") return messagePage(410, "Preview ended", "These unsaved changes are no longer kept. Open the preview again from Appearance.");
+  const source = await readPreviewInput(env);
+  const changes = await changesInTheme(env.DB, source.input, target.theme, manifest, draft);
+  const page = await drawPreview(source, (input) => renderPagePreview(withoutThemeScripts({ ...input, ...changes }), target.sitePath, previewStylesheetPrefix(adminPath, target), assetLoader(env)));
+  return new Response(request.method === "HEAD" ? null : keepLinksInPreview(page.body, adminPath, target), { status: page.found ? 200 : 404, headers: { ...THEME_PREVIEW_HEADERS, "Content-Type": "text/html; charset=utf-8" } });
 }
 
 /** The byline a publication of this entry carries: the name of the person who created it. */
@@ -145,7 +157,7 @@ const entryAuthorName = async (db: D1Database, entry: EntryRow): Promise<string>
 export async function servePreview(request: Request, env: Env, adminPath: string, entryId: string): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
-  // Each preview reads the whole build input and renders a page, so one person cannot run it without bound.
+  // Each preview reads the site's entries without their texts and draws a page, so one person cannot run it without bound.
   if (!(await rateLimit(env, "preview", [{ user: session.user.id }]))) return messagePage(429, "Too many previews", "Too many previews in the last hour. Wait a while and try again.");
   const entry = await getEntry(env.DB, entryId);
   if (!entry) return messagePage(404, "Not found", "There is no entry with this address. It may have been moved to trash.");
@@ -157,26 +169,27 @@ export async function servePreview(request: Request, env: Env, adminPath: string
   }
   // The build input carries the published settings, menus, entries and comments, plus the current
   // media, so a cover uploaded since the last publish shows too.
-  const input = await previewInput(env);
+  const source = await readPreviewInput(env, entry.id);
   const now = nowIso();
   const working = await publicationData(env.DB, entry, await entryAuthorName(env.DB, entry), entry.published_at ?? entry.scheduled_for ?? now, now);
-  const page = await renderEntryPreview(input, { ...working, publicationId: `preview:${entry.id}` }, previewStylesheetPrefix(adminPath), assetLoader(env), [previewLogOutPath(adminPath)]);
+  const page = await drawPreview(source, (input) => renderEntryPreview(withoutThemeScripts(input), { ...working, publicationId: `preview:${entry.id}` }, previewStylesheetPrefix(adminPath), assetLoader(env), [previewLogOutPath(adminPath)]));
   return new Response(page.body, { status: 200, headers: { ...PREVIEW_HEADERS, "Content-Type": page.contentType } });
 }
 
 /**
  * One of the preview's two stylesheets, rendered on request from the same settings the preview page
- * reads: the live theme's for a draft preview, `theme`'s for a theme preview. A name that matches
+ * reads: the live theme's for a draft preview, the look's for a theme preview. A name that matches
  * neither sheet (the appearance changed since the page was drawn) answers 404, and reloading the
  * preview links the current ones.
  */
-export async function servePreviewStylesheet(request: Request, env: Env, adminPath: string, path: string, theme: ThemeKey | null): Promise<Response> {
+export async function servePreviewStylesheet(request: Request, env: Env, adminPath: string, path: string, look: PreviewLook | null): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
-  const live = await previewInput(env);
-  const manifest = theme && (await previewManifest(env.DB, theme));
-  const input = theme && manifest ? await inputInTheme(env.DB, live, theme, manifest, session.user.id) : live;
-  const css = (await previewStylesheets(input, previewStylesheetPrefix(adminPath, theme ?? undefined), assetLoader(env))).get(path);
+  const live = withoutThemeScripts(await readStyleInput(env));
+  const manifest = look && (await previewManifest(env.DB, look.theme));
+  const draft = look && (await draftOf(env.DB, session.user.id, look));
+  const input = look && manifest && draft !== "gone" ? { ...live, ...(await changesInTheme(env.DB, live, look.theme, manifest, draft)) } : live;
+  const css = (await previewStylesheets(input, previewStylesheetPrefix(adminPath, look ?? undefined), assetLoader(env))).get(path);
   if (css === undefined) return messagePage(404, "Not found", "This stylesheet is no longer current. Reload the preview.");
   return new Response(request.method === "HEAD" ? null : css, { status: 200, headers: { ...PREVIEW_HEADERS, "Content-Type": "text/css; charset=utf-8" } });
 }

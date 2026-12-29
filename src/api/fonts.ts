@@ -7,7 +7,8 @@ import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireStillSignedIn } from "./context";
 import { FONT_LIMITS } from "../config";
 import { holdSettings, replaceSettingsStatement, type SettingsGroups, settingsUnchangedStatement } from "../db/settings";
-import { checkFamilyName, checkWoff2, FONT_STYLES, FontError, type FontStyle, fontKey, type UploadedFont } from "../fonts/fonts";
+import { DEVICE_FONTS, KAKU_FONTS } from "../fonts/catalogue";
+import { checkFamilyName, checkWoff2, FONT_STYLES, FontError, type FontStyle, fontFamiliesOf, fontKey, type UploadedFont } from "../fonts/fonts";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
@@ -17,7 +18,7 @@ import { sendJob } from "../publisher/ops";
 import { settingsChange } from "../publisher/site-changes";
 import { badRequest, conflict, json, notFound, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
-import { MANIFESTS } from "../../themes/manifests";
+import { fitStyles } from "../render/theme-style";
 import { manifestForKey } from "../theme-upload/store";
 
 /** Three files and the form's own fields and boundaries. */
@@ -40,8 +41,8 @@ async function listFonts(context: ApiContext): Promise<Response> {
   return json({ fonts: results.map(present), limits: { fileBytes: FONT_LIMITS.fileBytes, families: FONT_LIMITS.families } });
 }
 
-/** Every bundled theme's font names: an uploaded family may not take one, so a menu never lists a name twice. */
-const themeFontNames = (): Set<string> => new Set(Object.values(MANIFESTS).flatMap((manifest) => [...manifest.fonts.heading, ...manifest.fonts.body].map((name) => name.toLowerCase())));
+/** The names of the fonts Kaku ships: an uploaded family may not take one, so a menu never lists a name twice. */
+const kakuFontNames = (): Set<string> => new Set([...Object.keys(KAKU_FONTS), ...DEVICE_FONTS].map((name) => name.toLowerCase()));
 
 /** The form's files, each checked. Regular is required; a missing or empty italic or bold is simply not there. */
 async function readFiles(form: FormData): Promise<Map<FontStyle, Uint8Array>> {
@@ -80,7 +81,7 @@ async function uploadFont(context: ApiContext): Promise<Response> {
     if (error instanceof TypeError) throw badRequest("The upload could not be read as a form.");
     throw error;
   }
-  if (themeFontNames().has(family.toLowerCase())) throw badRequest(`${family} is the name of a theme’s own font. Give yours another name.`, { field: "family" });
+  if (kakuFontNames().has(family.toLowerCase())) throw badRequest(`${family} is the name of a theme’s own font. Give yours another name.`, { field: "family" });
   const id = randomId();
   const styles = FONT_STYLES.filter((style) => files.has(style));
   const total = [...files.values()].reduce((sum, file) => sum + file.byteLength, 0);
@@ -123,7 +124,7 @@ async function deleteFontFiles(env: Env, keys: string[]): Promise<void> {
 }
 
 /**
- * Removes a font. A menu that uses it goes back to the theme's font in the same save, published like
+ * Removes a font. A menu or part that uses it goes back to the theme's font in the same save, published like
  * any Style change (AppearanceStyleText mockup: "Removing a font that is in use switches that menu
  * back to the theme's font"). The files stay in R2 while a kept site version was built with the
  * font, so making that version live draws it as it was; the Publisher's clean-up deletes them after
@@ -135,12 +136,15 @@ async function removeFont(context: ApiContext, params: Record<string, string>): 
   if (!font) throw notFound();
   const held = await holdSettings(context.env.DB, "appearance");
   const manifest = await manifestForKey(context.env.DB, held.value.theme);
+  const { styles, ...rest } = held.value;
+  const fitted = fitStyles(styles, manifest.style, (family) => family !== font.family);
   const next: SettingsGroups["appearance"] = {
-    ...held.value,
-    headingFont: held.value.headingFont === font.family ? manifest.fonts.heading[0]! : held.value.headingFont,
-    bodyFont: held.value.bodyFont === font.family ? manifest.fonts.body[0]! : held.value.bodyFont,
+    ...rest,
+    headingFont: rest.headingFont === font.family ? manifest.fonts.heading[0]! : rest.headingFont,
+    bodyFont: rest.bodyFont === font.family ? manifest.fonts.body[0]! : rest.bodyFont,
+    ...(fitted ? { styles: fitted } : {}),
   };
-  const inUse = next.headingFont !== held.value.headingFont || next.bodyFont !== held.value.bodyFont;
+  const inUse = fontFamiliesOf(held.value).includes(font.family);
   const change = inUse ? await settingsChange(context.env.DB, "appearance", next, session.user.id) : { statements: [], jobId: null };
   await context.env.DB.batch([
     // Either statement refuses the batch when the appearance changed since it was read, so a save that

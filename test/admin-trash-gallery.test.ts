@@ -57,7 +57,7 @@ async function openList(name: "posts" | "notes" | "pages" | "projects", query = 
 
 describe("moving to the trash", () => {
   it("offers Edit, View on site and Move to trash, and Undo puts the post back", async () => {
-    reply = (method, path) => (method === "DELETE" ? { was: "published", live: true } : path.endsWith("/untrash") ? { status: "published", live: true } : path.startsWith("/entries?") ? list([post], 0) : null);
+    reply = (method, path) => (method === "DELETE" ? { was: "published", live: true, linkedFrom: [] } : path.endsWith("/untrash") ? { status: "published", live: true } : path.startsWith("/entries?") ? list([post], 0) : null);
     const screen = await openList("posts");
     await vi.waitFor(() => expect(screen.querySelector(".row-dots")).toBeTruthy());
     screen.querySelector(".row-dots")!.click();
@@ -70,7 +70,7 @@ describe("moving to the trash", () => {
   });
 
   it("does not say the post is off the site before it is", async () => {
-    reply = (method, path) => (method === "DELETE" ? { was: "published", live: false } : path.startsWith("/entries?") ? list([post], 0) : null);
+    reply = (method, path) => (method === "DELETE" ? { was: "published", live: false, linkedFrom: [] } : path.startsWith("/entries?") ? list([post], 0) : null);
     const screen = await openList("posts");
     await vi.waitFor(() => expect(screen.querySelector(".row-dots")).toBeTruthy());
     pick(screen, "Move to trash");
@@ -102,7 +102,7 @@ describe("Unpublish in a project's menu", () => {
   const labels = (screen: FakeElement) => (screen.querySelector(".row-dots")!.click(), screen.querySelectorAll(".row-menu-item").map((item) => item.textContent));
 
   it("takes a project without a page of its own off the site, and is gone once it is", async () => {
-    const screen = await openProject({}, { version: 4, live: true, status: "draft" });
+    const screen = await openProject({}, { version: 4, live: true, linkedFrom: [], status: "draft" });
     expect(labels(screen)).toEqual(["Edit", "Unpublish", "Move to trash"]);
     screen.querySelectorAll(".row-menu-item")[1]!.click();
     await vi.waitFor(() => expect(page.textContent).toContain("Unpublished. It is off your site."));
@@ -111,7 +111,7 @@ describe("Unpublish in a project's menu", () => {
   });
 
   it("does not say the project is off the site before it is", async () => {
-    pick(await openProject({}, { version: 4, live: false, status: "draft" }), "Unpublish");
+    pick(await openProject({}, { version: 4, live: false, linkedFrom: [], status: "draft" }), "Unpublish");
     await vi.waitFor(() => expect(page.textContent).toContain("Unpublished. The site updates in a moment."));
   });
 
@@ -199,7 +199,7 @@ describe("the trash", () => {
 
 describe("the theme gallery", () => {
   const appearance = { theme: "minimal", mode: "auto", accent: "#C2410C", headingFont: "Charter", bodyFont: "Charter", textSize: "medium", roundedImages: false, menuPlacement: "top", footerText: "", showCredit: true, showSocial: true, textAlign: "left" };
-  const stored = { appearance, sections: [], menus: { header: [], footer: [] }, socialNetworks: [], themeChoices: {}, homeFollowsTheme: true, fonts: [], themes: [] };
+  const stored = { appearance, sections: [], menus: { header: [], footer: [] }, menuLinks: [], socialNetworks: [], themeChoices: {}, homeFollowsTheme: true, fonts: [], themes: [], stage: "live" };
 
   async function openGallery(saved: object, live = true) {
     const { openDraft } = await import("#admin/components/appearance-state");
@@ -257,7 +257,7 @@ describe("the theme gallery", () => {
     expect(openDraft.store!.appearance.theme).toBe("minimal");
 
     button(cardOf(screen, "Night"), "Use this theme").click();
-    reply = (method) => (method === "PUT" ? { appearance: { ...appearance, theme: "night" }, sections: [], homeFollowsTheme: true, live: true } : stored);
+    reply = (method) => (method === "PUT" ? { appearance: { ...appearance, theme: "night" }, sections: [], menus: {}, homeFollowsTheme: true, live: true } : stored);
     button(bar(screen), "Save changes").click();
     await vi.waitFor(() => expect(page.textContent).toContain("Saved. Your site now uses Night."));
     expect(page.querySelector("dialog")).toBeNull();
@@ -266,7 +266,7 @@ describe("the theme gallery", () => {
   it("says the site is still changing when the theme is not live yet", async () => {
     const screen = await openGallery({});
     button(cardOf(screen, "Night"), "Use this theme").click();
-    reply = (method) => (method === "PUT" ? { appearance: { ...appearance, theme: "night" }, sections: [], homeFollowsTheme: true, live: false } : stored);
+    reply = (method) => (method === "PUT" ? { appearance: { ...appearance, theme: "night" }, sections: [], menus: {}, homeFollowsTheme: true, live: false } : stored);
     button(bar(screen), "Save changes").click();
     await vi.waitFor(() => expect(page.textContent).toContain("Saved. The site updates in a moment."));
   });

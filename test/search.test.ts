@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { SEARCH_LIMITS } from "../src/config";
 import { DEFAULT_SETTINGS, type SettingsGroups } from "../src/db/settings";
 import { searchBoxHtml, searchPageHtml, siteSearchData } from "../src/render/search";
-import { buildSearchIndex, coversText, parseSearchIndex, searchPage } from "../src/search/index";
+import { wholeText } from "../src/render/generated";
+import { searchIndexFile, coversText, parseSearchIndex, searchPage } from "../src/search/index";
 import { LIVE_RESULTS, liveStatus } from "../src/search/script";
 import { type SearchIndex, searchTools } from "../src/search/tools";
 import type { PublishedEntry, SectionInfo } from "../src/render/types";
@@ -16,7 +17,7 @@ const tools = searchTools();
 
 const entry = (overrides: Partial<PublishedEntry>): PublishedEntry => ({ type: "post", path: "/a", section: "/blog", title: "A", subtitle: "", text: "", excerpt: "", tags: [], publishedAt: "2026-01-01T00:00:00.000Z", ...overrides }) as PublishedEntry;
 const sections = [{ path: "/blog", name: "Writing", type: "post" }, { path: "/work", name: "Projects", type: "project" }] as SectionInfo[];
-const indexOf = (entries: PublishedEntry[], covers = DEFAULT_SETTINGS.reading.search.covers): SearchIndex => buildSearchIndex(entries, sections, { enabled: true, covers }, (iso) => iso.slice(0, 10));
+const indexOf = (entries: PublishedEntry[], covers = DEFAULT_SETTINGS.reading.search.covers): SearchIndex => JSON.parse(wholeText(searchIndexFile(entries, sections, { enabled: true, covers }, (iso) => iso.slice(0, 10))));
 
 describe("stems", () => {
   it("finds walk in walking, walked and walks, and leaves short words alone", () => {

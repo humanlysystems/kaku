@@ -9,8 +9,7 @@ THE FOLDER
 
 theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
                     fonts, layouts, imageShape, noImage, menuDefault, menuPlaces, textCase, motion,
-                    homeDefault,
-                    socialLinks and options
+                    homeDefault, socialLinks, options and style
 templates/          base.html, home.html, post.html, page.html, project.html, note.html,
                     list.html, notes.html, tag.html, author.html, search.html, not-found.html
 templates/partials/ pieces the templates share, placed with {{> name}}; a partial in
@@ -25,7 +24,86 @@ list.html; author.html falls back to list.html; search.html falls back to list.h
 
 theme.json options: up to 12 switches and choices, each written as {"name": "photoSide", "label":
 "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates
-read them as {{options.<name>}}. Appearance has no control for them, so each keeps its first value.
+read them as {{options.<name>}}. Appearance › Style shows a switch or a choice for each, and the
+first value is the default. A choice's values are shown as words: wide-photo reads Wide photo.
+
+theme.json style: the colours and parts Appearance › Style offers. Leave it out and Style offers the
+accents and the two fonts. theme.json next to this file has a full one. It has two fields:
+
+palette     The theme's colours, in the order Style shows them. Each has an id, a name, vars (the
+            CSS variables your stylesheet reads it from), light and dark (one colour for each mode
+            the theme draws, written like "#C2410C") and, for one that sits behind More colours,
+            "more": true. The two colours must be the ones your stylesheet draws. Call the
+            background page, the text text and the accent accent: Import palette looks for those
+            ids.
+parts       The parts of a page an owner can change apart from the palette. Each key is one of the
+            ids below. swatch is the palette colour the part follows, on is the one behind it, which
+            Kaku checks its contrast against, and name replaces Kaku's name for the part. A part
+            that sets type has type: font ("heading", "body" or a family), size (px on a desktop and
+            on a phone), weight, line, letter (em), above and below (px), and smaller, the two sizes
+            of H3 for subheads. List only parts your templates have.
+
+Kaku writes what an owner changes into the small stylesheet after yours, as your variables and as
+rules for the elements below. A template that uses these class names gets the controls. A variable
+that no rule reads, or a colour written into a rule instead of a variable, makes a control that does
+nothing.
+
+Backgrounds
+  page: Page. body
+  header: Header. .site-header, .masthead, .header-bar, .site-rail
+  footer: Footer. .site-footer
+  fields: Form fields. .form-field input, .form-field textarea, .search-field, .search-field
+      input
+  rules: Lines between rows. .site-footer, .project-rows > li, .post-nav, .row, .pager,
+      .newsletter, .prose hr
+Site name and menu
+  siteName: Site name. .site-mark, .site-name, .site-name > span:not(.site-tagline),
+      .site-title, .brand
+  tagline: Tagline. .site-tagline, .masthead-tagline, .hero-tagline, .intro-tagline
+  menu: Menu. .site-header nav a, .menu-desktop a, .menu-wide a, .menu-main a, .main-nav a,
+      .rail-menu a, .menu-phone-list a
+  current: Current page in the menu. nav a[aria-current], .menu-desktop a[aria-current],
+      .menu-phone-list a[aria-current]
+  menuHover: Menu, pointed at. nav:not(.post-nav, .pager, .pagination) a:hover
+Titles and headings
+  title: Post and page titles. .entry-title, .post-title, .page-title, header.title > h1,
+      .arcana-face > h1
+  listTitle: Titles in lists. .dated-row a, .card-title, .list-title, .row-title, .tile-title,
+      .item-title, .cell-title, .cell-title > a, .leader-title, .story-title, .index-title,
+      .index-title > a, .journal-title, .panel-title, h3.arcana-title, .sq .ttl, .row .mark
+  subheads: Subheadings, H2 and H3. .prose h2, .prose h3
+  h2: Subheadings, H2 only. .prose h2
+  h3: Subheadings, H3 only. .prose h3
+  standfirst: Standfirst. .standfirst, .post-subtitle, .entry-standfirst, .deck
+Reading
+  paragraphs: Paragraphs and lists. .prose > p, .prose > ul, .prose > ol, .prose li, .prose li >
+      p
+  quotes: Quotations. .prose blockquote, .prose blockquote p
+  dates: Dates, captions, author line. .entry-meta, .post-meta, .byline, main time, .prose
+      figcaption
+  captions: Captions. .prose figcaption, .photo-block figcaption
+  author: Author name. .entry-author, .byline-name, .by-name, .post-author
+  code: Code. .prose code, .prose pre code
+Links
+  links: Links in text. .prose a, .prose p > a
+  visited: Links already visited. .prose a:visited, .prose p > a:visited
+  linkHover: Links in text, pointed at. .prose a:hover, .prose p > a:hover
+  allLinks: “All posts” links. .more-link, .text-link, .more, .block-more, .button-link
+  focus: Keyboard focus outline. a:focus-visible, button:focus-visible, summary:focus-visible
+Buttons and forms
+  fill: Button. .form-button, .search-form button, .newsletter button
+  fillHover: Button, pointed at. .form-button:hover, .search-form button:hover, .newsletter
+      button:hover
+  label: Button text. .form-button, .search-form button, .newsletter button
+  buttonBorder: Button border. .form-button, .search-form button, .newsletter button
+  fieldLabel: Form field labels. .form-field, .form-field > span, .field-label
+  fieldText: Text typed in fields. .form-field input, .form-field textarea, .search-field input
+  fieldFocus: Outline of the field in use. .form-field input:focus-visible, .form-field
+      textarea:focus-visible
+Theme details
+  bar: Bar beside quotations. .prose blockquote
+  tags: Tags. .tags a, .tags .chip, .tags .pill, .row-tags a
+  found: Search highlight. mark, .search-results mark
 
 theme.json layouts: a layout that never draws a detail lists it in "hides", for posts or for
 projects: "hides": {"post": ["covers", "excerpts"]}. The details are covers, excerpts, dates; on a

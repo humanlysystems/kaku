@@ -39,6 +39,8 @@
   --side-bg: #17150F;
   --side-text: #D9D5CB;
   --side-quiet: #8E897E;
+  --side-bright: #FFFFFF;
+  --on-photo: #FFFFFF;
 }
 [data-rounded] { --radius: 6px; }
 

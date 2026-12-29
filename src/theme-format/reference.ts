@@ -7,6 +7,7 @@ import { LAYOUT_DETAILS, type ThemeManifest } from "../render/types";
 import { DATE_FORMS } from "./helpers";
 import { MAX_NESTING_DEPTH, MAX_OUTPUT_CHARS, MAX_PARTIAL_DEPTH, MAX_RENDER_STEPS, MAX_TEMPLATE_CHARS, MAX_THEME_OPTIONS } from "./limits";
 import { REQUIRED_TEMPLATES, TEMPLATE_FALLBACK, entrySchema, templateSchema, type FieldSchema, type ObjectSchema, type TemplateName } from "./schema";
+import { STYLE_PART_GROUPS } from "../render/style-parts";
 import { KAKU_PARTS } from "./types";
 
 const WIDTH = 100;
@@ -58,6 +59,12 @@ function fieldLines(path: string, field: FieldSchema, lines: string[]): void {
   lines.push(`${path} (${field.type})`, `    ${wrap(`${field.about}${optional} Example: ${field.example}`, "    ")}`);
 }
 
+/** Every part of theme.json's style, by group, with the elements it paints. */
+const stylePartLines = (): string =>
+  Object.entries(STYLE_PART_GROUPS)
+    .flatMap(([group, parts]) => [group, ...Object.entries(parts).map(([id, { name, selectors }]) => `  ${wrap(`${id}: ${name}. ${selectors.join(", ")}`, "      ")}`)])
+    .join("\n");
+
 const COMMON = ["site", "menus", "options", "page"];
 
 function templateSection(title: string, schema: ObjectSchema, skip: readonly string[]): string {
@@ -82,8 +89,7 @@ THE FOLDER
 
 theme.json          name, version, author, categories, modes, defaultMode, accents, accentsOnDark,
                     fonts, layouts, imageShape, noImage, menuDefault, menuPlaces, textCase, motion,
-                    homeDefault,
-                    socialLinks and options
+                    homeDefault, socialLinks, options and style
 templates/          base.html, home.html, post.html, page.html, project.html, note.html,
                     list.html, notes.html, tag.html, author.html, search.html, not-found.html
 templates/partials/ pieces the templates share, placed with {{> name}}; a partial in
@@ -93,7 +99,16 @@ assets/             stylesheets (*.css, loaded in name order), fonts/ (WOFF2), i
 
 ${wrap(`Required: ${REQUIRED_TEMPLATES.map((name) => `${name}.html`).join(", ")}. A missing template falls back the way WordPress's do: ${fallbacks}.`, "")}
 
-${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices, each written as {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates read them as {{options.<name>}}. Appearance has no control for them, so each keeps its first value.`, "")}
+${wrap(`theme.json options: up to ${MAX_THEME_OPTIONS} switches and choices, each written as {"name": "photoSide", "label": "Photo side", "values": ["left", "right"]}, or with "values": [false, true] for a switch. Templates read them as {{options.<name>}}. Appearance › Style shows a switch or a choice for each, and the first value is the default. A choice's values are shown as words: wide-photo reads Wide photo.`, "")}
+
+${wrap("theme.json style: the colours and parts Appearance › Style offers. Leave it out and Style offers the accents and the two fonts. theme.json next to this file has a full one. It has two fields:", "")}
+
+palette     ${wrap('The theme\'s colours, in the order Style shows them. Each has an id, a name, vars (the CSS variables your stylesheet reads it from), light and dark (one colour for each mode the theme draws, written like "#C2410C") and, for one that sits behind More colours, "more": true. The two colours must be the ones your stylesheet draws. Call the background page, the text text and the accent accent: Import palette looks for those ids.', "            ")}
+parts       ${wrap('The parts of a page an owner can change apart from the palette. Each key is one of the ids below. swatch is the palette colour the part follows, on is the one behind it, which Kaku checks its contrast against, and name replaces Kaku\'s name for the part. A part that sets type has type: font ("heading", "body" or a family), size (px on a desktop and on a phone), weight, line, letter (em), above and below (px), and smaller, the two sizes of H3 for subheads. List only parts your templates have.', "            ")}
+
+${wrap("Kaku writes what an owner changes into the small stylesheet after yours, as your variables and as rules for the elements below. A template that uses these class names gets the controls. A variable that no rule reads, or a colour written into a rule instead of a variable, makes a control that does nothing.", "")}
+
+${stylePartLines()}
 
 ${wrap(`theme.json layouts: a layout that never draws a detail lists it in "hides", for posts or for projects: "hides": {"post": ["covers", "excerpts"]}. The details are ${LAYOUT_DETAILS.join(", ")}; on a project they are its icon, its one-line description and its status. Appearance leaves out their checkboxes.`, "")}
 

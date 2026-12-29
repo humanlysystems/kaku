@@ -341,8 +341,14 @@ describe("publishing", () => {
     expect(switched.status).toBe(200);
     const { sections } = await json<{ sections: { layout: string }[] }>(switched);
     expect(sections[0]?.layout).toBe("numbered-list");
+    const own = await call("/ctrl/api/appearance", { method: "PUT", cookie, body: { styles: { dark: { palette: { accent: "#ABCDEF" } } } } });
+    expect(own.status).toBe(200);
+    expect((await call("/ctrl/api/appearance", { method: "PUT", cookie, body: { styles: { dark: { palette: { accent: "blue" } } } } })).status).toBe(400);
     await settle();
-    expect(await (await call("/")).text()).toContain('href="/blog"');
+    const home = await (await call("/")).text();
+    expect(home).toContain('href="/blog"');
+    const sheets = [...home.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]!);
+    expect((await Promise.all(sheets.map(async (address) => (await call(address)).text()))).join("\n")).toContain("#ABCDEF");
 
     const security = await call("/ctrl/api/settings/security", { method: "PUT", cookie, body: { adminPath: "/desk", ownerEmailCodes: false, newDeviceEmail: true } });
     expect(security.status).toBe(200);

@@ -71,7 +71,7 @@ describe("playground", () => {
     const cookie = await start("203.0.113.61");
     const list = (await (await api(cookie, "GET", "/entries?type=post&status=published")).json()) as { entries: { id: string; public_path: string }[] };
     const { id, public_path: path } = list.entries[0]!;
-    expect(await (await api(cookie, "DELETE", `/entries/${id}`)).json()).toEqual({ was: "published", live: true });
+    expect(await (await api(cookie, "DELETE", `/entries/${id}`)).json()).toEqual({ was: "published", live: true, linkedFrom: [] });
     expect((await asVisitor(cookie, path)).status).toBe(404);
     expect(await (await api(cookie, "POST", `/entries/${id}/untrash`, { undo: true })).json()).toEqual({ status: "published", live: true });
     expect((await asVisitor(cookie, path)).status).toBe(200);

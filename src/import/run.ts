@@ -214,7 +214,8 @@ async function itemsStep(context: RunContext): Promise<ImportStep> {
     return context.choices.importComments ? "comments" : context.choices.copyImages ? "images" : "redirects";
   }
   const first = context.progress.chunk * IMPORT_LIMITS.itemsPerTask;
-  for (const [index, item] of items.entries()) await addItem(context, item, first + index);
+  // An item the owner left out keeps its row, without an entry, so every later step passes over it.
+  for (const [index, item] of items.entries()) if (!context.choices.leaveOut?.includes(first + index)) await addItem(context, item, first + index);
   context.progress.chunk++;
   return "items";
 }

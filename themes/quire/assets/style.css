@@ -153,7 +153,7 @@ main { flex: 1; padding-top: 40px; padding-bottom: 96px; }
 .comments, .comment-form, .contact-form, .support, .newsletter {
   --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
   --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 4px;
-  --form-button-bg: var(--text); --form-button-text: #FFFFFF; --form-button-radius: 999px;
+  --form-button-bg: var(--text); --form-button-text: var(--invert-text); --form-button-radius: 999px;
   --form-badge-bg: var(--mark); --form-badge-text: var(--accent-text);
   --form-title-font: var(--title); --form-body-font: var(--reading); --form-ui-font: var(--ui); --form-title-weight: 600;
 }
@@ -161,7 +161,7 @@ main { flex: 1; padding-top: 40px; padding-bottom: 96px; }
 .comment-pill { border-radius: 999px; }
 .cookie-notice, .cookie-change {
   --cookie-bg: var(--bg); --cookie-text: var(--text); --cookie-border: var(--line); --cookie-radius: 8px; --cookie-shadow: 0 12px 32px rgba(29, 27, 36, 0.14); --cookie-font: var(--ui);
-  --cookie-button-bg: var(--text); --cookie-button-text: #FFFFFF; --cookie-button-radius: 999px; --cookie-button-weight: 600;
+  --cookie-button-bg: var(--text); --cookie-button-text: var(--invert-text); --cookie-button-radius: 999px; --cookie-button-weight: 600;
   --cookie-link: var(--accent-text); --cookie-change-gap: 11px;
 }
 .share-button { border-radius: 999px; }

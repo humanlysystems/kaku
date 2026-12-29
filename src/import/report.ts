@@ -5,7 +5,7 @@
 import { readSettings } from "../db/settings";
 import { IMPORT_LIMITS } from "../config";
 import type { DraftedReason } from "./model";
-import type { ImportChoices, ImportFound } from "./plan";
+import { type ImportChoices, type ImportFound, withoutLeftOut } from "./plan";
 import type { ImportProgress, ImportStep } from "./run";
 
 export interface ImportRow {
@@ -71,8 +71,9 @@ function stepState(current: ImportStep, step: ImportStep, finished: boolean): St
 }
 
 export async function importReport(db: D1Database, row: ImportRow): Promise<ImportReport> {
-  const found = JSON.parse(row.found_json) as ImportFound;
   const choices = row.choices_json ? (JSON.parse(row.choices_json) as ImportChoices) : null;
+  const found = withoutLeftOut(JSON.parse(row.found_json) as ImportFound, choices);
+  const leaveOut = choices?.leaveOut ?? [];
   const progress = JSON.parse(row.progress_json) as Partial<ImportProgress>;
   const [items, images, failed, redirects, shown, changed, tags, reasons] = await db.batch<Record<string, unknown>>([
     db.prepare("SELECT COUNT(*) AS total, SUM(added) AS added, SUM(kind = 'post' AND added = 1) AS posts, SUM(kind = 'page' AND added = 1) AS pages, SUM(live) AS live, SUM(live AND kind = 'post') AS live_posts, SUM(live AND kind = 'page') AS live_pages, SUM(live AND published > 0) AS handled, SUM(live AND published = 1 AND kind = 'post') AS published_posts, SUM(live AND published = 1 AND kind = 'page') AS published_pages FROM import_items WHERE import_id = ?").bind(row.id),
@@ -80,13 +81,13 @@ export async function importReport(db: D1Database, row: ImportRow): Promise<Impo
     db.prepare(`SELECT url, used_in, ${FAILURE_REASON_SQL} AS reason FROM import_images WHERE import_id = ? AND state NOT IN ('copied', 'waiting') ORDER BY state, url LIMIT ${FAILED_IMAGES_SHOWN}`).bind(row.id),
     db.prepare(`SELECT SUM(kind = 'item' AND state = 'added') AS items, SUM(kind = 'category' AND state = 'added') AS categories, SUM(state = 'taken') AS taken, SUM(state = 'added' AND NOT ${REDIRECT_RECORDED_SQL}) AS unpublished FROM import_redirects r WHERE import_id = ?`).bind(row.id),
     db.prepare(`SELECT from_written, to_path FROM import_redirects WHERE import_id = ? AND state = 'added' ORDER BY kind DESC, from_path LIMIT ${REDIRECTS_SHOWN}`).bind(row.id),
-    db.prepare("SELECT title, changed, unreadable, drafted FROM import_items WHERE import_id = ? AND (changed = 1 OR unreadable = 1 OR drafted IS NOT NULL) ORDER BY seq").bind(row.id),
+    db.prepare("SELECT title, changed, unreadable, drafted FROM import_items WHERE import_id = ? AND (changed = 1 OR unreadable = 1 OR drafted IS NOT NULL) AND seq NOT IN (SELECT value FROM json_each(?)) ORDER BY seq").bind(row.id, JSON.stringify(leaveOut)),
     db.prepare("SELECT COUNT(DISTINCT t.id) AS n FROM import_items i JOIN entry_terms et ON et.entry_id = i.entry_id JOIN terms t ON t.id = et.term_id AND t.kind = 'tag' WHERE i.import_id = ?").bind(row.id),
     db.prepare(`SELECT ${FAILURE_REASON_SQL} AS reason, COUNT(*) AS n FROM import_images WHERE import_id = ? AND state NOT IN ('copied', 'waiting') GROUP BY 1`).bind(row.id),
   ]);
   const one = (result: D1Result<Record<string, unknown>> | undefined, field: string): number => Number(result?.results[0]?.[field] ?? 0);
   const finished = row.status === "done" || row.status === "stopped" || row.status === "failed";
-  const total = one(items, "total");
+  const total = one(items, "total") - leaveOut.length;
   const step = row.step;
   const stepDetail: Record<string, { done: number; total: number } | null> = {
     items: { done: one(items, "added"), total },

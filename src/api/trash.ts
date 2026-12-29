@@ -3,6 +3,7 @@
 
 import { can } from "../auth/permissions";
 import { getEntry } from "../content/entries";
+import { menusLinkingTo } from "../content/menu-links";
 import { deleteForGood, getTrashed, moveToTrash, takeFromTrash, type TrashedEntry, type TrashStep } from "../content/trash";
 import { conflict, json, notFound, readJson } from "../http/respond";
 import type { Router } from "../http/router";
@@ -40,8 +41,11 @@ async function moveRoute(context: ApiContext, params: Record<string, string>): P
   const entry = params.id ? await getEntry(context.env.DB, params.id) : null;
   if (!entry) throw notFound();
   assertMayEdit(session, entry);
-  const { status, jobId } = done(await moveToTrash(context.env.DB, entry, await actorFor(context)));
-  return json({ was: status, live: await sendJobAndWait(context.env, jobId) });
+  const { DB, SITE_ORIGIN } = context.env;
+  const { status, jobId } = done(await moveToTrash(DB, entry, await actorFor(context)));
+  // `entry` is as it was before the move, with the copy visitors had.
+  const [live, linkedFrom] = await Promise.all([sendJobAndWait(context.env, jobId), menusLinkingTo(DB, entry, SITE_ORIGIN)]);
+  return json({ was: status, live, linkedFrom });
 }
 
 /** Restore, and with `undo` the Undo of a move made just now. */

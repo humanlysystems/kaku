@@ -14,10 +14,12 @@ import type { Router } from "../http/router";
 import { asBody, text } from "../http/validate";
 import { rateLimit } from "../limiter";
 import { randomId } from "../lib/crypto";
+import { slugify } from "../lib/paths";
 import { nowIso } from "../lib/time";
 import { recordOp, sendJob } from "../publisher/ops";
+import { checkNextPictures, picturesToCheck } from "../media/repair";
 import { MediaError } from "../media/sniff";
-import { keyPrefix, type MediaRow, readCapped, storeUpload, storeVariant } from "../media/store";
+import { keyPrefix, type MediaRow, originalKey, readCapped, storeUpload, storeVariant } from "../media/store";
 import { assertMayEdit } from "./entries";
 
 const PAGE_SIZE = 40;
@@ -61,20 +63,30 @@ async function upload(context: ApiContext): Promise<Response> {
   return json({ media: present(row) }, 201);
 }
 
-/** The file a sized copy belongs to, when the person may add one to it. */
-async function mediaForVariant(context: ApiContext, id: string | undefined): Promise<MediaRow> {
+/** The file, when the person may change it. */
+async function mediaToChange(context: ApiContext, id: string | undefined): Promise<MediaRow> {
   const session = requireCapability(context, "upload_media");
   const media = await findMedia(context, id);
   if (media.uploaded_by !== session.user.id && !can(session.user.role, "delete_any_media")) throw forbidden();
   return media;
 }
 
+/** The file as it was uploaded, for whoever may change it: it can say where the photo was taken, which the public one does not. */
+async function downloadOriginal(context: ApiContext, params: Record<string, string>): Promise<Response> {
+  const media = await mediaToChange(context, params.id);
+  const object = await context.env.MEDIA.get(media.has_original ? originalKey(media.r2_key) : media.r2_key);
+  if (!object) throw notFound();
+  const extension = media.r2_key.split(".").at(-1)!;
+  const name = slugify(media.filename.replace(/\.[A-Za-z0-9]{1,5}$/, ""), 60) || "file";
+  return new Response(object.body, { headers: { "Content-Type": media.mime, "Content-Disposition": `attachment; filename="${name}.${extension}"` } });
+}
+
 async function uploadVariant(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "upload_media");
-  await mediaForVariant(context, params.id);
+  await mediaToChange(context, params.id);
   const bytes = await readCapped(context.request.body).catch(asMediaError);
   await requireStillSignedIn(context);
-  const media = await mediaForVariant(context, params.id);
+  const media = await mediaToChange(context, params.id);
   const widths = await storeVariant(context.env, media, Number(params.width), bytes).catch(asMediaError);
   return json({ variants: widths });
 }
@@ -215,12 +227,28 @@ async function restoreMedia(context: ApiContext, params: Record<string, string>)
   return json({ ok: true });
 }
 
+async function readPictureCheck(context: ApiContext): Promise<Response> {
+  requireCapability(context, "delete_any_media");
+  return json({ left: await picturesToCheck(context.env.DB) });
+}
+
+/** Checks the next few older pictures. The admin asks again until none is left. */
+async function checkPictures(context: ApiContext): Promise<Response> {
+  const session = requireCapability(context, "delete_any_media");
+  const { jobId, ...check } = await checkNextPictures(context.env, session.user.id);
+  await sendJob(context.env, jobId);
+  return json(check);
+}
+
 export function mediaRoutes(router: Router<ApiContext>): void {
   router.post("/media", upload);
   router.get("/media", listMedia);
+  router.get("/media/check", readPictureCheck);
+  router.post("/media/check", checkPictures);
   router.get("/media/:id", readMedia);
   router.put("/media/:id", updateMedia);
   router.delete("/media/:id", trashMedia);
   router.post("/media/:id/restore", restoreMedia);
+  router.get("/media/:id/original", downloadOriginal);
   router.post("/media/:id/variants/:width", uploadVariant);
 }

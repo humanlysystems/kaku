@@ -18,6 +18,9 @@
     "#1C2320"
   ],
   "accentsOnDark": {
+    "#1F5C85": "#84A3BC",
+    "#2E6B4F": "#8BAB9A",
+    "#8A3B55": "#C2919D",
     "#1C2320": "#C6C8C7"
   },
   "fonts": {
@@ -63,5 +66,53 @@
     "latest:journal",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--bg"], "light": "#FAFBF9", "dark": "#141917"},
+      {"id": "text", "name": "Main text", "vars": ["--ink"], "light": "#1C2320", "dark": "#E4EAE5"},
+      {"id": "muted", "name": "Muted text", "vars": ["--muted"], "light": "#56615B", "dark": "#A2ADA6"},
+      {"id": "accent", "name": "Accent", "vars": ["--link"], "light": "#1F5C85", "dark": "#84A3BC"},
+      {"id": "buttonText", "name": "Button text", "vars": ["--on-link"], "light": "#FFFFFF", "dark": "#141917"},
+      {"id": "line", "name": "Lines", "vars": ["--rule"], "light": "#D3DAD4", "dark": "#35403A"},
+      {"id": "panel", "name": "Panels", "vars": ["--panel"], "light": "#EDF1EC", "dark": "#1E2522", "more":true},
+      {"id": "slot", "name": "Picture frames", "vars": ["--slot"], "light": "#E3E9E3", "dark": "#27302B", "more":true},
+      {"id": "field", "name": "Form fields", "vars": ["--field"], "light": "#FFFFFF", "dark": "#1A201D", "more":true},
+      {"id": "mark", "name": "Search highlight", "vars": ["--mark-bg"], "light": "#E6EDC9", "dark": "#45502A", "more":true}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "panel"},
+      "fields": {"swatch": "field"},
+      "rules": {"swatch": "line"},
+      "siteName": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [18, 17], "weight": 400, "line": 1.15, "letter": 0, "above": 0, "below": 0}},
+      "tagline": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [17, 14], "weight": 400, "line": 1.15, "letter": 0, "above": 0, "below": 0}},
+      "menu": {"swatch": "accent", "on": "page", "type": {"font": "Alegreya Sans", "size": [16, 22], "weight": 500, "line": 1.6, "letter": 0, "above": 0, "below": 0}},
+      "current": {"swatch": "text", "on": "page"},
+      "menuHover": {"swatch": "accent", "on": "page"},
+      "title": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [44, 32], "weight": 700, "line": 1.12, "letter": -0.015, "above": 0, "below": 0}},
+      "listTitle": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [44, 32], "weight": 700, "line": 1.12, "letter": -0.015, "above": 0, "below": 0}},
+      "subheads": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [26, 23], "smaller": [21, 21], "weight": 700, "line": 1.25, "letter": 0, "above": 8, "below": 14}},
+      "h2": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [26, 23], "weight": 700, "line": 1.25, "letter": 0, "above": 8, "below": 14}},
+      "h3": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [21, 21], "weight": 700, "line": 1.25, "letter": 0, "above": 10, "below": 10}},
+      "paragraphs": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [19, 18], "weight": 400, "line": 1.65, "letter": 0, "above": 0, "below": 18}},
+      "quotes": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [20, 20], "weight": 400, "line": 1.5, "letter": 0, "above": 0, "below": 26}},
+      "dates": {"swatch": "muted", "on": "page", "type": {"font": "Alegreya Sans", "size": [15, 15], "weight": 400, "line": 1.45, "letter": 0, "above": 8, "below": 0}},
+      "captions": {"swatch": "muted", "on": "page", "type": {"font": "Alegreya Sans", "size": [15, 15], "weight": 400, "line": 1.45, "letter": 0, "above": 8, "below": 0}},
+      "code": {"swatch": "text", "on": "panel", "type": {"font": "ui-monospace", "size": [16.2, 15.3], "weight": 400, "line": 1.65, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "accent", "on": "page"},
+      "visited": {"swatch": "accent", "on": "page"},
+      "linkHover": {"swatch": "accent", "on": "page"},
+      "focus": {"swatch": "accent"},
+      "fill": {"swatch": "accent"},
+      "fillHover": {"swatch": "accent"},
+      "label": {"swatch": "buttonText", "on": "accent", "type": {"font": "Alegreya Sans", "size": [16, 16], "weight": 600, "line": 1.6, "letter": 0, "above": 0, "below": 0}},
+      "fieldText": {"swatch": "text", "on": "field"},
+      "fieldFocus": {"swatch": "accent"},
+      "fieldLabel": {"swatch": "text", "on": "page"},
+      "bar": {"swatch": "line"},
+      "found": {"swatch": "mark"}
+    }
+  }
 }

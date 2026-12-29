@@ -86,7 +86,7 @@ describe("the list of notes", () => {
       pick(screen, "Edit");
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(sent).toHaveLength(3);
-      settle[2]!(Response.json({ was: "published", live: true }));
+      settle[2]!(Response.json({ was: "published", live: true, linkedFrom: [] }));
       // The list is read again, and is not left on its way for the next test.
       await vi.waitFor(() => expect(sent).toHaveLength(4));
       expect(body.textContent).toContain("Moved to trash. It is off your site.");

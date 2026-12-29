@@ -19,8 +19,9 @@ const TURNSTILE_SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api
 
 // The public CSP allows scripts from challenges.cloudflare.com, and the page carrying a form is the
 // only one that loads this one.
+// A preview draws the form without a key: nothing is sent from it, so there is nobody to check.
 const turnstileWidget = (siteKey: string, action: "comment" | "contact" | "newsletter", theme: TurnstileTheme): SafeHtml =>
-  html`<div class="cf-turnstile form-turnstile" data-sitekey="${siteKey}" data-action="${action}" data-theme="${theme}"></div><script src="${TURNSTILE_SCRIPT_URL}" async defer></script>`;
+  siteKey === "" ? html`` : html`<div class="cf-turnstile form-turnstile" data-sitekey="${siteKey}" data-action="${action}" data-theme="${theme}"></div><script src="${TURNSTILE_SCRIPT_URL}" async defer></script>`;
 
 /** The field a script fills and a person never sees: kept out of sight and out of the tab order. */
 const honeypot = (): SafeHtml =>

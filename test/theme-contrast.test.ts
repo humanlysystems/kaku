@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { MANIFESTS } from "../themes/manifests";
-import { styleVariables } from "../src/render/document";
+import { styleVariables } from "../src/render/style-variables";
 import { BUNDLED_THEMES } from "../themes/bundled.generated";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
 
@@ -29,13 +29,34 @@ describe("an accent on a dark background", () => {
     it(`can be read in ${name}, whichever the owner picks`, () => {
       const manifest = MANIFESTS[name as keyof typeof SURFACES];
       for (const accent of manifest.accents) {
-        const css = styleVariables({ ...DEFAULT_SETTINGS.appearance, accent } as never, manifest.accentsOnDark);
+        const css = styleVariables({ ...DEFAULT_SETTINGS.appearance, accent } as never, manifest);
         const onDark = /--accent-on-dark:(#[0-9A-Fa-f]{6})/.exec(css)?.[1];
         if (!onDark && mixes && luminance(accent) > NEAR_BLACK) continue;
         expect(contrast(onDark ?? accent, surface), `${name} ${accent}`).toBeGreaterThanOrEqual(READABLE);
       }
     });
   }
+});
+
+/** Tack draws this link 5% darker than its accent, which takes it from 4.47 to 5.0. */
+const DRAWN_DARKER = ["tack light allLinks"];
+
+describe("the palette a theme comes with", () => {
+  it("has every text readable on what is behind it, in each mode the theme draws", () => {
+    const pale: string[] = [];
+    for (const [name, manifest] of Object.entries(MANIFESTS)) {
+      const { palette, parts } = manifest.style!;
+      for (const mode of ["light", "dark"] as const) {
+        const colours = Object.fromEntries(palette.flatMap((swatch) => (swatch[mode] ? [[swatch.id, swatch[mode]]] : [])));
+        for (const [part, { swatch, on }] of Object.entries(parts)) {
+          const [text, ground] = [colours[swatch], on && colours[on]];
+          const where = `${name} ${mode} ${part}`;
+          if (text && ground && !DRAWN_DARKER.includes(where) && contrast(text, ground) < READABLE) pale.push(`${where}: ${contrast(text, ground).toFixed(2)}`);
+        }
+      }
+    }
+    expect(pale).toEqual([]);
+  });
 });
 
 describe("the stylesheets", () => {

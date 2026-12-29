@@ -6,7 +6,7 @@ import { api, query } from "../api";
 import { h } from "../dom";
 import { screenGuard } from "../router";
 import { refreshRail } from "../shell";
-import { formatDayMonth } from "./format";
+import { formatDayMonth, stillLinked } from "./format";
 import { itemActions } from "./item-actions";
 import { type PagerOptions, pager } from "./lists-pager";
 import type { EntryStatus } from "./lists-entries";
@@ -62,14 +62,16 @@ async function undoMove(words: EntryWords, id: string, was: EntryStatus, reload:
 }
 
 /** Moves an entry to the trash and offers Undo. `reload` reads the list again, if its screen is still open. */
-export async function moveToTrash(words: EntryWords, id: string, reload: Reload): Promise<void> {
+export async function moveToTrash(words: EntryWords, row: { id: string; title: string; label?: string }, reload: Reload): Promise<void> {
   const stillHere = screenGuard();
   const again = async () => {
     void refreshRail();
     if (stillHere()) await reload();
   };
-  const { was, live } = await api.delete<{ was: EntryStatus; live: boolean }>(`/entries/${id}`);
-  toast(was === "published" ? `Moved to trash. ${live ? "It is off your site." : "The site updates in a moment."}` : "Moved to trash.", "info", () => void undoMove(words, id, was, again));
+  const { was, live, linkedFrom } = await api.delete<{ was: EntryStatus; live: boolean; linkedFrom: string[] }>(`/entries/${row.id}`);
+  const linked = stillLinked(linkedFrom);
+  const moved = linked ? `“${nameOf(words, row)}” moved to trash.${linked}` : was === "published" ? `Moved to trash. ${live ? "It is off your site." : "The site updates in a moment."}` : "Moved to trash.";
+  toast(moved, "info", () => void undoMove(words, row.id, was, again));
   await again();
 }
 

@@ -7,7 +7,7 @@ import { isHeld } from "../holds";
 import { icon } from "../icons";
 import { openMenuPicker } from "./appearance-menu-picker";
 import { type Direction, dropRow, indentRow, type MenuRow, moveRow, movingCount, outdentRow, removeRow, rowPosition } from "./appearance-menu-model";
-import type { AppearanceStore, MenuLocation } from "./appearance-state";
+import type { AppearanceStore, MenuLinkProblem, MenuLocation } from "./appearance-state";
 
 /** How far a row must be dragged sideways to go under the item above it, or back out. */
 const NEST_DRAG_PX = 28;
@@ -23,6 +23,29 @@ function gripIcon(): SVGElement {
 
 function chevron(direction: Direction): SVGElement {
   return s("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "aria-hidden": "true" }, s("path", { d: direction === "up" ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6" }));
+}
+
+const NOT_FOUND = "this link opens a “not found” page.";
+
+/** What the line under a menu item says about a link that does not open its page (everyday mockup, 2). */
+export function linkProblemText({ state, title, to }: MenuLinkProblem): string {
+  const name = `“${title || "Untitled"}”`;
+  switch (state) {
+    case "moved":
+      return `${name} moved to ${to}. Visitors are sent there from the old address.`;
+    case "trash":
+      return `${name} is in the trash, so ${NOT_FOUND}`;
+    case "draft_again":
+      return `${name} is a draft again, so ${NOT_FOUND}`;
+    case "draft":
+      return `${name} is a draft, so ${NOT_FOUND}`;
+    case "scheduled":
+      return `${name} is scheduled. Until it is published, ${NOT_FOUND}`;
+    case "waiting":
+      return `${name} takes this address when you publish its changes. Until then, ${NOT_FOUND}`;
+    case "gone":
+      return `Nothing is at this address any more, so ${NOT_FOUND}`;
+  }
 }
 
 interface DragState {
@@ -128,6 +151,26 @@ export function menuList(store: AppearanceStore, location: MenuLocation, section
     commit(dropRow(rows(), finished.index, finished.slot, finished.depth, nests), key);
   }
 
+  /** Points the row at another address and keeps its place and sub-items. */
+  function changeLink(key: string, change: Partial<Pick<MenuRow, "label" | "url">>): void {
+    commit(rows().map((row) => (row.key === key ? { ...row, ...change } : row)), key);
+  }
+
+  /** The line and buttons under a link that does not open its page; nothing for one that does. */
+  function linkProblem(row: MenuRow): (HTMLElement | null)[] {
+    const problem = store.saved.menuLinks.find(({ url }) => url === row.url);
+    if (!problem) return [];
+    const { state, to } = problem;
+    const moved = state === "moved" && to;
+    const choose = async () => {
+      const picked = await openMenuPicker(sectionsForPicker, () => !isHeld(addButton), row.label);
+      if (picked) changeLink(row.key, picked);
+      else fix.focus();
+    };
+    const fix = h("button", { type: "button", class: "set-row-btn", "aria-label": moved ? `Use ${to} for ${row.label}` : `Choose another page for ${row.label}`, onclick: () => (moved ? changeLink(row.key, { url: to }) : void choose()) }, moved ? `Use ${to}` : "Choose another page");
+    return [h("span", { class: moved ? "ap-row-hint" : "ap-menu-problem" }, moved ? null : icon("warning", 14, 2), linkProblemText(problem)), h("span", { class: "ap-menu-fix" }, fix)];
+  }
+
   function rowElement(row: MenuRow, index: number): HTMLElement {
     const all = rows();
     const position = rowPosition(all, index);
@@ -144,7 +187,7 @@ export function menuList(store: AppearanceStore, location: MenuLocation, section
     return h(
       "li",
       { class: ["ap-row", "ap-menu-row", row.depth === 1 && "ap-menu-child"], "data-key": row.key },
-      h("span", { class: "ap-menu-item" }, grip, h("span", { class: "ap-row-text" }, row.label, h("span", { class: "ap-row-hint" }, `${row.url} · ${position}`))),
+      h("span", { class: "ap-menu-item" }, grip, h("span", { class: "ap-row-text" }, row.label, h("span", { class: "ap-row-hint" }, `${row.url} · ${position}`), linkProblem(row))),
       h("span", { class: "ap-menu-actions" }, moveButton("up"), moveButton("down"), remove),
     );
   }

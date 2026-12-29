@@ -170,7 +170,7 @@ function actionsCell(config: EntryListConfig, row: EntryRow, reload: () => Promi
       ...(openHere ? { onPick: (event: MouseEvent) => (event.preventDefault(), void run(dots, () => openHere(row))) } : {}),
     },
     ...(row.status === "published" ? [{ label: "View on site", href: row.live_path, newTab: true }] : []),
-    { label: "Move to trash", danger: true, onPick: () => void run(dots, () => moveToTrash(config, row.id, reload)) },
+    { label: "Move to trash", danger: true, onPick: () => void run(dots, () => moveToTrash(config, row, reload)) },
   ]);
   cell.append(dots);
   return cell;

@@ -5,6 +5,7 @@ import { rateLimit } from "../src/limiter";
 import { sniffMedia } from "../src/media/sniff";
 import { call, signedInAs } from "./helpers";
 import { plain } from "./body";
+import { PLACED_PNG } from "./photo-fixtures";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
@@ -63,6 +64,8 @@ describe("media type and size checks", () => {
       expect(sniffMedia(photoTurned(6, bigEndian))).toMatchObject({ width: 800, height: 1200 });
       expect(sniffMedia(photoTurned(3, bigEndian))).toMatchObject({ width: 1200, height: 800 });
     }
+    // So is a PNG that a phone or an editor turned.
+    expect(sniffMedia(PLACED_PNG)).toMatchObject({ kind: "png", width: 16, height: 24 });
     expect(sniffMedia(webp(600, 400))).toMatchObject({ kind: "webp", width: 600, height: 400 });
     expect(() => sniffMedia(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toThrow("SVG");
     expect(() => sniffMedia(png(MEDIA_LIMITS.maxDimension + 1, 10))).toThrow("at most");

@@ -1,6 +1,6 @@
-// Renders a whole site version from its build input: every page, list, tag archive and
-// generated file, plus the theme's stylesheet and fonts as content-named files. The result maps each
-// public path to its bytes; the Publisher stores each under its hash. The draft preview draws one
+// Plans a whole site version from its build input: every page, list, tag archive and generated file, plus the theme's
+// stylesheet and fonts as content-named files. Each planned file says what it is made from and can draw itself, so the
+// Publisher draws only what changed (src/publisher/drawn.ts); renderSite draws them all. The draft preview draws one
 // entry page with the same code (renderEntryPreview).
 
 import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, NOTES_PATH, SEARCH_LIMITS } from "../config";
@@ -9,19 +9,20 @@ import { html, raw } from "../lib/html";
 import { isReservedPath, slugify, tagPath } from "../lib/paths";
 import { termSlug } from "../lib/term-slugs";
 import { sha256Hex } from "../lib/crypto";
-import { renderDocument, styleVariables, markCurrent, type FontFaceSource, type HeadInfo } from "./document";
-import { atomFeed, type FeedInfo, llmsFull, llmsIndex, robotsTxt, rssFeed, securityTxt, siteFeed, sitemapXml } from "./generated";
+import { renderDocument, markCurrent, type HeadInfo } from "./document";
+import { type FontFaceSource, styleVariables } from "./style-variables";
+import { atomFeed, type FeedInfo, llmsFull, llmsIndex, type PiecedFile, robotsTxt, rssFeed, securityTxt, siteFeed, sitemapXml, wholeText } from "./generated";
 import type { BuildInput, MediaInfo, PublicationData } from "./input";
-import { renderGallery, renderStoredBody } from "./body";
-import { GALLERY_LAYOUTS, isGalleryImages, readBody, type GalleryImage, type GalleryLayout } from "../content/body";
-import { noteLabel } from "../content/note";
+import { renderGallery } from "./body";
+import { EntryTexts, LATEST_READ, TAGS_READ, type TextStore } from "./entry-text";
+import { GALLERY_LAYOUTS, isGalleryImages, type GalleryImage, type GalleryLayout } from "../content/body";
 import { COPY_SCRIPT } from "../lib/copy-script";
 import { commentsData, contactFormData, CONTACT_PAGE_PATH } from "./comments";
 import { hasOwnPage, parseFields } from "./entry-fields";
 import { layoutOf } from "../theme-format/data";
 import { newsletterFormData } from "./newsletter";
 import { policyEntry, policyFacts, PRIVACY_PATH } from "./privacy";
-import { publishedVideos } from "./videos";
+import { publishedVideos, type VideoServices } from "./videos";
 import { shareData } from "./share";
 import { FORM_DRAFT_SCRIPT } from "../lib/form-draft-script";
 import { RELATIVE_TIME_SCRIPT } from "../lib/relative-time";
@@ -34,12 +35,13 @@ import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
 import { socialLabel, socialUrl } from "./social";
 import type { SocialNetwork } from "../db/settings";
-import { themeFor } from "../../themes/index";
+import { THEMES, themeFor } from "../../themes/index";
 import { loadUploadedTheme } from "../theme-upload/load";
 import { DEFAULT_FEED_ITEMS } from "../config";
 import { authorPath, type SocialHandles, type StoredProfile, websiteUrl } from "../content/profiles";
-import { fontSource } from "../fonts/fonts";
-import { buildSearchIndex } from "../search/index";
+import { KAKU_FONTS } from "../fonts/catalogue";
+import { FACE_OF, fontFamiliesOf, fontSource } from "../fonts/fonts";
+import { searchIndexFile } from "../search/index";
 import { LIVE_SEARCH_SCRIPT } from "../search/script";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, siteSearchData } from "./search";
 import type { AuthorProfile, CommentsData, ContactFormData, HomeBlockData, NotesHomeBlockData, ListData, MediaRef, MenuLink, PageContext, PublishedEntry, RelatedEntries, SearchShellData, SectionInfo, SiteData, SocialLink, TermRef, Theme } from "./types";
@@ -56,6 +58,45 @@ export interface RenderedFile {
   analytics?: boolean;
   /** The page may load Google Analytics and is served with the CSP that allows it. */
   googleAnalytics?: boolean;
+}
+
+/** A part of a long file that belongs to one entry, kept from one build to the next. */
+export interface PlannedPiece {
+  publicationId: string;
+  madeFrom: string;
+  draw: () => string;
+}
+
+/** A file of a site version before it is drawn. */
+export interface PlannedFile extends Omit<RenderedFile, "body"> {
+  /** Everything it is made from besides PlannedSite.shared and what EntryTexts notes, as text. Null for a file cheap enough to draw every time. */
+  madeFrom: (() => string) | null;
+  /** The published copies whose texts it shows, so that they can be read before it is drawn. */
+  texts: string[];
+  /** A page that asks not to be indexed, which the sitemap leaves out. */
+  noindex?: boolean;
+  draw: () => string | Uint8Array | Promise<Uint8Array>;
+  /** The parts of a file that has one for each entry; its `draw` puts them together. */
+  pieces?: { kind: string; before: string; between: string; after: string; parts: PlannedPiece[] };
+}
+
+export interface PlannedSite {
+  files: Map<string, PlannedFile>;
+  notFound: PlannedFile;
+  redirects: RenderedSite["redirects"];
+  /** What every page is made from: the site's settings and menus, the theme and its files, and the year. */
+  shared: string;
+  texts: EntryTexts;
+}
+
+/** What a build brings along from the builds before it. */
+export interface BuildMemory {
+  texts: TextStore;
+  /** The address of a theme file or font by its source, from when it was last read. */
+  assetPathOf(source: string): string | null;
+  keepAssetPath(source: string, path: string): void;
+  /** The video services the published pages embed. */
+  videos: VideoServices;
 }
 
 export interface RenderedSite {
@@ -167,18 +208,24 @@ function projectGalleryCover(fields: Record<string, unknown>, lookup: (url: stri
  */
 function withLayoutCovers(theme: Theme, section: SectionInfo, listed: PublishedEntry[]): PublishedEntry[] {
   if (section.type !== "project" || layoutOf(theme.manifest, section)?.kind !== "photo") return listed;
-  return listed.map((entry) => ({ ...entry, cover: entry.photoCover }));
+  // Copied by description, so the copy still draws the entry's text only when a page shows it.
+  return listed.map((entry) => Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(entry), cover: { get: () => entry.photoCover, enumerable: true } }) as PublishedEntry);
 }
 
-function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<string, MediaInfo>, counts: ReadonlyMap<string, { count: number }>, slugOf: (name: string) => string): PublishedEntry {
+/**
+ * An entry as themes see it. What comes from its text is worked out when a page first asks for it: a preview draws
+ * one page, and most entries appear on it as a title or not at all.
+ */
+function toEntry(publication: BuildInput["entries"][number], input: BuildInput, texts: EntryTexts, counts: ReadonlyMap<string, { count: number }>, slugOf: (name: string) => string): PublishedEntry {
   const fields = parseFields(publication.fields_json);
-  const lookup = (url: string) => mediaRef(byUrl.get(url));
   const isNote = publication.type === "note";
-  const { html: body, text, onlyPhotos, readingMinutes, contents, firstPhoto, photoCount } = renderStoredBody(publication.body_json, lookup, input.settings.integrations?.support ?? null, { copyButtons: isNote });
+  const body = () => texts.bodyOf(publication);
+  const facts = () => texts.factsOf(publication);
+  const firstPhoto = () => facts().photos.reduce<MediaRef | null>((found, src) => found ?? texts.picture(src), null);
   const format = formatOf(publication, fields);
   const ownCover = mediaRef(ownValue(input.media, publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")));
   const explicitCover = mediaRef(ownValue(input.media, publication.cover_media_id ?? ""));
-  const galleryCover = publication.type === "project" ? projectGalleryCover(fields, lookup) : null;
+  const galleryCover = publication.type === "project" ? projectGalleryCover(fields, texts.picture) : null;
   // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
   // A photo post hides its cover on its own page; lists show the cover, else its first photo.
   const coverStyle = format === "photo" ? "none" : fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
@@ -192,19 +239,19 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     path: publication.path,
     section: publication.section,
     // A note has no title; its opening words stand in for one in feeds, search, link previews and the page's <title>.
-    title: isNote ? noteLabel(readBody(publication.body_json)) || "Note" : publication.title || "Untitled",
+    get title() { return isNote ? facts().noteTitle || "Note" : publication.title || "Untitled"; },
     subtitle: publication.subtitle,
-    html: body,
-    text,
-    onlyPhotos,
+    get html() { return body().html; },
+    get text() { return body().text; },
+    get onlyPhotos() { return facts().onlyPhotos; },
     format,
-    firstPhoto,
-    photoCount,
-    gallery: publication.type === "project" ? projectGallery(fields, lookup) : raw(""),
+    get firstPhoto() { return firstPhoto(); },
+    get photoCount() { return facts().photos.length; },
+    gallery: publication.type === "project" ? projectGallery(fields, texts.picture) : raw(""),
     excerpt: publication.excerpt,
     // A project without a cover shows its icon, so themes have one image field to draw.
-    cover: ownCover ?? (format === "photo" ? firstPhoto : null),
-    photoCover: publication.type === "project" ? (explicitCover ?? galleryCover ?? ownCover) : (ownCover ?? (format === "photo" ? firstPhoto : null)),
+    get cover() { return ownCover ?? (format === "photo" ? firstPhoto() : null); },
+    get photoCover() { return publication.type === "project" ? (explicitCover ?? galleryCover ?? ownCover) : (ownCover ?? (format === "photo" ? firstPhoto() : null)); },
     coverStyle,
     coverCaption,
     pageWidth,
@@ -222,9 +269,9 @@ function toEntry(publication: PublicationData, input: BuildInput, byUrl: Map<str
     updatedAt: publication.updated_at,
     pinned: publication.pinned === 1,
     menuOrder: publication.menu_order,
-    readingMinutes,
+    get readingMinutes() { return facts().readingMinutes; },
     // The Publish step's switch is fields.contents; left unset, a post with enough headings shows the list.
-    contents: publication.type === "post" && fields.contents !== false && contents.length >= CONTENTS_MIN_HEADINGS ? contents : [],
+    get contents() { return publication.type === "post" && fields.contents !== false && facts().contents.length >= CONTENTS_MIN_HEADINGS ? facts().contents : []; },
   };
 }
 
@@ -260,12 +307,12 @@ function siteData(input: BuildInput): SiteData {
 }
 
 /**
- * The draft preview shows unpublished text to one signed-in person under the admin's policy, so it
- * carries no form that posts, no analytics that would count the visit and no cookie notice.
+ * A preview is for one signed-in person under the admin's policy, so it carries no analytics that
+ * would count the visit and no cookie notice. The theme preview draws the newsletter form (see FormUse).
  */
-function withoutVisitorServices(context: PageContext): PageContext {
-  const { webAnalyticsToken: _webAnalytics, googleAnalyticsId: _googleAnalytics, cookieNotice: _cookieNotice, newsletter: _newsletter, ...site } = context.site;
-  return { ...context, site };
+function withoutVisitorServices(context: PageContext, formUse: Exclude<FormUse, "open">): PageContext {
+  const { webAnalyticsToken: _webAnalytics, googleAnalyticsId: _googleAnalytics, cookieNotice: _cookieNotice, newsletter, ...site } = context.site;
+  return { ...context, site: { ...site, ...(newsletter && formUse === "drawn" ? { newsletter: { ...newsletter, turnstileSiteKey: "" } } : {}) } };
 }
 
 const DATE_OPTIONS: Record<SiteData["dateFormat"], Intl.DateTimeFormatOptions> = {
@@ -332,21 +379,37 @@ function paginate(base: string, entries: PublishedEntry[], perPage: number): { p
 
 const LATEST_STRIP = 3;
 
-function relatedTo(entry: PublishedEntry, entries: PublishedEntry[]): RelatedEntries {
+/** The entries each entry is listed among, in list order: its section's posts, the projects or the notes. Each list is put in order once. */
+function neighbours(entries: readonly PublishedEntry[]): (entry: PublishedEntry) => { list: PublishedEntry[]; index: number } {
+  const listOf = (entry: PublishedEntry) => (entry.type === "post" ? `post:${entry.section}` : entry.type);
+  const lists = new Map<string, PublishedEntry[]>();
+  const places = new Map<string, number>();
+  for (const entry of entries) {
+    const list = lists.get(listOf(entry));
+    if (list) list.push(entry);
+    else lists.set(listOf(entry), [entry]);
+  }
+  for (const [name, list] of lists) list.sort(name === "project" ? byMenuOrder : newestFirst).forEach((entry, index) => places.set(entry.id, index));
+  return (entry) => ({ list: lists.get(listOf(entry)) ?? [], index: places.get(entry.id) ?? -1 });
+}
+
+function relatedTo(entry: PublishedEntry, { neighboursOf, texts }: Pick<RenderBase, "neighboursOf" | "texts">): RelatedEntries {
   if (entry.type === "page") return { newer: null, older: null, latest: [] };
-  const siblings =
-    entry.type === "project"
-      ? entries.filter((candidate) => candidate.type === "project").sort(byMenuOrder)
-      : entry.type === "note"
-        ? entries.filter((candidate) => candidate.type === "note").sort(newestFirst)
-        : entries.filter((candidate) => candidate.type === "post" && candidate.section === entry.section).sort(newestFirst);
-  const index = siblings.findIndex((candidate) => candidate.id === entry.id);
+  const { list, index } = neighboursOf(entry);
   // A project without a page of its own has no address to link to, so the links pass over it.
+  const nearest = (from: number, step: 1 | -1): PublishedEntry | null => {
+    for (let at = from; list[at]; at += step) if (hasOwnPage(list[at]!)) return list[at]!;
+    return null;
+  };
   return {
-    newer: siblings.slice(0, Math.max(index, 0)).reverse().find(hasOwnPage) ?? null,
-    older: siblings.slice(index + 1).find(hasOwnPage) ?? null,
+    newer: nearest(index - 1, -1),
+    older: nearest(index + 1, 1),
     ...(entry.type === "project" ? { position: index + 1 } : {}),
-    latest: entry.type === "post" ? siblings.filter((candidate) => candidate.id !== entry.id).slice(0, LATEST_STRIP) : [],
+    get latest() {
+      if (entry.type !== "post") return [];
+      texts.note(`${LATEST_READ}${entry.section}`);
+      return list.slice(0, LATEST_STRIP + 1).filter((candidate) => candidate.id !== entry.id).slice(0, LATEST_STRIP);
+    },
   };
 }
 
@@ -455,40 +518,73 @@ function listHead(site: SiteData, title: string, path: string, crumbs: { name: s
   };
 }
 
-async function hashedAsset(files: Map<string, RenderedFile>, name: string, body: string | Uint8Array, contentType: string): Promise<string> {
-  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
-  const path = `${ASSET_PREFIX}${(await sha256Hex(bytes)).slice(0, HASHED_NAME_CHARS)}${extension}`;
-  files.set(path, { body: bytes, contentType, immutable: true });
+type Files = Map<string, PlannedFile>;
+
+const assetPath = async (name: string, bytes: Uint8Array): Promise<string> => `${ASSET_PREFIX}${(await sha256Hex(bytes)).slice(0, HASHED_NAME_CHARS)}${name.includes(".") ? name.slice(name.lastIndexOf(".")) : ""}`;
+
+/** A file named by its content: the name says everything it is made from. */
+const contentNamed = (path: string, contentType: string, draw: PlannedFile["draw"]): PlannedFile => ({ contentType, immutable: true, madeFrom: () => path, texts: [], draw });
+
+async function hashedAsset(files: Files, name: string, body: string, contentType: string): Promise<string> {
+  const bytes = new TextEncoder().encode(body);
+  const path = await assetPath(name, bytes);
+  files.set(path, contentNamed(path, contentType, () => bytes));
   return path;
 }
 
-/** The theme's stylesheet with each asset(name) pointing at its address, or at nothing when the asset is missing. */
-const themeCss = (theme: Theme, assetUrls: ReadonlyMap<string, string>): string =>
+/** Copies one of the theme's files or a font. One whose address is known from an earlier build is read only when it has to be stored again. Null when it is missing. */
+async function copiedAsset(files: Files, name: string, source: string, contentType: string, loadAsset: AssetLoader, memory: BuildMemory | null): Promise<string | null> {
+  const known = memory?.assetPathOf(source);
+  const bytes = known ? null : await loadAsset(source);
+  if (!known && !bytes) return null;
+  const path = known ?? (await assetPath(name, bytes!));
+  memory?.keepAssetPath(source, path);
+  files.set(path, contentNamed(path, contentType, async () => {
+    const read = await loadAsset(source);
+    if (!read) throw new Error(`${source} is missing.`);
+    return read;
+  }));
+  return path;
+}
+
+/** The theme's stylesheet with its name (DocumentAssets.theme) and each asset(name) pointing at its address, or at nothing when the asset is missing. */
+const themeCss = (name: string, theme: Theme, assetUrls: ReadonlyMap<string, string>): string =>
+  `:root{--kaku-theme:${name};}\n` +
   theme.css.replace(/asset\(([a-z0-9._/-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
 
-/** The uploaded font files the heading and body fonts use, each with the address it is copied from. */
-function uploadedFaces(input: BuildInput): FontFaceSource[] {
-  const { headingFont, bodyFont } = input.settings.appearance;
-  return (input.fonts ?? []).filter((font) => font.family === headingFont || font.family === bodyFont).flatMap((font) => font.styles.map((style) => ({ family: font.family, style, url: fontSource(font.id, style) })));
+/** The part of the build input that stylesheets are made from. */
+export type StyleInput = Pick<BuildInput, "settings" | "fonts" | "uploadedThemeScripts">;
+
+/**
+ * The font files the site's style needs and the theme's own stylesheet does not have, each with the
+ * address it is copied from: the owner's uploads, and fonts that ship with another theme.
+ */
+function addedFaces(input: StyleInput, theme: Theme): FontFaceSource[] {
+  const uploads = new Map((input.fonts ?? []).map((font) => [font.family, font]));
+  const inTheme = new Set([...theme.css.matchAll(/@font-face\s*\{[^}]*?font-family:\s*"([^"]+)"/g)].map((match) => match[1]));
+  return fontFamiliesOf(input.settings.appearance).flatMap((family): FontFaceSource[] => {
+    const upload = uploads.get(family);
+    if (upload) return upload.styles.map((style) => ({ family, weight: FACE_OF[style].weight, slant: FACE_OF[style].style, url: fontSource(upload.id, style) }));
+    return inTheme.has(family) || !Object.hasOwn(KAKU_FONTS, family) ? [] : KAKU_FONTS[family]!.map((face) => ({ family, ...face }));
+  });
 }
 
 /** Copies the theme's files, the uploaded fonts in use and the stylesheets into the site version and returns the stylesheet links. */
-async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files: Map<string, RenderedFile>, loadAsset: AssetLoader): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
+async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files: Files, loadAsset: AssetLoader, memory: BuildMemory | null): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
   const assetUrls = new Map<string, string>();
   for (const [name, asset] of Object.entries(theme.assets)) {
-    const bytes = await loadAsset(asset.source);
+    const path = await copiedAsset(files, name, asset.source, asset.contentType, loadAsset, memory);
     // A missing font leaves the CSS fallback stack in charge rather than failing the whole build.
-    if (bytes) assetUrls.set(name, await hashedAsset(files, name, bytes, asset.contentType));
+    if (path) assetUrls.set(name, path);
   }
-  // Uploaded fonts are copied too, so a site version keeps its fonts after one is removed.
+  // The added fonts are copied too, so a site version keeps its fonts after one is removed.
   const faces: FontFaceSource[] = [];
-  for (const face of uploadedFaces(input)) {
-    const bytes = await loadAsset(face.url);
-    if (bytes) faces.push({ ...face, url: await hashedAsset(files, `${face.style}.woff2`, bytes, "font/woff2") });
+  for (const face of addedFaces(input, theme)) {
+    const path = await copiedAsset(files, `${face.slant === "normal" ? face.weight : face.slant}.woff2`.replace(/ /g, "-"), face.url, "font/woff2", loadAsset, memory);
+    if (path) faces.push({ ...face, url: path });
   }
-  const css = themeCss(theme, assetUrls);
-  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest.accentsOnDark, faces), "text/css; charset=utf-8")], assetUrls };
+  const css = themeCss(nameOf(theme, input), theme, assetUrls);
+  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest, faces), "text/css; charset=utf-8")], assetUrls };
 }
 
 /**
@@ -498,12 +594,12 @@ async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files
  * when no site version holds the content-named copies yet. The name is the content hash, so a page
  * drawn under one theme never picks up a stylesheet rendered for another.
  */
-export async function previewStylesheets(input: BuildInput, prefix: string, loadAsset: AssetLoader = noAssets): Promise<Map<string, string>> {
+export async function previewStylesheets(input: StyleInput, prefix: string, loadAsset: AssetLoader = noAssets): Promise<Map<string, string>> {
   const theme = await themeOf(input, loadAsset);
   const assetUrls = new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source]));
   const sheets = new Map<string, string>();
   // The preview links uploaded fonts where Kaku serves them, as it links the theme's fonts.
-  for (const css of [themeCss(theme, assetUrls), styleVariables(siteData(input).appearance, theme.manifest.accentsOnDark, uploadedFaces(input))]) {
+  for (const css of [themeCss(nameOf(theme, input), theme, assetUrls), styleVariables(input.settings.appearance, theme.manifest, addedFaces(input, theme))]) {
     sheets.set(`${prefix}${(await sha256Hex(new TextEncoder().encode(css))).slice(0, HASHED_NAME_CHARS)}.css`, css);
   }
   return sheets;
@@ -520,36 +616,64 @@ const noAssets: AssetLoader = async () => null;
  * site's own bucket, or a bundled theme. An uploaded version whose files are gone falls back the way
  * an unknown name does in themeFor.
  */
-async function themeOf(input: BuildInput, loadAsset: AssetLoader): Promise<Theme> {
+async function themeOf(input: StyleInput, loadAsset: AssetLoader): Promise<Theme> {
   const name = input.settings.appearance.theme;
   return (await loadUploadedTheme(name, loadAsset, input.uploadedThemeScripts ?? [])) ?? themeFor(name);
 }
 
+/** The setting value of the theme that draws: the site's own, unless its files are gone and themeFor stood in. */
+const nameOf = (theme: Theme, input: StyleInput): string => Object.entries(THEMES).find(([, bundled]) => bundled === theme)?.[0] ?? input.settings.appearance.theme;
+
 /** What every page of one render shares: the site, its theme files and the entries as themes see them. */
 interface RenderBase {
-  files: Map<string, RenderedFile>;
+  files: Files;
   site: SiteData;
   theme: Theme;
   stylesheets: string[];
   entries: PublishedEntry[];
   sections: SectionInfo[];
   defaults: HeadDefaults;
+  texts: EntryTexts;
+  neighboursOf: ReturnType<typeof neighbours>;
+  /** What an entry shows anywhere, as text: its published copy, which never changes, and what the site adds to it. */
+  refOf: (entry: PublishedEntry) => string;
+  /** The id of the published copy an entry shows. */
+  copyOf: (entry: PublishedEntry) => string;
+  assetUrls: ReadonlyMap<string, string>;
+  memory: BuildMemory | null;
   /** `sectionPath` is the list the page belongs to, whose menu link is marked with it. */
   contextFor: (path: string, sectionPath?: string | null) => PageContext;
 }
 
 /** Where a render's theme files come from: stored with the site version, or served for the preview. */
-type ThemeSource = { kind: "build"; loadAsset: AssetLoader } | { kind: "preview"; prefix: string; loadAsset: AssetLoader };
+type ThemeSource = { kind: "build"; loadAsset: AssetLoader; memory: BuildMemory | null } | { kind: "preview"; prefix: string; loadAsset: AssetLoader };
 
 /** The data every template receives: the site, its published entries and its sections with their totals. */
-export function renderData(input: BuildInput): Pick<RenderBase, "site" | "entries" | "sections"> {
+export function renderData(input: BuildInput, textStore: TextStore | null = null): Pick<RenderBase, "site" | "entries" | "sections" | "texts"> {
   const site = siteData(input);
   const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
+  const texts = new EntryTexts(byUrl, mediaRef, input.settings.integrations?.support ?? null, textStore);
+  texts.values.set(TAGS_READ, () => JSON.stringify(site.tags));
   const counts = tagCounts(input);
   const slugOf = tagSlugger(input);
-  const entries = input.entries.map((publication) => toEntry(publication, input, byUrl, counts, slugOf));
+  const entries = input.entries.map((publication) => toEntry(publication, input, texts, counts, slugOf));
   const sections = input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "", total: sectionEntries(section, entries).length, feedPath: feedPathOf(section.path) }));
-  return { site, entries, sections };
+  return { site, entries, sections, texts };
+}
+
+/** RenderBase.refOf. An entry's reading time, photos and title as a note follow from its text, which its published copy names. */
+function entryRefs(input: BuildInput): RenderBase["refOf"] {
+  const copies = new Map(input.entries.map((copy) => [copy.entryId, copy]));
+  const refs = new Map<string, string>();
+  return (entry) => {
+    const known = refs.get(entry.id);
+    if (known !== undefined) return known;
+    const copy = copies.get(entry.id);
+    const pictures = [copy?.cover_media_id, copy?.type === "project" ? projectIconId(copy.fields_json) : null].map((id) => ownValue(input.media, id ?? "") ?? null);
+    const ref = JSON.stringify([copy?.publicationId, entry.menuOrder, entry.author, entry.authorProfile ?? null, pictures, entry.gallery.value, entry.type === "project" ? entry.photoCover : null, entry.tags.map((tag) => [tag.name, tag.path])]);
+    refs.set(entry.id, ref);
+    return ref;
+  };
 }
 
 /**
@@ -565,15 +689,22 @@ function followMovedEntries(menu: MenuLink[], input: BuildInput, entries: Publis
 }
 
 async function renderBase(input: BuildInput, source: ThemeSource): Promise<RenderBase> {
-  const files = new Map<string, RenderedFile>();
-  const { site: stored, entries, sections } = renderData(input);
+  const files: Files = new Map();
+  const memory = source.kind === "build" ? source.memory : null;
+  const { site: stored, entries, sections, texts } = renderData(input, memory?.texts);
   const site: SiteData = { ...stored, menus: { header: followMovedEntries(stored.menus.header, input, entries), footer: followMovedEntries(stored.menus.footer, input, entries) } };
   const theme = await themeOf(input, source.loadAsset);
   const { stylesheets, assetUrls } =
     source.kind === "build"
-      ? await themeFiles(theme, input, site, files, source.loadAsset)
+      ? await themeFiles(theme, input, site, files, source.loadAsset, memory)
       : { stylesheets: [...(await previewStylesheets(input, source.prefix, source.loadAsset)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
+  const neighboursOf = neighbours(entries);
+  const refOf = entryRefs(input);
+  for (const section of new Set(entries.filter((entry) => entry.type === "post").map((entry) => entry.section))) {
+    texts.values.set(`${LATEST_READ}${section}`, () => neighboursOf(entries.find((entry) => entry.type === "post" && entry.section === section)!).list.slice(0, LATEST_STRIP + 1).map(refOf).join("\n"));
+  }
   const formatDate = dateFormatter(site);
+  const copies = new Map(input.entries.map((copy) => [copy.entryId, copy.publicationId]));
   return {
     files,
     site,
@@ -582,7 +713,13 @@ async function renderBase(input: BuildInput, source: ThemeSource): Promise<Rende
     entries,
     sections,
     defaults: headDefaults(input),
-    contextFor: (path, sectionPath = null) => ({ site: { ...site, menus: { header: markCurrent(site.menus.header, path, sectionPath), footer: markCurrent(site.menus.footer, path, sectionPath) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
+    texts,
+    neighboursOf,
+    refOf,
+    copyOf: (entry) => copies.get(entry.id) ?? "",
+    assetUrls,
+    memory,
+    contextFor: (path, sectionPath = null) => ({ site: { ...site, get tags() { texts.note(TAGS_READ); return site.tags; }, menus: { header: markCurrent(site.menus.header, path, sectionPath), footer: markCurrent(site.menus.footer, path, sectionPath) } }, path, formatDate, asset: (name) => assetUrls.get(name) ?? "" }),
   };
 }
 
@@ -593,26 +730,44 @@ type PageRender = (context: PageContext) => ReturnType<Theme["notFound"]>;
  * entry's comments with the form closed and leaves the contact form out, so the page posts nothing.
  */
 interface EntryView {
-  head: HeadInfo;
-  render: PageRender;
+  /** Reads the entry's text where a head or a link needs it. */
+  page: () => { head: HeadInfo; render: PageRender };
   forms: boolean;
   showsComments: boolean;
+  /** What the page is made from, for PlannedFile.madeFrom. */
+  madeFrom: () => string[];
 }
 
-function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], preview: boolean): EntryView {
+/**
+ * What a page's forms do: they work on the site; the theme preview draws them, so their colours can be
+ * seen, but nothing can be sent from there; the draft preview leaves them out.
+ */
+type FormUse = "open" | "drawn" | "none";
+
+function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, stored: readonly StoredComment[], formUse: FormUse): EntryView {
   const commentSettings = input.settings.reading.comments ?? DEFAULT_SETTINGS.reading.comments;
   const { checks: formChecks, aiProvider } = input.settings.integrations ?? {};
-  const found = commentsData(entry, stored, commentSettings, input.turnstileSiteKey ?? "", Date.parse(input.builtAt), formChecks?.comments, aiProvider);
-  const comments = found && preview ? { ...found, open: false } : found;
-  const contactForm = !preview && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(input.turnstileSiteKey ?? "", input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
-  const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
-  const related = { ...relatedTo(entry, base.entries), ...(comments ? { comments } : {}), share };
-  const head = entryHead(base.site, entry, base.defaults);
+  // Without a key the bot check is not drawn: a preview has nobody to check.
+  const turnstileSiteKey = formUse === "open" ? (input.turnstileSiteKey ?? "") : "";
+  const found = commentsData(entry, stored, commentSettings, turnstileSiteKey, Date.parse(input.builtAt), formChecks?.comments, aiProvider);
+  const comments = found && formUse === "none" ? { ...found, open: false } : found;
+  const contactForm = formUse !== "none" && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(turnstileSiteKey, input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
+  const page = () => {
+    const share = shareData(input.settings.reading.sharing, entry, listPathOf(entry, base.sections), base.site.origin);
+    // Assigned to and not copied: only a theme that shows the latest posts reads them.
+    const related = Object.assign(relatedTo(entry, base), comments ? { comments } : {}, { share });
+    const head = entryHead(base.site, entry, base.defaults);
+    return { head: formUse === "open" ? head : { ...head, noindex: true }, render: (context: PageContext) => base.theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related) };
+  };
   return {
-    head: preview ? { ...head, noindex: true } : head,
-    render: (context) => base.theme.entry({ ...context, ...(contactForm ? { contactForm } : {}) }, entry, related),
+    page,
     forms: Boolean(comments?.open || contactForm),
     showsComments: Boolean(comments?.count),
+    madeFrom: () => {
+      const { newer, older, position } = relatedTo(entry, base);
+      // Whether comments are open depends on the day, so the answer is in here and not only the setting.
+      return [base.refOf(entry)].concat(newer ? base.refOf(newer) : "", older ? base.refOf(older) : "", JSON.stringify([position ?? 0, comments?.open ?? null, stored]));
+    },
   };
 }
 
@@ -623,17 +778,20 @@ function recentForSearch(base: RenderBase): SearchShellData["recent"] {
   return section && entries.length > 0 ? { section, entries } : null;
 }
 
+/** A list as text, for PlannedFile.madeFrom. */
+const listMadeFrom = (base: RenderBase, list: ListData, about: unknown): string[] => [JSON.stringify([about, list.total, list.pagination]), ...list.entries.map(base.refOf)];
+
 /**
  * The search page as the site version stores it, with SEARCH_MARKER where the Worker writes the form
  * and results for each query (src/publisher/search.ts). A template theme draws it with search.html, or
  * list.html when it has none; a theme still in TypeScript without a search page uses its page drawing
  * with the marker as the page's text.
  */
-function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; render: PageRender } {
+function searchShell(base: RenderBase, recent: SearchShellData["recent"], builtAt: string): { head: HeadInfo; render: PageRender } {
   // Results pages are not indexed, as in WordPress and Ghost: they repeat what the entries say.
   const head: HeadInfo = { title: `Search · ${base.site.title}`, description: `Search ${base.site.title}`, path: SEARCH_PATH, noindex: true };
   const { search } = base.theme;
-  if (search) return { head, render: (context) => search(context, { results: raw(SEARCH_MARKER), recent: recentForSearch(base) }) };
+  if (search) return { head, render: (context) => search(context, { results: raw(SEARCH_MARKER), recent }) };
   const now = builtAt;
   const entry: PublishedEntry = {
     id: "search", type: "page", path: SEARCH_PATH, section: null, title: "Search", subtitle: "", html: raw(SEARCH_MARKER), text: "", onlyPhotos: false, format: "standard", firstPhoto: null, photoCount: 0, gallery: raw(""), excerpt: "", cover: null, photoCover: null, coverStyle: "none", coverCaption: "", pageWidth: "standard",
@@ -643,22 +801,36 @@ function searchShell(base: RenderBase, builtAt: string): { head: HeadInfo; rende
 }
 
 /** The generated privacy policy, drawn by the theme's page template. */
-function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean): { head: HeadInfo; render: PageRender } {
+function policyPage(input: BuildInput, base: RenderBase, hasContactPage: boolean): { make: () => { head: HeadInfo; render: PageRender }; madeFrom: () => string[] } {
   const contact = { pagePath: hasContactPage ? CONTACT_PAGE_PATH : null, email: input.settings.general.contactEmail };
   const { formatDate } = base.contextFor(PRIVACY_PATH);
   const settingsChangedAt = input.settings.privacy?.updatedAt ?? input.builtAt;
-  // Publishing a page can add or remove the videos part without any setting changing.
-  const updatedAt = input.videosChangedAt && input.videosChangedAt > settingsChangedAt ? input.videosChangedAt : settingsChangedAt;
-  const entry = policyEntry(policyFacts(input.settings), contact, publishedVideos(input.entries), updatedAt, formatDate);
-  return {
-    head: entryHead(base.site, entry, base.defaults),
-    render: (context) => base.theme.entry({ ...context, policyPage: true }, entry, relatedTo(entry, base.entries)),
+  // Which videos the pages embed is known once their texts are read, so it is asked for when the page is drawn.
+  const about = () => {
+    // Publishing a page can add or remove the videos part without any setting changing.
+    const updatedAt = input.videosChangedAt && input.videosChangedAt > settingsChangedAt ? input.videosChangedAt : settingsChangedAt;
+    return [policyFacts(input.settings), contact, base.memory?.videos ?? publishedVideos(input.entries), updatedAt] as const;
   };
+  const make = () => {
+    const entry = policyEntry(...about(), formatDate);
+    return { head: entryHead(base.site, entry, base.defaults), render: (context: PageContext) => base.theme.entry({ ...context, policyPage: true }, entry, relatedTo(entry, base)) };
+  };
+  return { make, madeFrom: () => [JSON.stringify(about())] };
 }
 
+/** Draws every file of a site version. */
 export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Promise<RenderedSite> {
-  const base = await renderBase(input, { kind: "build", loadAsset });
-  const { files, site, theme, stylesheets, defaults, contextFor } = base;
+  const plan = await planSite(input, loadAsset);
+  const drawn = async ({ madeFrom: _madeFrom, texts: _texts, noindex: _noindex, pieces: _pieces, draw, ...file }: PlannedFile): Promise<RenderedFile> => ({ body: await draw(), ...file });
+  const files: RenderedSite["files"] = new Map();
+  for (const [path, file] of plan.files) files.set(path, await drawn(file));
+  return { files, notFound: await drawn(plan.notFound), redirects: plan.redirects };
+}
+
+/** Works out every file of a site version without drawing it. */
+export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory: BuildMemory | null = null): Promise<PlannedSite> {
+  const base = await renderBase(input, { kind: "build", loadAsset, memory });
+  const { files, site, theme, stylesheets, contextFor } = base;
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   // Google Analytics likewise: any page may load it, after Accept or at once.
   const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
@@ -668,8 +840,6 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
   // The live search script loads only on pages whose theme drew the search box; without it the box's
   // button is a plain link to the results page.
   const searchScript = site.search ? await hashedAsset(files, "search.js", LIVE_SEARCH_SCRIPT, SCRIPT_TYPE) : undefined;
-  // Pages that ask not to be indexed, such as /search, stay out of the sitemap.
-  const unindexed = new Set<string>();
   const pageAssets = await kakuPageAssets(files);
   // loadUploadedTheme already leaves out the scripts of an uploaded theme whose owner has not turned
   // them on, so whatever scripts the theme still carries here are allowed to load.
@@ -679,38 +849,59 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
     headScripts: rendered.imageFrames ? [pageAssets.imageFrames] : [],
   });
   // A note's code snippet has a Copy button; only pages that show one load the script that works it.
-  const copyScript = base.entries.some((entry) => entry.type === "note" && entry.html.toString().includes("data-copy")) ? await hashedAsset(files, "copy.js", COPY_SCRIPT, SCRIPT_TYPE) : undefined;
-  const page: PageWriter = (path, head, render, options = {}) => {
-    if (head.noindex) unindexed.add(path);
-    const { forms = false, scripts = [], sectionPath = null } = options;
+  const copyScript = base.entries.some((entry) => entry.type === "note") ? await hashedAsset(files, "copy.js", COPY_SCRIPT, SCRIPT_TYPE) : undefined;
+  const document = (path: string, head: HeadInfo, render: PageRender, scripts: string[] = [], sectionPath: string | null = null): string => {
     const context = contextFor(path, sectionPath);
     const rendered = render(context);
     const showsCopy = copyScript && rendered.body.toString().includes("data-copy") ? [copyScript] : [];
-    const pageScripts = scriptsFor(rendered, [...scripts, ...showsCopy]);
-    files.set(path, { body: renderDocument(context, head, rendered, { stylesheets, ...pageScripts, visitorScript }), contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags });
+    return renderDocument(context, head, rendered, { theme: nameOf(theme, input), stylesheets, ...scriptsFor(rendered, [...scripts, ...showsCopy]), visitorScript });
   };
-  const standalone = await sitePages(input, base, page, false);
+  const page: PageWriter = (path, make, { madeFrom, texts = [], forms = false, scripts = [], sectionPath = null, noindex = false }) => {
+    const draw = () => {
+      const { head, render } = make();
+      return document(path, head, render, scripts, sectionPath);
+    };
+    files.set(path, { contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags, ...(noindex ? { noindex } : {}), madeFrom: () => [sectionPath ?? "", scripts.join(" "), ...madeFrom()].join("\n"), texts, draw });
+  };
+  const standalone = await sitePages(input, base, page);
   if (site.search) {
-    const index = buildSearchIndex(standalone, base.sections, input.settings.reading.search ?? DEFAULT_SETTINGS.reading.search, contextFor(SEARCH_PATH).formatDate);
-    files.set(SEARCH_INDEX_PATH, { body: JSON.stringify(index), contentType: "application/json; charset=utf-8" });
+    const settings = input.settings.reading.search ?? DEFAULT_SETTINGS.reading.search;
+    const { formatDate } = contextFor(SEARCH_PATH);
+    files.set(SEARCH_INDEX_PATH, piecedFile(base, "search", "application/json; charset=utf-8", searchIndexFile(standalone, base.sections, settings, formatDate), JSON.stringify([base.sections.map(({ path, name, type }) => [path, name, type]), site.dateFormat, site.timeZone])));
   }
 
+  const everyTime = (contentType: string, draw: () => string): PlannedFile => ({ contentType, madeFrom: null, texts: [], draw });
+  const plain = "text/plain; charset=utf-8";
   feedFiles(base, input.builtAt);
-  files.set("/sitemap.xml", { body: sitemapXml(site, [...files.keys()].filter((path) => files.get(path)?.contentType === HTML_TYPE && !unindexed.has(path)), base.entries), contentType: "application/xml; charset=utf-8" });
-  files.set("/robots.txt", { body: robotsTxt(site, input.settings.seo), contentType: "text/plain; charset=utf-8" });
+  const indexed = [...files].filter(([, file]) => file.contentType === HTML_TYPE && !file.noindex).map(([path]) => path);
+  files.set("/sitemap.xml", everyTime("application/xml; charset=utf-8", () => sitemapXml(site, indexed, base.entries)));
+  files.set("/robots.txt", everyTime(plain, () => robotsTxt(site, input.settings.seo)));
   // Settings saved before the switch existed have no llmsTxt, and the files were published then.
   if (input.settings.seo.llmsTxt !== false) {
-    files.set("/llms.txt", { body: llmsIndex(site, input.settings.seo.llmsSummary, standalone), contentType: "text/plain; charset=utf-8" });
-    files.set("/llms-full.txt", { body: llmsFull(site, standalone), contentType: "text/plain; charset=utf-8" });
+    files.set("/llms.txt", everyTime(plain, () => llmsIndex(site, input.settings.seo.llmsSummary, standalone)));
+    files.set("/llms-full.txt", piecedFile(base, "llms", plain, llmsFull(site, standalone), JSON.stringify([site.origin, site.ownerName, site.title])));
   }
   const security = securityTxt(site, input.settings.general.contactEmail, input.builtAt);
-  if (security) files.set("/.well-known/security.txt", { body: security, contentType: "text/plain; charset=utf-8" });
+  // It names a day a year ahead, so it is written again in a new month and not with every build.
+  if (security) files.set("/.well-known/security.txt", { contentType: plain, madeFrom: () => input.builtAt.slice(0, "2026-12".length) + input.settings.general.contactEmail, texts: [], draw: () => security });
 
-  const notFoundContext = contextFor("/404");
-  const notFoundBody = theme.notFound(notFoundContext);
-  const notFound = { body: renderDocument(notFoundContext, { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, notFoundBody, { stylesheets, ...scriptsFor(notFoundBody), visitorScript }), contentType: HTML_TYPE, ...analyticsFlags };
+  const notFound: PlannedFile = { contentType: HTML_TYPE, ...analyticsFlags, madeFrom: () => "", texts: [], draw: () => document("/404", { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound) };
+  return { files, notFound, redirects: resolveRedirects(input, standalone, files), shared: sharedParts(input, base, [visitorScript, shareScript, searchScript, copyScript, ...themeScripts]), texts: base.texts };
+}
 
-  return { files, notFound, redirects: resolveRedirects(input, standalone, files) };
+/** PlannedSite.shared. The site's tags are left out: EntryTexts notes the pages that list them. */
+function sharedParts(input: BuildInput, base: RenderBase, scripts: readonly (string | undefined)[]): string {
+  const { tags: _tags, ...site } = base.site;
+  const { reading, integrations, email, general } = input.settings;
+  const forms = [reading.comments, reading.sharing, integrations?.checks, integrations?.aiProvider, input.turnstileSiteKey, email?.contactForm, general.contactEmail];
+  return JSON.stringify([nameOf(base.theme, input), site, base.defaults, base.stylesheets, [...base.assetUrls], scripts, forms, new Date().getUTCFullYear()]);
+}
+
+/** A file with a part for each entry. `about` is what a part is made from besides its entry. */
+function piecedFile(base: RenderBase, kind: string, contentType: string, file: PiecedFile, about: string): PlannedFile {
+  const parts = file.pieces.map(({ entry, draw }): PlannedPiece => ({ publicationId: base.copyOf(entry), madeFrom: `${about}\n${base.refOf(entry)}`, draw }));
+  const { before, between, after } = file;
+  return { contentType, madeFrom: () => [before, after, ...parts.map((part) => part.madeFrom)].join("\n"), texts: [], pieces: { kind, before, between, after, parts }, draw: () => wholeText(file) };
 }
 
 /**
@@ -724,7 +915,7 @@ export const themeScriptNames = (theme: Pick<Theme, "scripts" | "uploaded">, upl
  * Kaku's own scripts that only some pages load: the contents script, and the image-frames script that
  * runs in <head> on pages with loading frames. Each is a file of the site version, as share.js is.
  */
-async function kakuPageAssets(files: Map<string, RenderedFile>): Promise<{ contents: string; imageFrames: string }> {
+async function kakuPageAssets(files: Files): Promise<{ contents: string; imageFrames: string }> {
   return { contents: await hashedAsset(files, "contents.js", CONTENTS_SCRIPT, SCRIPT_TYPE), imageFrames: await hashedAsset(files, "image-frames.js", IMAGE_FRAMES_SCRIPT, SCRIPT_TYPE) };
 }
 
@@ -737,9 +928,13 @@ function feedFiles(base: RenderBase, builtAt: string): void {
   const newest = (listed: PublishedEntry[]) => [...listed].sort(newestFirst).slice(0, site.reading.feedItems ?? DEFAULT_FEED_ITEMS);
   // The site's feeds carry posts and notes together, as the notes list's own feed carries notes.
   const posts = newest(entries.filter((entry) => entry.type === "post" || entry.type === "note"));
-  const atom = (path: string, listed: PublishedEntry[], feed: FeedInfo) => files.set(path, { body: atomFeed(site, newest(listed), builtAt, feed), contentType: ATOM_TYPE });
-  files.set("/feed.xml", { body: atomFeed(site, posts, builtAt), contentType: ATOM_TYPE });
-  files.set(RSS_PATH, { body: rssFeed(site, posts, builtAt), contentType: RSS_TYPE });
+  const feedFile = (contentType: string, listed: PublishedEntry[], about: unknown, draw: () => string): PlannedFile => ({ contentType, madeFrom: () => [JSON.stringify(about), ...listed.map(base.refOf)].join("\n"), texts: site.reading.feedContent === "full" ? listed.map(base.copyOf) : [], draw });
+  const atom = (path: string, listed: PublishedEntry[], feed: FeedInfo) => {
+    const items = newest(listed);
+    files.set(path, feedFile(ATOM_TYPE, items, feed, () => atomFeed(site, items, builtAt, feed)));
+  };
+  files.set("/feed.xml", feedFile(ATOM_TYPE, posts, "", () => atomFeed(site, posts, builtAt)));
+  files.set(RSS_PATH, feedFile(RSS_TYPE, posts, "", () => rssFeed(site, posts, builtAt)));
   for (const section of sections) atom(section.feedPath, sectionEntries(section, entries), { title: `${section.name} · ${site.title}`, selfPath: section.feedPath, pagePath: section.path });
   const notes = entries.filter((entry) => entry.type === "note");
   if (notes.length > 0 && files.has(NOTES_PATH) && !files.has(feedPathOf(NOTES_PATH))) atom(feedPathOf(NOTES_PATH), notes, { title: `Notes · ${site.title}`, selfPath: feedPathOf(NOTES_PATH), pagePath: NOTES_PATH });
@@ -826,29 +1021,48 @@ function homePage(input: BuildInput, base: RenderBase, page: PageWriter, staticH
   const latest = shows.kind === "latest" ? sections.find((section) => section.path === shows.section && section.type === "post") : undefined;
   if (latest) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === latest.path)?.perPage ?? site.reading.postsPerPage;
-    const [first] = paginate(latest.path, withLayoutCovers(theme, latest, sectionEntries(latest, entries)), perPage);
-    const list: ListData = { ...first!.list, pinnedFirst: true };
-    page("/", head, (context) => theme.section(context, latest, list), { forms: Boolean(site.newsletter), sectionPath: latest.path });
+    const [first] = paginate(latest.path, sectionEntries(latest, entries), perPage);
+    const list: ListData = { ...first!.list, entries: withLayoutCovers(theme, latest, first!.list.entries), pinnedFirst: true };
+    page("/", () => ({ head, render: (context) => theme.section(context, latest, list) }), { madeFrom: () => listMadeFrom(base, list, latest), forms: Boolean(site.newsletter), sectionPath: latest.path });
     return;
   }
   if (staticHome) {
     const { entry, view, scripts } = staticHome;
-    page("/", staticHomeHead(base, entry, view.head), view.render, { forms: view.forms, scripts, sectionPath: null });
+    const make = () => {
+      const { head: own, render } = view.page();
+      return { head: staticHomeHead(base, entry, own), render };
+    };
+    page("/", make, { madeFrom: view.madeFrom, texts: [base.copyOf(entry)], forms: view.forms, scripts });
     return;
   }
   // A static page that is no longer published falls back to the blocks rather than an empty home.
-  page("/", head, (context) => drawHome(theme, context, homeBlocks(input, theme, sections, entries, input.settings.reading.home), notesOf(entries).length), { forms: Boolean(site.newsletter) });
+  const blocks = homeBlocks(input, theme, sections, entries, input.settings.reading.home);
+  const listed = (block: NotesHomeBlockData): PublishedEntry[] => (block.kind === "intro" ? [] : block.kind === "page" ? [block.entry] : block.entries);
+  const about = (block: NotesHomeBlockData) => [block.kind, block.kind === "intro" ? block.text : "section" in block ? block.section : "", listed(block).length];
+  const notesTotal = notesOf(entries).length;
+  page("/", () => ({ head, render: (context) => drawHome(theme, context, blocks, notesTotal) }), { madeFrom: () => [JSON.stringify([notesTotal, blocks.map(about)]), ...blocks.flatMap(listed).map(base.refOf)], forms: Boolean(site.newsletter) });
 }
 
-/** Writes one page of a render: its address, head, the theme's drawing and what it carries. */
-type PageWriter = (path: string, head: HeadInfo, render: PageRender, options?: { forms?: boolean; scripts?: string[]; sectionPath?: string | null }) => void;
+interface PageOptions {
+  /** What the page is made from besides PlannedSite.shared, its address and what EntryTexts notes. */
+  madeFrom: () => string[];
+  /** The published copies whose texts it shows. */
+  texts?: string[];
+  forms?: boolean;
+  scripts?: string[];
+  sectionPath?: string | null;
+  noindex?: boolean;
+}
+
+/** Writes one page of a render: its address, then its head and the theme's drawing, made when the page is drawn. */
+type PageWriter = (path: string, make: () => { head: HeadInfo; render: PageRender }, options: PageOptions) => void;
 
 /**
  * The notes list at /notes and its later pages, pinned notes first. Notes are used only when the owner
  * writes them, like posts and projects: with none published there is no /notes page. The address checks
  * keep entries, sections and redirects off /notes, but a section or page saved there before keeps it.
  */
-function notesPages(input: BuildInput, base: RenderBase, page: PageWriter): void {
+function notesPages(base: RenderBase, page: PageWriter, isOnlyMarked: (path: string) => boolean): void {
   const { files, site, theme, entries, defaults } = base;
   const notes = notesOf(entries);
   if (files.has(NOTES_PATH) || notes.length === 0) return;
@@ -856,94 +1070,139 @@ function notesPages(input: BuildInput, base: RenderBase, page: PageWriter): void
   // The notes feed is written only when there are notes (feedFiles), so an empty list links none.
   const feeds = notes.length > 0 ? [{ title: `Notes · ${site.title}`, href: section.feedPath }] : [];
   for (const { path, list } of paginate(NOTES_PATH, notes, site.reading.postsPerPage)) {
+    if (isOnlyMarked(path)) continue;
     const head = listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: NOTES_PATH }], defaults, "", feeds);
     const ordered: ListData = { ...list, pinnedFirst: true };
-    page(path, head, (context) => (theme.notes ? theme.notes.list(context, ordered) : theme.section(context, section, ordered)), { sectionPath: NOTES_PATH });
+    page(path, () => ({ head, render: (context) => (theme.notes ? theme.notes.list(context, ordered) : theme.section(context, section, ordered)) }), { madeFrom: () => listMadeFrom(base, ordered, section), sectionPath: NOTES_PATH });
   }
 }
 
 /**
  * Every HTML page of the site, handed to `page`: home, each entry with a page of its own, section
- * and tag lists with their later pages, and the generated privacy policy. A preview draws entries
- * with their comment forms closed and adds no scripts. Returns the entries with a page of their own.
+ * and tag lists with their later pages, and the generated privacy policy. A preview asks for one page:
+ * only that one is worked out, with its comment form closed and no scripts, and the others are marked as
+ * there, because the privacy policy and the notes list look at which addresses are taken. Returns the
+ * entries with a page of their own.
  */
-async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, preview: boolean): Promise<PublishedEntry[]> {
+async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, asked: string | null = null): Promise<PublishedEntry[]> {
   const { files, site, theme, entries, sections, defaults } = base;
+  const preview = asked !== null;
+  /** Marks a page the preview did not ask for, and says that it needs no work. */
+  const isOnlyMarked = (path: string): boolean => preview && path !== asked && Boolean(files.set(path, MARKED));
 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
   const standalone = entries.filter(hasOwnPage);
   const commentsByEntry = groupComments(input.comments ?? []);
+  const scriptPaths = new Map<string, Promise<string>>();
+  const scriptOf = (name: string, script: string): Promise<string> => {
+    const path = scriptPaths.get(name) ?? hashedAsset(files, name, script, SCRIPT_TYPE);
+    scriptPaths.set(name, path);
+    return path;
+  };
   const viewScripts = async (view: EntryView): Promise<string[]> => (preview ? [] : [
-    ...(view.showsComments ? [await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE)] : []),
-    ...(view.forms ? [await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE)] : []),
+    ...(view.showsComments ? [await scriptOf("relative-time.js", RELATIVE_TIME_SCRIPT)] : []),
+    ...(view.forms ? [await scriptOf("form-draft.js", FORM_DRAFT_SCRIPT)] : []),
   ]);
   const homeEntry = staticHomeEntry(input, entries);
-  const homeView = homeEntry ? entryView(input, base, homeEntry, commentsByEntry.get(homeEntry.id) ?? [], preview) : null;
-  homePage(input, base, page, homeEntry && homeView ? { entry: homeEntry, view: homeView, scripts: await viewScripts(homeView) } : null);
+  const formUse = preview ? "drawn" : "open";
+  if (!isOnlyMarked("/")) {
+    const homeView = homeEntry ? entryView(input, base, homeEntry, commentsByEntry.get(homeEntry.id) ?? [], formUse) : null;
+    homePage(input, base, page, homeEntry && homeView ? { entry: homeEntry, view: homeView, scripts: await viewScripts(homeView) } : null);
+  }
   for (const entry of standalone) {
-    const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], preview);
+    if (isOnlyMarked(entry.path)) continue;
+    const view = entryView(input, base, entry, commentsByEntry.get(entry.id) ?? [], formUse);
     // The page chosen as the home page keeps its own address, with the home page as its canonical one.
-    const head = entry.id === homeEntry?.id ? { ...view.head, path: "/" } : view.head;
+    const make = () => {
+      const made = view.page();
+      return entry.id === homeEntry?.id ? { ...made, head: { ...made.head, path: "/" } } : made;
+    };
     // Themes put the newsletter form at the end of every post.
-    page(entry.path, head, view.render, { forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts: await viewScripts(view), sectionPath: listPathOf(entry, sections) });
+    page(entry.path, make, { madeFrom: () => [String(entry.id === homeEntry?.id), ...view.madeFrom()], texts: [base.copyOf(entry)], forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts: await viewScripts(view), sectionPath: listPathOf(entry, sections) });
   }
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
-    for (const { path, list } of paginate(section.path, withLayoutCovers(theme, section, sectionEntries(section, entries)), perPage)) {
+    for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
+      if (isOnlyMarked(path)) continue;
       const feeds = [{ title: `${section.name} · ${site.title}`, href: section.feedPath }];
-      const ordered: ListData = { ...list, pinnedFirst: section.type === "post" };
-      page(path, listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), (context) => theme.section(context, section, ordered));
+      const ordered: ListData = { ...list, entries: withLayoutCovers(theme, section, list.entries), pinnedFirst: section.type === "post" };
+      page(path, () => ({ head: listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), render: (context) => theme.section(context, section, ordered) }), { madeFrom: () => listMadeFrom(base, ordered, section) });
     }
   }
-  notesPages(input, base, page);
+  notesPages(base, page, isOnlyMarked);
   for (const { term, entries } of tagGroups(base.entries)) {
     const tagged = entries.sort(newestFirst);
     const sectionPath = mainSectionOf(tagged);
     const feeds = term.feedPath ? [{ title: `Tagged ${term.name} · ${site.title}`, href: term.feedPath }] : [];
     for (const { path, list } of paginate(term.path ?? tagPath(term.slug), tagged, site.reading.postsPerPage)) {
-      page(path, listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults, "", feeds), (context) => theme.tag(context, term, list), { sectionPath });
+      if (isOnlyMarked(path)) continue;
+      page(path, () => ({ head: listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults, "", feeds), render: (context) => theme.tag(context, term, list) }), { madeFrom: () => listMadeFrom(base, list, term), sectionPath });
     }
   }
   for (const { author, entries } of authorGroups(base.entries)) {
     const written = entries.sort(newestFirst);
     const sectionPath = mainSectionOf(written);
     for (const { path, list } of paginate(author.path, written, site.reading.postsPerPage)) {
-      page(path, listHead(site, author.name, path, [{ name: site.title, path: "/" }, { name: author.name, path: author.path }], defaults, author.bio), drawAuthorPage(base, author, sectionPath, list), { sectionPath });
+      if (isOnlyMarked(path)) continue;
+      page(path, () => ({ head: listHead(site, author.name, path, [{ name: site.title, path: "/" }, { name: author.name, path: author.path }], defaults, author.bio), render: drawAuthorPage(base, author, sectionPath, list) }), { madeFrom: () => listMadeFrom(base, list, author), sectionPath });
     }
   }
 
   // A page, post or section the owner already has at /privacy stays: generated text never replaces it.
-  if (site.privacyPath && !files.has(site.privacyPath)) {
+  if (site.privacyPath && !files.has(site.privacyPath) && !isOnlyMarked(site.privacyPath)) {
     const policy = policyPage(input, base, files.has(CONTACT_PAGE_PATH));
-    page(site.privacyPath, policy.head, policy.render);
+    page(site.privacyPath, policy.make, { madeFrom: policy.madeFrom });
   }
   // An entry published at /search before the address was reserved keeps it, and the site has no search page.
-  if (site.search && !files.has(SEARCH_PATH)) {
-    const shell = searchShell(base, input.builtAt);
-    page(SEARCH_PATH, shell.head, shell.render);
+  if (site.search && !files.has(SEARCH_PATH) && !isOnlyMarked(SEARCH_PATH)) {
+    const recent = recentForSearch(base);
+    page(SEARCH_PATH, () => searchShell(base, recent, input.builtAt), { madeFrom: () => [JSON.stringify(recent?.section ?? null), ...(recent?.entries ?? []).map(base.refOf)], noindex: true });
   }
   return standalone;
+}
+
+/** Stands for a page a preview did not ask for. */
+const MARKED: PlannedFile = { contentType: HTML_TYPE, madeFrom: null, texts: [], draw: () => "" };
+
+/** A build input whose entries' texts are read when a page needs them (readPreviewInput). */
+export interface PreviewSource {
+  input: BuildInput;
+  /** Reads the texts asked for since the last call. Answers false when none were. */
+  readMissing(): Promise<boolean>;
+  /** How many entries' texts were read. */
+  textsRead(): number;
+}
+
+/**
+ * Draws a preview page from a source that has no texts at first. Drawing finds out which texts the page shows; it is
+ * drawn again with those until it asks for no more, so the templates decide and nothing here lists what they use.
+ */
+export async function drawPreview<T>(source: PreviewSource, draw: (input: BuildInput) => Promise<T>): Promise<T> {
+  for (;;) {
+    const drawn = await draw(source.input);
+    if (!(await source.readMissing())) return drawn;
+  }
 }
 
 /**
  * The theme preview: the page at `path` (or the theme's not-found page) drawn from a build input,
  * through the same page code as renderSite, with the preview's stylesheets under `stylesheetPrefix`.
- * Only the page asked for is drawn; the others are only marked, so the privacy policy still knows
- * whether the site has a contact page. Like the draft preview it posts nothing and counts no visit.
+ * It counts no visit, and its forms are drawn but cannot send (THEME_PREVIEW_HEADERS).
  */
 export async function renderPagePreview(input: BuildInput, path: string, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets): Promise<{ body: string; found: boolean }> {
   const base = await renderBase(input, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
   const draw = (pagePath: string, head: HeadInfo, render: PageRender, sectionPath: string | null = null) => {
-    const context = withoutVisitorServices(base.contextFor(pagePath, sectionPath));
+    const context = withoutVisitorServices(base.contextFor(pagePath, sectionPath), "drawn");
     // No structured data: the page is never indexed, and the sandboxed frame logs each data block as a blocked script.
-    return renderDocument(context, { ...head, noindex: true, jsonLd: [] }, render(context), { stylesheets: base.stylesheets });
+    return renderDocument(context, { ...head, noindex: true, jsonLd: [] }, render(context), { theme: nameOf(base.theme, input), stylesheets: base.stylesheets });
   };
   let body: string | null = null;
-  await sitePages(input, base, (pagePath, head, render, options = {}) => {
-    base.files.set(pagePath, { body: "", contentType: HTML_TYPE });
-    if (pagePath === path) body = draw(pagePath, head, render, options.sectionPath ?? null);
-  }, true);
+  await sitePages(input, base, (pagePath, make, options) => {
+    base.files.set(pagePath, MARKED);
+    const { head, render } = make();
+    body = draw(pagePath, head, render, options.sectionPath ?? null);
+  }, path);
   if (body !== null) return { body, found: true };
   return { body: draw("/404", { title: `Not found · ${base.site.title}`, description: base.site.tagline, path: "/404", noindex: true }, (context) => base.theme.notFound(context)), found: false };
 }
@@ -959,16 +1218,17 @@ export async function renderEntryPreview(input: BuildInput, working: Publication
   const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
   if (!entry) throw new Error("The previewed entry is missing from its own build input.");
-  const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), true);
-  const context = withoutVisitorServices(base.contextFor(entry.path, listPathOf(entry, base.sections)));
-  return { body: renderDocument(context, view.head, view.render(context), { stylesheets: base.stylesheets, headScripts }), contentType: HTML_TYPE };
+  const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), "none");
+  const context = withoutVisitorServices(base.contextFor(entry.path, listPathOf(entry, base.sections)), "none");
+  const { head, render } = view.page();
+  return { body: renderDocument(context, head, render(context), { theme: nameOf(base.theme, input), stylesheets: base.stylesheets, headScripts }), contentType: HTML_TYPE };
 }
 
 /**
  * Old addresses point at their entry's current address. A redirect is dropped when its entry is not
  * published, when it would point at itself, or when the old address is reserved or now a page.
  */
-function resolveRedirects(input: BuildInput, entries: PublishedEntry[], files: Map<string, RenderedFile>): RenderedSite["redirects"] {
+function resolveRedirects(input: BuildInput, entries: PublishedEntry[], files: ReadonlyMap<string, unknown>): RenderedSite["redirects"] {
   const pathOf = new Map(entries.map((entry) => [entry.id, entry.path]));
   const redirects: RenderedSite["redirects"] = new Map();
   const blocked = (from: string, to: string) => to === from || files.has(from) || isReservedPath(from, input.adminPath) || (GENERATED_PATHS as readonly string[]).includes(from);

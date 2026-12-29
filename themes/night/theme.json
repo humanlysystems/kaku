@@ -45,5 +45,52 @@
     "latest:blog",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--bg"], "dark": "#0E1220"},
+      {"id": "text", "name": "Main text", "vars": ["--text"], "dark": "#F1F2F6"},
+      {"id": "body", "name": "Reading text", "vars": ["--body"], "dark": "#DADDE6"},
+      {"id": "muted", "name": "Muted text", "vars": ["--muted"], "dark": "#A3A9BC"},
+      {"id": "accent", "name": "Accent", "vars": ["--accent-color"], "dark": "#F97362"},
+      {"id": "line", "name": "Lines", "vars": ["--line"], "dark": "#262C42"},
+      {"id": "card", "name": "Cards", "vars": ["--card"], "dark": "#161B2E", "more":true},
+      {"id": "slot", "name": "Picture frames", "vars": ["--slot"], "dark": "#1F2540", "more":true},
+      {"id": "field", "name": "Form fields", "vars": ["--field"], "dark": "#3A4160", "more":true},
+      {"id": "shade", "name": "Shade over photos", "vars": ["--shade"], "dark": "#0E1220", "more": true}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "page"},
+      "fields": {"swatch": "card"},
+      "rules": {"swatch": "line"},
+      "siteName": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [26, 22], "weight": 700, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "menu": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [14, 30], "weight": 400, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "current": {"swatch": "text", "on": "page"},
+      "menuHover": {"swatch": "muted", "on": "page"},
+      "title": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [54, 34], "weight": 700, "line": 1.1, "letter": 0, "above": 0, "below": 0}},
+      "listTitle": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [44, 36], "weight": 700, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "subheads": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [30, 30], "smaller": [24, 24], "weight": 700, "line": 1.55, "letter": 0, "above": 16, "below": 0}},
+      "h2": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [30, 30], "weight": 700, "line": 1.55, "letter": 0, "above": 16, "below": 0}},
+      "h3": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [24, 24], "weight": 700, "line": 1.25, "letter": 0, "above": 8, "below": 0}},
+      "standfirst": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [21, 21], "weight": 400, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "paragraphs": {"swatch": "body", "on": "page", "type": {"font": "body", "size": [18, 18], "weight": 400, "line": 1.75, "letter": 0, "above": 0, "below": 0}},
+      "quotes": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [28, 22], "weight": 400, "line": 1.35, "letter": 0, "above": 12, "below": 12}},
+      "dates": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [15, 13], "weight": 400, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "captions": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [13, 13], "weight": 400, "line": 1.55, "letter": 0, "above": 10, "below": 0}},
+      "code": {"swatch": "text", "on": "page", "type": {"font": "monospace", "size": [16.2, 16.2], "weight": 400, "line": 1.75, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "accent", "on": "page"},
+      "visited": {"swatch": "accent", "on": "page"},
+      "linkHover": {"swatch": "accent", "on": "page"},
+      "focus": {"swatch": "text"},
+      "fill": {"swatch": "accent"},
+      "fillHover": {"swatch": "accent"},
+      "label": {"swatch": "page", "on": "accent", "type": {"font": "body", "size": [15, 15], "weight": 600, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "fieldText": {"swatch": "text", "on": "card"},
+      "fieldFocus": {"swatch": "text"},
+      "fieldLabel": {"swatch": "text", "on": "page"},
+      "bar": {"swatch": "accent"}
+    }
+  }
 }

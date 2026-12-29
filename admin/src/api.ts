@@ -37,7 +37,7 @@ const PUBLIC_CHANGES = new Set(["/account/email/confirm"]);
  * person left running, such as a row of uploads, must never go on as whoever signs in here next.
  */
 export const pageOwner = { id: null as string | null };
-export const ownerHeader = (): Record<string, string> => (pageOwner.id ? { [SESSION.personHeader]: pageOwner.id } : {});
+const ownerHeader = (): Record<string, string> => (pageOwner.id ? { [SESSION.personHeader]: pageOwner.id } : {});
 
 /** When the last request that the server counts as activity was sent, so the idle watch asks only when nothing else has. */
 export const lastActivity = { reportedAt: 0 };

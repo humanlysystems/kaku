@@ -216,34 +216,36 @@ describe("an uploaded theme's scripts switch", () => {
   });
 });
 
-describe("an export under way", () => {
-  it("is saved for its owner, but stops without a word once the page was left", async () => {
+describe("an export that was asked for", () => {
+  it("is downloaded by the browser once the server allows it, and not after the page was left", async () => {
     const { exportLink } = await import("#admin/components/export-everything");
-    const { createObjectURL, revokeObjectURL } = URL;
-    let saves = 0;
-    Object.assign(URL, { createObjectURL: () => ((saves += 1), "blob:x"), revokeObjectURL: () => undefined });
+    const append = body.appendChild.bind(body);
+    let followed: string[] = [];
+    body.appendChild = ((node: FakeElement) => {
+      if (node.getAttribute("href")) node.click = () => void followed.push(node.getAttribute("href")!);
+      return append(node);
+    }) as typeof body.appendChild;
     try {
       for (const leaves of [false, true]) {
         for (const old of body.querySelectorAll(".toast")) old.remove();
+        followed = [];
+        const asked: string[] = [];
         const finishes: (() => void)[] = [];
-        let stopped = 0;
-        globalThis.fetch = ((_url: string, init?: RequestInit) => {
-          init?.signal?.addEventListener("abort", () => (stopped += 1));
-          return new Promise<Response>((resolve) => finishes.push(() => resolve(new Response("zip"))));
-        }) as typeof fetch;
+        globalThis.fetch = ((url: string) => (asked.push(url), new Promise<Response>((resolve) => finishes.push(() => resolve(Response.json({ ok: true })))))) as typeof fetch;
         // Opening Tools again draws a new link, which can start a second export beside the first.
         for (const link of [exportLink(), exportLink()] as FakeElement[]) link.click();
+        expect(asked).toEqual(["/ctrl/api/export/check", "/ctrl/api/export/check"]);
         if (leaves) {
           session.me = null;
           router.endKept();
         }
         for (const finish of finishes) finish();
         await new Promise((resolve) => setTimeout(resolve, 20));
-        // Two are saved the first time and none the second; the two messages are the ones that say it started.
-        expect([saves, stopped, body.querySelectorAll(".toast").length]).toEqual([2, leaves ? 2 : 0, 2]);
+        // The two messages are the ones that say it started.
+        expect([followed, body.querySelectorAll(".toast").length]).toEqual([leaves ? [] : ["/ctrl/api/export", "/ctrl/api/export"], 2]);
       }
     } finally {
-      Object.assign(URL, { createObjectURL, revokeObjectURL });
+      body.appendChild = append;
       globalThis.fetch = answering;
     }
   });
@@ -1027,17 +1029,21 @@ describe("a form that is drawn again after its save", () => {
   it("takes no edits of Appearance during a save, also on a tab opened meanwhile", async () => {
     const screen = (await import("#admin/screens/appearance")).default;
     const appearance = { theme: "minimal", mode: "auto", accent: "#C2410C", headingFont: "Charter", bodyFont: "Charter", textSize: "medium", roundedImages: false, menuPlacement: "top", footerText: "", showCredit: true, showSocial: true, textAlign: "left", photos: { fullScreen: true, frame: "none", frameColour: "white", polaroidCaption: true } };
-    const stored = { appearance, sections: [], menus: { header: [], footer: [] }, socialNetworks: [], fonts: [], themes: [] };
+    const stored = { appearance, sections: [], menus: { header: [], footer: [] }, menuLinks: [], socialNetworks: [], fonts: [], themes: [], stage: "live" };
     const loaded = Response.json(stored);
     let finish: () => void = () => undefined;
     let puts = 0;
     globalThis.fetch = (async (_url: string, init?: RequestInit) =>
       init?.method === "PUT" ? (puts += 1) && new Promise<Response>((resolve) => (finish = () => resolve(Response.json({ error: "server", message: "Not now." }, { status: 503 })))) : loaded.clone()) as typeof fetch;
     try {
-      const holder = screen.render(context({ tab: "style" }, [])) as FakeElement;
-      const swatches = () => holder.querySelectorAll(".ap-swatch-input");
-      await vi.waitFor(() => expect(swatches().length).toBeGreaterThan(1));
-      swatches().at(-1)!.dispatchEvent(new FakeEvent("change"));
+      const { openDraft } = await import("#admin/components/appearance-state");
+      openDraft.store = null;
+      const holder = screen.render(context({ tab: "menus" }, [])) as FakeElement;
+      await vi.waitFor(() => expect(openDraft.store).not.toBeNull());
+      await pause();
+      // The Style tab needs a real browser for its preview, so the change goes to the draft it edits.
+      openDraft.store!.appearance.accent = "#1D4ED8";
+      openDraft.store!.changed();
       const parts = (root: FakeElement) => [named(root, "Save changes"), ...root.children.slice(1)] as Lockable[];
       const locks = (root: FakeElement) => parts(root).map((one) => Boolean(one.inert));
       expect(locks(holder)).toEqual([false, false, false]);
@@ -1047,7 +1053,6 @@ describe("a form that is drawn again after its save", () => {
       const other = screen.render(context({ tab: "menus" }, [])) as FakeElement;
       expect(locks(other)).toEqual([true, true, true]);
       // Use <theme> in the preview waits in the address: what is saved replaces the draft.
-      const { openDraft } = await import("#admin/components/appearance-state");
       addresses.length = 0;
       screen.render({ ...context({ tab: "menus" }, []), query: new URLSearchParams("use=journal") });
       expect([openDraft.store!.appearance.theme, addresses]).toEqual(["minimal", []]);

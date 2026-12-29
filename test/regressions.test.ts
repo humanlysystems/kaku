@@ -34,7 +34,7 @@ async function settle(): Promise<void> {
     const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')").first<{ n: number }>();
     if (!open?.n) break;
   }
-  await forgetPointer();
+  forgetPointer();
   forgetLists();
 }
 

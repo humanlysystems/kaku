@@ -51,5 +51,54 @@
     "latest:journal",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--grey"], "light": "#E2E2DF"},
+      {"id": "sheet", "name": "Dark sheet", "vars": ["--sheet"], "light": "#171717"},
+      {"id": "text", "name": "Main text", "vars": ["--ink"], "light": "#141414"},
+      {"id": "body", "name": "Text on the dark sheet", "vars": ["--sheet-body"], "light": "#D6D6D2"},
+      {"id": "muted", "name": "Muted text", "vars": ["--muted"], "light": "#55554F"},
+      {"id": "accent", "name": "Accent", "vars": ["--accent-ink"], "light": "#D2412F"},
+      {"id": "line", "name": "Lines", "vars": ["--rule"], "light": "#BDBDB9"},
+      {"id": "sheetText", "name": "Titles on the dark sheet", "vars": ["--sheet-text"], "light": "#EDEDEA"},
+      {"id": "field", "name": "Form fields", "vars": ["--field"], "light": "#ECECE9", "more":true},
+      {"id": "sheetMuted", "name": "Muted text on the dark sheet", "vars": ["--sheet-muted"], "light": "#A3A39E", "more":true},
+      {"id": "sheetLine", "name": "Lines on the dark sheet", "vars": ["--sheet-rule"], "light": "#3A3A38", "more":true}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "page"},
+      "fields": {"swatch": "field"},
+      "rules": {"swatch": "line"},
+      "siteName": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [15, 15], "weight": 600, "line": 1.5, "letter": 0.01, "above": 0, "below": 0}},
+      "tagline": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [11, 10], "weight": 400, "line": 1.5, "letter": 0.02, "above": 0, "below": 0}},
+      "menu": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [11, 16], "weight": 400, "line": 1.5, "letter": 0.02, "above": 0, "below": 0}},
+      "current": {"swatch": "text", "on": "page"},
+      "menuHover": {"swatch": "text", "on": "page"},
+      "title": {"swatch": "sheetText", "on": "sheet", "type": {"font": "heading", "size": [56, 40], "weight": 600, "line": 1, "letter": -0.01, "above": 8, "below": 0}},
+      "listTitle": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [44, 36], "weight": 600, "line": 1, "letter": -0.01, "above": 0, "below": 0}},
+      "subheads": {"swatch": "sheetText", "on": "sheet", "type": {"font": "heading", "size": [24, 24], "smaller": [19, 19], "weight": 600, "line": 1.2, "letter": 0, "above": 40, "below": 0}},
+      "h2": {"swatch": "sheetText", "on": "sheet", "type": {"font": "heading", "size": [24, 24], "weight": 600, "line": 1.2, "letter": 0, "above": 40, "below": 0}},
+      "h3": {"swatch": "sheetText", "on": "sheet", "type": {"font": "heading", "size": [19, 19], "weight": 600, "line": 1.2, "letter": 0, "above": 32, "below": 0}},
+      "standfirst": {"swatch": "body", "on": "sheet", "type": {"font": "body", "size": [13, 13], "weight": 400, "line": 1.7, "letter": 0, "above": 0, "below": 0}},
+      "paragraphs": {"swatch": "body", "on": "sheet", "type": {"font": "body", "size": [13, 13], "weight": 400, "line": 1.85, "letter": 0, "above": 20, "below": 0}},
+      "quotes": {"swatch": "sheetText", "on": "sheet", "type": {"font": "heading", "size": [22, 22], "weight": 500, "line": 1.35, "letter": 0, "above": 32, "below": 0}},
+      "dates": {"swatch": "sheetMuted", "on": "sheet", "type": {"font": "body", "size": [10.5, 10.5], "weight": 400, "line": 1.5, "letter": 0.02, "above": 0, "below": 0}},
+      "captions": {"swatch": "sheetMuted", "on": "sheet", "type": {"font": "body", "size": [10.5, 10.5], "weight": 400, "line": 1.5, "letter": 0, "above": 12, "below": 0}},
+      "code": {"swatch": "text", "type": {"font": "body", "size": [11.7, 11.7], "weight": 400, "line": 1.85, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "body", "on": "sheet"},
+      "visited": {"swatch": "text", "on": "page"},
+      "linkHover": {"swatch": "text", "on": "page"},
+      "focus": {"swatch": "accent"},
+      "fill": {"swatch": "text"},
+      "fillHover": {"swatch": "text"},
+      "label": {"swatch": "page", "on": "text", "type": {"font": "body", "size": [12, 12], "weight": 400, "line": 1.5, "letter": 0.02, "above": 0, "below": 0}},
+      "fieldText": {"swatch": "text", "on": "field"},
+      "fieldFocus": {"swatch": "text"},
+      "fieldLabel": {"swatch": "text", "on": "page"},
+      "bar": {"swatch": "text"}
+    }
+  }
 }

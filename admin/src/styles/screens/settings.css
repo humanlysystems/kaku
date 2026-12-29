@@ -164,6 +164,7 @@ body.sort-dragging { cursor: grabbing; user-select: none; }
 .set-dialog-wide .dialog-title { font-size: 19px; }
 .set-dialog-text { font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .set-dialog-subtitle { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.set-dialog-more { margin: 0; line-height: 1.5; }
 .set-dialog-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .set-dialog-steps { gap: 6px; font-size: 14px; color: var(--text); }
 .set-dialog-wide code { font-family: var(--font-mono); font-size: 13px; }

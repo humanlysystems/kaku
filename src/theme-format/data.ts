@@ -7,6 +7,7 @@
 
 import { safeUrl, type SafeHtml } from "../lib/html";
 import { entryLink } from "../render/entry-fields";
+import { themeOptionValues } from "../render/theme-options";
 import { yearOf } from "../../themes/shared/dates";
 import { nameInSentence } from "../../themes/shared/labels";
 import { besideTallPhotos } from "../../themes/shared/photo-rows";
@@ -356,9 +357,10 @@ export function entryData(context: PageContext, entry: PublishedEntry, options: 
     subtitle: entry.subtitle,
     url: safePath(entryLink(entry)),
     excerpt: shows.showExcerpts ? entry.excerpt : "",
-    html: entry.html,
-    htmlPhotoBesideQuote: besideTallPhotos(entry.html, "quote"),
-    htmlPhotoBesideText: besideTallPhotos(entry.html, "paragraph"),
+    // Worked out only when a template writes them: most entries on a page show their title and no text.
+    get html() { return entry.html; },
+    get htmlPhotoBesideQuote() { return besideTallPhotos(entry.html, "quote"); },
+    get htmlPhotoBesideText() { return besideTallPhotos(entry.html, "paragraph"); },
     cover,
     coverFull: shownStyle === "full",
     coverInline: shownStyle === "inline",
@@ -423,14 +425,6 @@ function headerLinks(links: readonly MenuLink[]): TemplateHeaderLink[] {
   });
 }
 
-/**
- * Each option the theme declares, at its first value. Appearance has no control for theme options, so
- * there is no stored choice to read.
- */
-function optionValues(manifest: ThemeManifest): Record<string, string | boolean> {
-  return Object.fromEntries((manifest.options ?? []).flatMap((option) => (option.values[0] === undefined ? [] : [[option.name, option.values[0]]])));
-}
-
 /** The site's tags in alphabetical order, as MinimalTagCounts lists them, with the page's own tag marked. */
 function tagLinks(tags: readonly TermRef[], path: string): CommonData["site"]["tags"] {
   return tags
@@ -469,7 +463,8 @@ export function commonData(context: PageContext, manifest: ThemeManifest, ownPat
       year: new Date().getUTCFullYear(),
       showCredit: site.appearance.showCredit,
       showReadingTime: site.reading.readingTime,
-      tags: tagLinks(site.tags, context.path),
+      // Read only when a template lists them, so a page without the list stays the same when a tag's total changes.
+      get tags() { return tagLinks(site.tags, context.path); },
     },
     menus: {
       header,
@@ -479,7 +474,7 @@ export function commonData(context: PageContext, manifest: ThemeManifest, ownPat
       footerOnly,
       footerContact: footerOnly.find((link) => link.url === CONTACT_PAGE_PATH) ?? null,
     },
-    options: optionValues(manifest),
+    options: themeOptionValues(site.appearance.themeOptions, manifest.options),
     page: { path: context.path, menuNumber: menuNumber(site.menus, ownPath) },
   };
 }
@@ -623,7 +618,7 @@ export function entryPageData(context: PageContext, manifest: ThemeManifest, ent
   return {
     ...commonData(context, manifest),
     entry: entryData(context, entry),
-    related: { older: relatedEntry(related.older), newer: relatedEntry(related.newer), latest: related.latest.map((target) => entryData(context, target)), number: related.position ? twoDigits(related.position) : "" },
+    related: { older: relatedEntry(related.older), newer: relatedEntry(related.newer), get latest() { return related.latest.map((target) => entryData(context, target)); }, number: related.position ? twoDigits(related.position) : "" },
     comments: related.comments ? { count: related.comments.count, open: related.comments.open } : null,
     share: share ? { underTitle: share.placement !== "end", belowPost: share.placement !== "title" } : null,
     support: support && support.placement === "end-of-post" ? { url: support.url, buttonText: support.buttonText, provider: support.provider } : null,

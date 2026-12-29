@@ -7,7 +7,7 @@ import { FONT_LIMITS } from "../src/config";
 import { DEFAULT_SETTINGS, type SettingsGroups } from "../src/db/settings";
 import { checkFamilyName, checkWoff2, FontError, fontKey, fontSource, keyForFontSource } from "../src/fonts/fonts";
 import { RESTORED_FONTS_KEY } from "../src/publisher/state";
-import { styleClasses, styleVariables } from "../src/render/document";
+import { styleClasses, styleVariables } from "../src/render/style-variables";
 import { call, settleSite, signedInAs } from "./helpers";
 import { woff2 } from "./woff2";
 
@@ -54,7 +54,7 @@ describe("photos and text in the stylesheet", () => {
   });
 
   it("writes an uploaded font's faces before the variables", () => {
-    const css = styleVariables(appearance({ headingFont: "Field Notes" }), {}, [{ family: "Field Notes", style: "italic", url: "/_kaku/site/italic.abc.woff2" }]);
+    const css = styleVariables(appearance({ headingFont: "Field Notes" }), {}, [{ family: "Field Notes", weight: 400, slant: "italic", url: "/_kaku/site/italic.abc.woff2" }]);
     expect(css).toMatch(/^@font-face\{font-family:"Field Notes";src:url\("\/_kaku\/site\/italic\.abc\.woff2"\) format\("woff2"\);font-weight:400;font-style:italic;font-display:swap;\}/);
     expect(css).toContain('--font-heading:"Field Notes"');
   });
@@ -228,6 +228,34 @@ describe("removed fonts and earlier site versions", () => {
     await settleSite();
     expect(await env.DB.prepare("SELECT 1 FROM published_state WHERE key = ?").bind(RESTORED_FONTS_KEY).first()).toBeNull();
     expect(await liveStylesheets()).not.toContain('font-family:"Archive Serif"');
+  });
+
+  it("does the same for a font that only the subheadings use", { timeout: 60_000 }, async () => {
+    const cookie = await signedInAs("fonts-one-part@site.example", "owner");
+    const id = await uploadFont(cookie, "Subhead Sans");
+    const current = await readAppearance(cookie);
+    expect((await saveAppearance(cookie, { ...current, styles: { type: { subheads: { font: "Subhead Sans" } } } })).status).toBe(200);
+    await settleSite();
+    const withFont = await liveVersion();
+    expect(await liveStylesheets()).toContain('font-family:"Subhead Sans"');
+
+    expect((await call(`/ctrl/api/appearance/fonts/${id}`, { method: "DELETE", cookie })).status).toBe(200);
+    await settleSite();
+    expect((await readAppearance(cookie)).styles).toBeUndefined();
+    expect(await liveStylesheets()).not.toContain("Subhead Sans");
+    expect(await env.MEDIA.get(fontKey(id, "regular"))).not.toBeNull();
+
+    expect((await call(`/ctrl/api/site-versions/${withFont}/make-live`, { cookie, body: {} })).status).toBe(202);
+    await settleSite();
+    expect(await liveStylesheets()).toContain('font-family:"Subhead Sans"');
+    expect(await env.DB.prepare("SELECT family FROM fonts WHERE id = ?").bind(id).first("family")).toBe("Subhead Sans");
+    const restored = await readAppearance(cookie);
+    expect(restored.styles).toEqual({ type: { subheads: { font: "Subhead Sans" } } });
+    expect((await saveAppearance(cookie, { ...restored, footerText: "After" })).status).toBe(200);
+    await settleSite();
+    expect(await liveStylesheets()).toContain('font-family:"Subhead Sans"');
+    expect((await saveAppearance(cookie, { ...restored, styles: {} })).status).toBe(200);
+    await settleSite();
   });
 
   it("draws the restored version in its own file while a font uploaded since has the same name", { timeout: 60_000 }, async () => {

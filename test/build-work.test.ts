@@ -3,7 +3,9 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { PUBLISH } from "../src/config";
-import { assetLoader, buildVersion, readBuildInput, readVersionList } from "../src/publisher/build";
+import { assetLoader, listedKeys, objectStore, readBuildInput, readVersionList, storeVersion } from "../src/publisher/build";
+import { type BuildSource, drawSite } from "../src/publisher/draw";
+import { emptyMemory } from "../src/publisher/drawn";
 import type { BuildInput } from "../src/render/input";
 import { plain } from "./body";
 
@@ -41,18 +43,24 @@ function watchedStorage(failsAt = Infinity) {
   return { seen, env: { ...env, MEDIA } as Env };
 }
 
-const build = (watched: Env, id: string, input: BuildInput, checkRunner = () => undefined as void) => buildVersion(watched, id, input, null, (hash) => hash, assetLoader(env), checkRunner);
+/** A source whose texts are all at hand. */
+const allRead = (input: BuildInput): BuildSource => ({ input, sizeOf: () => 0, hasText: () => true, read: async () => undefined, takeMissing: () => [], release: () => undefined });
+
+async function build(watched: Env, id: string, input: BuildInput, checkRunner = () => undefined as void) {
+  const objects = objectStore(watched, (hash) => hash, () => false);
+  const drawn = await drawSite({ source: allRead(input), loadAsset: assetLoader(env), memory: emptyMemory(), objects, checkRunner });
+  return storeVersion(watched, id, input, drawn!, objects, null, checkRunner);
+}
 
 describe("storing a site version", () => {
   it("stores pages several at a time, each once, and asks for none of them again", async () => {
     const { seen, env: watched } = watchedStorage();
-    const { list, newKeys } = await build(watched, "work-all", await siteOf());
+    const list = await build(watched, "work-all", await siteOf());
     expect(seen.mostAtOnce).toBe(PUBLISH.uploadsAtOnce);
     expect(new Set(seen.writes).size).toBe(seen.writes.length);
     expect(seen.heads).toBe(0);
-    expect(new Set(newKeys).size).toBe(newKeys.length);
     expect(await readVersionList(env, "work-all")).toEqual(list);
-    const stored = await Promise.all(newKeys.map((key) => env.MEDIA.head(key)));
+    const stored = await Promise.all(listedKeys(list).map((key) => env.MEDIA.head(key)));
     expect(stored.every(Boolean)).toBe(true);
   });
 

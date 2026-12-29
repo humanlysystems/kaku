@@ -2,7 +2,7 @@
 // (never a prototype, so `constructor` or `__proto__` find nothing), every value is escaped for the
 // place it sits, and the walk stops at the limits in ./limits.ts.
 
-import { SafeHtml, escapeHtml, safeUrl } from "../lib/html";
+import { SafeHtml, escapeHtml, escapeText, safeUrl } from "../lib/html";
 import { TemplateRenderError } from "./errors";
 import { runHelper, type HelperContext } from "./helpers";
 import { MAX_OUTPUT_CHARS, MAX_PARTIAL_DEPTH, MAX_RENDER_STEPS } from "./limits";
@@ -82,7 +82,7 @@ function written(value: unknown, escape: Escape): string {
     const compact = text.replace(/[\t\n\r]/g, "");
     return UNSAFE_SCHEME.test(compact) && !SAFE_SCHEME.test(compact) ? "" : escapeHtml(text);
   }
-  return escapeHtml(text);
+  return escape === "html" ? escapeText(text) : escapeHtml(text);
 }
 
 class Renderer {

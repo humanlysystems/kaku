@@ -1,14 +1,29 @@
-// Appearance › Style (AppearanceStyle, AppearanceStyleText and AppearanceStylePhotos mockups): colour
-// mode, accent, fonts, uploaded fonts, text alignment, rounded image corners and photo frames, each
-// limited to what the active theme offers, with a live preview beside them.
+// Appearance › Style (the appearance-style mockup, with the text, details and photo groups of the
+// AppearanceStyleText and AppearanceStylePhotos mockups): the theme's palette, fonts and single parts,
+// beside the site's own pages. This file puts the tab together; each part has a file of its own.
 
+import { themeOptionValues } from "../../../src/render/theme-options";
 import { h, uid } from "../dom";
-import type { AppearanceSettings, AppearanceStore, PhotoSettings } from "./appearance-state";
-import { yourFontsGroup } from "./appearance-fonts";
-import { aside, columns, fontClass, group, row, rowText, settingsLink, themeColours } from "./appearance-parts";
-import { MODE_LABEL, singleModeLabel } from "./appearance-themes";
-import { segmented, switchRow } from "./ui";
 import { href } from "../router";
+import { registerKakuFonts, yourFontsGroup } from "./appearance-fonts";
+import { group, row, rowText, settingsLink } from "./appearance-parts";
+import type { AppearanceSettings, AppearanceStore, PhotoSettings } from "./appearance-state";
+import { stateLabel } from "./appearance-status";
+import { advancedGroup, fontButton } from "./style-advanced";
+import { StyleEditor } from "./style-editor";
+import { paletteGroup } from "./style-palette";
+import { stylePreview } from "./style-preview";
+import { choice, isNarrow, keepFocus, type StylePanel, type StyleView, toolButton } from "./style-view";
+import { button, switchRow, toast } from "./ui";
+
+/** A tab that brings its own page actions and lives on after a save. */
+export interface TabView {
+  element: HTMLElement;
+  actions: HTMLElement[];
+  /** Draws again from what a save stored. */
+  saved: () => void;
+  leave: () => void;
+}
 
 const TEXT_SIZES: { value: AppearanceSettings["textSize"]; label: string }[] = [
   { value: "small", label: "Small" },
@@ -21,72 +36,13 @@ const TEXT_ALIGNMENTS: { value: AppearanceSettings["textAlign"]; label: string }
   { value: "justify", label: "Justified" },
 ];
 
-/** A segmented control in a row, writing its value into the draft when it changes. */
-function segmentedRow<K extends "mode" | "textSize" | "textAlign">(store: AppearanceStore, key: K, label: HTMLElement, choices: { value: AppearanceSettings[K]; label: string }[]): HTMLElement {
-  const control = segmented(label.textContent ?? "", store.appearance[key], choices);
-  control.element.removeAttribute("aria-label");
-  control.element.setAttribute("aria-labelledby", label.id);
-  for (const input of control.inputs)
-    input.addEventListener("change", () => {
-      store.appearance[key] = control.value() as AppearanceSettings[K];
-      store.changed();
-    });
-  return row(label, control.element);
-}
-
-function modeRow(store: AppearanceStore): HTMLElement {
-  const theme = store.theme;
-  const only = singleModeLabel(theme);
-  const label = rowText("Mode", only ? `${theme.label} draws one colour mode` : "Automatic follows each visitor’s setting", uid("ap-mode"));
-  if (only) return row(label, h("span", { class: ["ap-mode-pill", theme.modes[0] === "dark" && "ap-mode-pill-dark"] }, only));
-  return segmentedRow(store, "mode", label, theme.modes.map((mode) => ({ value: mode, label: MODE_LABEL[mode] })));
-}
-
-function accentRow(store: AppearanceStore): HTMLElement {
-  const label = rowText("Accent colour", "Links, buttons and highlights", uid("ap-accent"));
-  const name = uid("ap-accent");
-  const swatches = store.theme.accents.map((accent) => {
-    const input = h("input", { type: "radio", name, value: accent.value, class: "ap-swatch-input", "aria-label": accent.label, checked: accent.value.toLowerCase() === store.appearance.accent.toLowerCase() });
-    input.addEventListener("change", () => {
-      store.appearance.accent = accent.value;
-      store.changed();
-    });
-    const dot = h("span", { class: "ap-swatch-dot" });
-    dot.style.setProperty("--swatch", accent.value);
-    return h("label", { class: "ap-swatch", title: accent.label }, input, dot);
-  });
-  return row(label, h("div", { class: "ap-swatches", role: "radiogroup", "aria-labelledby": label.id }, swatches));
-}
-
-/** The theme's fonts first, then the uploaded ones, each under its own heading (AppearanceStyleText mockup). */
-function fontRow(store: AppearanceStore, key: "headingFont" | "bodyFont", label: string, fonts: string[]): HTMLElement {
-  const option = (font: string) => h("option", { value: font, selected: font === store.appearance[key] }, font);
-  const uploaded = store.uploadedFamilies();
-  const select = h(
-    "select",
-    { class: ["inp", "ap-select"] },
-    h("optgroup", { label: "Theme fonts" }, fonts.map(option)),
-    uploaded.length ? h("optgroup", { label: "Your fonts" }, uploaded.map(option)) : null,
-  );
-  select.addEventListener("change", () => {
-    store.appearance[key] = select.value;
-    store.changed();
-  });
-  return h("label", { class: "ap-row" }, h("span", { class: "ap-row-text" }, label), select);
-}
-
 /** A switch row that writes into the draft. `write` gets the new value. */
-function draftSwitch(store: AppearanceStore, label: string, checked: boolean, write: (on: boolean) => void, hint?: string): HTMLElement {
+function draftSwitch(view: StyleView, label: string, checked: boolean, write: (on: boolean) => void, hint?: string): HTMLElement {
   const control = switchRow(label, checked, hint);
-  control.input.addEventListener("change", () => {
-    write(control.input.checked);
-    store.changed();
-  });
+  control.input.addEventListener("change", () => view.change(() => write(control.input.checked)));
   control.element.classList.add("ap-row");
   return control.element;
 }
-
-const roundedRow = (store: AppearanceStore): HTMLElement => draftSwitch(store, "Rounded corners on images", store.appearance.roundedImages, (on) => (store.appearance.roundedImages = on));
 
 const FRAMES: { value: PhotoSettings["frame"]; label: string }[] = [
   { value: "none", label: "None" },
@@ -103,157 +59,235 @@ const FRAME_COLOURS: { value: PhotoSettings["frameColour"]; label: string }[] = 
 ];
 
 /** The four frame cards, each a small picture of the frame around a photo. */
-function frameRow(store: AppearanceStore): HTMLElement {
+function frameRow(view: StyleView): HTMLElement {
+  const { store } = view.editor;
   const label = rowText("Frame", "Drawn around photos and gallery photos in posts", uid("ap-frame"));
   const name = uid("ap-frame");
   const cards = FRAMES.map((frame) => {
     const input = h("input", { type: "radio", name, value: frame.value, class: "ap-frame-input", checked: store.appearance.photos.frame === frame.value });
-    input.addEventListener("change", () => {
-      store.appearance.photos = { ...store.appearance.photos, frame: frame.value };
-      store.changed();
-    });
+    input.addEventListener("change", () => view.change(() => (store.appearance.photos = { ...store.appearance.photos, frame: frame.value })));
     const picture = h("span", { class: ["ap-frame-sample", `ap-frame-sample-${frame.value}`] }, h("span", { class: "ap-frame-photo" }), frame.value === "polaroid" ? h("span", { class: "ap-frame-band" }) : null);
     return h("label", { class: "ap-frame" }, input, h("span", { class: "ap-frame-card", "aria-hidden": "true" }, picture), h("span", { class: "ap-frame-name" }, frame.label));
   });
   return h("div", { class: ["ap-row", "ap-row-stacked"] }, label, h("div", { class: "ap-frames", role: "radiogroup", "aria-labelledby": label.id }, cards));
 }
 
-function frameColourRow(store: AppearanceStore): HTMLElement {
+function frameColourRow(view: StyleView): HTMLElement {
+  const { store } = view.editor;
   const label = rowText("Frame colour", "For thin, wide and Polaroid frames", uid("ap-frame-colour"));
   const name = uid("ap-frame-colour");
   const swatches = FRAME_COLOURS.map((colour) => {
     const input = h("input", { type: "radio", name, value: colour.value, class: "ap-swatch-input", "aria-label": colour.label, checked: store.appearance.photos.frameColour === colour.value });
-    input.addEventListener("change", () => {
-      store.appearance.photos = { ...store.appearance.photos, frameColour: colour.value };
-      store.changed();
-    });
+    input.addEventListener("change", () => view.change(() => (store.appearance.photos = { ...store.appearance.photos, frameColour: colour.value })));
     const dot = h("span", { class: ["ap-swatch-dot", `ap-frame-colour-${colour.value}`] });
-    if (colour.value === "accent") dot.style.setProperty("--swatch", store.appearance.accent);
+    if (colour.value === "accent") view.live(() => dot.style.setProperty("--swatch", view.editor.style ? view.editor.colourOf("accent") : store.appearance.accent));
     return h("label", { class: "ap-swatch", title: colour.label }, input, dot);
   });
   return row(label, h("div", { class: "ap-swatches", role: "radiogroup", "aria-labelledby": label.id }, swatches));
 }
 
-function photosGroup(store: AppearanceStore): HTMLElement {
+function photosGroup(view: StyleView): HTMLElement {
+  const { store } = view.editor;
   const photos = () => store.appearance.photos;
   return group(
     "Photos",
     [
-      draftSwitch(store, "Full-screen view", photos().fullScreen, (on) => (store.appearance.photos = { ...photos(), fullScreen: on }), "Clicking a photo in a post opens it full screen, with previous and next"),
-      frameRow(store),
-      frameColourRow(store),
-      draftSwitch(store, "Show caption in the Polaroid band", photos().polaroidCaption, (on) => (store.appearance.photos = { ...photos(), polaroidCaption: on }), "Off puts the caption under the frame, as with other photos"),
+      draftSwitch(view, "Full-screen view", photos().fullScreen, (on) => (store.appearance.photos = { ...photos(), fullScreen: on }), "Clicking a photo in a post opens it full screen, with previous and next"),
+      frameRow(view),
+      frameColourRow(view),
+      draftSwitch(view, "Show caption in the Polaroid band", photos().polaroidCaption, (on) => (store.appearance.photos = { ...photos(), polaroidCaption: on }), "Off puts the caption under the frame, as with other photos"),
     ],
     "Covers are not framed, and the full-screen view shows each photo without its frame.",
   );
 }
 
-/** Sets a preview element in a font: a theme font by its class, an uploaded one by name. */
-function inFont(store: AppearanceStore, element: HTMLElement, font: string): HTMLElement {
-  if (store.uploadedFamilies().includes(font)) element.style.fontFamily = `"${font}", var(--font-writing)`;
-  else element.classList.add(fontClass(font));
-  return element;
+function fontsGroup(view: StyleView): HTMLElement {
+  const { appearance } = view.editor.store;
+  const font = (label: string, key: "headingFont" | "bodyFont") => row(rowText(label), fontButton(view, label, appearance[key], label, (picked) => view.change(() => (view.editor.store.appearance[key] = picked))));
+  return group("Fonts", [font("Headings", "headingFont"), font("Body text", "bodyFont"), row(rowText("Text size"), choice("Text size", appearance.textSize, TEXT_SIZES, (value) => view.change(() => (view.editor.store.appearance.textSize = value))))]);
 }
 
-const SAMPLE_CAPTION = "The window at seven";
-
-/**
- * The sample photo with its caption, drawn as the chosen frame and colour would draw it
- * (AppearanceStylePhotos mockup). The photo is always there: None draws it without a frame. The
- * caption sits in the Polaroid band when that switch is on, and under the photo otherwise.
- */
-export function previewPhoto(settings: AppearanceSettings): HTMLElement {
-  const { frame, frameColour, polaroidCaption } = settings.photos;
-  const inBand = frame === "polaroid" && polaroidCaption;
-  const caption = (where: "band" | "under") => h("span", { class: ["ap-style-preview-caption", where === "under" && "ap-style-preview-caption-under"] }, SAMPLE_CAPTION);
-  const photo = h("span", { class: ["ap-style-preview-photo", `ap-style-preview-photo-${frame}`, frame !== "none" && `ap-frame-colour-${frameColour}`] }, h("span", { class: "ap-style-preview-picture" }, "Photo"), inBand ? caption("band") : null);
-  if (frame !== "none" && frameColour === "accent") photo.style.setProperty("--swatch", settings.accent);
-  return h("span", { class: "ap-style-preview-figure" }, photo, inBand ? null : caption("under"));
-}
-
-const SAMPLE_TITLE = "Notes on Slow Mornings";
-const SAMPLE_MINUTES = 4;
-/** "21 December 2026", as the site writes a post's date. */
-const sampleDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
-/** The preview redraws on every change, so it always shows the draft's fonts, size and accent. */
-function preview(store: AppearanceStore): HTMLElement {
-  const holder = h("div", { class: "ap-style-preview-holder" });
-  const draw = () => {
-    const settings = store.appearance;
-    const { paper } = store.theme.preview;
-    const sample = h(
-      "div",
-      { class: ["ap-style-preview", `ap-size-${settings.textSize}`, paper && "ap-style-preview-paper", settings.textAlign === "justify" && "ap-style-preview-justify"], "aria-hidden": "true" },
-      inFont(store, h("span", { class: "ap-style-preview-title" }, SAMPLE_TITLE), settings.headingFont),
-      h("span", { class: "ap-style-preview-meta" }, `${sampleDate.format(new Date())} · ${SAMPLE_MINUTES} min read`),
-      previewPhoto(settings),
-      inFont(
-        store,
-        h(
-          "span",
-          { class: "ap-style-preview-body" },
-          "The first hour sets the pace for the rest of the day, so I ",
-          h("span", { class: "ap-style-preview-link" }, "keep it quiet"),
-          ": a notebook, a window, and nothing that asks for a reply.",
-        ),
-        settings.bodyFont,
-      ),
-    );
-    themeColours(sample, store.theme, settings.accent);
-    if (paper) sample.style.setProperty("--tp-bg", paper);
-    holder.replaceChildren(sample);
-  };
-  draw();
-  store.onChange(draw);
-  return holder;
-}
-
-function fontsGroup(store: AppearanceStore): HTMLElement {
-  const theme = store.theme;
+function textGroup(view: StyleView): HTMLElement {
+  const { store } = view.editor;
   return group(
-    "Fonts",
-    [fontRow(store, "headingFont", "Headings", theme.fonts.heading), fontRow(store, "bodyFont", "Body text", theme.fonts.body), segmentedRow(store, "textSize", rowText("Text size", undefined, uid("ap-size")), TEXT_SIZES)],
-    "The theme’s own fonts come first in each menu, then the fonts you upload.",
-  );
-}
-
-const textGroup = (store: AppearanceStore): HTMLElement =>
-  group(
     "Text",
-    [segmentedRow(store, "textAlign", rowText("Text alignment", "For post and page text. Justified text is hyphenated so the gaps between words stay even", uid("ap-align")), TEXT_ALIGNMENTS)],
+    [row(rowText("Text alignment", "For post and page text. Justified text is hyphenated so the gaps between words stay even"), choice("Text alignment", store.appearance.textAlign, TEXT_ALIGNMENTS, (value) => view.change(() => (store.appearance.textAlign = value))))],
     "Left is the default. Justified applies on screens wider than a phone; on phones text stays left aligned. Headings, captions, lists and quotes stay left either way.",
   );
+}
 
-export function styleTab(store: AppearanceStore): HTMLElement {
-  // An upload or removal changes both font menus and the list; only those two groups are drawn again,
-  // so the preview keeps its one listener on the draft.
-  let fonts = fontsGroup(store);
-  let yours: HTMLElement;
-  const redrawFonts = () => {
-    const nextFonts = fontsGroup(store);
-    const nextYours = yourFontsGroup(store, redrawFonts);
-    fonts.replaceWith(nextFonts);
-    yours.replaceWith(nextYours);
-    fonts = nextFonts;
-    yours = nextYours;
+const detailsGroup = (view: StyleView): HTMLElement =>
+  group("Details", [draftSwitch(view, "Rounded corners on images", view.editor.store.appearance.roundedImages, (on) => (view.editor.store.appearance.roundedImages = on))], [
+    "Reading time on posts is set in ",
+    settingsLink("Settings › Reading"),
+    ". Dates and excerpts in lists are set per section in ",
+    h("a", { class: "prose-link", href: href("/appearance/layouts") }, "Layouts"),
+    ". Both stay when you change theme.",
+  ]);
+
+/** "wide-photo" as an owner reads it: "Wide photo". */
+const inWords = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1).replaceAll("-", " ");
+
+/** The switches and choices the theme itself declares; most themes have none and show no group. */
+function optionsGroup(view: StyleView): HTMLElement | null {
+  const { theme, store } = view.editor;
+  if (!theme.options.length) return null;
+  const now = themeOptionValues(store.appearance.themeOptions, theme.options);
+  const rows = theme.options.map(({ name, label, values }) => {
+    const set = (value: string | boolean) => view.editor.setOption(name, value);
+    if (typeof values[0] === "boolean") return draftSwitch(view, label, now[name] === true, set);
+    const select = h("select", { class: "inp ap-select", id: uid("ap-option"), onchange: () => view.change(() => set(select.value)) }, (values as string[]).map((value) => h("option", { value, selected: value === now[name] }, inWords(value))));
+    return row(h("label", { class: "ap-row-text", for: select.id }, label), select);
+  });
+  return group(`${theme.label}’s options`, rows);
+}
+
+const isTyping = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.matches("input:not([type=range]):not([type=radio]):not([type=checkbox]), textarea, select");
+
+export function styleTab(store: AppearanceStore, save: (control: HTMLButtonElement) => void): TabView {
+  registerKakuFonts();
+  const editor = new StyleEditor(store);
+  const main = h("div", { class: "st-main" });
+  let updates: (() => void)[] = [];
+  let panel: StylePanel | null = null;
+  let scrolledTo = 0;
+  let uploads: HTMLElement | null = null;
+
+  const travel = (go: () => void) => {
+    if (panel) return;
+    go();
+    view.redraw();
   };
-  yours = yourFontsGroup(store, redrawFonts);
-  return columns(
-    [
-      group("Colour", [modeRow(store), accentRow(store)], "Minimal and Reference support light, dark and automatic. Every other built-in theme has one mode, and this row then shows “Dark only” or “Light only” instead of a choice."),
-      fonts,
-      yours,
-      textGroup(store),
-      group("Details", [roundedRow(store)], [
-        "Reading time on posts is set in ",
-        settingsLink("Settings › Reading"),
-        ". Dates and excerpts in lists are set per section in ",
-        h("a", { class: "prose-link", href: href("/appearance/layouts") }, "Layouts"),
-        ". Both stay when you change theme.",
-      ]),
-      photosGroup(store),
-    ],
-    aside("Preview", preview(store), h("span", { class: "ap-row-hint" }, "No font comes from a font service. Your fonts and most theme fonts are served from your own site; Charter and Georgia come from the visitor’s device.")),
-  );
+  const undo = toolButton("undo", "Undo", () => travel(editor.undo));
+  const redo = toolButton("redo", "Redo", () => travel(editor.redo));
+  const saveButtons = [0, 1].map(() => {
+    const control: HTMLButtonElement = button("Save changes", () => save(control));
+    return control;
+  });
+  const [saveInHead, saveInBar] = saveButtons as [HTMLButtonElement, HTMLButtonElement];
+  const drawHead = () => {
+    undo.disabled = !editor.canUndo || panel !== null;
+    redo.disabled = !editor.canRedo || panel !== null;
+    for (const control of saveButtons) control.disabled = !store.dirty() || store.stage === "saving" || panel !== null;
+  };
+
+  const view: StyleView = {
+    editor,
+    openSwatch: null,
+    openGroup: null,
+    openPart: null,
+    showsMore: false,
+    change(work) {
+      editor.change(work);
+      view.redraw();
+    },
+    redraw() {
+      updates = [];
+      element.toggleAttribute("data-panel", panel !== null);
+      keepFocus(main, () => main.replaceChildren(...(panel ? [panel.element] : groups())));
+      preview.paint();
+      drawHead();
+    },
+    live(update) {
+      updates.push(update);
+      update();
+    },
+    moved() {
+      store.changed();
+      for (const update of updates) update();
+    },
+    show(next) {
+      panel = next;
+      setView("controls");
+      // The panel's own live parts joined the list while it was built, so it is not emptied here.
+      element.toggleAttribute("data-panel", true);
+      main.replaceChildren(next.element);
+      drawHead();
+      scrollTo(0, 0);
+      next.element.querySelector("h2")?.focus({ preventScroll: true });
+    },
+    closePanel() {
+      panel = null;
+      view.redraw();
+      store.changed();
+    },
+    keep(before, message) {
+      editor.keepAsOneStep(before);
+      view.closePanel();
+      toast(message);
+    },
+    showPart(id) {
+      panel?.leave();
+      view.openGroup = editor.groups.find(({ parts }) => parts.some((part) => part.id === id))!.name;
+      view.openPart = id;
+      setView("controls");
+      view.redraw();
+      const head = main.querySelector<HTMLElement>(`[data-part="${id}"]`);
+      head?.scrollIntoView({ block: "center" });
+      head?.focus({ preventScroll: true });
+    },
+    lightUp: (parts) => preview.lightUp(parts),
+    showPreview: () => setView("preview"),
+    showUploads: () => uploads?.scrollIntoView({ block: "center" }),
+  };
+  const groups = (): HTMLElement[] => {
+    uploads = yourFontsGroup(store, view.redraw);
+    const options = optionsGroup(view);
+    return [paletteGroup(view), fontsGroup(view), ...(editor.style ? [advancedGroup(view)] : []), uploads, textGroup(view), detailsGroup(view), photosGroup(view), ...(options ? [options] : [])];
+  };
+
+  const preview = stylePreview(editor, (part) => view.showPart(part.id));
+  const viewButton = h("button", { type: "button", class: "btn2", onclick: () => setView(element.dataset.view === "controls" ? "preview" : "controls") }, "Preview");
+  const element = h("div", { class: "st", dataset: { view: "controls" } }, h("div", { class: "st-columns" }, main, preview.element), h("div", { class: "st-phone-bar" }, stateLabel(store, false), viewButton, saveInBar));
+  /** On a phone the page takes the place of the controls; on a wider screen both are there and nothing moves. */
+  function setView(next: "controls" | "preview"): void {
+    if (element.dataset.view === next) return;
+    if (next === "preview") scrolledTo = scrollY;
+    element.dataset.view = next;
+    viewButton.textContent = next === "preview" ? "Back to controls" : "Preview";
+    if (isNarrow()) scrollTo(0, next === "controls" ? scrolledTo : 0);
+    preview.fit();
+  }
+
+  const listening = new AbortController();
+  document.addEventListener("click", (event) => {
+    for (const menu of main.querySelectorAll<HTMLDetailsElement>(".st-menu[open]")) if (!menu.contains(event.target as Node)) menu.open = false;
+  }, { signal: listening.signal });
+  document.addEventListener("keydown", (event) => {
+    // A dialog in front has the keys to itself.
+    if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !isTyping(event.target)) {
+      event.preventDefault();
+      travel(event.shiftKey ? editor.redo : editor.undo);
+    }
+    if (event.key !== "Escape") return;
+    const menu = main.querySelector<HTMLDetailsElement>(".st-menu[open]");
+    if (menu) {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    } else if (panel) panel.leave();
+    else if (view.openSwatch) {
+      const was = view.openSwatch;
+      view.openSwatch = null;
+      view.redraw();
+      main.querySelector<HTMLElement>(`[data-swatch="${was}"]`)?.focus();
+    }
+  }, { signal: listening.signal });
+
+  store.onChange(() => {
+    preview.paint();
+    drawHead();
+  });
+  view.redraw();
+  return {
+    element,
+    actions: [stateLabel(store, true), undo, redo, saveInHead],
+    saved: view.redraw,
+    leave() {
+      // What an open panel tries out is not part of the draft until it is kept.
+      panel?.leave();
+      listening.abort();
+      preview.leave();
+    },
+  };
 }

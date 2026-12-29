@@ -23,6 +23,48 @@ export interface NewItems {
   refs: string[];
   /** Titles of the items left out. */
   alreadyHere: string[];
+  /** Items left in `parsed` that may be here all the same: the owner decides about each (ImportPreview). */
+  mayBeHere: MayBeHere[];
+}
+
+/** An item with the title of something an earlier import added, before items kept their identity. */
+export interface MayBeHere {
+  /** The item's place in `parsed`. */
+  seq: number;
+  kind: "post" | "page";
+  title: string;
+  status: "published" | "draft";
+  date: string;
+  comments: number;
+  /** What is on the site, as it is called now. */
+  here: { entryId: string; title: string; isDraft: boolean; importedAt: string };
+}
+
+/**
+ * Finds the items a title is the only sign for, such as an old draft, which kept no date from its file. Two
+ * different posts can share a title, so none is left out here. What an earlier import added under an identity is
+ * told apart by that, and `recognised` entries are other items of this file.
+ */
+async function sameTitles(db: D1Database, items: readonly ImportedItem[], recognised: readonly string[]): Promise<MayBeHere[]> {
+  const wanted = JSON.stringify(items.flatMap((item, seq) => (item.title ? [{ seq, kind: item.kind, title: item.title }] : [])));
+  const { results } = await db
+    .prepare(
+      `WITH wanted AS (SELECT value ->> 'seq' AS seq, value ->> 'kind' AS kind, value ->> 'title' AS title FROM json_each(?))
+       SELECT w.seq, e.id, e.title, e.published_publication_id IS NULL AS is_draft, m.created_at
+       FROM wanted w JOIN import_items i ON i.kind = w.kind AND i.title = w.title JOIN entries e ON e.id = i.entry_id JOIN imports m ON m.id = i.import_id
+       WHERE i.source_ref IS NULL AND i.added = 1 AND e.deleted_at IS NULL AND e.id NOT IN (SELECT value FROM json_each(?))
+       ORDER BY is_draft, m.created_at`,
+    )
+    .bind(wanted, JSON.stringify(recognised))
+    .all<{ seq: number; id: string; title: string; is_draft: number; created_at: string }>();
+  // One entry stands for all with the title: a draft before a published one, then the latest.
+  const last = new Map(results.map((row) => [Number(row.seq), row]));
+  return items.flatMap((item, seq) => {
+    const row = last.get(seq);
+    if (!row) return [];
+    const { kind, title, status, date } = item;
+    return [{ seq, kind, title, status, date, comments: kind === "post" ? item.comments.length : 0, here: { entryId: row.id, title: row.title, isDraft: row.is_draft === 1, importedAt: row.created_at } }];
+  });
 }
 
 /**
@@ -36,16 +78,16 @@ export async function withoutEarlierImports(db: D1Database, parsed: ParsedExport
   const { results } = await db
     .prepare(
       `WITH wanted AS (SELECT value ->> 'index' AS at, value ->> 'ref' AS ref, value ->> 'kind' AS kind, value ->> 'title' AS title, value ->> 'date' AS date FROM json_each(?))
-       SELECT w.at, e.public_path AS path FROM wanted w JOIN import_items i ON i.source_ref = w.ref JOIN entries e ON e.id = i.entry_id WHERE i.added = 1 AND e.deleted_at IS NULL
+       SELECT w.at, e.id, e.public_path AS path FROM wanted w JOIN import_items i ON i.source_ref = w.ref JOIN entries e ON e.id = i.entry_id WHERE i.added = 1 AND e.deleted_at IS NULL
        UNION
-       SELECT w.at, e.public_path AS path FROM wanted w JOIN import_items i ON i.kind = w.kind AND i.title = w.title JOIN entries e ON e.id = i.entry_id
+       SELECT w.at, e.id, e.public_path AS path FROM wanted w JOIN import_items i ON i.kind = w.kind AND i.title = w.title JOIN entries e ON e.id = i.entry_id
        WHERE i.source_ref IS NULL AND i.added = 1 AND e.deleted_at IS NULL AND e.published_at = w.date`,
     )
     .bind(wanted)
-    .all<{ at: number; path: string }>();
+    .all<{ at: number; id: string; path: string }>();
   const here = new Map(results.map((row) => [Number(row.at), row.path]));
-  if (here.size === 0) return { parsed, refs, alreadyHere: [] };
+  if (here.size === 0) return { parsed, refs, alreadyHere: [], mayBeHere: await sameTitles(db, parsed.items, []) };
   const items = parsed.items.filter((_, index) => !here.has(index));
   const menu = parsed.menu?.map((link) => relinked(link, parsed.items, items, here));
-  return { parsed: { ...parsed, items, ...(menu ? { menu } : {}) }, refs: refs.filter((_, index) => !here.has(index)), alreadyHere: parsed.items.filter((_, index) => here.has(index)).map((item) => item.title) };
+  return { parsed: { ...parsed, items, ...(menu ? { menu } : {}) }, refs: refs.filter((_, index) => !here.has(index)), alreadyHere: parsed.items.filter((_, index) => here.has(index)).map((item) => item.title), mayBeHere: await sameTitles(db, items, results.map((row) => row.id)) };
 }

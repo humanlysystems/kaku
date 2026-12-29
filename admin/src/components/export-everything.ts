@@ -1,51 +1,36 @@
-// Export everything, shown in Tools › Export: every post, page and project as an HTML file, plus all
-// media, as one zip. The download asks for a fresh sign-in first when the last one is older than 10 minutes.
+// Export everything, shown in Tools › Export: every entry with its comments as files, plus all media, as one zip.
+// The browser downloads it by itself, so it shows the progress, can cancel it and writes a large site straight to disk.
 
-import { apiConfig, ApiError, type ApiErrorBody, ownerHeader } from "../api";
+import { api, apiConfig } from "../api";
 import { h } from "../dom";
 import { router } from "../router";
 import { withRecentSignIn } from "./reauth";
 import { errorMessage, toast } from "./ui";
 
-const EXPORT_FALLBACK_NAME = "site-export.zip";
+const ADDRESS = "/export";
+
+/** Changes when nobody is signed in on this page any more: a download asked for before then does not start after it. */
+let visit = 0;
+router.forgetters.push(() => void (visit += 1));
 
 /**
- * The exports under way: Tools draws a new link each time it opens, so there can be more than one. All stop
- * once nobody is signed in on this page any more: on a shared computer the whole site must not land in the
- * downloads after its owner has logged out.
+ * Follows the link to the zip as a click does. The answer is an attachment, so the page stays. The link has no download
+ * attribute: WebKit then asks without the sign-in cookie and saves the refusal. The server stops the download by itself once its owner has signed out
+ * (src/api/export.ts), as this page has no hold on it.
  */
-const underWay = new Set<AbortController>();
-router.forgetters.push(() => underWay.forEach((stop) => stop.abort()));
-
-/** Reads the export; a refusal comes back as JSON in the API's error shape, so it throws an ApiError. */
-async function fetchExport(signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(`${apiConfig.base}/export`, { headers: ownerHeader(), credentials: "same-origin", cache: "no-store", signal });
-  if (!response.ok) {
-    if (response.status === 401) apiConfig.onSignedOut();
-    const body = (await response.json().catch(() => ({ error: "bad_response", message: "The export could not be made. Try again." }))) as ApiErrorBody;
-    throw new ApiError(response.status, body);
-  }
-  const disposition = response.headers.get("Content-Disposition") ?? "";
-  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? EXPORT_FALLBACK_NAME;
-  return { blob: await response.blob(), filename };
-}
-
-/** Saves a downloaded file through a temporary object address, as the export is fetched, not followed. */
-function saveFile(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = h("a", { href: url, download: filename, class: "vh" });
+function startDownload(): void {
+  const link = h("a", { href: `${apiConfig.base}${ADDRESS}`, class: "vh" });
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url));
 }
 
 /**
- * Download zip. It is a link to the export, but a click fetches it instead, so a request for a fresh
- * sign-in can show the "Confirm it's you" dialog and then start the download.
+ * Download zip. It is a link to the export, but a click asks the server first, so a refusal is shown here and a request
+ * for a fresh sign-in can show the "Confirm it's you" dialog and then start the download.
  */
 export function exportLink(): HTMLElement {
-  const link = h("a", { class: "set-row-btn", href: `${apiConfig.base}/export`, download: EXPORT_FALLBACK_NAME }, "Download zip");
+  const link = h("a", { class: "set-row-btn", href: `${apiConfig.base}${ADDRESS}` }, "Download zip");
   let running = false;
   link.addEventListener("click", (event) => {
     event.preventDefault();
@@ -53,14 +38,13 @@ export function exportLink(): HTMLElement {
     running = true;
     link.setAttribute("aria-disabled", "true");
     toast("Preparing the export…");
-    const stop = new AbortController();
-    underWay.add(stop);
-    withRecentSignIn(() => fetchExport(stop.signal), "Exporting everything")
-      .then((result) => result && !stop.signal.aborted && saveFile(result.value.blob, result.value.filename))
-      .catch((error: unknown) => !stop.signal.aborted && toast(errorMessage(error), "error"))
+    const askedIn = visit;
+    const isLeft = () => visit !== askedIn;
+    withRecentSignIn(() => api.get(`${ADDRESS}/check`), "Exporting everything")
+      .then((result) => result && !isLeft() && startDownload())
+      .catch((error: unknown) => !isLeft() && toast(errorMessage(error), "error"))
       .finally(() => {
         running = false;
-        underWay.delete(stop);
         link.removeAttribute("aria-disabled");
       });
   });

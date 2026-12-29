@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaku: four mocks</title>
+<link rel="stylesheet" href="assets/admin.css">
+<style>
+body { margin: 0; padding: 32px clamp(16px, 4vw, 48px) 64px; background: var(--ground); color: var(--text); font-family: var(--font-ui); }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { margin: 0; font-size: 30px; letter-spacing: -0.025em; }
+section { margin-top: 48px; }
+h2 { margin: 0 0 6px; font-size: 20px; }
+p { margin: 0 0 16px; max-width: 70ch; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.row { display: flex; flex-wrap: wrap; gap: 24px; }
+figure { margin: 0; min-width: 0; }
+figcaption { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+iframe { display: block; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); }
+.wide { flex: 1 1 820px; }
+.wide iframe { width: 100%; height: 760px; }
+.phone iframe { width: 390px; height: 760px; max-width: calc(100vw - 32px); border-radius: 28px; }
+</style>
+</head>
+<body>
+<header><h1>Four mocks, approved 29 December 2026</h1><button class="btn2" type="button" id="mode">Show in dark</button></header>
+<section><h2>1. Older pictures</h2><p>New: the box at the top of Media, and Download original in the panel. Press Check pictures to see it run. The box is only there while older pictures are left to check. Approved without a drawing: “N files could not be read and stay as they are” and “None of them needed a change”.</p><div class="row"><figure class="wide"><figcaption>Desktop</figcaption><iframe data-src="media.html" data-hash="" title="1. Older pictures, Desktop"></iframe></figure><figure class="phone"><figcaption>Phone, while it runs</figcaption><iframe data-src="media.html" data-hash="#running" title="1. Older pictures, Phone, while it runs"></iframe></figure><figure class="phone"><figcaption>Phone, finished</figcaption><iframe data-src="media.html" data-hash="#done" title="1. Older pictures, Phone, finished"></iframe></figure></div></section>
+<section><h2>2. Menu links that no longer work</h2><p>New: the orange line and its buttons, on the row it is about. The links in your menus only change when you press something. Moving a page to the trash also says so in its message. Approved without a drawing: the same line for a link to a draft, a scheduled, a waiting or a missing entry.</p><div class="row"><figure class="wide"><figcaption>Desktop</figcaption><iframe data-src="menus.html" data-hash="" title="2. Menu links that no longer work, Desktop"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="menus.html" data-hash="" title="2. Menu links that no longer work, Phone"></iframe></figure><figure class="wide"><figcaption>The message after moving a page to the trash</figcaption><iframe data-src="pages.html" data-hash="" title="2. Menu links that no longer work, The message after moving a page to the trash"></iframe></figure></div></section>
+<section><h2>3. Make live</h2><p>New: Becomes a draft, and Settings that go back, each naming what changes. Approved without a drawing: a shorter sentence for a setting that is too long to quote.</p><div class="row"><figure class="wide"><figcaption>Desktop</figcaption><iframe data-src="live.html" data-hash="" title="3. Make live, Desktop"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="live.html" data-hash="" title="3. Make live, Phone"></iframe></figure></div></section>
+<section><h2>4. Import: may already be here</h2><p>New: this group in the import’s Preview step. It is only there when Kaku finds a likely match. Nothing is left out unless you choose it. Approved without a drawing: an “N left out” row while it runs and when it is done, and a refusal when everything is left out.</p><div class="row"><figure class="wide"><figcaption>Desktop</figcaption><iframe data-src="import.html" data-hash="" title="4. Import: may already be here, Desktop"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe data-src="import.html" data-hash="" title="4. Import: may already be here, Phone"></iframe></figure></div></section>
+<script>
+const button = document.querySelector("#mode");
+const draw = (mode) => {
+  document.documentElement.dataset.theme = mode;
+  button.textContent = mode === "dark" ? "Show in light" : "Show in dark";
+  for (const frame of document.querySelectorAll("iframe")) frame.src = `${frame.dataset.src}?mode=${mode}${frame.dataset.hash ?? ""}`;
+};
+button.onclick = () => draw(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+draw("light");
+</script>
+</body>
+</html>

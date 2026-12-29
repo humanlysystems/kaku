@@ -97,16 +97,25 @@ export function llmsIndex(site: SiteData, summary: string, entries: PublishedEnt
 
 const ENTRY_SEPARATOR = `\n\n${"=".repeat(60)}\n\n`;
 
-export function llmsFull(site: SiteData, entries: PublishedEntry[]): string {
-  const parts = entries
-    .filter((entry) => entry.type !== "project")
-    .map((entry) => [entry.title, `${site.origin}${entry.path}`, `By ${entry.author || site.ownerName || site.title}, updated ${entry.updatedAt.slice(0, 10)}`, "", ...(entry.excerpt ? [entry.excerpt, ""] : []), entry.text].join("\n"));
-  return `${[site.title, ...parts].join(ENTRY_SEPARATOR)}\n`;
+/** The file's parts, one for each entry in it: together `before`, the parts with `between` among them, and `after`. */
+export interface PiecedFile {
+  before: string;
+  between: string;
+  after: string;
+  pieces: { entry: PublishedEntry; draw: () => string }[];
 }
 
-/** security.txt needs a contact; without a contact email the file is left out. */
+export const wholeText = (file: PiecedFile): string => `${file.before}${file.pieces.map((piece) => piece.draw()).join(file.between)}${file.after}`;
+
+export function llmsFull(site: SiteData, entries: PublishedEntry[]): PiecedFile {
+  const listed = entries.filter((entry) => entry.type !== "project");
+  const draw = (entry: PublishedEntry) => [entry.title, `${site.origin}${entry.path}`, `By ${entry.author || site.ownerName || site.title}, updated ${entry.updatedAt.slice(0, 10)}`, "", ...(entry.excerpt ? [entry.excerpt, ""] : []), entry.text].join("\n");
+  return { before: listed.length > 0 ? `${site.title}${ENTRY_SEPARATOR}` : site.title, between: ENTRY_SEPARATOR, after: "\n", pieces: listed.map((entry) => ({ entry, draw: () => draw(entry) })) };
+}
+
+/** security.txt needs a contact; without a contact email the file is left out. Its last day counts from the start of the month, so builds in one month write the same file. */
 export function securityTxt(site: SiteData, contactEmail: string, builtAt: string): string | null {
   if (!contactEmail) return null;
-  const expires = new Date(Date.parse(builtAt) + SECURITY_TXT_VALID_DAYS * DAY_MS).toISOString();
+  const expires = new Date(Date.parse(`${builtAt.slice(0, "2026-12".length)}-01`) + SECURITY_TXT_VALID_DAYS * DAY_MS).toISOString();
   return `Contact: mailto:${contactEmail}\nExpires: ${expires}\nPreferred-Languages: ${site.language}\nCanonical: ${site.origin}/.well-known/security.txt\n`;
 }

@@ -158,3 +158,26 @@ describe.each(THEMES)("%s", (theme) => {
     expect(BUNDLED_THEMES[theme].css).toContain(".search-toggle{");
   });
 });
+
+describe("the contents list", () => {
+  const linksOf = (page: string) => [...page.matchAll(/<ol class="contents-list">(.*?)<\/ol>/gs)].map(([, list]) => [...list!.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id));
+
+  it.each(Object.keys(BUNDLED_THEMES) as ThemeName[])("is one working list of the headings in %s, and is gone when turned off or below three", async (theme) => {
+    const input = buildInput(theme);
+    const post = input.entries[0]!;
+    const twice = stored(heading("Notes"), paragraph("A."), heading("Notes"), paragraph("B."), heading("The end"), paragraph("C."));
+    input.entries.push(
+      { ...post, entryId: "twice", publicationId: "pub-twice", path: "/twice", body_json: twice },
+      { ...post, entryId: "off", publicationId: "pub-off", path: "/off", fields_json: JSON.stringify({ contents: false }) },
+      { ...post, entryId: "short", publicationId: "pub-short", path: "/short", body_json: stored(heading("One"), paragraph("A."), heading("Two"), paragraph("B.")) },
+    );
+    const pages = await pagesOf(input);
+    for (const path of ["/notebooks", "/twice"]) {
+      const page = pages.get(path)!;
+      const [links = [], ...more] = linksOf(page);
+      expect([links.length, new Set(links).size, more], path).toEqual([3, 3, []]);
+      for (const id of links) expect(page.split(`id="${id}"`), `${path}#${id}`).toHaveLength(2);
+    }
+    for (const path of ["/off", "/short"]) expect(linksOf(pages.get(path)!), path).toEqual([]);
+  });
+});

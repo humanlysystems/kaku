@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaku: the Style mock</title>
+<link rel="stylesheet" href="assets/admin.css">
+<style>
+body { margin: 0; padding: 32px clamp(16px, 4vw, 48px) 64px; background: var(--ground); color: var(--text); font-family: var(--font-ui); }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { margin: 0; font-size: 30px; letter-spacing: -0.025em; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 12px; }
+nav button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--panel); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+nav button[aria-pressed="true"] { border-color: var(--strong); background: var(--strong); color: var(--on-strong); }
+#what { min-height: 44px; margin: 0 0 20px; max-width: 80ch; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.row { display: flex; flex-wrap: wrap; gap: 24px; }
+figure { margin: 0; min-width: 0; }
+figcaption { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+iframe { display: block; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); }
+.wide { flex: 1 1 820px; }
+.wide iframe { width: 100%; height: 820px; }
+.phone iframe { width: 390px; height: 820px; max-width: calc(100vw - 32px); border-radius: 28px; }
+</style>
+</head>
+<body>
+<header><h1>Appearance › Style</h1><button class="btn2" type="button" id="mode">Show in dark</button></header>
+<nav aria-label="Parts of the mock"></nav>
+<p id="what" role="status"></p>
+<div class="row"><figure class="wide"><figcaption>Desktop</figcaption><iframe title="Style on a desktop"></iframe></figure><figure class="phone"><figcaption>Phone</figcaption><iframe title="Style on a phone"></iframe></figure></div>
+<p>Approved without a drawing: the state beside Save changes is in all four Appearance tabs; links have a choice of underline; a theme’s own options get a group of their own; and a keyboard outline or a pointed-at button that is hard to see is named like hard-to-read text.</p>
+<script>
+const PARTS = [
+  ["Start", "", "", "The theme’s own colours come first. The site on the right is real and changes as you work."],
+  ["Change a colour", "accent", "", "Drag, use the arrow keys or type a hex value. Everything that uses the colour changes with it. “Used by” leads to each part."],
+  ["Import from Coolors", "import", "", "Paste a Coolors link. Kaku suggests where each colour goes and shows it on your site before you use it."],
+  ["One part on its own", "links", "", "Links in text, for example: follow the palette, or give them their own colour. “Follow again” joins them back."],
+  ["Title size and spacing", "title", "", "Font, weight, size, line height, letter spacing and the space around it. Each has its own Reset."],
+  ["Choose a font", "font", "", "Fonts that suit the theme first, then your uploads, then every font Kaku has. Each is drawn in its own letters."],
+  ["Copy from a theme", "copy", "", "Each theme keeps its own style. This copies colours, fonts or spacing across once, and says what cannot come along."],
+  ["Failed update", "accent", "&fail", "Change a colour, then Save changes. The first update fails, so you can see the message and Retry."],
+];
+const [nav, what, mode] = ["nav", "#what", "#mode"].map((at) => document.querySelector(at));
+let part = 0, theme = "light";
+function draw() {
+  const [, hash, extra, words] = PARTS[part];
+  document.documentElement.dataset.theme = theme;
+  mode.textContent = theme === "dark" ? "Show in light" : "Show in dark";
+  what.textContent = words;
+  [...nav.children].forEach((button, at) => button.setAttribute("aria-pressed", String(at === part)));
+  const [desktop, phone] = document.querySelectorAll("iframe"), address = `style.html?mode=${theme}${extra}&part=${part}#${hash}`;
+  desktop.onload = () => (phone.src = address);
+  desktop.src = address;
+}
+PARTS.forEach(([name], at) => {
+  const button = document.createElement("button");
+  Object.assign(button, { type: "button", textContent: name, onclick: () => { part = at; draw(); } });
+  nav.append(button);
+});
+mode.onclick = () => { theme = theme === "dark" ? "light" : "dark"; draw(); };
+draw();
+</script>
+</body>
+</html>

@@ -5,8 +5,10 @@
 
 import { entryTitle, FROZEN_TITLE_COLUMNS_SQL, TITLE_COLUMNS_SQL } from "../content/note";
 import type { BuildInput } from "../render/input";
-import { renderSite } from "../render/site";
-import { assetLoader, objectKeyOf, readBuildInput } from "./build";
+import { assetLoader, readBuildSource } from "./build";
+import { OBJECT_PREFIX } from "./version";
+import { drawSite, keysOnly } from "./draw";
+import { type DrawnMemory, emptyMemory } from "./drawn";
 import type { VersionList } from "./version";
 
 /** Theme files are content-named, so their paths change with every theme edit and say nothing to a reader. */
@@ -26,6 +28,7 @@ interface OpRow {
 }
 
 interface OpPayload {
+  isSize?: boolean;
   entryId?: string;
   publicationId?: string;
   siteVersionId?: string;
@@ -61,7 +64,7 @@ function describe(op: OpRow, payload: OpPayload, publicationTitles: Map<string, 
     case "profile":
       return "Profile changed";
     case "media":
-      return "Alt text changed";
+      return payload.isSize ? "Picture sizes put right" : "Alt text changed";
     case "redirect":
     case "drop_redirect":
       return "Redirects changed";
@@ -176,14 +179,15 @@ export interface MenuChange {
 export async function changedMenus(db: D1Database, live: BuildInput, target: BuildInput): Promise<MenuChange[]> {
   const changed = MENU_LOCATIONS.filter((location) => JSON.stringify(live.menus[location]) !== JSON.stringify(target.menus[location]));
   const lastSet = db.prepare(
-    `SELECT kind, created_at FROM site_ops WHERE seq <= ? AND (kind = 'make_live' OR (kind = 'menus' AND (
-       json_extract(payload_json, '$.locations') IS NULL OR EXISTS (SELECT 1 FROM json_each(payload_json, '$.locations') WHERE value = ?))))
+    `SELECT kind, created_at FROM site_ops WHERE seq <= ?1 AND (kind = 'make_live'
+       OR (kind = 'menus' AND (json_extract(payload_json, '$.locations') IS NULL OR EXISTS (SELECT 1 FROM json_each(payload_json, '$.locations') WHERE value = ?2)))
+       OR (kind = 'settings' AND json_type(payload_json, '$.menus.' || ?2) IS NOT NULL))
      ORDER BY seq DESC LIMIT 1`,
   );
   return Promise.all(
     changed.map(async (location) => {
       const op = await lastSet.bind(target.appliedSeq, location).first<{ kind: string; created_at: string }>();
-      return { location, savedAt: op?.kind === "menus" ? op.created_at : null };
+      return { location, savedAt: op && op.kind !== "make_live" ? op.created_at : null };
     }),
   );
 }
@@ -225,19 +229,20 @@ type Addresses = Pick<VersionList, "paths" | "redirects">;
 /**
  * The site as Make live would leave it, drawn by the build itself from what it would read, and nothing stored. `target`
  * is the older version's input without the entries in the trash. It is drawn as of the live version's build, so that a
- * date in a feed, for one, is no difference that Make live makes.
+ * date in a feed, for one, is no difference that Make live makes. `memory` spares it the files that are drawn already.
  */
-export async function afterMakeLive(env: Env, target: BuildInput, liveList: VersionList | null, live: BuildInput | null): Promise<Addresses> {
-  const input = await readBuildInput(env, target);
-  const rendered = await renderSite({ ...input, builtAt: live?.builtAt ?? input.builtAt, videosChangedAt: live?.videosChangedAt }, assetLoader(env));
+export async function afterMakeLive(env: Env, target: BuildInput, liveList: VersionList | null, live: BuildInput | null, memory: DrawnMemory = emptyMemory()): Promise<Addresses> {
+  const source = await readBuildSource(env, target);
+  source.input.builtAt = live?.builtAt ?? source.input.builtAt;
+  source.input.videosChangedAt = live?.videosChangedAt;
+  const drawn = await drawSite({ source, loadAsset: assetLoader(env), memory, objects: keysOnly(OBJECT_PREFIX) });
   const paths: Addresses["paths"] = {};
-  for (const [path, file] of rendered.files) {
-    const key = await objectKeyOf(file);
+  for (const [path, object] of Object.entries(drawn!.paths)) {
     const now = liveList?.paths[path];
     // A retired name has a number after the hash of the same content.
-    paths[path] = { key: now?.key.startsWith(`${key}.`) ? now.key : key, type: file.contentType };
+    paths[path] = now?.key.startsWith(`${object.key}.`) ? { ...object, key: now.key } : object;
   }
-  return { paths, redirects: Object.fromEntries(rendered.redirects) };
+  return { paths, redirects: drawn!.redirects };
 }
 
 /** What making `target` live changes compared with `live`; with no live version every path is added. */

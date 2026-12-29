@@ -4,6 +4,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SettingsGroups } from "../src/db/settings";
+import { recordRedraw, sendJob } from "../src/publisher/ops";
 import type { PublicSettings } from "../src/render/input";
 import { MANIFESTS } from "../themes/manifests";
 import { call, interleaved, publishEntry, settleSite, signedInAs } from "./helpers";
@@ -41,6 +42,7 @@ async function setSite(state: "early" | "late"): Promise<void> {
   const early = state === "early";
   const theme = early ? "satori" : "journal";
   const manifest = MANIFESTS[theme];
+  const colour = manifest.style!.palette[0]!.id;
   await put("/settings/general", { title: early ? "Early title" : "Late title", tagline: `${state} tagline`, intro: `${state} intro` });
   await put("/settings/reading", {
     postsPerPage: early ? 7 : 12,
@@ -60,6 +62,7 @@ async function setSite(state: "early" | "late"): Promise<void> {
     footerText: `${state} footer`,
     menuPlacement: early ? "off" : "top",
     showCredit: early,
+    styles: early ? { dark: { palette: { [colour]: "#1F4E5F" }, parts: { links: { colour: "#0F766E" } } }, type: { h3: { size: 21 } } } : {},
   });
   await put("/menus/header", { items: [{ label: `${state} header`, url: "/blog" }] });
   await put("/menus/footer", { items: [{ label: `${state} footer link`, url: "/blog" }] });
@@ -88,6 +91,9 @@ describe("editing after Make live", () => {
     await makeLive(early);
     const after = await adminSettings();
     for (const group of ["general", "reading", "seo", "appearance"] as const) expect(after[group], group).toEqual(earlyPublic.settings[group]);
+    // The colours are links and swatches again, to be changed further, and not only the stylesheet they make.
+    expect(after.appearance.styles).toMatchObject({ dark: { parts: { links: { colour: "#0F766E" } } }, type: { h3: { size: 21 } } });
+    expect(before.appearance.styles).toBeUndefined();
     expect(after.email).toEqual({ ...before.email, contactForm: true });
     expect(after.privacy).toEqual(before.privacy);
     expect(after.security).toEqual(before.security);
@@ -117,6 +123,56 @@ describe("editing after Make live", () => {
       expect(differences(restored, now).length, differences(restored, now).join(", ")).toBe(1);
     });
   }
+
+  it("says beforehand which entries, settings and home page change, and is then what it said", async () => {
+    await setSite("early");
+    const target = await liveVersion();
+    const page = await publishEntry(cookie, "page", "a-new-home", { title: "A new home" });
+    await setSite("late");
+    await put("/settings/reading", { homeShows: { kind: "page", entryId: page } });
+    await settleSite();
+    interface Diff { entries: { title: string; change: string }[]; menus: { location: string }[]; settings: { lines: string[]; others: string[] } }
+    const diff = await read<Diff>(`/site-versions/${target}/diff`);
+    expect(diff.entries).toEqual([{ path: "/a-new-home", title: "A new home", change: "goes", textFrom: null }]);
+    expect(diff.menus.map(({ location }) => location)).toEqual(["header", "footer"]);
+    expect(diff.settings.lines).toEqual([
+      "Site title: “Late title” becomes “Early title”.",
+      "Tagline: “late tagline” becomes “early tagline”.",
+      "Theme: Journal becomes Satori, with the colours and fonts it had.",
+      "Home page: the page “A new home” becomes your own mix of blocks.",
+      "Header menu: top becomes off.",
+      "Footer text: “late footer” becomes “early footer”.",
+      "“Built with Kaku”: off becomes on.",
+      "Posts on each page: 12 becomes 7.",
+      "Reading time: off becomes on.",
+      "Title in search results: “late search title” becomes “early search title”.",
+      "AI companies may train on the site: off becomes on.",
+      "Contact form: off becomes on.",
+    ]);
+    // The privacy text stays as it is now, so nothing is said about it.
+    expect(diff.settings.others).toEqual(["the intro", "the sections and their layouts"]);
+
+    await makeLive(target);
+    expect((await read<{ entry: { status: string } }>(`/entries/${page}`)).entry.status).toBe("draft");
+    expect((await call("/a-new-home")).status).toBe(404);
+    expect(await read<Diff>(`/site-versions/${target}/diff`)).toMatchObject({ added: [], removed: [], changed: [], entries: [], menus: [], settings: { lines: [], others: [] } });
+  });
+
+  it("shows visitors and the admin the same after a new version of Kaku has drawn the site again", async () => {
+    await setSite("late");
+    await makeLive(early);
+    const [restored, menus] = [await published(), await publishedMenus()];
+    const html = await (await call("/")).text();
+    const jobId = await recordRedraw(env.DB, "another-kaku");
+    expect(jobId).not.toBeNull();
+    await sendJob(env, jobId);
+    await settleSite();
+    expect((await env.DB.prepare("SELECT status FROM publish_jobs WHERE id = ?").bind(jobId).first<{ status: string }>())!.status).toBe("done");
+    expect(await published()).toEqual(restored);
+    expect(await publishedMenus()).toEqual(menus);
+    expect((await adminSettings()).appearance).toEqual(restored.settings.appearance);
+    expect(await (await call("/")).text()).toBe(html);
+  });
 
   it("refuses a save that read the settings before Make live and stores them after it", async () => {
     await setSite("late");

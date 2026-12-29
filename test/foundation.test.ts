@@ -2,12 +2,29 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { settleSite } from "./helpers";
 import { randomDigits, base64UrlDecode, base64UrlEncode, constantTimeEqual, randomId } from "../src/lib/crypto";
-import { html, jsonForScript, raw, safeUrl } from "../src/lib/html";
+import { escapeHtml, escapeText, html, jsonForScript, raw, safeUrl } from "../src/lib/html";
 import { isReservedPath, normalizePath, PathError, slugify } from "../src/lib/paths";
 import { Router } from "../src/http/router";
 import { ipPrefix } from "../src/http/request";
 import { MINUTE_MS, RATE_LIMITS } from "../src/config";
 import { type Limiter, limitKey, rateLimit } from "../src/limiter";
+
+describe("escapeText", () => {
+  it.each(["Bread & <butter>", "", "Internationalisatio", "ゆっくりとした朝に読むための長い長い文章をここに書いておきます", "ข้อความภาษาไทยที่ไม่มีช่องว่างระหว่างคำเลยสักนิด"])("writes ordinary text as it is: %s", (text) => {
+    expect(escapeText(text)).toBe(escapeHtml(text));
+  });
+
+  it("gives a very long word places to break, and nothing around it", () => {
+    expect(escapeText("On Donaudampfschifffahrt & more")).toBe("On Donaudam<wbr>pfschiff<wbr>fahrt &amp; more");
+    expect(escapeText(`<b>${"a".repeat(20)}"`)).toBe('&lt;b&gt;aaaaa<wbr>aaaaaaaa<wbr>aaaaaaa&quot;');
+  });
+
+  it("keeps accents and joined emoji whole", () => {
+    const pieces = (text: string) => escapeText(text).split("<wbr>");
+    expect(pieces("e\u0301".repeat(20)).slice(0, -1)).toEqual(Array.from({ length: 2 }, () => "e\u0301".repeat(8)));
+    expect(pieces("\u{1F469}\u200D\u{1F33E}".repeat(20)).every((piece) => !/^\u200D|\u200D$/u.test(piece))).toBe(true);
+  });
+});
 
 describe("normalizePath", () => {
   it("lowercases, decodes once, collapses slashes and drops the trailing slash", () => {

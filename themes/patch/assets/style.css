@@ -17,6 +17,7 @@
   --off: #A3B1C0;
   --invert-bg: #0E2A47;
   --invert-text: #FFFFFF;
+  --invert-muted: #C5D1DD;
   --bar: var(--accent, #F5C400);
   --accent-text: var(--text);
   --field-line: #C5D1DD;
@@ -174,7 +175,8 @@ main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 48px va
 .more-posts, .post-nav { width: 100%; max-width: 640px; margin: 48px 0 0 calc(50% - 320px + 128px); }
 .more-posts { display: flex; flex-direction: column; gap: 8px; }
 .more-posts .row-link { grid-template-columns: minmax(0, 1fr) 120px; gap: 24px; padding: 20px 0; }
-.more-posts .row-title { font-size: 1.25rem !important; }
+/* Repeated to outweigh the list sizes, without !important: an owner's own size has to win. */
+.more-posts.more-posts.more-posts.more-posts .row-title { font-size: 1.25rem; }
 .post-nav { border-top-color: var(--line); }
 .page-entry, .project-entry { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
 .comments, .comment-form, .contact-form, .support, .newsletter {
@@ -185,7 +187,7 @@ main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 48px va
   --form-title-font: var(--ui); --form-body-font: var(--ui); --form-ui-font: var(--ui); --form-title-weight: 700;
 }
 /* The newsletter on the home page is the dark band from the mock. */
-.stack > .newsletter { padding: 28px 32px; border-radius: 12px; background: var(--invert-bg); color: var(--invert-text); --form-text: #FFFFFF; --form-muted: #C5D1DD; --form-button-bg: var(--bar); --form-button-text: var(--text); --form-field-border: transparent; }
+.stack > .newsletter { padding: 28px 32px; border-radius: 12px; background: var(--invert-bg); color: var(--invert-text); --form-text: var(--invert-text); --form-muted: var(--invert-muted); --form-button-bg: var(--bar); --form-button-text: var(--text); --form-field-border: transparent; }
 .comments-title { font-size: 1.125rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); }
 .comment-pill { border-radius: 8px; }
 .cookie-notice, .cookie-change {

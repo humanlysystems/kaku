@@ -1,5 +1,5 @@
 import { expect, type Page } from "playwright/test";
-import { test, toast, visit, visitorGets, visitorSees } from "./site";
+import { rowAction, test, toast, visit, visitorGets, visitorSees } from "./site";
 
 /** A plain picture of one colour. */
 async function picture(page: Page, colour: string): Promise<Buffer> {
@@ -44,6 +44,28 @@ test("a picture is uploaded, and its alt text reaches the site", async ({ site, 
   await page.getByLabel("Alt text").fill("A quiet harbour");
   await page.getByLabel("Alt text").press("Tab");
   await visitorSees(site.origin, "/bread", 'alt="A quiet harbour"');
+  await page.reload();
+  await page.getByRole("button", { name: /harbour/ }).first().click();
+  await expect(page.getByLabel("Alt text"), "kept in the library").toHaveValue("A quiet harbour");
+  await admin.write({ type: "post", title: "Another post" });
+  await visitorSees(site.origin, "/another-post", "Another post");
+  await visitorSees(site.origin, "/bread", 'alt="A quiet harbour"');
+});
+
+test("a project without a page of its own is unpublished from the list, and the other stays", async ({ site, admin, page }) => {
+  const { settings } = await admin.send<{ settings: { reading: { sections: object[] } } }>("GET", "/settings");
+  await admin.settings("reading", { sections: [...settings.reading.sections, PROJECTS_SECTION] });
+  for (const title of ["Paper boats", "Kite"]) await admin.write({ type: "project", title, fields: { status: "active", line: `${title}, by hand` } });
+  await visitorSees(site.origin, "/projects", "Paper boats, by hand");
+  await visitorSees(site.origin, "/projects", "Kite, by hand");
+  await page.goto(`${site.origin}/ctrl/projects`);
+  await rowAction(page, "Paper boats", "Unpublish");
+  await toast(page, "Unpublished.");
+  await expect.poll(async () => (await visit(site.origin, "/projects")).includes("Paper boats")).toBe(false);
+  expect(await visit(site.origin, "/projects")).toContain("Kite, by hand");
+  await page.reload();
+  await rowAction(page, "Paper boats", "Publish");
+  await visitorSees(site.origin, "/projects", "Paper boats, by hand");
 });
 
 test("the cover of a published post is replaced", async ({ site, admin, page, context }) => {

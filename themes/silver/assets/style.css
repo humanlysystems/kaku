@@ -7,6 +7,7 @@
 @font-face { font-family: "Hanken Grotesk"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2"); }
 
 :root {
+  --shade: #1B1A18;
   color-scheme: dark;
   --bg: #1B1A18;
   --film: #0D0D0C;
@@ -33,6 +34,7 @@
   --wide: 1240px;
   /* Sprocket holes: short light dashes along the film's edge. */
   --sprockets: repeating-linear-gradient(to right, #5A5853 0 14px, transparent 14px 26px);
+  --body: #CFCBC2;
 }
 
 body { font-family: var(--ui); font-size: 1rem; line-height: 1.55; }
@@ -71,7 +73,7 @@ main > .stack { max-width: none; padding-inline: 0; }
 .lead-cover { grid-area: 1 / 1; }
 .lead-cover .shot { position: absolute; inset: 0; z-index: -2; }
 .lead-cover img { width: 100%; height: 100%; object-fit: cover; }
-.lead::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgba(27, 26, 24, 0.7), rgba(27, 26, 24, 0.15) 35%, rgba(27, 26, 24, 0.9)); }
+.lead::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 70%, transparent), color-mix(in srgb, var(--shade) 15%, transparent) 35%, color-mix(in srgb, var(--shade) 90%, transparent)); }
 .lead-text { grid-area: 1 / 1; align-self: end; width: 100%; max-width: var(--wide); margin: 0 auto; padding: 0 var(--gutter) 56px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 .lead-meta { display: flex; flex-wrap: wrap; gap: 0; font-size: 0.8125rem; font-weight: 600; color: var(--accent-text); }
 .lead-meta > * + *::before { content: ",\a0"; }
@@ -141,7 +143,7 @@ main > .stack { max-width: none; padding-inline: 0; }
 .entry-head .cover > .shot { grid-area: 1 / 1; position: absolute; inset: 0 0 auto; height: 100%; z-index: -2; }
 .entry-head .cover img { width: 100%; height: 100%; object-fit: cover; }
 .entry-head.has-cover { min-height: min(72vh, 680px); }
-.entry-head::before { content: ""; grid-area: 1 / 1; z-index: -1; background: linear-gradient(to bottom, rgba(27, 26, 24, 0.7), rgba(27, 26, 24, 0.2) 35%, rgba(27, 26, 24, 0.95)); }
+.entry-head::before { content: ""; grid-area: 1 / 1; z-index: -1; background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 70%, transparent), color-mix(in srgb, var(--shade) 20%, transparent) 35%, color-mix(in srgb, var(--shade) 95%, transparent)); }
 .entry-words { grid-area: 1 / 1; align-self: end; width: 100%; max-width: var(--wide); margin: 0 auto; padding: 160px var(--gutter) 40px; display: flex; flex-direction: column; gap: 14px; }
 .entry-kicker { order: -2; font-size: 0.8125rem; font-weight: 600; color: var(--accent-text); }
 .entry-meta { order: -1; display: flex; flex-wrap: wrap; gap: 0; font-size: 0.8125rem; font-weight: 600; color: var(--accent-text); }
@@ -157,7 +159,7 @@ main > .stack { max-width: none; padding-inline: 0; }
 .post-foot, .post-comments { display: flex; flex-direction: column; gap: 20px; }
 .post-foot:empty { display: none; }
 .prose > * + * { margin-top: 20px; }
-.prose p, .prose li { font-size: 1rem; line-height: 1.7; color: #CFCBC2; }
+.prose p, .prose li { font-size: 1rem; line-height: 1.7; color: var(--body); }
 .prose h2, .prose h3 { font-family: var(--title); font-weight: 800; color: var(--text); }
 .prose h2 { margin-top: 36px; font-size: 1.875rem; line-height: 1.05; }
 .prose h3 { font-size: 1.5rem; }
@@ -248,5 +250,5 @@ main > .stack { max-width: none; padding-inline: 0; }
 
 /* The words over a photo sit on a shade that starts above them, so they stay readable on a pale photo. */
 .menu-desktop > ul { color: var(--text); }
-.lead::after, .entry-head.has-cover::before { background: linear-gradient(to bottom, rgba(27, 26, 24, 0.82), rgba(27, 26, 24, 0.8) 80px, rgba(27, 26, 24, 0.15) 40%); }
-.lead-text, .has-cover .entry-words { max-width: none; padding-inline: max(var(--gutter), calc((100% - var(--wide)) / 2 + var(--gutter))); padding-top: 140px; background: linear-gradient(to bottom, rgba(27, 26, 24, 0), rgba(27, 26, 24, 0.84) 130px, rgba(27, 26, 24, 0.95)); }
+.lead::after, .entry-head.has-cover::before { background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 82%, transparent), color-mix(in srgb, var(--shade) 80%, transparent) 80px, color-mix(in srgb, var(--shade) 15%, transparent) 40%); }
+.lead-text, .has-cover .entry-words { max-width: none; padding-inline: max(var(--gutter), calc((100% - var(--wide)) / 2 + var(--gutter))); padding-top: 140px; background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 0%, transparent), color-mix(in srgb, var(--shade) 84%, transparent) 130px, color-mix(in srgb, var(--shade) 95%, transparent)); }

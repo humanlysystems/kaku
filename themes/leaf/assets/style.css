@@ -121,7 +121,7 @@ main { flex: 1; padding-top: 40px; padding-bottom: 112px; }
 .cover .shot { aspect-ratio: 4 / 5; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
 .cover-caption { display: flex; gap: 16px; margin-top: 10px; font-size: 0.8125rem; color: var(--muted); text-align: left; }
-.post:not(:has(.cover)) > * { grid-column: 1 / -1; max-width: 680px; }
+.post:not(:has(.cover)) > * { grid-column: 1 / -1; max-width: min(680px, 100%); }
 .entry-body { display: flex; flex-direction: column; gap: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 .prose > * + * { margin-top: 18px; }
 .prose p, .prose li { font-size: 0.9375rem; line-height: 1.7; color: var(--secondary); }
@@ -163,6 +163,7 @@ main { flex: 1; padding-top: 40px; padding-bottom: 112px; }
   .row-link { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .row-text { grid-column: 1; grid-row: 2; }
   .post { display: flex; flex-direction: column; }
+  .post > * { max-width: 100%; }
   .entry-head { display: flex; flex-direction: column-reverse; gap: 24px; }
   .entry-words { position: static; }
 }

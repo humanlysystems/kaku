@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PUBLISH } from "../src/config";
 import { randomId } from "../src/lib/crypto";
 import { readVersionList } from "../src/publisher/build";
-import { forgetPointer, POINTER_KEY } from "../src/publisher/pointer";
+import { forgetPointer, livePointer, POINTER_KEY } from "../src/publisher/pointer";
 import { forgetLists, heldListBytes, servePublic } from "../src/publisher/serve";
 import { routeFor, splitRoutes, versionListKey, type ListedObject, type RouteFile, type VersionIndex, type VersionList } from "../src/publisher/version";
 import { createExecutionContext, runDurableObjectAlarm } from "cloudflare:test";
@@ -24,7 +24,7 @@ async function settleSite(): Promise<void> {
     if (!open?.n) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  await forgetPointer();
+  forgetPointer();
   forgetHeldLists();
 }
 
@@ -125,7 +125,8 @@ describe("route files", () => {
     const read: string[] = [];
     const counted = { get: (key: string) => (read.push(key), env.MEDIA.get(key)) };
     const requestEnv = new Proxy(env, { get: (target, name) => (name === "MEDIA" ? counted : Reflect.get(target, name)) });
-    const pages = await Promise.all(Array.from({ length: 5 }, () => servePublic(new Request(`${env.SITE_ORIGIN}/shared-load`), requestEnv, createExecutionContext(), "/shared-load", "/shared-load")));
+    const live = await livePointer(env);
+    const pages = await Promise.all(Array.from({ length: 5 }, () => servePublic(new Request(`${env.SITE_ORIGIN}/shared-load`), requestEnv, createExecutionContext(), "/shared-load", "/shared-load", live)));
     for (const page of pages) expect(page.status).toBe(200);
     expect(read.filter((key) => key === indexKey)).toHaveLength(1);
     expect(heldListBytes()).toBe(alone);
@@ -183,7 +184,7 @@ describe("route files", () => {
     const pointer = await env.MEDIA.get(POINTER_KEY);
     const original = await pointer!.text();
     await env.MEDIA.put(POINTER_KEY, JSON.stringify({ ...(JSON.parse(original) as object), versionId: legacyId }));
-    await forgetPointer();
+    forgetPointer();
     forgetLists();
     try {
       expect((await call("/legacy-page")).status).toBe(200);
@@ -193,7 +194,7 @@ describe("route files", () => {
       expect((await call("/legacy-base")).status).toBe(404);
     } finally {
       await env.MEDIA.put(POINTER_KEY, original);
-      await forgetPointer();
+      forgetPointer();
       forgetLists();
     }
   });

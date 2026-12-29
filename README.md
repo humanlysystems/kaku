@@ -67,7 +67,12 @@ npm ci
 npm run deploy
 ```
 
-`npm run deploy` builds the admin, applies new migrations and deploys, with no separate database step. A copy made by the button does not follow new releases on its own: merge them into it, and Cloudflare deploys the result. Migrations keep what is stored, but some rename a column or build a table again, so an older Worker does not run on a newer database. Downgrades are not supported.
+`npm run deploy` builds the admin, applies new migrations and deploys, with no separate database step. A copy made by the button does not follow new releases on its own: merge them into it, and Cloudflare deploys the result. Migrations keep what is stored, but some rename a column or build a table again, so an older Worker usually does not run on a newer database.
+
+### Go back
+
+- **To 1.2.0:** check out that release, then run `npm ci` and `npm run deploy`. Migrations 0032 and 0033 only add, so 1.2.0 runs, publishes and saves on the newer database and nothing written since is lost. It ignores the colours and fonts set in Appearance › Style: it draws each theme in its own, and saving Appearance there removes them for the active theme.
+- **To anything older:** that release does not run on the newer database. The database has to go back too, as in [Export and backups](#export-and-backups), and what was written after that minute is lost.
 
 ## Lost every passkey
 
@@ -79,7 +84,7 @@ node bin/kaku.mjs reset-owner --email you@example.com
 
 ## Export and backups
 
-Tools › Export › Export everything downloads a zip with every entry as an HTML file, the settings and menus as JSON, and every media file. What is in the trash is left out. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
+Tools › Export › Export everything downloads a zip with every entry as an HTML file, its comments and the settings and menus as JSON, and every media file. What is in the trash, messages, subscribers, users and site versions are left out, so it is a copy of the content, not a backup of the site. D1 Time Travel restores the database to any minute in the last 30 days, and site versions and deleted media are kept for 30 days.
 
 To restore the database:
 

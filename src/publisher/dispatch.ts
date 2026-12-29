@@ -28,9 +28,11 @@ export async function dispatchPublishing(env: Env, wakeForCleanUp: boolean): Pro
   const db = env.DB;
   const now = nowIso();
   for (const jobId of await dispatchDueSchedules(db, now, PUBLISH.cronBatch)) await sendJob(env, jobId);
+  // A job that failed waits for the Publisher's own alarm, so it is overdue only once its pause has passed as well.
+  const overdue = [0, ...PUBLISH.retryAfterMs].map((pause) => isoBefore(PUBLISH.resendAfterMs + pause));
   const { results } = await db
-    .prepare("SELECT id FROM publish_jobs WHERE (status = 'waiting' AND updated_at < ?) OR (status = 'building' AND lease_until < ?) ORDER BY created_at LIMIT ?")
-    .bind(isoBefore(PUBLISH.resendAfterMs), now, PUBLISH.cronBatch)
+    .prepare(`SELECT id FROM publish_jobs WHERE (status = 'waiting' AND updated_at < CASE attempts ${overdue.map((_, attempts) => `WHEN ${attempts} THEN ?`).join(" ")} ELSE ? END) OR (status = 'building' AND lease_until < ?) ORDER BY created_at LIMIT ?`)
+    .bind(...overdue, overdue.at(-1)!, now, PUBLISH.cronBatch)
     .all<{ id: string }>();
   if (results.length > 0) {
     await db.prepare(`UPDATE publish_jobs SET status = 'waiting', lease_until = NULL, updated_at = ? WHERE id IN (${results.map(() => "?").join(", ")})`).bind(now, ...results.map((row) => row.id)).run();

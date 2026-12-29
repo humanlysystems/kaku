@@ -43,17 +43,15 @@ function detect(bytes: Uint8Array): MediaKind | null {
 }
 
 /**
- * Whether the Exif block at `at` says the picture is shown on its side (orientations 5 to 8), as an upright
- * phone photo does. Browsers turn it, so its width and height are the other way round from the stored ones.
+ * Whether the Exif data between `start` and `blockEnd` says the picture is shown on its side (orientations 5 to 8), as
+ * an upright phone photo does. Browsers turn it, so its width and height are the other way round from the stored ones.
  */
-function isTurned(bytes: Uint8Array, at: number): boolean {
-  if (ascii(bytes, at + 4, 6) !== "Exif\0\0") return false;
-  const start = at + 10;
+function isTurned(bytes: Uint8Array, start: number, blockEnd: number): boolean {
   const littleEndian = ascii(bytes, start, 2) === "II";
   const u16 = littleEndian ? u16le : u16be;
   const directory = start + (littleEndian ? u32le : u32be)(bytes, start + 4);
   // The block's own length bounds the walk, whatever entry count the file claims.
-  const end = Math.min(at + 2 + u16be(bytes, at + 2), directory + 2 + u16(bytes, directory) * EXIF_ENTRY_BYTES);
+  const end = Math.min(blockEnd, directory + 2 + u16(bytes, directory) * EXIF_ENTRY_BYTES);
   for (let entry = directory + 2; entry + EXIF_ENTRY_BYTES <= end; entry += EXIF_ENTRY_BYTES) {
     if (u16(bytes, entry) === EXIF_ORIENTATION) return u16(bytes, entry + 8) >= 5 && u16(bytes, entry + 8) <= 8;
   }
@@ -78,7 +76,7 @@ function jpegSize(bytes: Uint8Array): [number, number] {
       return turned ? [height, width] : [width, height];
     }
     if (length < 2) throw new MediaError("The JPEG file is damaged.");
-    if (marker === JPEG_EXIF_MARKER) turned ||= isTurned(bytes, at);
+    if (marker === JPEG_EXIF_MARKER) turned ||= ascii(bytes, at + 4, 6) === "Exif\0\0" && isTurned(bytes, at + 10, at + 2 + length);
     at += 2 + length;
   }
   throw new MediaError("The JPEG file has no size.");
@@ -87,16 +85,19 @@ function jpegSize(bytes: Uint8Array): [number, number] {
 function pngInfo(bytes: Uint8Array): { size: [number, number]; frames: number } {
   if (ascii(bytes, 12, 4) !== "IHDR") throw new MediaError("The PNG file is damaged.");
   let frames = 1;
+  let turned = false;
   // An acTL chunk before the image data marks an animated PNG and says how many frames it has.
   let at = 8;
   for (let chunk = 0; chunk < 1000 && at + 8 <= bytes.length; chunk++) {
     const length = u32be(bytes, at);
     const type = ascii(bytes, at + 4, 4);
     if (type === "acTL") frames = u32be(bytes, at + 8);
+    if (type === "eXIf") turned = isTurned(bytes, at + 8, at + 8 + length);
     if (type === "IDAT" || type === "IEND") break;
     at += 12 + length;
   }
-  return { size: [u32be(bytes, 16), u32be(bytes, 20)], frames };
+  const [width, height] = [u32be(bytes, 16), u32be(bytes, 20)];
+  return { size: turned ? [height, width] : [width, height], frames };
 }
 
 function gifInfo(bytes: Uint8Array): { size: [number, number]; frames: number } {

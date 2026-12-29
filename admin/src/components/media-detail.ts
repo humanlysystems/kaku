@@ -2,7 +2,7 @@
 // is used, and Move to trash or Restore. A file in use cannot go to the trash; the panel says why.
 
 import { MEDIA_LIMITS } from "../../../src/config";
-import { api, ApiError } from "../api";
+import { api, apiConfig, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
 import { markSaved, markUnsent, workSoFar } from "../idle";
 import { href, router, screenGuard } from "../router";
@@ -194,6 +194,17 @@ function linkField(item: MediaRow): HTMLElement {
   return h("div", { class: "media-field" }, h("span", {}, "Link"), h("span", { class: "media-link-row" }, input, h("button", { type: "button", class: "media-copy", onclick: () => void copy() }, "Copy")));
 }
 
+/** The file as uploaded, when the public one says less than it. A plain link: the browser downloads the file itself. */
+function originalLink(item: MediaRow): HTMLElement | null {
+  if (!item.has_original || !mayChange(item)) return null;
+  return h(
+    "div",
+    { class: "media-original" },
+    h("a", { class: "media-copy", href: `${apiConfig.base}/media/${item.id}/original` }, "Download original"),
+    h("span", { class: "hint" }, "The original says where the photo was taken. The picture on your site does not."),
+  );
+}
+
 /** "2 posts", "1 page", or "3 places" when the kinds are mixed. */
 function entryCount(entries: UsedIn[]): string {
   const types = new Set(entries.map((entry) => entry.type));
@@ -275,6 +286,7 @@ export function mediaDetail(item: MediaRow, actions: DetailActions): HTMLElement
     h("div", { class: "media-name" }, h("span", { class: "media-filename" }, item.filename), h("span", { class: "media-meta" }, metaLine(item))),
     altField(item),
     linkField(item),
+    originalLink(item),
     usage,
   );
 }

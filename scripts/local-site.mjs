@@ -42,7 +42,7 @@ function preparedSite() {
 
 /**
  * Starts a site on a port, with the rows of `seedSql` in its database when given. Returns its address, the invite of each role, the server's process group,
- * and stop(), which ends the server and deletes the site.
+ * sql(), which changes the running site's database, for rows only an older version of Kaku writes, and stop(), which ends the server and deletes the site.
  */
 export async function startLocalSite(port, { seedSql } = {}) {
   const origin = `http://localhost:${port}`;
@@ -64,7 +64,7 @@ export async function startLocalSite(port, { seedSql } = {}) {
     server = spawn("npx", ["wrangler", "dev", "-c", CONFIG, "--persist-to", data, "--port", String(port), "--inspector-port", String(port + INSPECTOR_PORT_OFFSET), "--var", `SITE_ORIGIN:${origin}`, "--var", `HASH_SECRET:${randomBytes(24).toString("hex")}`, "--var", `TURNSTILE_SECRET:${TURNSTILE_TEST_SECRET}`], { cwd: root, stdio: "ignore", detached: true });
     for (let attempt = 0; attempt < START_TRIES; attempt++) {
       // Refused until the server listens; what stops it for good is reported below.
-      if (await fetch(origin).then(() => true, () => false)) return { origin, invites: start.invites, processGroup: server.pid, stop };
+      if (await fetch(origin).then(() => true, () => false)) return { origin, invites: start.invites, processGroup: server.pid, sql: (command) => void wrangler(data, "d1", "execute", "DB", "--local", "--command", command), stop };
       await new Promise((resolve) => setTimeout(resolve, START_PAUSE_MS));
     }
     throw new Error(`The local site did not start on port ${port}. Run npm run build, and check that the port is free.`);

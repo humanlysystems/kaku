@@ -46,5 +46,50 @@
     "latest:journal",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--plaster"], "light": "#EDEEEB"},
+      {"id": "text", "name": "Main text", "vars": ["--ink"], "light": "#1B1C1A"},
+      {"id": "muted", "name": "Muted text", "vars": ["--graphite"], "light": "#62645F"},
+      {"id": "accent", "name": "Accent", "vars": ["--accent-text"], "light": "#A2422E"},
+      {"id": "line", "name": "Lines", "vars": ["--rule"], "light": "#D3D4CF"},
+      {"id": "second", "name": "Second text", "vars": ["--standfirst"], "light": "#3F413D", "more":true},
+      {"id": "field", "name": "Form fields", "vars": ["--field-bg"], "light": "#F7F7F5", "more":true},
+      {"id": "slot", "name": "Picture frames", "vars": ["--tint-1"], "light": "#CBCDC7", "more":true}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "page"},
+      "fields": {"swatch": "field"},
+      "rules": {"swatch": "line"},
+      "siteName": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [27, 24], "weight": 500, "line": 1.1, "letter": -0.01, "above": 0, "below": 0}},
+      "tagline": {"swatch": "muted", "on": "page", "type": {"font": "Instrument Sans", "size": [13, 13], "weight": 400, "line": 1.5, "letter": 0, "above": 0, "below": 0}},
+      "menu": {"swatch": "text", "on": "page", "type": {"font": "Instrument Sans", "size": [14, 14], "weight": 400, "line": 1.5, "letter": 0, "above": 0, "below": 0}},
+      "current": {"swatch": "accent", "on": "page"},
+      "menuHover": {"swatch": "text", "on": "page"},
+      "title": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [40, 32], "weight": 400, "line": 1.1, "letter": -0.015, "above": 0, "below": 0}},
+      "listTitle": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [44, 36], "weight": 400, "line": 1.05, "letter": -0.015, "above": 0, "below": 0}},
+      "subheads": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [24, 24], "smaller": [20, 20], "weight": 400, "line": 1.25, "letter": 0, "above": 36, "below": 0}},
+      "h2": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [24, 24], "weight": 400, "line": 1.25, "letter": 0, "above": 36, "below": 0}},
+      "h3": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [20, 20], "weight": 400, "line": 1.25, "letter": 0, "above": 28, "below": 0}},
+      "standfirst": {"swatch": "second", "on": "page", "type": {"font": "body", "size": [20, 20], "weight": 400, "line": 1.45, "letter": 0, "above": 0, "below": 0}},
+      "paragraphs": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [18, 18], "weight": 400, "line": 1.62, "letter": 0, "above": 18, "below": 0}},
+      "quotes": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [22, 22], "weight": 400, "line": 1.4, "letter": 0, "above": 28, "below": 28}},
+      "dates": {"swatch": "muted", "on": "page", "type": {"font": "Instrument Sans", "size": [13, 13], "weight": 400, "line": 1.5, "letter": 0, "above": 0, "below": 0}},
+      "captions": {"swatch": "muted", "on": "page", "type": {"font": "Instrument Sans", "size": [12.5, 12.5], "weight": 400, "line": 1.4, "letter": 0, "above": 10, "below": 0}},
+      "code": {"swatch": "text", "on": "page", "type": {"font": "ui-monospace", "size": [15.3, 15.3], "weight": 400, "line": 1.62, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "text", "on": "page"},
+      "visited": {"swatch": "text", "on": "page"},
+      "linkHover": {"swatch": "text", "on": "page"},
+      "focus": {"swatch": "accent"},
+      "fill": {"swatch": "text"},
+      "fillHover": {"swatch": "text"},
+      "label": {"swatch": "page", "on": "text", "type": {"font": "Instrument Sans", "size": [14, 14], "weight": 600, "line": 1.5, "letter": 0, "above": 0, "below": 0}},
+      "fieldText": {"swatch": "text", "on": "field"},
+      "fieldFocus": {"swatch": "accent"},
+      "fieldLabel": {"swatch": "text", "on": "page"}
+    }
+  }
 }

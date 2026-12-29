@@ -182,7 +182,7 @@ export async function settleSite(): Promise<void> {
   // wake() can start a run of its own beside the alarm; when the alarm's run loses the lease to it,
   // the jobs are done but that other run may still be cleaning up. Wait until no run is under way.
   for (let wait = 0; wait < 100 && (await publisher.publishing()); wait++) await new Promise((resolve) => setTimeout(resolve, 20));
-  await forgetPointer();
+  forgetPointer();
   forgetLists();
 }
 

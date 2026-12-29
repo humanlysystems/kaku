@@ -1905,7 +1905,7 @@ describe("a list drawn again while an action on one of its items is under way", 
     let recoveryNumber = 1;
     api.pageOwner.id = "asha";
     reply = ({ method, path }) =>
-      method !== "GET" ? null : path === "/site-versions" ? { versions: [version(3, "live"), version(2, "replaced"), version(1, "replaced")] } : path === "/maintenance" ? { on: true, since: null, publishing: false, recoveryNumber } : path === "/me" ? { user: { id: api.pageOwner.id, passkeys: 1 }, codesAllowed: false, signedInAgoMs: 0 } : { added: ["/kept-old", "/back"], removed: ["/own-page", "/off"], changed: ["/here", "/"], entries: [change("Off", "/off", "goes"), change("Card", "/card", "goes"), change("Kept", "/kept-old", "text"), change("Back", "/back", "comes"), change("Here", "/here", "text"), change("Project", "/own-page", "text")], menus: [] };
+      method !== "GET" ? null : path === "/site-versions" ? { versions: [version(3, "live"), version(2, "replaced"), version(1, "replaced")] } : path === "/maintenance" ? { on: true, since: null, publishing: false, recoveryNumber } : path === "/me" ? { user: { id: api.pageOwner.id, passkeys: 1 }, codesAllowed: false, signedInAgoMs: 0 } : { added: ["/kept-old", "/back"], removed: ["/own-page", "/off"], changed: ["/here", "/"], entries: [change("Off", "/off", "goes"), change("Card", "/card", "goes"), change("Kept", "/kept-old", "text"), change("Back", "/back", "comes"), change("Here", "/here", "text"), change("Project", "/own-page", "text")], menus: [], settings: { lines: ["Site title: “Now” becomes “Then”."], others: ["the site icon", "the intro"] } };
     const tab = (await import("#admin/components/settings-versions")).versionsTab().element as FakeElement;
     const live = (name: string) => tab.querySelectorAll("button").find((one) => one.getAttribute("aria-label") === `Make live: ${name}`)!;
     await vi.waitFor(() => expect(named(tab, "Raise recovery number")).toBeDefined());
@@ -1924,7 +1924,9 @@ describe("a list drawn again while an action on one of its items is under way", 
       // An entry that also gets an earlier address back is named by its text, as one that stays at its address.
       const lines = pageBody.querySelectorAll("li").map((line) => line.textContent);
       expect(lines.filter((line) => /goes back to its .* text\.$/.test(line)).map((line) => line.split(" ")[0])).toEqual(["Kept", "Here", "Project"]);
-      expect(lines.filter((line) => line.includes("comes off the site")).map((line) => line.split(" ")[0])).toEqual(["“Off”", "“Card”"]);
+      const drafts = pageBody.querySelectorAll("h3").findIndex((heading) => heading.textContent === "Becomes a draft");
+      expect(pageBody.querySelectorAll("ul")[drafts]!.querySelectorAll("li").map((line) => line.textContent)).toEqual(["“Off”", "“Card”"]);
+      expect(lines).toEqual(expect.arrayContaining(["Site title: “Now” becomes “Then”.", "The site icon and the intro go back to how they were in v2."]));
       // The home page, and the page a project has no more though it stays in the lists.
       expect(lines).toContain("2 other pages and files change with them, such as lists, tag pages and feeds.");
       expect(lines).toContain("“Back” comes back to the site as it was in v2.");

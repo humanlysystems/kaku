@@ -4,7 +4,7 @@
 // Appearance draft, where the bar at the bottom saves it or takes it back.
 
 import { api } from "../api";
-import { openDraft } from "../components/appearance-state";
+import { frameAddress, sendUnsavedChanges } from "../components/appearance-preview-draft";
 import { allThemes, type PreviewView, themePreviewPath, type ThemeDefinition, type ThemeName } from "../components/appearance-themes";
 import { loadUploadedThemes, uploadedDefinition, type UploadedVersion } from "../components/uploaded-themes";
 import { emptyState, notice, errorMessage } from "../components/ui";
@@ -22,13 +22,10 @@ interface PreviewPage {
 /** The longest site address the preview keeps in its own address, as the server's limit. */
 const MAX_PAGE_PATH = 512;
 
-/** Where the server draws a site page in a theme; see src/admin/preview.ts, themePreviewTarget. */
-const frameAddress = (theme: ThemeName, page: string): string => `${router.base}/theme-preview/${theme}${page === "/" ? "" : page}`;
-
-/** The site page a frame address shows, or null for an address outside this theme's preview. */
-function pageOfFrame(theme: ThemeName, frame: HTMLIFrameElement): string | null {
+/** The site page a frame address shows, or null for an address outside this look's preview. */
+function pageOfFrame(look: string, frame: HTMLIFrameElement): string | null {
   try {
-    const prefix = frameAddress(theme, "/");
+    const prefix = frameAddress(look, "/");
     const { pathname, search } = frame.contentWindow?.location ?? { pathname: "", search: "" };
     if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return null;
     return (pathname.slice(prefix.length) || "/") + search;
@@ -68,15 +65,6 @@ function deviceSwitch(phone: boolean, choose: (phone: boolean) => void): HTMLEle
   return h("span", { class: "tp-seg", role: "group", "aria-label": "Screen size" }, choice(false, "Desktop"), choice(true, "Phone"));
 }
 
-/**
- * Gives the server the unsaved Appearance changes the preview draws with, or takes back the ones it
- * has. A version that is only checked is no theme the draft can use, so its preview shows what is saved.
- */
-async function sendUnsavedChanges(theme: ThemeName, installed: boolean): Promise<void> {
-  const draft = installed ? openDraft.store?.previewOf(theme) : null;
-  await (draft ? api.put("/appearance/preview", draft) : api.delete("/appearance/preview"));
-}
-
 const UPLOADED_KEY = /^uploaded-[0-9a-f]{32}-([0-9a-f]{32})$/;
 
 /**
@@ -107,6 +95,8 @@ const screen: Screen = {
     const { theme, installed } = found;
     let view = viewFrom(context.query);
     let active: ThemeName | null = null;
+    /** Null until the server has the unsaved changes. */
+    let look: string | null = null;
 
     const frame = h("iframe", { class: "tp-frame", title: `Your site in ${theme.label}`, sandbox: "allow-same-origin" });
     context.onLeave(watchFrame(frame));
@@ -127,12 +117,12 @@ const screen: Screen = {
     };
     pagePicker.addEventListener("change", () => {
       view = { ...view, page: pagePicker.value };
-      frame.src = frameAddress(theme.name, view.page);
+      if (look) frame.src = frameAddress(look, view.page);
       keepInAddress();
     });
     // A link followed inside the frame moves the picker and the address along, so a theme switch keeps that page.
     frame.addEventListener("load", () => {
-      const page = pageOfFrame(theme.name, frame);
+      const page = look && pageOfFrame(look, frame);
       if (!page || page === view.page || page.length > MAX_PAGE_PATH) return;
       view = { ...view, page };
       showPage(page);
@@ -160,7 +150,11 @@ const screen: Screen = {
 
     // The frame waits for the unsaved changes, so it never shows the page without them first.
     sendUnsavedChanges(theme.name, installed)
-      .then(() => context.isCurrent() && (frame.src = frameAddress(theme.name, view.page)))
+      .then((sent) => {
+        if (!context.isCurrent()) return;
+        look = sent;
+        frame.src = frameAddress(look, view.page);
+      })
       .catch((error: unknown) => messageHolder.replaceChildren(notice(errorMessage(error), "danger", "warning")));
     Promise.all([api.get<{ appearance: { theme: ThemeName } }>("/appearance"), api.get<{ pages: PreviewPage[] }>("/appearance/preview-pages")])
       .then(([appearance, listed]) => {

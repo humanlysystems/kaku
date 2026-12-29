@@ -1,7 +1,6 @@
 // Admin controls drawn on a stand-in document (test/fake-dom.ts): the gallery's caption limit, help
 // line and drag state (EditorGallery mockup), Show on for new sections in Sharing, the add-a-passkey
-// reminder (AccountSecurity mockup), the Style preview's sample photo (AppearanceStylePhotos mockup)
-// and the "Where" of a sign-in.
+// reminder (AccountSecurity mockup) and the "Where" of a sign-in.
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { FakeElement, FakeEvent, installFakeDocument } from "./fake-dom";
@@ -12,15 +11,13 @@ installFakeDocument();
 let gallery: typeof import("#admin/components/editor-gallery");
 let sharing: typeof import("#admin/components/settings-sharing");
 let reminders: typeof import("#admin/components/passkey-reminder");
-let style: typeof import("#admin/components/appearance-style-tab");
 let signIns: typeof import("#admin/components/people-signins");
 
 beforeAll(async () => {
-  [gallery, sharing, reminders, style, signIns] = await Promise.all([
+  [gallery, sharing, reminders, signIns] = await Promise.all([
     import("#admin/components/editor-gallery"),
     import("#admin/components/settings-sharing"),
     import("#admin/components/passkey-reminder"),
-    import("#admin/components/appearance-style-tab"),
     import("#admin/components/people-signins"),
   ]);
 });
@@ -95,26 +92,6 @@ describe("the add-a-passkey reminder", () => {
     const panel = reminders.passkeyReminderPanel({ title: "Add a passkey by 28 Dec", audience: "owner" }, control) as FakeElement;
     expect(panel.querySelector("button")).toBe(control);
     expect(panel.querySelector("code")?.textContent).toBe("npx kaku reset-owner");
-  });
-});
-
-describe("the Style preview's sample photo", () => {
-  const settings = (frame: string, polaroidCaption: boolean) => ({ accent: "#C2410C", photos: { fullScreen: true, frame, frameColour: "white", polaroidCaption } });
-  const drawn = (frame: string, polaroidCaption = true) => style.previewPhoto(settings(frame, polaroidCaption)) as FakeElement;
-
-  it("keeps the photo and its caption with no frame", () => {
-    const figure = drawn("none");
-    expect(figure.querySelector("span.ap-style-preview-picture")).not.toBeNull();
-    expect(figure.querySelector("span.ap-style-preview-caption-under")?.textContent).toBe("The window at seven");
-  });
-
-  it("puts the caption in the Polaroid band only while that switch is on", () => {
-    const inBand = drawn("polaroid", true);
-    expect(inBand.querySelector("span.ap-style-preview-photo")?.querySelector("span.ap-style-preview-caption")).not.toBeNull();
-    expect(inBand.querySelector("span.ap-style-preview-caption-under")).toBeNull();
-    const under = drawn("polaroid", false);
-    expect(under.querySelector("span.ap-style-preview-photo")?.querySelector("span.ap-style-preview-caption")).toBeNull();
-    expect(under.querySelector("span.ap-style-preview-caption-under")?.textContent).toBe("The window at seven");
   });
 });
 

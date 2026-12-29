@@ -5,6 +5,7 @@
 import { LAYOUT_DETAILS, THEME_CATEGORIES, type ThemeManifest } from "../render/types";
 import { TemplateError } from "./errors";
 import { MAX_THEME_OPTIONS } from "./limits";
+import { checkStyle } from "./style-block";
 
 const FILE = "theme.json";
 const MODES = ["light", "dark", "auto"] as const;
@@ -19,7 +20,7 @@ const HOME_BLOCK = /^(?:intro|(?:latest|projects):[a-z0-9][a-z0-9-]*)$/;
 const IMAGE_SHAPE = /^\d{1,2}:\d{1,2}$/;
 const MAX_TEXT = 80;
 
-const KNOWN_KEYS = new Set(["name", "version", "author", "categories", "modes", "defaultMode", "accents", "accentsOnDark", "fonts", "layouts", "imageShape", "noImage", "menuDefault", "menuPlaces", "textCase", "motion", "homeDefault", "socialLinks", "options"]);
+const KNOWN_KEYS = new Set(["name", "version", "author", "categories", "modes", "defaultMode", "accents", "accentsOnDark", "style", "fonts", "layouts", "imageShape", "noImage", "menuDefault", "menuPlaces", "textCase", "motion", "homeDefault", "socialLinks", "options"]);
 
 type Problems = string[];
 
@@ -105,6 +106,8 @@ function checkFields(value: Record<string, unknown>): Problems {
   if (!Array.isArray(value.homeDefault) || !value.homeDefault.every((block) => typeof block === "string" && HOME_BLOCK.test(block))) problems.push('homeDefault must list blocks such as "intro", "latest:blog" and "projects:work".');
   oneOf(problems, "socialLinks", value.socialLinks, ["header", "footer", "none"]);
   checkOptions(problems, value.options);
+  const modes = Array.isArray(value.modes) ? value.modes : [];
+  checkStyle(problems, value.style, modes.includes("auto") ? ["light", "dark"] : modes);
   return problems;
 }
 

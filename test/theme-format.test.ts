@@ -17,7 +17,7 @@ import { renderTemplate, type RenderEnvironment } from "../src/theme-format/rend
 import { templateSchema, type ObjectSchema } from "../src/theme-format/schema";
 import minimalManifest from "../themes/minimal/theme.json";
 
-const manifest = minimalManifest as ThemeManifest;
+const manifest = minimalManifest as unknown as ThemeManifest;
 
 const site = { dateFormat: "d MMMM yyyy", timeZone: "UTC" } as SiteData;
 
@@ -90,7 +90,7 @@ describe("Template syntax", () => {
   });
 
   it("runs only the four helpers", () => {
-    expect(render('{{date d}}|{{date d "short"}}|{{date d "year"}}|{{date d "month-day"}}|{{date d "iso"}}', { d: "2026-12-18T09:00:00.000Z" })).toBe("full:2026-12-18|18 Dec 2026|2026|18 Dec|2026-12-18T09:00:00.000Z");
+    expect(render('{{date d}}|{{date d "short"}}|{{date d "year"}}|{{date d "month-day"}}|{{date d "iso"}}', { d: "2026-12-18T09:00:00.000Z" }).replaceAll("<wbr>", "")).toBe("full:2026-12-18|18 Dec 2026|2026|18 Dec|2026-12-18T09:00:00.000Z");
     expect(render('{{plural n "post" "posts"}}/{{plural m "post" "posts"}}', { n: 1, m: 14 })).toBe("1 post/14 posts");
     expect(render("{{first-letter t}}", { t: "  Éclair" })).toBe("É");
     expect(render('<img src="{{asset "images/logo.png"}}" alt="">', {})).toBe('<img src="/_kaku/site/images/logo.png" alt="">');

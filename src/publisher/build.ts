@@ -1,5 +1,5 @@
 // One site version's build: read the published state in one D1 read transaction, store it as the
-// build input, render, upload the objects that are new and write the list. R2 answers a write once
+// build input, draw what is new (draw.ts), upload it and write the list. R2 answers a write once
 // the object can be read everywhere, so none is asked for again. Switching the pointer is separate
 // (publisher.ts), so a failure here leaves the live site alone.
 
@@ -8,15 +8,17 @@ import { sha256Hex } from "../lib/crypto";
 import { isHolder } from "../lib/term-slugs";
 import { nowIso } from "../lib/time";
 import { type BuildInput, type MediaInfo, type PublicationData, type PublicSettings, publicEmailSettings, publicIntegrationSettings, type StoredComment } from "../render/input";
-import { renderSite, type AssetLoader, type RenderedFile } from "../render/site";
+import type { AssetLoader, PreviewSource } from "../render/site";
 import type { MenuLink } from "../render/types";
 import { PUBLISH } from "../config";
+import type { BuildSource, DrawnSite, ObjectStore } from "./draw";
+import type { DrawnFiles } from "./drawn";
 import type { SiteOp } from "./ops";
 import { applyKeptByMakeLive, CUSTOM_REDIRECT_PREFIX, KEPT_BY_MAKE_LIVE_SQL, MAKE_LIVE_CLEARS, makeLiveState, ORDER_KEY, type PublishedSettings, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
 import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { type FontStyle, keyForFontSource, type UploadedFont } from "../fonts/fonts";
 import { loaderKeyForSource } from "../theme-upload/load";
-import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type ListedObject, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
+import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
 
 const PUBLIC_GROUPS = ["general", "reading", "seo", "appearance"] as const;
 
@@ -88,8 +90,126 @@ function authorProfiles(rows: ProfileRow[], entries: readonly PublicationData[])
  *
  * With `goingBackTo`, an older version's input, it is what the build after Make live would read. Nothing is written.
  */
-export async function readBuildInput(env: Env, goingBackTo: BuildInput | null = null): Promise<BuildInput> {
+export const readBuildInput = (env: Env, goingBackTo: BuildInput | null = null): Promise<BuildInput> => readInput(env, goingBackTo, null);
+
+/** Texts per statement when they are read apart from their entries. */
+const TEXTS_AT_ONCE = 50;
+
+const readTexts = (db: D1Database, publicationIds: readonly string[]): D1PreparedStatement =>
+  db.prepare("SELECT id, json_extract(data_json, '$.body_json') AS text FROM entry_publications WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(publicationIds));
+
+/**
+ * The build input for a site version, with the texts left where they are until a batch of pages needs them. A published
+ * copy never changes, so a text read later still belongs to this input, and everything that can change is read at once here.
+ */
+export async function readBuildSource(env: Env, goingBackTo: BuildInput | null = null): Promise<BuildSource> {
+  const texts = new Map<string, string>();
+  const missing = new Set<string>();
+  const sizes = new Map<string, number>();
+  const textOf: TextOf = (publicationId) => {
+    const text = texts.get(publicationId);
+    if (text === undefined) missing.add(publicationId);
+    return text ?? "";
+  };
+  return {
+    input: await readInput(env, goingBackTo, { textOf, sizes }),
+    sizeOf: (publicationId) => sizes.get(publicationId) ?? 0,
+    hasText: (publicationId) => texts.has(publicationId),
+    async read(publicationIds) {
+      const asked = publicationIds.filter((id) => !texts.has(id));
+      for (let from = 0; from < asked.length; from += TEXTS_AT_ONCE) {
+        const part = asked.slice(from, from + TEXTS_AT_ONCE);
+        const { results } = await readTexts(env.DB, part).all<{ id: string; text: string | null }>();
+        const read = new Map(results.map((row) => [row.id, row.text ?? ""]));
+        // A site version is not built without the text of one of its entries.
+        for (const id of part) if (!read.has(id)) throw new Error(`The published copy ${id} is missing.`);
+        for (const [id, text] of read) texts.set(id, text);
+      }
+    },
+    takeMissing() {
+      const asked = [...missing];
+      missing.clear();
+      return asked;
+    },
+    release: () => texts.clear(),
+  };
+}
+
+/**
+ * The build input for a preview: everything but the entries' texts and their comments, which are read for the entries
+ * the page shows. A published copy never changes, so a text read a moment later is the one that belongs to it.
+ * `draftOf` is the entry whose draft is drawn: the draft brings its own text, so its comments are read at once.
+ */
+export async function readPreviewInput(env: Env, draftOf: string | null = null): Promise<PreviewSource> {
+  const texts = new Map<string, string>();
+  const missing = new Map<string, string>();
+  const textOf: TextOf = (publicationId, entryId) => {
+    const text = texts.get(publicationId);
+    if (text === undefined) missing.set(publicationId, entryId);
+    return text ?? "";
+  };
+  const input = await readInput(env, null, { textOf, commentsOf: draftOf });
+  const comments = (input.comments ??= []);
+  return {
+    input,
+    textsRead: () => texts.size,
+    async readMissing() {
+      const asked = [...missing];
+      missing.clear();
+      for (let from = 0; from < asked.length; from += TEXTS_AT_ONCE) {
+        const part = asked.slice(from, from + TEXTS_AT_ONCE);
+        const [bodies, found] = await env.DB.batch<Record<string, unknown>>([
+          readTexts(env.DB, part.map(([id]) => id)),
+          env.DB.prepare(shownCommentsSql("SELECT value FROM json_each(?)")).bind(JSON.stringify(part.map(([, entryId]) => entryId))),
+        ]);
+        const read = new Map(((bodies?.results ?? []) as { id: string; text: string | null }[]).map((row) => [row.id, row.text ?? ""]));
+        // A copy deleted since the first read counts as empty, so the drawing ends.
+        for (const [id] of part) texts.set(id, read.get(id) ?? "");
+        comments.push(...((found?.results ?? []) as unknown as CommentRow[]).map(toStoredComment));
+      }
+      return asked.length > 0;
+    },
+  };
+}
+
+/** What the site's stylesheets are made from, read without any entry. */
+export async function readStyleInput(env: Env): Promise<Pick<BuildInput, "settings" | "fonts">> {
+  const [state, settings, fonts] = await env.DB.batch([
+    env.DB.prepare("SELECT key, value_json FROM published_state WHERE key IN ('settings', ?)").bind(RESTORED_FONTS_KEY),
+    env.DB.prepare(SETTINGS_SQL),
+    env.DB.prepare(FONTS_SQL),
+  ]);
+  const published = new Map(((state?.results ?? []) as StateRow[]).map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
+  return {
+    settings: shownSettings(published.get("settings") as PublishedSettings | undefined, adminSettings((settings?.results ?? []) as StateRow[])),
+    fonts: buildFonts(published.get(RESTORED_FONTS_KEY) as UploadedFont[] | undefined, (fonts?.results ?? []) as FontRow[]),
+  };
+}
+
+const SETTINGS_SQL = "SELECT key, value_json FROM settings";
+const FONTS_SQL = "SELECT id, family, styles_json, bytes FROM fonts ORDER BY family";
+
+/** Groups published after the public copy was first written read the admin's copy until their first save. */
+const shownSettings = (published: PublishedSettings | undefined, admin: SettingsGroups): PublicSettings => (published ? withFormChecks({ ...publicExtras(admin), ...published.settings }, admin) : pickPublic(admin));
+
+/** The comments visitors see on the entries that `entries` selects. A deleted comment's name and text are blanked here too, so they never reach the build input. */
+const shownCommentsSql = (entries: string): string =>
+  `SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (${entries}) ORDER BY created_at, id`;
+
+/** The entry's text where the input leaves it out: asked for by published copy and entry. */
+type TextOf = (publicationId: string, entryId: string) => string;
+
+interface LeftOut {
+  textOf: TextOf;
+  /** Reads the comments of this entry alone, or of none; left out, every comment is read. */
+  commentsOf?: string | null;
+  /** Filled with each published copy's length. */
+  sizes?: Map<string, number>;
+}
+
+async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: LeftOut | null): Promise<BuildInput> {
   const db = env.DB;
+  const commentsOf = leftOut?.commentsOf;
   const listOf = (ids: string[] | undefined, published: string) => ({ sql: ids ? "SELECT value FROM json_each(?)" : published, binds: ids ? [JSON.stringify(ids)] : [] });
   const shownCopies = listOf(goingBackTo?.entries.map((entry) => entry.publicationId), "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'");
   const shownEntries = listOf(goingBackTo?.entries.map((entry) => entry.entryId), "SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%'");
@@ -97,17 +217,14 @@ export async function readBuildInput(env: Env, goingBackTo: BuildInput | null = 
     db.prepare("SELECT key, value_json FROM published_state"),
     // An entry's author never changes (docs/design.md, "Data model"), so publications from before
     // author_id existed take it from the entry.
-    db.prepare(`SELECT p.id, p.data_json, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (${shownCopies.sql})`).bind(...shownCopies.binds),
+    db.prepare(`SELECT p.id, ${leftOut ? "json_remove(p.data_json, '$.body_json')" : "p.data_json"} AS data_json, length(p.data_json) AS size, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (${shownCopies.sql})`).bind(...shownCopies.binds),
     db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
-    db.prepare("SELECT key, value_json FROM settings"),
+    db.prepare(SETTINGS_SQL),
     db.prepare("SELECT location, items_json FROM menus"),
-    // A deleted comment's name and text are blanked here too, so they never reach the build input.
-    db.prepare(
-      `SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (${shownEntries.sql}) ORDER BY created_at, id`,
-    ).bind(...shownEntries.binds),
+    db.prepare(shownCommentsSql(commentsOf === undefined ? shownEntries.sql : "SELECT ?")).bind(...(commentsOf === undefined ? shownEntries.binds : [commentsOf])),
     // Everyone's slug is worked out together, so the build reads every profile and keeps only the authors'.
     db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users`),
-    db.prepare("SELECT id, family, styles_json, bytes FROM fonts ORDER BY family"),
+    db.prepare(FONTS_SQL),
     // An uploaded theme's scripts load only while its switch is on; turning it off takes them off the next build.
     db.prepare("SELECT id FROM uploaded_themes WHERE scripts_enabled = 1 ORDER BY id"),
     // The tags whose plain slug may not spell their name; the rest need no look-up (src/lib/term-slugs.ts).
@@ -129,10 +246,13 @@ export async function readBuildInput(env: Env, goingBackTo: BuildInput | null = 
   for (const row of menuRows) if (row.location === "header" || row.location === "footer") adminMenus[row.location] = JSON.parse(row.items_json) as MenuLink[];
 
   const positions = (stateMap.get(ORDER_KEY) as Record<string, number> | undefined) ?? {};
-  const entries = ((publications?.results ?? []) as { id: string; data_json: string; created_by: string | null }[]).map((row) => {
+  const entries = ((publications?.results ?? []) as { id: string; data_json: string; size: number; created_by: string | null }[]).map((row) => {
     const data = JSON.parse(row.data_json) as PublicationData;
     const authorId = data.author_id ?? row.created_by;
-    return { ...data, menu_order: positions[data.entryId] ?? data.menu_order, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
+    const entry = { ...data, menu_order: positions[data.entryId] ?? data.menu_order, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
+    leftOut?.sizes?.set(row.id, row.size);
+    // Not enumerable, so the stored build input has no texts: it names the published copies, which keep them.
+    return leftOut ? Object.defineProperty(entry, "body_json", { get: () => leftOut.textOf(row.id, data.entryId), enumerable: false }) : entry;
   });
   const mediaMap: Record<string, MediaInfo> = {};
   for (const row of (media?.results ?? []) as MediaRow[]) {
@@ -143,8 +263,7 @@ export async function readBuildInput(env: Env, goingBackTo: BuildInput | null = 
     builtAt: nowIso(),
     origin: env.SITE_ORIGIN,
     adminPath: publishedSettings?.adminPath ?? admin.security.adminPath,
-    // Groups published after the public copy was first written read the admin's copy until their first save.
-    settings: publishedSettings ? withFormChecks({ ...publicExtras(admin), ...publishedSettings.settings }, admin) : pickPublic(admin),
+    settings: shownSettings(publishedSettings, admin),
     menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
     entries,
     authors: authorProfiles((people?.results ?? []) as ProfileRow[], entries),
@@ -178,86 +297,69 @@ interface FontRow {
   bytes: number;
 }
 
-export interface BuiltVersion {
-  list: VersionList;
-  /** Object keys this site version uses for the first time. */
-  newKeys: string[];
-}
-
 /** Picks the object key for content; a retired name (see the Publisher's clean-up) gets a fresh one. */
 export type ObjectNamer = (hash: string) => string;
 
-/**
- * Runs `work` on every item, PUBLISH.uploadsAtOnce at a time. After a failure nothing new starts, and the error is
- * thrown once the work under way has ended, so nothing is written after this returns.
- */
-async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  const lane = async () => {
-    try {
-      while (next < items.length) await work(items[next++]!);
-    } catch (error) {
-      next = items.length;
-      throw error;
-    }
-  };
-  const failed = (await Promise.allSettled(Array.from({ length: PUBLISH.uploadsAtOnce }, lane))).find((result) => result.status === "rejected");
-  if (failed) throw failed.reason;
-}
-
-const toBytes = (body: string | Uint8Array) => (typeof body === "string" ? new TextEncoder().encode(body) : body);
-
-async function storeBytes(env: Env, bytes: Uint8Array, contentType: string, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<string> {
-  const key = `${OBJECT_PREFIX}${namer(await sha256Hex(bytes))}`;
-  if (!known.has(key)) {
-    // Noted before the write, so another path with the same content does not store it a second time.
-    known.add(key);
-    newKeys.push(key);
-    await env.MEDIA.put(key, bytes, { httpMetadata: { contentType } });
+function joined(chunks: Iterable<Uint8Array>, length: number): Uint8Array {
+  const whole = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.length;
   }
-  return key;
+  return whole;
 }
 
-async function storeObject(env: Env, file: RenderedFile, known: Set<string>, namer: ObjectNamer, newKeys: string[]): Promise<ListedObject> {
-  const key = await storeBytes(env, toBytes(file.body), file.contentType, known, namer, newKeys);
-  return { key, type: file.contentType, ...(file.immutable ? { immutable: true } : {}), ...(file.forms ? { forms: true } : {}), ...(file.analytics ? { analytics: true } : {}), ...(file.googleAnalytics ? { googleAnalytics: true } : {}) };
-}
+/** A long file up to this size is put together in memory; a longer one is sent as a stream. */
+const WHOLE_FILE_BYTES = 4 * 1024 * 1024;
 
-/** The key a rendered file is stored under, unless that name was retired. */
-export const objectKeyOf = async (file: RenderedFile): Promise<string> => `${OBJECT_PREFIX}${await sha256Hex(toBytes(file.body))}`;
+/**
+ * The site's objects in R2, each stored under a name from its content and once. `inStorage` says which are there already.
+ * Two paths with the same content wait for the same write, so neither is remembered as stored before it is.
+ */
+export function objectStore(env: Env, namer: ObjectNamer, inStorage: (key: string) => boolean): ObjectStore {
+  const stored = new Map<string, Promise<unknown>>();
+  const once = async (hash: string, write: (key: string) => Promise<unknown>): Promise<string> => {
+    const key = `${OBJECT_PREFIX}${namer(hash)}`;
+    if (!stored.has(key)) stored.set(key, inStorage(key) ? Promise.resolve() : write(key));
+    await stored.get(key);
+    return key;
+  };
+  return {
+    put: async (bytes, contentType) => once(await sha256Hex(bytes), (key) => env.MEDIA.put(key, bytes, { httpMetadata: { contentType } })),
+    putParts: (hash, chunks, length, contentType) =>
+      once(hash, async (key) => {
+        if (length <= WHOLE_FILE_BYTES) return env.MEDIA.put(key, joined(chunks(), length), { httpMetadata: { contentType } });
+        // R2 takes a stream only when it knows its length.
+        const { readable, writable } = new FixedLengthStream(length);
+        const send = async () => {
+          const writer = writable.getWriter();
+          for (const chunk of chunks()) await writer.write(chunk);
+          await writer.close();
+        };
+        await Promise.all([send(), env.MEDIA.put(key, readable, { httpMetadata: { contentType } })]);
+      }),
+  };
+}
 
 /** Every object key a list uses, its route files included. Clean-up marks these; a build skips uploading them. */
 export const listedKeys = (list: VersionList): string[] => [...Object.values(list.paths).map((object) => object.key), list.notFound.key, ...(list.routeFiles ?? [])];
 
-/**
- * Renders the site version and uploads what it needs. `previous` is the live list: objects it already
- * uses are in storage, so they are not uploaded again.
- * `checkRunner` is called after every write so a runner whose lease has passed stops at once.
- */
-export async function buildVersion(env: Env, versionId: string, input: BuildInput, previous: VersionList | null, namer: ObjectNamer, loadAsset: AssetLoader, checkRunner: () => void): Promise<BuiltVersion> {
-  await env.MEDIA.put(buildInputKey(versionId), JSON.stringify(input), { httpMetadata: { contentType: "application/json" } });
+/** Stores a drawn site version's input and list. Route files go up before the index that names them, so a reader never finds a name with no object. */
+export async function storeVersion(env: Env, versionId: string, input: BuildInput, { paths, redirects, notFound }: DrawnSite, objects: ObjectStore, memory: Pick<DrawnFiles, "keepKey"> | null, checkRunner: () => void): Promise<VersionList> {
+  const asJson = { httpMetadata: { contentType: "application/json" } };
+  await env.MEDIA.put(buildInputKey(versionId), JSON.stringify(input), asJson);
   checkRunner();
-  const rendered = await renderSite(input, loadAsset);
-  const known = new Set<string>(previous ? listedKeys(previous) : []);
-  const newKeys: string[] = [];
-  const paths: VersionList["paths"] = {};
-  await eachAtOnce([...rendered.files], async ([path, file]) => {
-    paths[path] = await storeObject(env, file, known, namer, newKeys);
-    checkRunner();
-  });
-  const notFound = await storeObject(env, rendered.notFound, known, namer, newKeys);
-  const redirects: VersionList["redirects"] = Object.fromEntries(rendered.redirects);
-  // Route files go up before the index that names them, so a reader never finds a name with no object.
   const routes: VersionIndex["routes"] = [];
   for (const { first, file } of splitRoutes(paths, redirects, PUBLISH.routeFilePaths)) {
-    routes.push({ first, key: await storeBytes(env, toBytes(JSON.stringify(file)), "application/json", known, namer, newKeys) });
+    const key = await objects.put(new TextEncoder().encode(JSON.stringify(file)), "application/json");
+    memory?.keepKey(`object:${key}`, key);
+    routes.push({ first, key });
     checkRunner();
   }
-  const index: VersionIndex = { id: versionId, routes, notFound };
-  await env.MEDIA.put(versionListKey(versionId), JSON.stringify(index), { httpMetadata: { contentType: "application/json" } });
+  await env.MEDIA.put(versionListKey(versionId), JSON.stringify({ id: versionId, routes, notFound } satisfies VersionIndex), asJson);
   checkRunner();
-  const list: VersionList = { id: versionId, paths, redirects, notFound, routeFiles: routes.map((route) => route.key) };
-  return { list, newKeys };
+  return { id: versionId, paths, redirects, notFound, routeFiles: routes.map((route) => route.key) };
 }
 
 /** What `site/versions/<id>.json` holds: an index of route files, or a whole list written before them. */

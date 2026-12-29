@@ -9,6 +9,8 @@ const TILE_SIZES = "(max-width: 900px) 50vw, 240px";
 
 export interface MediaRow extends MediaItem {
   trashed_at: string | null;
+  /** 1 when the file as uploaded is kept apart, as the public one had its place removed. */
+  has_original: number;
 }
 
 export interface PendingUpload {

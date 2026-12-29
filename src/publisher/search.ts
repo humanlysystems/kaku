@@ -8,7 +8,7 @@ import { rateLimit } from "../limiter";
 import { parseSearchIndex, searchPage } from "../search/index";
 import type { SearchIndex } from "../search/tools";
 import { SEARCH_INDEX_PATH, SEARCH_MARKER, SEARCH_PATH, searchPageHtml } from "../render/search";
-import { livePointer } from "./pointer";
+import type { LivePointer } from "./pointer";
 import { matchPath, NO_CACHE, serveObject } from "./serve";
 import type { ListedObject } from "./version";
 
@@ -31,9 +31,8 @@ async function readHeld<T extends SearchIndex | string>(env: Env, object: Listed
 }
 
 /** Answers /search?q=…; null when the live site version has no search page, so the caller serves its 404. */
-export async function serveSearch(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function serveSearch(request: Request, env: Env, url: URL, { versionId }: LivePointer): Promise<Response | null> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
-  const { versionId } = await livePointer(env);
   if (!versionId) return null;
   const [page, indexFile] = await Promise.all([matchPath(env, versionId, SEARCH_PATH), matchPath(env, versionId, SEARCH_INDEX_PATH)]);
   if (!page?.object || !indexFile?.object) return null;

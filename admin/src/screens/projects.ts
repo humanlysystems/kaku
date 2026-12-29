@@ -2,6 +2,7 @@
 // by dragging a handle, with Move up and Move down, or with the arrow keys on the handle.
 
 import { api } from "../api";
+import { stillLinked } from "../components/format";
 import { listSkeleton, whileLoading } from "../components/lists-loading";
 import { arrowIcon, kindYear, loadAllProjects, moveAmong, placeVisible, type ProjectRow, PROJECT_STATUSES, PROJECTS_PER_REQUEST, projectFields, projectPill, projectTile, saveOrder } from "../components/lists-projects";
 import { itemActions } from "../components/item-actions";
@@ -61,8 +62,8 @@ interface CardActions {
 async function unpublish(row: ProjectRow, reload: () => Promise<unknown>): Promise<void> {
   const stillHere = screenGuard();
   try {
-    const { live } = await api.post<{ live: boolean }>(`/entries/${row.id}/unpublish`, { version: row.version });
-    toast(`Unpublished. ${live ? "It is off your site." : "The site updates in a moment."}`);
+    const { live, linkedFrom } = await api.post<{ live: boolean; linkedFrom: string[] }>(`/entries/${row.id}/unpublish`, { version: row.version });
+    toast(`Unpublished. ${live ? "It is off your site." : "The site updates in a moment."}${stillLinked(linkedFrom)}`);
   } finally {
     // Also after a refusal: someone else saved the project, and only the list read again has its new version.
     if (stillHere()) await reload();
@@ -111,7 +112,7 @@ function card(row: ProjectRow, position: number, count: number, visibleIndex: nu
     // A project without a page of its own is only a card in the projects list.
     ...(onSite && fields.ownPage ? [{ label: "View on site", href: row.live_path, newTab: true }] : []),
     onSite ? { label: "Unpublish", onPick: () => void run(dots, () => unpublish(row, actions.reload)) } : { label: "Publish", onPick: () => void run(dots, () => publish(row, actions.reload)) },
-    { label: "Move to trash", danger: true, onPick: () => void run(dots, () => moveToTrash(WORDS, row.id, actions.reload)) },
+    { label: "Move to trash", danger: true, onPick: () => void run(dots, () => moveToTrash(WORDS, row, actions.reload)) },
   ]);
   ends.append(dots);
   const element = h(

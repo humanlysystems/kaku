@@ -1,16 +1,15 @@
-// Serves the public site from the live site version. A request reads the live pointer, loads that
+// Serves the public site from the live site version. A request comes with the live pointer, loads that
 // site version's index and the one route file its path falls in (both never change, so they are held
 // in memory for good, within a byte budget), matches the path and streams the object. Pages answer
 // `no-cache` with the object's hash as ETag, so an unchanged page costs a 304; theme files are
 // content-named and cached for a year.
 
-import { version as KAKU_VERSION } from "../../package.json";
-import { PUBLISH, SESSION } from "../config";
+import { RENDERER_REVISION } from "../../themes/revision.generated";
+import { PUBLISH } from "../config";
 import { isoBefore, nowIso } from "../lib/time";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
-import { recordOp, sendJob } from "./ops";
-import { readCookie } from "../auth/sessions";
-import { livePointer, newestPointer, siteKey } from "./pointer";
+import { publisherStub, recordOp, recordRedraw, sendJob } from "./ops";
+import { lastPointer, type LivePointer, siteKey } from "./pointer";
 import { readRouteFile, readStoredList } from "./build";
 import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type ListedRedirect, type RouteFile, type StoredVersionList } from "./version";
 
@@ -144,6 +143,11 @@ export async function servedPaths(env: Env, versionId: string, paths: readonly s
 export const NO_CACHE = { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" };
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
+const MISSING_OBJECT_STATUS = 503;
+
+/** The answer while storage does not give what the page is made of: never that the page is missing. */
+export const unavailable = (): Response => new Response("This page is unavailable right now.", { status: MISSING_OBJECT_STATUS, headers: { ...NO_CACHE, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" } });
+
 export async function serveObject(request: Request, env: Env, object: ListedObject, status: number): Promise<Response> {
   const etag = `"${object.key.slice(object.key.lastIndexOf("/") + 1)}"`;
   const headers: Record<string, string> = { ...NO_CACHE, ...publicPageHeaders(object), "Content-Type": object.type, ETag: etag, ...(object.immutable ? { "Cache-Control": IMMUTABLE } : {}) };
@@ -151,7 +155,7 @@ export async function serveObject(request: Request, env: Env, object: ListedObje
   const body = await env.MEDIA.get(object.key);
   if (!body) {
     console.error(JSON.stringify({ message: "listed object missing", key: object.key }));
-    return new Response("This page is unavailable right now.", { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" } });
+    return unavailable();
   }
   return new Response(request.method === "HEAD" ? null : body.body, { status, headers });
 }
@@ -197,6 +201,17 @@ async function retainedThemeFile(request: Request, env: Env, path: string): Prom
   return body ? new Response(request.method === "HEAD" ? null : body.body, { status: 200, headers }) : null;
 }
 
+/**
+ * A theme file of the last site version this isolate knows, without reading the pointer: its name is
+ * its content hash, so it is the same in every version, and a page's stylesheets and fonts do not each
+ * wait for a pointer. Null when that version does not list it; servePublic then looks in the live one.
+ */
+export async function serveKnownThemeFile(request: Request, env: Env, path: string): Promise<Response | null> {
+  const versionId = THEME_FILE.test(path) && (request.method === "GET" || request.method === "HEAD") ? lastPointer(env)?.versionId : null;
+  const object = versionId ? (await matchPath(env, versionId, path))?.object : undefined;
+  return object ? serveObject(request, env, object, 200) : null;
+}
+
 /** The idempotency key of the build that makes a new install's first site version. */
 const FIRST_BUILD_KEY = "first-site-version";
 
@@ -231,59 +246,65 @@ const settingUpPage = () =>
     { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/html; charset=utf-8", "Retry-After": String(FIRST_BUILD_RELOAD_SECONDS) } },
   );
 
-/** By site: the live activation this isolate has already asked to have drawn again, so a busy site asks once, not on every visit. */
-const redrawAsked = new Map<string, string>();
+/** By site: the live activation this isolate has asked to have drawn again, and when, so a busy site does not ask on every visit. */
+const redrawAsked = new Map<string, { activationId: string; at: number }>();
 
 /**
  * Pages are stored files, so after an update they still are what the earlier version drew. The first
  * visit that finds this asks for one rebuild of the site as it is published; that visitor gets the
- * stored page. The key names the activation, so visits elsewhere add nothing, and a build that fails
- * is not asked for again until something else goes live. It runs beside the answer: a database
- * problem here never reaches a visitor.
+ * stored page. The key names the activation, so visits elsewhere add nothing. A build that fails is tried
+ * again by the Publisher (PUBLISH.redrawAttempts), without another visit or a publish. It runs beside
+ * the answer: a database problem here never reaches a visitor.
  */
 async function requestRedraw(env: Env, activationId: string): Promise<void> {
-  if (redrawAsked.get(siteKey(env)) === activationId) return;
-  redrawAsked.set(siteKey(env), activationId);
+  const asked = redrawAsked.get(siteKey(env));
+  if (asked?.activationId === activationId && Date.now() - asked.at < PUBLISH.redrawWindowMs) return;
+  redrawAsked.set(siteKey(env), { activationId, at: Date.now() });
   try {
-    const { statements, jobId } = recordOp(env.DB, { kind: "rebuild" }, `redraw:${KAKU_VERSION}:${activationId}`, null);
-    const results = await env.DB.batch(statements);
-    if (results.at(-1)?.meta.changes) await sendJob(env, jobId);
+    const jobId = await recordRedraw(env.DB, `${RENDERER_REVISION}:${activationId}`);
+    if (jobId) await sendJob(env, jobId);
   } catch (error) {
     redrawAsked.delete(siteKey(env));
     console.error(JSON.stringify({ event: "redraw_request_failed", error: error instanceof Error ? error.message : "unknown" }));
   }
 }
 
-/** Finds a path in the live site version. A missing one is looked up again in the newest, where it can be a page published since. */
-async function matchNewest(env: Env, versionId: string, path: string): Promise<Match | null> {
-  const match = await matchPath(env, versionId, path);
-  if (match?.object || match?.redirect) return match;
-  const newest = await newestPointer(env, PUBLISH.missingPageRereadMs);
-  return newest.versionId && newest.versionId !== versionId ? matchPath(env, newest.versionId, path) : match;
+/** When this isolate last reported an object as missing, by key. */
+const reportedMissing = new Map<string, number>();
+
+/** Tells the Publisher that a listed object is gone, at most once per window for each object. */
+async function reportMissing(env: Env, key: string): Promise<void> {
+  const name = `${siteKey(env)}:${key}`;
+  const now = Date.now();
+  for (const [reported, at] of reportedMissing) if (now - at >= PUBLISH.redrawWindowMs) reportedMissing.delete(reported);
+  if (reportedMissing.has(name)) return;
+  reportedMissing.set(name, now);
+  await publisherStub(env).replaceMissing(key).catch((error: unknown) => console.error(JSON.stringify({ event: "missing_object_report_failed", error: String(error) })));
 }
 
 /** Answers a public request: page, then an old address kept as a redirect, then the 404 page. */
-export async function servePublic(request: Request, env: Env, ctx: ExecutionContext, path: string, rawPath: string): Promise<Response> {
+export async function servePublic(request: Request, env: Env, ctx: ExecutionContext, path: string, rawPath: string, { versionId, activationId, drawnBy }: LivePointer): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
   // A trailing slash goes to the address without one, so each page has one address.
   if (rawPath.length > 1 && rawPath.endsWith("/")) return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: path } });
-  // Someone signed in comes to look at what they changed a moment ago: they get it wherever this Worker runs. The
-  // cookie is not checked, as it shows nothing that visitors do not get within 30 seconds.
-  const { versionId, activationId, drawnBy } = readCookie(request, SESSION.cookieName) ? await newestPointer(env) : await livePointer(env);
   if (!versionId) {
     await requestFirstBuild(env);
     return settingUpPage();
   }
-  if (drawnBy !== KAKU_VERSION) ctx.waitUntil(requestRedraw(env, activationId));
-  const match = await matchNewest(env, versionId, path);
-  // The live version's list could not be read: say so rather than answer that the page is missing.
-  if (!match) return new Response("This page is unavailable right now.", { status: 503, headers: { ...NO_CACHE, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" } });
+  if (drawnBy !== RENDERER_REVISION) ctx.waitUntil(requestRedraw(env, activationId));
+  const match = await matchPath(env, versionId, path);
+  if (!match) return unavailable();
   const { object, redirect } = match;
-  if (object) return serveObject(request, env, object, 200);
+  const answerWith = async (listed: ListedObject, status: number): Promise<Response> => {
+    const answer = await serveObject(request, env, listed, status);
+    if (answer.status === MISSING_OBJECT_STATUS) ctx.waitUntil(reportMissing(env, listed.key));
+    return answer;
+  };
+  if (object) return answerWith(object, 200);
   if (redirect) return new Response(null, { status: redirect.code, headers: { ...NO_CACHE, Location: redirect.to } });
   const retained = await retainedThemeFile(request, env, path);
   if (retained) return retained;
-  return serveObject(request, env, match.notFound, 404);
+  return answerWith(match.notFound, 404);
 }
 
 /** Drops the indexes and route files held in this isolate. Used by tests. */

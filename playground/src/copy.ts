@@ -126,7 +126,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
   /** Deletes the copy and everything in it. */
   async end(): Promise<void> {
     const copy = { SITE_COPY: this.ctx.id.toString() };
-    await forgetPointer(copy);
+    forgetPointer(copy);
     forgetSite(copy);
     // With this Worker's compatibility date, deleteAll removes the tables and the alarm too.
     await this.ctx.storage.deleteAll();

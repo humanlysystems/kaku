@@ -5,6 +5,9 @@ import type { HomeBlock } from "../../themes/home";
 import { sessionLimitsOf } from "../auth/session-limits";
 import { DEFAULT_ADMIN_PATH, DEFAULT_FEED_ITEMS, type FEED_ITEM_CHOICES, SESSION } from "../config";
 import { nowIso } from "../lib/time";
+import { DEFAULT_PHOTOS, FRAME_COLOURS, PHOTO_FRAMES, type PhotoSettings } from "../render/style-variables";
+import type { StyleChoices } from "../render/theme-style";
+import type { ThemeOptionValues } from "../render/theme-options";
 import type { SqlCondition } from "./audit";
 import { themeChoicesKey, type UploadedThemeKey } from "../theme-upload/keys";
 
@@ -50,20 +53,10 @@ export interface SearchSettings {
   covers: SearchType[];
 }
 
-/** The frames Appearance › Style draws around photos in posts (AppearanceStylePhotos mockup). */
-export const PHOTO_FRAMES = ["none", "thin", "wide", "polaroid"] as const;
-export const FRAME_COLOURS = ["white", "cream", "black", "accent"] as const;
-
-/** Photos in posts: the full-screen view and the frame drawn around each photo. Covers are never framed. */
-export interface PhotoSettings {
-  fullScreen: boolean;
-  frame: (typeof PHOTO_FRAMES)[number];
-  frameColour: (typeof FRAME_COLOURS)[number];
-  /** With the Polaroid frame, the caption sits in the frame's wide bottom band; off puts it under the frame. */
-  polaroidCaption: boolean;
-}
 
 export type { HomeBlock };
+export { FRAME_COLOURS, PHOTO_FRAMES };
+export type { PhotoSettings };
 
 /**
  * What the home page shows (SettingsReading mockup), as in WordPress's Reading settings: one section's
@@ -144,6 +137,10 @@ export interface SettingsGroups {
     /** Post and page text: left, or justified with hyphenation on screens wider than a phone. */
     textAlign: "left" | "justify";
     photos: PhotoSettings;
+    /** The owner's own colours and type for this theme. Left out while the theme is as its author made it. */
+    styles?: StyleChoices;
+    /** What the owner set of the options this theme declares. Left out while all are at the theme's own values. */
+    themeOptions?: ThemeOptionValues;
   };
   privacy: {
     /** Publish the generated policy at /privacy and link it from the footer. */
@@ -267,7 +264,7 @@ export const DEFAULT_SETTINGS: SettingsGroups = {
     showCredit: true,
     showSocial: true,
     textAlign: "left",
-    photos: { fullScreen: true, frame: "none", frameColour: "white", polaroidCaption: true },
+    photos: DEFAULT_PHOTOS,
   },
   // Both off: whether a site shows a policy or a notice is its owner's decision.
   privacy: { policy: false, ownText: "", cookieNotice: false, cookieText: "This site uses cookies to count visits. You can accept or decline them." },
@@ -370,7 +367,7 @@ export const writeSettingsStatement = <G extends SettingsGroup>(db: D1Database, 
 export const uploadedFontFamilies = async (db: D1Database): Promise<string[]> => (await db.prepare("SELECT family FROM fonts").all<{ family: string }>()).results.map((row) => row.family);
 
 /** What the owner chose in one theme. It is kept while another theme is active and is back on return. */
-export interface ThemeChoices extends Pick<SettingsGroups["appearance"], "mode" | "accent" | "headingFont" | "bodyFont"> {
+export interface ThemeChoices extends Pick<SettingsGroups["appearance"], "mode" | "accent" | "headingFont" | "bodyFont" | "styles" | "themeOptions"> {
   /** By section address. */
   layouts: Record<string, Pick<Section, "layout" | "layoutOptions">>;
 }
@@ -383,8 +380,8 @@ export const readThemeChoices = async (db: D1Database): Promise<Record<string, T
 
 /** Keeps the choices of the theme being left. It writes that one theme's entry, so it never undoes another's. */
 export function keepThemeChoicesStatement(db: D1Database, appearance: SettingsGroups["appearance"], sections: Section[], userId: string): D1PreparedStatement {
-  const { mode, accent, headingFont, bodyFont } = appearance;
-  const choices: ThemeChoices = { mode, accent, headingFont, bodyFont, layouts: Object.fromEntries(sections.map(({ path, layout, layoutOptions }) => [path, { layout, layoutOptions }])) };
+  const { mode, accent, headingFont, bodyFont, styles, themeOptions } = appearance;
+  const choices: ThemeChoices = { mode, accent, headingFont, bodyFont, ...(styles ? { styles } : {}), ...(themeOptions ? { themeOptions } : {}), layouts: Object.fromEntries(sections.map(({ path, layout, layoutOptions }) => [path, { layout, layoutOptions }])) };
   return db
     .prepare(
       `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, json_set('{}', ?2, json(?3)), ?4, ?5)

@@ -9,6 +9,8 @@ import { type BodyNode, embed, heading, link, paragraph, photo, plain, quote, st
 import { call, publishEntry, signedInAs } from "./helpers";
 
 const drawn = (...blocks: BodyNode[]): string => String(renderStoredBody(stored(...blocks), () => null).html);
+/** The same without the places where a long word may break, which have a test of their own. */
+const unbroken = (markup: string): string => markup.replaceAll("<wbr>", "");
 const marked = (text: string, ...marks: string[]): BodyNode => ({ ...words(text), marks: marks.map((type) => ({ type })) });
 const list = (type: "bullet_list" | "ordered_list", ...items: BodyNode[][]): BodyNode => ({ type, content: items.map((content) => ({ type: "list_item", content })) });
 const row = (type: "table_header" | "table_cell", ...cells: string[]): BodyNode => ({ type: "table_row", content: cells.map((cell) => ({ type, content: [paragraph(cell)] })) });
@@ -16,13 +18,13 @@ const row = (type: "table_header" | "table_cell", ...cells: string[]): BodyNode 
 describe("plain text", () => {
   it("shows characters that other systems read as formatting exactly as typed", () => {
     const text = "# Not a heading\n\n> Not a quote, *not italic*, **not bold**, `not code`\n\n- Not a list\n\n---\n\n[not a link](/about) ![not a photo](/media/a.jpg)\n\n[[support]]";
-    const html = String(renderBody(bodyFromText(text), () => null).html);
+    const html = unbroken(String(renderBody(bodyFromText(text), () => null).html));
     expect(html).toBe(text.split("\n\n").map((line) => `<p>${line.replace(">", "&gt;").replaceAll("`", "&#96;")}</p>\n`).join(""));
     expect(bodyText(bodyFromText(text))).toBe(text);
   });
 
   it("keeps line breaks and links web addresses without the punctuation after them", () => {
-    expect(String(renderBody(bodyFromText("One\r\ntwo (https://example.com/a_b)."), () => null).html)).toBe('<p>One<br>\ntwo (<a href="https://example.com/a_b" rel="noopener">https://example.com/a_b</a>).</p>\n');
+    expect(unbroken(String(renderBody(bodyFromText("One\r\ntwo (https://example.com/a_b)."), () => null).html))).toBe('<p>One<br>\ntwo (<a href="https://example.com/a_b" rel="noopener">https://example.com/a_b</a>).</p>\n');
   });
 
   it("reads a stored text that is not a document as plain text", () => expect(bodyText(readBody("Older words."))).toBe("Older words."));
@@ -71,7 +73,16 @@ describe("drawing a body", () => {
   });
 
   it("draws a table with its header row", () => {
-    expect(drawn({ type: "table", content: [row("table_header", "Day"), row("table_cell", "Monday")] })).toBe("<table>\n<thead>\n<tr><th>Day</th></tr>\n</thead>\n<tbody>\n<tr><td>Monday</td></tr>\n</tbody>\n</table>\n");
+    expect(drawn({ type: "table", content: [row("table_header", "Day"), row("table_cell", "Monday")] })).toBe("<div class=\"table-scroll\"><table>\n<thead>\n<tr><th>Day</th></tr>\n</thead>\n<tbody>\n<tr><td>Monday</td></tr>\n</tbody>\n</table></div>\n");
+  });
+
+  it("lets a long address in the text break, and keeps its link whole", () => {
+    const href = "https://example.com/a-long-path-to-somewhere";
+    const text = { type: "text", text: href, marks: [{ type: "link", attrs: { href } }] };
+    const out = drawn({ type: "paragraph", content: [text] });
+    expect(out).toContain(`href="${href}"`);
+    expect(out).toContain("https://<wbr>");
+    expect(out.replace(/<[^>]+>/g, "").trim()).toBe(href);
   });
 
   it("keeps one link around text that is partly bold", () => {

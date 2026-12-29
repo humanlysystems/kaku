@@ -79,7 +79,7 @@ main { flex: 1; width: 100%; max-width: 800px; margin: 0 auto; padding: 72px var
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-block; padding: 2px 10px; border: 1px solid var(--chip-line); border-radius: 6px; font-size: 0.8125rem; color: var(--secondary); }
 .chip:hover { text-decoration: none; border-color: var(--muted); }
-.button { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: var(--accent-text); color: #FFFFFF; font-weight: 600; }
+.button { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: var(--accent-text); color: var(--invert-text); font-weight: 600; }
 .button:hover { text-decoration: none; filter: brightness(0.95); }
 .block-title { font-family: var(--title); font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
 .home-latest ~ :is(.home-latest, .home-projects) .block-title { font-size: 1.5rem; }
@@ -160,7 +160,7 @@ main { flex: 1; width: 100%; max-width: 800px; margin: 0 auto; padding: 72px var
 .comments, .comment-form, .contact-form, .support, .newsletter {
   --form-text: var(--text); --form-muted: var(--muted); --form-line: var(--line);
   --form-field-bg: var(--field-bg); --form-field-border: var(--field-line); --form-radius: 8px;
-  --form-button-bg: var(--accent-text); --form-button-text: #FFFFFF; --form-button-radius: 8px;
+  --form-button-bg: var(--accent-text); --form-button-text: var(--invert-text); --form-button-radius: 8px;
   --form-badge-bg: var(--mark); --form-badge-text: var(--accent-text);
   --form-title-font: var(--title); --form-body-font: var(--ui); --form-ui-font: var(--ui); --form-title-weight: 600;
 }
@@ -168,7 +168,7 @@ main { flex: 1; width: 100%; max-width: 800px; margin: 0 auto; padding: 72px var
 .comment-pill { border-radius: 8px; border-color: var(--chip-line); }
 .cookie-notice, .cookie-change {
   --cookie-bg: var(--bg); --cookie-text: var(--text); --cookie-border: var(--line); --cookie-radius: 12px; --cookie-shadow: 0 12px 32px rgba(27, 35, 48, 0.12); --cookie-font: var(--ui);
-  --cookie-button-bg: var(--accent-text); --cookie-button-text: #FFFFFF; --cookie-button-radius: 8px; --cookie-button-weight: 600;
+  --cookie-button-bg: var(--accent-text); --cookie-button-text: var(--invert-text); --cookie-button-radius: 8px; --cookie-button-weight: 600;
   --cookie-link: var(--accent-text); --cookie-change-gap: 11px;
 }
 .share-button { border-radius: 8px; }
@@ -274,7 +274,7 @@ main { flex: 1; width: 100%; max-width: 800px; margin: 0 auto; padding: 72px var
 .nt p { font-size: 1.1875rem; line-height: 1.7; }
 .nt blockquote p { font-family: var(--title); font-size: 1.375rem; line-height: 1.35; font-style: normal; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 .notes-pager { border-top: 0; padding-top: 0; }
-.notes-pager a { padding: 0 20px; border-radius: 8px; background: var(--accent-text); color: #FFFFFF; font-weight: 600; }
+.notes-pager a { padding: 0 20px; border-radius: 8px; background: var(--accent-text); color: var(--invert-text); font-weight: 600; }
 .notes-pager a:hover { text-decoration: none; filter: brightness(0.95); }
 .note-entry { width: 100%; max-width: 680px; margin: 0 auto; gap: 24px; }
 .note-entry .nt p { font-size: 1.375rem; line-height: 1.6; }

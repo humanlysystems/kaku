@@ -8,6 +8,7 @@ import { mediaSkeleton, newestLoad, whileLoading } from "../components/lists-loa
 import { pageInstead, pager } from "../components/lists-pager";
 import { intParam, listPath, type QueryValues, writeListQuery } from "../components/lists-query";
 import { altTurn, mediaDetail, takeAlts, TRASH_DAYS } from "../components/media-detail";
+import { pictureCheck } from "../components/media-check";
 import { mediaTile, type MediaRow, type PendingUpload, uploadTile } from "../components/media-grid";
 import { emptyState, errorMessage, notice, toast } from "../components/ui";
 import { pickFiles, uploadFile } from "../components/upload";
@@ -80,7 +81,7 @@ class MediaLibrary {
       h("div", { class: "page-head-text" }, h("h1", { class: "page-title" }, "Media"), this.usage),
       h("button", { type: "button", class: "btn", onclick: () => void pickFiles().then((files) => this.upload(files)) }, uploadIcon(), "Upload"),
     );
-    return [header, this.filters, h("div", { class: "media-body" }, h("div", { class: "media-main" }, this.grid, this.footer), this.detail)];
+    return [header, pictureCheck(() => this.load()), this.filters, h("div", { class: "media-body" }, h("div", { class: "media-main" }, this.grid, this.footer), this.detail)];
   }
 
   load(): Promise<void> {

@@ -36,7 +36,7 @@ const exportTab = (): HTMLElement =>
   h(
     "div",
     { class: "set-form" },
-    group("Export", [valueRow("Export everything", "Every post, page and project as an HTML file, plus all media. Asks you to confirm it’s you if your sign-in is older than 10 minutes.", exportLink())], "Database backups and recovery are in Settings › Site versions."),
+    group("Export", [valueRow("Export everything", "Every post, page, project and note as an HTML file, with its comments, plus all media. The trash, messages and newsletter subscribers are left out. Asks you to confirm it’s you if your sign-in is older than 10 minutes.", exportLink())], "Database backups and recovery are in Settings › Site versions."),
   );
 
 const screen: Screen = {

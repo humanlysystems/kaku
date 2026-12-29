@@ -108,7 +108,7 @@ export const RATE_LIMITS = {
   upload: { limit: 300, windowMs: HOUR_MS },
   /** Publish, unpublish, schedule and make-live calls; each one starts a site build. */
   publish: { limit: 120, windowMs: HOUR_MS },
-  /** Draft and theme previews and Make live questions per signed-in user; each one reads the whole build input and renders from it. Room to look at several pages of every built-in theme within the hour. */
+  /** Draft and theme previews and Make live questions per signed-in user; each one reads the site's entries and draws from them. Room to look at several pages of every built-in theme within the hour. */
   preview: { limit: 300, windowMs: HOUR_MS },
   /** Audit rows for refused requests, per network or user; past this they are refused without a row. */
   refusalRecord: { limit: 20, windowMs: HOUR_MS },
@@ -123,6 +123,8 @@ export const MEDIA_LIMITS = {
   /** How many texts a retry of failed alt text may say the file could have. */
   altTextsKnown: 10,
   maxBytes: 10 * 1024 * 1024,
+  /** Older pictures checked in one request (src/media/repair.ts). */
+  checkedPerRequest: 5,
   maxDimension: 8000,
   maxFrames: 300,
   maxTotalPixels: 100_000_000,
@@ -163,6 +165,14 @@ export const THEME_UPLOAD_LIMITS = {
 } as const;
 
 /** Site search: the /search page and the index built into each site version. */
+/** How much of the entries' texts a build holds in memory, in characters: far below the 128 MB a Worker has for everything. */
+export const TEXT_LIMITS = {
+  /** Texts as the database has them, read for the pages being drawn. */
+  readChars: 8 * 1024 * 1024,
+  /** The same texts drawn as HTML and as plain words. */
+  drawnChars: 12 * 1024 * 1024,
+} as const;
+
 export const SEARCH_LIMITS = {
   queryChars: 100,
   /** Words read from one query; a longer query matches on its first ones. */
@@ -267,20 +277,33 @@ export const AUTOSAVE_DELAY_MS = 2000;
 export const PUBLISH = {
   /** Files a build stores at the same time: the most requests a Worker may have waiting for an answer at once. */
   uploadsAtOnce: 6,
-  /** The live pointer is re-read at most this often per isolate. */
-  pointerTtlMs: 30_000,
   /** Paths per route file in a site version's list. */
   routeFilePaths: 2000,
   /** Route files held in Worker memory, in bytes. */
   routeCacheBytes: 8 * 1024 * 1024,
   /** How long the answer to Publish waits for visitors to get it. A larger site takes longer, and the answer says so. */
   liveWaitMs: 2_500,
-  /** An address that is missing makes a Worker read the pointer again, at most this often. */
-  missingPageRereadMs: 1_000,
+  /** How long one run draws before it hands over to the next: well inside the 30 seconds of CPU time an alarm has, and an operation that waits is applied in between. */
+  drawMs: 15_000,
   jobLeaseMs: 2 * MINUTE_MS,
   resendAfterMs: 2 * MINUTE_MS,
   maxAttempts: 3,
+  /** Nobody waits for the redraw after an update or sees it fail, so it is tried for about five hours before the Dashboard offers Retry. */
+  redrawAttempts: 7,
+  /** The pause after each failed attempt; the last one repeats. */
+  retryAfterMs: [1, 2, 5, 15, 60, 240].map((minutes) => minutes * MINUTE_MS),
+  /** At most this many redraws are recorded in the window. */
+  redrawsPerWindow: 3,
+  redrawWindowMs: 10 * MINUTE_MS,
   cronBatch: 20,
+  /** How long a look that is being tried rests before the Publisher draws the site in it, so quick choices draw only the last. */
+  prepareAfterMs: 1_500,
+  /** A look nobody saved in this time is not drawn any more. */
+  prepareWithinMs: 10 * MINUTE_MS,
+  /** Each look can draw the whole site, so trying many of them stops doing so after this many in an hour. */
+  preparedPerHour: 12,
+  /** Finding the stored pages nothing uses reads the list of every kept site version, so it is done once a day and not after every build. */
+  sweepEveryMs: DAY_MS,
 } as const;
 
 export const ROLES = ["owner", "editor", "author"] as const;
@@ -315,6 +338,9 @@ export const MENU_LIMITS = {
   labelChars: 60,
   urlChars: 500,
 } as const;
+
+/** Unsaved Appearance changes kept for theme previews: how long, how many revisions of one tab's draft, and how many drafts one person has at once. */
+export const PREVIEW_DRAFTS = { keepMs: 12 * HOUR_MS, revisions: 5, perPerson: 10 } as const;
 
 /**
  * Integrations › Import (ImportUpload to ImportDone mockups). An export file is hostile input: each

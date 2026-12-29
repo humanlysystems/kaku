@@ -170,7 +170,7 @@ export function themeFormChecks(buildInput: () => BuildInput): void {
     const site = await renderSite(withPrivacy(buildInput()), async () => null);
     const policy = pageText(site, "/privacy");
     for (const heading of ["Comments", "Contact form", "Spam protection", "Newsletter", "Google Analytics", "Cloudflare Web Analytics", "Cookies", "How long things are kept", "Your data"]) expect(policy, heading).toContain(`<h2>${heading}</h2>`);
-    expect(policy).toContain('Our own words, and <a href="https://example.com/more" rel="noopener">https://example.com/more</a>.');
+    expect(policy).toContain('Our own words, and <a href="https://example.com/more" rel="noopener">https://<wbr>example.<wbr>com/more</a>.');
     expect(policy.match(/dated <time/g)?.length, "one date line").toBe(1);
     expect(policy).toContain('data-cookie-change hidden');
     for (const [path, body] of [...htmlPages(site), ["/404", String(site.notFound.body)] as const]) {

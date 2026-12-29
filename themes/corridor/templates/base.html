@@ -1,7 +1,7 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="page">
 <header class="site-rail">
-<a class="rail-name" href="/" aria-label="{{site.title}}, home">{{#if site.icon}}<img class="rail-icon" src="{{site.icon.url}}" alt="" width="56" height="56">{{else}}<span class="rail-logo" aria-hidden="true">{{site.initials}}</span>{{/if}}</a>
+<a class="rail-name" href="/" aria-label="{{#unless site.icon}}{{site.initials}}, {{/unless}}{{site.title}}, home">{{#if site.icon}}<img class="rail-icon" src="{{site.icon.url}}" alt="" width="56" height="56">{{else}}<span class="rail-logo" aria-hidden="true">{{site.initials}}</span>{{/if}}</a>
 {{#if menus.headerShown}}
 <nav class="rail-menu" aria-label="Main"><ul>{{> header-menu}}</ul></nav>
 {{/if}}

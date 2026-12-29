@@ -62,5 +62,45 @@
     "latest:journal",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--paper"], "light": "#FFFFFF"},
+      {"id": "accent", "name": "Ink", "vars": ["--ink"], "light": "#2433C9"}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "page"},
+      "fields": {"swatch": "page"},
+      "rules": {"swatch": "accent"},
+      "siteName": {"name": "Site mark", "swatch": "accent", "on": "page", "type": {"font": "body", "size": [16, 16], "weight": 600, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "tagline": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [19, 18], "weight": 400, "line": 1.5, "letter": 0, "above": 0, "below": 0}},
+      "menu": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [15, 26], "weight": 500, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "current": {"swatch": "accent", "on": "page"},
+      "menuHover": {"swatch": "accent", "on": "page"},
+      "title": {"swatch": "accent", "on": "page", "type": {"font": "heading", "size": [60, 40], "weight": 700, "line": 1.02, "letter": -0.03, "above": 0, "below": 0}},
+      "listTitle": {"swatch": "accent", "on": "page", "type": {"font": "heading", "size": [44, 36], "weight": 700, "line": 1.05, "letter": -0.03, "above": 0, "below": 0}},
+      "subheads": {"swatch": "accent", "on": "page", "type": {"font": "heading", "size": [26, 26], "smaller": [21, 21], "weight": 700, "line": 1.25, "letter": -0.015, "above": 40, "below": 0}},
+      "h2": {"swatch": "accent", "on": "page", "type": {"font": "heading", "size": [26, 26], "weight": 700, "line": 1.25, "letter": -0.015, "above": 40, "below": 0}},
+      "h3": {"swatch": "accent", "on": "page", "type": {"font": "heading", "size": [21, 21], "weight": 700, "line": 1.3, "letter": -0.015, "above": 32, "below": 0}},
+      "standfirst": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [22, 19], "weight": 400, "line": 1.45, "letter": 0, "above": 0, "below": 0}},
+      "paragraphs": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [19, 18], "weight": 400, "line": 1.7, "letter": 0, "above": 24, "below": 0}},
+      "quotes": {"swatch": "accent", "type": {"font": "body", "size": [28, 22], "weight": 600, "line": 1.3, "letter": -0.015, "above": 40, "below": 40}},
+      "dates": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [15, 15], "weight": 400, "line": 1.55, "letter": 0, "above": 6, "below": 0}},
+      "captions": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [14, 14], "weight": 400, "line": 1.5, "letter": 0, "above": 10, "below": 0}},
+      "code": {"swatch": "accent", "type": {"font": "ui-monospace", "size": [16.6, 15.8], "weight": 400, "line": 1.7, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "accent", "on": "page"},
+      "visited": {"swatch": "accent", "on": "page"},
+      "linkHover": {"swatch": "accent", "on": "page"},
+      "focus": {"swatch": "accent"},
+      "fill": {"swatch": "accent"},
+      "fillHover": {"swatch": "accent"},
+      "label": {"swatch": "page", "on": "accent", "type": {"font": "body", "size": [16, 16], "weight": 600, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "fieldText": {"swatch": "accent", "on": "page"},
+      "fieldFocus": {"swatch": "accent"},
+      "fieldLabel": {"swatch": "accent", "on": "page"},
+      "tags": {"swatch": "accent", "on": "page", "type": {"font": "body", "size": [14, 14], "weight": 500, "line": 1.55, "letter": 0, "above": 0, "below": 0}}
+    }
+  }
 }

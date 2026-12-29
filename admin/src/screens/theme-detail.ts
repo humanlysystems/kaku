@@ -121,7 +121,7 @@ function page(state: DetailState): HTMLElement {
   const { theme } = state;
   const active = state.activeKey.startsWith(`uploaded-${theme.id}-`);
   const actions: Child[] = [];
-  if (state.owner) actions.push(h("a", { class: "btn2", href: `${apiConfig.base}${API}/versions/${theme.current.id}/download`, download: "" }, "Download"), linkButton("Upload new version", "/appearance/themes/upload"));
+  if (state.owner) actions.push(h("a", { class: "btn2", href: `${apiConfig.base}${API}/versions/${theme.current.id}/download` }, "Download"), linkButton("Upload new version", "/appearance/themes/upload"));
   const pills = h("span", { class: "tu-pills" }, h("span", { class: ["pill", "pill-info"] }, "Uploaded"), active ? h("span", { class: ["pill", "pill-ok"] }, "Active") : null);
   const main = h("div", { class: "tu-main" }, previewGroup(state), versionsGroup(state), scriptsGroup(state));
   const aside = h("aside", { class: ["tu-aside", "tu-aside-groups"] }, aboutGroup(state), deleteGroup(state));

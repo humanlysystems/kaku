@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { writeArchive } from "../src/api/export";
-import { call, signedInAs } from "./helpers";
+import { call, publishEntry, signedInAs } from "./helpers";
 import { paragraph, photo, stored } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -90,7 +90,7 @@ describe("export", () => {
     });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      await writeArchive(env, stream.getWriter());
+      await writeArchive(env, stream.getWriter(), () => Promise.resolve());
       const line = logged.mock.calls.map(([message]) => String(message)).find((message) => message.includes("export_cut_short"));
       expect(line).toBeTruthy();
       expect(JSON.parse(line!)).toMatchObject({ event: "export_cut_short", stage: "menus", files: 1, message: "download cancelled" });
@@ -99,8 +99,50 @@ describe("export", () => {
     }
   });
 
-  it("is for owners only", async () => {
-    const cookie = await signedInAs("export-editor@site.example", "editor");
-    expect((await call("/ctrl/api/export", { cookie })).status).toBe(403);
+  it("holds an entry's comments with their threads and states, and nothing of a deleted one", async () => {
+    const cookie = await signedInAs("export-comments@site.example", "owner");
+    const id = await publishEntry(cookie, "post", "talked-about");
+    const quiet = await publishEntry(cookie, "post", "quiet");
+    const add = (key: string, parent: string | null, status: string, minute: number) =>
+      env.DB.prepare("INSERT INTO comments (id, entry_id, parent_id, depth, name, email, email_hash, body, status, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?, 'secret-hash', ?, ?, ?, 'secret-hash')")
+        .bind(key, id, parent, parent ? 1 : 0, `Name ${key}`, `${key}@reader.example`, `Text ${key}`, status, `2026-12-20T10:0${minute}:00.000Z`);
+    await env.DB.batch([add("first", null, "deleted", 1), add("answer", "first", "approved", 2), add("held", null, "waiting", 3), add("junk", null, "spam", 4)]);
+
+    const files = unzip(new Uint8Array(await (await call("/ctrl/api/export", { cookie })).arrayBuffer()));
+    const text = new TextDecoder().decode(files.get("comments/posts/talked-about.json"));
+    const { entry, comments } = JSON.parse(text) as { entry: object; comments: object[] };
+    expect(entry).toEqual({ type: "post", title: "Title talked-about", path: "/talked-about" });
+    const said = (key: string, replyTo: string | null, status: string, minute: number) => ({ id: key, replyTo, name: `Name ${key}`, email: `${key}@reader.example`, text: `Text ${key}`, status, createdAt: `2026-12-20T10:0${minute}:00.000Z` });
+    expect(comments).toEqual([{ ...said("first", null, "deleted", 1), name: "", email: null, text: "" }, said("answer", "first", "approved", 2), said("held", null, "waiting", 3), said("junk", null, "spam", 4)]);
+    expect(text).not.toContain("secret-hash");
+    expect(files.has("entries/posts/quiet.html")).toBe(true);
+    expect(files.has("comments/posts/quiet.json"), quiet).toBe(false);
+  });
+
+  it("stops part way once its owner has signed out", async () => {
+    const cookie = await signedInAs("export-leaves@site.example", "owner");
+    await publishEntry(cookie, "post", "not-for-others");
+    const response = await call("/ctrl/api/export", { cookie });
+    const reader = response.body!.getReader();
+    await reader.read();
+    expect((await call("/ctrl/api/auth/logout", { cookie, body: {} })).ok).toBe(true);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let received = "";
+    const readOn = async () => {
+      for (let part = await reader.read(); !part.done; part = await reader.read()) received += new TextDecoder("latin1").decode(part.value);
+    };
+    await expect(readOn()).rejects.toThrow();
+    expect(received).not.toContain("not-for-others");
+    logged.mockRestore();
+  });
+
+  it("is for owners who signed in lately, and says so before the download starts", async () => {
+    const editor = await signedInAs("export-editor@site.example", "editor");
+    for (const path of ["/ctrl/api/export", "/ctrl/api/export/check"]) expect((await call(path, { cookie: editor })).status, path).toBe(403);
+    const owner = await signedInAs("export-late@site.example", "owner");
+    expect((await call("/ctrl/api/export/check", { cookie: owner })).status).toBe(200);
+    await env.DB.prepare("UPDATE sessions SET authenticated_at = '2026-01-01T00:00:00.000Z' WHERE user_id = (SELECT id FROM users WHERE email = 'export-late@site.example')").run();
+    const late = await call("/ctrl/api/export/check", { cookie: owner });
+    expect([late.status, ((await late.json()) as { error: string }).error]).toEqual([(await call("/ctrl/api/export", { cookie: owner })).status, expect.stringMatching(/sign/)]);
   });
 });

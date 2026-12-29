@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { expect, test, toast, visit, visitorDoesNotSee, visitorSees } from "./site";
+import type { Browser, Page } from "playwright/test";
+import { expect, expectTheme, test, toast, visit, visitorDoesNotSee, visitorSees } from "./site";
 
 interface ThemeManifest {
   defaultMode: string;
@@ -13,7 +14,28 @@ const themesFolder = new URL("../themes/", import.meta.url);
 const names = readdirSync(themesFolder).filter((name) => existsSync(new URL(`${name}/templates`, themesFolder)));
 const manifestOf = (theme: string) => JSON.parse(readFileSync(new URL(`${theme}/theme.json`, themesFolder), "utf8")) as ThemeManifest;
 
-const themeOf = async (origin: string) => /data-theme="([^"]+)"/.exec(await visit(origin, "/"))?.[1];
+const READ_BEFORE = ["/", "/blog", "/bread", "/search?q=bread"];
+const etagOf = async (visitor: Page, address: string) => (await visitor.request.get(address)).headers().etag ?? "";
+
+/** Someone signed out, in a browser of their own, who has read these pages before anything changes. */
+async function visitorWhoReadTheSite(browser: Browser, origin: string): Promise<{ visitor: Page; etags: Map<string, string>; close: () => Promise<void> }> {
+  const context = await browser.newContext();
+  const visitor = await context.newPage();
+  const etags = new Map<string, string>();
+  for (const path of READ_BEFORE) {
+    await visitor.goto(origin + path);
+    etags.set(path, await etagOf(visitor, origin + path));
+  }
+  return { visitor, etags, close: () => context.close() };
+}
+
+/** Presses Use this theme on a card, saves, and waits until the admin says visitors get it. */
+async function useTheme(page: Page, origin: string, label: string, card = `${label} theme`): Promise<void> {
+  await page.goto(`${origin}/ctrl/appearance`);
+  await page.getByRole("article", { name: card, exact: true }).getByRole("button", { name: "Use this theme" }).click();
+  await page.locator(".ap-save-bar").getByRole("button", { name: "Save changes" }).click();
+  await toast(page, `Your site now uses ${label}.`);
+}
 
 test("home page blocks are removed and put in another order", async ({ site, admin, page }) => {
   await admin.write({ type: "post", title: "Bread" });
@@ -58,7 +80,8 @@ test("a menu item is added, moved and removed", async ({ site, admin, page }) =>
 
 test("a colour change reaches the site when it is saved, not before", async ({ site, page, admin }) => {
   await page.goto(`${admin.origin}/ctrl/appearance/style`);
-  await page.getByRole("radio", { name: "Green" }).check({ force: true });
+  await page.locator('.st-grid [data-swatch="accent"]').click();
+  await page.getByRole("button", { name: "Green", exact: true }).click();
   const accentNow = async () => {
     const sheets = [...(await visit(site.origin, "/")).matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]!);
     return /--accent:(#[0-9a-f]{6})/i.exec((await Promise.all(sheets.map((sheet) => visit(site.origin, sheet)))).join("\n"))?.[1];
@@ -73,32 +96,111 @@ test("a colour change reaches the site when it is saved, not before", async ({ s
 test("the preview shows unsaved choices and the site keeps its own", async ({ site, admin, page }) => {
   await admin.write({ type: "post", title: "Bread" });
   await page.goto(`${site.origin}/ctrl/appearance/style`);
-  await page.getByRole("radio", { name: "Dark" }).check({ force: true });
+  await page.getByRole("radio", { name: "Dark", exact: true }).check({ force: true });
   await page.getByRole("link", { name: "Themes" }).click();
   await page.getByRole("link", { name: "Preview Minimal" }).click();
   await expect(page.frameLocator("iframe").locator("html")).toHaveAttribute("data-mode", "dark");
   expect(await visit(site.origin, "/")).not.toContain('data-mode="dark"');
 });
 
+test("two tabs each preview their own unsaved changes, and a quick walk through themes ends on the last one", async ({ site, admin, page, context }) => {
+  await admin.write({ type: "post", title: "Bread" });
+  const second = await context.newPage();
+  const footers = [[page, "Footer of the first tab"], [second, "Footer of the second tab"]] as const;
+  for (const [tab, footer] of footers) {
+    await tab.goto(`${site.origin}/ctrl/appearance/menus`);
+    await tab.getByLabel("Footer text").fill(footer);
+    await tab.getByRole("link", { name: "Themes" }).click();
+    await tab.getByRole("link", { name: "Preview Minimal" }).click();
+    await expect(tab.frameLocator(".tp-frame").getByText(footer)).toBeVisible();
+  }
+  // The first tab's preview is asked for again after the second tab sent its own.
+  await page.locator(".tp-page").selectOption("/blog");
+  await expect(page.frameLocator(".tp-frame").getByText("Footer of the first tab")).toBeVisible();
+
+  // The first theme's page is still on its way when the next is chosen, and must not land in the last one's frame.
+  await page.route("**/theme-preview/night*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.continue().catch(() => undefined);
+  });
+  const themes = page.getByRole("navigation", { name: "Theme to preview" });
+  for (const label of ["Night", "Satori", "Iki"]) await themes.getByRole("link", { name: label, exact: true }).click();
+  const shown = () => page.frameLocator(".tp-frame").locator("html").getAttribute("data-theme");
+  await expect.poll(shown).toBe("iki");
+  await page.waitForTimeout(900);
+  expect(await shown()).toBe("iki");
+  await expect(page.getByText("Previewing Iki")).toBeVisible();
+  await page.goBack();
+  await expect.poll(shown).toBe("satori");
+});
+
 test("going from one theme to another and back brings the first one's settings back", async ({ site, admin, page }) => {
   await admin.write({ type: "post", title: "Bread" });
   await page.goto(`${site.origin}/ctrl/appearance/style`);
-  await page.getByRole("radio", { name: "Green" }).check({ force: true });
+  await page.locator('.st-grid [data-swatch="accent"]').click();
+  await page.getByRole("button", { name: "Green", exact: true }).click();
   await page.getByRole("button", { name: "Save changes" }).first().click();
   const stored = async () => (await admin.send<{ settings: { appearance: Record<string, unknown> } }>("GET", "/settings")).settings.appearance;
   await expect.poll(async () => (await stored()).accent).not.toBe(manifestOf("minimal").accents[0]);
   const first = await stored();
-  const use = async (label: string) => {
-    await page.goto(`${site.origin}/ctrl/appearance`);
-    await page.getByRole("button", { name: `Use this theme: ${label}` }).click();
-    await page.locator(".ap-save-bar").getByRole("button", { name: "Save changes" }).click();
-    await toast(page, `Your site now uses ${label}.`);
-  };
-  await use("Night");
+  await useTheme(page, site.origin, "Night");
   expect((await stored()).accent).not.toBe(first.accent);
-  await expect.poll(() => themeOf(site.origin)).not.toBe("minimal");
-  await use("Minimal");
+  await useTheme(page, site.origin, "Minimal");
   expect(await stored()).toEqual(first);
+});
+
+test("a visitor who read the site before gets each theme as soon as the admin says it is on", async ({ site, admin, page, browser }) => {
+  await admin.write({ type: "post", title: "Bread" });
+  await visitorSees(site.origin, "/bread", "Bread");
+  const { visitor, etags, close } = await visitorWhoReadTheSite(browser, site.origin);
+  const starter = await admin.send<{ version: { id: string; key: string } }>("POST", "/appearance/themes/check?filename=starter.zip", readFileSync(new URL("../public/_kaku/starter-theme.zip", import.meta.url)), { "Content-Type": "application/octet-stream" });
+  await admin.send("POST", `/appearance/themes/versions/${starter.version.id}/install`, {});
+
+  const looks = [await expectTheme(visitor, "minimal")];
+  // Nothing here waits for the site or asks twice: the first answer after the message has to be right.
+  for (const [label, theme, card] of [["Night", "night"], ["Minimal", "minimal"], ["Dashline", "dashline"], ["Minimal", starter.version.key, "Minimal theme, uploaded"]] as const) {
+    await useTheme(page, site.origin, label, card);
+    for (const path of READ_BEFORE) {
+      const known = await visitor.request.get(site.origin + path, { headers: { "If-None-Match": etags.get(path)! } });
+      expect(known.status(), `${path} in ${theme}, asked for with the ETag of the theme before`).toBe(200);
+      etags.set(path, known.headers().etag ?? "");
+      await visitor.goto(site.origin + path);
+      const look = await expectTheme(visitor, theme);
+      if (path === "/") looks.push(look);
+    }
+    await visitor.reload();
+    await expectTheme(visitor, theme);
+  }
+  const [first, night, back, dashline] = looks;
+  expect(back).toEqual(first);
+  expect(night!.ground).not.toBe(first!.ground);
+  expect(dashline).not.toEqual(first);
+  await close();
+});
+
+test("a page of the theme before, or with its stylesheet, does not pass for a switched one", async ({ site, admin, page, browser }) => {
+  await admin.write({ type: "post", title: "Bread" });
+  await visitorSees(site.origin, "/bread", "Bread");
+  const { visitor, close } = await visitorWhoReadTheSite(browser, site.origin);
+  const home = `${site.origin}/`;
+  const sheetOf = (html: string) => /<link rel="stylesheet" href="([^"]+)"/.exec(html)![1]!;
+  const earlier = await visit(site.origin, "/");
+  const earlierStyles = await visit(site.origin, sheetOf(earlier));
+  await useTheme(page, site.origin, "Night");
+
+  await visitor.route(home, (route) => route.fulfill({ contentType: "text/html", body: earlier }));
+  await visitor.goto(home);
+  await expect(expectTheme(visitor, "night")).rejects.toThrow(/minimal/);
+  await visitor.unroute(home);
+
+  const sheet = site.origin + sheetOf(await visit(site.origin, "/"));
+  await visitor.route(sheet, (route) => route.fulfill({ contentType: "text/css", body: earlierStyles }));
+  await visitor.goto(home);
+  await expect(expectTheme(visitor, "night")).rejects.toThrow(/minimal/);
+  await visitor.route(sheet, (route) => route.fulfill({ status: 404, body: "" }));
+  await visitor.goto(home);
+  await expect(expectTheme(visitor, "night")).rejects.toThrow(/none/);
+  await close();
 });
 
 // What only a browser can tell: that each layout of each theme fits its screen and shows its pictures. Which details a

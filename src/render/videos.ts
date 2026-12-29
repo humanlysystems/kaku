@@ -23,7 +23,9 @@ export function videosInBody(body: Node): VideoServices {
 }
 
 /** A stored body that names neither service cannot embed one, so most are never read here. */
-const videosInStoredBody = (stored: string): VideoServices => (/youtu|vimeo/i.test(stored) ? videosInBody(readBody(stored)) : { youtube: false, vimeo: false });
+export const videosInStoredBody = (stored: string): VideoServices => (/youtu|vimeo/i.test(stored) ? videosInBody(readBody(stored)) : { youtube: false, vimeo: false });
+
+export const NO_VIDEOS: VideoServices = { youtube: false, vimeo: false };
 
 export const mergeVideos = (left: VideoServices, right: VideoServices): VideoServices => ({ youtube: left.youtube || right.youtube, vimeo: left.vimeo || right.vimeo });
 
@@ -32,4 +34,4 @@ export const publishedVideos = (publications: readonly Pick<PublicationData, "ty
   publications
     .filter((publication) => hasOwnPage({ type: publication.type, fields: parseFields(publication.fields_json) }))
     .map((publication) => videosInStoredBody(publication.body_json))
-    .reduce(mergeVideos, { youtube: false, vimeo: false });
+    .reduce(mergeVideos, NO_VIDEOS);

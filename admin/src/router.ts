@@ -283,6 +283,8 @@ export function interceptLinks(root: HTMLElement): void {
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || !(url.pathname === router.base || url.pathname.startsWith(`${router.base}/`))) return;
+    // A file the server answers with, such as a theme's zip: the browser downloads it.
+    if (url.pathname.startsWith(`${router.base}/api/`)) return;
     event.preventDefault();
     void navigate(url.pathname.slice(router.base.length) + url.search || "/");
   });

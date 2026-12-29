@@ -5,11 +5,10 @@
 
 import { PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
-import { nowIso } from "../lib/time";
+import { isoBefore, nowIso } from "../lib/time";
 import type { MenuLink } from "../render/types";
 import type { PublicSettings } from "../render/input";
 import type { SettingsGroup } from "../db/settings";
-import { forgetPointer } from "./pointer";
 
 export type SiteOp =
   // `keepsSchedule`: the live copy changed by itself (an import's Try again), and changes that wait for their time still do.
@@ -19,7 +18,8 @@ export type SiteOp =
   | { kind: "cancel_schedule"; entryId: string; revision: number }
   | { kind: "due_publish"; entryId: string; publicationId: string; revision: number }
   // `groups` and `locations` name what the save changed; operations recorded without them replace everything.
-  | { kind: "settings"; settings: PublicSettings; adminPath: string; groups?: SettingsGroup[] }
+  // A save of the whole Appearance screen carries the menus it changed too, so no build shows a part of it.
+  | { kind: "settings"; settings: PublicSettings; adminPath: string; groups?: SettingsGroup[]; menus?: Partial<Record<"header" | "footer", MenuLink[]>> }
   | { kind: "menus"; menus: { header: MenuLink[]; footer: MenuLink[] }; locations?: ("header" | "footer")[] }
   | { kind: "make_live"; siteVersionId: string }
   // A comment on this post was approved, replied to, deleted or erased. Comments are read fresh at
@@ -29,7 +29,7 @@ export type SiteOp =
   // operation only asks for a build that redraws their posts, their author page and the feeds.
   | { kind: "profile"; userId: string }
   // A file's alt text changed. The build reads every file's text fresh, like comments, so the operation only asks for one.
-  | { kind: "media"; mediaId: string }
+  | { kind: "media"; mediaId: string; /** The picture's size was put right, rather than its alt text changed. */ isSize?: true }
   // A redirect added by hand or by an import (`to` set), or removed (`to` null).
   | { kind: "redirect"; from: string; to: string | null }
   // An entry's address-change redirect removed in Settings › Reading; the old address then answers 404.
@@ -68,6 +68,12 @@ const SHARED_JOB_KINDS: ReadonlySet<SiteOp["kind"]> = new Set(["comments", "medi
  * build, not one each. Once that job is building, the next comment change gets a job of its own.
  */
 const NO_WAITING_JOB_OF_KIND = "NOT EXISTS (SELECT 1 FROM publish_jobs waiting JOIN site_ops waiting_op ON waiting_op.seq = waiting.op_seq WHERE waiting.status = 'waiting' AND waiting_op.kind = ?)";
+
+/** The jobs that draw the site again after an update of Kaku (src/publisher/serve.ts, requestRedraw). */
+export const IS_REDRAW_SQL = "idempotency_key LIKE 'redraw:%'";
+
+/** The pause before a job with this many failed attempts is tried again. */
+export const retryAfterMs = (attempts: number): number => PUBLISH.retryAfterMs[Math.min(Math.max(attempts, 1), PUBLISH.retryAfterMs.length) - 1]!;
 
 export interface Guard {
   /** A condition the batch's earlier statement made true, such as the entry carrying a new save id. */
@@ -113,6 +119,19 @@ export function recordOp(db: D1Database, op: SiteOp, idempotencyKey: string, use
   return { statements, jobId };
 }
 
+/**
+ * Two versions of Kaku answer side by side during a gradual deployment, and each finds the other's pages.
+ * A few redraws are enough for a deploy that reaches everywhere at its own pace; more would never end.
+ */
+const REDRAWS_ALLOWED_SQL = "(SELECT COUNT(*) FROM publish_jobs WHERE idempotency_key LIKE 'redraw:%' AND created_at > ?) < ?";
+
+/** Asks for the site to be built again as it is published, once for each `reason`. Answers the job, or null when it was asked for before or too often. */
+export async function recordRedraw(db: D1Database, reason: string): Promise<string | null> {
+  const { statements, jobId } = recordOp(db, { kind: "rebuild" }, `redraw:${reason}`, null, { sql: REDRAWS_ALLOWED_SQL, binds: [isoBefore(PUBLISH.redrawWindowMs), PUBLISH.redrawsPerWindow] });
+  const results = await db.batch(statements);
+  return results.at(-1)?.meta.changes ? jobId : null;
+}
+
 export interface PublishMessage {
   jobId: string;
 }
@@ -146,10 +165,7 @@ export async function sendJob(env: Env, jobId: string | null): Promise<void> {
 export async function sendJobAndWait(env: Env, jobId: string | null): Promise<boolean> {
   if (!jobId) return false;
   try {
-    if (!(await publisherStub(env).whenLive(jobId, PUBLISH.liveWaitMs))) return false;
-    // The Publisher drops its own location's copy only; the next page from here is the new one.
-    await forgetPointer(env);
-    return true;
+    return await publisherStub(env).whenLive(jobId, PUBLISH.liveWaitMs);
   } catch (error) {
     console.error(JSON.stringify({ message: "waiting for the publisher failed", jobId, error: String(error) }));
     await sendJob(env, jobId);

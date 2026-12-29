@@ -4,6 +4,8 @@
 // stay while a kept site version was built with it, so Make live brings that version back whole.
 
 import { FONT_LIMITS } from "../config";
+import type { SettingsGroups } from "../db/settings";
+import { fontFamiliesOf } from "../render/style-variables";
 
 export const FONT_STYLES = ["regular", "italic", "bold"] as const;
 export type FontStyle = (typeof FONT_STYLES)[number];
@@ -18,9 +20,15 @@ export interface UploadedFont {
   bytes: number;
 }
 
-/** The uploaded fonts a site's heading and body fonts name, the only ones a site version draws. */
-export const fontsInUse = (fonts: readonly UploadedFont[], appearance: { headingFont: string; bodyFont: string }): UploadedFont[] =>
-  fonts.filter((font) => font.family === appearance.headingFont || font.family === appearance.bodyFont);
+type FontChoices = Pick<SettingsGroups["appearance"], "headingFont" | "bodyFont" | "styles">;
+
+export { fontFamiliesOf };
+
+/** The uploaded fonts a site's style names, the only ones a site version draws. */
+export function fontsInUse(fonts: readonly UploadedFont[], appearance: FontChoices): UploadedFont[] {
+  const families = new Set(fontFamiliesOf(appearance));
+  return fonts.filter((font) => families.has(font.family));
+}
 
 /** What @font-face needs for one style: the weight and slant it stands for. */
 export const FACE_OF: Record<FontStyle, { weight: number; style: "normal" | "italic" }> = {

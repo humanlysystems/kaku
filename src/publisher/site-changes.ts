@@ -17,6 +17,25 @@ import { recordOp, type RecordedOp } from "./ops";
  */
 const PUBLISHED_GROUPS: ReadonlySet<SettingsGroup> = new Set(["general", "reading", "seo", "appearance", "security", "email", "integrations", "privacy"]);
 
+/** What one save of the Appearance screen changed. A part it left alone is absent. */
+export interface AppearanceChange extends Partial<Pick<SettingsGroups, "appearance" | "reading">> {
+  menus: Partial<Record<"header" | "footer", MenuLink[]>>;
+}
+
+/** One operation for everything a save of the Appearance screen changed, so visitors get all of it in one site version. */
+export async function appearanceChange(db: D1Database, { menus, ...groups }: AppearanceChange, userId: string): Promise<RecordedOp> {
+  const locations = Object.keys(menus) as ("header" | "footer")[];
+  // A save of one menu alone is recorded as the Menus endpoint records it, so the list of site versions names it.
+  if (!Object.keys(groups).length && locations.length === 1) return menusChange(db, locations[0]!, menus[locations[0]!]!, userId);
+  const { security, email, integrations, general, reading, seo, appearance, privacy } = { ...(await readAllSettings(db)), ...groups };
+  return recordOp(
+    db,
+    { kind: "settings", settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations), privacy }, adminPath: security.adminPath, groups: Object.keys(groups) as SettingsGroup[], ...(locations.length ? { menus } : {}) },
+    `settings:${randomId()}`,
+    userId,
+  );
+}
+
 export async function settingsChange<G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string, alsoChanged: Partial<SettingsGroups> = {}): Promise<RecordedOp> {
   if (!PUBLISHED_GROUPS.has(group)) return { statements: [], jobId: null };
   const next = { ...(await readAllSettings(db)), ...alsoChanged, [group]: value } as SettingsGroups;

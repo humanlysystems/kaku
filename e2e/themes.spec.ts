@@ -8,9 +8,27 @@ import { type Admin, test } from "./site";
 
 const THEMES_FOLDER = new URL("../themes/", import.meta.url);
 const THEMES = readdirSync(THEMES_FOLDER).filter((name) => existsSync(new URL(`${name}/templates`, THEMES_FOLDER))).sort();
-const WIDTHS = [320, 390, 640, 768, 900, 1024, 1280];
-const PAGES = ["", "/walking-the-ridge", "/blog"];
-const GROUPS = 3;
+// 640 is also a 1280 pixel window at 200% zoom.
+const WIDTHS = [320, 375, 390, 640, 768, 900, 1024, 1280];
+const PAGES = ["", "/walking-the-ridge", "/blog", "/everything-at-once", "/tide-tables", "/tag/walks", "/search"];
+const GROUPS = 6;
+/** A post with no picture, one word longer than a phone is wide in its title, and every kind of block. */
+const LONG_TITLE = "Everything at once: Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft and what the ferries taught us about patience";
+const text = (words: string, marks?: object[]) => ({ type: "text", text: words, ...(marks ? { marks } : {}) });
+const paragraph = (...content: object[]) => ({ type: "paragraph", content });
+const heading = (level: number, words: string) => ({ type: "heading", attrs: { level }, content: [text(words)] });
+const LONG_ADDRESS = `https://example.com/${"a-very-long-path/".repeat(8)}`;
+const EVERY_BLOCK = {
+  type: "doc",
+  content: [
+    paragraph(text("Read "), text(LONG_ADDRESS, [{ type: "link", attrs: { href: LONG_ADDRESS } }]), text(" or "), text("const answer = await fetchEverythingAtOnce(withAVeryLongName);", [{ type: "code" }]), text(".")),
+    ...["Before the tide", "On the water", "Before the tide"].flatMap((name) => [heading(2, name), heading(3, `${name}, in detail`), paragraph(text("Cold hands, clear light. ".repeat(12)))]),
+    { type: "code_block", content: [text(`const line = "${"long ".repeat(60)}";`)] },
+    { type: "blockquote", content: [paragraph(text("Wait for the second bell."))] },
+    { type: "bullet_list", content: [{ type: "list_item", content: [paragraph(text("Bread"))] }, { type: "list_item", content: [paragraph(text("Rope"))] }] },
+    { type: "table", content: ["table_header", "table_cell"].map((cell) => ({ type: "table_row", content: ["Harbour", "First ferry of the morning", "Last ferry of the evening", "Notes for walkers"].map((words) => ({ type: cell, content: [paragraph(text(words))] })) })) },
+  ],
+};
 /** The mocks of these two put the site's name between the menu and the search. */
 const NAME_IN_THE_MIDDLE = ["front-page", "iki"];
 
@@ -20,6 +38,8 @@ async function writeSite(admin: Admin, drawing: Page, coverColours = "#fff,#345"
   for (const [title, category] of [["Walking the ridge", "Outdoors"], ["Bread for beginners", "Home"], ["Notes on slow mornings", null]]) {
     await admin.write({ type: "post", title: title!, excerpt: "Cold hands, clear light.", cover_media_id: cover, tags: ["Walks"], ...(category ? { category } : {}) });
   }
+  await admin.write({ type: "post", title: LONG_TITLE, slug: "everything-at-once", tags: ["Walks", "Donaudampfschifffahrt"], body_json: JSON.stringify(EVERY_BLOCK) });
+  await admin.write({ type: "project", title: "Tide tables", slug: "tide-tables", excerpt: "Times for the small harbours.", body_json: JSON.stringify(EVERY_BLOCK), fields: { ownPage: true } });
   await admin.settings("general", { title: "Paper Boats", tagline: "Small walks and slow bread" });
   await admin.send("PUT", "/menus/header", { items: [{ label: "Blog", url: "/blog" }, { label: "Walks", url: "/tag/walks" }] });
 }

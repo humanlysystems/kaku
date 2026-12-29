@@ -3,7 +3,7 @@
 <div class="sheets">
 <div class="sheet"><div class="sheet-meta">{{#if entry.pinned}}<p>Pinned post</p>{{/if}}{{#if entry.category}}<p>{{entry.category.name}}</p>{{/if}}<p>{{#if entry.authorProfile}}<a class="post-author" href="{{entry.authorProfile.url}}">{{entry.authorProfile.name}}</a>, {{else}}{{#if entry.author}}<span class="post-author">{{entry.author}}</span>, {{/if}}{{/if}}<time datetime="{{entry.publishedAt}}">{{date entry.publishedAt}}</time>{{#if site.showReadingTime}}, {{entry.readingMinutes}} min read{{/if}}</p></div><span class="rule"></span>{{#if share.underTitle}}{{> kaku/share}}{{/if}}
 {{#if entry.coverInline}}<figure class="cover-inline"><span class="shot"><img src="{{entry.cover.url}}" alt="{{entry.cover.alt}}"{{#if entry.cover.hasSize}} width="{{entry.cover.width}}" height="{{entry.cover.height}}"{{/if}}{{#if entry.cover.srcset}} srcset="{{entry.cover.srcset}}" sizes="(min-width: 700px) 620px, 100vw"{{/if}} fetchpriority="high" decoding="async"></span>{{#if entry.coverCaption}}<figcaption class="cover-caption">{{entry.coverCaption}}</figcaption>{{/if}}</figure>{{/if}}
-<div class="prose has-drop-cap">{{entry.html}}</div>
+{{> kaku/contents}}<div class="prose has-drop-cap">{{entry.html}}</div>
 <footer class="sheet-foot">{{#if support}}<p class="support"><a class="support-link support-{{support.provider}}" href="{{support.url}}" rel="noopener">{{support.buttonText}}</a></p>{{/if}}{{#if entry.tags}}<ul class="tags" aria-label="Tags">{{#each entry.tags}}<li><a href="{{url}}">{{label}}</a></li>{{/each}}</ul>{{/if}}{{#if share.belowPost}}{{> kaku/share}}{{/if}}{{#if entry.authorProfile.showBox}}{{> author-box}}{{/if}}{{> kaku/newsletter}}</footer></div>
 {{#if comments}}
 <div class="sheet comments-sheet">{{> kaku/comments}}</div>

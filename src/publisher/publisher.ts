@@ -6,23 +6,27 @@
 // cleaning) with a runner id and a lease in this object's storage, and checks it between its steps,
 // always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there.
 
-import { version as KAKU_VERSION } from "../../package.json";
 import { DurableObject } from "cloudflare:workers";
-import { DAY_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
+import { DAY_MS, HOUR_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
+import { type DraftRef, readAppearanceDraft } from "../db/appearance-drafts";
 import { LAST_ERASE_KEY } from "../db/site-state";
 import { type FontStyle, fontKey, fontsInUse } from "../fonts/fonts";
 import type { BuildInput } from "../render/input";
-import { publishedVideos, type VideoServices } from "../render/videos";
-import { assetLoader, buildVersion, listedKeys, readBuildInput, readStoredInput, readVersionList } from "./build";
+import type { VideoServices } from "../render/videos";
+import { assetLoader, listedKeys, objectStore, readBuildSource, readStoredInput, readVersionList, storeVersion } from "./build";
+import { drawSite } from "./draw";
+import { DrawnFiles } from "./drawn";
 import { APPLIED_GROUPS_SQL, GROUP_IN_PROGRESS_SQL, HELD_FROM_SQL } from "./holds";
-import type { SiteOp } from "./ops";
-import { forgetPointer, POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
+import { changesInTheme } from "./look";
+import { IS_REDRAW_SQL, recordRedraw, retryAfterMs, type SiteOp } from "./ops";
+import { RENDERER_REVISION } from "../../themes/revision.generated";
+import { POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
 import { applyOp, AWAITED_VERSIONS_SQL, settleEntries, WATERMARK_KEY, type StateReader } from "./state";
-import { fillSummaries } from "./summary";
+import { afterMakeLive, diffVersionLists, fillSummaries, type VersionDiff } from "./summary";
 import { versionFolder } from "../theme-upload/keys";
-import { deletePrefix } from "../theme-upload/store";
+import { deletePrefix, manifestForKey } from "../theme-upload/store";
 import { buildInputKey, OBJECT_PREFIX, versionListKey, type VersionList } from "./version";
 
 type PhaseName = "idle" | "building" | "switching" | "cleaning";
@@ -39,9 +43,17 @@ interface Activation {
   appliedSeq: number;
 }
 
+/** A switch under way: what the pointer names once it is made. */
+interface Switching extends Activation {
+  activationId: string;
+}
+
+const NOTHING_LISTED: VersionList = { id: "", paths: {}, redirects: {}, notFound: { key: "", type: "" } };
+
 const PHASE_KEY = "phase";
 const MAINTENANCE_KEY = "maintenance";
 const ACTIVATION_KEY = "activation";
+const SWITCHING_KEY = "switching";
 const DELETING_PREFIX = "deleting:";
 const RETIRED_PREFIX = "retired:";
 const VIDEOS_KEY = "videos";
@@ -50,6 +62,17 @@ const VIDEOS_KEY = "videos";
 interface SeenVideos extends VideoServices {
   changedAt?: string;
 }
+/** The look to draw ahead of its save (Publisher.prepare). A newer one takes its place. */
+const CANDIDATE_KEY = "candidate";
+interface Candidate {
+  id: string;
+  userId: string;
+  draft: DraftRef;
+  askedAt: number;
+  due: number;
+}
+/** The looks drawn in the last hour, and when each was asked for. */
+const PREPARED_KEY = "prepared-looks";
 const OPS_PER_RUN = 200;
 // Runs cut short in a row before the Publisher builds anyway, so a backlog that keeps growing past one
 // run's worth (a flood of approved comments, say) cannot hold every build back for good. A released
@@ -57,7 +80,10 @@ const OPS_PER_RUN = 200;
 const MAX_SHORT_RUNS_BEFORE_BUILD = 20;
 const SHORT_RUNS_KEY = "short-runs";
 const SWITCH_ATTEMPTS = 3;
-const RETRY_DELAY_MS = MINUTE_MS;
+/** Writes of the pointer before a build counts as failed. R2 takes one write of an object a second and refuses faster ones. */
+const POINTER_WRITES = 4;
+/** The wait before the second write; it doubles each time, and up to half of it again is added at random. */
+const POINTER_WRITE_PAUSE_MS = 500;
 const CLEANUP_DELETES_PER_RUN = 200;
 const CLEANUP_LIST_PAGE = 500;
 /** Site versions whose rows and files are being deleted. */
@@ -66,6 +92,14 @@ const DROPPED_VERSIONS_KEY = "dropped-versions";
 const VERSION_DELETE_BATCH = 500;
 /** Followed by a site version's ID: the old addresses its stored input has and its list does not answer. The input never changes. */
 const SILENT_ADDRESSES_PREFIX = "silent-addresses:";
+/** When the last sweep of stored objects ended. */
+const SWEPT_KEY = "objects-swept-at";
+/** The unheld addresses that redirected in a kept site version when the lists were last read. */
+const REDIRECTING_KEY = "redirecting-addresses";
+const ENDED_HOLD_SQL = `path_holds.holder_kind = 'publication' AND NOT EXISTS (SELECT 1 FROM entry_publications p WHERE p.id = path_holds.holder_id)
+  AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)`;
+const UNHELD_OWNER_SQL = `path_owners.owner_kind = 'entry' AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)
+  AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_owners.path)`;
 /** Stored inputs read for that per clean-up run. */
 const SILENT_ADDRESS_READS_PER_RUN = 200;
 const OBJECT_GRACE_MS = KEEP.siteVersionDays * DAY_MS;
@@ -113,6 +147,7 @@ export class Publisher extends DurableObject<Env> {
     if (!current.on) throw new Error("Turn on maintenance mode before raising the recovery number.");
     const next = { ...current, recoveryNumber: current.recoveryNumber + 1 };
     this.ctx.storage.kv.delete(ACTIVATION_KEY);
+    this.ctx.storage.kv.delete(SWITCHING_KEY);
     this.ctx.storage.kv.put(MAINTENANCE_KEY, next);
     return next;
   }
@@ -123,7 +158,34 @@ export class Publisher extends DurableObject<Env> {
    * an overdue one that the runtime lost would otherwise hold back every run after it.
    */
   async wake(): Promise<void> {
+    this.isAskedToRun = true;
     await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  /**
+   * What making `versionId` live would change, when it brings back these entries. Answered here because this object knows
+   * which of its pages are drawn already. It only reads, so a build under way goes on; null when the version is gone.
+   */
+  async makeLiveDiff(versionId: string, liveId: string | null, entryIds: string[]): Promise<VersionDiff | null> {
+    const target = await readStoredInput(this.env, versionId);
+    if (!target) return null;
+    const live = liveId ? await readStoredInput(this.env, liveId) : null;
+    const liveList = liveId ? await readVersionList(this.env, liveId) : null;
+    const shown = new Set(entryIds);
+    const restored = { ...target, entries: target.entries.filter((entry) => shown.has(entry.entryId)) };
+    return diffVersionLists(liveList, await afterMakeLive(this.env, restored, liveList, live, this.drawn().forComparing()));
+  }
+
+  /**
+   * Called when a visitor's page is listed and its object is not in storage. The page is drawn again under a new name,
+   * because a deletion that is still on its way could take the old one again.
+   */
+  async replaceMissing(key: string): Promise<void> {
+    if ((await this.maintenance()).on || !key.startsWith(OBJECT_PREFIX) || (await this.env.MEDIA.head(key))) return;
+    const name = key.slice(OBJECT_PREFIX.length);
+    if (this.objectName(name.split(".g")[0]!) === name) this.retire(key);
+    this.drawn().forgetKey(key);
+    if (await recordRedraw(this.env.DB, `missing:${name}`)) await this.wake();
   }
 
   /** Asks for a run, and answers whether the job is live, at the latest `waitMs` from now. A failed attempt ends the wait. */
@@ -140,6 +202,9 @@ export class Publisher extends DurableObject<Env> {
       await Promise.race([buildEnded, new Promise((resolve) => setTimeout(resolve, left))]);
     }
   }
+
+  /** Raised by wake, so drawing a look that is only tried makes way for a save. Held in memory: the alarm that wake sets outlasts it. */
+  private isAskedToRun = false;
 
   /** Requests waiting for a build to end. Held in memory: they last no longer than the request. */
   private waiting: (() => void)[] = [];
@@ -180,6 +245,64 @@ export class Publisher extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Draws the site in a look somebody is trying, once they stop at it, so that saving it finds the pages drawn. The look
+   * is the draft of an Appearance preview: when that is gone, so is this. Nothing goes live from here and nothing is
+   * trusted later: a build uses a page drawn here only when it plans the very same one.
+   */
+  async prepare(userId: string, draft: DraftRef): Promise<void> {
+    if ((await this.maintenance()).on) return;
+    const now = Date.now();
+    const due = now + PUBLISH.prepareAfterMs;
+    const [set, own] = [await this.ctx.storage.getAlarm(), this.ctx.storage.kv.get<Candidate>(CANDIDATE_KEY)?.due];
+    this.ctx.storage.kv.put<Candidate>(CANDIDATE_KEY, { id: randomId(), userId, draft, askedAt: now, due });
+    // A run that is set already looks for the candidate at its end; bringing a retry forward would use up its attempts.
+    if (set === null || set === own) await this.ctx.storage.setAlarm(due);
+  }
+
+  private candidate(): Candidate | undefined {
+    return this.ctx.storage.kv.get<Candidate>(CANDIDATE_KEY);
+  }
+
+  private async drawCandidate(runnerId: string): Promise<void> {
+    const candidate = this.candidate();
+    if (!candidate) return;
+    const isCurrent = () => this.candidate()?.id === candidate.id;
+    const drop = () => void (isCurrent() && this.ctx.storage.kv.delete(CANDIDATE_KEY));
+    const now = Date.now();
+    if (candidate.due > now) return this.ctx.storage.setAlarm(candidate.due);
+    const draft = now - candidate.askedAt < PUBLISH.prepareWithinMs ? await readAppearanceDraft(this.env.DB, candidate.userId, candidate.draft) : null;
+    if (!draft || !this.mayPrepare(candidate)) return drop();
+    try {
+      const source = await readBuildSource(this.env);
+      const { theme } = draft.appearance;
+      Object.assign(source.input, await changesInTheme(this.env.DB, source.input, theme, await manifestForKey(this.env.DB, theme), draft));
+      this.enter(runnerId, "building");
+      const drawn = this.drawn();
+      const over = Date.now() + PUBLISH.drawMs;
+      const objects = objectStore(this.env, (hash) => this.objectName(hash), (key) => drawn.isStored(key));
+      const isOver = () => this.isAskedToRun || !isCurrent() || Date.now() >= over;
+      const site = await drawSite({ source, loadAsset: assetLoader(this.env), memory: drawn, objects, checkRunner: () => this.check(runnerId), isOver, videosChangedAt: (videos) => this.videosDate(videos, source.input.builtAt, false) });
+      if (site) drop();
+    } catch (error) {
+      if (error instanceof LeaseLost) throw error;
+      // The save draws what is missing, and reports the failure if there is one.
+      console.error("Drawing a look ahead of its save failed", error);
+      drop();
+    }
+    if (this.candidate() && !this.isAskedToRun) await this.ctx.storage.setAlarm(Math.max(Date.now(), this.candidate()!.due));
+  }
+
+  /** Counts each look once, however many runs it takes. */
+  private mayPrepare(candidate: Candidate): boolean {
+    const hourAgo = Date.now() - HOUR_MS;
+    const counted = (this.ctx.storage.kv.get<Pick<Candidate, "id" | "askedAt">[]>(PREPARED_KEY) ?? []).filter(({ askedAt }) => askedAt > hourAgo);
+    if (counted.some(({ id }) => id === candidate.id)) return true;
+    if (counted.length >= PUBLISH.preparedPerHour) return false;
+    this.ctx.storage.kv.put(PREPARED_KEY, [...counted, { id: candidate.id, askedAt: candidate.askedAt }]);
+    return true;
+  }
+
   private phase(): Phase | undefined {
     return this.ctx.storage.kv.get<Phase>(PHASE_KEY);
   }
@@ -214,6 +337,7 @@ export class Publisher extends DurableObject<Env> {
   }
 
   private async run(runnerId: string): Promise<void> {
+    this.isAskedToRun = false;
     this.resolveUnansweredDeletions();
     await this.reconcileActivation();
     const { applied, more } = await this.applyPendingOps(runnerId);
@@ -231,7 +355,11 @@ export class Publisher extends DurableObject<Env> {
     this.ctx.storage.kv.put<number>(SHORT_RUNS_KEY, defer ? shortRuns : 0);
     const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
     try {
-      if (jobs.length > 0) await this.buildAndSwitch(runnerId, applied);
+      if (jobs.length > 0 && !(await this.buildAndSwitch(runnerId, applied))) {
+        // The next run reads the site afresh, so a change made meanwhile is in it, and draws only what is left.
+        await this.ctx.storage.setAlarm(Date.now());
+        return;
+      }
       this.tellWaiting();
       // Clean-up reads every kept site version, and a job that came during the build does not wait for it: the last run does it.
       if (!(await this.hasLaterJob())) await this.cleanUp(runnerId);
@@ -244,6 +372,7 @@ export class Publisher extends DurableObject<Env> {
     // Jobs that arrived while this run was building or cleaning up get their own run straight away.
     // A group stopped short of its end by a newer hold waits for that hold's release job, not a timer.
     if (!(inGroup && !more) && (await this.hasLaterJob())) await this.ctx.storage.setAlarm(Date.now());
+    else if (!this.isAskedToRun) await this.drawCandidate(runnerId);
   }
 
   /** Whether a job waits for a run. Jobs of held operations wait for the hold's release, which sends a job of its own. */
@@ -293,52 +422,98 @@ export class Publisher extends DurableObject<Env> {
     return object ? { pointer: (await object.json()) as LivePointer, etag: object.etag } : { pointer: EMPTY_POINTER, etag: null };
   }
 
-  /** Adds when the video services that pages embed last changed, so an unrelated edit never moves the policy's date. */
-  private withVideosDate(input: BuildInput): BuildInput {
-    const { youtube, vimeo } = publishedVideos(input.entries);
+  /** When the video services that pages embed last changed, so an unrelated edit never moves the policy's date. */
+  private videosDate({ youtube, vimeo }: VideoServices, builtAt: string, isForVisitors = true): string | undefined {
     const seen = this.ctx.storage.kv.get<SeenVideos>(VIDEOS_KEY) ?? { youtube: false, vimeo: false };
-    const changed = seen.youtube !== youtube || seen.vimeo !== vimeo;
-    const now: SeenVideos = changed ? { youtube, vimeo, changedAt: input.builtAt } : seen;
-    if (changed) this.ctx.storage.kv.put(VIDEOS_KEY, now);
-    return now.changedAt ? { ...input, videosChangedAt: now.changedAt } : input;
+    if (seen.youtube === youtube && seen.vimeo === vimeo) return seen.changedAt;
+    if (isForVisitors) this.ctx.storage.kv.put<SeenVideos>(VIDEOS_KEY, { youtube, vimeo, changedAt: builtAt });
+    return builtAt;
   }
 
-  private async buildAndSwitch(runnerId: string, applied: number): Promise<void> {
+  /** What builds have drawn. Made when a run needs it: the first one makes its tables. */
+  private drawn(): DrawnFiles {
+    return new DrawnFiles(this.ctx.storage.sql);
+  }
+
+  /** Answers false when the run was over before every page was drawn; nothing went live then. */
+  private async buildAndSwitch(runnerId: string, applied: number): Promise<boolean> {
     const db = this.env.DB;
     const now = nowIso();
     await db.prepare("UPDATE publish_jobs SET status = 'building', lease_until = ?, updated_at = ? WHERE status = 'waiting' AND op_seq <= ?").bind(new Date(Date.now() + PUBLISH.jobLeaseMs).toISOString(), now, applied).run();
+    const over = Date.now() + PUBLISH.drawMs;
     for (let attempt = 1; attempt <= SWITCH_ATTEMPTS; attempt++) {
       this.enter(runnerId, "building");
       const { pointer, etag } = await this.readPointer();
-      const previous = pointer.versionId ? await readVersionList(this.env, pointer.versionId) : null;
       const versionId = randomId();
       // Taken before the read, so an erase that lands between the two counts as later than this version.
       const startedAt = nowIso();
-      const input = this.withVideosDate(await readBuildInput(this.env));
+      const source = await readBuildSource(this.env);
+      const { input } = source;
       await db
         .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at, fonts_json, theme) VALUES (?, ?, ?, ?, ?, 'building', ?, ?, ?)")
         .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, startedAt, JSON.stringify(fontsInUse(input.fonts ?? [], input.settings.appearance).map((font) => font.id)), input.settings.appearance.theme)
         .run();
+      const drawn = this.drawn();
+      const checkRunner = () => this.check(runnerId);
+      // The first build with this memory still knows what the live version stored.
+      const listed = new Set(drawn.isEmpty() && pointer.versionId ? listedKeys((await readVersionList(this.env, pointer.versionId)) ?? NOTHING_LISTED) : []);
+      const objects = objectStore(this.env, (hash) => this.objectName(hash), (key) => drawn.isStored(key) || listed.has(key));
+      const site = await drawSite({ source, loadAsset: assetLoader(this.env), memory: drawn, objects, checkRunner, isOver: () => Date.now() >= over, videosChangedAt: (videos) => this.videosDate(videos, input.builtAt) });
+      if (!site) {
+        await db.prepare("DELETE FROM site_versions WHERE id = ? AND status = 'building'").bind(versionId).run();
+        return false;
+      }
       await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
-      this.check(runnerId);
-      await buildVersion(this.env, versionId, input, previous, (hash) => this.objectName(hash), assetLoader(this.env), () => this.check(runnerId));
+      checkRunner();
+      await storeVersion(this.env, versionId, input, site, objects, drawn, checkRunner);
+      drawn.keepOnly(new Set(input.entries.map((entry) => entry.publicationId)));
       this.enter(runnerId, "switching");
-      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, drawnBy: KAKU_VERSION };
-      // R2 answers null, not an error, when the pointer changed since it was read: build again on top of it.
-      const written = await this.env.MEDIA.put(POINTER_KEY, JSON.stringify(next), { httpMetadata: { contentType: "application/json" }, ...(etag ? { onlyIf: { etagMatches: etag } } : {}) });
-      if (!written) {
+      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, drawnBy: RENDERER_REVISION };
+      const activation: Activation = { versionId, generation: next.generation, appliedSeq: input.appliedSeq };
+      // Kept before the write, so a stop right after it does not make the next run build and switch once more.
+      this.ctx.storage.kv.put<Switching>(SWITCHING_KEY, { ...activation, activationId: next.activationId });
+      if (!(await this.writePointer(runnerId, next, etag))) {
         await db.prepare("UPDATE site_versions SET status = 'failed', error = 'The live site changed during the build.' WHERE id = ?").bind(versionId).run();
         continue;
       }
-      this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, { versionId, generation: next.generation, appliedSeq: input.appliedSeq });
-      await forgetPointer(this.env);
-      await this.markLive({ versionId, generation: next.generation, appliedSeq: input.appliedSeq });
+      this.recordActivation(activation);
+      await this.markLive(activation);
       // The summary is written once the version is live, so Site versions never has to work it out
       // on a page load; a failure here leaves it null and the list fills it in on its next load.
       await fillSummaries(this.env.DB, [{ id: versionId, generation: next.generation, applied_seq: input.appliedSeq, status: "live", summary: null }]).catch((error) => console.error("Site version summary failed", error));
-      return;
+      return true;
     }
     throw new Error("The live site kept changing during the build.");
+  }
+
+  /**
+   * Makes `next` the live pointer. Answers false when another version went live since the build read the pointer.
+   * An error does not say whether R2 made the write, so what it holds decides: with `next` there the switch is made,
+   * whatever the answer was, and with the pointer unchanged the write is sent again. A write that arrives late finds
+   * another ETag and changes nothing.
+   */
+  private async writePointer(runnerId: string, next: LivePointer, etag: string | null): Promise<boolean> {
+    for (let write = 1; ; write++) {
+      let failure: unknown;
+      try {
+        if (await this.env.MEDIA.put(POINTER_KEY, JSON.stringify(next), { httpMetadata: { contentType: "application/json" }, ...(etag ? { onlyIf: { etagMatches: etag } } : {}) })) return true;
+      } catch (error) {
+        failure = error;
+      }
+      const stored = await this.readPointer();
+      if (stored.pointer.activationId === next.activationId) return true;
+      if (stored.etag !== etag) return false;
+      if (write === POINTER_WRITES) throw failure ?? new Error("The live pointer could not be written.");
+      const pauseMs = POINTER_WRITE_PAUSE_MS * 2 ** (write - 1) * (1 + Math.random() / 2);
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
+      this.check(runnerId);
+    }
+  }
+
+  /** Two storage writes with nothing awaited between them are one transaction. */
+  private recordActivation({ versionId, generation, appliedSeq }: Activation): void {
+    this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, { versionId, generation, appliedSeq });
+    this.ctx.storage.kv.delete(SWITCHING_KEY);
   }
 
   /** Brings D1 in line with the activation this object recorded. Safe to repeat. */
@@ -352,8 +527,16 @@ export class Publisher extends DurableObject<Env> {
     ]);
   }
 
-  /** If D1 failed after a switch, the recorded activation is replayed into D1 on the next run. */
+  /**
+   * If D1 failed after a switch, the recorded activation is replayed into D1 on the next run. If the run stopped before
+   * it knew whether its switch was made, the pointer says so.
+   */
   private async reconcileActivation(): Promise<void> {
+    const switching = this.ctx.storage.kv.get<Switching>(SWITCHING_KEY);
+    if (switching) {
+      if ((await this.readPointer()).pointer.activationId === switching.activationId) this.recordActivation(switching);
+      else this.ctx.storage.kv.delete(SWITCHING_KEY);
+    }
     const activation = this.ctx.storage.kv.get<Activation>(ACTIVATION_KEY);
     if (!activation) return;
     const row = await this.env.DB.prepare("SELECT status FROM site_versions WHERE id = ?").bind(activation.versionId).first<{ status: string }>();
@@ -368,11 +551,12 @@ export class Publisher extends DurableObject<Env> {
     await db.batch([
       db.prepare("UPDATE site_versions SET status = 'failed', error = ? WHERE status = 'building'").bind(message.slice(0, 500)),
       db
-        .prepare("UPDATE publish_jobs SET attempts = attempts + 1, error = ?, lease_until = NULL, status = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'waiting' END, updated_at = ? WHERE status IN ('waiting', 'building')")
-        .bind(message.slice(0, 500), PUBLISH.maxAttempts, now),
+        .prepare(`UPDATE publish_jobs SET attempts = attempts + 1, error = ?, lease_until = NULL, status = CASE WHEN attempts + 1 >= CASE WHEN ${IS_REDRAW_SQL} THEN ? ELSE ? END THEN 'failed' ELSE 'waiting' END, updated_at = ? WHERE status IN ('waiting', 'building')`)
+        .bind(message.slice(0, 500), PUBLISH.redrawAttempts, PUBLISH.maxAttempts, now),
     ]);
-    const waiting = await db.prepare("SELECT 1 FROM publish_jobs WHERE status = 'waiting' LIMIT 1").first();
-    if (waiting) await this.ctx.storage.setAlarm(Date.now() + RETRY_DELAY_MS);
+    // A job that came during this run has no attempts yet; it still waits, since the build it needs just failed.
+    const waiting = await db.prepare("SELECT MIN(attempts) AS attempts FROM publish_jobs WHERE status = 'waiting'").first<{ attempts: number | null }>();
+    if (waiting && waiting.attempts !== null) await this.ctx.storage.setAlarm(Date.now() + retryAfterMs(waiting.attempts));
   }
 
   /** The object name for content. A name retired by an unanswered deletion is never written again. */
@@ -448,8 +632,8 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /**
-   * Mark and sweep: objects used by a kept site version are marked; an unmarked object is deleted
-   * once it was stored more than 30 days ago. Each deletion is recorded here before it is sent and settled when R2 answers.
+   * What runs after every build stays small however many site versions are kept. Only the sweep, once a day, and an address
+   * that may have come free read the list of every kept version.
    */
   private async cleanUp(runnerId: string): Promise<void> {
     this.enter(runnerId, "cleaning");
@@ -457,7 +641,23 @@ export class Publisher extends DurableObject<Env> {
     // Every version that is still there keeps what it is drawn with, whatever its age is by now: Make live accepts it.
     const { results: left } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE status IN ('live', 'replaced')").all<{ id: string }>();
     const kept = left.map((row) => row.id);
-    const marked = new Set<string>();
+    await this.settleAbandonedVersions(runnerId);
+    await this.prunePublications(runnerId, kept);
+    await this.deleteRemovedFonts(runnerId, kept);
+    await this.deleteRemovedThemeVersions(runnerId, kept);
+    const isSweepDue = Date.now() - (this.ctx.storage.kv.get<number>(SWEPT_KEY) ?? 0) >= PUBLISH.sweepEveryMs;
+    const unheld = await this.unheldAddresses(runnerId);
+    const known = new Set(this.ctx.storage.kv.get<string[]>(REDIRECTING_KEY));
+    if (!isSweepDue && unheld.every((path) => known.has(path))) return;
+    const inUse = await this.readKeptVersions(runnerId, kept);
+    // A run that has not read every version yet lets go of none, and the next one reads on.
+    if (inUse.knowsEveryAddress) await this.releaseAddresses(runnerId, unheld, inUse.redirected);
+    if (isSweepDue && (await this.sweepObjects(runnerId, inUse.objects))) this.ctx.storage.kv.put(SWEPT_KEY, Date.now());
+  }
+
+  /** The objects the kept site versions list, and the addresses that redirect in one of them. */
+  private async readKeptVersions(runnerId: string, kept: string[]): Promise<{ objects: Set<string>; redirected: Set<string>; knowsEveryAddress: boolean }> {
+    const objects = new Set<string>();
     const redirected = new Set<string>();
     let silentReads = 0;
     let knowsEveryAddress = true;
@@ -475,15 +675,17 @@ export class Publisher extends DurableObject<Env> {
       if (silent) for (const path of silent) redirected.add(path);
       else knowsEveryAddress = false;
       if (!list) continue;
-      for (const key of listedKeys(list)) marked.add(key);
+      for (const key of listedKeys(list)) objects.add(key);
       for (const path of Object.keys(list.redirects)) redirected.add(path);
     }
-    await this.settleAbandonedVersions(runnerId);
-    await this.prunePublications(runnerId, kept);
-    // A run that has not read every version yet lets go of none, and the next one reads on.
-    if (knowsEveryAddress) await this.releaseAddresses(runnerId, redirected);
-    await this.deleteRemovedFonts(runnerId, kept);
-    await this.deleteRemovedThemeVersions(runnerId, kept);
+    return { objects, redirected, knowsEveryAddress };
+  }
+
+  /**
+   * Mark and sweep: an object no kept site version lists is deleted once it was stored more than 30 days ago. Each deletion
+   * is recorded here before it is sent and settled when R2 answers. Answers false when some are left for the next run.
+   */
+  private async sweepObjects(runnerId: string, marked: ReadonlySet<string>): Promise<boolean> {
     const cutoff = Date.now() - OBJECT_GRACE_MS;
     let deletions = 0;
     let cursor: string | undefined;
@@ -491,12 +693,13 @@ export class Publisher extends DurableObject<Env> {
       const page = await this.env.MEDIA.list({ prefix: OBJECT_PREFIX, cursor, limit: CLEANUP_LIST_PAGE });
       for (const object of page.objects) {
         if (marked.has(object.key) || object.uploaded.getTime() > cutoff) continue;
-        if (deletions++ >= CLEANUP_DELETES_PER_RUN) return;
+        if (deletions++ >= CLEANUP_DELETES_PER_RUN) return false;
         this.check(runnerId);
         await this.deleteObject(object.key);
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
+    return true;
   }
 
   /**
@@ -619,30 +822,35 @@ export class Publisher extends DurableObject<Env> {
     this.check(runnerId);
   }
 
-  /**
-   * Lets go of the addresses held only by publications that are gone, or by nothing, so another entry can take them. An address stays
-   * its entry's while it answers as a redirect: on the site now, or in a kept site version, which Make
-   * live can bring back. `redirected` has those, and the old addresses such a version holds for entries that were off the site.
-   */
-  private async releaseAddresses(runnerId: string, redirected: ReadonlySet<string>): Promise<void> {
-    const db = this.env.DB;
-    const ended = `path_holds.holder_kind = 'publication' AND NOT EXISTS (SELECT 1 FROM entry_publications p WHERE p.id = path_holds.holder_id)
-      AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)`;
-    const unheld = `path_owners.owner_kind = 'entry' AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)
-      AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_owners.path)`;
-    const { results } = await db.prepare(`SELECT path FROM path_holds WHERE ${ended} UNION SELECT path FROM path_owners WHERE ${unheld}`).all<{ path: string }>();
+  /** The addresses held only by publications that are gone, or by nothing. */
+  private async unheldAddresses(runnerId: string): Promise<string[]> {
+    const { results } = await this.env.DB.prepare(`SELECT path FROM path_holds WHERE ${ENDED_HOLD_SQL} UNION SELECT path FROM path_owners WHERE ${UNHELD_OWNER_SQL}`).all<{ path: string }>();
     this.check(runnerId);
-    const free = results.map(({ path }) => path).filter((path) => !redirected.has(path)).slice(0, ADDRESS_RELEASE_BATCH);
+    return results.map(({ path }) => path);
+  }
+
+  /**
+   * Lets go of the unheld addresses, so another entry can take them. An address stays its entry's while it answers as a
+   * redirect: on the site now, or in a kept site version, which Make live can bring back. `redirected` has those, and the
+   * old addresses such a version holds for entries that were off the site. The ones that stay are remembered, so the lists
+   * are not read again for them before the next sweep.
+   */
+  private async releaseAddresses(runnerId: string, unheld: string[], redirected: ReadonlySet<string>): Promise<void> {
+    const db = this.env.DB;
+    this.ctx.storage.kv.put(REDIRECTING_KEY, unheld.filter((path) => redirected.has(path)));
+    const free = unheld.filter((path) => !redirected.has(path)).slice(0, ADDRESS_RELEASE_BATCH);
     if (free.length === 0) return;
     const paths = JSON.stringify(free);
     await db.batch([
-      db.prepare(`DELETE FROM path_holds WHERE path IN (SELECT value FROM json_each(?)) AND ${ended}`).bind(paths),
-      db.prepare(`DELETE FROM path_owners WHERE path IN (SELECT value FROM json_each(?)) AND ${unheld}`).bind(paths),
+      db.prepare(`DELETE FROM path_holds WHERE path IN (SELECT value FROM json_each(?)) AND ${ENDED_HOLD_SQL}`).bind(paths),
+      db.prepare(`DELETE FROM path_owners WHERE path IN (SELECT value FROM json_each(?)) AND ${UNHELD_OWNER_SQL}`).bind(paths),
     ]);
     this.check(runnerId);
   }
 
   private async deleteObject(key: string): Promise<void> {
+    // Forgotten first, so a run that stops in between leaves no page that lists a deleted object.
+    this.drawn().forgetKey(key);
     const record = `${DELETING_PREFIX}${key}`;
     this.ctx.storage.kv.put(record, nowIso());
     try {

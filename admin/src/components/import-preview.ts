@@ -6,7 +6,7 @@ import { api } from "../api";
 import { h, uid } from "../dom";
 import { href, navigateFromHere } from "../router";
 import { fileSize } from "./format";
-import { alreadyHereIn, countRow, IMPORT_SOURCE_NAMES, type ImportView, importFrame, importGroup, plural, publishedAndDrafts } from "./import-parts";
+import { alreadyHereIn, countRow, IMPORT_SOURCE_NAMES, type ImportView, importFrame, importGroup, type MayBeHere, plural, publishedAndDrafts } from "./import-parts";
 import { switchRow } from "./settings-rows";
 import { withRecentSignIn } from "./reauth";
 import { busy, button, errorMessage, notice, showProblem, toast } from "./ui";
@@ -37,17 +37,42 @@ function foundGroup(view: ImportView): HTMLElement {
   return importGroup(`Found in ${found.fileName}`, rows);
 }
 
-function pickTable(headings: [string, string], rows: { name: string; hint: string; select: HTMLSelectElement }[]): HTMLElement {
+function pickTable(headings: [string, string], rows: { name: string; hint: string; more?: HTMLElement; select: HTMLSelectElement }[], extra = ""): HTMLElement {
   return h(
     "table",
-    { class: ["tbl", "imp-table"] },
+    { class: ["tbl", "imp-table", extra] },
     h("thead", {}, h("tr", {}, h("th", { scope: "col" }, headings[0]), h("th", { scope: "col", class: "imp-right" }, headings[1]))),
-    h("tbody", {}, rows.map((row) => h("tr", {}, h("td", {}, h("span", { class: "set-label" }, h("span", {}, row.name), h("span", { class: "set-hint" }, row.hint))), h("td", { class: "imp-right" }, row.select)))),
+    h("tbody", {}, rows.map((row) => h("tr", {}, h("td", {}, h("span", { class: "set-label" }, h("span", {}, row.name), h("span", { class: "set-hint" }, row.hint), row.more)), h("td", { class: "imp-right" }, row.select)))),
   );
 }
 
 const choiceSelect = (label: string, choices: { value: string; label: string }[], value: string): HTMLSelectElement =>
   h("select", { class: ["inp", "set-select"], "aria-label": label }, choices.map((choice) => h("option", { value: choice.value, selected: choice.value === value }, choice.label)));
+
+const dayMonthYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+/** "2 December", with the year once it is another one. */
+const importDay = (iso: string): string => (new Date(iso).getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(new Date(iso));
+
+/** The items an earlier import may have added: Kaku only sees the same title, so the owner decides about each. */
+function matchesGroup(matches: MayBeHere[], selects: Map<number, HTMLSelectElement>): HTMLElement {
+  const rows = matches.map(({ seq, kind, title, status, date, here }) => {
+    const select = choiceSelect(`What to do with ${title}`, [{ value: "import", label: "Import it too" }, { value: "leave", label: "Leave it out" }], "import");
+    selects.set(seq, select);
+    const link = h("a", { class: "prose-link", href: href(`/${kind === "page" ? "pages" : "posts"}/${here.entryId}`) }, here.title || "(untitled)");
+    return {
+      name: title,
+      hint: `${status === "draft" ? "Draft" : kind === "page" ? "Page" : "Post"} from ${dayMonthYear.format(new Date(date))}`,
+      more: h("span", { class: "set-hint" }, "On your site: ", link, `, a ${here.isDraft ? "draft" : kind} from an import on ${importDay(here.importedAt)}`),
+      select,
+    };
+  });
+  return importGroup(
+    "May already be here",
+    [pickTable(["In the file", "What to do"], rows, "imp-matches")],
+    "These have the same title as something an earlier import added, but Kaku can’t be sure they are the same. Whatever you choose, what is on your site stays as it is.",
+  );
+}
 
 export function previewScreen(view: ImportView): HTMLElement {
   const { found, options } = view;
@@ -62,6 +87,8 @@ export function previewScreen(view: ImportView): HTMLElement {
     sectionSelects.set(category.name, select);
     return { name, hint: plural(category.posts, "post"), select };
   });
+  const matchSelects = new Map<number, HTMLSelectElement>();
+  const matches = found.mayBeHere?.length ? matchesGroup(found.mayBeHere, matchSelects) : null;
   const authorSelects = new Map<string, HTMLSelectElement>();
   const you = options.users.find((user) => user.you)?.id ?? options.users[0]?.id ?? "";
   const userChoices = options.users.map((user) => ({ value: user.id, label: user.you ? `${user.name} (you)` : user.name }));
@@ -92,6 +119,7 @@ export function previewScreen(view: ImportView): HTMLElement {
     const body = {
       sections: Object.fromEntries([...sectionSelects].map(([name, select]) => [name, select.value])),
       authors: Object.fromEntries([...authorSelects].map(([key, select]) => [key, select.value])),
+      leaveOut: [...matchSelects].filter(([, select]) => select.value === "leave").map(([seq]) => seq),
       copyImages: images.input.checked,
       importComments: comments.input.checked,
       status: statusInputs.find((input) => input.checked)?.value ?? "keep",
@@ -144,6 +172,7 @@ export function previewScreen(view: ImportView): HTMLElement {
   return importFrame(source, 3, [cancel, start], [
     message,
     foundGroup(view),
+    matches,
     sections,
     authors,
     found.images.count > 0 ? importGroup("Images", [images.element]) : null,

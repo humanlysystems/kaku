@@ -4,6 +4,12 @@
 .media-dropping { outline: 2px dashed var(--accent); outline-offset: 8px; }
 .media-usage { font-size: 13px; color: var(--text-3); }
 
+.media-check-holder:empty { display: none; }
+.media-check { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 20px; }
+.media-check-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 14px; }
+.media-check-text .hint { max-width: 74ch; line-height: 1.5; }
+.media-check > .btn2 { flex: none; }
+
 .media-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .media-filter { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; }
 .media-filter:hover { background: var(--panel-hover); }
@@ -38,8 +44,10 @@
 .media-alt[readonly] { background: var(--panel-hover); color: var(--text-2); }
 .media-link-row { display: flex; gap: 6px; }
 .media-link { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel-hover); font-size: 12px; font-weight: 400; color: var(--text-2); }
-.media-copy { min-height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--muted-soft); font-size: 12px; font-weight: 600; color: var(--text); cursor: pointer; }
+.media-copy { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--muted-soft); font-size: 12px; font-weight: 600; color: var(--text); cursor: pointer; }
 .media-copy:hover { background: var(--segment); }
+.media-original { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.media-original .hint { line-height: 1.45; }
 .media-usage-holder { display: flex; flex-direction: column; gap: 14px; }
 .media-used { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }
 .media-used-title { font-weight: 500; }
@@ -52,6 +60,7 @@
 .media-trash-button:disabled { color: var(--text-3); background: transparent; cursor: not-allowed; }
 
 @media (max-width: 720px) {
+  .media-check { flex-direction: column; align-items: stretch; }
   .media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .media-detail-holder, .media-body > .media-detail { max-width: none; }
 }

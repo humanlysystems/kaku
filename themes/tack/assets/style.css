@@ -30,6 +30,7 @@
   --title: var(--font-heading, "Onest"), "Onest", system-ui, sans-serif;
   --radius: 16px;
   --gutter: 32px;
+  --quote-bg: #F4F5F7;
 }
 
 body { line-height: 1.5; }
@@ -127,7 +128,7 @@ main { flex: 1; padding-top: 88px; padding-bottom: 96px; }
 .prose h2, .prose h3 { font-weight: 500; letter-spacing: -0.01em; }
 .prose h2 { font-size: 1.5rem; margin-top: 36px; }
 .prose a { color: var(--accent-text); }
-.prose blockquote { margin: 32px 0; padding: 24px 28px; background: #F4F5F7; border: 0; border-radius: 14px; }
+.prose blockquote { margin: 32px 0; padding: 24px 28px; background: var(--quote-bg); border: 0; border-radius: 14px; }
 .prose blockquote p { font-size: 1.375rem; line-height: 1.45; font-weight: 500; font-style: normal; letter-spacing: -0.01em; }
 .prose img, .prose .photo-block > .shot { border-radius: 12px; }
 .prose figcaption { text-align: left; }
@@ -195,10 +196,10 @@ main { flex: 1; padding-top: 88px; padding-bottom: 96px; }
 .note-card-top { color: var(--muted); }
 .note-card-top .pill { color: var(--text); }
 .note-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-.nt.prose blockquote { padding: 18px 22px; background: #F4F5F7; }
+.nt.prose blockquote { padding: 18px 22px; background: var(--quote-bg); }
 .nt.prose blockquote p { font-size: 1.1875rem; }
 .nt figure.quote figcaption { text-align: left; }
-.snip { border-radius: 12px; background: #F4F5F7; }
+.snip { border-radius: 12px; background: var(--quote-bg); }
 .copy { border: 0; border-radius: 999px; background: var(--invert-bg); color: var(--invert-text); font-weight: 500; }
 .note-entry .nt.prose p { font-size: 1.25rem; line-height: 1.6; }
 .note-entry .nt.prose blockquote p { font-size: 1.5rem; }

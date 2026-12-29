@@ -148,7 +148,8 @@ main { flex: 1; padding-top: 16px; padding-bottom: 96px; }
 .author-box-photo { border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-text); }
 .more-posts { display: flex; flex-direction: column; gap: 20px; margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line); }
 .more-posts .row-link { grid-template-columns: 160px minmax(0, 1fr); }
-.more-posts .row-title { font-size: 1.875rem !important; }
+/* Repeated to outweigh the list sizes, without !important: an owner's own size has to win. */
+.more-posts.more-posts.more-posts.more-posts .row-title { font-size: 1.875rem; }
 .post-nav { margin-top: 48px; border-top-color: var(--line); }
 .page-entry, .project-entry { display: flex; flex-direction: column; gap: 28px; }
 .comments, .comment-form, .contact-form, .support, .newsletter {

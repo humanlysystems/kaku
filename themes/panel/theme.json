@@ -52,5 +52,55 @@
     "latest:journal",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--paper"], "light": "#FFFFFF"},
+      {"id": "text", "name": "Main text", "vars": ["--ink"], "light": "#1B1530"},
+      {"id": "muted", "name": "Muted text", "vars": ["--muted"], "light": "#4A4560"},
+      {"id": "accent", "name": "Accent", "vars": ["--name-box"], "light": "#FF6B4A"},
+      {"id": "sun", "name": "Yellow panels", "vars": ["--sun"], "light": "#FFD23F", "more":true},
+      {"id": "tomato", "name": "Red panels", "vars": ["--tomato"], "light": "#FF6B4A", "more":true},
+      {"id": "sky", "name": "Blue panels", "vars": ["--sky"], "light": "#5BB8FF", "more":true},
+      {"id": "leaf", "name": "Green panels", "vars": ["--leaf"], "light": "#3DD68C", "more":true},
+      {"id": "slot", "name": "Picture frames", "vars": ["--sky-tint"], "light": "#BFE3FF", "more":true},
+      {"id": "focus", "name": "Keyboard focus", "vars": ["--focus"], "light": "#2F6BFF", "more": true}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "page"},
+      "fields": {"swatch": "page"},
+      "rules": {"swatch": "text"},
+      "siteName": {"swatch": "text", "on": "accent", "type": {"font": "heading", "size": [30, 22], "weight": 400, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "menu": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [16, 22], "weight": 800, "line": 1.2, "letter": 0, "above": 0, "below": 0}},
+      "current": {"swatch": "page", "on": "text"},
+      "menuHover": {"swatch": "text", "on": "page"},
+      "title": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [64, 40], "weight": 400, "line": 1.02, "letter": 0, "above": 0, "below": 0}},
+      "listTitle": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [64, 40], "weight": 400, "line": 1.02, "letter": 0, "above": 0, "below": 0}},
+      "subheads": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [32, 26], "smaller": [24, 24], "weight": 400, "line": 1.15, "letter": 0, "above": 32, "below": 0}},
+      "h2": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [32, 26], "weight": 400, "line": 1.15, "letter": 0, "above": 32, "below": 0}},
+      "h3": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [24, 24], "weight": 800, "line": 1.25, "letter": 0, "above": 30, "below": 0}},
+      "standfirst": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [22, 19], "weight": 500, "line": 1.45, "letter": 0, "above": 0, "below": 0}},
+      "paragraphs": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [20, 18], "weight": 400, "line": 1.7, "letter": 0, "above": 24, "below": 0}},
+      "quotes": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [28, 22], "weight": 400, "line": 1.25, "letter": 0, "above": 40, "below": 54}},
+      "dates": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [16, 16], "weight": 400, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "captions": {"swatch": "text", "on": "sun", "type": {"font": "body", "size": [14, 14], "weight": 700, "line": 1.35, "letter": 0, "above": 0, "below": 0}},
+      "author": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [15, 15], "weight": 800, "line": 1.35, "letter": 0, "above": 0, "below": 0}},
+      "code": {"swatch": "text", "on": "slot", "type": {"font": "monospace", "size": [17.5, 15.8], "weight": 400, "line": 1.7, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "text", "on": "page"},
+      "visited": {"swatch": "text", "on": "page"},
+      "linkHover": {"swatch": "text", "on": "page"},
+      "focus": {"swatch": "focus"},
+      "fill": {"swatch": "sun"},
+      "fillHover": {"swatch": "sun"},
+      "label": {"swatch": "text", "on": "sun", "type": {"font": "body", "size": [17, 17], "weight": 800, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "buttonBorder": {"swatch": "text"},
+      "fieldText": {"swatch": "text", "on": "page"},
+      "fieldFocus": {"swatch": "focus"},
+      "fieldLabel": {"swatch": "text", "on": "page"},
+      "bar": {"swatch": "text"},
+      "tags": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [15, 15], "weight": 700, "line": 1.55, "letter": 0, "above": 0, "below": 0}}
+    }
+  }
 }

@@ -4,6 +4,8 @@
 // against, so the two cannot disagree. This file adds only what theme.json does not carry: the card
 // wording, accent names, preview colours, layout tile drawings and the labels of layout options.
 
+import type { ThemeStyle } from "../../../src/render/theme-style";
+import type { ThemeOption } from "../../../src/render/theme-options";
 import ikiManifest from "../../../themes/iki/theme.json";
 import maManifest from "../../../themes/ma/theme.json";
 import minimalManifest from "../../../themes/minimal/theme.json";
@@ -98,6 +100,12 @@ export interface ThemeDefinition {
   defaultMode: ColourMode;
   /** The first accent is the default. */
   accents: ThemeAccent[];
+  /** The shade of each accent the theme draws on its dark pages. */
+  accentsOnDark: Record<string, string>;
+  /** What Appearance › Style can change in it. */
+  style?: ThemeStyle;
+  /** The switches and choices the theme declares for itself; empty for most themes. */
+  options: ThemeOption[];
   /** Font names exactly as theme.json lists them; the server accepts no others. */
   fonts: { heading: string[]; body: string[] };
   /** The theme.json categories the filter row counts (THEME_CATEGORIES in src/render/types.ts). */
@@ -133,6 +141,10 @@ export interface ThemeManifestFile {
   modes: ColourMode[];
   defaultMode: ColourMode;
   accents: string[];
+  accentsOnDark?: Record<string, string>;
+  /** The palette and the parts that follow it, as ThemeStyle; missing in an uploaded theme written before themes had one. A JSON import has no tuples, so `definition` gives it its type. */
+  style?: object;
+  options?: ThemeOption[];
   fonts: { heading: string[]; body: string[] };
   layouts: { id: string; label: string; kind: LayoutKind; options?: Record<string, readonly (string | number)[]>; hides?: LayoutHides }[];
   imageShape: ThemeDefinition["imageShape"];
@@ -212,6 +224,9 @@ export function definition(name: ThemeName, extras: ThemeExtras): ThemeDefinitio
     modes: manifest.modes,
     defaultMode: manifest.defaultMode,
     accents,
+    accentsOnDark: manifest.accentsOnDark ?? {},
+    style: manifest.style as ThemeStyle | undefined,
+    options: manifest.options ?? [],
     fonts: manifest.fonts,
     categories: manifest.categories ?? [],
     layouts: manifest.layouts.map((item) => ({ id: item.id, label: item.label, kind: item.kind, shape: (Object.hasOwn(extras.shapes, item.id) ? extras.shapes[item.id] : undefined) ?? "lines", options: layoutOptions(item.options), hides: item.hides ?? {} })),

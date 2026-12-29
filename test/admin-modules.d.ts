@@ -17,13 +17,33 @@ declare module "#admin/components/settings-save" {
   export function saveSettings<T extends object>(group: string, shown: T, wanted: Partial<T>): Promise<T>;
 }
 
+declare module "#admin/components/appearance-menu-model" {
+  export interface MenuItem {
+    label: string;
+    url: string;
+    children: MenuItem[];
+  }
+  export interface MenuRow {
+    label: string;
+    url: string;
+  }
+  export function rowsFromItems(items: MenuItem[]): MenuRow[];
+  export function itemsFromRows(rows: MenuRow[]): MenuItem[];
+}
+
 declare module "#admin/components/appearance-state" {
   export const openDraft: { store: AppearanceStore | null };
   export class AppearanceStore {
     constructor(data: unknown);
     static load(): Promise<AppearanceStore>;
-    appearance: { theme: string; accent: string };
-    sections: { path: string; layout: string; layoutOptions: object }[];
+    appearance: Pick<import("../src/db/settings").SettingsGroups["appearance"], "mode" | "headingFont" | "bodyFont" | "styles"> & { theme: string; accent: string; textSize: string };
+    readonly stage: "live" | "saving" | "updating" | "failed";
+    readonly job: string | null;
+    fonts: { id: string; family: string; styles: string[]; bytes: number }[];
+    fontRemoved(font: { id: string; family: string; styles: string[]; bytes: number }, saved: unknown): void;
+    sections: { path: string; layout: string; layoutOptions: object; showDates: boolean; showCovers: boolean }[];
+    menus: Record<"header" | "footer", import("#admin/components/appearance-menu-model").MenuRow[]>;
+    saved: Pick<AppearanceStore, "appearance" | "sections">;
     get theme(): { layouts: { id: string }[]; accents: { value: string }[] };
     switchTheme(name: string): void;
     previewOf(theme: string): { appearance: { theme: string; accent: string }; sections: { layout: string }[] } | null;
@@ -33,11 +53,61 @@ declare module "#admin/components/appearance-state" {
   }
 }
 
+declare module "#admin/components/style-editor" {
+  type PartId = import("../src/render/style-parts").StylePartId;
+  type Colours = import("../src/render/theme-style").ModeColours;
+  export class StyleEditor {
+    constructor(store: import("#admin/components/appearance-state").AppearanceStore);
+    editing: "light" | "dark";
+    canUndo: boolean;
+    canRedo: boolean;
+    changedColours: number;
+    colourOf(swatch: string): string;
+    sourceOf(part: PartId): { hex: string; swatch?: string; label: string; follows?: PartId };
+    drawnTypeOf(part: PartId): import("../src/render/theme-style").PartType;
+    followPart(part: PartId): void;
+    followedBy(swatch: string): string | undefined;
+    fontOf(part: PartId): string;
+    begin(): void;
+    change(work: () => void): void;
+    undo(): void;
+    redo(): void;
+    snapshot(): object;
+    keepAsOneStep(before: object): void;
+    restore(snapshot: object): void;
+    setSwatch(swatch: string, hex: string): void;
+    resetSwatch(swatch: string): void;
+    usePreset(accent: string): void;
+    setPart(part: PartId, hex: string): void;
+    followSwatch(part: PartId, swatch?: string): void;
+    setPalette(palette: Colours["palette"], replaceParts: boolean): void;
+    setType(part: PartId, key: "size" | "font", value: unknown): void;
+    resetColours(): void;
+    resetAll(): void;
+    hardToRead(): { part: { id: string }; ratio: number; needs: number; ground: string }[];
+  }
+}
+
+declare module "#admin/components/style-import" {
+  export const EXAMPLE_LINK: string;
+  export function readLink(text: string): { colours: string[] } | { error: string };
+  export function suggestRoles(editor: import("#admin/components/style-editor").StyleEditor, swatches: { id: string; hex: string }[]): Record<string, string>;
+  export function paletteFrom(order: string[], roles: Record<string, string>, swatches: { id: string; hex: string }[]): Record<string, string | { swatch: string }>;
+}
+
+declare module "#admin/components/style-copy" {
+  interface CopyChoice { colours: boolean; type: boolean; spacing: boolean }
+  export function donorOf(theme: unknown, store: import("#admin/components/appearance-state").AppearanceStore): object;
+  export function copyStyles(editor: import("#admin/components/style-editor").StyleEditor, donor: object, want: CopyChoice): void;
+  export function leftBehind(editor: import("#admin/components/style-editor").StyleEditor, donor: object, want: CopyChoice): string[];
+}
+
 declare module "#admin/components/messages-format" {
   export function subjectAndText(text: string): { subject: string; text: string };
 }
 
 declare module "#admin/components/format" {
+  export function stillLinked(menus: string[]): string;
   export function shortDate(iso: string, now?: Date): string;
   export function clockTime(iso: string, now?: Date): string;
   export function clockDayTime(iso: string, now?: Date): string;
@@ -80,10 +150,6 @@ declare module "#admin/components/passkey-reminder" {
   }
   export function passkeyReminder(role: "owner" | "editor" | "author", deadline: string | null, invited: boolean): PasskeyReminder | null;
   export function passkeyReminderPanel(reminder: PasskeyReminder, control: object): unknown;
-}
-
-declare module "#admin/components/appearance-style-tab" {
-  export function previewPhoto(settings: { accent: string; photos: { fullScreen: boolean; frame: string; frameColour: string; polaroidCaption: boolean } }): unknown;
 }
 
 declare module "#admin/components/people-signins" {
@@ -244,6 +310,7 @@ declare module "#admin/holds" {
 }
 
 declare module "#admin/components/appearance-menu-list" {
+  export function linkProblemText(problem: { url: string; state: "moved" | "trash" | "draft" | "draft_again" | "scheduled" | "waiting" | "gone"; title: string | null; to?: string }): string;
   export function menuList(store: object, location: "header" | "footer", sections: object[]): unknown;
 }
 
@@ -424,7 +491,8 @@ declare module "#admin/components/entry-links" {
 
 // The built-in theme cards, compared with the Appearance mockup.
 declare module "#admin/components/appearance-themes" {
-  export const THEMES: { name: string; label: string; description: string; homePage: string; cardFacts: "offers" | "kind"; menuPlaces: string[]; menuDefault: string }[];
+  export const THEMES: { name: string; label: string; modes: ("light" | "dark")[]; description: string; homePage: string; cardFacts: "offers" | "kind"; menuPlaces: string[]; menuDefault: string }[];
+  export function themeByName(name: string): { name: string };
   export function menuPlacesText(theme: { menuPlaces: string[] }): string;
   export function menuPlacementIn(theme: { menuPlaces: string[]; menuDefault: string }, saved: string): string;
 }

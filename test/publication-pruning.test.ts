@@ -265,6 +265,8 @@ describe("publication pruning", () => {
     await cleanUp();
     expect(await held("/left-held")).toEqual({ holds: 1, owners: 1 });
     await env.MEDIA.put(versionListKey(live), stored);
+    // Kept versions are read again for it once a day, with the sweep of stored objects.
+    await runInDurableObject(publisher(), (_, state) => void state.storage.kv.delete("objects-swept-at"));
     await cleanUp();
     expect(await held("/left-held")).toEqual({ holds: 0, owners: 0 });
     const { path } = (await env.DB.prepare("SELECT public_path AS path FROM entries WHERE id = ?").bind(id).first<{ path: string }>())!;

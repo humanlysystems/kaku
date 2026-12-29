@@ -7,7 +7,7 @@ import { codeHtml } from "./code";
 import { colourAllowance } from "../content/code-languages";
 import type { Node } from "prosemirror-model";
 import { bodyText, type GalleryImage, type GalleryLayout, photoSources, readBody, STAND_IN_MARK } from "../content/body";
-import { escapeHtml, raw, safeUrl, type SafeHtml } from "../lib/html";
+import { escapeHtml, escapeText, raw, safeUrl, type SafeHtml } from "../lib/html";
 import { slugify } from "../lib/paths";
 import { videoLink } from "../lib/video-links";
 import type { PublicSupportLink } from "./input";
@@ -66,7 +66,7 @@ function inlineHtml(block: Node): string {
       out += tag.open;
       open.push(tag);
     }
-    out += piece.isText ? escapeHtml(piece.text ?? "") : "<br>\n";
+    out += piece.isText ? escapeText(piece.text ?? "") : "<br>\n";
   }
   closeDownTo(0);
   return out;
@@ -135,7 +135,8 @@ function tableHtml(table: Node): string {
   const rows = children(table);
   const hasHead = children(rows[0]!).every((cell) => cell.type.name === "table_header");
   const bodyRows = hasHead ? rows.slice(1) : rows;
-  return `<table>\n${hasHead ? `<thead>\n${row(rows[0]!)}</thead>\n` : ""}${bodyRows.length > 0 ? `<tbody>\n${bodyRows.map(row).join("")}</tbody>\n` : ""}</table>\n`;
+  // A table wider than the screen scrolls inside its own box. The page keeps its width.
+  return `<div class="table-scroll"><table>\n${hasHead ? `<thead>\n${row(rows[0]!)}</thead>\n` : ""}${bodyRows.length > 0 ? `<tbody>\n${bodyRows.map(row).join("")}</tbody>\n` : ""}</table></div>\n`;
 }
 
 /** How wide each layout draws a photo, so the browser picks the smallest copy that is sharp enough. */

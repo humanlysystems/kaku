@@ -3,8 +3,7 @@
 // stylesheet generated from Style settings. A theme owns only the <body>.
 
 import { html, jsonForScript, raw, safeUrl, type SafeHtml } from "../lib/html";
-import { DEFAULT_SETTINGS, type PhotoSettings } from "../db/settings";
-import { FACE_OF, type FontStyle } from "../fonts/fonts";
+import { styleClasses } from "./style-variables";
 import type { MenuLink, PageContext, Pagination, RenderedBody, ThemeManifest } from "./types";
 
 export interface HeadInfo {
@@ -21,6 +20,8 @@ export interface HeadInfo {
 }
 
 export interface DocumentAssets {
+  /** The setting value of the theme that drew the page: lowercase letters, digits and hyphens. The page says it and so does the theme's stylesheet, so a page with another theme's styles can be told from a right one. */
+  theme: string;
   /** Stylesheets in order: the theme's, then the one generated from Style settings. */
   stylesheets: string[];
   /** Kaku's own scripts and the theme's, each a file of the site version, so the strict script policy covers them. Loaded with defer. */
@@ -95,7 +96,7 @@ const visitorScriptTag = (site: PageContext["site"], src: string | undefined): S
 export function renderDocument(context: PageContext, head: HeadInfo, rendered: RenderedBody, assets: DocumentAssets): string {
   const { appearance } = context.site;
   return html`<!doctype html>
-<html lang="${context.site.language}" data-mode="${appearance.mode}" data-text-size="${appearance.textSize}" data-menu="${appearance.menuPlacement}"${appearance.roundedImages ? raw(' data-rounded=""') : ""}>
+<html lang="${context.site.language}" data-theme="${assets.theme}" data-mode="${appearance.mode}" data-text-size="${appearance.textSize}" data-menu="${appearance.menuPlacement}"${appearance.roundedImages ? raw(' data-rounded=""') : ""}>
 <head>
 ${headTags(context, head)}
 ${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}${(assets.headScripts ?? []).map((src) => html`<script src="${src}"></script>`)}${(assets.scripts ?? []).map((src) => html`<script src="${src}" defer></script>`)}${visitorScriptTag(context.site, assets.visitorScript)}
@@ -105,74 +106,6 @@ ${cookieNotice(context.site)}${rendered.body}${analyticsBeacon(context.site.webA
 </body>
 </html>
 `.toString();
-}
-
-type Appearance = PageContext["site"]["appearance"];
-
-/** Photo settings published before Appearance › Style had them read as the defaults. */
-const photosOf = (appearance: Appearance): PhotoSettings => ({ ...DEFAULT_SETTINGS.appearance.photos, ...(appearance.photos ?? {}) });
-
-/**
- * Classes Kaku adds to <body> from Style settings, beside the theme's own: the photo frame, whether a
- * Polaroid frame holds the caption, whether photos open full screen (the shared photo viewer looks
- * for this class), and justified text.
- */
-export function styleClasses(appearance: Appearance): string[] {
-  const photos = photosOf(appearance);
-  return [
-    `kaku-frame-${photos.frame}`,
-    photos.frame === "polaroid" && photos.polaroidCaption ? "kaku-caption-band" : "",
-    photos.fullScreen ? "kaku-photo-viewer" : "",
-    appearance.textAlign === "justify" ? "kaku-text-justify" : "",
-  ].filter(Boolean);
-}
-
-/** The frame colours Appearance › Style offers. Cream is a warm paper white that reads as a mount. */
-const FRAME_COLOUR: Record<PhotoSettings["frameColour"], string> = { white: "#FFFFFF", cream: "#F3EBD8", black: "#1D1D1F", accent: "var(--accent)" };
-
-/** Frame widths: the side and top width, and the bottom band, which a Polaroid makes deeper for its caption. */
-const FRAME_WIDTH: Record<PhotoSettings["frame"], { side: string; bottom: string }> = {
-  none: { side: "0", bottom: "0" },
-  thin: { side: "1px", bottom: "1px" },
-  wide: { side: "14px", bottom: "14px" },
-  polaroid: { side: "14px", bottom: "56px" },
-};
-
-/** Phones keep text left aligned (AppearanceStyleText mockup); this is the narrowest width that justifies. */
-const JUSTIFY_FROM_PX = 641;
-
-/** One uploaded font file as the stylesheet links it. */
-export interface FontFaceSource {
-  family: string;
-  style: FontStyle;
-  url: string;
-}
-
-const quoteFont = (font: string) => `"${font.replace(/["\\<>{};]/g, "")}"`;
-
-function fontFaces(faces: readonly FontFaceSource[]): string {
-  return faces
-    .map(({ family, style, url }) => {
-      const face = FACE_OF[style];
-      // swap shows the text in the fallback font at once and changes to this one when it arrives.
-      return `@font-face{font-family:${quoteFont(family)};src:url("${url.replace(/["\\()]/g, "")}") format("woff2");font-weight:${face.weight};font-style:${face.style};font-display:swap;}\n`;
-    })
-    .join("");
-}
-
-/**
- * CSS variables from Style settings; themes read these instead of fixed values:
- * --accent, --accent-on-dark, --font-heading, --font-body, --text-align and --text-hyphens (justified
- * only from JUSTIFY_FROM_PX wide), --photo-frame-colour, --photo-frame-side and --photo-frame-bottom.
- * Uploaded fonts in use come first as @font-face rules, so --font-heading can name them.
- */
-export function styleVariables(appearance: Appearance, accentsOnDark: ThemeManifest["accentsOnDark"] = {}, faces: readonly FontFaceSource[] = []): string {
-  const accent = /^#[0-9a-f]{6}$/i.test(appearance.accent) ? appearance.accent : "#C2410C";
-  const onDark = accentsOnDark[accent.toUpperCase()];
-  const photos = photosOf(appearance);
-  const frame = FRAME_WIDTH[photos.frame];
-  const justify = appearance.textAlign === "justify" ? `@media (min-width: ${JUSTIFY_FROM_PX}px){:root{--text-align:justify;--text-hyphens:auto;}}\n` : "";
-  return `${fontFaces(faces)}:root{--accent:${accent};${onDark ? `--accent-on-dark:${onDark};` : ""}--font-heading:${quoteFont(appearance.headingFont)};--font-body:${quoteFont(appearance.bodyFont)};--text-align:left;--text-hyphens:manual;--photo-frame-colour:${FRAME_COLOUR[photos.frameColour]};--photo-frame-side:${frame.side};--photo-frame-bottom:${frame.bottom};}\n${justify}`;
 }
 
 /** Only the link to the page itself claims to be the current page; a link to its section says "true". */

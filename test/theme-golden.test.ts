@@ -22,6 +22,7 @@ const PAGES_ADDED_SINCE = ["/search"];
 
 const normalise = (page: string): string =>
   page
+    .replace(/(<html lang="[^"]*") data-theme="[^"]*"/, "$1")
     .replace(/>\s*\n\s*</g, "><")
     .replace(/© \d{4}/g, "© YEAR")
     .replace(/\/_kaku\/site\/[0-9a-f]{20}\.css/g, "/_kaku/site/SHEET.css");

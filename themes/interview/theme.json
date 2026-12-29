@@ -52,5 +52,54 @@
     "latest:journal",
     "projects:work"
   ],
-  "socialLinks": "footer"
+  "socialLinks": "footer",
+  "style": {
+    "palette": [
+      {"id": "page", "name": "Page background", "vars": ["--paper"], "light": "#F5F7F6"},
+      {"id": "text", "name": "Main text", "vars": ["--ink"], "light": "#1D2B4F"},
+      {"id": "muted", "name": "Muted text", "vars": ["--ink-soft"], "light": "#4A5677"},
+      {"id": "accent", "name": "Accent", "vars": ["--accent-text"], "light": "#B3261E"},
+      {"id": "line", "name": "Lines", "vars": ["--rule", "--chip-line"], "light": "#D3D9E2"},
+      {"id": "card", "name": "Cards", "vars": ["--card"], "light": "#FFFFFF", "more":true},
+      {"id": "grid", "name": "Grid paper lines", "vars": ["--grid-line"], "light": "#E2E8EB", "more":true},
+      {"id": "slot", "name": "Picture frames", "vars": ["--wash"], "light": "#D5DCEB", "more":true},
+      {"id": "mark", "name": "Search highlight", "vars": ["--mark"], "light": "#F3E3B5", "more":true}
+    ],
+    "parts": {
+      "page": {"swatch": "page"},
+      "header": {"swatch": "page"},
+      "footer": {"swatch": "page"},
+      "fields": {"swatch": "card"},
+      "rules": {"swatch": "line"},
+      "siteName": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [22, 20], "weight": 600, "line": 1.3, "letter": -0.01, "above": 0, "below": 0}},
+      "menu": {"swatch": "muted", "on": "page", "type": {"font": "Schibsted Grotesk", "size": [15, 24], "weight": 500, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "current": {"swatch": "text", "on": "page"},
+      "menuHover": {"swatch": "muted", "on": "page"},
+      "title": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [58, 38], "weight": 500, "line": 1.06, "letter": -0.025, "above": 0, "below": 0}},
+      "listTitle": {"swatch": "text", "on": "page", "type": {"font": "heading", "size": [56, 38], "weight": 500, "line": 1.06, "letter": -0.025, "above": 0, "below": 0}},
+      "subheads": {"swatch": "text", "on": "page", "type": {"font": "Schibsted Grotesk", "size": [21, 19], "smaller": [18, 18], "weight": 600, "line": 1.35, "letter": -0.005, "above": 40, "below": 0}},
+      "h2": {"swatch": "text", "on": "page", "type": {"font": "Schibsted Grotesk", "size": [21, 19], "weight": 600, "line": 1.35, "letter": -0.005, "above": 40, "below": 0}},
+      "h3": {"swatch": "text", "on": "page", "type": {"font": "Schibsted Grotesk", "size": [18, 18], "weight": 600, "line": 1.4, "letter": -0.005, "above": 32, "below": 0}},
+      "standfirst": {"swatch": "muted", "on": "page", "type": {"font": "body", "size": [22, 19], "weight": 400, "line": 1.5, "letter": 0, "above": 0, "below": 0}},
+      "paragraphs": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [19, 18], "weight": 400, "line": 1.72, "letter": 0, "above": 18, "below": 0}},
+      "quotes": {"swatch": "text", "on": "page", "type": {"font": "body", "size": [28, 23], "weight": 400, "line": 1.35, "letter": 0, "above": 28, "below": 32}},
+      "dates": {"swatch": "muted", "on": "page", "type": {"font": "Schibsted Grotesk", "size": [14, 14], "weight": 400, "line": 1.55, "letter": 0, "above": 6, "below": 0}},
+      "captions": {"swatch": "muted", "on": "page", "type": {"font": "Schibsted Grotesk", "size": [14, 14], "weight": 400, "line": 1.5, "letter": 0, "above": 10, "below": 0}},
+      "code": {"swatch": "text", "on": "card", "type": {"font": "ui-monospace", "size": [16.6, 15.8], "weight": 400, "line": 1.72, "letter": 0, "above": 0, "below": 0}},
+      "links": {"swatch": "accent", "on": "page"},
+      "visited": {"swatch": "accent", "on": "page"},
+      "linkHover": {"swatch": "accent", "on": "page"},
+      "focus": {"swatch": "accent"},
+      "allLinks": {"swatch": "accent", "on": "page"},
+      "fill": {"swatch": "text"},
+      "fillHover": {"swatch": "text"},
+      "label": {"swatch": "card", "on": "text", "type": {"font": "Schibsted Grotesk", "size": [15, 15], "weight": 600, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "fieldText": {"swatch": "text", "on": "card"},
+      "fieldFocus": {"swatch": "accent"},
+      "fieldLabel": {"swatch": "text", "on": "page"},
+      "bar": {"swatch": "accent"},
+      "tags": {"swatch": "muted", "on": "card", "type": {"font": "Schibsted Grotesk", "size": [14, 14], "weight": 400, "line": 1.55, "letter": 0, "above": 0, "below": 0}},
+      "found": {"swatch": "mark"}
+    }
+  }
 }

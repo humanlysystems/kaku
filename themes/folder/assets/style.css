@@ -12,7 +12,9 @@
   --bg: #3034C4;
   --ink: #16143A;
   --text: #16143A;
-  --muted: #45426E;
+  --muted-on-card: #45426E;
+  --muted-on-bg: #DCDBFF;
+  --muted: var(--muted-on-card);
   --line: #16143A;
   --chip-line: #16143A;
   --yellow: #FFF0A6;
@@ -36,6 +38,7 @@
   --radius: 14px;
   --gutter: 40px;
   --edge: 2.5px solid var(--ink);
+  --on-bg: #FFFFFF;
 }
 
 body { font-family: var(--ui); font-size: 1rem; line-height: 1.55; color: var(--text); background: var(--bg); }
@@ -52,8 +55,8 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--yellow); outli
 .menu-desktop .has-children:hover > ul, .menu-desktop .has-children:focus-within > ul { display: block; }
 .search-toggle { border: 2px solid var(--ink); }
 .search-field { border: var(--edge); border-radius: 999px; }
-.menu-phone > summary { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--ink); color: #FFFFFF; font-weight: 700; display: inline-flex; align-items: center; }
-main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
+.menu-phone > summary { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--ink); color: var(--on-bg); font-weight: 700; display: inline-flex; align-items: center; }
+main { flex: 1; padding: 40px var(--gutter) 96px; color: var(--on-bg); }
 .site-footer { padding: 28px max(var(--gutter), calc((100% - 1120px) / 2 + var(--gutter))); background: var(--yellow); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 0.8125rem; }
 .footer-menu { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 
@@ -110,7 +113,7 @@ main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
 .list-text { font-size: 1.0625rem; }
 .rows-list { padding: 28px; border: var(--edge); border-radius: 14px; background: var(--yellow); color: var(--text); }
 .view-list .home-projects { background: var(--pink); }
-.pager { margin-top: 24px; border: 0; color: #FFFFFF; }
+.pager { margin-top: 24px; border: 0; color: var(--on-bg); }
 
 /* The post: one big yellow folder. */
 .post { display: flex; flex-direction: column; gap: 28px; max-width: 760px; margin-inline: auto; padding: 48px; background: var(--yellow); border-radius: 14px; }
@@ -276,9 +279,9 @@ main { flex: 1; padding: 40px var(--gutter) 96px; color: #FFFFFF; }
 .width-full .page-entry { max-width: none; }
 
 /* Text that sits straight on the blue takes a light tone; the paper folders keep the ink. */
-main { --muted: #DCDBFF; }
-:is(.home-block, .post, .page-entry, .project-entry, .more-posts, .post-nav, .rows-list, .note-card, .note-entry, .stack > .newsletter) { --muted: #45426E; }
-.pager-older { color: #FFFFFF; }
+main { --muted: var(--muted-on-bg); }
+:is(.home-block, .post, .page-entry, .project-entry, .more-posts, .post-nav, .rows-list, .note-card, .note-entry, .stack > .newsletter) { --muted: var(--muted-on-card); }
+.pager-older { color: var(--on-bg); }
 
 /* The not-found page has no paper under its links, and the accents are too close to the blue. */
 .not-found-links { color: inherit; }

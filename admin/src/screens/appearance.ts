@@ -4,7 +4,8 @@
 import { AppearanceStore, openDraft } from "../components/appearance-state";
 import { layoutsTab } from "../components/appearance-layouts-tab";
 import { menusTab } from "../components/appearance-menus-tab";
-import { styleTab } from "../components/appearance-style-tab";
+import { followUpdate, stateLabel } from "../components/appearance-status";
+import { styleTab, type TabView } from "../components/appearance-style-tab";
 import { themesTab } from "../components/appearance-themes-tab";
 import { allThemes } from "../components/appearance-themes";
 import { busy, button, linkButton, emptyState, errorMessage, notice, pageHead, skeleton, tabs, toast } from "../components/ui";
@@ -15,7 +16,7 @@ import { can, session } from "../session";
 
 type TabKey = "themes" | "style" | "menus" | "layouts";
 
-const TABS: { key: TabKey; label: string; path: string; draw: (store: AppearanceStore, save: (control: HTMLButtonElement) => void) => HTMLElement }[] = [
+const TABS: { key: TabKey; label: string; path: string; draw: (store: AppearanceStore, save: (control: HTMLButtonElement) => void) => HTMLElement | TabView }[] = [
   { key: "themes", label: "Themes", path: "/appearance", draw: themesTab },
   { key: "style", label: "Style", path: "/appearance/style", draw: styleTab },
   { key: "menus", label: "Menus", path: "/appearance/menus", draw: menusTab },
@@ -30,6 +31,16 @@ let saving: AppearanceStore | null = null;
 let controls: HTMLElement[] = [];
 
 let freeControls = (): void => undefined;
+/** The tab on the page when it stays there after a save, and how to stop what the tabs keep running. */
+let openTab: TabView | null = null;
+let stopFollowing = (): void => undefined;
+
+function leaveTab(): void {
+  openTab?.leave();
+  openTab = null;
+  stopFollowing();
+  stopFollowing = () => undefined;
+}
 
 const lockControls = (locked: boolean): void => {
   freeControls();
@@ -75,8 +86,13 @@ async function save(control: HTMLButtonElement, current: AppearanceStore): Promi
   const done = await busy(control, async () => {
     saving = current;
     lockControls(true);
+    const stage = current.stage;
+    current.setStage("saving");
     try {
       return { isLive: await current.save() };
+    } catch (error) {
+      current.setStage(stage);
+      throw error;
     } finally {
       if (saving === current) {
         saving = null;
@@ -85,21 +101,29 @@ async function save(control: HTMLButtonElement, current: AppearanceStore): Promi
     }
   });
   if (done) toast(!isSwitched ? "Appearance saved." : done.isLive ? `Saved. Your site now uses ${current.theme.label}.` : "Saved. The site updates in a moment.");
-  // Drawn again after a failure too: the parts saved before it have new copies in the draft, and the
-  // controls on the screen would go on changing the old ones. Not once the session has ended: that has
-  // already asked about the unsaved changes, and a redraw would ask again.
-  if (session.me && !session.mustAddPasskey && isAppearancePath(adminPath())) await render();
+  // Drawn again so the controls show what is stored now. Not once the session has ended: that has already
+  // asked about the unsaved changes, and a redraw would ask again.
+  if (!session.me || session.mustAddPasskey || !isAppearancePath(adminPath())) return;
+  if (openTab && openDraft.store === current) openTab.saved();
+  else await render();
 }
 
 function draw(holder: HTMLElement, current: AppearanceStore, tab: (typeof TABS)[number]): void {
+  leaveTab();
   current.clearListeners();
   const saveButton = button("Save changes", () => void save(saveButton, current));
   // Upload theme sits beside Save changes on Themes, for owners (Appearance mockup).
   const upload = tab.key === "themes" && can("uploadThemes") ? linkButton("Upload theme", "/appearance/themes/upload", { kind: "btn2" }) : null;
-  controls = [saveButton, tabNav(tab.key), tab.draw(current, (control) => void save(control, current))];
+  const drawn = tab.draw(current, (control) => void save(control, current));
+  openTab = drawn instanceof HTMLElement ? null : drawn;
+  const actions = openTab?.actions ?? [stateLabel(current, true), ...(upload ? [upload] : []), saveButton];
+  const content = [tabNav(tab.key), drawn instanceof HTMLElement ? drawn : drawn.element];
+  controls = [...actions.filter((action) => action !== upload), ...content];
   // Back and Forward can open another tab during a save.
   lockControls(saving === current);
-  replace(holder, pageHead("Appearance", { actions: upload ? [upload, saveButton] : [saveButton] }), ...controls.slice(1));
+  replace(holder, pageHead("Appearance", { actions }), ...content);
+  // Nobody signed in: the page is kept for copying, and the server answers no questions.
+  if (session.me) stopFollowing = followUpdate(current);
 }
 
 /**
@@ -130,6 +154,7 @@ const screen: Screen = {
     if (!tab) return h("div", { class: "panels" }, pageHead("Appearance"), tabNav("themes"), h("div", { class: "panel" }, emptyState("No such tab", "Appearance has Themes, Style, Menus and Layouts.")));
     // The router runs clean-ups after the address has changed, so this sees where the person went.
     context.onLeave(() => {
+      leaveTab();
       if (!isAppearancePath(adminPath())) openDraft.store = null;
     });
     const holder = h("div", { class: "panels", onclick: keepDraftOnAppearanceLinks });

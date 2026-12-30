@@ -29,8 +29,10 @@ const LONG_EVERY = 10;
 const LONG_PARAGRAPHS = 80;
 const COMMENTED_EVERY = 5;
 const COMMENTS_EACH = 4;
-/** How long somebody looks at a theme before saving it: past the pause the Publisher waits for (PUBLISH.prepareAfterMs). */
-const TRIED_FOR_MS = 4_000;
+/** Past the pause before the Publisher draws a look that is tried (PUBLISH.prepareAfterMs). The server is then waited for until it has drawn it. */
+const TRIED_FOR_MS = 2_000;
+/** From Use this theme to Save changes, for somebody who saves without looking around. */
+const QUICK_SAVE_MS = 1_000;
 /** The server is at rest once it has used no processor time for this long. */
 const REST_MS = 60;
 const SENTENCE = "The harbour was quiet that morning, and the boats kept close to the wall while the tide went out. ";
@@ -151,12 +153,13 @@ async function measure(count) {
     };
     if (!(await isIn(START_THEME)(await visit("/")))) throw new Error(`The site does not start in ${START_THEME}.`);
 
-    /** Runs a change and times its answer and the moment a visitor who had the page gets the change. */
-    const change = async (name, act, path, isThere) => {
+    /** Runs a change and times its answer and the moment a visitor who had the page gets the change. `before` is not timed, and the server may still be busy with it when the change comes. */
+    const change = async (name, act, path, isThere, before = async () => {}) => {
       const [saved, onSite] = [entry(`${name}: saved`), entry(`${name}: on the site`)];
       const known = (await visit(path)).etag;
       const { generation } = await liveGeneration();
       await atRest(site.processGroup);
+      await before();
       const from = performance.now();
       try {
         let refused;
@@ -179,9 +182,9 @@ async function measure(count) {
       }
     };
     /** Repeats an action SAMPLES times, or fewer on a site where that takes too long. */
-    const repeat = async (act) => {
+    const repeat = async (act, most = Infinity) => {
       const from = performance.now();
-      for (let run = 0; samplesAsked ? run < samplesAsked : run < SAMPLES && (run < LEAST_SAMPLES || performance.now() - from < SECONDS_PER_ACTION * 1000); run++) await act(run);
+      for (let run = 0; run < most && (samplesAsked ? run < samplesAsked : run < SAMPLES && (run < LEAST_SAMPLES || performance.now() - from < SECONDS_PER_ACTION * 1000)); run++) await act(run);
     };
     const time = (name, act) =>
       repeat(async (run) => {
@@ -218,23 +221,40 @@ async function measure(count) {
     };
     const use = (theme) => api("PUT", "/appearance", lookOf(theme));
     const others = THEMES.filter((name) => name !== START_THEME);
-    await repeat(async (run) => {
-      const theme = others[run % others.length];
+    // Kaku keeps the pages of a theme it has drawn, so each theme is timed in one case only and never twice.
+    const themesFor = (place) => others.filter((_, index) => index % 3 === place);
+    const eachOf = (themes, act) => repeat((run) => act(themes[run]), themes.length);
+    await eachOf(themesFor(0), async (theme) => {
       await change("Theme, first use", () => use(theme), "/", isIn(theme));
       await change("Theme, back again", () => use(START_THEME), "/", isIn(START_THEME));
     });
-    // The Appearance screen gives a look that is tried to the server, which draws the site in it before it is saved.
-    const keepsTriedLooks = await api("PUT", `/appearance/preview/${randomBytes(16).toString("hex")}`, await api("GET", "/appearance")).then(() => true, () => false);
-    if (!keepsTriedLooks) entry("Theme, tried first").failures.push("this copy of Kaku draws nothing before it is saved");
-    else await repeat(async (run) => {
-      const theme = others[others.length - 1 - (run % others.length)];
+    /** Gives the server a theme as Use this theme does. */
+    const choose = async (theme) => {
       const { appearance, sections, menus } = await api("GET", "/appearance");
       const [layout] = manifestOf(theme).layouts;
-      await api("PUT", `/appearance/preview/${randomBytes(16).toString("hex")}`, { appearance: { ...appearance, ...lookOf(theme) }, sections: sections.map((section) => ({ ...section, layout: layout.id, layoutOptions: {} })), menus });
-      await pause(TRIED_FOR_MS);
-      await change("Theme, tried first", () => use(theme), "/", isIn(theme));
-      await use(START_THEME);
-    });
+      await api("PUT", `/appearance/preview/${randomBytes(16).toString("hex")}`, { appearance: { ...appearance, ...lookOf(theme) }, sections: sections.map((section) => ({ ...section, layout: layout.id, layoutOptions: {} })), menus, chosen: true });
+    };
+    // A copy of Kaku from before looks were drawn ahead has no such address.
+    const keepsTriedLooks = await choose(START_THEME).then(() => true, () => false);
+    const chosenCases = [
+      ["Theme, prepared", themesFor(1), async () => {
+        await pause(TRIED_FOR_MS);
+        await atRest(site.processGroup);
+      }],
+      ["Theme, saved a second after Use", themesFor(2), () => pause(QUICK_SAVE_MS)],
+    ];
+    for (const [name, themes, wait] of chosenCases) {
+      if (!keepsTriedLooks) entry(name).failures.push("this copy of Kaku draws nothing before it is saved");
+      else await eachOf(themes, async (theme) => {
+        const chosenFirst = async () => {
+          await choose(theme);
+          await wait();
+        };
+        await change(name, () => use(theme), "/", isIn(theme), chosenFirst);
+        await use(START_THEME);
+        await atRest(site.processGroup);
+      });
+    }
     await time("Theme preview", async (run) => {
       const answer = await fetch(`${site.origin}/ctrl/theme-preview/${others[run % others.length]}`, { headers: { Cookie: cookie } });
       if (answer.status !== 200) throw new Error(`Theme preview answered ${answer.status}`);

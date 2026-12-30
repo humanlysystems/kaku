@@ -69,7 +69,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  Object.assign(PUBLISH, { drawMs: 15_000, preparedPerHour: 12 });
+  Object.assign(PUBLISH, { drawMs: 15_000, prepareAfterMs: 1_500, preparedPerHour: 12 });
   await runInDurableObject(publisher, (_, state) => void (state.storage.kv.delete("candidate"), state.storage.kv.delete("prepared-looks")));
 });
 
@@ -156,6 +156,18 @@ describe("a look that is being tried", () => {
     expect(await candidate()).toBeUndefined();
     expect((await saveLook(second)).length).toBeGreaterThan(12);
     expect(await (await call("/ahead-2")).text()).toContain("Second");
+  });
+
+  it("is drawn at once when it was chosen, without the rest and past the number for an hour", async () => {
+    Object.assign(PUBLISH, { prepareAfterMs: 600_000, preparedPerHour: 0 });
+    const draft = await tryLook(await lookIn("night", { footerText: "Looked at" }));
+    const before = await drawnFiles();
+    // The same person then chooses it. Nothing here moves the alarm: the Publisher starts by itself.
+    const chosen = await lookIn("folio", { footerText: "Chosen" });
+    expect((await call(`/ctrl/api/appearance/preview/${draft}`, { method: "PUT", cookie, body: { ...chosen, menus: { header: [], footer: [] }, chosen: true } })).status).toBe(200);
+    await vi.waitFor(async () => expect(await candidate()).toBeUndefined(), 10_000);
+    expect(await drawnFiles()).toBeGreaterThan(before);
+    expect(await saveLook(chosen)).toEqual([]);
   });
 
   it("that fails to draw is reported to the log and never as a failed update", async () => {

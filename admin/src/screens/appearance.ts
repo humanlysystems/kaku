@@ -1,6 +1,7 @@
 // Appearance (Appearance, AppearanceStyle, AppearanceMenus and AppearanceLayouts mockups), for
 // owners and editors: four tabs over one draft, saved together with Save changes.
 
+import { drawAhead } from "../components/appearance-preview-draft";
 import { AppearanceStore, openDraft } from "../components/appearance-state";
 import { layoutsTab } from "../components/appearance-layouts-tab";
 import { menusTab } from "../components/appearance-menus-tab";
@@ -136,6 +137,7 @@ function takeThemeFromPreview(current: AppearanceStore, query: URLSearchParams, 
   const chosen = allThemes().find((theme) => theme.name === query.get("use"));
   if (!chosen) return;
   if (current.appearance.theme !== chosen.name) current.switchTheme(chosen.name);
+  drawAhead(chosen.name, true);
   replaceAddress(href(tab.path));
 }
 

@@ -134,6 +134,27 @@ test("two tabs each preview their own unsaved changes, and a quick walk through 
   await expect.poll(shown).toBe("satori");
 });
 
+test("a theme is drawn ahead of its save from its preview, from Use in the preview and from its card", async ({ site, admin, page }) => {
+  await admin.write({ type: "post", title: "Bread" });
+  const sent: { theme: string; chosen: boolean }[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "PUT" || !request.url().includes("/appearance/preview/")) return;
+    const { appearance, chosen } = request.postDataJSON() as { appearance: { theme: string }; chosen: boolean };
+    sent.push({ theme: appearance.theme, chosen });
+  });
+  await page.goto(`${site.origin}/ctrl/appearance`);
+  // Nothing is changed yet, so the frame shows the theme as saved and the look goes along only to be drawn.
+  await page.getByRole("article", { name: "Night theme", exact: true }).getByRole("link", { name: "Preview Night" }).click();
+  await expect(page.frameLocator(".tp-frame").locator("html")).toHaveAttribute("data-theme", "night");
+  expect(await page.locator(".tp-frame").getAttribute("src")).toMatch(/\/theme-preview\/night$/);
+  await expect.poll(() => sent).toEqual([{ theme: "night", chosen: false }]);
+  await page.getByRole("button", { name: "Use Night" }).click();
+  await expect(page.locator(".ap-save-bar")).toContainText("Night is not saved yet");
+  await expect.poll(() => sent.slice(1)).toEqual([{ theme: "night", chosen: true }]);
+  await page.getByRole("article", { name: "Journal theme", exact: true }).getByRole("button", { name: "Use this theme" }).click();
+  await expect.poll(() => sent.slice(2)).toEqual([{ theme: "journal", chosen: true }]);
+});
+
 test("going from one theme to another and back brings the first one's settings back", async ({ site, admin, page }) => {
   await admin.write({ type: "post", title: "Bread" });
   await page.goto(`${site.origin}/ctrl/appearance/style`);

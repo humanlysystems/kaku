@@ -18,16 +18,28 @@ let isDraftSent = false;
  * sent, and returns the look to draw. The look names the revision these changes got, so a slower answer to an
  * earlier preview never changes this one. A version that is only checked is no theme the draft can use, so its
  * preview shows what is saved.
+ *
+ * The server also draws the site in the look it gets, so that saving it takes less time: at once when the theme
+ * was `chosen` with Use this theme, else after the person stops at it.
  */
-export async function sendUnsavedChanges(theme: ThemeName, installed = true): Promise<string> {
-  const draft = installed ? openDraft.store?.previewOf(theme) : null;
+export async function sendUnsavedChanges(theme: ThemeName, { installed = true, chosen = false } = {}): Promise<string> {
+  const store = installed ? openDraft.store : null;
+  const draft = store?.previewOf(theme);
   if (!draft) {
     if (isDraftSent) await api.delete(`/appearance/preview/${draftId}`);
     isDraftSent = false;
     return theme;
   }
   isDraftSent = true;
-  // The server also starts drawing the site in this look, so that saving it takes less time.
-  const { revision } = await api.put<{ revision: number }>(`/appearance/preview/${draftId}`, draft);
+  const sent = api.put<{ revision: number }>(`/appearance/preview/${draftId}`, { ...draft, chosen });
+  if (!store!.dirty()) {
+    // Another theme with nothing changed: its preview needs no draft, so it neither waits for this nor fails with it.
+    sent.catch(() => undefined);
+    return theme;
+  }
+  const { revision } = await sent;
   return `${theme}@${draftId}.${revision}`;
 }
+
+/** Has the theme the draft now has drawn by the time it is saved. The save works without it, so a failure stays quiet. */
+export const drawAhead = (theme: ThemeName, chosen: boolean): void => void sendUnsavedChanges(theme, { chosen }).catch(() => undefined);

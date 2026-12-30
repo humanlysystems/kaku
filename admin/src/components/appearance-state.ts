@@ -237,10 +237,10 @@ export class AppearanceStore {
 
   /**
    * What the preview of `name` draws with: this draft, or the draft as it would be after Use this theme.
-   * Null while nothing is changed: the preview then shows what is saved.
+   * Null when that is what the site has already.
    */
   previewOf(name: ThemeName): { appearance: AppearanceSettings; sections: Section[]; menus: Record<MenuLocation, MenuItem[]> } | null {
-    if (!this.dirty()) return null;
+    if (!this.dirty() && name === this.saved.appearance.theme) return null;
     const trial = new AppearanceStore({ ...this.saved, themeChoices: this.themeChoices });
     Object.assign(trial, { fonts: this.fonts, appearance: clone(this.appearance), sections: clone(this.sections) });
     if (trial.appearance.theme !== name) trial.switchTheme(name);

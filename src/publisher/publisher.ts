@@ -68,6 +68,8 @@ interface Candidate {
   id: string;
   userId: string;
   draft: DraftRef;
+  /** Use this theme was pressed, so a save is likely: it neither rests first nor counts towards the hour's number. */
+  chosen: boolean;
   askedAt: number;
   due: number;
 }
@@ -246,16 +248,16 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /**
-   * Draws the site in a look somebody is trying, once they stop at it, so that saving it finds the pages drawn. The look
+   * Draws the site in a look somebody is trying, once they stop at it or at once when they chose it, so that saving it finds the pages drawn. The look
    * is the draft of an Appearance preview: when that is gone, so is this. Nothing goes live from here and nothing is
    * trusted later: a build uses a page drawn here only when it plans the very same one.
    */
-  async prepare(userId: string, draft: DraftRef): Promise<void> {
+  async prepare(userId: string, draft: DraftRef, chosen = false): Promise<void> {
     if ((await this.maintenance()).on) return;
     const now = Date.now();
-    const due = now + PUBLISH.prepareAfterMs;
+    const due = chosen ? now : now + PUBLISH.prepareAfterMs;
     const [set, own] = [await this.ctx.storage.getAlarm(), this.ctx.storage.kv.get<Candidate>(CANDIDATE_KEY)?.due];
-    this.ctx.storage.kv.put<Candidate>(CANDIDATE_KEY, { id: randomId(), userId, draft, askedAt: now, due });
+    this.ctx.storage.kv.put<Candidate>(CANDIDATE_KEY, { id: randomId(), userId, draft, chosen, askedAt: now, due });
     // A run that is set already looks for the candidate at its end; bringing a retry forward would use up its attempts.
     if (set === null || set === own) await this.ctx.storage.setAlarm(due);
   }
@@ -272,7 +274,7 @@ export class Publisher extends DurableObject<Env> {
     const now = Date.now();
     if (candidate.due > now) return this.ctx.storage.setAlarm(candidate.due);
     const draft = now - candidate.askedAt < PUBLISH.prepareWithinMs ? await readAppearanceDraft(this.env.DB, candidate.userId, candidate.draft) : null;
-    if (!draft || !this.mayPrepare(candidate)) return drop();
+    if (!draft || !(candidate.chosen || this.mayPrepare(candidate))) return drop();
     try {
       const source = await readBuildSource(this.env);
       const { theme } = draft.appearance;

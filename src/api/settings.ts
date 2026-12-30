@@ -776,7 +776,7 @@ async function keepPreviewDraft(context: ApiContext, params: Record<string, stri
     menus: { header: boundedMenu(menus.header), footer: boundedMenu(menus.footer) },
   });
   // Only a head start for the save, so a preview never waits for it or fails with it.
-  context.ctx.waitUntil(publisherStub(context.env).prepare(session.user.id, { id, revision }).catch((error) => console.error("Preparing a look failed", error)));
+  context.ctx.waitUntil(publisherStub(context.env).prepare(session.user.id, { id, revision }, body.chosen === true).catch((error) => console.error("Preparing a look failed", error)));
   return json({ revision });
 }
 

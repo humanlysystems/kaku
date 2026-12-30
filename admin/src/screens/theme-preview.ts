@@ -149,7 +149,7 @@ const screen: Screen = {
     );
 
     // The frame waits for the unsaved changes, so it never shows the page without them first.
-    sendUnsavedChanges(theme.name, installed)
+    sendUnsavedChanges(theme.name, { installed })
       .then((sent) => {
         if (!context.isCurrent()) return;
         look = sent;

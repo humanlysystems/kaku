@@ -120,7 +120,7 @@ it("still knows the address when a restored database lacks it", async () => {
   expect((await atKeptAddress(workerEnv)).SITE_ORIGIN).toBe(DOMAIN);
 });
 
-it("redirects www at once on a site updated from 1.2, whose config names the address and whose pages do not", async () => {
+it("redirects www at once on a site updated from 1.2, and draws it once at the address its config names", async () => {
   await env.DB.prepare("DELETE FROM site_state WHERE key = ?").bind(ADDRESS_KEY).run();
   const { origin: _drawnAt, ...older } = (await (await env.MEDIA.get(POINTER_KEY))!.json()) as { origin?: string };
   await env.MEDIA.put(POINTER_KEY, JSON.stringify(older));
@@ -131,5 +131,9 @@ it("redirects www at once on a site updated from 1.2, whose config names the add
   const answer = await visit("https://www.example.com/hello", {}, updated);
   expect([answer.status, answer.headers.get("Location")]).toEqual([308, `${DOMAIN}/hello`]);
   expect((await visit(`${DOMAIN}/hello`, {}, updated)).status).toBe(200);
-  expect([await kept(), await redraws()]).toEqual([DOMAIN, before]);
+  await visit(DOMAIN, {}, updated);
+  expect([await kept(), await redraws()]).toEqual([DOMAIN, before + 1]);
+  await settleSite();
+  expect(await drawnAt()).toBe(DOMAIN);
+  expect(await (await visit(`${DOMAIN}/feed.xml`, {}, updated)).text()).not.toContain("workers.dev");
 });

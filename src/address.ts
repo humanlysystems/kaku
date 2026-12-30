@@ -70,7 +70,8 @@ export async function keepVisitedAddress(env: Env, origin: string, live: LivePoi
     const known = stored ?? env.SITE_ORIGIN ?? null;
     if (known !== origin && !visitMoves(known, origin)) return;
     if (stored !== origin && !(await claimSiteState(env.DB, ADDRESS_KEY, stored, origin))) return;
-    if ((live.origin ?? env.SITE_ORIGIN) !== origin) await drawAt(env, origin, live);
+    // A version from before 1.3 does not say where it was drawn. The config can have changed since, so it is drawn once more.
+    if (live.origin !== origin) await drawAt(env, origin, live);
   } catch (error) {
     looked.delete(siteKey(env));
     console.error(JSON.stringify({ event: "address_not_kept", error: error instanceof Error ? error.message : "unknown" }));

@@ -1,14 +1,14 @@
 // What the installer and the Deploy to Cloudflare button read from and write to wrangler.jsonc.
 
 import { describe, expect, it } from "vitest";
-import { buttonConfig, buttonSettings, isCloudflareBuild, mailNote, nameConfig, parseJsonc, resourceNames, secretNames, WORKER_NAME } from "../bin/deploy-config.mjs";
+import { buttonConfig, buttonSettings, connectedDomain, isCloudflareBuild, mailNote, nameConfig, parseJsonc, resourceNames, secretNames, WORKER_NAME } from "../bin/deploy-config.mjs";
 import packageJson from "../package.json";
 import exampleSecrets from "../.dev.vars.example?raw";
 import configSource from "../wrangler.jsonc?raw";
 
 const SITE_KEY = "0x4AAAAAAAexample_key";
 const config = parseJsonc(configSource);
-const answers = { ...config.vars, SITE_HOST: "example.com", TURNSTILE_SITE_KEY: SITE_KEY, OWNER_EMAIL: "Owner@Example.com" };
+const answers = { ...config.vars, TURNSTILE_SITE_KEY: SITE_KEY, OWNER_EMAIL: "Owner@Example.com" };
 const context = { workersDevHost: "kaku.someone.workers.dev", hasOwner: false };
 
 describe("naming the Worker", () => {
@@ -40,16 +40,22 @@ describe("the button's form", () => {
     expect(exampleSecrets.split("\n").filter((line) => line && !line.startsWith("#"))).toEqual(["TURNSTILE_SECRET="]);
   });
 
-  it("takes a domain however it is typed", () => {
+  it("asks for no site address", () => {
+    expect(Object.keys(config.vars).filter((name) => name.startsWith("SITE_"))).toEqual([]);
+  });
+
+  it("takes the domain wrangler.jsonc connects, or the one an older copy names", () => {
+    const withDomain = { ...config, routes: [{ pattern: "example.com", custom_domain: true }] };
+    expect(buttonSettings(answers, { ...context, domain: connectedDomain(withDomain) })).toMatchObject({ host: "example.com", customDomain: true });
     for (const typed of ["example.com", " https://Example.com/ "]) {
       expect(buttonSettings({ ...answers, SITE_HOST: typed }, context)).toEqual({ host: "example.com", turnstileSiteKey: SITE_KEY, mailDomain: "", ownerEmail: "owner@example.com", customDomain: true });
     }
   });
 
   it("uses the workers.dev address when no domain is given", () => {
-    expect(buttonSettings({ ...answers, SITE_HOST: "localhost" }, context)).toMatchObject({ host: "kaku.someone.workers.dev", customDomain: false });
-    expect(() => buttonSettings({ ...answers, SITE_HOST: "" }, { ...context, workersDevHost: null })).toThrow("SITE_HOST");
-    expect(buttonSettings({ ...answers, SITE_HOST: "localhost", MAIL_DOMAIN: " https://Site.example/ " }, context)).toMatchObject({ mailDomain: "site.example" });
+    for (const vars of [answers, { ...answers, SITE_HOST: "localhost" }]) expect(buttonSettings(vars, context)).toMatchObject({ host: "kaku.someone.workers.dev", customDomain: false });
+    expect(() => buttonSettings(answers, { ...context, workersDevHost: null })).toThrow("custom_domain");
+    expect(buttonSettings({ ...answers, MAIL_DOMAIN: " https://Site.example/ " }, context)).toMatchObject({ mailDomain: "site.example" });
     expect(() => buttonSettings({ ...answers, MAIL_DOMAIN: "not a domain" }, context)).toThrow("MAIL_DOMAIN");
     expect(mailNote({ customDomain: false, mailDomain: "site.example" })).toContain("noreply@site.example");
     expect(mailNote({ customDomain: false, mailDomain: "" })).toContain("cannot send email");
@@ -68,16 +74,22 @@ describe("the button's form", () => {
 });
 
 describe("the config the button deploys", () => {
-  it("sets the address and route, and leaves the owner's email out", () => {
-    const deployed = buttonConfig(config, buttonSettings(answers, context));
-    expect(deployed.routes).toEqual([{ pattern: "example.com", custom_domain: true }]);
-    expect(deployed.vars).toEqual({ SITE_HOST: "example.com", SITE_ORIGIN: "https://example.com", TURNSTILE_SITE_KEY: SITE_KEY, MAIL_DOMAIN: "" });
+  it("connects an older copy's domain, and leaves the address settings and the owner's email out", () => {
+    const older = { ...config, vars: { ...answers, SITE_HOST: "example.com", SITE_ORIGIN: "https://example.com" } };
+    const deployed = buttonConfig(older, buttonSettings(older.vars, context));
+    expect([deployed.workers_dev, deployed.routes]).toEqual([false, [{ pattern: "example.com", custom_domain: true }]]);
+    expect(deployed.vars).toEqual({ TURNSTILE_SITE_KEY: SITE_KEY, MAIL_DOMAIN: "" });
     expect(JSON.stringify(deployed)).not.toContain("wner@");
     expect(deployed.d1_databases).toEqual(config.d1_databases);
   });
 
   it("adds no route on workers.dev", () => {
-    expect(buttonConfig(config, buttonSettings({ ...answers, SITE_HOST: "localhost" }, context))).not.toHaveProperty("routes");
+    expect(buttonConfig(config, buttonSettings(answers, context))).not.toHaveProperty("routes");
+  });
+
+  it("keeps every domain wrangler.jsonc connects", () => {
+    const routes = [{ pattern: "example.com", custom_domain: true }, { pattern: "www.example.com", custom_domain: true }];
+    expect(buttonConfig({ ...config, routes }, buttonSettings(answers, { ...context, domain: "example.com" })).routes).toEqual(routes);
   });
 
   it("reads the queues it sends to when only the senders were renamed", () => {

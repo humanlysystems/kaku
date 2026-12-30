@@ -13,6 +13,8 @@ export interface LivePointer {
   versionId: string | null;
   activationId: string;
   adminPath: string;
+  /** The address its pages name. Versions drawn by Kaku up to 1.2 leave it out. */
+  origin?: string;
   /** What drew this site version: RENDERER_REVISION. Kaku 1.2.0 wrote its version number here, and earlier ones nothing. */
   drawnBy?: string;
 }

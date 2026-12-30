@@ -3,6 +3,8 @@
 // the object can be read everywhere, so none is asked for again. Switching the pointer is separate
 // (publisher.ts), so a failure here leaves the live site alone.
 
+import { livePointer } from "./pointer";
+import { ADDRESS_KEY } from "../db/site-state";
 import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
 import { sha256Hex } from "../lib/crypto";
 import { isHolder } from "../lib/term-slugs";
@@ -213,7 +215,7 @@ async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: Left
   const listOf = (ids: string[] | undefined, published: string) => ({ sql: ids ? "SELECT value FROM json_each(?)" : published, binds: ids ? [JSON.stringify(ids)] : [] });
   const shownCopies = listOf(goingBackTo?.entries.map((entry) => entry.publicationId), "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'");
   const shownEntries = listOf(goingBackTo?.entries.map((entry) => entry.entryId), "SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%'");
-  const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes, codedTags, waiting] = await db.batch([
+  const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes, codedTags, address, waiting] = await db.batch([
     db.prepare("SELECT key, value_json FROM published_state"),
     // An entry's author never changes (docs/design.md, "Data model"), so publications from before
     // author_id existed take it from the entry.
@@ -229,6 +231,7 @@ async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: Left
     db.prepare("SELECT id FROM uploaded_themes WHERE scripts_enabled = 1 ORDER BY id"),
     // The tags whose plain slug may not spell their name; the rest need no look-up (src/lib/term-slugs.ts).
     db.prepare("SELECT slug, name FROM terms WHERE kind = 'tag' AND (name GLOB '*[^ -~]*' OR name GLOB '*[+#]*' OR slug = 'untitled')"),
+    db.prepare("SELECT value FROM site_state WHERE key = ?").bind(ADDRESS_KEY),
     ...(goingBackTo ? [db.prepare(KEPT_BY_MAKE_LIVE_SQL)] : []),
   ]);
   const stateRows = (state?.results ?? []) as StateRow[];
@@ -261,7 +264,7 @@ async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: Left
   return {
     appliedSeq: Number(stateMap.get(WATERMARK_KEY) ?? 0),
     builtAt: nowIso(),
-    origin: env.SITE_ORIGIN,
+    origin: (address?.results as { value: string }[] | undefined)?.[0]?.value ?? env.SITE_ORIGIN ?? (await livePointer(env)).origin,
     adminPath: publishedSettings?.adminPath ?? admin.security.adminPath,
     settings: shownSettings(publishedSettings, admin),
     menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,

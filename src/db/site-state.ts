@@ -9,6 +9,8 @@ import { nowIso } from "../lib/time";
  * see. Make live refuses a site version started before it, and the Publisher drops those versions.
  */
 export const LAST_ERASE_KEY = "last_erase_at";
+/** The address the site is at (src/address.ts). */
+export const ADDRESS_KEY = "site_origin";
 /** The watermark of one kind of owner notification. */
 export const notifiedKey = (kind: string): string => `notified:${kind}`;
 

@@ -7,14 +7,17 @@
 // whose sessions table brings back sessions that had ended. All of them run `wrangler d1 execute`
 // against the database in wrangler.jsonc, so they work only for someone who can already reach the
 // Cloudflare account. --local uses the local development database. end-sessions --dry-run prints
-// the command and changes nothing. create-owner and reset-owner read another config with --config <file>.
+// the command and changes nothing. create-owner and reset-owner read another
+// config with --config <file>, and print links at the address the site is at, or at --origin <address>.
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { EMAIL, firstOwnerSql, parseJsonc } from "./deploy-config.mjs";
+import { connectedDomain, EMAIL, firstOwnerSql, parseJsonc } from "./deploy-config.mjs";
 
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+/** Where `npm run dev` serves the site. */
+const LOCAL_ORIGIN = "http://localhost:8787";
 
 function fail(message) {
   console.error(`kaku: ${message}`);
@@ -58,6 +61,17 @@ function endSessions(args) {
   console.log(dryRun ? "Dry run: nothing changed." : "Everyone is signed out. Each person signs in again with a passkey or an emailed code.");
 }
 
+/** Where the site is: as given, as Kaku keeps it once the site has been opened, or the domain in the config. */
+function siteOrigin(args, local, configFile) {
+  const given = option(args, "--origin");
+  if (given) return given.replace(/\/+$/, "");
+  const kept = d1("SELECT value FROM site_state WHERE key = 'site_origin'", local, { configFile })[0]?.results?.[0]?.value;
+  if (kept) return kept;
+  if (local) return LOCAL_ORIGIN;
+  const domain = connectedDomain(parseJsonc(readFileSync(configFile, "utf8")));
+  return domain ? `https://${domain}` : fail("the site's address is not known yet. Open the site once, or give it: --origin https://example.com");
+}
+
 /** The admin's address as Settings › Security stores it; /ctrl until someone changes it. */
 function storedAdminPath(local, configFile) {
   const settings = d1("SELECT value_json FROM settings WHERE key = 'security'", local, { configFile })[0]?.results?.[0];
@@ -69,8 +83,7 @@ function resetOwner(args) {
   if (!EMAIL.test(email)) fail("give the owner's address: kaku reset-owner --email you@example.com");
   const local = args.includes("--local");
   const configFile = option(args, "--config") ?? "wrangler.jsonc";
-  const origin = parseJsonc(readFileSync(configFile, "utf8")).vars?.SITE_ORIGIN;
-  if (!origin) fail(`${configFile} has no SITE_ORIGIN`);
+  const origin = siteOrigin(args, local, configFile);
   const adminPath = storedAdminPath(local, configFile);
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -98,8 +111,7 @@ function createOwner(args) {
   if (!EMAIL.test(email)) fail("give the owner's address: kaku create-owner --email you@example.com");
   const local = args.includes("--local");
   const configFile = option(args, "--config") ?? "wrangler.jsonc";
-  const origin = parseJsonc(readFileSync(configFile, "utf8")).vars?.SITE_ORIGIN;
-  if (!origin) fail(`${configFile} has no SITE_ORIGIN`);
+  const origin = siteOrigin(args, local, configFile);
   const userId = randomUUID().replace(/-/g, "");
   d1(firstOwnerSql({ userId, email, auditId: randomUUID().replace(/-/g, ""), now: new Date().toISOString() }), local, { configFile });
   const created = d1(`SELECT 1 AS made FROM users WHERE id = '${userId}'`, local, { configFile })[0]?.results?.[0];
@@ -111,4 +123,4 @@ const [command, ...rest] = process.argv.slice(2);
 if (command === "create-owner") createOwner(rest);
 else if (command === "reset-owner") resetOwner(rest);
 else if (command === "end-sessions") endSessions(rest);
-else fail("commands: create-owner --email <address> [--local] [--config <file>] | reset-owner --email <address> [--local] [--config <file>] | end-sessions [--local] [--dry-run]");
+else fail("commands: create-owner --email <address> [--local] [--config <file>] [--origin <address>] | reset-owner --email <address> [--local] [--config <file>] [--origin <address>] | end-sessions [--local] [--dry-run]");

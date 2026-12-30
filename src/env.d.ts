@@ -24,9 +24,15 @@ interface KakuDeployVars {
   KAKU_RESOURCES?: string;
 }
 
-interface Env extends KakuSecrets, KakuSiteCopy, KakuDeployVars {}
+/** The address a request came to, or the kept one for work without a request. Filled in by src/address.ts, not by configuration. */
+interface KakuAddress {
+  SITE_HOST: string;
+  SITE_ORIGIN: string;
+}
+
+interface Env extends KakuSecrets, KakuSiteCopy, KakuDeployVars, KakuAddress {}
 
 declare namespace Cloudflare {
-  interface Env extends KakuSecrets, KakuSiteCopy, KakuDeployVars {}
+  interface Env extends KakuSecrets, KakuSiteCopy, KakuDeployVars, KakuAddress {}
 }
 

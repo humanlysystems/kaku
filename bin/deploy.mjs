@@ -14,7 +14,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { siteResourcesArgs } from "./site-resources.mjs";
-import { buttonConfig, buttonSettings, isCloudflareBuild, mailNote, parseJsonc, secretNames } from "./deploy-config.mjs";
+import { buttonConfig, buttonSettings, connectedDomain, isCloudflareBuild, mailNote, parseJsonc, secretNames } from "./deploy-config.mjs";
 
 const BUTTON_CONFIG = "wrangler.button.jsonc";
 const API = "https://api.cloudflare.com/client/v4";
@@ -95,18 +95,19 @@ async function deployFromButton() {
   // Cloudflare deploys to the Worker the build belongs to, whatever name the file has.
   const config = { ...source, name: process.env.WRANGLER_CI_OVERRIDE_NAME || source.name };
   const hasOwner = hasPeople("wrangler.jsonc");
-  const settings = buttonSettings(config.vars, { workersDevHost: await workersDevHost(config.name), hasOwner });
+  const settings = buttonSettings(config.vars, { domain: connectedDomain(config), workersDevHost: await workersDevHost(config.name), hasOwner });
   writeFileSync(BUTTON_CONFIG, `${JSON.stringify(buttonConfig(config, settings), null, 2)}\n`);
   if (!existsSync("public/_kaku")) run("npm", ["run", "build"]);
   wrangler("d1", "migrations", "apply", "DB", "--remote", "--force", "--config", BUTTON_CONFIG);
   deployWithSecrets(BUTTON_CONFIG, config.name);
   console.log(`\nKaku runs at https://${settings.host}.`);
+  if (!settings.customDomain) console.log("To use your own domain, connect it to this Worker in the Cloudflare dashboard, under Settings, Domains & Routes. Kaku needs no change.");
   console.log(mailNote(settings));
   if (hasOwner) return;
   // When a sign-in code can reach the owner, their account is made here. Otherwise, for example while
   // Email Sending is still off for the mail domain, they get the printed invite instead: an account
   // made now would end the first-run step, and no code could reach them.
-  run(process.execPath, ["bin/kaku.mjs", signInCodesWork(settings) ? "create-owner" : "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG]);
+  run(process.execPath, ["bin/kaku.mjs", signInCodesWork(settings) ? "create-owner" : "reset-owner", "--email", settings.ownerEmail, "--config", BUTTON_CONFIG, "--origin", `https://${settings.host}`]);
 }
 
 function deployFromTerminal() {

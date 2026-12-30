@@ -61,7 +61,7 @@ export async function startLocalSite(port, { seedSql } = {}) {
       writeFileSync(file, seedSql);
       wrangler(data, "d1", "execute", "DB", "--local", "--file", file);
     }
-    server = spawn("npx", ["wrangler", "dev", "-c", CONFIG, "--persist-to", data, "--port", String(port), "--inspector-port", String(port + INSPECTOR_PORT_OFFSET), "--var", `SITE_ORIGIN:${origin}`, "--var", `HASH_SECRET:${randomBytes(24).toString("hex")}`, "--var", `TURNSTILE_SECRET:${TURNSTILE_TEST_SECRET}`], { cwd: root, stdio: "ignore", detached: true });
+    server = spawn("npx", ["wrangler", "dev", "-c", CONFIG, "--persist-to", data, "--port", String(port), "--inspector-port", String(port + INSPECTOR_PORT_OFFSET), "--var", `HASH_SECRET:${randomBytes(24).toString("hex")}`, "--var", `TURNSTILE_SECRET:${TURNSTILE_TEST_SECRET}`], { cwd: root, stdio: "ignore", detached: true });
     for (let attempt = 0; attempt < START_TRIES; attempt++) {
       // Refused until the server listens; what stops it for good is reported below.
       if (await fetch(origin).then(() => true, () => false)) return { origin, invites: start.invites, processGroup: server.pid, sql: (command) => void wrangler(data, "d1", "execute", "DB", "--local", "--command", command), stop };

@@ -470,7 +470,7 @@ export class Publisher extends DurableObject<Env> {
       await storeVersion(this.env, versionId, input, site, objects, drawn, checkRunner);
       drawn.keepOnly(new Set(input.entries.map((entry) => entry.publicationId)));
       this.enter(runnerId, "switching");
-      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, drawnBy: RENDERER_REVISION };
+      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, origin: input.origin, drawnBy: RENDERER_REVISION };
       const activation: Activation = { versionId, generation: next.generation, appliedSeq: input.appliedSeq };
       // Kept before the write, so a stop right after it does not make the next run build and switch once more.
       this.ctx.storage.kv.put<Switching>(SWITCHING_KEY, { ...activation, activationId: next.activationId });

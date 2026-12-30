@@ -141,8 +141,8 @@ describe("schema", () => {
 });
 
 describe("worker", () => {
-  it("answers only on the site's own host", async () => {
-    expect((await exports.default.fetch("https://kaku.example.workers.dev/ctrl")).status).toBe(404);
+  it("answers at every address Cloudflare sends it", async () => {
+    expect((await exports.default.fetch("https://kaku.example.workers.dev/ctrl")).status).toBe(200);
   });
   it("routes the admin on the normalized path", async () => {
     expect((await exports.default.fetch("http://localhost//CTRL/")).headers.get("X-Robots-Tag")).toBe("noindex");

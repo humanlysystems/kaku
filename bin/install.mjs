@@ -139,14 +139,12 @@ function writeConfig({ host, turnstileSiteKey }, names, databaseId) {
   step("wrangler.jsonc");
   let source = nameConfig(readFileSync("wrangler.jsonc", "utf8"), names);
   source = setConfigValue(source, /"database_id": "[^"]*"/, `"database_id": "${databaseId}"`, "database_id");
-  source = setConfigValue(source, /"SITE_HOST": "[^"]*"/, `"SITE_HOST": "${host}"`, "SITE_HOST");
-  source = setConfigValue(source, /"SITE_ORIGIN": "[^"]*"/, `"SITE_ORIGIN": "https://${host}"`, "SITE_ORIGIN");
   source = setConfigValue(source, /"TURNSTILE_SITE_KEY": "[^"]*"/, `"TURNSTILE_SITE_KEY": "${turnstileSiteKey}"`, "TURNSTILE_SITE_KEY");
-  // The site answers on its own domain. A custom domain route makes Cloudflare create the DNS
-  // record and certificate; the zone must already be on this account.
-  if (!/"routes":/.test(source)) source = source.replace(/("workers_dev": true,)/, `$1\n  "routes": [{ "pattern": "${host}", "custom_domain": true }],`);
+  // A custom domain route makes Cloudflare create the DNS record and certificate; the zone must already
+  // be on this account. With a domain the workers.dev address is off, so the site has one address.
+  if (!/"routes":/.test(source)) source = source.replace(/"workers_dev": true,/, `"workers_dev": false,\n  "routes": [{ "pattern": "${host}", "custom_domain": true }],`);
   else source = setConfigValue(source, /"pattern": "[^"]*"/, `"pattern": "${host}"`, "routes pattern");
-  if (DRY_RUN) return console.log("  would write the Worker's name, the names after it, the database id, site address, Turnstile site key and route");
+  if (DRY_RUN) return console.log("  would write the Worker's name, the names after it, the database id, Turnstile site key and domain");
   writeFileSync("wrangler.jsonc", source);
   console.log("  written");
 }
@@ -192,11 +190,11 @@ function deploy(secrets) {
  * Makes the owner's account, who then signs in with an emailed code. When Email Sending could not be
  * turned on, no code can arrive, so the owner gets a printed one-time invite instead.
  */
-function makeOwner(ownerEmail, mailWorks) {
+function makeOwner({ ownerEmail, host }, mailWorks) {
   step("Owner account");
   const command = mailWorks ? "create-owner" : "reset-owner";
   if (DRY_RUN) return console.log(`  would run: node bin/kaku.mjs ${command} --email ${ownerEmail}`);
-  execFileSync(process.execPath, ["bin/kaku.mjs", command, "--email", ownerEmail], { stdio: "inherit" });
+  execFileSync(process.execPath, ["bin/kaku.mjs", command, "--email", ownerEmail, "--origin", `https://${host}`], { stdio: "inherit" });
 }
 
 async function main() {
@@ -212,7 +210,7 @@ async function main() {
   const mailWorks = ensureEmailSending(mailDomain(answers.host));
   writeConfig(answers, names, databaseId);
   deploy(await missingSecrets());
-  makeOwner(answers.ownerEmail, mailWorks);
+  makeOwner(answers, mailWorks);
   console.log(`\nDone. The admin is at https://${answers.host}/ctrl.`);
 }
 

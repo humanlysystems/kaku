@@ -134,7 +134,7 @@ export function generalTab(initial: General): SettingsTab {
     { class: "set-form", onsubmit: (event: SubmitEvent) => event.preventDefault() },
     twoColumns(
       [
-        group("Site", [title.element, tagline.element, valueRow("Address", "Set at install; change it in Cloudflare", config?.siteOrigin ?? ""), valueRow("Site icon", "Square PNG, 512 × 512; also the browser tab icon", h("span", { class: "set-inline" }, iconHolder, replaceIcon))]),
+        group("Site", [title.element, tagline.element, valueRow("Site icon", "Square PNG, 512 × 512; also the browser tab icon", h("span", { class: "set-inline" }, iconHolder, replaceIcon))]),
         group("Language and time", [language.element, timeZone.element, dateFormat.element]),
         group("Owner and contact", [ownerName.element, contactEmail.element]),
         group(

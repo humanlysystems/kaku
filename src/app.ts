@@ -1,5 +1,6 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
+import { addressRedirect, atAddress, keepVisitedAddress } from "./address";
 import { adminShell } from "./admin/shell";
 import { previewEntryId, previewStylesheetTarget, servePreview, servePreviewStylesheet, serveThemePreview, themePreviewTarget } from "./admin/preview";
 import { previewLogOutPath, servePreviewLogOut } from "./admin/preview-log-out";
@@ -45,10 +46,12 @@ export const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) 
 const notFoundPage = () =>
   htmlResponse(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Not found</title><p>There is no page at this address.</p></html>`, 404, { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" });
 
-export async function handleRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function handleRequest(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
-  // The site answers only on its own host, so the workers.dev address and stray hosts never show it.
-  if (url.hostname !== env.SITE_HOST) return new Response("Not found", { status: 404, headers: { ...PUBLIC_HEADERS, "Cache-Control": "no-store" } });
+  const toHttps = addressRedirect(url);
+  if (toHttps) return withHeaders(toHttps, PUBLIC_HEADERS);
+  // From here on the site's address is the one this request came to (src/address.ts).
+  const env = atAddress(workerEnv, url.origin);
   if (isAssetPath(url.pathname)) return withHeaders(await env.ASSETS.fetch(request), PUBLIC_HEADERS);
   let path: string;
   try {
@@ -77,6 +80,15 @@ export async function handleRequest(request: Request, env: Env, ctx: ExecutionCo
   } catch (error) {
     if (error instanceof PointerUnavailable) return unavailable();
     throw error;
+  }
+  // A site updated from 1.2 has no address in its live version yet, but its wrangler.jsonc still names one.
+  const toDomain = addressRedirect(url, live.origin ?? workerEnv.SITE_ORIGIN);
+  if (toDomain) return withHeaders(toDomain, PUBLIC_HEADERS);
+  if (live.origin !== url.origin) {
+    const keeping = keepVisitedAddress(workerEnv, url.origin, live);
+    // The first build and the first mail need the address, so until a version names one it is kept before anything else happens.
+    if (live.origin) ctx.waitUntil(keeping);
+    else await keeping;
   }
   if (isUnderPath(path, live.adminPath)) return handleAdmin(request, env, ctx, url, live.adminPath, path);
   if (path === SEARCH_PATH) return (await serveSearch(request, env, url, live)) ?? servePublic(request, env, ctx, path, url.pathname, live);

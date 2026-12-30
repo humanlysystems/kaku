@@ -180,11 +180,12 @@ declare module "*/deploy-config.mjs" {
     queues: string[];
   }
   export const WORKER_NAME: RegExp;
+  export function connectedDomain(config: WranglerConfig): string | undefined;
   export function parseJsonc(source: string): WranglerConfig;
   export function resourceNames(worker: string): ResourceNames;
   export function nameConfig(source: string, names: ResourceNames): string;
   export function isCloudflareBuild(env: Record<string, string>): boolean;
-  export function buttonSettings(vars: Record<string, string>, context: { workersDevHost: string | null; hasOwner: boolean }): ButtonSettings;
+  export function buttonSettings(vars: Record<string, string>, context: { domain?: string; workersDevHost: string | null; hasOwner: boolean }): ButtonSettings;
   export function buttonConfig(config: WranglerConfig, settings: ButtonSettings): WranglerConfig;
   export function mailNote(settings: Pick<ButtonSettings, "customDomain" | "mailDomain">): string;
   export function secretNames(result: { ok: boolean; stdout: string; stderr: string }): Set<string>;

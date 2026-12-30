@@ -1,6 +1,7 @@
 // Kaku Worker entry point: the request handler, the queue consumers, the Cron Trigger and the
 // Durable Object classes.
 
+import { atKeptAddress } from "./address";
 import { handleRequest } from "./app";
 import { runCron } from "./cron";
 import { PUBLIC_HEADERS, withHeaders } from "./http/headers";
@@ -22,7 +23,8 @@ export default {
     }
   },
 
-  async queue(batch, env): Promise<void> {
+  async queue(batch, workerEnv): Promise<void> {
+    const env = await atKeptAddress(workerEnv);
     // Whoever installs Kaku can rename the queues, so what a message carries says which queue it came
     // from. Each queue holds one kind of message, so the first speaks for the batch.
     const first = batch.messages[0]?.body;
@@ -35,6 +37,6 @@ export default {
   },
 
   async scheduled(controller, env): Promise<void> {
-    await runCron(env, controller.scheduledTime);
+    await runCron(await atKeptAddress(env), controller.scheduledTime);
   },
 } satisfies ExportedHandler<Env>;

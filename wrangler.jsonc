@@ -1,6 +1,6 @@
 {
   // Kaku Worker. `npm run dev` serves it locally; `npm run deploy` puts it on the account you are signed in to.
-  // The installer writes the real database id, bucket name and site addresses into this file; the
+  // The installer writes the real database id, bucket name and domain into this file; the
   // placeholder values below are what local development and the tests use.
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "kaku",
@@ -58,17 +58,13 @@
   "triggers": { "crons": ["*/5 * * * *"] },
 
   "vars": {
-    // The admin's hostname, fixed at install before any passkey is registered. It is the WebAuthn
-    // relying party id, and SITE_ORIGIN is the only origin that sign-in and changes are accepted from.
-    "SITE_HOST": "localhost",
-    "SITE_ORIGIN": "http://localhost:8787",
+    // The site's address is not a setting: Kaku answers on every domain connected to the Worker.
     // Turnstile's public site key (this one is Cloudflare's always-passes test key). The secret key
     // is the TURNSTILE_SECRET Worker secret.
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
     // The domain mail is sent from, when it differs from the site's own: a site still on its
     // workers.dev address sends from the owner's domain, which has Email Sending turned on.
-    // It is used only while SITE_HOST is a workers.dev address; otherwise mail comes from SITE_HOST
-    // without "www.".
+    // It is used only until a domain is connected; from then on mail comes from that domain.
     "MAIL_DOMAIN": "",
     // For the Deploy to Cloudflare button only: its form fills this in, and the build creates the
     // owner's account for this address. The deployed Worker does not get it.

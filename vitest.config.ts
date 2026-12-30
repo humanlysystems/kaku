@@ -158,7 +158,7 @@ export default defineConfig(async () => {
             if (host === "redirect.example.com") return new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } });
             return new Response("No network in tests", { status: 502 });
           },
-          bindings: { TEST_MIGRATIONS: migrations, KAKU_RESOURCES: SITE_RESOURCES, TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", HASH_SECRET: "test-hash-secret-that-is-long-enough-0123456789" } },
+          bindings: { TEST_MIGRATIONS: migrations, SITE_HOST: "localhost", SITE_ORIGIN: "http://localhost:8787", KAKU_RESOURCES: SITE_RESOURCES, TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", HASH_SECRET: "test-hash-secret-that-is-long-enough-0123456789" } },
       }),
     ],
     // The playground has its own Worker and its own tests (playground/vitest.config.ts).

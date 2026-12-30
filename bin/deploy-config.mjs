@@ -3,8 +3,6 @@
 // command or touches the network, so test/deploy-config.test.ts runs all of it.
 
 export const TEST_TURNSTILE_SITE_KEYS = /^[123]x0{20}(AA|AB|BB|FF)$/;
-/** SITE_HOST as the repository has it. A copy that still has it runs on its workers.dev address. */
-export const LOCAL_SITE_HOST = "localhost";
 export const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 export const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 /** Queue names stop at 63 characters, and the longest one here is the Worker's name plus "-publish". */
@@ -71,16 +69,19 @@ export const isCloudflareBuild = (env) => env.WORKERS_CI === "1";
 /** A site address as people type it: "https://Example.com/" is example.com. */
 const hostFrom = (value) => String(value ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
 
+/** The domain wrangler.jsonc connects to the Worker, or undefined. */
+export const connectedDomain = (config) => (config.routes ?? []).find((route) => route.custom_domain)?.pattern;
+
 /**
  * The answers from the button's form, which Cloudflare stores as the vars in the copy's
  * wrangler.jsonc. Every problem names the var to change, because the fix is an edit to that file.
  */
-export function buttonSettings(vars, { workersDevHost, hasOwner }) {
+export function buttonSettings(vars, { domain, workersDevHost, hasOwner }) {
   const problems = [];
+  // Copies made by Kaku up to 1.2 name their domain in SITE_HOST, with "localhost" for none.
   const typed = hostFrom(vars.SITE_HOST);
-  const onWorkersDev = typed === "" || typed === LOCAL_SITE_HOST;
-  const host = onWorkersDev ? workersDevHost : typed;
-  if (!host) problems.push("SITE_HOST: this Worker's workers.dev address could not be looked up. Set it, such as kaku.yourname.workers.dev.");
+  const host = domain ?? (typed === "" || typed === "localhost" ? workersDevHost : typed);
+  if (!host) problems.push('This Worker\'s workers.dev address could not be looked up. Name your domain above "vars": "routes": [{ "pattern": "example.com", "custom_domain": true }].');
   else if (!HOSTNAME.test(host)) problems.push("SITE_HOST: a domain name such as example.com or blog.example.com.");
   const turnstileSiteKey = String(vars.TURNSTILE_SITE_KEY ?? "").trim();
   if (!/^0x[A-Za-z0-9_-]{10,64}$/.test(turnstileSiteKey)) {
@@ -107,7 +108,8 @@ export function mailNote({ customDomain, mailDomain = "" }) {
  */
 export function buttonConfig(config, { host, turnstileSiteKey, mailDomain = "", customDomain }) {
   // The owner's address is for the build alone, so the running Worker never holds it.
-  const { OWNER_EMAIL: _buildOnly, ...vars } = config.vars;
+  // The Worker takes its address from its requests, so an older copy's address settings stay behind too.
+  const { OWNER_EMAIL: _buildOnly, SITE_HOST: _host, SITE_ORIGIN: _origin, ...vars } = config.vars;
   const producers = config.queues.producers;
   const queueNames = new Set(producers.map((producer) => producer.queue));
   // The form renames queues where they are sent to. A consumer left on the old name would read a queue nobody fills.
@@ -118,12 +120,11 @@ export function buttonConfig(config, { host, turnstileSiteKey, mailDomain = "", 
     if (!renamed) throw new Error(`wrangler.jsonc reads the queue ${consumer.queue}, but nothing sends to it.`);
     return { ...consumer, queue: renamed.queue };
   });
-  const { routes: _replaced, ...rest } = config;
   return {
-    ...rest,
-    ...(customDomain ? { routes: [{ pattern: host, custom_domain: true }] } : {}),
+    ...config,
+    ...(customDomain ? { workers_dev: false, routes: config.routes ?? [{ pattern: host, custom_domain: true }] } : {}),
     queues: { producers, consumers },
-    vars: { ...vars, SITE_HOST: host, SITE_ORIGIN: `https://${host}`, TURNSTILE_SITE_KEY: turnstileSiteKey, MAIL_DOMAIN: mailDomain },
+    vars: { ...vars, TURNSTILE_SITE_KEY: turnstileSiteKey, MAIL_DOMAIN: mailDomain },
   };
 }
 

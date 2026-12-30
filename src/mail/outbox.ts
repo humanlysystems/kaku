@@ -64,10 +64,10 @@ interface OutboxRow {
 
 /**
  * The address every mail comes from: noreply@ the site's own domain, without "www.". It follows from
- * SITE_HOST, so nobody has to choose it and it cannot disagree with the site. The installer turns
- * Email Sending on for the same domain. MAIL_DOMAIN applies only while the site is on its
- * workers.dev address, because Cloudflare cannot send from workers.dev; once SITE_HOST is the
- * owner's domain, mail follows it even if MAIL_DOMAIN was left set.
+ * the site's address, so nobody has to choose it and it cannot disagree with the site. The installer
+ * turns Email Sending on for the same domain. MAIL_DOMAIN applies only while the site is on its
+ * workers.dev address, because Cloudflare cannot send from workers.dev; once the owner connects a
+ * domain, mail follows it even if MAIL_DOMAIN was left set.
  */
 export const senderAddress = (siteHost: string, mailDomain = ""): string =>
   `noreply@${(siteHost.endsWith(".workers.dev") && mailDomain.trim()) || siteHost.replace(/^www\./, "")}`;

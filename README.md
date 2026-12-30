@@ -21,7 +21,7 @@ Kaku needs a Cloudflare account on the Workers Paid plan with R2 turned on, and 
 Cloudflare copies Kaku into your GitHub or GitLab account, creates the database, the bucket and the queues, and deploys. Its form asks for:
 
 - **The Worker's name**, and names for the database, bucket and queues. Give each site its own names.
-- **`SITE_HOST`**, your site's address, such as `example.com`. The domain must be on the same Cloudflare account. Leave `localhost` to run on a free workers.dev address. Cloudflare cannot send email from workers.dev, so set `MAIL_DOMAIN` under `"vars"` to a domain on your account with Email Sending turned on, and mail comes from `noreply@` that domain.
+- **`MAIL_DOMAIN`**, empty, or a domain on your account with Email Sending turned on. The site starts on a free workers.dev address, which Cloudflare cannot send email from, so until you connect your own domain mail comes from `noreply@` this one.
 - **`TURNSTILE_SITE_KEY`** and **`TURNSTILE_SECRET`**, the two keys of your Turnstile widget.
 - **`OWNER_EMAIL`**, your own address. It is saved in your copy's `wrangler.jsonc`, so tick **Create private Git repository**.
 
@@ -30,6 +30,14 @@ The build makes your owner account. Open the admin at `/ctrl`, type your address
 If a setting is wrong, the build stops and names it. Change it under `"vars"` in `wrangler.jsonc` in your copy and commit; Cloudflare deploys again. If connecting GitHub leaves you on a "Select a repository" page, open the button again.
 
 For invites and emailed sign-in codes, turn on Email Sending for your domain in the Cloudflare dashboard.
+
+### Your own domain
+
+Connect the domain to the Worker in the Cloudflare dashboard, under the Worker's **Settings**, **Domains & Routes**. Kaku has no address setting: it answers there at once, and the first visit makes the domain the site's address in links, feeds, the sitemap and email. When `www` is connected too, it goes to the domain without `www`.
+
+- Add the domain to your Turnstile widget, or the forms and emailed sign-in codes refuse it.
+- A passkey works only on the domain it was added on. On a new domain, sign in with an emailed code and add a passkey there. When no code can reach you, `npx kaku reset-owner --email you@example.com` prints a one-time link.
+- To move from one domain to another, connect the new one and sign in there as an owner.
 
 ### From a terminal
 

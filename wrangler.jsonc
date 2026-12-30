@@ -71,8 +71,5 @@
     "OWNER_EMAIL": ""
   },
 
-  "observability": {
-    "enabled": true,
-    "traces": { "enabled": true }
-  }
+  "observability": { "enabled": false }
 }

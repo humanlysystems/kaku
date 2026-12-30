@@ -43,4 +43,4 @@ body:
     id: logs
     attributes:
       label: Logs or screenshots
-      description: Workers Logs output, browser console errors or screenshots. Remove email addresses, keys and tokens first.
+      description: Output of `npx wrangler tail`, browser console errors or screenshots. Remove email addresses, keys and tokens first.

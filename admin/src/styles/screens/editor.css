@@ -44,9 +44,9 @@ body:has(.ed-root) { background: var(--panel); }
 .ed-title, .ed-subtitle { display: block; width: 100%; padding: 0; border: 0; background: transparent; resize: none; overflow: hidden; color: var(--text); font-family: var(--font-writing); }
 .ed-title { font-size: 44px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em; }
 .ed-subtitle { margin-top: -10px; font-size: 24px; line-height: 1.35; color: var(--text-3); }
-.ed-title::placeholder, .ed-subtitle::placeholder { color: var(--chip-line); }
-/* Writing surfaces show focus with the caret, as in the mockup, rather than a ring around the column. */
-.ed-title:focus-visible, .ed-subtitle:focus-visible, .ed-prose:focus-visible { outline: none; }
+.ed-title::placeholder, .ed-subtitle::placeholder { color: var(--text-3); opacity: 1; }
+/* A small marker keeps keyboard focus visible without outlining an entire article. */
+.ed-title:focus-visible, .ed-subtitle:focus-visible, .ed-prose:focus-visible { outline: none; box-shadow: -8px 0 0 -3px var(--focus); }
 .ed-body { position: relative; }
 
 /* ProseMirror needs these to keep spaces and line breaks as typed. */
@@ -196,6 +196,8 @@ body:has(.ed-root) { background: var(--panel); }
 .ed-pub-note { font-size: 12px; line-height: 1.5; color: var(--text-3); }
 .fld-row + .ed-pub-note { margin-top: -12px; }
 .ed-pub-head { display: flex; flex-direction: column; gap: 4px; }
+/* Reserve space while the time zone loads so Publish stays under the pointer. */
+.ed-time-field:empty { min-height: 66px; }
 .ed-pub-h1 { font-size: 22px; font-weight: 700; }
 .ed-pub-status { font-size: 14px; color: var(--text-2); }
 .ed-pub-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 4px; }
@@ -386,3 +388,25 @@ body:has(.ed-root) { background: var(--panel); }
 /* Choosing several images for a gallery: a ticked thumbnail carries a ring. */
 .ed-pick-item[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--focus); }
 .ed-pick-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The editor controls stay in this document, above an inert theme layout. */
+.ed-switch { appearance:none; background:none; border:0; border-radius:24px; cursor:pointer; font:inherit; font-size:14px; font-weight:550; color:var(--text-2); padding:8px; min-height:40px; }
+.ed-switch:hover { color: var(--text); text-decoration: underline; }
+.ed-root-revisions .ed-switch { display: none; }
+.ed-site-frame { position:absolute; visibility:hidden; pointer-events:none; border:none; inset:0 auto auto 0; width:100%; height:100vh; }
+.ed-article.ed-in-site { position: relative; max-width: none; padding: 0; display:block; }
+.ed-in-site .ed-site-frame { display:block; position:static; visibility:visible; min-height: 70vh; }
+.ed-in-site > :is(.ed-title-wrap, .ed-subtitle, .ed-body) { position:absolute; margin:0; }
+.ed-in-site .ed-side-label { display:none; }
+.ed-in-site .ed-prose { display:flow-root; }
+.ed-in-site :is(.ed-title,.ed-subtitle)::placeholder { color:currentColor; opacity:.75; }
+.ed-prose:has(> p:only-child > br:only-child)::before { content:"Tell your story…"; position:absolute; pointer-events:none; color:var(--text-3); }
+.ed-in-site .ed-prose::before { color:inherit; }
+.ed-ins-actions { flex-wrap:wrap; }
+@media (max-width: 760px) {
+  .ed-bar .ed-place, .ed-bar .avatar { display:none; }
+  .ed-bar { padding:8px 12px; gap:6px; }
+  .ed-bar-side { gap:9px; }
+  .ed-switch { font-size:13px; }
+  .ed-bar-end { margin-left:auto; }
+}

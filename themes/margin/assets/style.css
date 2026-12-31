@@ -176,7 +176,7 @@ main { flex: 1; padding-top: 64px; padding-bottom: 128px; }
 }
 @media (max-width: 640px) {
   .site-header:has(.search-toggle) .menu-desktop { display: none; }
-  .search-toggle { right: 70px; }
+  .search-toggle { right: 70px; top: 50%; transform: translateY(-50%); }
 }
 
 /* Notes, on Margin's ruled page: a note's date sits left of the margin line, its words on the ruled

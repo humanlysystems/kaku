@@ -3,13 +3,16 @@
 // drew is stored and remembered before the next begins, so a run that ends, for whatever reason, leaves the next one
 // only what is left.
 
+import { SEARCH_INDEX_PATH } from "../render/search";
+import { DEFAULT_SETTINGS } from "../db/settings";
 import { PUBLISH, TEXT_LIMITS } from "../config";
 import { sha256Hex } from "../lib/crypto";
 import { hasOwnPage, parseFields } from "../render/entry-fields";
 import type { BuildInput } from "../render/input";
-import { type AssetLoader, planSite, type PlannedFile } from "../render/site";
+import { type AssetLoader, includeEntryScripts, planSite, type PlannedFile } from "../render/site";
 import { mergeVideos, NO_VIDEOS, type VideoServices } from "../render/videos";
 import { type DrawnMemory, fingerprints, listedAs, type ReadValues } from "./drawn";
+import { presentation, snapshot, type ContentIndex } from "./snapshot";
 import type { VersionList } from "./version";
 
 /** A build input whose entries' texts are read a few at a time. */
@@ -33,6 +36,7 @@ export interface ObjectStore {
 }
 
 export interface SiteDrawing {
+  delivery?: "static" | "hybrid";
   source: BuildSource;
   loadAsset: AssetLoader;
   memory: DrawnMemory;
@@ -45,7 +49,7 @@ export interface SiteDrawing {
   videosChangedAt?: (videos: VideoServices) => string | undefined;
 }
 
-export type DrawnSite = Pick<VersionList, "paths" | "redirects" | "notFound">;
+export type DrawnSite = Pick<VersionList, "paths" | "redirects" | "notFound" | "content" | "design">;
 
 interface Job {
   texts: string[];
@@ -61,7 +65,7 @@ const toBytes = (body: string | Uint8Array): Uint8Array => (typeof body === "str
  * Runs `work` on every item, PUBLISH.uploadsAtOnce at a time, until `isOver`. After a failure nothing new starts, and the
  * error is thrown once the work under way has ended, so nothing is written after this returns.
  */
-async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Promise<void>, isOver: () => boolean): Promise<void> {
+export async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Promise<void>, isOver: () => boolean): Promise<void> {
   let next = 0;
   const lane = async () => {
     try {
@@ -94,7 +98,7 @@ function batchesOf(jobs: readonly Job[], sizeOf: (publicationId: string) => numb
 }
 
 /** Draws every file, or answers null when the run was over before the last one; what it drew is remembered. */
-export async function drawSite({ source, loadAsset, memory, objects, checkRunner = () => undefined, isOver = () => false, videosChangedAt }: SiteDrawing): Promise<DrawnSite | null> {
+export async function drawSite({ delivery, source, loadAsset, memory, objects, checkRunner = () => undefined, isOver = () => false, videosChangedAt }: SiteDrawing): Promise<DrawnSite | null> {
   const { input } = source;
   let videos = NO_VIDEOS;
   const plan = await planSite(input, loadAsset, {
@@ -105,6 +109,7 @@ export async function drawSite({ source, loadAsset, memory, objects, checkRunner
       return videos;
     },
   });
+  if (delivery === "hybrid") await includeEntryScripts(plan.files);
   const { texts } = plan;
 
   /** Answers false when the run was over first. */
@@ -140,6 +145,12 @@ export async function drawSite({ source, loadAsset, memory, objects, checkRunner
   videos = input.entries.filter((copy) => hasOwnPage({ type: copy.type, fields: parseFields(copy.fields_json) })).map((copy) => texts.factsOf(copy).videos).reduce(mergeVideos, NO_VIDEOS);
   if (videosChangedAt) input.videosChangedAt = videosChangedAt(videos);
 
+  let content: ContentIndex | undefined;
+  if (delivery) {
+    const result = await snapshot(source, plan, videos, memory, objects, checkRunner, isOver);
+    if (!result) return null;
+    content = result;
+  }
   const valuesNow = new Map<string, string>();
   const valueOf = (read: string): string => {
     const value = valuesNow.get(read) ?? texts.valueOf(read);
@@ -161,6 +172,12 @@ export async function drawSite({ source, loadAsset, memory, objects, checkRunner
   const pieced: [path: string, file: PlannedFile, fingerprint: string][] = [];
   const everyTime: [path: string, file: PlannedFile][] = [];
   for (const [path, file] of plan.files) {
+    // The route window and its packs describe the whole document. Hashing
+    // the global design into every route would rewrite every route shard.
+    if (delivery === "hybrid" && plan.windows.has(path)) {
+      paths[path] = listedAs(file, "render");
+      continue;
+    }
     const fingerprint = await fingerprintOf(path, file);
     const known = fingerprint && memory.keyOf(fingerprint, valueOf);
     if (known) paths[path] = listedAs(file, known);
@@ -199,7 +216,12 @@ export async function drawSite({ source, loadAsset, memory, objects, checkRunner
   const knownNotFound = memory.keyOf(notFoundPrint, valueOf);
   const notFound = knownNotFound ? listedAs(plan.notFound, knownNotFound) : await drawFile(plan.notFound, notFoundPrint);
   source.release();
-  return { paths, notFound, redirects: Object.fromEntries(plan.redirects) };
+  if (content) {
+    const index = paths[SEARCH_INDEX_PATH];
+    if (index) index.searchCovers = [...(input.settings.reading.search ?? DEFAULT_SETTINGS.reading.search).covers];
+    for (const [path, window] of plan.windows) paths[path]!.page = window;
+  }
+  return { paths, notFound, redirects: Object.fromEntries(plan.redirects), ...(content ? { content, ...(delivery === "hybrid" ? { design: { ...plan.design, input: presentation(input), assets: {} } } : {}) } : {}) };
 }
 
 /** Puts a long file together from its remembered parts, one in memory at a time. */

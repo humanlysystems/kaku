@@ -6,6 +6,7 @@
 // cleaning) with a runner id and a lease in this object's storage, and checks it between its steps,
 // always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there.
 
+import { secondaryKey } from "./secondary";
 import { DurableObject } from "cloudflare:workers";
 import { DAY_MS, HOUR_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
@@ -16,6 +17,12 @@ import { type FontStyle, fontKey, fontsInUse } from "../fonts/fonts";
 import type { BuildInput } from "../render/input";
 import type { VideoServices } from "../render/videos";
 import { assetLoader, listedKeys, objectStore, readBuildSource, readStoredInput, readVersionList, storeVersion } from "./build";
+import { validateDesign, readContent } from "./serve";
+import { bulkRemainder, buildPosts, finishPosts } from "./bulk";
+import { increment, patch } from "./incremental";
+import { catalogKeys } from "./catalog";
+import { comparableList, directory, readStoredList } from "./build";
+import { designOnly, designInput, prepareDesign, storeDesign } from "./design";
 import { drawSite } from "./draw";
 import { DrawnFiles } from "./drawn";
 import { APPLIED_GROUPS_SQL, GROUP_IN_PROGRESS_SQL, HELD_FROM_SQL } from "./holds";
@@ -23,7 +30,7 @@ import { changesInTheme } from "./look";
 import { IS_REDRAW_SQL, recordRedraw, retryAfterMs, type SiteOp } from "./ops";
 import { RENDERER_REVISION } from "../../themes/revision.generated";
 import { POINTER_KEY, type LivePointer, EMPTY_POINTER } from "./pointer";
-import { applyOp, AWAITED_VERSIONS_SQL, settleEntries, WATERMARK_KEY, type StateReader } from "./state";
+import { applyOp, AWAITED_VERSIONS_SQL, WATERMARK_KEY, type StateReader } from "./state";
 import { afterMakeLive, diffVersionLists, fillSummaries, type VersionDiff } from "./summary";
 import { versionFolder } from "../theme-upload/keys";
 import { deletePrefix, manifestForKey } from "../theme-upload/store";
@@ -41,6 +48,9 @@ interface Activation {
   versionId: string;
   generation: number;
   appliedSeq: number;
+  edits?: { root: string; ids: string[] };
+  secondary?: boolean;
+  bulk?: boolean;
 }
 
 /** A switch under way: what the pointer names once it is made. */
@@ -90,8 +100,8 @@ const CLEANUP_DELETES_PER_RUN = 200;
 const CLEANUP_LIST_PAGE = 500;
 /** Site versions whose rows and files are being deleted. */
 const DROPPED_VERSIONS_KEY = "dropped-versions";
-/** Each delete takes two files of a site version, and R2 deletes up to 1000 at once. */
-const VERSION_DELETE_BATCH = 500;
+/** Each delete takes up to three files of a site version, and R2 deletes up to 1000 at once. */
+const VERSION_DELETE_BATCH = 333;
 /** Followed by a site version's ID: the old addresses its stored input has and its list does not answer. The input never changes. */
 const SILENT_ADDRESSES_PREFIX = "silent-addresses:";
 /** When the last sweep of stored objects ended. */
@@ -172,7 +182,7 @@ export class Publisher extends DurableObject<Env> {
     const target = await readStoredInput(this.env, versionId);
     if (!target) return null;
     const live = liveId ? await readStoredInput(this.env, liveId) : null;
-    const liveList = liveId ? await readVersionList(this.env, liveId) : null;
+    const liveList = liveId && live ? await comparableList(this.env, liveId, live) : null;
     const shown = new Set(entryIds);
     const restored = { ...target, entries: target.entries.filter((entry) => shown.has(entry.entryId)) };
     return diffVersionLists(liveList, await afterMakeLive(this.env, restored, liveList, live, this.drawn().forComparing()));
@@ -248,9 +258,8 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /**
-   * Draws the site in a look somebody is trying, once they stop at it or at once when they chose it, so that saving it finds the pages drawn. The look
-   * is the draft of an Appearance preview: when that is gone, so is this. Nothing goes live from here and nothing is
-   * trusted later: a build uses a page drawn here only when it plans the very same one.
+   * Prepare immutable assets only. A later save can reuse them even if it
+   * arrives during the preview. The candidate never publishes a page.
    */
   async prepare(userId: string, draft: DraftRef, chosen = false): Promise<void> {
     if ((await this.maintenance()).on) return;
@@ -259,7 +268,7 @@ export class Publisher extends DurableObject<Env> {
     const [set, own] = [await this.ctx.storage.getAlarm(), this.ctx.storage.kv.get<Candidate>(CANDIDATE_KEY)?.due];
     this.ctx.storage.kv.put<Candidate>(CANDIDATE_KEY, { id: randomId(), userId, draft, chosen, askedAt: now, due });
     // A run that is set already looks for the candidate at its end; bringing a retry forward would use up its attempts.
-    if (set === null || set === own) await this.ctx.storage.setAlarm(due);
+    if (set === null || set === own || (set > due && this.ctx.storage.kv.get<Activation>(ACTIVATION_KEY)?.bulk)) await this.ctx.storage.setAlarm(due);
   }
 
   private candidate(): Candidate | undefined {
@@ -276,15 +285,15 @@ export class Publisher extends DurableObject<Env> {
     const draft = now - candidate.askedAt < PUBLISH.prepareWithinMs ? await readAppearanceDraft(this.env.DB, candidate.userId, candidate.draft) : null;
     if (!draft || !(candidate.chosen || this.mayPrepare(candidate))) return drop();
     try {
-      const source = await readBuildSource(this.env);
+      const input = await designInput(this.env, (await this.readPointer()).pointer, 0);
       const { theme } = draft.appearance;
-      Object.assign(source.input, await changesInTheme(this.env.DB, source.input, theme, await manifestForKey(this.env.DB, theme), draft));
+      Object.assign(input, await changesInTheme(this.env.DB, input, theme, await manifestForKey(this.env.DB, theme), draft));
       this.enter(runnerId, "building");
       const drawn = this.drawn();
       const over = Date.now() + PUBLISH.drawMs;
       const objects = objectStore(this.env, (hash) => this.objectName(hash), (key) => drawn.isStored(key));
       const isOver = () => this.isAskedToRun || !isCurrent() || Date.now() >= over;
-      const site = await drawSite({ source, loadAsset: assetLoader(this.env), memory: drawn, objects, checkRunner: () => this.check(runnerId), isOver, videosChangedAt: (videos) => this.videosDate(videos, source.input.builtAt, false) });
+      const site = await prepareDesign(this.env, input, drawn, objects, () => this.check(runnerId), isOver);
       if (site) drop();
     } catch (error) {
       if (error instanceof LeaseLost) throw error;
@@ -364,7 +373,13 @@ export class Publisher extends DurableObject<Env> {
       }
       this.tellWaiting();
       // Clean-up reads every kept site version, and a job that came during the build does not wait for it: the last run does it.
-      if (!(await this.hasLaterJob())) await this.cleanUp(runnerId);
+      if (!(await this.hasLaterJob())) {
+        // Do not put the next edit behind a scan of publication history or
+        // path holds. A new wake always preempts this quiet-time alarm.
+        if ((jobs.length || this.candidate()) && this.ctx.storage.kv.get<Activation>(ACTIVATION_KEY)?.bulk) {
+          if (!this.isAskedToRun) await this.ctx.storage.setAlarm(Date.now() + MINUTE_MS);
+        } else await this.cleanUp(runnerId);
+      }
     } catch (error) {
       if (error instanceof LeaseLost) return;
       await this.recordFailure(error);
@@ -398,9 +413,7 @@ export class Publisher extends DurableObject<Env> {
       if (!(await applyOp(db, this.reader(), JSON.parse(row.payload_json) as SiteOp, row.seq, applied))) break;
       applied = row.seq;
     }
-    // On every run: one that stopped right after its operations leaves this to the next, which may have none to apply.
     this.check(runnerId);
-    await settleEntries(db);
     // More operations than one run applies: come back for the rest straight away.
     const more = results.length === OPS_PER_RUN;
     if (more) await this.ctx.storage.setAlarm(Date.now());
@@ -441,7 +454,7 @@ export class Publisher extends DurableObject<Env> {
   private async buildAndSwitch(runnerId: string, applied: number): Promise<boolean> {
     const db = this.env.DB;
     const now = nowIso();
-    await db.prepare("UPDATE publish_jobs SET status = 'building', lease_until = ?, updated_at = ? WHERE status = 'waiting' AND op_seq <= ?").bind(new Date(Date.now() + PUBLISH.jobLeaseMs).toISOString(), now, applied).run();
+    await db.prepare("UPDATE publish_jobs SET status = 'building', lease_until = ?, updated_at = ? WHERE status IN ('waiting','building') AND op_seq <= ?").bind(new Date(Date.now() + PUBLISH.jobLeaseMs).toISOString(), now, applied).run();
     const over = Date.now() + PUBLISH.drawMs;
     for (let attempt = 1; attempt <= SWITCH_ATTEMPTS; attempt++) {
       this.enter(runnerId, "building");
@@ -449,8 +462,15 @@ export class Publisher extends DurableObject<Env> {
       const versionId = randomId();
       // Taken before the read, so an erase that lands between the two counts as later than this version.
       const startedAt = nowIso();
-      const source = await readBuildSource(this.env);
-      const { input } = source;
+      const read = readContent(this.env);
+      const styleOnly = await designOnly(db, pointer, applied);
+      const change = styleOnly ? null : await increment(this.env, pointer, applied, read);
+      const shared = styleOnly || !!change;
+      // A retry may have applied all operations before it stopped. Reconcile even
+      // at the same watermark, but never scan entries for a design or idle alarm.
+      const remainder = shared ? undefined : await bulkRemainder(this.env, this.ctx.storage, applied, read);
+      const source = shared ? null : await readBuildSource(this.env, null, remainder);
+      const input = source?.input ?? change?.after ?? await designInput(this.env, pointer, applied);
       await db
         .prepare("INSERT INTO site_versions (id, generation, list_key, build_input_key, applied_seq, status, started_at, fonts_json, theme) VALUES (?, ?, ?, ?, ?, 'building', ?, ?, ?)")
         .bind(versionId, pointer.generation + 1, versionListKey(versionId), buildInputKey(versionId), input.appliedSeq, startedAt, JSON.stringify(fontsInUse(input.fonts ?? [], input.settings.appearance).map((font) => font.id)), input.settings.appearance.theme)
@@ -458,20 +478,59 @@ export class Publisher extends DurableObject<Env> {
       const drawn = this.drawn();
       const checkRunner = () => this.check(runnerId);
       // The first build with this memory still knows what the live version stored.
-      const listed = new Set(drawn.isEmpty() && pointer.versionId ? listedKeys((await readVersionList(this.env, pointer.versionId)) ?? NOTHING_LISTED) : []);
+      const listed = new Set(source && drawn.isEmpty() && pointer.versionId ? listedKeys((await readVersionList(this.env, pointer.versionId)) ?? NOTHING_LISTED) : []);
       const objects = objectStore(this.env, (hash) => this.objectName(hash), (key) => drawn.isStored(key) || listed.has(key));
-      const site = await drawSite({ source, loadAsset: assetLoader(this.env), memory: drawn, objects, checkRunner, isOver: () => Date.now() >= over, videosChangedAt: (videos) => this.videosDate(videos, input.builtAt) });
-      if (!site) {
+      const isOver = () => Date.now() >= over;
+      // Full rebuilds of small sites retain a static fallback. Ordinary edits
+      // and design switches reuse the content snapshot in either case.
+      const delivery = remainder || input.entries.length >= PUBLISH.routeFilePaths ? "hybrid" : "static";
+      let site = source ? await drawSite({ source, delivery, loadAsset: assetLoader(this.env), memory: drawn, objects, checkRunner, isOver, videosChangedAt: (videos) => this.videosDate(videos, input.builtAt) }) : null;
+      const put = async (value: object) => {
+        const key = await objects.put(new TextEncoder().encode(JSON.stringify(value)), "application/json");
+        checkRunner();
+        return key;
+      };
+      if (remainder && site?.content && site.design) {
+        const catalog = await buildPosts(this.env, this.ctx.storage, applied, remainder, site.content, read, put, isOver);
+        if (!catalog) site = null;
+        else {
+          site.design.changes = catalog;
+          site.design.directory = await put(catalog);
+          site.content.catalog = catalog;
+          site.content.context = catalog.updated ?? site.content.context;
+        }
+      }
+      const design = !source ? await prepareDesign(this.env, input, drawn, objects, checkRunner, isOver) : null;
+      if (design && pointer.contentId) {
+        if (change) {
+          design.changes = await patch(change, read, put);
+          design.directory = !change.ids.length && change.directory ? change.directory : await put(design.changes);
+          await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
+        } else if (pointer.versionId) {
+          const previous = await readStoredList(this.env, pointer.versionId);
+          if (!previous) throw new Error("Missing active release");
+          design.changes = previous.design?.changes;
+          design.directory = previous.design?.directory;
+        }
+        await validateDesign(this.env, pointer.contentId, design);
+        checkRunner();
+        await storeDesign(this.env, versionId, pointer.contentId, design);
+      } else if (site) {
+        if (remainder) await db.prepare("INSERT INTO site_version_publications (version_id, publication_id) SELECT ?, json_extract(value_json, '$') FROM published_state WHERE key >= 'entry:' AND key < 'entry;'").bind(versionId).run();
+        await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
+        checkRunner();
+        await storeVersion(this.env, versionId, input, site, objects, drawn, checkRunner);
+        drawn.keepOnly(new Set(input.entries.map((entry) => entry.publicationId)));
+      } else {
         await db.prepare("DELETE FROM site_versions WHERE id = ? AND status = 'building'").bind(versionId).run();
         return false;
       }
-      await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
-      checkRunner();
-      await storeVersion(this.env, versionId, input, site, objects, drawn, checkRunner);
-      drawn.keepOnly(new Set(input.entries.map((entry) => entry.publicationId)));
       this.enter(runnerId, "switching");
-      const next: LivePointer = { generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, origin: input.origin, drawnBy: RENDERER_REVISION };
-      const activation: Activation = { versionId, generation: next.generation, appliedSeq: input.appliedSeq };
+      const next: LivePointer = { contentId: shared ? pointer.contentId : versionId, appliedSeq: input.appliedSeq, onDemand: shared || delivery === "hybrid", generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, origin: input.origin, drawnBy: RENDERER_REVISION };
+      const activation: Activation = { versionId, generation: next.generation, appliedSeq: input.appliedSeq,
+        ...(change?.ids.length ? { edits: { root: pointer.contentId!, ids: change.ids } } : {}),
+        bulk: !!(design?.changes?.bulk || site?.design?.changes?.bulk),
+        secondary: !!(design?.directory || site?.design?.directory) && !this.env.SITE_COPY };
       // Kept before the write, so a stop right after it does not make the next run build and switch once more.
       this.ctx.storage.kv.put<Switching>(SWITCHING_KEY, { ...activation, activationId: next.activationId });
       if (!(await this.writePointer(runnerId, next, etag))) {
@@ -479,6 +538,8 @@ export class Publisher extends DurableObject<Env> {
         continue;
       }
       this.recordActivation(activation);
+      finishPosts(this.ctx.storage);
+      if (shared) this.ctx.storage.kv.delete(CANDIDATE_KEY);
       await this.markLive(activation);
       // The summary is written once the version is live, so Site versions never has to work it out
       // on a page load; a failure here leaves it null and the list fills it in on its next load.
@@ -513,9 +574,24 @@ export class Publisher extends DurableObject<Env> {
   }
 
   /** Two storage writes with nothing awaited between them are one transaction. */
-  private recordActivation({ versionId, generation, appliedSeq }: Activation): void {
-    this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, { versionId, generation, appliedSeq });
+  private recordActivation(activation: Activation): void {
+    this.ctx.storage.kv.put<Activation>(ACTIVATION_KEY, activation);
     this.ctx.storage.kv.delete(SWITCHING_KEY);
+  }
+
+  // Only changed entries open or close intervals. A retained design in the
+  // middle of an interval still needs its copy after the first version expires.
+  private publicationChanges({ edits, appliedSeq, versionId }: Activation) {
+    if (!edits) return [];
+    const db = this.env.DB;
+    return [
+      db.prepare(`UPDATE publication_intervals SET until_seq = ? WHERE root_id = ?
+        AND entry_id IN (SELECT value FROM json_each(?)) AND until_seq IS NULL AND from_seq < ?`)
+        .bind(appliedSeq, edits.root, JSON.stringify(edits.ids), appliedSeq),
+      db.prepare(`INSERT OR IGNORE INTO publication_intervals(root_id, entry_id, publication_id, from_seq)
+        SELECT ?, p.entry_id, p.id, ? FROM site_version_publications r JOIN entry_publications p ON p.id = r.publication_id WHERE r.version_id = ?`)
+        .bind(edits.root, appliedSeq, versionId),
+    ];
   }
 
   /** Brings D1 in line with the activation this object recorded. Safe to repeat. */
@@ -523,10 +599,13 @@ export class Publisher extends DurableObject<Env> {
     const db = this.env.DB;
     const now = nowIso();
     await db.batch([
+      ...this.publicationChanges(activation),
       db.prepare("UPDATE site_versions SET status = 'replaced' WHERE status = 'live' AND id != ?").bind(activation.versionId),
-      db.prepare("UPDATE site_versions SET status = 'live', generation = ?, live_at = COALESCE(live_at, ?), error = NULL WHERE id = ?").bind(activation.generation, now, activation.versionId),
-      db.prepare("UPDATE publish_jobs SET status = 'done', lease_until = NULL, error = NULL, updated_at = ? WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(now, activation.appliedSeq),
+      db.prepare("UPDATE site_versions SET status = 'live', secondary_pending = ?, generation = ?, live_at = COALESCE(live_at, ?), error = NULL WHERE id = ?").bind(activation.secondary ? 1 : 0, activation.generation, now, activation.versionId),
+      db.prepare("UPDATE publish_jobs SET status = 'done', activated_version_id = ?, lease_until = NULL, error = NULL, updated_at = ? WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(activation.versionId, now, activation.appliedSeq),
     ]);
+    if (activation.secondary) this.ctx.waitUntil(this.env.PUBLISH_QUEUE.send({ jobId: activation.versionId, secondary: true })
+      .catch(() => console.warn("Discovery files pending. Cron will retry.")));
   }
 
   /**
@@ -589,7 +668,7 @@ export class Publisher extends DurableObject<Env> {
    */
   private async outdatedVersions(): Promise<string[]> {
     const [versions, erase, awaited] = await this.env.DB.batch<Record<string, unknown>>([
-      this.env.DB.prepare("SELECT id, started_at, status FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC"),
+      this.env.DB.prepare("SELECT id, started_at, status, content_id FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC"),
       this.env.DB.prepare("SELECT value FROM site_state WHERE key = ?").bind(LAST_ERASE_KEY),
       this.env.DB.prepare(AWAITED_VERSIONS_SQL),
     ]);
@@ -600,7 +679,9 @@ export class Publisher extends DurableObject<Env> {
     const since = isoBefore(KEEP.siteVersionDays * DAY_MS);
     const isKept = (row: { id: string; started_at: string; status: string }, index: number) =>
       row.status === "live" || isAwaited.has(row.id) || (row.started_at >= lastErase && (index < KEEP.siteVersions || row.started_at >= since));
-    return ((versions?.results ?? []) as { id: string; started_at: string; status: string }[]).filter((row, index) => !isKept(row, index)).map((row) => row.id);
+    const rows = (versions?.results ?? []) as { id: string; started_at: string; status: string; content_id: string | null }[];
+    const roots = new Set(rows.filter(isKept).map((row) => row.content_id));
+    return rows.filter((row, index) => !isKept(row, index) && !roots.has(row.id)).map((row) => row.id);
   }
 
   /**
@@ -615,9 +696,10 @@ export class Publisher extends DurableObject<Env> {
     this.ctx.storage.kv.put(DROPPED_VERSIONS_KEY, ids);
     const asked = JSON.stringify(ids);
     this.check(runnerId);
-    const [, , left] = await this.env.DB.batch<{ id: string }>([
-      this.env.DB.prepare(`DELETE FROM site_versions WHERE id IN (SELECT value FROM json_each(?)) AND status = 'replaced' AND id NOT IN (${AWAITED_VERSIONS_SQL})`).bind(JSON.stringify(dropped)),
+    const [, , , left] = await this.env.DB.batch<{ id: string }>([
+      this.env.DB.prepare(`DELETE FROM site_versions WHERE id IN (SELECT value FROM json_each(?)) AND status = 'replaced' AND id NOT IN (${AWAITED_VERSIONS_SQL}) AND id NOT IN (SELECT content_id FROM site_versions WHERE content_id IS NOT NULL AND id IN (${AWAITED_VERSIONS_SQL}))`).bind(JSON.stringify(dropped)),
       this.env.DB.prepare("DELETE FROM site_version_publications WHERE version_id IN (SELECT value FROM json_each(?)) AND version_id NOT IN (SELECT id FROM site_versions)").bind(asked),
+      this.env.DB.prepare("DELETE FROM publication_intervals WHERE root_id IN (SELECT value FROM json_each(?)) AND root_id NOT IN (SELECT id FROM site_versions)").bind(asked),
       this.env.DB.prepare("SELECT id FROM site_versions WHERE id IN (SELECT value FROM json_each(?))").bind(asked),
     ]);
     const stays = new Set((left?.results ?? []).map((row) => row.id));
@@ -626,7 +708,7 @@ export class Publisher extends DurableObject<Env> {
     while (gone.length > 0) {
       const batch = gone.splice(0, VERSION_DELETE_BATCH);
       this.check(runnerId);
-      await this.env.MEDIA.delete(batch.flatMap((id) => [versionListKey(id), buildInputKey(id)]));
+      await this.env.MEDIA.delete(batch.flatMap((id) => [versionListKey(id), buildInputKey(id), secondaryKey(id)]));
       for (const id of batch) this.ctx.storage.kv.delete(`${SILENT_ADDRESSES_PREFIX}${id}`);
       this.ctx.storage.kv.put(DROPPED_VERSIONS_KEY, gone);
     }
@@ -651,25 +733,49 @@ export class Publisher extends DurableObject<Env> {
     const unheld = await this.unheldAddresses(runnerId);
     const known = new Set(this.ctx.storage.kv.get<string[]>(REDIRECTING_KEY));
     if (!isSweepDue && unheld.every((path) => known.has(path))) return;
-    const inUse = await this.readKeptVersions(runnerId, kept);
+    const inUse = await this.readKeptVersions(runnerId, kept, !!unheld.length);
     // A run that has not read every version yet lets go of none, and the next one reads on.
     if (inUse.knowsEveryAddress) await this.releaseAddresses(runnerId, unheld, inUse.redirected);
     if (isSweepDue && (await this.sweepObjects(runnerId, inUse.objects))) this.ctx.storage.kv.put(SWEPT_KEY, Date.now());
   }
 
   /** The objects the kept site versions list, and the addresses that redirect in one of them. */
-  private async readKeptVersions(runnerId: string, kept: string[]): Promise<{ objects: Set<string>; redirected: Set<string>; knowsEveryAddress: boolean }> {
+  private async readKeptVersions(runnerId: string, kept: string[], unheldAliases: boolean): Promise<{ objects: Set<string>; redirected: Set<string>; knowsEveryAddress: boolean }> {
     const objects = new Set<string>();
     const redirected = new Set<string>();
     let silentReads = 0;
     let knowsEveryAddress = true;
+    // Content roots are kept for as long as an overlay references them. Only
+    // the overlay's new assets can differ, so scan each route tree once.
+    const { results } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE content_id IS NOT NULL AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(kept)).all<{ id: string }>();
+    const overlays = new Set(results.map((row) => row.id));
     for (const versionId of kept) {
+      if (overlays.has(versionId)) {
+        const stored = await this.env.MEDIA.get(versionListKey(versionId));
+        if (!stored) throw new Error("An appearance release is missing during cleanup.");
+        const { design } = await stored.json<{ design: import("./snapshot").Design }>();
+        for (const asset of Object.values(design.assets)) objects.add(asset.key);
+        if (design.directory) {
+          objects.add(design.directory);
+          design.changes = await directory(this.env, design.directory);
+        }
+        for (const key of catalogKeys(design.changes)) objects.add(key);
+        if (design.changes?.updated) {
+          objects.add(design.changes.updated);
+          if (unheldAliases) {
+            const context = await readContent(this.env)<import("./snapshot").ContentContext>(design.changes.updated);
+            for (const path of Object.values(context.aliases ?? {}).flat()) redirected.add(path);
+          }
+        }
+        this.check(runnerId);
+        continue;
+      }
       const list: VersionList | null = await readVersionList(this.env, versionId);
       this.check(runnerId);
       const silentKey = `${SILENT_ADDRESSES_PREFIX}${versionId}`;
       let silent = this.ctx.storage.kv.get<string[]>(silentKey);
       if (!silent && silentReads++ < SILENT_ADDRESS_READS_PER_RUN) {
-        const input = await readStoredInput(this.env, versionId);
+        const input = await (await this.env.MEDIA.get(buildInputKey(versionId)))?.json<BuildInput>();
         this.check(runnerId);
         silent = (input?.redirects ?? []).map((redirect) => redirect.from).filter((path) => !list?.redirects[path]);
         this.ctx.storage.kv.put(silentKey, silent);
@@ -806,9 +912,11 @@ export class Publisher extends DurableObject<Env> {
          WHERE p.published_at < ?
            AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.published_publication_id = p.id)
            AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.scheduled_publication_id = p.id)
-           AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'entry:%' AND json_extract(s.value_json, '$') = p.id)
-           AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key LIKE 'schedule:%' AND json_extract(s.value_json, '$.publicationId') = p.id)
+           AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'entry:' || p.entry_id AND json_extract(s.value_json, '$') = p.id)
+           AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key >= 'schedule:' AND s.key < 'schedule;' AND json_extract(s.value_json, '$.publicationId') = p.id)
            AND NOT EXISTS (SELECT 1 FROM site_ops o WHERE o.seq > (SELECT CAST(value_json AS INTEGER) FROM published_state WHERE key = ?) AND json_extract(o.payload_json, '$.publicationId') = p.id)
+           AND NOT EXISTS (SELECT 1 FROM publication_intervals i JOIN site_versions v ON v.content_id = i.root_id
+             WHERE i.publication_id = p.id AND v.status IN ('live','replaced') AND v.applied_seq >= i.from_seq AND (i.until_seq IS NULL OR v.applied_seq < i.until_seq))
            AND NOT EXISTS (SELECT 1 FROM site_version_publications r JOIN site_versions v ON v.id = r.version_id WHERE r.publication_id = p.id AND (v.status IN ('live', 'replaced') OR (v.status = 'building' AND v.started_at >= ?)))
          LIMIT ?`,
       )

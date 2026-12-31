@@ -18,10 +18,13 @@ import { HttpError, htmlResponse } from "../http/respond";
 import { html } from "../lib/html";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
-import { assetLoader, readPreviewInput, readStyleInput } from "../publisher/build";
+import { assetLoader, draftMedia, readPreviewInput, readStyleInput } from "../publisher/build";
 import { drawPreview, previewStylesheets, renderEntryPreview, renderPagePreview } from "../render/site";
 import { type AppearanceDraft, type DraftRef, readAppearanceDraft } from "../db/appearance-drafts";
 import { THEME_NAMES, type ThemeKey } from "../db/settings";
+import { livePointer } from "../publisher/pointer";
+import { matchPath, readContent } from "../publisher/serve";
+import { pageInput } from "../publisher/snapshot";
 import { changesInTheme } from "../publisher/look";
 import { manifestFor } from "../../themes/manifests";
 import type { ThemeManifest } from "../render/types";
@@ -144,9 +147,32 @@ export async function serveThemePreview(request: Request, env: Env, adminPath: s
   if (!manifest) return messagePage(404, "Not found", "This theme is not on the site. It may have been deleted.");
   const draft = await draftOf(env.DB, session.user.id, target);
   if (draft === "gone") return messagePage(410, "Preview ended", "These unsaved changes are no longer kept. Open the preview again from Appearance.");
-  const source = await readPreviewInput(env);
-  const changes = await changesInTheme(env.DB, source.input, target.theme, manifest, draft);
-  const page = await drawPreview(source, (input) => renderPagePreview(withoutThemeScripts({ ...input, ...changes }), target.sitePath, previewStylesheetPrefix(adminPath, target), assetLoader(env)));
+  const style = await readStyleInput(env);
+  const changes = await changesInTheme(env.DB, style, target.theme, manifest, draft);
+  if (!draft) {
+    // A just-saved menu can still be waiting for activation. A preview
+    // belongs to the signed-in editor and should already show those links.
+    const rows = await env.DB.prepare("SELECT location, items_json FROM menus").all<{ location: "header" | "footer"; items_json: string }>();
+    changes.menus = { header: [], footer: [] };
+    for (const row of rows.results) changes.menus[row.location] = JSON.parse(row.items_json);
+  }
+  const path = target.sitePath;
+  const prefix = previewStylesheetPrefix(adminPath, target);
+  const version = (await livePointer(env)).versionId;
+  const match = version ? await matchPath(env, version, path) : null;
+  const window = match?.object?.page;
+  const resized = changes.settings.reading.sections.some((section, i) => section.perPage !== style.settings.reading.sections[i]?.perPage);
+  let page;
+  if (match?.content && window && !resized) {
+    const { input, facts } = await pageInput(match.content, { input: { ...match.design?.input, ...style, ...changes } }, path, window, readContent(env));
+    page = await renderPagePreview(withoutThemeScripts(input), path, prefix, assetLoader(env), {
+      path, window, facts, preview: true, design: { stylesheets: [], assetUrls: {} },
+    });
+  } else {
+    // Before the first snapshot, or when a new page size changes the window.
+    const source = await readPreviewInput(env);
+    page = await drawPreview(source, (input) => renderPagePreview(withoutThemeScripts({ ...input, ...changes }), path, prefix, assetLoader(env)));
+  }
   return new Response(request.method === "HEAD" ? null : keepLinksInPreview(page.body, adminPath, target), { status: page.found ? 200 : 404, headers: { ...THEME_PREVIEW_HEADERS, "Content-Type": "text/html; charset=utf-8" } });
 }
 
@@ -169,11 +195,25 @@ export async function servePreview(request: Request, env: Env, adminPath: string
   }
   // The build input carries the published settings, menus, entries and comments, plus the current
   // media, so a cover uploaded since the last publish shows too.
-  const source = await readPreviewInput(env, entry.id);
   const now = nowIso();
   const working = await publicationData(env.DB, entry, await entryAuthorName(env.DB, entry), entry.published_at ?? entry.scheduled_for ?? now, now);
-  const page = await drawPreview(source, (input) => renderEntryPreview(withoutThemeScripts(input), { ...working, publicationId: `preview:${entry.id}` }, previewStylesheetPrefix(adminPath), assetLoader(env), [previewLogOutPath(adminPath)]));
-  return new Response(page.body, { status: 200, headers: { ...PREVIEW_HEADERS, "Content-Type": page.contentType } });
+  const editing = new URL(request.url).searchParams.has("writing");
+  const draw = (input: import("../render/input").BuildInput) => renderEntryPreview(withoutThemeScripts(input), { ...working, publicationId: `preview:${entry.id}` }, previewStylesheetPrefix(adminPath), assetLoader(env), editing ? [] : [previewLogOutPath(adminPath)], editing);
+  const version = (await livePointer(env)).versionId;
+  const route = version && (await matchPath(env, version, entry.public_path));
+  let page;
+  if (route && route.content) {
+    // Writing needs the article layout, a few neighbours and the current
+    // cover. Keep the replacement working copy out of all immutable caches.
+    const window = route.object?.page ?? { ids: [], section: working.section ?? undefined };
+    const [style, media] = await Promise.all([readStyleInput(env), draftMedia(env.DB, entry.id, working.cover_media_id)]);
+    const { input } = await pageInput(route.content, { input: { ...route.design?.input, ...style } }, entry.public_path, window, readContent(env));
+    Object.assign(input.media, media);
+    page = await draw(input);
+  } else {
+    page = await drawPreview(await readPreviewInput(env, entry.id), draw);
+  }
+  return new Response(page.body, { status: 200, headers: { ...(editing ? THEME_PREVIEW_HEADERS : PREVIEW_HEADERS), "Content-Type": page.contentType } });
 }
 
 /**

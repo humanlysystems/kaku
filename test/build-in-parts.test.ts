@@ -26,7 +26,7 @@ const drawFor = (ms: number) => Object.assign(PUBLISH, { drawMs: ms });
 
 async function saveTitle(title: string): Promise<void> {
   const { settings } = (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: { general: object } };
-  const saved = await call("/ctrl/api/settings/general", { method: "PUT", cookie, body: { ...settings.general, title } });
+  const saved = await call("/ctrl/api/settings/general", { method: "PUT", cookie, body: { ...settings.general, title, tagline: title } });
   expect(saved.ok).toBe(true);
 }
 
@@ -155,7 +155,7 @@ describe("a page that is gone from storage", () => {
 describe("the clean-up after a build", () => {
   /** What one publish reads and lists in storage, apart from the site version it replaces and the one it makes. */
   async function publishAndCount(slug: string): Promise<{ oldLists: number; listings: number }> {
-    const older = (await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'replaced'").all<{ id: string }>()).results.map((row) => row.id);
+    const older = (await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'replaced' AND id NOT IN (SELECT content_id FROM site_versions WHERE status = 'live' AND content_id IS NOT NULL)").all<{ id: string }>()).results.map((row) => row.id);
     const [reading, listing] = [vi.spyOn(env.MEDIA, "get"), vi.spyOn(env.MEDIA, "list")];
     await publishEntry(cookie, "post", slug);
     await settleSite();

@@ -13,6 +13,7 @@ import { adminPath, navigateFromHere, type Screen } from "../router";
 import { can } from "../session";
 
 let active: EditorSession | null = null;
+let created: EntryResponse | undefined;
 
 function sized(width: string, height: number, shape: string): HTMLElement {
   const block = skeleton(width, height);
@@ -56,11 +57,17 @@ async function editorFeatures(): Promise<EditorFeatures> {
 
 async function open(holder: HTMLElement, id: string, listPath: string, onSchedule: boolean): Promise<void> {
   try {
-    const [data, sections, features] = await Promise.all([api.get<EntryResponse>(`/entries/${encodeURIComponent(id)}`), postSections(), editorFeatures()]);
+    const features = Promise.all([postSections(), editorFeatures()]);
+    const initial = created?.entry?.id === id ? created : null;
+    // mountScreen also awaits render. A new draft has no pending read to
+    // wait on, so mount its controls on the next frame after the route mounts.
+    if (initial) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const data = initial ?? await api.get<EntryResponse>(`/entries/${encodeURIComponent(id)}`);
     if (!holder.isConnected) return;
-    active = new EditorSession(data, sections, features);
+    const opened = active = new EditorSession(data, []);
     holder.replaceWith(active.root);
     active.focus();
+    void features.then(([sections, options]) => { if (active === opened) opened.setFeatures(sections, options); });
     if (onSchedule) active.openSchedule();
   } catch (error) {
     replace(holder, failedView(error, listPath));
@@ -70,8 +77,14 @@ async function open(holder: HTMLElement, id: string, listPath: string, onSchedul
 async function createDraft(holder: HTMLElement, type: EntryType, listPath: string): Promise<void> {
   const go = navigateFromHere();
   try {
-    const { id } = await api.post<{ id: string }>("/entries", { type });
-    await go(`${listPath}/${id}`, { replace: true });
+    const response = await api.post<EntryResponse & { id: string }>("/entries?open=1", { type });
+    if (!holder.isConnected) return;
+    created = response;
+    try {
+      await go(`${listPath}/${response.id}`, { replace: true });
+    } finally {
+      if (created === response) created = undefined;
+    }
   } catch (error) {
     replace(holder, failedView(error, listPath));
   }

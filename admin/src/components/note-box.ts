@@ -194,8 +194,8 @@ export function noteBox(options: { onChanged: () => void }): NoteBox {
       // One that still waits to go up again takes the date it waits for, as it does when its time comes.
       const isOldSchedule = note.status !== "scheduled" && note.publishedAt !== null && !isToCome && date !== null && note.scheduledFor !== null && sameMinute(date, note.scheduledFor);
       const when = date === null || isOldSchedule ? {} : isLive && isToCome ? { scheduledFor: date } : { publishedAt: date };
-      const result = await api.post<{ scheduledFor: string | null }>(`/entries/${note.id}/publish`, { version: note.version, ...when });
-      toast(result.scheduledFor ? "Note scheduled" : "Note published");
+      const result = await api.post<{ scheduledFor: string | null; live: boolean }>(`/entries/${note.id}/publish`, { version: note.version, ...when });
+      toast(result.scheduledFor ? "Note scheduled" : result.live ? "Note published" : "Note saved. Updating site…");
     }
     // Someone who stayed to copy after their session ended may be copying from the box.
     if (!session.keptToCopy) reset();

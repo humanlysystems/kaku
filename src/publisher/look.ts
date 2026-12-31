@@ -1,5 +1,4 @@
-// The site's input in a look that is not saved: a theme preview draws one page with it, and the Publisher draws the
-// whole site with it ahead of the save (Publisher.prepare).
+// Common inputs for the unsaved preview and speculative asset preparation.
 
 import { settingsInTheme } from "../../themes/manifests";
 import type { AppearanceDraft } from "../db/appearance-drafts";

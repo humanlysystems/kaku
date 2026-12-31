@@ -161,7 +161,7 @@ export class DrawnFiles implements DrawnMemory {
 /** The names files are looked up by, for one plan. */
 export async function fingerprints(shared: string): Promise<(path: string, file: PlannedFile) => Promise<string | null>> {
   const ofEveryPage = await fingerprintOf(RENDERER_REVISION, shared);
-  return async (path, file) => (file.madeFrom ? fingerprintOf(file.immutable ? "" : ofEveryPage, path, file.contentType, file.madeFrom()) : null);
+  return async (path, file) => (file.madeFrom ? fingerprintOf(file.immutable ? "" : file.pieces ? RENDERER_REVISION : ofEveryPage, path, file.contentType, file.madeFrom()) : null);
 }
 
 const fingerprintOf = (...parts: string[]): Promise<string> => sha256Hex(new TextEncoder().encode(parts.map((part) => `${part.length}:${part}`).join("")));

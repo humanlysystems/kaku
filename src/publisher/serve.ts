@@ -4,24 +4,33 @@
 // `no-cache` with the object's hash as ETag, so an unchanged page costs a 304; theme files are
 // content-named and cached for a year.
 
+import { discovery } from "./secondary";
+import { liveIndex, queryIndex } from "./search";
+import { SEARCH_INDEX_PATH } from "../render/search";
+import { lookup } from "./catalog";
 import { RENDERER_REVISION } from "../../themes/revision.generated";
+import { rateLimit } from "../limiter";
+import { clientIp } from "../http/request";
 import { PUBLISH } from "../config";
 import { isoBefore, nowIso } from "../lib/time";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
 import { publisherStub, recordOp, recordRedraw, sendJob } from "./ops";
-import { lastPointer, type LivePointer, siteKey } from "./pointer";
-import { readRouteFile, readStoredList } from "./build";
+import { livePointer, lastPointer, type LivePointer, siteKey } from "./pointer";
+import { pageInput, type ContentIndex, type Design } from "./snapshot";
+import { planSite } from "../render/site";
+import { sha256Hex } from "../lib/crypto";
+import { assetLoader, readRouteFile, readStoredList } from "./build";
 import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type ListedRedirect, type RouteFile, type StoredVersionList } from "./version";
 
 /**
  * Indexes keyed by site version and route files keyed by object name share one budget. Route files
  * are content-named, so one held for the previous site version serves the next one too.
  */
-const held = new Map<string, { value: StoredVersionList | RouteFile; bytes: number }>();
+const held = new Map<string, { value: object; bytes: number }>();
 let heldBytes = 0;
 
 /** Keeps the value in memory, dropping the oldest ones past the budget. Map order is insertion order. */
-function remember(cacheKey: string, value: StoredVersionList | RouteFile): void {
+function remember(cacheKey: string, value: object): void {
   const bytes = JSON.stringify(value).length;
   // A key stored twice (two loads that both missed) would otherwise count its bytes twice for good.
   const replaced = held.get(cacheKey);
@@ -43,11 +52,11 @@ function remember(cacheKey: string, value: StoredVersionList | RouteFile): void 
  * the request that started it, and if that request is cancelled its read may never settle, so a
  * request waits on another's load for at most SHARED_LOAD_WAIT_MS and then reads for itself.
  */
-const loading = new Map<string, { promise: Promise<StoredVersionList | RouteFile | null>; startedAt: number }>();
+const loading = new Map<string, { promise: Promise<object | null>; startedAt: number }>();
 const SHARED_LOAD_WAIT_MS = 2_000;
 const GAVE_UP = Symbol("gave up");
 
-async function joinLoad(pending: Promise<StoredVersionList | RouteFile | null>, waitMs: number): Promise<StoredVersionList | RouteFile | null | typeof GAVE_UP> {
+async function joinLoad(pending: Promise<object | null>, waitMs: number): Promise<object | null | typeof GAVE_UP> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const gaveUp = new Promise<typeof GAVE_UP>((resolve) => {
     timer = setTimeout(() => resolve(GAVE_UP), waitMs);
@@ -59,7 +68,7 @@ async function joinLoad(pending: Promise<StoredVersionList | RouteFile | null>, 
   }
 }
 
-async function cached<T extends StoredVersionList | RouteFile>(cacheKey: string, load: () => Promise<T | null>): Promise<T | null> {
+async function cached<T extends object>(cacheKey: string, load: () => Promise<T | null>): Promise<T | null> {
   const entry = held.get(cacheKey);
   if (entry) return entry.value as T;
   const pending = loading.get(cacheKey);
@@ -98,6 +107,8 @@ export function forgetSite(env: Pick<Env, "SITE_COPY">): void {
 export const heldListBytes = (): number => heldBytes;
 
 export interface Match {
+  content?: ContentIndex;
+  design?: Design;
   object?: ListedObject;
   redirect?: ListedRedirect;
   notFound: ListedObject;
@@ -109,9 +120,13 @@ export async function matchPath(env: Env, versionId: string, path: string): Prom
   if (!stored) return null;
   // A list written before route files holds every path itself.
   if (!isVersionIndex(stored)) return { object: stored.paths[path], redirect: stored.redirects[path], notFound: stored.notFound };
+  const asset = stored.design?.assets[path];
+  if (asset) return { object: asset, notFound: stored.notFound };
   const route = stored.routes[routeFor(stored, path)];
   const file = route ? await cached(`${siteKey(env)}route:${route.key}`, () => readRouteFile(env, route.key)) : null;
-  return { object: file?.paths[path], redirect: file?.redirects[path], notFound: stored.notFound };
+  const original = { object: file?.paths[path], redirect: file?.redirects[path] };
+  const found = stored.design?.changes ? await lookup(stored.design.changes, stored.design, path, original, readContent(env)) : original;
+  return { ...found, notFound: stored.notFound, content: stored.content, design: stored.design };
 }
 
 /** How many route files are read at once. */
@@ -123,6 +138,14 @@ export async function servedPaths(env: Env, versionId: string, paths: readonly s
   if (!stored) return new Set();
   const answeredBy = (file: Pick<RouteFile, "paths" | "redirects">, asked: readonly string[]) => asked.filter((path) => file.paths[path] ?? file.redirects[path]);
   if (!isVersionIndex(stored)) return new Set(answeredBy(stored, paths));
+  if (stored.design?.changes) {
+    const found = new Set<string>();
+    for (const path of paths) {
+      const match = await matchPath(env, versionId, path);
+      if (match?.object || match?.redirect) found.add(path);
+    }
+    return found;
+  }
   const askedOf = new Map<string, string[]>();
   for (const path of paths) {
     const key = stored.routes[routeFor(stored, path)]?.key;
@@ -282,6 +305,93 @@ async function reportMissing(env: Env, key: string): Promise<void> {
   await publisherStub(env).replaceMissing(key).catch((error: unknown) => console.error(JSON.stringify({ event: "missing_object_report_failed", error: String(error) })));
 }
 
+/** Read immutable packs for either a public page or an authenticated preview.
+ * Draft text is added after this boundary and never enters the shared cache. */
+export function readContent(env: Env, ctx?: ExecutionContext) {
+  return async <T extends object>(key: string) => {
+    const value = await cached<T>(siteKey(env) + "content:" + key, async () => {
+      const stored = await env.MEDIA.get(key);
+      if (!stored) {
+        ctx?.waitUntil(reportMissing(env, key));
+        return null;
+      }
+      return stored.json<T>();
+    });
+    if (!value) throw new Error("Content is temporarily unavailable");
+    return value;
+  };
+}
+
+async function renderRoute(env: Env, content: ContentIndex, design: Design, route: string, window: NonNullable<ListedObject["page"]>, missing: boolean, ctx?: ExecutionContext) {
+  const { input, facts, videos } = await pageInput(content, design, route, window, readContent(env, ctx));
+  if (content.catalog?.bulk) input.remoteSearch = true;
+  const plan = await planSite(input, assetLoader(env), {
+    videos, texts: { factsOf: () => null, keepFacts: () => {}, hasText: () => true },
+    assetPathOf: () => null, keepAssetPath: () => {},
+  }, { path: route, window, facts, design });
+  const page = missing ? plan.notFound : plan.files.get(route);
+  if (!page || !page.contentType.startsWith("text/html")) throw new Error("Route was absent from the selected snapshot");
+  const html = await page.draw();
+  if (!html) throw new Error("Theme rendered an empty page");
+  return { page, bytes: new TextEncoder().encode(String(html)) };
+}
+
+/** Validate the same data and renderer readers use before exposing a design.
+ * A failed draw leaves the previous release live. */
+export async function validateDesign(env: Env, root: string, design: Design) {
+  const match = await matchPath(env, root, "/");
+  if (!match?.content || !match.object?.page) throw new Error("Missing homepage in the content snapshot.");
+  const catalog = design.changes;
+  const content = catalog ? { ...match.content, context: catalog.updated ?? match.content.context, catalog } : match.content;
+  await renderRoute(env, content, design, "/", match.object.page, false);
+}
+
+/** Render one route against a single immutable release. Cache only the anonymous
+ * document, never request data, search results, previews or editor controls. */
+export async function servePage(request: Request, env: Env, ctx: ExecutionContext, match: Match, path: string, versionId: string): Promise<Response> {
+  const { content, design, object } = match;
+  const listed = object ?? match.notFound;
+  const status = object ? 200 : 404;
+  if (!content || !design || (object && !object.page)) return serveObject(request, env, listed, status);
+  const route = object ? path : "/404";
+  const cacheKey = new URL(request.url);
+  const name = await sha256Hex(new TextEncoder().encode(JSON.stringify([siteKey(env), RENDERER_REVISION, versionId, status, route])));
+  cacheKey.pathname = "/_kaku/rendered/" + name;
+  cacheKey.search = "";
+  const cache = caches.default;
+  const respond = (result: Response) => {
+    const headers = new Headers(result.headers);
+    headers.set("Cache-Control", "no-cache");
+    const same = status === 200 && request.headers.get("If-None-Match") === headers.get("ETag");
+    return new Response(same || request.method === "HEAD" ? null : result.body, { headers, status: same ? 304 : status });
+  };
+  const hit = await cache.match(cacheKey.href).catch(() => undefined);
+  if (hit) return respond(hit);
+  try {
+    const { page, bytes } = await renderRoute(env, content, design, route, object?.page ?? { ids: [] }, !object, ctx);
+    const headers = { ...publicPageHeaders(page), "Content-Type": page.contentType, ETag: `"${await sha256Hex(bytes)}"`, "Cache-Control": "public, max-age=86400" };
+    const result = new Response(bytes, { headers });
+    ctx.waitUntil(cache.put(cacheKey.href, result.clone()).catch(() => undefined));
+    return respond(result);
+  } catch (error) {
+    console.error("Public render failed", versionId, error);
+    return unavailable();
+  }
+}
+
+/** Warm the anonymous homepage in the saving region. A concurrent activation
+ * selects its own immutable cache key. A cache failure never changes the receipt. */
+export async function warmHome(env: Env, ctx: ExecutionContext): Promise<void> {
+  try {
+    const { versionId, origin, onDemand } = await livePointer(env);
+    if (!versionId || !origin || !onDemand) return;
+    const match = await matchPath(env, versionId, "/");
+    if (match?.design) await servePage(new Request(origin, { method: "HEAD" }), env, ctx, match, "/", versionId);
+  } catch (error) {
+    console.error("Homepage warmup failed", error);
+  }
+}
+
 /** Answers a public request: page, then an old address kept as a redirect, then the 404 page. */
 export async function servePublic(request: Request, env: Env, ctx: ExecutionContext, path: string, rawPath: string, { versionId, activationId, drawnBy }: LivePointer): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
@@ -295,9 +405,29 @@ export async function servePublic(request: Request, env: Env, ctx: ExecutionCont
   const match = await matchPath(env, versionId, path);
   if (!match) return unavailable();
   const { object, redirect } = match;
+  if (match.content && match.design?.changes && !redirect) {
+    const file = await discovery(request, env, versionId, path, { content: match.content, design: match.design });
+    if (file) return file;
+    if (file === null) return servePage(request, env, ctx, { ...match, object: undefined }, path, versionId);
+  }
+  if (path === SEARCH_INDEX_PATH && object && match.design?.changes) {
+    const query = new URL(request.url).searchParams.get("q");
+    if (query !== null) {
+      if (!(await rateLimit(env, "search", [{ ip: clientIp(request) }]))) return new Response("Too many searches", { status: 429, headers: NO_CACHE });
+      if (request.method === "HEAD") return new Response(null, { headers: NO_CACHE });
+      const result = await queryIndex(env, object, match.design.changes, query);
+      return result ? Response.json(result, { headers: NO_CACHE }) : unavailable();
+    }
+    const etag = '"' + versionId + '"';
+    const headers = { ...NO_CACHE, "Content-Type": object.type, ETag: etag };
+    if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
+    if (request.method === "HEAD") return new Response(null, { headers });
+    const index = await liveIndex(env, object, match.design.changes);
+    return index ? new Response(index, { headers }) : unavailable();
+  }
   const answerWith = async (listed: ListedObject, status: number): Promise<Response> => {
-    const answer = await serveObject(request, env, listed, status);
-    if (answer.status === MISSING_OBJECT_STATUS) ctx.waitUntil(reportMissing(env, listed.key));
+    const answer = await servePage(request, env, ctx, match, path, versionId);
+    if ((!match.design || (match.object && !match.object.page)) && answer.status === MISSING_OBJECT_STATUS) ctx.waitUntil(reportMissing(env, listed.key));
     return answer;
   };
   if (object) return answerWith(object, 200);

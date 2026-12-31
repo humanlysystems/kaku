@@ -128,11 +128,11 @@ describe("the editor's menu", () => {
   it("offers the trash only for a draft, as the server refuses anything else", async () => {
     const { EditorSession } = await import("#admin/components/editor-session");
     const labels = (status: string) => {
-      const editor = Object.assign(Object.create(EditorSession.prototype) as object, { entry: { status }, revisionCount: 0 }) as unknown as { menuEntries: () => { label: string }[] };
+      const editor = Object.assign(Object.create(EditorSession.prototype) as object, { entry: { status }, revisionCount: 0, writing: { typeChoice: () => ({ label: "Use website typography" }) } }) as unknown as { menuEntries: () => { label: string }[] };
       return editor.menuEntries().map((entry) => entry.label);
     };
-    expect(labels("draft")).toEqual(["Preview", "Revisions", "Move to trash…"]);
-    expect(labels("scheduled")).toEqual(["Preview", "Revisions", "Unpublish…"]);
-    expect(labels("published")).toEqual(["Preview", "Revisions", "Copy link", "Unpublish…"]);
+    expect(labels("draft")).toEqual(["Preview", "Use website typography", "Revisions", "Move to trash…"]);
+    expect(labels("scheduled")).toEqual(["Preview", "Use website typography", "Revisions", "Unpublish…"]);
+    expect(labels("published")).toEqual(["Preview", "Use website typography", "Revisions", "Copy link", "Unpublish…"]);
   });
 });

@@ -2,7 +2,6 @@
 // is invited, and failures are written to the audit log, those over a
 // limit or stopped by the bot check only so many an hour.
 
-import { keepOwnersAddress } from "../address";
 import { type ApiContext, auditFor, requestMeta } from "./context";
 import { issueSignInCode, redeemWithinLimit } from "../auth/codes";
 import { acceptInvite } from "../auth/invites";
@@ -48,8 +47,6 @@ async function startSession(context: ApiContext, userId: string, proof: SignInPr
   }
   if (noticeTo) await sendNewDeviceNotice(context, noticeTo).catch(noticeFailed);
   await auditFor(context, { userId, action, target: doneTarget(proof), outcome: "done" }).run();
-  // The sign-in stands even when the address could not be kept; the next one tries again.
-  await keepOwnersAddress(context.env, userId).catch((error: unknown) => console.error(JSON.stringify({ event: "address_not_kept", error: error instanceof Error ? error.message : "unknown" })));
   const endsAt = confirmed?.endsAt ?? Date.now() + (await readSettings(context.env.DB, "security")).sessionMaxHours * HOUR_MS;
   return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, endsAt) });
 }

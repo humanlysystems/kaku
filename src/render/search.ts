@@ -16,8 +16,8 @@ export const SEARCH_INDEX_PATH = "/search-index.json";
  */
 export const SEARCH_MARKER = "<!--kaku:search-results-->";
 
-export const siteSearchData = (search: SearchSettings | undefined): SiteSearchData | undefined =>
-  search?.enabled && search.covers.length > 0 ? { action: SEARCH_PATH, indexUrl: SEARCH_INDEX_PATH, maxQueryChars: SEARCH_LIMITS.queryChars } : undefined;
+export const siteSearchData = (search: SearchSettings | undefined, remote = false): SiteSearchData | undefined =>
+  search?.enabled && search.covers.length > 0 ? { action: SEARCH_PATH, indexUrl: remote ? `${SEARCH_INDEX_PATH}?q=` : SEARCH_INDEX_PATH, maxQueryChars: SEARCH_LIMITS.queryChars } : undefined;
 
 /** The magnifier the Minimal search mocks draw; a theme sizes it with CSS. */
 const SEARCH_ICON = raw('<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg>');

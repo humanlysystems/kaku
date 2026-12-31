@@ -2,11 +2,11 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { PUBLISH } from "../src/config";
 import { randomId } from "../src/lib/crypto";
-import { readVersionList } from "../src/publisher/build";
-import { forgetPointer, livePointer, POINTER_KEY } from "../src/publisher/pointer";
-import { forgetLists, heldListBytes, servePublic } from "../src/publisher/serve";
+import { readVersionList, readStoredList } from "../src/publisher/build";
+import { forgetPointer, POINTER_KEY } from "../src/publisher/pointer";
+import { forgetLists, heldListBytes, matchPath } from "../src/publisher/serve";
 import { routeFor, splitRoutes, versionListKey, type ListedObject, type RouteFile, type VersionIndex, type VersionList } from "../src/publisher/version";
-import { createExecutionContext, runDurableObjectAlarm } from "cloudflare:test";
+import { runDurableObjectAlarm } from "cloudflare:test";
 import { forgetLists as forgetHeldLists } from "../src/publisher/serve";
 import { call, publishEntry, signedInAs } from "./helpers";
 import { plain } from "./body";
@@ -104,7 +104,7 @@ describe("route files", () => {
     // The next site version reuses every route file whose paths did not change.
     await publishEntry(cookie, "post", "route-second");
     await settleSite();
-    const next = await storedIndex(await liveVersion());
+    const next = await readStoredList(env, await liveVersion()) as VersionIndex;
     const reused = next.routes.filter((route) => index.routes.some((old) => old.key === route.key)).length;
     expect(reused).toBeGreaterThan(0);
     expect((await call("/route-second")).status).toBe(200);
@@ -113,9 +113,11 @@ describe("route files", () => {
   it("reads a site version's index once when requests miss together, and counts its bytes once", async () => {
     await publishEntry(await signedInAs("routes-shared@site.example", "owner"), "post", "shared-load");
     await settleSite();
-    const indexKey = versionListKey(await liveVersion());
+    const id = await liveVersion();
+    const indexKey = versionListKey(id);
     forgetLists();
-    expect((await call("/shared-load")).status).toBe(200);
+    const single = await matchPath(env, id, "/shared-load");
+    expect(single?.object).toBeDefined();
     const alone = heldListBytes();
     expect(alone).toBeGreaterThan(0);
 
@@ -125,9 +127,8 @@ describe("route files", () => {
     const read: string[] = [];
     const counted = { get: (key: string) => (read.push(key), env.MEDIA.get(key)) };
     const requestEnv = new Proxy(env, { get: (target, name) => (name === "MEDIA" ? counted : Reflect.get(target, name)) });
-    const live = await livePointer(env);
-    const pages = await Promise.all(Array.from({ length: 5 }, () => servePublic(new Request(`${env.SITE_ORIGIN}/shared-load`), requestEnv, createExecutionContext(), "/shared-load", "/shared-load", live)));
-    for (const page of pages) expect(page.status).toBe(200);
+    const pages = await Promise.all(Array.from({ length: 5 }, () => matchPath(requestEnv, id, "/shared-load")));
+    for (const page of pages) expect(page?.object).toEqual(single!.object);
     expect(read.filter((key) => key === indexKey)).toHaveLength(1);
     expect(heldListBytes()).toBe(alone);
   });
@@ -175,9 +176,15 @@ describe("route files", () => {
   it("still reads and serves a list written as one object, before route files", async () => {
     await publishEntry(await signedInAs("routes-legacy@site.example", "owner"), "post", "legacy-base");
     await settleSite();
-    const current = (await readVersionList(env, await liveVersion()))!;
     const legacyId = randomId();
-    const legacy: VersionList = { id: legacyId, paths: { "/legacy-page": current.paths["/legacy-base"]! }, redirects: { "/legacy-old": { to: "/legacy-page", code: 301 } }, notFound: current.notFound };
+    const html = await (await call("/legacy-base")).text();
+    expect(html).toContain("legacy-base");
+    const key = "site/objects/" + randomId();
+    const type = "text/html; charset=utf-8";
+    await env.MEDIA.put(key, html);
+    const missing = { key: "site/objects/" + randomId(), type };
+    await env.MEDIA.put(missing.key, "Old missing page");
+    const legacy: VersionList = { id: legacyId, paths: { "/legacy-page": { key, type } }, redirects: { "/legacy-old": { to: "/legacy-page", code: 301 } }, notFound: missing };
     await env.MEDIA.put(versionListKey(legacyId), JSON.stringify(legacy));
     expect(await readVersionList(env, legacyId)).toEqual(legacy);
 
@@ -187,7 +194,9 @@ describe("route files", () => {
     forgetPointer();
     forgetLists();
     try {
-      expect((await call("/legacy-page")).status).toBe(200);
+      const response = await call("/legacy-page");
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(html);
       const moved = await call("/legacy-old");
       expect(moved.status).toBe(301);
       expect(moved.headers.get("Location")).toBe("/legacy-page");

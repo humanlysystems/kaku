@@ -6,6 +6,7 @@ import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
 import { navigateFromHere, router } from "../router";
 import { can, session } from "../session";
+import { WritingView } from "./writing-view";
 import { Autosave, type SaveState } from "./editor-autosave";
 import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
 import { type AiStatus, WriteWithAi } from "./editor-ai";
@@ -101,7 +102,19 @@ export class EditorSession {
   private readonly prose: ProseEditor;
   private readonly autosave: Autosave;
   private readonly sections: PostSection[];
-  private readonly ai: WriteWithAi | null;
+  private ai: WriteWithAi | null;
+  private readonly writing: WritingView;
+  private features: EditorFeatures;
+
+  setFeatures(sections: PostSection[], features: EditorFeatures): void {
+    this.sections.splice(0, this.sections.length, ...sections);
+    this.features = features;
+    if (features.ai && !this.ai) {
+      this.ai = this.writeWithAi(this.entry.id, features.ai);
+      if (this.mode === "edit") this.root.append(this.ai.launcher, this.ai.panel);
+    }
+    this.showPlace();
+  }
   private readonly keydown = (event: KeyboardEvent) => this.onKey(event);
   /** Whether the working copy differs from what visitors see, for "changes not published yet". */
   private unpublishedChanges: boolean;
@@ -114,6 +127,7 @@ export class EditorSession {
   private isLeft = false;
 
   constructor(data: EntryResponse, sections: PostSection[], features: EditorFeatures = { ai: null, supportLabel: null }) {
+    this.features = features;
     this.entry = data.entry;
     this.type = data.entry.type === "page" ? "page" : "post";
     this.draft = draftFrom(data);
@@ -154,7 +168,11 @@ export class EditorSession {
         fromMedia: () => pickFromMedia(),
         upload: () => this.upload(),
         pickImages: (limit) => pickManyFromMedia({ title: "Choose photos for the gallery", limit, upload: (isWanted, onPicked) => this.uploadImages(isWanted, onPicked) }),
-        supportLabel: () => features.supportLabel,
+        supportLabel: () => this.features.supportLabel,
+        uploadImage: async (file) => {
+          try { return await uploadFile(file, { place: "entry", entry: this.entry.id }, { isWanted: this.wantedHere(() => true) }); }
+          catch (error) { toast(errorMessage(error), "error"); return null; }
+        },
       },
       onChange: () => this.changed(),
     });
@@ -168,11 +186,14 @@ export class EditorSession {
       onError: (error) => toast(errorMessage(error), "error"),
     });
     this.root = h("div", { class: "ed-root" });
+    this.writing = new WritingView(this.article, this.titleField, this.subtitleField, body, this.entry.id, () => this.autosave.flush());
+    this.bar.element.querySelector(".ed-bar-end")!.prepend(this.writing.toggle);
     this.ai = features.ai ? this.writeWithAi(data.entry.id, features.ai) : null;
     document.addEventListener("keydown", this.keydown);
     this.showSave("saved");
     this.showPlace();
     this.setMode("edit");
+    this.writing.start();
   }
 
   // ----- saving -----
@@ -254,7 +275,9 @@ export class EditorSession {
   private setMode(mode: Mode, content?: HTMLElement): void {
     // The tab's title and the scroll position are another screen's by then.
     if (this.isLeft || this.isReplacing) return;
+    const resumeWriting = mode === "edit" && this.mode !== "edit" && this.root.isConnected;
     this.publishClosed();
+    if (mode !== "edit") this.writing.pause();
     this.mode = mode;
     this.bar.closeMenu();
     // Write with AI belongs to the writing view; other views close it.
@@ -266,6 +289,7 @@ export class EditorSession {
     this.root.classList.toggle("ed-root-revisions", mode === "revisions");
     this.updatePublishButton();
     if (mode === "edit") {
+      if (resumeWriting) this.writing.resume();
       this.updateDocumentTitle();
       // The article is out of the page while another view shows, so a field filled then (a restored
       // revision, a reloaded conflict) measured 0 px high. Measure again now it is back.
@@ -343,6 +367,7 @@ export class EditorSession {
     const live = this.entry.status === "published";
     const entries: MenuEntry[] = [
       { label: "Preview", run: () => void this.preview() },
+      this.writing.typeChoice(),
       { label: "Revisions", detail: this.revisionCount ? String(this.revisionCount) : undefined, run: () => void this.openRevisions() },
     ];
     if (live) entries.push({ label: "Copy link", run: () => void this.copyLink() });
@@ -727,6 +752,7 @@ export class EditorSession {
     this.publishClosed();
     document.removeEventListener("keydown", this.keydown);
     this.autosave.dispose();
+    this.writing.dispose();
     this.prose.destroy();
   }
 }

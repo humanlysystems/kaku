@@ -6,7 +6,7 @@ import { atKeptAddress, forgetAddresses } from "../src/address";
 import { handleRequest } from "../src/app";
 import { ADDRESS_KEY, readSiteState } from "../src/db/site-state";
 import { forgetPointer, POINTER_KEY } from "../src/publisher/pointer";
-import { inviteToken, publishEntry, settleSite, signedInAs } from "./helpers";
+import { cookieFrom, inviteToken, publishEntry, settleSite, signedInAs } from "./helpers";
 
 const START = "https://kaku.someone.workers.dev";
 const DOMAIN = "https://example.com";
@@ -24,10 +24,11 @@ const kept = () => readSiteState(env.DB, ADDRESS_KEY);
 const drawnAt = async () => ((await (await env.MEDIA.get(POINTER_KEY))!.json()) as { origin?: string }).origin;
 const redraws = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE idempotency_key LIKE 'redraw:address:%'").first<{ n: number }>())!.n;
 
-async function signIn(origin: string, email: string, role: "owner" | "editor"): Promise<void> {
+async function signIn(origin: string, email: string, role: "owner" | "editor"): Promise<string> {
   const body = JSON.stringify({ token: await inviteToken(email, role), name: "Test" });
   const answer = await visit(`${origin}/ctrl/api/auth/invite`, { method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "2001:db8:aaaa::1" }, body });
   expect(answer.status).toBe(200);
+  return cookieFrom(answer);
 }
 
 /** The site as its owner has it before a domain is connected. */
@@ -90,16 +91,27 @@ it("answers on www while it is the only domain, and moves to the domain itself o
   expect(await kept()).toBe(DOMAIN);
 });
 
-it("moves between two domains when an owner signs in there, not on a visit or for anybody else", async () => {
+it("only moves to another custom domain after an explicit owner action", async () => {
   await visit(DOMAIN);
   await settleSite();
   expect((await visit(`${OTHER}/hello`)).status).toBe(200);
   await signIn(OTHER, "address-editor@example.com", "editor");
   expect(await kept()).toBe(DOMAIN);
-  await signIn(OTHER, "address-owner@example.com", "owner");
+  const cookie = await signIn(OTHER, "address-owner@example.com", "owner");
+  expect(await kept()).toBe(DOMAIN);
+  const move = await visit(`${OTHER}/ctrl/api/settings/use-domain`, { method: "POST", headers: { Cookie: cookie, Origin: OTHER, "Content-Type": "application/json" }, body: JSON.stringify({ previous: DOMAIN }) });
+  expect(move.status).toBe(200);
   expect(await kept()).toBe(OTHER);
   await settleSite();
   expect(await drawnAt()).toBe(OTHER);
+});
+
+it("keeps the origin and query when normalising admin document navigation", async () => {
+  for (const [from, to] of [["//ctrl/", "/ctrl/"], ["/ctrl//posts", "/ctrl/posts"]]) {
+    const answer = await visit(`${START}${from}?next=a//b`);
+    expect(answer.status).toBe(308);
+    expect(answer.headers.get("Location")).toBe(`${START}${to}?next=a//b`);
+  }
 });
 
 it("accepts a change only from the address it was sent to", async () => {

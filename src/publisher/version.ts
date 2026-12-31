@@ -9,6 +9,8 @@
 // file, so a request reads only the one its path falls in. Lists written before route files hold
 // every path in the one object; readers accept both.
 
+import type { PageWindow } from "../render/site";
+import type { ContentIndex, Design } from "./snapshot";
 import { hash32 } from "../lib/hash32";
 
 export const OBJECT_PREFIX = "site/objects/";
@@ -16,6 +18,8 @@ export const versionListKey = (versionId: string) => `site/versions/${versionId}
 export const buildInputKey = (versionId: string) => `site/inputs/${versionId}.json`;
 
 export interface ListedObject {
+  page?: PageWindow;
+  searchCovers?: import('../search/tools').SearchIndex['c'];
   key: string;
   type: string;
   /** Theme files are content-named in their path too, so browsers may keep them for good. */
@@ -38,6 +42,8 @@ export interface VersionList {
   notFound: ListedObject;
   /** The object keys of the route files this list was read from; absent for a single-object list. */
   routeFiles?: string[];
+  content?: ContentIndex;
+  design?: Design;
 }
 
 /** One route file: a sorted run of paths and redirects. */
@@ -48,6 +54,8 @@ export interface RouteFile {
 
 /** What `site/versions/<id>.json` holds for a list written with route files. */
 export interface VersionIndex {
+  content?: ContentIndex;
+  design?: Design;
   id: string;
   /** In path order; the first route file also takes any path that sorts before its first path. */
   routes: { first: string; key: string }[];

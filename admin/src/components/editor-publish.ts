@@ -426,7 +426,7 @@ interface Timing {
   when: WhenField | null;
   dated: PublishedDateField | null;
   /** Draws the buttons again, as their labels follow the Publish time choice. */
-  redraw: () => void;
+  redraw: (initialZone?: boolean) => void;
   /** Draws the schedule card again when it does not yet say that the working copy was edited after scheduling. */
   copyEdited: () => void;
   /** Says again whether the address stays, once another one was chosen. */
@@ -436,7 +436,7 @@ interface Timing {
 function timingFields(options: OpenStep, zone: Promise<Zone>, timing: Timing): HTMLElement | null {
   const { entry, draft } = options;
   if (entry.type !== "post" || entry.scheduled_for) return null;
-  const holder = h("div");
+  const holder = h("div", { class: "ed-time-field" });
   // Publishing moves a post whose address was changed, so nothing is said to stay then.
   const staying = () => (`/${draft.slug}` === options.address ? `${siteHost()}${options.address}` : null);
   timing.addressChanged = () => timing.dated?.addressIs(staying());
@@ -449,7 +449,9 @@ function timingFields(options: OpenStep, zone: Promise<Zone>, timing: Timing): H
       timing.when = publishTimeField(found, () => timing.redraw());
       replace(holder, timing.when.element);
     }
-    timing.redraw();
+    // The default action is already correct. Replacing its DOM node
+    // between pointerdown and click would silently discard a publish.
+    timing.redraw(true);
   });
   return holder;
 }
@@ -596,9 +598,9 @@ function actionsArea(options: StepOptions, menuPlace: MenuPlace | null, zone: Pr
       ),
     );
   }
-  timing.redraw = () => {
+  timing.redraw = (initialZone) => {
     if (isRunning) isOutdated = true;
-    else void drawDefault();
+    else if (!initialZone) void drawDefault();
   };
   timing.copyEdited = () => {
     if (entry.scheduled_for && !isChoosing && !isCancelling && !saysEdited && options.scheduledCopy()?.editedSince) timing.redraw();

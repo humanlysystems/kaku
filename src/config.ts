@@ -272,7 +272,7 @@ export const FORMS = {
 
 export const LLMS_SUMMARY_CHARS = 300;
 export const ADMIN_PAGE_SIZES = [10, 25, 50, 100] as const;
-export const AUTOSAVE_DELAY_MS = 2000;
+export const AUTOSAVE_DELAY_MS = 500;
 
 export const PUBLISH = {
   /** Files a build stores at the same time: the most requests a Worker may have waiting for an answer at once. */

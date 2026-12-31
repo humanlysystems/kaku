@@ -28,7 +28,7 @@ export async function atKeptAddress(env: Env): Promise<Env> {
 /**
  * Whether a visit at `next` moves the site from `kept`. A connected domain replaces workers.dev, and the
  * domain itself replaces its www form. Between two domains a visit cannot tell which one the owner
- * means, so there the owner's sign-in decides (keepOwnersAddress).
+ * means, so there a move requires the owner's explicit choice.
  */
 const visitMoves = (kept: string | null, next: string): boolean =>
   kept === null || (isStarting(hostOf(kept)) && !isStarting(hostOf(next))) || hostOf(kept) === `www.${hostOf(next)}`;
@@ -78,13 +78,15 @@ export async function keepVisitedAddress(env: Env, origin: string, live: LivePoi
   }
 }
 
-/** An owner who signs in at another connected domain moves the site there. `env` is at the address of the request. */
-export async function keepOwnersAddress(env: Env, userId: string): Promise<void> {
-  const stored = await readSiteState(env.DB, ADDRESS_KEY);
-  if (stored === null || stored === env.SITE_ORIGIN || isLocal(env.SITE_HOST)) return;
-  const user = await env.DB.prepare("SELECT role FROM users WHERE id = ?").bind(userId).first<{ role: string }>();
-  if (user?.role !== "owner" || !(await claimSiteState(env.DB, ADDRESS_KEY, stored, env.SITE_ORIGIN))) return;
+/** A connected domain can be adopted only from Settings on that domain. */
+export const canAdopt = (env: Env, stored: string | null): boolean =>
+  !!stored && env.SITE_ORIGIN !== stored && !isStarting(env.SITE_HOST);
+
+export async function adoptAddress(env: Env, expected: string): Promise<boolean> {
+  if (!canAdopt(env, expected) || !(await claimSiteState(env.DB, ADDRESS_KEY, expected, env.SITE_ORIGIN))) return false;
+  forgetAddresses();
   await drawAt(env, env.SITE_ORIGIN, await livePointer(env));
+  return true;
 }
 
 /** Drops what this isolate has looked at. Used by tests. */

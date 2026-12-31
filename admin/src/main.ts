@@ -6,7 +6,7 @@ import "./styles/screens/pins-feeds-redirects.css";
 import "./styles/screens/import.css";
 import "./styles/screens/theme-upload.css";
 import { SESSION_CHANNEL } from "../../src/config";
-import { apiConfig } from "./api";
+import { api, apiConfig } from "./api";
 import { h, replace } from "./dom";
 import { freeHolds } from "./holds";
 import { isAway, lastEditAt, typedUnwarned, watchIdle, whoNow } from "./idle";
@@ -14,7 +14,7 @@ import { phoneLayout } from "./components/rail-menus";
 import { adminPath, endKept, interceptLinks, leaveForOtherPerson, leaveForSignIn, mayLeave, navigate, openPasskeyStep, render, route, router, showsKeptWork, signInPath } from "./router";
 import { otherPersonHandler, signedOutHandler } from "./signed-out";
 import { applyTheme, currentTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
-import { confirmDialog } from "./components/ui";
+import { confirmDialog, toast } from "./components/ui";
 import { loadMaintenance } from "./components/maintenance";
 import { pendingCode } from "./components/pending-code";
 import { mountScreen, redrawRail, refreshMaintenanceNotice } from "./shell";
@@ -77,6 +77,28 @@ async function askForPasskey(): Promise<void> {
   await openPasskeyStep();
 }
 
+/** One poll per tab, even when a writer saves several times in succession.
+ * A background check never extends an idle session or follows another user. */
+let follow = 0;
+function followPublication(job: string, published = false) {
+  const owner = session.me;
+  if (!owner) return;
+  const turn = ++follow;
+  const current = () => turn === follow && session.me?.id === owner.id;
+  const check = async (attempt: number) => {
+    if (!current()) return;
+    try {
+      const { stage, replaced, version } = await api.get<{ stage: string; replaced?: boolean; version?: string }>(`/update-stage?job=${encodeURIComponent(job)}`, { background: true, timeoutMs: 8000 });
+      if (!current()) return;
+      if (replaced) return toast("A newer update replaced this change.");
+      if (stage === "live") return toast(published && version ? "Published." : "Your changes are live.");
+      if (stage === "failed") return toast("Site update failed. Open Dashboard to retry.", "error");
+    } catch { /* Keep the pending state until the server answers. */ }
+    if (current()) window.setTimeout(() => void check(attempt + 1), Math.min(6000, 200 * 2 ** Math.min(5, attempt)));
+  };
+  window.setTimeout(() => void check(0), 100);
+}
+
 async function start(): Promise<void> {
   const app = document.getElementById("app");
   if (!app) return;
@@ -118,6 +140,7 @@ async function start(): Promise<void> {
   // check for a session itself is quiet: a signed-out visitor goes to sign in by way of the router, with the
   // whole address to come back to.
   apiConfig.onSignedOut = onSignedOut;
+  apiConfig.onPublishing = followPublication;
   // A log-out in another tab was the person's choice, perhaps on a shared computer: nothing stays on screen.
   new BroadcastChannel(SESSION_CHANNEL).onmessage = toSignIn;
   // Without an answer the next screen the person opens is the step.

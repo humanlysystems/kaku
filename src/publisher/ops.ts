@@ -19,7 +19,7 @@ export type SiteOp =
   | { kind: "due_publish"; entryId: string; publicationId: string; revision: number }
   // `groups` and `locations` name what the save changed; operations recorded without them replace everything.
   // A save of the whole Appearance screen carries the menus it changed too, so no build shows a part of it.
-  | { kind: "settings"; settings: PublicSettings; adminPath: string; groups?: SettingsGroup[]; menus?: Partial<Record<"header" | "footer", MenuLink[]>> }
+  | { kind: "settings"; designOnly?: boolean; titleOnly?: boolean; settings: PublicSettings; adminPath: string; groups?: SettingsGroup[]; menus?: Partial<Record<"header" | "footer", MenuLink[]>> }
   | { kind: "menus"; menus: { header: MenuLink[]; footer: MenuLink[] }; locations?: ("header" | "footer")[] }
   | { kind: "make_live"; siteVersionId: string }
   // A comment on this post was approved, replied to, deleted or erased. Comments are read fresh at
@@ -134,6 +134,7 @@ export async function recordRedraw(db: D1Database, reason: string): Promise<stri
 
 export interface PublishMessage {
   jobId: string;
+  secondary?: boolean;
 }
 
 /** The one Publisher of this site. */

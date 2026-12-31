@@ -9,7 +9,7 @@ import { rateLimit } from "../src/limiter";
 import { afterMakeLive, diffVersionLists } from "../src/publisher/summary";
 import type { VersionList } from "../src/publisher/version";
 import { DEFAULT_SETTINGS } from "../src/db/settings";
-import { readStoredInput, readVersionList } from "../src/publisher/build";
+import { readStoredInput, comparableList } from "../src/publisher/build";
 import { plain as plainBody } from "./body";
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
@@ -361,7 +361,8 @@ interface ListedVersion {
 describe("what Make live leaves on the site", () => {
   const liveInput = async () => {
     const live = await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>();
-    return { id: live!.id, input: (await readStoredInput(env, live!.id))!, list: (await readVersionList(env, live!.id))! };
+    const input = (await readStoredInput(env, live!.id))!;
+    return { id: live!.id, input, list: (await comparableList(env, live!.id, input))! };
   };
   interface Diff { added: string[]; removed: string[]; changed: string[]; entries: { path: string; title: string; change: string; textFrom: string | null }[] }
   const entryNamed = (diff: Diff, title: string) => diff.entries.filter((entry) => entry.title === title);

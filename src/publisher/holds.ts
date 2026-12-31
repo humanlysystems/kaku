@@ -7,7 +7,7 @@
 //
 // A hold counts only while its import is still running or stopping, so an import that ended without
 // releasing it, for whatever reason, never stops the site from publishing. It also stops counting
-// HOLD_LIMIT_MINUTES after it was placed, so an import stuck in the running state cannot hold back every
+// HOLD_LIMIT_MINUTES after the last progress update, so an import stuck in the running state cannot hold back every
 // publish and unpublish on the site for good.
 //
 // Once a hold is released the Publisher applies the import's operations in runs of a limited size;
@@ -28,7 +28,10 @@ export const HOLD_LIMIT_MINUTES = 60;
  * SQL for the first operation number the Publisher may not apply yet, or a number past every operation.
  * created_at is an ISO time from nowIso(), compared with SQLite's clock written in the same form.
  */
-const HOLD_COUNTS_SQL = `h.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_LIMIT_MINUTES} minutes') AND EXISTS (SELECT 1 FROM imports i WHERE i.id = h.import_id AND i.status IN ('running', 'stopping'))`;
+// A long-running import renews its hold on each checkpoint. A process that
+// stops advancing still has the original idle timeout.
+const HOLD_COUNTS_SQL = `EXISTS (SELECT 1 FROM imports i WHERE i.id = h.import_id AND i.status IN ('running', 'stopping')
+  AND MAX(h.created_at, COALESCE(i.updated_at, h.created_at)) > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_LIMIT_MINUTES} minutes'))`;
 
 export const HELD_FROM_SQL = `COALESCE((SELECT MIN(h.from_seq) FROM publish_holds h WHERE ${HOLD_COUNTS_SQL}), 9007199254740991)`;
 

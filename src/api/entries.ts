@@ -154,6 +154,11 @@ async function createEntry(context: ApiContext): Promise<Response> {
   const section = type === "post" ? (sections.find((candidate) => candidate.type === "post")?.path ?? null) : null;
   const id = await createDraft(context.env.DB, type, session.user.id, section);
   await auditFor(context, { action: "entry_created", target: id, outcome: "done" }).run();
+  // The writer can open the empty document without a second HTTP round trip.
+  if (new URL(context.request.url).searchParams.get("open") === "1") {
+    const entry = await getEntry(context.env.DB, id);
+    return json({ id, entry, tags: [], category: null, revisionCount: 0 }, 201);
+  }
   return json({ id }, 201);
 }
 

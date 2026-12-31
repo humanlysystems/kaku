@@ -418,6 +418,15 @@ function masonry(wide: (HTMLElement | null)[], narrow: (HTMLElement | null)[]): 
   return holder;
 }
 
+function writingActions(data: Dashboard) {
+  const recent = data.drafts.find((draft) => draft.type === "post" || draft.type === "page");
+  return h("nav", { class: "dash-writing", "aria-label": "Writing" },
+    linkButton("New post", "/posts/new"),
+    recent ? h("a", { class: "ellipsis", href: href(entryEditPath(recent.type, recent.id)) },
+      "Continue draft · ", entryLinkText(recent.type, recent.title)) : null,
+    data.waitingUpdates && !data.lastFailure ? h("span", { role: "status" }, "Saved. Updating site…") : null);
+}
+
 function draw(holder: HTMLElement, data: Dashboard, title: string): void {
   const maintenanceOn = Boolean(session.maintenance?.on);
   // Drafts take the talk card's place when there is no talk to show, and otherwise sit in the narrow column.
@@ -427,6 +436,7 @@ function draw(holder: HTMLElement, data: Dashboard, title: string): void {
     pageHead(title, { kicker: formatLongDay(), actions: [periodSwitch(data.period), linkButton("View site", session.config?.siteOrigin ?? "/", { kind: "btn2", external: true, extraClass: "dash-view" })] }),
     maintenanceOn ? maintenanceNotice(data.liveVersion?.generation) : null,
     data.lastFailure ? failureBanner(data.lastFailure, data) : null,
+    !maintenanceOn ? writingActions(data) : null,
     setupGuide(data.guide),
     tiles(data),
     data.cloudflare ? cloudflareRow(data.period) : null,

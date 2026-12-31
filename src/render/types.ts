@@ -177,7 +177,7 @@ export interface SiteData {
  */
 export interface SiteSearchData {
   action: "/search";
-  indexUrl: "/search-index.json";
+  indexUrl: "/search-index.json" | "/search-index.json?q=";
   /** The longest query the results page reads; the box's maxlength. */
   maxQueryChars: number;
 }

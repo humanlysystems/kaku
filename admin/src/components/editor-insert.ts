@@ -13,6 +13,7 @@ import type { MediaItem } from "./upload";
 import { h } from "../dom";
 
 export interface InsertSources {
+  uploadImage?: (file: File) => Promise<MediaItem | null>;
   /** Opens the Media picker; resolves with the chosen image or null. */
   fromMedia: () => Promise<MediaItem | null>;
   /** Picks a file and uploads it into this entry's folder; resolves with it or null. */
@@ -105,6 +106,10 @@ class InsertView {
       action("Upload a file", "upload", () => void this.insertMedia(this.sources.upload)),
       action("Embed a video link", "video", () => this.showEmbedField()),
       action("Code block", "code", () => this.replaceLine([nodes.code_block.create()], true)),
+      h("button", { type: "button", "aria-label": "Table", title: "Table", onmousedown: keepFocus, onclick: () => {
+        const row = (type: typeof nodes.table_cell) => nodes.table_row.create(null, [type.createAndFill()!, type.createAndFill()!]);
+        this.replaceLine([nodes.table.create(null, [row(nodes.table_header), row(nodes.table_cell)]), nodes.paragraph.create()]);
+      } }, "▦"),
       action("Divider", null, () => this.replaceLine([nodes.horizontal_rule.create(), nodes.paragraph.create()])),
       this.supportButton,
     );
@@ -262,6 +267,29 @@ const inserts = new WeakMap<EditorView, InsertView>();
 /** The live insert menu for a view, for Escape. */
 export const insertFor = (view: EditorView): InsertView | undefined => inserts.get(view);
 
+function insertImages(view: EditorView, files: FileList | undefined, sources: InsertSources, position?: number): boolean {
+  const upload = sources.uploadImage;
+  const images = Array.from(files ?? []).filter((file) => file.type.startsWith("image/"));
+  if (!upload || !images.length) return false;
+  const insertion = {};
+  const start = view.state.doc.resolve(position ?? view.state.selection.from);
+  view.dispatch(notePlace(view.state, insertion, start.depth ? start.before(1) : start.pos));
+  void (async () => {
+    const blocks: ProseNode[] = [];
+    for (const file of images) {
+      if (view.isDestroyed || !placeOf(view.state, insertion)) return;
+      const item = await upload(file);
+      if (item) blocks.push(nodes.image.create({ src: item.url, alt: item.alt || "" }));
+    }
+    if (view.isDestroyed) return;
+    const place = placeOf(view.state, insertion);
+    if (!place) return;
+    if (!blocks.length) return view.dispatch(notePlace(view.state, insertion, null));
+    view.dispatch(insertAtPlace(view.state, place, [...blocks, nodes.paragraph.create()]).setMeta(placesKey, { insertion, place: null }));
+  })();
+  return true;
+}
+
 export function insertPlugin(sources: InsertSources): Plugin {
   return new Plugin({
     key: placesKey,
@@ -282,6 +310,8 @@ export function insertPlugin(sources: InsertSources): Plugin {
       return insert;
     },
     props: {
+      handlePaste: (view, event) => insertImages(view, event.clipboardData?.files, sources),
+      handleDrop: (view, event) => insertImages(view, event.dataTransfer?.files, sources, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos),
       handleDOMEvents: {
         focus: (view) => (inserts.get(view)?.update(), false),
         blur: (view, event) => {

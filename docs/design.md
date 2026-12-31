@@ -1,5 +1,7 @@
 # Kaku design
 
+[Kaku 2.0 publishing and recovery](kaku-2.md) describes the shared content format, the activation boundary, editor isolation and upgrade procedure.
+
 ## Summary
 
 Kaku (kah-koo, Japanese for “to write”), by Humanly Systems, is an open-source publishing system for personal sites that runs entirely on the owner’s own Cloudflare account: one Worker, one D1 database and one R2 bucket, with no server to look after. Visitors get fast, plain pages; the owner writes at `/ctrl` in a Medium-style editor. Nothing in the code is specific to one site: sections, the home page, menus and the theme are each site’s own settings.
@@ -7,7 +9,7 @@ Kaku (kah-koo, Japanese for “to write”), by Humanly Systems, is an open-sour
 Goals for the first version:
 
 - Write, schedule and publish posts and pages from the browser, with images, without touching code or deploys.
-- Keep the public site fast and working even when the database is slow or down: published pages are pre-rendered files.
+- Serve published HTML from frozen R2 data even when the authoring database is unavailable.
 - Fit a personal site inside the Workers Paid plan ($5 a month) with no extra usage charges.
 - Install from one command or a Deploy to Cloudflare button.
 - Ship as a Humanly Systems open-source project in the SaaS apps section of humanly.is.
@@ -34,10 +36,10 @@ flowchart LR
   owner["Owner<br/>signed in at /ctrl"]
   subgraph worker["Kaku Worker"]
     public["Public pages<br/>and /media files"]
-    renderer["Publish renderer<br/>D1 entries to HTML"]
+    renderer["Publish renderer<br/>D1 publications to snapshots"]
     api["/ctrl API<br/>admin reads, writes"]
   end
-  r2[("R2 bucket<br/>site/ pre-rendered pages<br/>media/ images")]
+  r2[("R2 bucket<br/>site/ snapshots and assets<br/>media/ images")]
   d1[("D1 database<br/>entries, users, sessions")]
   services["Limiter, Email, Turnstile<br/>rate limits, codes, bot check"]
   visitor --> public
@@ -50,9 +52,7 @@ flowchart LR
   api --> services
 ```
 
-Kaku on one Cloudflare account: visitors read pre-rendered files from R2; the admin works in D1.
-
-The thick path is the only one a visitor uses; it reads pages from R2 and asks D1 only whether a media file is still in the library.
+The Worker serves anonymous pages from a frozen release in R2. Media availability, signed-in writing controls and form submissions use D1.
 
 | Part | Cloudflare product | What it does |
 | --- | --- | --- |
@@ -70,24 +70,24 @@ The thick path is the only one a visitor uses; it reads pages from R2 and asks D
 
 ## Public site and publishing
 
-Publishing renders the site into a new site version in R2: one complete copy of the public site, frozen at one moment. One small file says which site version is live. Visitors never see a half-updated site, and showing a page never reads D1. Pages carry no admin code, and no tracking unless the owner turns analytics on.
+Each release names a complete public site. The active release changes in one conditional write.
 
 ### What a site version is made of
 
-| Object in R2 | Key | Changes? |
-| --- | --- | --- |
-| A page or file | `site/objects/<sha256>` | Never; named by its own content |
-| A site version’s list | `site/versions/<version-id>.json` | Never; names the route files, which map every public path to an object and hold the redirects |
-| The live pointer | `site/live.json` | Replaced in one write when a new site version goes live |
-
-Unchanged pages are shared between site versions, so a new site version only stores the pages that actually changed. The two long files that hold every entry, the search index and `llms-full.txt`, are named by the hashes of their parts.
+| R2 key | Contents |
+| --- | --- |
+| `site/objects/<hash>` | Immutable assets, data packs, route files and generated files |
+| `site/inputs/<id>.json` | Build input or the content ID and presentation overrides used for recovery |
+| `site/versions/<id>.json` | Route index or the content ID, selected design and immutable collection directory |
+| `site/discovery/<id>.json` | Optional release-specific feeds and cached discovery files |
+| `site/live.json` | Active generation, release, content root, renderer revision, applied operation sequence, address and admin path |
 
 ### A visitor’s request
 
-1. Read `site/live.json` from R2, once. Everything in the answer (the page or redirect, the search index, the ETag) comes from the site version it names. R2 answers with the newest write wherever it is asked, so once the admin says a change is live, the next visit anywhere shows it. The Worker keeps no copy of the pointer to serve from; the last one it read stands in only while R2 does not answer, and a log line says so. This costs one more R2 read for each page view.
-2. Load that site version’s list, cached with no expiry because it never changes.
-3. Match the path: a redirect answers 301; a page streams its object from R2. Browsers get `Cache-Control: no-cache` with the hash as ETag, so an unchanged page answers 304. Redirects and 404 answers carry the same no-cache header, so a browser never keeps an old 301 after a Make live, and a conditional request is answered only after the live site version is known.
-4. A path not in the list gets that site version’s 404 page. The lookup order is: page, then an old address kept as a redirect, then 404.
+1. Read the current pointer. Pin that release for the response.
+2. Resolve its index and the route file containing the URL. Release indexes and immutable data share a bounded in-memory cache.
+3. For a page, use cached anonymous HTML or render its window of entries from frozen packs. Static pages and immutable files stream from R2. The browser revalidates page HTML using an ETag.
+4. For an unmatched address, check redirects and retained theme files, then serve the release’s own 404.
 
 ### Drafts never reach visitors
 
@@ -100,21 +100,23 @@ Unchanged pages are shared between site versions, so a new site version only sto
 One `Publisher` Durable Object per site builds site versions one at a time. Every change to what is published (publish, unpublish, schedule, Make live, the order of the projects, the alt text of a picture in use, and changes to menus and settings) is recorded in the same D1 transaction as a numbered site\_ops row holding the complete change, which never changes afterwards. Only the Publisher writes what visitors get, meaning each entry’s published publication and the published menus, settings and redirects, which are kept apart from the admin’s own copies. It applies operations strictly in number order, moving an applied\_seq watermark in the same batch as each one, and an operation whose number is not the next one does nothing, so applying one twice is harmless. Only one runner works at a time: the Publisher holds a single phase record (idle, building, switching or cleaning) with a runner id and a lease, changes it in one storage transaction, and re-checks the runner id between its steps, always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there. Clean-up records each deletion in the Publisher’s storage before sending it, and no build may start or take over while a sent deletion is unresolved. A deletion ends in one of two recorded states: done, when R2 answers that very request, or retired. If a deletion times out, fails or is retried, or the Publisher restarts and finds a deletion sent with no recorded answer, the object name is retired for good, whatever a later check shows. Either state releases the build gate; a page with that content is written under a new key generation instead, so no late deletion can ever hit a live object.
 
 1. The request that recorded the job wakes the Publisher, which sets its alarm for the run. If that call fails, the Queue delivers the job and retries. Jobs that wait together are built as one site version, and a job that arrives during a build gets the next run, before any clean-up. Publish and Make live wait up to 2.5 seconds for their job, and their answer says whether visitors have the change; the admin says “Published.” only then, and otherwise adds that the site updates in a moment. The D1 row is the record, not the message: every 5 minutes the Cron Trigger re-sends jobs still waiting after 2 minutes and jobs whose build lease has run out, so a lost send, a crash or an expired message loses nothing. Each operation (publish, unpublish, rebuild, Make live) has its own idempotency key. The live pointer names the renderer that drew the site: a hash of the source files that draw pages, bundled themes included. After an update that changes any of them, the first visit to a page finds another renderer there and asks for one rebuild beside its answer, so theme and page changes reach visitors without a publish; that visitor gets the stored page, and no draft is published. At most 3 such rebuilds are recorded in 10 minutes, so two versions of Kaku answering side by side do not redraw each other’s pages without end.
-2. Before rendering anything it reads the publication state in one D1 read batch, which runs as a single transaction, along with the applied\_seq watermark, and writes that to R2 as the build input file: every published entry with the publication it shows, plus the published settings, menus, redirects, comments, authors’ profiles, media and fonts. The build renders from that one read, so one site version never mixes two moments. The texts of the publications are left out of it: they never change, and the build reads each one from its row when it draws it.
-3. It plans every file of the site and draws only the ones it has not drawn before. A planned file has a fingerprint of what it is made from: the publications it shows, its address, its place in lists, the settings, the theme and the renderer. The Publisher’s storage keeps the object each fingerprint gave, with what the page read while it was drawn, such as the pictures in its text or the site’s tags. When the fingerprint and those values are the same, the stored object is used and no text is read. A theme the site had before is found the same way, with every page that has not changed since. An object’s fingerprints, at most the newest 8, are forgotten when the object is deleted. The storage also keeps facts about each text (reading time, headings, pictures) and each entry’s part of the search index and `llms-full.txt`, which are put together from those parts. Drawing works through the entries in batches limited by the size of their texts, six files at a time, and each file is stored before the next batch is read. R2 answers an upload once the object can be read everywhere, so a build that ends without an error has every page in storage. A run draws for at most 15 seconds, then the next run goes on from what is remembered; a change saved in between is taken in first. A build that fails goes on the same way.
-4. It writes the new site version’s list: the route files, which hold every path with its object and the redirects, and the index that names them.
+2. Resolve all operations since the live release. Presentation and title changes can reuse the content directory. A post change replaces the affected leaves of the article, path, list and search indexes. Large or incompatible batches, structural changes and renderer updates use a new snapshot.
+3. Store immutable changes, verify the pending presentation and save its recovery input. A version refers directly to its content root. The publisher records the sequences at which changed copies enter and leave the site, so cleanup protects each version that still uses them.
+4. Prepare the activation record and save it in the Publisher before switching. The Worker can recover an interrupted switch by comparing the recorded activation with the R2 pointer.
 5. It replaces `site/live.json` with a conditional write that only succeeds if the live site version is still the one it started from.
 6. The pointer holds a generation number, the site version and an activation id, and the switch is an R2 write conditioned on the old pointer’s ETag. R2 returns nothing rather than throwing when that condition fails; the build is then redone against the new live site version. The Publisher records the activation in its own storage, then marks the jobs and site version in D1. If a step fails before the switch, the live site is untouched; if D1 fails after it, the Publisher brings D1 in line with the pointer on its next run. A failed job is tried again by the Publisher’s own alarm, after 1, 2, 5, 15, 60 and 240 minutes. A change somebody saved is tried 3 times and the rebuild after an update 7 times; then the job shows on the Dashboard as failed, with the error and Retry. The first build writes the first pointer. Activating any site version, an old one included, always takes a new generation number.
 
-Every build takes these steps, whatever the change, and goes live only when every page is done. A stored page that is gone from R2 answers 503, and the Worker tells the Publisher, which retires the object’s name, forgets the page and records one rebuild that draws it again. Each site version’s list is a small index pointing at route files of at most 2,000 paths, pages and redirects together in path order. Route files are named by their content, so a publish stores only the ones that changed, and the Worker caches at most 8 MB of them in memory.
+After activation, a queue consumer prepares feeds and discovery files for the current version. The scheduled dispatcher retries unfinished work. A delayed job cannot write another release's files. A request with no cached file reads the matching release directly.
+
+A failed activation leaves the last complete release visible. A missing data pack on a cache miss yields a temporary failure and requests repair.
 
 ### What each change alters
 
-A build draws the pages a change reaches and keeps the objects of the others. The table shows which paths usually get a new one.
+These dependencies determine which pages a change can affect. The table shows which paths usually get a new one.
 
 | Change | Paths that change in the new site version |
 | --- | --- |
-| Publish or update a post | Its page, the home page if listed there, its section list, its tag pages, feed, sitemap, `llms.txt`, `llms-full.txt` |
+| Publish or update a post | Its page, the home page if listed there, its section, tag and author lists, adjacent links, search, feeds, sitemap, `llms.txt`, `llms-full.txt` |
 | Change a post’s URL | As above, plus a 301 from the old path |
 | Change a post’s tags | Pages for the old and the new tags |
 | Change a post’s section | The old and new section lists; its address stays the same |
@@ -123,9 +125,10 @@ A build draws the pages a change reaches and keeps the objects of the others. Th
 | Publish or update a project | Its page, the projects list, the home page if listed there, sitemap, `llms` files |
 | Reorder the projects | The projects list and the home page if projects are listed there. No project’s unfinished changes are published |
 | Change a picture’s alt text in Media | The pages that show the picture without a text of their own. Several changes that wait share one build |
-| Theme, menu or site settings | Every path |
+| Title, theme, colour, font or menu | A new presentation on the same content root |
+| Page size, address or other general settings | New snapshot and generated files |
 
-**A look that is tried.** Use this theme, and opening a preview of another theme or of unsaved changes, give the look to the server as a draft like the one a preview of unsaved changes reads. The Publisher draws the published site in it, at the lowest priority: at once after Use this theme, and after a look has rested for 1.5 seconds in a preview, with at most 12 of those an hour. It draws one look at a time, only while no job waits, and it stops for a save. A newer choice takes its place, and one whose draft is gone or that is 10 minutes old is dropped. The pages go into R2 under names no site version lists, so no visitor reaches them, and the clean-up takes them after 30 days when nothing used them. Nothing goes live from this. The save plans the site afresh from the published state, finds the pages it needs already drawn, and draws only what was published since.
+**Trying a theme** uses a private draft. The Publisher can prepare its assets and reuse them at Save. Preview never activates a theme or publishes a working copy.
 
 A new install has no site version until its first build. The first visit to the public site records one build of the site as it stands, under a fixed key so later visits add nothing, and answers 503 with a page that says the site is being set up and reloads after 5 seconds. From then on a visitor gets the theme's own home page, which says there are no posts yet, and the theme's own 404 page.
 
@@ -162,7 +165,7 @@ Writing works like Medium: one centred column, the text shown as it reads on the
 - **Photo posts.** A post's Format is Standard or Photo. Kaku picks Photo when a post has only photos and no text, with a hint saying so, and the author can change it. A photo post hides its cover, shows its photos large in the frame chosen in Appearance › Style › Photos, opens them in the full-screen view, and lists show it as a picture with no excerpt. The excerpt is still kept for feeds and link previews.
 - **Notes.** A note is a fourth kind of entry beside posts, pages and projects: a quick thought, a quote or a snippet. It has no title and holds at most 500 characters, counted by the editor and enforced by the server, with every character counting, code included, and each break between blocks counting as one. It can hold bold, italic, links, one quote with an optional source line, and a code snippet that themes show with a Copy button (hidden without scripts, the code stays selectable). No photos, videos, galleries, embeds, tables or headings. Notes are written in the Notes screen's quick box, with Publish now, Save draft and Set a date; the counter turns amber at 20 characters left, and over the limit both buttons are off. Editing a note uses the same box; pinning is in the note's edit view. A note lives at `/notes/<short id>`, the notes list at `/notes`. Notes take tags, comments (by the site's comment settings), are in the feeds and the search, can be pinned, and have older and newer links. A pinned note leads the home page's Notes block.
 - **Projects.** A project keeps its card fields (name, one line, icon, group, status, links, order) and gains optional Year, Kind (free text, suggesting kinds used before), Client and Role, tags, and a photo gallery with the same layouts as the gallery block. Group arranges the Projects list; Kind describes the work. Minimal's project page shows the details as a facts row, then the gallery, the text, the links and the tags. The other bundled themes show the line, the text and the links there, and draw neither the details nor the gallery. Client and Role show only on the project's own page. A paused or archived project stays in its section's list and on its own page, and leaves the home page.
-- **Saving.** Posts and pages save two seconds after typing stops, the project form after 0.8 seconds, and a note when one of its buttons is pressed; the last 50 revisions of each entry are kept and can be restored.
+- **Saving.** Posts and pages save half a second after typing stops, the project form after 0.8 seconds, and a note when one of its buttons is pressed; the last 50 revisions of each entry are kept and can be restored.
 - **Publish step.** Cover image and its caption, preview title and description (falling back to the title and the excerpt), the excerpt itself, tags (up to 5), URL, SEO title and description with counters, a search preview, Format (Standard or Photo), pin to the top of its section, share buttons, and the publish time: Publish now, or Set a date in the site's time zone. A future date schedules the post. A past date publishes it now with that date, like WordPress: it takes its place among the posts from that date in lists and feeds. A post published for the first time with a past date counts as updated on that same date, so it shows no "Updated" line and its dateModified, feed and sitemap dates match the post date until a later edit. A published post's date can be changed later; its address stays the same. Pages show the menu place and page width instead of tags. Pages have no parent: each page has its own address, such as /now, and showing one page under another is done in the header menu. On a phone the step is one page: the publish time, the cover, the settings, and Search and sharing folded at the end, with Publish now and Schedule fixed at the bottom.
 - **New.** New post, New page and New project open an entry that no list, count or export shows until its first save. The cron job deletes one that nobody saved within 7 days, as WordPress does with its auto-drafts.
 - **Unpublish.** Posts and pages have it in their editor. A published project has it in the “…” menu of its card, because a project without its own page is never opened in that editor. It goes back to a draft, and Publish in the same menu or in its form puts it on the site again.
@@ -418,7 +421,7 @@ Kaku installs into the owner’s Cloudflare account with one command: `install.s
 - **The button.** Cloudflare copies the repository, creates the database, bucket and queues, and runs `npm run deploy` in its own build. That build cannot ask anything, so it reads the form’s answers from `wrangler.jsonc`, stops with the name of any setting that is wrong, makes `HASH_SECRET` on the first run and never replaces it, and makes the owner’s account while the site has no people, from the owner email in the form. The owner opens the admin, types that address and signs in with an emailed code. The account is made only when a code can reach the owner: mail goes out from a domain with Email Sending on and the Turnstile secret is set. Otherwise, for example on workers.dev with `MAIL_DOMAIN` empty or while Email Sending is still off, the build log shows a one-time owner invite instead. The form asks for no site address: the site starts on its workers.dev address. Cloudflare cannot send email from workers.dev, so the `MAIL_DOMAIN` setting names a domain on the account with Email Sending turned on, and mail comes from `noreply@` that domain.
 - **Licence.** Apache 2.0.
 - **First owner.** The installer makes the owner’s account from the email address it asks for, and adds no account to a site that already has one. The owner signs in at the admin with an emailed code, then adds a passkey. When Email Sending cannot be turned on, the installer prints a one-time invite link that works for 24 hours instead. Running the installer again picks up where it stopped, because each step first checks whether its resource already exists.
-- **Address.** Kaku has no setting for its address. Cloudflare sends a request to the Worker only on an address its owner connected, so Kaku answers each request at the address it came to: links, the origin check, Turnstile and passkeys use that one. Stored pages, mail and scheduled work use the address kept in `site_state`. The first visit sets it, a visit on a connected domain replaces a workers.dev address, and the domain itself replaces its www form. Between two connected domains, an owner’s sign-in decides. A change draws the site again, because link previews, feeds and the sitemap name the address in full. `www` goes to the site’s domain and http goes to https, both with 308. The installer connects the domain it asks for and turns the workers.dev address off.
+- **Address.** Cloudflare sends a request to the Worker only on an address its owner connected, so Kaku answers each request at the address it came to: links, the origin check, Turnstile and passkeys use that one. Stored pages, mail and scheduled work use the address kept in `site_state`. The first visit sets it, a visit on a connected domain replaces a workers.dev address, and the domain itself replaces its www form. To switch between connected domains, the owner confirms Use this domain in Settings on the new domain. A change draws the site again, because link previews, feeds and the sitemap name the address in full. `www` goes to the site’s domain and http goes to https, both with 308. The installer connects the domain it asks for and turns the workers.dev address off.
 - **Email.** The installer sets up the site’s domain for Email Sending without turning on inbound Email Routing, so existing MX records stay as they are. Kaku sends from `noreply@` the site’s own domain (for example `noreply@example.com`), worked out from the site address, so the installer does not ask for it.
 - **Updates.** `npm run deploy` from a newer release applies its migrations before the new Worker goes live. Migrations keep what is stored, but some rename a column or build a table again, so an older Worker usually does not run on a newer database. The exception is 1.2.0, which runs on a database with migrations 0032 and 0033 because they only add; it ignores the styles an owner set. README describes the way back.
 - **Importing again.** An imported item keeps its identity: the service, the old site’s host and the id the item had there. A later import leaves out what an earlier one added. Items from before identities were kept are recognised by title and original date. When only the title is the same, as with an old draft, the preview lists both under “May already be here” and the owner imports the item too, which is the default, or leaves it out. Nothing on the site is changed either way, and the finished import lists what was left out.

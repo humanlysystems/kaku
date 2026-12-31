@@ -47,6 +47,9 @@ describe("the import hold", () => {
     expect(await heldFrom()).toBeLessThan(NO_HOLD);
     const tooOld = new Date(Date.now() - (HOLD_LIMIT_MINUTES + 1) * 60_000).toISOString();
     await env.DB.prepare("UPDATE publish_holds SET created_at = ? WHERE import_id = ?").bind(tooOld, id).run();
+    // An hour-long import that is still advancing stays in one release.
+    expect(await heldFrom()).toBeLessThan(NO_HOLD);
+    await env.DB.prepare("UPDATE imports SET updated_at = ? WHERE id = ?").bind(tooOld, id).run();
     expect(await heldFrom()).toBe(NO_HOLD);
     await endImport(id);
   });

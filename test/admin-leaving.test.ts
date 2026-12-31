@@ -1419,7 +1419,7 @@ describe("an editor that was left", () => {
     vi.stubGlobal("window", { scrollTo: () => (scrolls += 1) });
     // Only the parts the steps after a reload touch: a whole editor needs a real page.
     const editor = Object.assign(Object.create(EditorSession.prototype) as InstanceType<typeof EditorSession>, {
-      entry: { id: "p1" }, publishClosed: () => undefined, autosave: { dispose: () => undefined, during: (step: (version: number) => Promise<unknown>) => step(1) }, prose: { destroy: () => undefined }, bar: { closeMenu: () => undefined }, titleField: { value: "Secret draft" },
+      entry: { id: "p1" }, writing: { dispose: () => undefined }, publishClosed: () => undefined, autosave: { dispose: () => undefined, during: (step: (version: number) => Promise<unknown>) => step(1) }, prose: { destroy: () => undefined }, bar: { closeMenu: () => undefined }, titleField: { value: "Secret draft" },
     });
     try {
       page.title = "Posts · Kaku";

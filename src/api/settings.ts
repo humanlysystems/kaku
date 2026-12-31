@@ -15,6 +15,7 @@ import { auditFor, requireCapability, requireRecentSignIn } from "./context";
 import { installDetailsRoutes } from "./install-details";
 import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES, SESSION } from "../config";
+import { warmHome } from "../publisher/serve";
 import { appearanceChange, menusChange, settingsChange } from "../publisher/site-changes";
 import { publisherStub, sendJob, sendJobAndWait } from "../publisher/ops";
 import { appearanceStyles } from "./appearance-styles";
@@ -27,6 +28,8 @@ import { fitThemeOptions, type ThemeOptionValues } from "../render/theme-options
 import type { ThemeManifest } from "../render/types";
 import { themeChoicesKey } from "../theme-upload/keys";
 import { manifestForKey, pickableManifest } from "../theme-upload/store";
+import { adoptAddress, canAdopt } from "../address";
+import { ADDRESS_KEY, readSiteState } from "../db/site-state";
 import { badRequest, conflict, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { asBody, type Body, bool, int, oneOf, stringList, text } from "../http/validate";
@@ -437,12 +440,16 @@ async function readAll(context: ApiContext): Promise<Response> {
   // The sending address follows from the site's domain, so Email and forms shows it read-only.
   const settings = await readAllSettings(context.env.DB);
   // What the policy covers comes from the code that writes it, so the Privacy tab never guesses.
-  const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInBody(bodyFromText(settings.privacy.ownText)));
-  const facts = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
-  const policyCovers = { ...facts, videos: videos.youtube || videos.vimeo };
+  let policyCovers;
+  if (new URL(context.request.url).searchParams.get("policy") !== "0") {
+    const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInBody(bodyFromText(settings.privacy.ownText)));
+    const facts = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
+    policyCovers = { ...facts, videos: videos.youtube || videos.vimeo };
+  }
   // Reading offers the home page the theme sets out, and an uploaded theme is known only here.
   const { name, homeDefault } = await manifestForKey(context.env.DB, settings.appearance.theme);
-  return json({ settings, theme: { name, homeDefault }, policyCovers, mailFrom: senderAddress(context.env.SITE_HOST, context.env.MAIL_DOMAIN) });
+  const origin = await readSiteState(context.env.DB, ADDRESS_KEY);
+  return json({ settings, theme: { name, homeDefault }, policyCovers, origin, canAdopt: canAdopt(context.env, origin), mailFrom: senderAddress(origin ? new URL(origin).hostname : context.env.SITE_HOST, context.env.MAIL_DOMAIN) });
 }
 
 /**
@@ -559,7 +566,7 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     throw error;
   }
   await sendJob(context.env, change.jobId);
-  return json({ settings: value });
+  return json({ settings: value, job: change.jobId });
 }
 
 /**
@@ -684,10 +691,24 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const menuBody = asBody(sentMenus ?? {});
   const menus = await Promise.all(MENU_LOCATIONS.filter((location) => menuBody[location] !== undefined).map((location) => menuToSave(db, location, menuBody[location])));
   const readingChanged = !sameValue(nextReading, reading);
-  // A save that changes nothing still draws the site again, as it always has.
+  const updatedMenus = Object.fromEntries(menus.map(({ location, items }) => [location, items]));
+  const saved = { appearance: value, sections: nextReading.sections, home: nextReading.home, homeFollowsTheme: homeFollowsTheme(manifest, nextReading), menus: updatedMenus };
+  const menuFeedback = async () => menus.length ? { menuLinks: await menuLinks(context, menus.map(({ items }) => items), nextReading.sections) } : {};
+  // Preserve the first explicit selection for the setup guide. After that a
+  // duplicate click joins the outstanding update, or confirms the current one.
+  if (held.stored && !readingChanged && sameValue(value, held.value) && menus.every((menu) => sameValue(menu.items, JSON.parse(menu.stored ?? "[]")))) {
+    const last = await db.prepare(`SELECT j.id, j.status, v.applied_seq >= j.op_seq AS visible
+      FROM publish_jobs j LEFT JOIN site_versions v ON v.status = 'live'
+      WHERE j.status != 'superseded' ORDER BY j.op_seq DESC LIMIT 1`).first<{ id: string; status: string; visible: number }>();
+    if (last?.visible || last?.status === "building" || last?.status === "waiting") {
+      return json({ ...saved, ...await menuFeedback(), live: !!last.visible, job: last.visible ? null : last.id });
+    }
+  }
+  // A new page size changes archive addresses. Theme choices alone preserve it.
+  const paginationChanged = nextReading.sections.some((item, index) => item.perPage !== reading.sections[index]?.perPage);
   const appearanceChanged = !sameValue(value, held.value) || !(readingChanged || menus.length);
   const changed = { ...(appearanceChanged ? { appearance: value } : {}), ...(readingChanged ? { reading: nextReading } : {}) };
-  const change = await appearanceChange(db, { ...changed, menus: Object.fromEntries(menus.map(({ location, items }) => [location, items])) }, session.user.id);
+  const change = await appearanceChange(db, { ...changed, menus: updatedMenus }, session.user.id, paginationChanged);
   const chosenUploads = uploadedFontsChosen(value, manifest);
   try {
     await db.batch([
@@ -706,9 +727,8 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
     throw error;
   }
   const live = await sendJobAndWait(context.env, change.jobId);
-  // Only a saved menu brings links this screen has not asked about yet.
-  const linkProblems = menus.length ? { menuLinks: await menuLinks(context, menus.map(({ items }) => items), nextReading.sections) } : {};
-  return json({ ...linkProblems, appearance: value, sections: nextReading.sections, home: nextReading.home, homeFollowsTheme: homeFollowsTheme(manifest, nextReading), menus: Object.fromEntries(menus.map(({ location, items }) => [location, items])), live, job: change.jobId });
+  if (live) context.ctx.waitUntil(warmHome(context.env, context.ctx));
+  return json({ ...saved, ...await menuFeedback(), live, job: change.jobId });
 }
 
 /** Section layouts, for owners and editors: changes only the layout fields of existing sections. */
@@ -725,8 +745,8 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
     ...change.statements,
     auditFor(context, { action: "layouts_saved", target: "reading", outcome: "done" }),
   ]);
-  await sendJob(context.env, change.jobId);
-  return json({ sections });
+  const live = await sendJobAndWait(context.env, change.jobId);
+  return json({ sections, live, job: change.jobId });
 }
 
 interface MenuItem {
@@ -796,12 +816,19 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
     ...change.statements,
     auditFor(context, { action: "menu_saved", target: location, outcome: "done" }),
   ]);
-  await sendJob(context.env, change.jobId);
-  return json({ items });
+  const live = await sendJobAndWait(context.env, change.jobId);
+  return json({ items, live, job: change.jobId });
 }
 
 export function settingsRoutes(router: Router<ApiContext>): void {
   router.get("/settings", readAll);
+  router.post("/settings/use-domain", async (context) => {
+    const session = requireCapability(context, "settings");
+    const { previous } = asBody(await readJson(context.request, 1024));
+    if (typeof previous !== "string" || !(await adoptAddress(context.env, previous))) throw conflict("The site address changed or is unavailable. Reload Settings.");
+    await auditFor(context, { action: "settings_saved", target: "site_origin", userId: session.user.id, outcome: "done" }).run();
+    return json({ origin: context.env.SITE_ORIGIN });
+  });
   router.put("/settings/:group", saveGroup);
   router.get("/appearance", readAppearance);
   router.put("/appearance", saveAppearance);

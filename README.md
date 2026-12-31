@@ -8,7 +8,9 @@
 
 Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing system for personal sites that runs on your own Cloudflare account. One Worker serves the site and the admin, which lives at `/ctrl`.
 
-Posts, pages and projects are written in a plain editor that shows the text as it reads on the site, and each publish builds a frozen site version in R2, so public pages are served without the database. Sign-in uses passkeys, with emailed codes for people who have not added one. 39 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
+Write a post or page in the writing view, or choose **Edit in site** to work inside its layout. Both views share one draft. Use **More › Use website typography** to bring your theme’s type into the writing view. When signed in, open a published article and choose **Edit** or **+ Write**. Visitors see only published work.
+
+Kaku 2.0 stores content and appearance separately in R2. Once the first snapshot is ready, changing the title, theme, colour or font reuses the published content. Ordinary post updates replace the affected records and lists without rebuilding every page. Sign-in uses passkeys, with emailed codes for people who have not added one. 39 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
 
 ## Install
 
@@ -33,11 +35,11 @@ For invites and emailed sign-in codes, turn on Email Sending for your domain in 
 
 ### Your own domain
 
-Connect the domain to the Worker in the Cloudflare dashboard, under the Worker's **Settings**, **Domains & Routes**. Kaku has no address setting: it answers there at once, and the first visit makes the domain the site's address in links, feeds, the sitemap and email. When `www` is connected too, it goes to the domain without `www`.
+Connect the domain to the Worker in the Cloudflare dashboard, under the Worker's **Settings**, **Domains & Routes**. Kaku answers there at once. The first connected custom domain replaces the temporary workers.dev address in links, feeds, the sitemap and email. When `www` is connected too, it goes to the domain without `www`.
 
 - Add the domain to your Turnstile widget, or the forms and emailed sign-in codes refuse it.
 - A passkey works only on the domain it was added on. On a new domain, sign in with an emailed code and add a passkey there. When no code can reach you, `npx kaku reset-owner --email you@example.com` prints a one-time link.
-- To move from one domain to another, connect the new one and sign in there as an owner.
+- To move from one domain to another, connect the new one and sign in there as an owner. Open **Settings › General** and confirm **Use this domain**. Signing in alone leaves the existing address in place.
 
 ### From a terminal
 
@@ -79,8 +81,9 @@ npm run deploy
 
 ### Go back
 
-- **To 1.2.0:** check out that release, then run `npm ci` and `npm run deploy`. Migrations 0032 and 0033 only add, so 1.2.0 runs, publishes and saves on the newer database and nothing written since is lost. It ignores the colours and fonts set in Appearance › Style: it draws each theme in its own, and saving Appearance there removes them for the active theme.
-- **To anything older:** that release does not run on the newer database. The database has to go back too, as in [Export and backups](#export-and-backups), and what was written after that minute is lost.
+To restore content or a theme, open **Settings › Site versions** and review the changes before choosing **Make live**. This keeps the current software in place.
+
+A Worker from the 1.x series cannot read a 2.0 release that references shared content. Keep a compatible Worker and both the R2 objects and D1 history for recovery. See [Kaku 2.0 publishing and recovery](docs/kaku-2.md) before updating a production site.
 
 ## Lost every passkey
 

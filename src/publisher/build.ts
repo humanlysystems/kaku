@@ -3,6 +3,9 @@
 // the object can be read everywhere, so none is asked for again. Switching the pointer is separate
 // (publisher.ts), so a failure here leaves the live site alone.
 
+import { catalogKeys, type Change } from "./catalog";
+import { type Row } from "./blocks";
+import { packsFor, type Design } from "./snapshot";
 import { livePointer } from "./pointer";
 import { ADDRESS_KEY } from "../db/site-state";
 import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
@@ -13,8 +16,8 @@ import { type BuildInput, type MediaInfo, type PublicationData, type PublicSetti
 import type { AssetLoader, PreviewSource } from "../render/site";
 import type { MenuLink } from "../render/types";
 import { PUBLISH } from "../config";
-import type { BuildSource, DrawnSite, ObjectStore } from "./draw";
-import type { DrawnFiles } from "./drawn";
+import { drawSite, keysOnly, type BuildSource, type DrawnSite, type ObjectStore } from "./draw";
+import { emptyMemory, type DrawnFiles } from "./drawn";
 import type { SiteOp } from "./ops";
 import { applyKeptByMakeLive, CUSTOM_REDIRECT_PREFIX, KEPT_BY_MAKE_LIVE_SQL, MAKE_LIVE_CLEARS, makeLiveState, ORDER_KEY, type PublishedSettings, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
 import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
@@ -104,7 +107,7 @@ const readTexts = (db: D1Database, publicationIds: readonly string[]): D1Prepare
  * The build input for a site version, with the texts left where they are until a batch of pages needs them. A published
  * copy never changes, so a text read later still belongs to this input, and everything that can change is read at once here.
  */
-export async function readBuildSource(env: Env, goingBackTo: BuildInput | null = null): Promise<BuildSource> {
+export async function readBuildSource(env: Env, goingBackTo: BuildInput | null = null, selected?: string[]): Promise<BuildSource> {
   const texts = new Map<string, string>();
   const missing = new Set<string>();
   const sizes = new Map<string, number>();
@@ -114,7 +117,7 @@ export async function readBuildSource(env: Env, goingBackTo: BuildInput | null =
     return text ?? "";
   };
   return {
-    input: await readInput(env, goingBackTo, { textOf, sizes }),
+    input: await readInput(env, goingBackTo, { textOf, sizes }, selected),
     sizeOf: (publicationId) => sizes.get(publicationId) ?? 0,
     hasText: (publicationId) => texts.has(publicationId),
     async read(publicationIds) {
@@ -209,18 +212,37 @@ interface LeftOut {
   sizes?: Map<string, number>;
 }
 
-async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: LeftOut | null): Promise<BuildInput> {
+/** A new upload belongs to the working copy until its next publication. */
+export async function draftMedia(db: D1Database, entry: string, cover: string | null) {
+  const rows = await db.prepare(`SELECT id, r2_key, alt, width, height, variants_json, mime FROM media
+    WHERE trashed_at IS NULL AND id IN (SELECT ? UNION SELECT media_id FROM media_refs WHERE ref_kind='working' AND ref_id=?)`)
+    .bind(cover, entry).all<MediaRow>();
+  return Object.fromEntries(rows.results.map((row) => [row.id, mediaItem(row)]));
+}
+
+const mediaItem = (row: MediaRow): MediaInfo => ({ id: row.id, url: `/${row.r2_key}`, alt: row.alt, width: row.width, height: row.height, variants: JSON.parse(row.variants_json) as number[], mime: row.mime });
+
+export async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: LeftOut | null, selected?: string[]): Promise<BuildInput> {
   const db = env.DB;
   const commentsOf = leftOut?.commentsOf;
   const listOf = (ids: string[] | undefined, published: string) => ({ sql: ids ? "SELECT value FROM json_each(?)" : published, binds: ids ? [JSON.stringify(ids)] : [] });
-  const shownCopies = listOf(goingBackTo?.entries.map((entry) => entry.publicationId), "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'");
-  const shownEntries = listOf(goingBackTo?.entries.map((entry) => entry.entryId), "SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%'");
+  const selection = selected ? "SELECT 'entry:' || value FROM json_each(?)" : "";
+  const shownEntries = selected ? { sql: "SELECT value FROM json_each(?)", binds: [JSON.stringify(selected)] } : listOf(goingBackTo?.entries.map((entry) => entry.entryId), "SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%'");
+  const shownCopies = selected ? { sql: `SELECT json_extract(value_json, '$') FROM published_state WHERE key IN (${selection})`, binds: shownEntries.binds } : listOf(goingBackTo?.entries.map((entry) => entry.publicationId), "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'");
   const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes, codedTags, address, waiting] = await db.batch([
-    db.prepare("SELECT key, value_json FROM published_state"),
+    selected ? db.prepare(`SELECT key, value_json FROM published_state WHERE key IN ('settings','menus',?,?,?)
+      UNION ALL SELECT key,value_json FROM published_state WHERE key >= 'redirect:' AND key < 'redirect;' AND value_json IN (SELECT json_quote(value) FROM json_each(?))`)
+      .bind(ORDER_KEY, WATERMARK_KEY, RESTORED_FONTS_KEY, JSON.stringify(selected)) : db.prepare("SELECT key, value_json FROM published_state"),
     // An entry's author never changes (docs/design.md, "Data model"), so publications from before
     // author_id existed take it from the entry.
     db.prepare(`SELECT p.id, ${leftOut ? "json_remove(p.data_json, '$.body_json')" : "p.data_json"} AS data_json, length(p.data_json) AS size, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (${shownCopies.sql})`).bind(...shownCopies.binds),
-    db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
+    selected
+      ? db.prepare(`SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL AND id IN
+        (SELECT media_id FROM media_refs WHERE ref_kind = 'publication' AND ref_id IN (${shownCopies.sql})
+         UNION SELECT photo_media_id FROM users WHERE photo_media_id IS NOT NULL
+         UNION SELECT json_extract(value_json,'$.settings.general.iconMediaId') FROM published_state WHERE key='settings'
+         UNION SELECT json_extract(value_json,'$.settings.seo.shareImageMediaId') FROM published_state WHERE key='settings')`).bind(...shownCopies.binds)
+      : db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
     db.prepare(SETTINGS_SQL),
     db.prepare("SELECT location, items_json FROM menus"),
     db.prepare(shownCommentsSql(commentsOf === undefined ? shownEntries.sql : "SELECT ?")).bind(...(commentsOf === undefined ? shownEntries.binds : [commentsOf])),
@@ -259,7 +281,7 @@ async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: Left
   });
   const mediaMap: Record<string, MediaInfo> = {};
   for (const row of (media?.results ?? []) as MediaRow[]) {
-    mediaMap[row.id] = { id: row.id, url: `/${row.r2_key}`, alt: row.alt, width: row.width, height: row.height, variants: JSON.parse(row.variants_json) as number[], mime: row.mime };
+    mediaMap[row.id] = mediaItem(row);
   }
   return {
     appliedSeq: Number(stateMap.get(WATERMARK_KEY) ?? 0),
@@ -346,12 +368,16 @@ export function objectStore(env: Env, namer: ObjectNamer, inStorage: (key: strin
 }
 
 /** Every object key a list uses, its route files included. Clean-up marks these; a build skips uploading them. */
-export const listedKeys = (list: VersionList): string[] => [...Object.values(list.paths).map((object) => object.key), list.notFound.key, ...(list.routeFiles ?? [])];
+export const listedKeys = (list: VersionList): string[] => [...catalogKeys(list.content?.catalog), ...(list.design?.directory ? [list.design.directory] : []), ...Object.values(list.paths).filter((object) => object.key !== "render").map((object) => object.key), ...(list.content?.parts.map((p) => p.key) ?? []), ...(list.content ? [list.content.context] : []), list.notFound.key, ...(list.routeFiles ?? [])];
 
 /** Stores a drawn site version's input and list. Route files go up before the index that names them, so a reader never finds a name with no object. */
-export async function storeVersion(env: Env, versionId: string, input: BuildInput, { paths, redirects, notFound }: DrawnSite, objects: ObjectStore, memory: Pick<DrawnFiles, "keepKey"> | null, checkRunner: () => void): Promise<VersionList> {
+export async function storeVersion(env: Env, versionId: string, input: BuildInput, { paths, redirects, notFound, content, design }: DrawnSite, objects: ObjectStore, memory: Pick<DrawnFiles, "keepKey"> | null, checkRunner: () => void): Promise<VersionList> {
   const asJson = { httpMetadata: { contentType: "application/json" } };
-  await env.MEDIA.put(buildInputKey(versionId), JSON.stringify(input), asJson);
+  if (design?.directory) {
+    design = { ...design, changes: undefined };
+    if (content) content = { ...content, catalog: undefined };
+  }
+  await env.MEDIA.put(buildInputKey(versionId), JSON.stringify(design?.directory ? { ...input, directory: design.directory } : input), asJson);
   checkRunner();
   const routes: VersionIndex["routes"] = [];
   for (const { first, file } of splitRoutes(paths, redirects, PUBLISH.routeFilePaths)) {
@@ -360,15 +386,32 @@ export async function storeVersion(env: Env, versionId: string, input: BuildInpu
     routes.push({ first, key });
     checkRunner();
   }
-  await env.MEDIA.put(versionListKey(versionId), JSON.stringify({ id: versionId, routes, notFound } satisfies VersionIndex), asJson);
+  await env.MEDIA.put(versionListKey(versionId), JSON.stringify({ id: versionId, routes, notFound, content, design } satisfies VersionIndex), asJson);
   checkRunner();
-  return { id: versionId, paths, redirects, notFound, routeFiles: routes.map((route) => route.key) };
+  return { id: versionId, paths, redirects, notFound, content, design, routeFiles: routes.map((route) => route.key) };
+}
+
+export async function directory(env: Env, key: string) {
+  const object = await env.MEDIA.get(key);
+  if (!object) throw new Error("Missing collection directory");
+  return object.json<import("./catalog").Catalog>();
 }
 
 /** What `site/versions/<id>.json` holds: an index of route files, or a whole list written before them. */
 export async function readStoredList(env: Env, versionId: string): Promise<StoredVersionList | null> {
   const object = await env.MEDIA.get(versionListKey(versionId));
-  return object ? ((await object.json()) as StoredVersionList) : null;
+  if (!object) return null;
+  const stored = await object.json<StoredVersionList | { contentId: string; design: Design }>();
+  if (!("contentId" in stored) && !isVersionIndex(stored)) return stored;
+  const design = stored.design;
+  const [index, catalog] = await Promise.all([
+    "contentId" in stored ? env.MEDIA.get(versionListKey(stored.contentId)).then((base) => base?.json<VersionIndex>()) : stored,
+    design?.directory ? directory(env, design.directory) : design?.changes,
+  ]);
+  if (!index?.routes) return null;
+  if (design && catalog) design.changes = catalog;
+  const content = catalog && index.content ? { ...index.content, catalog, context: catalog.updated ?? index.content.context } : index.content;
+  return { ...index, id: versionId, content, design };
 }
 
 /** One route file. A missing one is an error: the index naming it was written only after it was. */
@@ -384,7 +427,7 @@ const ROUTE_READS_AT_ONCE = 8;
 export async function readVersionList(env: Env, versionId: string): Promise<VersionList | null> {
   const stored = await readStoredList(env, versionId);
   if (!stored || !isVersionIndex(stored)) return stored;
-  const list: VersionList = { id: stored.id, paths: {}, redirects: {}, notFound: stored.notFound, routeFiles: stored.routes.map((route) => route.key) };
+  const list: VersionList = { id: stored.id, paths: {}, redirects: {}, notFound: stored.notFound, content: stored.content, design: stored.design, routeFiles: stored.routes.map((route) => route.key) };
   // Batches of ROUTE_READS_AT_ONCE keep a large site's reads quick without holding many R2 bodies open at once.
   for (let start = 0; start < stored.routes.length; start += ROUTE_READS_AT_ONCE) {
     const files = await Promise.all(stored.routes.slice(start, start + ROUTE_READS_AT_ONCE).map((route) => readRouteFile(env, route.key)));
@@ -394,12 +437,74 @@ export async function readVersionList(env: Env, versionId: string): Promise<Vers
       Object.assign(list.redirects, file.redirects);
     }
   }
+  if (list.design) Object.assign(list.paths, list.design.assets);
   return list;
+}
+
+/** Explicit comparisons need the hashes of the pages visitors see, including
+ * later edits. Storage reclamation always uses the physical list above. */
+export async function comparableList(env: Env, id: string, frozen: BuildInput) {
+  const list = await readVersionList(env, id);
+  if (!list?.design || !list.content) return list;
+  const input = { ...frozen };
+  const ids = new Set(input.entries.filter((e) => e.body_json === undefined).map((e) => e.entryId));
+  const packs = await packsFor(list.content, ids, async <T extends object>(key: string) => {
+    const row = await env.MEDIA.get(key);
+    if (!row) throw new Error("Missing content during comparison");
+    return row.json<T>();
+  });
+  const full = new Map(packs.flatMap((p) => p.entries.map((e) => [e.entryId, e] as const)));
+  input.entries = input.entries.map((e) => full.get(e.entryId) ?? e);
+  const source: BuildSource = { input, sizeOf: () => 0, hasText: () => true, read: async () => {}, takeMissing: () => [], release: () => {} };
+  const rendered = await drawSite({ source, loadAsset: assetLoader(env), objects: keysOnly(OBJECT_PREFIX), memory: emptyMemory() });
+  if (!rendered) throw new Error("Unable to compare this release");
+  return { ...rendered, id };
 }
 
 export async function readStoredInput(env: Env, versionId: string): Promise<BuildInput | null> {
   const object = await env.MEDIA.get(buildInputKey(versionId));
-  return object ? ((await object.json()) as BuildInput) : null;
+  if (!object) return null;
+  const stored = await object.json<BuildInput | { contentId: string; overrides: Design["input"] }>();
+  const ref = (stored as { directory?: string }).directory;
+  const catalog = ref ? await directory(env, ref) : undefined;
+  const base = "contentId" in stored ? await env.MEDIA.get(buildInputKey(stored.contentId)) : null;
+  if ("contentId" in stored && !base) return null;
+  const input = "contentId" in stored ? { ...await base!.json<BuildInput>(), ...stored.overrides } : stored;
+  if (!catalog) return input;
+  const entries = new Map(input.entries.map((entry) => [entry.entryId, entry]));
+  const comments = new Map<string, NonNullable<BuildInput["comments"]>>();
+  for (const row of input.comments ?? []) {
+    const list = comments.get(row.entryId) ?? [];
+    list.push(row);
+    comments.set(row.entryId, list);
+  }
+  for (const leaf of catalog.copies) {
+    const object = await env.MEDIA.get(leaf.key);
+    if (!object) throw new Error("Missing version data");
+    for (const [id, { pack }] of await object.json<Row<Change>[]>()) {
+      entries.delete(id);
+      comments.delete(id);
+      const entry = pack?.entries[0];
+      if (!pack || !entry) continue;
+      entries.set(id, entry);
+      comments.set(id, pack.comments ?? []);
+      Object.assign(input.authors ??= {}, pack.authors);
+      Object.assign(input.media, pack.media);
+    }
+  }
+  input.entries = [...entries.values()];
+  input.comments = [...comments.values()].flat();
+  const redirects = new Map(input.redirects.map((r) => [r.from, r.entryId]));
+  for (const leaf of catalog.routes) {
+    const object = await env.MEDIA.get(leaf.key);
+    if (!object) throw new Error("Missing route changes");
+    for (const [path, change] of await object.json<Row<{ redirect?: string }>[]>()) {
+      if (change.redirect) redirects.set(path, change.redirect);
+      else redirects.delete(path);
+    }
+  }
+  input.redirects = [...redirects].map(([from, entryId]) => ({ from, entryId }));
+  return input;
 }
 
 /** Reads Kaku's static files (theme fonts) through the assets binding, and uploaded fonts and themes from R2. */

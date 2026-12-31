@@ -1,6 +1,7 @@
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
 import { addressRedirect, atAddress, keepVisitedAddress } from "./address";
+import { mayShowTools, toolsPath, toolsStyle, withWritingTools } from "./admin/writing";
 import { adminShell } from "./admin/shell";
 import { previewEntryId, previewStylesheetTarget, servePreview, servePreviewStylesheet, serveThemePreview, themePreviewTarget } from "./admin/preview";
 import { previewLogOutPath, servePreviewLogOut } from "./admin/preview-log-out";
@@ -52,6 +53,7 @@ export async function handleRequest(request: Request, workerEnv: Env, ctx: Execu
   if (toHttps) return withHeaders(toHttps, PUBLIC_HEADERS);
   // From here on the site's address is the one this request came to (src/address.ts).
   const env = atAddress(workerEnv, url.origin);
+  if (url.pathname === toolsPath) return withHeaders(toolsStyle(), PUBLIC_HEADERS);
   if (isAssetPath(url.pathname)) return withHeaders(await env.ASSETS.fetch(request), PUBLIC_HEADERS);
   let path: string;
   try {
@@ -91,7 +93,13 @@ export async function handleRequest(request: Request, workerEnv: Env, ctx: Execu
     else await keeping;
   }
   if (isUnderPath(path, live.adminPath)) return handleAdmin(request, env, ctx, url, live.adminPath, path);
-  if (path === SEARCH_PATH) return (await serveSearch(request, env, url, live)) ?? servePublic(request, env, ctx, path, url.pathname, live);
+  if (path === SEARCH_PATH) return (await serveSearch(request, env, url, live, ctx)) ?? servePublic(request, env, ctx, path, url.pathname, live);
+  if (mayShowTools(request)) {
+    const fresh = new Request(request);
+    fresh.headers.delete("If-None-Match");
+    const page = await servePublic(fresh, env, ctx, path, url.pathname, live);
+    return withWritingTools(request, env, page, path, live.adminPath, live.versionId).catch(() => page);
+  }
   return servePublic(request, env, ctx, path, url.pathname, live);
 }
 
@@ -107,6 +115,12 @@ async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, ur
     if (stylesheet) return await servePreviewStylesheet(request, env, adminPath, path, stylesheet.look);
     const themePreview = themePreviewTarget(path, adminPath);
     if (themePreview) return await serveThemePreview(request, env, adminPath, themePreview);
+    // Redirect documents only. API requests and opaque preview paths have their own routing.
+    if (url.pathname.includes("//")) {
+      const address = new URL(url);
+      address.pathname = url.pathname.replace(/\/{2,}/g, "/");
+      return new Response(null, { status: 308, headers: { ...ADMIN_HEADERS, Location: address.href } });
+    }
     return adminShell(adminPath);
   } catch (error) {
     return withHeaders(errorResponse(error), ADMIN_HEADERS);

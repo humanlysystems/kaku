@@ -112,7 +112,7 @@ export const when = (iso: string): HTMLElement => h("time", { datetime: iso, tit
 export const avatar = (name: string) => h("span", { class: "avatar", "aria-hidden": "true" }, (name.trim()[0] ?? "?").toUpperCase());
 
 /** What Publish says when it is done: a larger site takes longer to build, and visitors get the change after that. */
-export const publishedMessage = (live: boolean): string => (live ? "Published." : "Published. The site updates in a moment.");
+export const publishedMessage = (live: boolean): string => (live ? "Published." : "Saved. Updating site…");
 
 const toastHost = () => document.querySelector(".toasts") ?? document.body.appendChild(h("div", { class: "toasts", role: "status", "aria-live": "polite" }));
 

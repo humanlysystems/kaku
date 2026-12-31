@@ -23,14 +23,14 @@ export interface AppearanceChange extends Partial<Pick<SettingsGroups, "appearan
 }
 
 /** One operation for everything a save of the Appearance screen changed, so visitors get all of it in one site version. */
-export async function appearanceChange(db: D1Database, { menus, ...groups }: AppearanceChange, userId: string): Promise<RecordedOp> {
+export async function appearanceChange(db: D1Database, { menus, ...groups }: AppearanceChange, userId: string, paginationChanged: boolean): Promise<RecordedOp> {
   const locations = Object.keys(menus) as ("header" | "footer")[];
   // A save of one menu alone is recorded as the Menus endpoint records it, so the list of site versions names it.
   if (!Object.keys(groups).length && locations.length === 1) return menusChange(db, locations[0]!, menus[locations[0]!]!, userId);
   const { security, email, integrations, general, reading, seo, appearance, privacy } = { ...(await readAllSettings(db)), ...groups };
   return recordOp(
     db,
-    { kind: "settings", settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations), privacy }, adminPath: security.adminPath, groups: Object.keys(groups) as SettingsGroup[], ...(locations.length ? { menus } : {}) },
+    { kind: "settings", designOnly: !paginationChanged, settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations), privacy }, adminPath: security.adminPath, groups: Object.keys(groups) as SettingsGroup[], ...(locations.length ? { menus } : {}) },
     `settings:${randomId()}`,
     userId,
   );
@@ -38,10 +38,14 @@ export async function appearanceChange(db: D1Database, { menus, ...groups }: App
 
 export async function settingsChange<G extends SettingsGroup>(db: D1Database, group: G, value: SettingsGroups[G], userId: string, alsoChanged: Partial<SettingsGroups> = {}): Promise<RecordedOp> {
   if (!PUBLISHED_GROUPS.has(group)) return { statements: [], jobId: null };
-  const next = { ...(await readAllSettings(db)), ...alsoChanged, [group]: value } as SettingsGroups;
+  const current = await readAllSettings(db);
+  const next = { ...current, ...alsoChanged, [group]: value } as SettingsGroups;
+  const titleOnly = group === "general" && Object.keys(alsoChanged).length === 0 &&
+    (Object.keys({ ...current.general, ...next.general }) as (keyof typeof current.general)[])
+      .every((key) => key === "title" || JSON.stringify(current.general[key]) === JSON.stringify(next.general[key]));
   const { general, reading, seo, appearance, security, email, integrations, privacy } = next;
   const groups = [...new Set([group, ...(Object.keys(alsoChanged) as SettingsGroup[])])].filter((changed) => PUBLISHED_GROUPS.has(changed));
-  return recordOp(db, { kind: "settings", settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations), privacy }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
+  return recordOp(db, { kind: "settings", ...(titleOnly ? { titleOnly: true } : {}), ...(group === "appearance" && groups.length === 1 ? { designOnly: true } : {}), settings: { general, reading, seo, appearance, email: publicEmailSettings(email), integrations: publicIntegrationSettings(integrations), privacy }, adminPath: security.adminPath, groups }, `settings:${randomId()}`, userId);
 }
 
 export async function menusChange(db: D1Database, location: "header" | "footer", items: MenuLink[], userId: string): Promise<RecordedOp> {

@@ -61,7 +61,7 @@ export const router = {
 };
 
 /** The path inside the admin, such as "/posts/abc". Routes accept a slash at the end; callers compare without it. */
-export const adminPath = (): string => location.pathname.slice(router.base.length).replace(/\/+$/, "") || "/";
+export const adminPath = (): string => location.pathname.replace(/\/{2,}/g, "/").slice(router.base.length).replace(/\/+$/, "") || "/";
 
 /** The full address of an admin path. */
 export const href = (path: string): string => `${router.base}${path === "/" ? "" : path}`;

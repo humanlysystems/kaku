@@ -17,7 +17,7 @@ import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
 import { placeholderSlug } from "../lib/paths";
 import { randomId } from "../lib/crypto";
-import { publisherStub, recordOp, sendJobAndWait } from "../publisher/ops";
+import { publisherStub, recordOp, sendJob, sendJobAndWait } from "../publisher/ops";
 import { restoreAdminStatements, takenSection, type TakenSection } from "../publisher/restore";
 import { PRIVACY_PATH } from "../render/privacy";
 import { homePageId, settingsChanges } from "../publisher/settings-changes";
@@ -66,8 +66,12 @@ async function answer(context: ApiContext, outcome: PublishOutcome, more: Record
     if (outcome.reason === "already_published") throw conflict("This post was already published on schedule. Unpublish it to take it down.", { code: "already_published", ...(await entryState(context.env.DB, outcome.entry)) });
     throw conflict(outcome.reason === "not_published" ? "This entry is not published." : "This entry has no schedule.", { code: outcome.reason });
   }
-  const live = await sendJobAndWait(context.env, outcome.jobId);
-  return json({ ...more, version: outcome.version, live, ...(await entryState(context.env.DB, outcome.entry)) });
+  // Editors can acknowledge the committed D1 revision immediately. A job
+  // receipt, never a timer, tells them when a visitor can read that revision.
+  const deferred = context.request.headers.get("Prefer") === "respond-async" && !!outcome.jobId;
+  if (deferred) context.ctx.waitUntil(sendJob(context.env, outcome.jobId));
+  const live = deferred ? false : await sendJobAndWait(context.env, outcome.jobId);
+  return json({ ...more, version: outcome.version, live, job: outcome.jobId, ...(await entryState(context.env.DB, outcome.entry)) });
 }
 
 /**
@@ -255,7 +259,7 @@ async function makeLive(context: ApiContext, params: Record<string, string>): Pr
   const [asked] = await db.batch([...recorded.statements, ...followMakeLiveStatements(db, input.entries, stillKept), ...(await restoreAdminStatements(context.env, input, session.user.id, stillKept)), auditFor(context, { action: "make_live", target: target.id, outcome: "done" }, { sql: stillKept.sql, bindings: stillKept.binds })]);
   if (!asked?.meta.changes) throw notFound("That site version is no longer kept.");
   const live = await sendJobAndWait(context.env, recorded.jobId);
-  return json({ ok: true, live, scheduled: await scheduledEntries(db) }, 202);
+  return json({ ok: true, live, job: recorded.jobId, scheduled: await scheduledEntries(db) }, 202);
 }
 
 export function publishRoutes(router: Router<ApiContext>): void {

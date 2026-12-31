@@ -145,7 +145,7 @@ describe("whether a project is on the site (home-projects-guide mockup)", () => 
 
   it("does not say the project is on the site before it is", async () => {
     pick(await openDraft(false), "Publish");
-    await vi.waitFor(() => expect(page.textContent).toContain("Published. The site updates in a moment."));
+    await vi.waitFor(() => expect(page.textContent).toContain("Saved. Updating site…"));
   });
 });
 

@@ -13,7 +13,9 @@ import { readCloudflareToken } from "../lib/cloudflare-analytics";
 import { nowIso } from "../lib/time";
 import { rateLimit } from "../limiter";
 import { IS_REDRAW_SQL, sendJob } from "../publisher/ops";
-import { servedPaths } from "../publisher/serve";
+import { readStoredList } from "../publisher/build";
+import { changeFor } from "../publisher/catalog";
+import { readContent, servedPaths } from "../publisher/serve";
 import { type ApiContext, auditFor, requireCapability } from "./context";
 import { DASHBOARD_PERIODS, type DashboardPeriod, dashboardInsights, recordSeoScore } from "./dashboard-insights";
 
@@ -50,17 +52,15 @@ async function describeFailure(context: ApiContext, job: FailedJob): Promise<Upd
   const session = requireCapability(context, "write_own");
   const row = job.entry_id ? await getEntry(db, job.entry_id) : null;
   const entry = row && (can(session.user.role, "edit_others") || row.created_by === session.user.id) ? { id: row.id, type: row.type, title: entryTitle(row) } : null;
-  const visible = entry
-    ? await db
-        .prepare(
-          `SELECT p.published_at AS publishedAt,
-                  (SELECT MIN(first.generation) FROM site_version_publications seen JOIN site_versions first ON first.id = seen.version_id WHERE seen.publication_id = p.id AND first.status IN ('live', 'replaced')) AS firstVersion
-           FROM site_version_publications shown
-           JOIN site_versions live ON live.id = shown.version_id AND live.status = 'live'
-           JOIN entry_publications p ON p.id = shown.publication_id
-           WHERE p.entry_id = ? LIMIT 1`,
-        )
-        .bind(entry.id)
+  const live = entry ? await db.prepare("SELECT id, content_id FROM site_versions WHERE status='live'").first<{ id: string; content_id: string | null }>() : null;
+  const index = live && entry ? (await readStoredList(context.env, live.id))?.content : undefined;
+  const change = index && entry ? await changeFor(entry.id, index, readContent(context.env)) : undefined;
+  const visible = live && entry && change?.pack !== null
+    ? await db.prepare(`SELECT p.published_at AS publishedAt,
+         (SELECT MIN(first.generation) FROM site_version_publications seen JOIN site_versions first ON first.id = seen.version_id WHERE seen.publication_id = p.id AND first.status IN ('live', 'replaced')) AS firstVersion
+         FROM entry_publications p WHERE p.entry_id = ? AND
+          (p.id = ?2 OR (?2 IS NULL AND EXISTS (SELECT 1 FROM site_version_publications WHERE publication_id=p.id AND version_id=?3))) LIMIT 1`)
+        .bind(entry.id, change?.pack?.entries[0]?.publicationId ?? null, live.content_id ?? live.id)
         .first<{ publishedAt: string; firstVersion: number | null }>()
     : null;
   return { error: job.error, failedAt: job.updated_at, kind: job.kind, entry, visitorsSee: visible };
@@ -117,7 +117,7 @@ async function dashboard(context: ApiContext): Promise<Response> {
     mediaBytes: media?.bytes ?? 0,
     missingAlt: media?.missing_alt ?? 0,
     failedUpdates: failures.length,
-    waitingUpdates: failures.length ? ((await db.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')").first<{ n: number }>())?.n ?? 0) : 0,
+    waitingUpdates: ((await db.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status IN ('waiting', 'building')").first<{ n: number }>())?.n ?? 0),
     lastFailure: failures[0] ? await describeFailure(context, failures[0]) : null,
     liveVersion: live ?? null,
     llmsTxt: seo.llmsTxt,
@@ -157,6 +157,15 @@ const UPDATE_STAGE: Record<string, "updating" | "failed" | "live"> = { waiting: 
 async function updateStage(context: ApiContext): Promise<Response> {
   requireCapability(context, "write_own");
   const asked = new URL(context.request.url).searchParams.get("job") ?? "";
+  if (asked) {
+    const receipt = await context.env.DB.prepare(`SELECT status, activated_version_id FROM publish_jobs WHERE id = ?`).bind(asked).first<{ status: string; activated_version_id: string | null }>();
+    if (receipt?.status === "done" && receipt.activated_version_id) return json({ stage: "live", version: receipt.activated_version_id });
+    if (receipt?.status === "superseded") {
+      const newer = await context.env.DB.prepare("SELECT status FROM publish_jobs WHERE status != 'superseded' ORDER BY op_seq DESC LIMIT 1").first<string>("status");
+      return json({ stage: UPDATE_STAGE[newer ?? ""] ?? "live", replaced: true });
+    }
+    if (receipt?.status === "building" || receipt?.status === "waiting") return json({ stage: "updating" });
+  }
   const job = await context.env.DB
     .prepare(`SELECT CASE WHEN status = 'failed' AND NOT (${STILL_FAILED}) THEN 'done' ELSE status END AS status FROM publish_jobs WHERE status != 'superseded' AND (status = 'failed' OR NOT ${IS_REDRAW_SQL}) ORDER BY id = ? DESC, op_seq DESC LIMIT 1`)
     .bind(asked)

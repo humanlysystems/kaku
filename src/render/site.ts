@@ -80,7 +80,42 @@ export interface PlannedFile extends Omit<RenderedFile, "body"> {
   pieces?: { kind: string; before: string; between: string; after: string; parts: PlannedPiece[] };
 }
 
+/** The input of a single public route, independent of the chosen theme. */
+export interface PageWindow {
+  editableId?: string;
+  ids: string[];
+  list?: Pick<ListData, "total" | "pagination">;
+  mainSection?: string | null;
+  position?: number;
+  section?: string;
+}
+
+export interface CollectionFacts {
+  tags: TermRef[];
+  totals: Record<string, number>;
+  latest: Record<string, string[]>;
+  home: Record<string, string[]>;
+  notes: number;
+  contact: boolean;
+}
+
+export interface PageDesign {
+  stylesheets: string[];
+  assetUrls: Record<string, string>;
+}
+
+export interface SinglePage {
+  path: string;
+  window: PageWindow;
+  facts: CollectionFacts;
+  design: PageDesign;
+  preview?: boolean;
+}
+
 export interface PlannedSite {
+  design: PageDesign;
+  windows: Map<string, PageWindow>;
+  collections: () => CollectionFacts;
   files: Map<string, PlannedFile>;
   notFound: PlannedFile;
   redirects: RenderedSite["redirects"];
@@ -302,7 +337,7 @@ function siteData(input: BuildInput): SiteData {
     // The form needs Turnstile like the other forms, so without a site key it is left out rather than drawn broken.
     ...(input.settings.integrations?.newsletter && input.turnstileSiteKey ? { newsletter: newsletterFormData(input.turnstileSiteKey) } : {}),
     // Settings published before search existed have no reading.search; those sites get the default, on.
-    ...(siteSearchData(reading.search ?? DEFAULT_SETTINGS.reading.search) ? { search: siteSearchData(reading.search ?? DEFAULT_SETTINGS.reading.search)! } : {}),
+    ...(siteSearchData(reading.search ?? DEFAULT_SETTINGS.reading.search) ? { search: siteSearchData(reading.search ?? DEFAULT_SETTINGS.reading.search, input.remoteSearch)! } : {}),
   };
 }
 
@@ -321,7 +356,7 @@ const DATE_OPTIONS: Record<SiteData["dateFormat"], Intl.DateTimeFormatOptions> =
   "yyyy-MM-dd": { year: "numeric", month: "2-digit", day: "2-digit" },
 };
 
-function dateFormatter(site: SiteData): (iso: string) => string {
+export function dateFormatter(site: SiteData): (iso: string) => string {
   const locale = site.dateFormat === "MMMM d, yyyy" ? "en-US" : site.dateFormat === "yyyy-MM-dd" ? "en-CA" : "en-GB";
   let format: Intl.DateTimeFormat;
   try {
@@ -393,7 +428,8 @@ function neighbours(entries: readonly PublishedEntry[]): (entry: PublishedEntry)
   return (entry) => ({ list: lists.get(listOf(entry)) ?? [], index: places.get(entry.id) ?? -1 });
 }
 
-function relatedTo(entry: PublishedEntry, { neighboursOf, texts }: Pick<RenderBase, "neighboursOf" | "texts">): RelatedEntries {
+function relatedTo(entry: PublishedEntry, { neighboursOf, texts, single }: Pick<RenderBase, "neighboursOf" | "texts" | "single">): RelatedEntries {
+  const basePosition = single?.window.position;
   if (entry.type === "page") return { newer: null, older: null, latest: [] };
   const { list, index } = neighboursOf(entry);
   // A project without a page of its own has no address to link to, so the links pass over it.
@@ -404,7 +440,7 @@ function relatedTo(entry: PublishedEntry, { neighboursOf, texts }: Pick<RenderBa
   return {
     newer: nearest(index - 1, -1),
     older: nearest(index + 1, 1),
-    ...(entry.type === "project" ? { position: index + 1 } : {}),
+    ...(entry.type === "project" ? { position: basePosition ?? index + 1 } : {}),
     get latest() {
       if (entry.type !== "post") return [];
       texts.note(`${LATEST_READ}${entry.section}`);
@@ -525,6 +561,13 @@ const assetPath = async (name: string, bytes: Uint8Array): Promise<string> => `$
 /** A file named by its content: the name says everything it is made from. */
 const contentNamed = (path: string, contentType: string, draw: PlannedFile["draw"]): PlannedFile => ({ contentType, immutable: true, madeFrom: () => path, texts: [], draw });
 
+/** The first comment-enabled article can arrive after an empty shell is
+ * published. Keep both small scripts available to every on-demand release. */
+export async function includeEntryScripts(files: Files) {
+  await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE);
+  await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE);
+}
+
 async function hashedAsset(files: Files, name: string, body: string, contentType: string): Promise<string> {
   const bytes = new TextEncoder().encode(body);
   const path = await assetPath(name, bytes);
@@ -540,7 +583,7 @@ async function copiedAsset(files: Files, name: string, source: string, contentTy
   const path = known ?? (await assetPath(name, bytes!));
   memory?.keepAssetPath(source, path);
   files.set(path, contentNamed(path, contentType, async () => {
-    const read = await loadAsset(source);
+    const read = bytes ?? await loadAsset(source);
     if (!read) throw new Error(`${source} is missing.`);
     return read;
   }));
@@ -635,6 +678,7 @@ interface RenderBase {
   defaults: HeadDefaults;
   texts: EntryTexts;
   neighboursOf: ReturnType<typeof neighbours>;
+  single?: SinglePage;
   /** What an entry shows anywhere, as text: its published copy, which never changes, and what the site adds to it. */
   refOf: (entry: PublishedEntry) => string;
   /** The id of the published copy an entry shows. */
@@ -680,7 +724,7 @@ function entryRefs(input: BuildInput): RenderBase["refOf"] {
  * A menu keeps the address an entry had when it was added. Its link follows the entry to a new address, as the
  * redirect from the old one does, so it is marked as current there. An address that is a page today stays as it is.
  */
-function followMovedEntries(menu: MenuLink[], input: BuildInput, entries: PublishedEntry[]): MenuLink[] {
+export function followMovedEntries(menu: MenuLink[], input: BuildInput, entries: PublishedEntry[]): MenuLink[] {
   const pathOf = new Map(entries.map((entry) => [entry.id, entry.path]));
   const taken = new Set(pathOf.values());
   const movedTo = new Map(input.redirects.filter(({ from }) => !taken.has(from)).map(({ from, entryId }) => [from, pathOf.get(entryId)]));
@@ -688,14 +732,20 @@ function followMovedEntries(menu: MenuLink[], input: BuildInput, entries: Publis
   return menu.map(follow);
 }
 
-async function renderBase(input: BuildInput, source: ThemeSource): Promise<RenderBase> {
+async function renderBase(input: BuildInput, source: ThemeSource, single?: SinglePage): Promise<RenderBase> {
   const files: Files = new Map();
   const memory = source.kind === "build" ? source.memory : null;
   const { site: stored, entries, sections, texts } = renderData(input, memory?.texts);
   const site: SiteData = { ...stored, menus: { header: followMovedEntries(stored.menus.header, input, entries), footer: followMovedEntries(stored.menus.footer, input, entries) } };
+  if (single) {
+    site.tags = single.facts.tags;
+    const counts = new Map(site.tags.map((tag) => [tag.slug, tag.count]));
+    for (const entry of entries) for (const tag of entry.tags) tag.count = counts.get(tag.slug) ?? tag.count;
+    for (const section of sections) section.total = single.facts.totals[section.path] ?? 0;
+  }
   const theme = await themeOf(input, source.loadAsset);
   const { stylesheets, assetUrls } =
-    source.kind === "build"
+    single && source.kind === "build" ? { stylesheets: single.design.stylesheets, assetUrls: new Map(Object.entries(single.design.assetUrls)) } : source.kind === "build"
       ? await themeFiles(theme, input, site, files, source.loadAsset, memory)
       : { stylesheets: [...(await previewStylesheets(input, source.prefix, source.loadAsset)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
   const neighboursOf = neighbours(entries);
@@ -707,6 +757,7 @@ async function renderBase(input: BuildInput, source: ThemeSource): Promise<Rende
   const copies = new Map(input.entries.map((copy) => [copy.entryId, copy.publicationId]));
   return {
     files,
+    single,
     site,
     theme,
     stylesheets,
@@ -828,8 +879,22 @@ export async function renderSite(input: BuildInput, loadAsset: AssetLoader): Pro
 }
 
 /** Works out every file of a site version without drawing it. */
-export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory: BuildMemory | null = null): Promise<PlannedSite> {
-  const base = await renderBase(input, { kind: "build", loadAsset, memory });
+export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory: BuildMemory | null = null, single?: SinglePage): Promise<PlannedSite> {
+  const base = await renderBase(input, { kind: "build", loadAsset, memory }, single);
+  const windows = new Map<string, PageWindow>();
+  const design = { stylesheets: base.stylesheets, assetUrls: Object.fromEntries(base.assetUrls) };
+  const collections = (): CollectionFacts => {
+    const home: Record<string, string[]> = {};
+    const latest: Record<string, string[]> = {};
+    const notes = notesOf(base.entries);
+    home[NOTES_PATH] = notes.slice(0, 20).map((e) => e.id);
+    for (const section of base.sections) {
+      const ordered = sectionEntries(section, base.entries);
+      home[section.path] = (section.type === "project" ? ordered.filter(isActiveProject) : ordered.slice(0, Math.max(20, input.settings.reading.sections.find((s) => s.path === section.path)?.perPage ?? base.site.reading.postsPerPage))).map((e) => e.id);
+      latest[section.path] = ordered.sort(newestFirst).slice(0, LATEST_STRIP + 1).map((e) => e.id);
+    }
+    return { home, latest, tags: base.site.tags, notes: notes.length, totals: Object.fromEntries(base.sections.map((s) => [s.path, s.total])), contact: files.has(CONTACT_PAGE_PATH) };
+  };
   const { files, site, theme, stylesheets, contextFor } = base;
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   // Google Analytics likewise: any page may load it, after Accept or at once.
@@ -856,14 +921,17 @@ export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory
     const showsCopy = copyScript && rendered.body.toString().includes("data-copy") ? [copyScript] : [];
     return renderDocument(context, head, rendered, { theme: nameOf(theme, input), stylesheets, ...scriptsFor(rendered, [...scripts, ...showsCopy]), visitorScript });
   };
-  const page: PageWriter = (path, make, { madeFrom, texts = [], forms = false, scripts = [], sectionPath = null, noindex = false }) => {
+  const page: PageWriter = (path, make, { madeFrom, texts = [], forms = false, scripts = [], sectionPath = null, noindex = false, window }) => {
+    windows.set(path, window ?? { ids: [] });
     const draw = () => {
       const { head, render } = make();
       return document(path, head, render, scripts, sectionPath);
     };
     files.set(path, { contentType: HTML_TYPE, ...(forms ? { forms: true } : {}), ...analyticsFlags, ...(noindex ? { noindex } : {}), madeFrom: () => [sectionPath ?? "", scripts.join(" "), ...madeFrom()].join("\n"), texts, draw });
   };
-  const standalone = await sitePages(input, base, page);
+  const standalone = await sitePages(input, base, page, single?.path ?? null, single);
+  const notFound: PlannedFile = { contentType: HTML_TYPE, ...analyticsFlags, madeFrom: () => "", texts: [], draw: () => document("/404", { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound) };
+  if (single) return { files, notFound, redirects: new Map(), shared: "", texts: base.texts, windows, collections, design };
   if (site.search) {
     const settings = input.settings.reading.search ?? DEFAULT_SETTINGS.reading.search;
     const { formatDate } = contextFor(SEARCH_PATH);
@@ -879,14 +947,13 @@ export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory
   // Settings saved before the switch existed have no llmsTxt, and the files were published then.
   if (input.settings.seo.llmsTxt !== false) {
     files.set("/llms.txt", everyTime(plain, () => llmsIndex(site, input.settings.seo.llmsSummary, standalone)));
-    files.set("/llms-full.txt", piecedFile(base, "llms", plain, llmsFull(site, standalone), JSON.stringify([site.origin, site.ownerName, site.title])));
+    files.set("/llms-full.txt", piecedFile(base, "llms", plain, llmsFull(site, standalone), (entry) => JSON.stringify([site.origin, entry.author || site.ownerName || site.title])));
   }
   const security = securityTxt(site, input.settings.general.contactEmail, input.builtAt);
   // It names a day a year ahead, so it is written again in a new month and not with every build.
   if (security) files.set("/.well-known/security.txt", { contentType: plain, madeFrom: () => input.builtAt.slice(0, "2026-12".length) + input.settings.general.contactEmail, texts: [], draw: () => security });
 
-  const notFound: PlannedFile = { contentType: HTML_TYPE, ...analyticsFlags, madeFrom: () => "", texts: [], draw: () => document("/404", { title: `Not found · ${site.title}`, description: site.tagline, path: "/404", noindex: true }, theme.notFound) };
-  return { files, notFound, redirects: resolveRedirects(input, standalone, files), shared: sharedParts(input, base, [visitorScript, shareScript, searchScript, copyScript, ...themeScripts]), texts: base.texts };
+  return { files, windows, collections, design, notFound, redirects: resolveRedirects(input, standalone, files), shared: sharedParts(input, base, [visitorScript, shareScript, searchScript, copyScript, ...themeScripts]), texts: base.texts };
 }
 
 /** PlannedSite.shared. The site's tags are left out: EntryTexts notes the pages that list them. */
@@ -898,10 +965,10 @@ function sharedParts(input: BuildInput, base: RenderBase, scripts: readonly (str
 }
 
 /** A file with a part for each entry. `about` is what a part is made from besides its entry. */
-function piecedFile(base: RenderBase, kind: string, contentType: string, file: PiecedFile, about: string): PlannedFile {
-  const parts = file.pieces.map(({ entry, draw }): PlannedPiece => ({ publicationId: base.copyOf(entry), madeFrom: `${about}\n${base.refOf(entry)}`, draw }));
+function piecedFile(base: RenderBase, kind: string, contentType: string, file: PiecedFile, about: string | ((entry: PublishedEntry) => string)): PlannedFile {
+  const parts = file.pieces.map(({ entry, draw }): PlannedPiece => ({ publicationId: base.copyOf(entry), madeFrom: `${typeof about === "string" ? about : about(entry)}\n${base.refOf(entry)}`, draw }));
   const { before, between, after } = file;
-  return { contentType, madeFrom: () => [before, after, ...parts.map((part) => part.madeFrom)].join("\n"), texts: [], pieces: { kind, before, between, after, parts }, draw: () => wholeText(file) };
+  return { contentType, madeFrom: () => [before, between, after, ...parts.map((part) => part.madeFrom)].join("\n"), texts: [], pieces: { kind, before, between, after, parts }, draw: () => wholeText(file) };
 }
 
 /**
@@ -1022,6 +1089,11 @@ function homePage(input: BuildInput, base: RenderBase, page: PageWriter, staticH
   if (latest) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === latest.path)?.perPage ?? site.reading.postsPerPage;
     const [first] = paginate(latest.path, sectionEntries(latest, entries), perPage);
+    if (base.single) {
+      first!.list.total = latest.total;
+      const pages = Math.max(1, Math.ceil(latest.total / perPage));
+      Object.assign(first!.list.pagination, { pages, next: pages > 1 ? `${latest.path}/page/2` : null });
+    }
     const list: ListData = { ...first!.list, entries: withLayoutCovers(theme, latest, first!.list.entries), pinnedFirst: true };
     page("/", () => ({ head, render: (context) => theme.section(context, latest, list) }), { madeFrom: () => listMadeFrom(base, list, latest), forms: Boolean(site.newsletter), sectionPath: latest.path });
     return;
@@ -1032,18 +1104,32 @@ function homePage(input: BuildInput, base: RenderBase, page: PageWriter, staticH
       const { head: own, render } = view.page();
       return { head: staticHomeHead(base, entry, own), render };
     };
-    page("/", make, { madeFrom: view.madeFrom, texts: [base.copyOf(entry)], forms: view.forms, scripts });
+    page("/", make, { window: { ids: [], editableId: entry.id }, madeFrom: view.madeFrom, texts: [base.copyOf(entry)], forms: view.forms, scripts });
     return;
   }
   // A static page that is no longer published falls back to the blocks rather than an empty home.
   const blocks = homeBlocks(input, theme, sections, entries, input.settings.reading.home);
   const listed = (block: NotesHomeBlockData): PublishedEntry[] => (block.kind === "intro" ? [] : block.kind === "page" ? [block.entry] : block.entries);
   const about = (block: NotesHomeBlockData) => [block.kind, block.kind === "intro" ? block.text : "section" in block ? block.section : "", listed(block).length];
-  const notesTotal = notesOf(entries).length;
+  const notesTotal = base.single?.facts.notes ?? notesOf(entries).length;
   page("/", () => ({ head, render: (context) => drawHome(theme, context, blocks, notesTotal) }), { madeFrom: () => [JSON.stringify([notesTotal, blocks.map(about)]), ...blocks.flatMap(listed).map(base.refOf)], forms: Boolean(site.newsletter) });
 }
 
+function listWindow(list: ListData, mainSection?: string | null): PageWindow {
+  return { ids: list.entries.map((e) => e.id), list: { total: list.total, pagination: list.pagination }, mainSection };
+}
+
+/** Page membership and ordering were fixed by the publisher, including deep archive pages. */
+function listPages(base: RenderBase, path: string, entries: PublishedEntry[], perPage: number) {
+  const single = base.single;
+  if (!single?.window.list) return paginate(path, entries, perPage);
+  const page = single.window.list.pagination.page;
+  if ((page === 1 ? path : `${path}/page/${page}`) !== single.path) return [];
+  return [{ path: single.path, list: { ...single.window.list, entries: base.entries } }];
+}
+
 interface PageOptions {
+  window?: PageWindow;
   /** What the page is made from besides PlannedSite.shared, its address and what EntryTexts notes. */
   madeFrom: () => string[];
   /** The published copies whose texts it shows. */
@@ -1066,14 +1152,14 @@ function notesPages(base: RenderBase, page: PageWriter, isOnlyMarked: (path: str
   const { files, site, theme, entries, defaults } = base;
   const notes = notesOf(entries);
   if (files.has(NOTES_PATH) || notes.length === 0) return;
-  const section = notesSection(notes.length);
+  const section = notesSection(base.single?.facts.notes ?? notes.length);
   // The notes feed is written only when there are notes (feedFiles), so an empty list links none.
   const feeds = notes.length > 0 ? [{ title: `Notes · ${site.title}`, href: section.feedPath }] : [];
-  for (const { path, list } of paginate(NOTES_PATH, notes, site.reading.postsPerPage)) {
+  for (const { path, list } of listPages(base, NOTES_PATH, notes, site.reading.postsPerPage)) {
     if (isOnlyMarked(path)) continue;
     const head = listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: NOTES_PATH }], defaults, "", feeds);
     const ordered: ListData = { ...list, pinnedFirst: true };
-    page(path, () => ({ head, render: (context) => (theme.notes ? theme.notes.list(context, ordered) : theme.section(context, section, ordered)) }), { madeFrom: () => listMadeFrom(base, ordered, section), sectionPath: NOTES_PATH });
+    page(path, () => ({ head, render: (context) => (theme.notes ? theme.notes.list(context, ordered) : theme.section(context, section, ordered)) }), { window: listWindow(ordered), madeFrom: () => listMadeFrom(base, ordered, section), sectionPath: NOTES_PATH });
   }
 }
 
@@ -1084,11 +1170,11 @@ function notesPages(base: RenderBase, page: PageWriter, isOnlyMarked: (path: str
  * there, because the privacy policy and the notes list look at which addresses are taken. Returns the
  * entries with a page of their own.
  */
-async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, asked: string | null = null): Promise<PublishedEntry[]> {
+async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, asked: string | null = null, single?: SinglePage): Promise<PublishedEntry[]> {
   const { files, site, theme, entries, sections, defaults } = base;
-  const preview = asked !== null;
+  const preview = asked !== null && (!single || single.preview);
   /** Marks a page the preview did not ask for, and says that it needs no work. */
-  const isOnlyMarked = (path: string): boolean => preview && path !== asked && Boolean(files.set(path, MARKED));
+  const isOnlyMarked = (path: string): boolean => asked !== null && path !== asked && Boolean(files.set(path, MARKED));
 
   // A project whose "own page" switch is off appears only in collection lists: it gets no page of
   // its own, so no sitemap, llms or redirect entry points at its address either.
@@ -1119,45 +1205,47 @@ async function sitePages(input: BuildInput, base: RenderBase, page: PageWriter, 
       return entry.id === homeEntry?.id ? { ...made, head: { ...made.head, path: "/" } } : made;
     };
     // Themes put the newsletter form at the end of every post.
-    page(entry.path, make, { madeFrom: () => [String(entry.id === homeEntry?.id), ...view.madeFrom()], texts: [base.copyOf(entry)], forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts: await viewScripts(view), sectionPath: listPathOf(entry, sections) });
+    const { older, newer, position } = relatedTo(entry, base);
+    const window: PageWindow = { ...(entry.type === "post" || entry.type === "page" ? { editableId: entry.id } : {}), ids: [entry.id, ...(newer ? [newer.id] : []), ...(older ? [older.id] : [])], position, section: entry.type === "post" ? entry.section ?? undefined : undefined };
+    page(entry.path, make, { window, madeFrom: () => [String(entry.id === homeEntry?.id), ...view.madeFrom()], texts: [base.copyOf(entry)], forms: view.forms || (Boolean(site.newsletter) && entry.type === "post"), scripts: await viewScripts(view), sectionPath: listPathOf(entry, sections) });
   }
   for (const section of sections) {
     const perPage = input.settings.reading.sections.find((candidate) => candidate.path === section.path)?.perPage ?? site.reading.postsPerPage;
-    for (const { path, list } of paginate(section.path, sectionEntries(section, entries), perPage)) {
+    for (const { path, list } of listPages(base, section.path, sectionEntries(section, entries), perPage)) {
       if (isOnlyMarked(path)) continue;
       const feeds = [{ title: `${section.name} · ${site.title}`, href: section.feedPath }];
       const ordered: ListData = { ...list, entries: withLayoutCovers(theme, section, list.entries), pinnedFirst: section.type === "post" };
-      page(path, () => ({ head: listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), render: (context) => theme.section(context, section, ordered) }), { madeFrom: () => listMadeFrom(base, ordered, section) });
+      page(path, () => ({ head: listHead(site, section.name, path, [{ name: site.title, path: "/" }, { name: section.name, path: section.path }], defaults, section.sectionDescription, feeds), render: (context) => theme.section(context, section, ordered) }), { window: listWindow(ordered), madeFrom: () => listMadeFrom(base, ordered, section) });
     }
   }
   notesPages(base, page, isOnlyMarked);
   for (const { term, entries } of tagGroups(base.entries)) {
     const tagged = entries.sort(newestFirst);
-    const sectionPath = mainSectionOf(tagged);
+    const sectionPath = single?.window.mainSection !== undefined ? single.window.mainSection : mainSectionOf(tagged);
     const feeds = term.feedPath ? [{ title: `Tagged ${term.name} · ${site.title}`, href: term.feedPath }] : [];
-    for (const { path, list } of paginate(term.path ?? tagPath(term.slug), tagged, site.reading.postsPerPage)) {
+    for (const { path, list } of listPages(base, term.path ?? tagPath(term.slug), tagged, site.reading.postsPerPage)) {
       if (isOnlyMarked(path)) continue;
-      page(path, () => ({ head: listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults, "", feeds), render: (context) => theme.tag(context, term, list) }), { madeFrom: () => listMadeFrom(base, list, term), sectionPath });
+      page(path, () => ({ head: listHead(site, `Tagged ${term.name}`, path, [{ name: site.title, path: "/" }, { name: term.name, path: term.path ?? path }], defaults, "", feeds), render: (context) => theme.tag(context, term, list) }), { window: listWindow(list, sectionPath), madeFrom: () => listMadeFrom(base, list, term), sectionPath });
     }
   }
   for (const { author, entries } of authorGroups(base.entries)) {
     const written = entries.sort(newestFirst);
-    const sectionPath = mainSectionOf(written);
-    for (const { path, list } of paginate(author.path, written, site.reading.postsPerPage)) {
+    const sectionPath = single?.window.mainSection !== undefined ? single.window.mainSection : mainSectionOf(written);
+    for (const { path, list } of listPages(base, author.path, written, site.reading.postsPerPage)) {
       if (isOnlyMarked(path)) continue;
-      page(path, () => ({ head: listHead(site, author.name, path, [{ name: site.title, path: "/" }, { name: author.name, path: author.path }], defaults, author.bio), render: drawAuthorPage(base, author, sectionPath, list) }), { madeFrom: () => listMadeFrom(base, list, author), sectionPath });
+      page(path, () => ({ head: listHead(site, author.name, path, [{ name: site.title, path: "/" }, { name: author.name, path: author.path }], defaults, author.bio), render: drawAuthorPage(base, author, sectionPath, list) }), { window: listWindow(list, sectionPath), madeFrom: () => listMadeFrom(base, list, author), sectionPath });
     }
   }
 
   // A page, post or section the owner already has at /privacy stays: generated text never replaces it.
   if (site.privacyPath && !files.has(site.privacyPath) && !isOnlyMarked(site.privacyPath)) {
-    const policy = policyPage(input, base, files.has(CONTACT_PAGE_PATH));
+    const policy = policyPage(input, base, single?.facts.contact ?? files.has(CONTACT_PAGE_PATH));
     page(site.privacyPath, policy.make, { madeFrom: policy.madeFrom });
   }
   // An entry published at /search before the address was reserved keeps it, and the site has no search page.
   if (site.search && !files.has(SEARCH_PATH) && !isOnlyMarked(SEARCH_PATH)) {
     const recent = recentForSearch(base);
-    page(SEARCH_PATH, () => searchShell(base, recent, input.builtAt), { madeFrom: () => [JSON.stringify(recent?.section ?? null), ...(recent?.entries ?? []).map(base.refOf)], noindex: true });
+    page(SEARCH_PATH, () => searchShell(base, recent, input.builtAt), { window: { ids: recent?.entries.map((e) => e.id) ?? [] }, madeFrom: () => [JSON.stringify(recent?.section ?? null), ...(recent?.entries ?? []).map(base.refOf)], noindex: true });
   }
   return standalone;
 }
@@ -1190,8 +1278,8 @@ export async function drawPreview<T>(source: PreviewSource, draw: (input: BuildI
  * through the same page code as renderSite, with the preview's stylesheets under `stylesheetPrefix`.
  * It counts no visit, and its forms are drawn but cannot send (THEME_PREVIEW_HEADERS).
  */
-export async function renderPagePreview(input: BuildInput, path: string, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets): Promise<{ body: string; found: boolean }> {
-  const base = await renderBase(input, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
+export async function renderPagePreview(input: BuildInput, path: string, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets, single?: SinglePage): Promise<{ body: string; found: boolean }> {
+  const base = await renderBase(input, { kind: "preview", prefix: stylesheetPrefix, loadAsset }, single);
   const draw = (pagePath: string, head: HeadInfo, render: PageRender, sectionPath: string | null = null) => {
     const context = withoutVisitorServices(base.contextFor(pagePath, sectionPath), "drawn");
     // No structured data: the page is never indexed, and the sandboxed frame logs each data block as a blocked script.
@@ -1202,7 +1290,7 @@ export async function renderPagePreview(input: BuildInput, path: string, stylesh
     base.files.set(pagePath, MARKED);
     const { head, render } = make();
     body = draw(pagePath, head, render, options.sectionPath ?? null);
-  }, path);
+  }, path, single);
   if (body !== null) return { body, found: true };
   return { body: draw("/404", { title: `Not found · ${base.site.title}`, description: base.site.tagline, path: "/404", noindex: true }, (context) => base.theme.notFound(context)), found: false };
 }
@@ -1213,7 +1301,7 @@ export async function renderPagePreview(input: BuildInput, path: string, stylesh
  * as renderSite; its stylesheet links point under `stylesheetPrefix`, where previewStylesheets
  * answers them, so they never depend on what the live site version stored.
  */
-export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets, headScripts: string[] = []): Promise<RenderedFile> {
+export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets, headScripts: string[] = [], editing = false): Promise<RenderedFile> {
   const substituted: BuildInput = { ...input, entries: [...input.entries.filter((publication) => publication.entryId !== working.entryId), working] };
   const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
@@ -1221,6 +1309,16 @@ export async function renderEntryPreview(input: BuildInput, working: Publication
   const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), "none");
   const context = withoutVisitorServices(base.contextFor(entry.path, listPathOf(entry, base.sections)), "none");
   const { head, render } = view.page();
+  // Only the inert writing frame receives these markers. The parent owns the
+  // actual text fields, editor state and history across both views.
+  if (editing) {
+    Object.defineProperties(entry, {
+      title: { value: "KakuTitleSlot", enumerable: true },
+      subtitle: { value: "KakuSubtitleSlot", enumerable: true },
+      excerpt: { value: "", enumerable: true },
+      html: { value: raw('<div data-writing-body><p>Write</p></div>'), enumerable: true },
+    });
+  }
   return { body: renderDocument(context, head, render(context), { theme: nameOf(base.theme, input), stylesheets: base.stylesheets, headScripts }), contentType: HTML_TYPE };
 }
 

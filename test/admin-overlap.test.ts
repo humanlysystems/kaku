@@ -676,7 +676,7 @@ describe("uploads and the screen they belong to", () => {
 
   it("are part of what Settings saves", async () => {
     const general = { title: "Site", tagline: "", language: "en", timeZone: "UTC", dateFormat: "day-month-year", iconMediaId: null, iconUrl: null, ownerName: "", contactEmail: "", social: {} };
-    reply = ({ method, path }) => (method === "GET" && path === "/settings" ? { settings: { general }, install: {} } : null);
+    reply = ({ method, path }) => (method === "GET" && path === "/settings?policy=0" ? { settings: { general }, install: {} } : null);
     const screen = (await import("#admin/screens/settings")).default;
     const holder = screen.render(context({})) as FakeElement;
     await vi.waitFor(() => expect(named(holder, "Replace")).toBeDefined());
@@ -1210,7 +1210,7 @@ describe("the Publish step", () => {
     await vi.waitFor(() => expect(waitingFor("/menus/header", "PUT")).toHaveLength(1));
   });
 
-  it("keeps its buttons as they are while the post goes out, also when the time zone arrives", async () => {
+  it.each(["before", "during"])("keeps the button under the pointer when the time zone arrives %s publishing", async (moment) => {
     let times = 0;
     let fail: (error: Error) => void = () => undefined;
     let zoneAnswer: Asked | undefined;
@@ -1223,13 +1223,15 @@ describe("the Publish step", () => {
     const element = publishPanel({ draft, scheduledCopy: () => null, changed: nothing, canPin: false, canChangeSection: false, headingCount: 0, photosOnly: () => false, firstPhoto: () => null, whenBodyChanges: nothing, sections: [], onClose: nothing, ...post } as never) as FakeElement;
     await vi.waitFor(() => expect(named(element, "Publish now")).toBeDefined());
     const pressed = named(element, "Publish now");
-    pressed.click();
+    if (moment === "during") pressed.click();
     zoneAnswer!.answer({ user: {}, siteTimeZone: "Europe/Paris" });
     await pause();
     expect(named(element, "Publish now")).toBe(pressed);
     named(element, "Publish now").click();
+    await vi.waitFor(() => expect(times).toBe(1));
     fail(new Error("down"));
-    await vi.waitFor(() => expect(named(element, "Publish now")).not.toBe(pressed));
+    if (moment === "during") await vi.waitFor(() => expect(named(element, "Publish now")).not.toBe(pressed));
+    else await vi.waitFor(() => expect((pressed as FakeElement & { disabled: boolean }).disabled).toBe(false));
     expect(times).toBe(1);
   });
 
@@ -1892,11 +1894,11 @@ describe("a list drawn again while an action on one of its items is under way", 
   it("asks nothing for a Settings tab that was left while the settings were loading", async () => {
     reply = () => null;
     (await import("#admin/screens/settings")).default.render(context({ tab: "versions" }));
-    await vi.waitFor(() => expect(waitingFor("/settings")).toHaveLength(1));
+    await vi.waitFor(() => expect(waitingFor("/settings?policy=0")).toHaveLength(1));
     router.router.opened += 1;
-    waitingFor("/settings")[0]!.answer({ settings: { general: {} }, install: {} });
+    waitingFor("/settings?policy=0")[0]!.answer({ settings: { general: {} }, install: {} });
     await pause();
-    expect(asked.map((one) => one.path)).toEqual(["/settings"]);
+    expect(asked.map((one) => one.path)).toEqual(["/settings?policy=0"]);
   });
 
   it("makes one site version live at a time, and raises the recovery number once", async () => {

@@ -10,7 +10,7 @@ import { asideCard, factsCard, group, inputRow, rowButton, selectRow, twoColumns
 import { SOCIAL_PROFILES, socialMark } from "./settings-social";
 import type { DateFormat, SettingsGroups, SettingsTab, SocialNetwork } from "./settings-types";
 import { fileSize } from "./format";
-import { busy, showFieldError, siteMark, toast } from "./ui";
+import { busy, confirmDialog, errorMessage, showFieldError, siteMark, toast } from "./ui";
 import { pickFiles, uploadFile } from "./upload";
 
 type General = SettingsGroups["general"];
@@ -83,7 +83,23 @@ function socialRow(network: SocialNetwork, value: string): { element: HTMLElemen
   return { element, input };
 }
 
-export function generalTab(initial: General): SettingsTab {
+export function generalTab(initial: General, origin?: string | null, canAdopt = false): SettingsTab {
+  const address = h("span", { class: "set-inline" }, origin || location.origin);
+  if (canAdopt && origin) {
+    const move = rowButton("Use this domain", async () => {
+      if (!await confirmDialog({ title: "Change site address?", text: `Use ${location.origin} instead of ${origin} for public links, feeds and site email?`, confirm: "Use this domain" })) return;
+      move.disabled = true;
+      try {
+        const result = await api.post<{ origin: string }>("/settings/use-domain", { previous: origin });
+        address.replaceChildren(result.origin);
+        toast("Address saved. Updating site…");
+      } catch (error) {
+        move.disabled = false;
+        toast(errorMessage(error), "error");
+      }
+    });
+    address.append(move);
+  }
   const config = session.config;
   let iconMediaId = initial.iconMediaId;
   let iconUrl = config?.iconUrl ?? null;
@@ -134,7 +150,7 @@ export function generalTab(initial: General): SettingsTab {
     { class: "set-form", onsubmit: (event: SubmitEvent) => event.preventDefault() },
     twoColumns(
       [
-        group("Site", [title.element, tagline.element, valueRow("Site icon", "Square PNG, 512 × 512; also the browser tab icon", h("span", { class: "set-inline" }, iconHolder, replaceIcon))]),
+        group("Site", [title.element, tagline.element, valueRow("Site address", "Connected through Cloudflare", address), valueRow("Site icon", "Square PNG, 512 × 512; also the browser tab icon", h("span", { class: "set-inline" }, iconHolder, replaceIcon))]),
         group("Language and time", [language.element, timeZone.element, dateFormat.element]),
         group("Owner and contact", [ownerName.element, contactEmail.element]),
         group(

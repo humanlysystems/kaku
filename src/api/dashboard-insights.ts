@@ -304,7 +304,7 @@ async function activity(db: D1Database) {
  */
 async function healthFacts(db: D1Database, seesMail: boolean) {
   const [build, mail] = await Promise.all([
-    db.prepare("SELECT started_at, live_at FROM site_versions WHERE status = 'live' ORDER BY generation DESC LIMIT 1").first<{ started_at: string; live_at: string | null }>(),
+    db.prepare("SELECT COALESCE((SELECT MIN(j.created_at) FROM publish_jobs j WHERE j.activated_version_id = v.id), v.started_at) AS started_at, v.live_at FROM site_versions v WHERE v.status = 'live' ORDER BY v.generation DESC LIMIT 1").first<{ started_at: string; live_at: string | null }>(),
     seesMail ? db.prepare("SELECT status FROM mail_outbox WHERE kind = 'sign_in_code' ORDER BY created_at DESC LIMIT 1").first<{ status: "queued" | "sent" | "failed" }>() : null,
   ]);
   const seconds = build?.live_at ? Math.max(0, Math.round((Date.parse(build.live_at) - Date.parse(build.started_at)) / 1000)) : null;

@@ -65,7 +65,7 @@ export function runLiveSearch(page: LiveSearchPage, tools: SearchTools, settings
   toggle.addEventListener("click", (event) => {
     event.preventDefault();
     open(box.hidden);
-    void load();
+    if (!remote) void load();
   });
   box.querySelector("[data-search-close]")?.addEventListener("click", () => open(false));
   box.addEventListener("keydown", (event) => {
@@ -78,22 +78,32 @@ export function runLiveSearch(page: LiveSearchPage, tools: SearchTools, settings
     return `<li><span><a href="${encodeURI(entry.p)}">${tools.markWords(entry.t, stems)}</a>${meta ? `<span class="search-result-meta">${tools.markWords(meta, [])}</span>` : ""}</span><span class="search-result-excerpt">${tools.markWords(entry.e, stems)}</span></li>`;
   };
 
+  const endpoint = box.dataset.searchIndex;
+  const remote = endpoint?.endsWith("?q=");
   let latest = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   input.addEventListener("input", () => {
     const query = input.value.replace(/\s+/g, " ").trim().slice(0, settings.queryChars);
     const asked = ++latest;
-    void load().then((loaded) => {
+    const show = (loaded: (SearchIndex & { total?: number }) | null) => {
       // A slower answer for an older query never replaces a newer one.
       if (asked !== latest || !loaded) return;
       const found = query ? tools.findEntries(loaded, query, settings) : { entries: [], stems: [] };
       const shown = found.entries.slice(0, settings.liveResults);
-      const said = status(found.entries.length, query, shown.length);
+      const total = loaded.total ?? found.entries.length;
+      const said = status(total, query, shown.length);
       list.innerHTML = shown.map((entry) => item(entry, found.stems)).join("");
       line.textContent = said.status;
       all.hidden = !said.seeAll;
-      all.textContent = `See all ${found.entries.length} results`;
+      all.textContent = `See all ${total} results`;
       all.href = `/search?q=${encodeURIComponent(query)}`;
-    });
+    };
+    if (!remote) return void load().then(show);
+    if (timer !== undefined) clearTimeout(timer);
+    if (!query) return show({ v: 1, entries: [], c: [] });
+    timer = setTimeout(() => {
+      void page.fetch(endpoint + encodeURIComponent(query)).then((r) => r.ok ? r.json() as Promise<SearchIndex> : null).then(show).catch(() => show(null));
+    }, 250);
   });
 }
 

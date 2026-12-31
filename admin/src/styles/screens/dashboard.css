@@ -158,6 +158,9 @@ a.dash-li:hover { color: var(--accent); }
 .dash-meters { display: flex; flex-direction: column; gap: 10px; }
 .dash-ml { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 12px; }
 .dash-ml b { font-weight: 600; white-space: nowrap; }
+.dash-writing { display:flex; align-items:center; gap:12px 18px; flex-wrap:wrap; min-width:0; }
+.dash-writing a:not(.btn) { min-width:0; max-width:100%; font-size:15px; text-decoration:underline; text-underline-offset:3px; }
+.dash-writing [role=status] { color:var(--text-2); font-size:14px; margin-inline-start:auto; }
 .dash-ml em { font-style: normal; font-weight: 400; color: var(--text-3); }
 .dash-meters .dash-meter i { background: var(--text); }
 .dash-meters .dash-meter-over i { background: var(--warn); }

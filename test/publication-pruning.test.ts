@@ -153,8 +153,8 @@ describe("a clean-up with more site versions to delete than one request takes", 
       } finally {
         own.env = real;
       }
-      expect(deleted).toEqual([1000, 2]);
-      expect(state.storage.kv.get("dropped-versions")).toEqual(["many-500"]);
+      expect(deleted).toEqual([999, 504]);
+      expect(state.storage.kv.get("dropped-versions")).toEqual(ids.slice(333));
       state.storage.kv.delete("dropped-versions");
     });
   });
@@ -277,7 +277,7 @@ describe("publication pruning", () => {
     const cookie = await signedInAs("prune-dormant@site.example", "owner");
     const { id } = await json<{ id: string }>(await call("/ctrl/api/entries", { body: { type: "post" }, cookie }));
     await publishSaved(cookie, id, { title: "Dormant", slug: "dormant-now", body_json: plain("One.") });
-    const { id: live } = (await env.DB.prepare("SELECT id FROM site_versions WHERE status = 'live'").first<{ id: string }>())!;
+    const { id: live } = (await env.DB.prepare("SELECT COALESCE(content_id,id) AS id FROM site_versions WHERE status = 'live'").first<{ id: string }>())!;
     // The version's list does not answer the address, as its entry was not on the site; its stored input still has it.
     const stored = (await (await env.MEDIA.get(buildInputKey(live)))!.json()) as { redirects: object[] };
     await env.MEDIA.put(buildInputKey(live), JSON.stringify({ ...stored, redirects: [...stored.redirects, { from: "/dormant-then", entryId: "off-the-site" }] }));

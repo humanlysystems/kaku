@@ -80,19 +80,24 @@ const BLANK_CONTENT = "body_text = '', subject = CASE WHEN kind = 'sign_in_code'
 
 /** Sends one queued mail. Throws on a delivery failure so the queue retries it. */
 export async function deliverOutboxMail(env: Env, outboxId: string): Promise<void> {
-  const row = await env.DB.prepare("SELECT id, kind, to_address, subject, body_text, status, related_id FROM mail_outbox WHERE id = ?").bind(outboxId).first<OutboxRow>();
+  // The lease expires if the consumer stops. It also guards the completion
+  // update, so an old attempt cannot clear a newer consumer's claim.
+  const until = new Date(Date.now() + 120_000).toISOString();
+  const row = await env.DB.prepare(`UPDATE mail_outbox SET sending_until = ?
+    WHERE id = ? AND status = 'queued' AND (sending_until IS NULL OR sending_until < ?)
+    RETURNING id, kind, to_address, subject, body_text, status, related_id`).bind(until, outboxId, nowIso()).first<OutboxRow>();
   if (!row || row.status !== "queued") return;
   try {
     await env.EMAIL.send({ from: { email: senderAddress(env.SITE_HOST, env.MAIL_DOMAIN), name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : "Send failed";
-    await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ? WHERE id = ?").bind(message, row.id).run();
+    await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ?, sending_until = NULL WHERE id = ? AND sending_until = ?").bind(message, row.id, until).run();
     throw error;
   }
-  const statements = [env.DB.prepare(`UPDATE mail_outbox SET status = 'sent', sent_at = ?, ${BLANK_CONTENT}, error = NULL WHERE id = ?`).bind(nowIso(), row.id)];
-  if (row.kind === "invite" && row.related_id) statements.push(env.DB.prepare("UPDATE invites SET delivery_status = 'sent' WHERE id = ?").bind(row.related_id));
-  await env.DB.batch(statements);
-  await countSentMail(env, row.kind);
+  const statements = [env.DB.prepare(`UPDATE mail_outbox SET status = 'sent', sent_at = ?, ${BLANK_CONTENT}, error = NULL, sending_until = NULL WHERE id = ? AND sending_until = ?`).bind(nowIso(), row.id, until)];
+  if (row.kind === "invite" && row.related_id) statements.push(env.DB.prepare("UPDATE invites SET delivery_status = 'sent' WHERE id = ? AND EXISTS (SELECT 1 FROM mail_outbox WHERE id = ? AND status = 'sent')").bind(row.related_id, row.id));
+  const [sent] = await env.DB.batch(statements);
+  if (sent?.meta.changes) await countSentMail(env, row.kind);
 }
 
 /** The monthly_counts name under which sent mail of one kind is counted. */
@@ -121,7 +126,7 @@ async function countSentMail(env: Env, kind: MailKind): Promise<void> {
 
 /** Marks a mail failed after the queue has given up on it, and shows it in Users for invites. */
 export async function markOutboxFailed(env: Env, outboxId: string): Promise<void> {
-  const row = await env.DB.prepare(`UPDATE mail_outbox SET status = 'failed', ${BLANK_CONTENT} WHERE id = ? AND status = 'queued' RETURNING kind, related_id`).bind(outboxId).first<{ kind: MailKind; related_id: string | null }>();
+  const row = await env.DB.prepare(`UPDATE mail_outbox SET status = 'failed', ${BLANK_CONTENT} WHERE id = ? AND status = 'queued' AND sending_until IS NULL RETURNING kind, related_id`).bind(outboxId).first<{ kind: MailKind; related_id: string | null }>();
   if (row?.kind === "invite" && row.related_id) await env.DB.prepare("UPDATE invites SET delivery_status = 'failed' WHERE id = ?").bind(row.related_id).run();
 }
 
@@ -149,8 +154,8 @@ export const outboxCleanupStatement = (db: D1Database): D1PreparedStatement =>
  * that does arrive twice sends at most once more.
  */
 export async function redispatchStuckMail(env: Env, olderThanMs: number, limit: number): Promise<void> {
-  const { results } = await env.DB.prepare("SELECT id FROM mail_outbox WHERE status = 'queued' AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT ?")
-    .bind(isoBefore(olderThanMs), isoBefore(KEEP.mailOutboxDays * DAY_MS), limit)
+  const { results } = await env.DB.prepare("SELECT id FROM mail_outbox WHERE status = 'queued' AND (sending_until IS NULL OR sending_until < ?) AND created_at < ? AND created_at > ? ORDER BY created_at LIMIT ?")
+    .bind(nowIso(), isoBefore(olderThanMs), isoBefore(KEEP.mailOutboxDays * DAY_MS), limit)
     .all<{ id: string }>();
   if (results.length > 0) await env.MAIL_QUEUE.sendBatch(results.map((row) => ({ body: { outboxId: row.id } satisfies MailQueueMessage })));
 }

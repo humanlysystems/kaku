@@ -25,7 +25,7 @@ const visit = async (path: string) => {
 };
 const setTitle = async (title: string) => {
   const { settings } = (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: { general: object } };
-  expect((await call("/ctrl/api/settings/general", { method: "PUT", cookie, body: { ...settings.general, title } })).status).toBe(200);
+  expect((await call("/ctrl/api/settings/general", { method: "PUT", cookie, body: { ...settings.general, title, tagline: title } })).status).toBe(200);
 };
 const titleSeen = async () => {
   forgetPointer();

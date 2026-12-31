@@ -33,7 +33,7 @@ interface TabDefinition {
 }
 
 const TABS: TabDefinition[] = [
-  { key: "general", label: "General", build: (data) => generalTab(data.settings.general) },
+  { key: "general", label: "General", build: (data) => generalTab(data.settings.general, data.origin, data.canAdopt) },
   { key: "reading", label: "Reading", build: (data) => readingTab(data) },
   { key: "seo", label: "SEO", build: (data) => seoTab(data.settings) },
   { key: "email", label: "Email & forms", build: (data) => emailTab(data) },
@@ -106,7 +106,7 @@ const screen: Screen = {
     const holder = h("div", { class: "set-stack" });
     const stillHere = screenGuard();
     const stopLoading = loadingAfterDelay(holder, "Loading settings", settingsSkeleton);
-    Promise.all([api.get<SettingsData>("/settings"), definition.needsIntegrations ? api.get<IntegrationsData>("/integrations") : null])
+    Promise.all([api.get<SettingsData>(definition.key === "privacy" ? "/settings" : "/settings?policy=0"), definition.needsIntegrations ? api.get<IntegrationsData>("/integrations") : null])
       .then(([data, integrations]) => {
         stopLoading();
         // A tab left meanwhile is not built: it would ask for its own data, and go on asking, from the screen open now.

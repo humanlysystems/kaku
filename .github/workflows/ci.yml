@@ -41,3 +41,8 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run playground:test
+      - name: Exercise the writing and appearance flows locally
+        run: |
+          sed '/^[[:space:]]*"ai":/d' wrangler.jsonc > wrangler.local.jsonc
+          npx playwright install --with-deps chromium
+          npm run test:e2e -- --project=chromium e2e/writing-view.spec.ts e2e/appearance.spec.ts --grep-invert "every layout"

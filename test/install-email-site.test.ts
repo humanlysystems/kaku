@@ -68,7 +68,8 @@ describe("this month on Settings › Email", () => {
     // A sent sign-in code adds one to this month's count, after the row is marked sent.
     const mail = outboxInsert(env.DB, { kind: "sign_in_code", to: "someone@x.example", subject: "Your sign-in code is 123456", text: "123456" });
     await mail.statement.run();
-    await deliverOutboxMail(env, mail.id);
+    // Simulate two queue deliveries that reach the Worker together.
+    await Promise.all([deliverOutboxMail(env, mail.id), deliverOutboxMail(env, mail.id)]);
     // Nothing readable stays behind once it is sent.
     expect(await env.DB.prepare("SELECT subject, body_text, status FROM mail_outbox WHERE id = ?").bind(mail.id).first()).toEqual({ subject: "Your sign-in code", body_text: "", status: "sent" });
 

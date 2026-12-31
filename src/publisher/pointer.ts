@@ -9,6 +9,10 @@ import { DEFAULT_ADMIN_PATH } from "../config";
 export const POINTER_KEY = "site/live.json";
 
 export interface LivePointer {
+  /** A content release or a direct reference to it from an appearance-only release. */
+  contentId?: string;
+  appliedSeq?: number;
+  onDemand?: boolean;
   generation: number;
   versionId: string | null;
   activationId: string;

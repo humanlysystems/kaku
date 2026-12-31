@@ -26,7 +26,7 @@ export class ApiError extends Error {
 export type SessionState = "open" | "kept" | "left";
 
 /** Set by main.ts: where the API lives and what happens when the session is gone. session.ts sets sessionState. */
-export const apiConfig = { base: "/ctrl/api", onSignedOut: (): void | Promise<void> => {}, onOtherPerson: (_path?: string): void => {}, onNeedsPasskey: () => {}, onMaintenance: () => {}, sessionState: (): SessionState => "open" };
+export const apiConfig = { onPublishing: (_job: string, _published?: boolean): void => {}, base: "/ctrl/api", onSignedOut: (): void | Promise<void> => {}, onOtherPerson: (_path?: string): void => {}, onNeedsPasskey: () => {}, onMaintenance: () => {}, sessionState: (): SessionState => "open" };
 
 /** Changes that need nobody signed in, besides everything under /auth/. */
 const PUBLIC_CHANGES = new Set(["/account/email/confirm"]);
@@ -137,6 +137,7 @@ async function exchange<T>(method: string, path: string, body?: unknown, raw?: B
   const isChange = isPersonsChange(method, path);
   if (isChange) refuseAfterSession();
   const headers: Record<string, string> = { Accept: "application/json", ...(options.quiet ? {} : ownerHeader()) };
+  if (method === "POST" && /^\/entries\/[^/]+\/(?:publish|unpublish)$/.test(path)) headers.Prefer = "respond-async";
   if (body !== undefined) headers["Content-Type"] = "application/json";
   // A form sets its own multipart Content-Type, with the boundary the browser picks.
   if (raw !== undefined && !(raw instanceof FormData)) headers["Content-Type"] = "application/octet-stream";
@@ -169,6 +170,11 @@ async function exchange<T>(method: string, path: string, body?: unknown, raw?: B
   if (response.ok) {
     // The server counts a request as it arrives. What someone does while a slow answer is on its way is not in it.
     if (!options.background) lastActivity.reportedAt = Math.max(lastActivity.reportedAt, sentAt);
+    // Appearance follows its own receipt in the Save bar.
+    if (method !== "GET" && path !== "/appearance") {
+      const receipt = data as { job?: string; live?: boolean };
+      if (receipt?.job && !receipt.live) apiConfig.onPublishing(receipt.job, path.endsWith("/publish"));
+    }
     return data;
   }
   if (response.status === 401 && !options.quiet && !path.startsWith("/auth/")) apiConfig.onSignedOut();

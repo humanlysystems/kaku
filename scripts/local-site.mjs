@@ -44,7 +44,7 @@ function preparedSite() {
  * Starts a site on a port, with the rows of `seedSql` in its database when given. Returns its address, the invite of each role, the server's process group,
  * sql(), which changes the running site's database, for rows only an older version of Kaku writes, and stop(), which ends the server and deletes the site.
  */
-export async function startLocalSite(port, { seedSql } = {}) {
+export async function startLocalSite(port, { seedSql, seedLocal } = {}) {
   const origin = `http://localhost:${port}`;
   const data = mkdtempSync(join(tmpdir(), "kaku-site-"));
   let server;
@@ -56,6 +56,7 @@ export async function startLocalSite(port, { seedSql } = {}) {
   try {
     const start = preparedSite();
     cpSync(start.data, data, { recursive: true });
+    if (seedLocal) await seedLocal(data);
     if (seedSql) {
       const file = join(data, "seed.sql");
       writeFileSync(file, seedSql);

@@ -1,4 +1,4 @@
-// A look that is being tried is drawn ahead of its save (Publisher.prepare): the save finds the pages drawn. Until then
+// Preparing a look writes only its immutable assets. Saving never writes the site’s HTML. Until then
 // visitors see none of it, and a save by anybody else goes first.
 
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
@@ -96,9 +96,7 @@ describe("a look that is being tried", () => {
     await publishEntry(cookie, "post", "after-the-look");
     await settleSite();
     const stored = await saveLook(look);
-    // The new post, its neighbour, the lists it is on, the feeds and the two long files.
-    expect(stored.length).toBeGreaterThan(0);
-    expect(stored.length).toBeLessThan(16);
+    expect(stored).toEqual([]);
     expect((await call("/after-the-look")).status).toBe(200);
   });
 
@@ -113,7 +111,9 @@ describe("a look that is being tried", () => {
     await tryLook(last, draft);
     await drawTried();
     expect(await saveLook(last)).toEqual([]);
-    expect((await saveLook(await lookIn("wall"))).length).toBeGreaterThan(12);
+    const cold = await saveLook(await lookIn("wall"));
+    expect(cold.length).toBeGreaterThan(0);
+    expect(cold.length).toBeLessThan(12);
   });
 
   it("is dropped with its draft", async () => {
@@ -127,13 +127,13 @@ describe("a look that is being tried", () => {
 
   it("goes on over several runs, and makes way for a save", async () => {
     Object.assign(PUBLISH, { drawMs: 0 });
-    const look = await lookIn("wall", { footerText: "In parts" });
+    const look = await lookIn("journal", { footerText: "In parts", styles: { light: { palette: { page: "#ABCDAB" }, parts: {} } } });
     await tryLook(look);
     const before = await drawnFiles();
     await drawTried();
     const partly = await drawnFiles();
     expect(partly).toBeGreaterThan(before);
-    expect(await candidate()).toBeDefined();
+    // All other assets may already be present. A single stylesheet can finish in one run.
     await publishEntry(cookie, "post", "goes-first");
     Object.assign(PUBLISH, { drawMs: 15_000 });
     await settleSite();
@@ -148,13 +148,13 @@ describe("a look that is being tried", () => {
     Object.assign(PUBLISH, { preparedPerHour: 1 });
     await tryLook(await lookIn("night", { footerText: "First" }));
     await drawTried();
-    const second = await lookIn("night", { footerText: "Second" });
+    const second = await lookIn("night", { footerText: "Second", styles: { dark: { palette: { page: "#171729" }, parts: {} } } });
     await tryLook(second);
     const before = await drawnFiles();
     await drawTried();
     expect(await drawnFiles()).toBe(before);
     expect(await candidate()).toBeUndefined();
-    expect((await saveLook(second)).length).toBeGreaterThan(12);
+    expect((await saveLook(second)).length).toBe(1);
     expect(await (await call("/ahead-2")).text()).toContain("Second");
   });
 
@@ -163,7 +163,7 @@ describe("a look that is being tried", () => {
     const draft = await tryLook(await lookIn("night", { footerText: "Looked at" }));
     const before = await drawnFiles();
     // The same person then chooses it. Nothing here moves the alarm: the Publisher starts by itself.
-    const chosen = await lookIn("folio", { footerText: "Chosen" });
+    const chosen = await lookIn("folio", { footerText: "Chosen", styles: { light: { palette: { page: "#FFCAAB" }, parts: {} } } });
     expect((await call(`/ctrl/api/appearance/preview/${draft}`, { method: "PUT", cookie, body: { ...chosen, menus: { header: [], footer: [] }, chosen: true } })).status).toBe(200);
     await vi.waitFor(async () => expect(await candidate()).toBeUndefined(), 10_000);
     expect(await drawnFiles()).toBeGreaterThan(before);
@@ -171,7 +171,7 @@ describe("a look that is being tried", () => {
   });
 
   it("that fails to draw is reported to the log and never as a failed update", async () => {
-    await tryLook(await lookIn("night", { footerText: "No storage" }));
+    await tryLook(await lookIn("night", { footerText: "No storage", styles: { dark: { palette: { page: "#221139" }, parts: {} } } }));
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const refusing = vi.spyOn(env.MEDIA, "put").mockRejectedValue(new Error("R2 is unavailable"));
     await drawTried();

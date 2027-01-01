@@ -191,6 +191,51 @@ for (const width of [1280, 390]) {
       await expect.poll(placeholder).toBe("none");
     });
 
+    test("insert labels and prompts stay readable when the admin and article use opposite modes", async ({ admin, page }, info) => {
+      for (const appearance of [
+        { theme: "iki", mode: "light", accent: "#A8432B", headingFont: "Bodoni Moda", bodyFont: "Lora" },
+        { theme: "night", mode: "dark", accent: "#F97362", headingFont: "Playfair Display", bodyFont: "IBM Plex Sans" },
+      ]) {
+        const colorScheme = appearance.mode === "light" ? "dark" : "light";
+        await page.emulateMedia({ colorScheme });
+        await admin.send("PUT", "/appearance", appearance);
+        await page.goto(admin.origin + "/ctrl/posts/new");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+        await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+        const body = page.locator(".ed-prose");
+        const ink = await body.evaluate(el => getComputedStyle(el).color);
+        await expect.poll(() => page.locator(".ed-subtitle").evaluate(el => getComputedStyle(el, "::placeholder").color)).toBe(ink);
+        await expect.poll(() => body.evaluate(el => getComputedStyle(el, "::before").color)).toBe(ink);
+        await body.click();
+        await page.getByRole("button", { name: "Insert", exact: true }).click();
+        const label = page.getByRole("button", { name: "Divider", exact: true });
+        await expect(label).toHaveCSS("color", ink);
+        await label.hover();
+        await expect(label).toHaveCSS("color", ink);
+        await page.screenshot({ path: info.outputPath(appearance.theme + ".png") });
+
+        await page.getByRole("button", { name: "Embed a video link" }).click();
+        const url = page.getByRole("textbox", { name: "Video link" });
+        await url.fill("https://vimeo.com/12345678");
+        await url.press("Enter");
+        const video = body.locator(".ed-embed-kind");
+        await expect(video).toHaveText("Vimeo video");
+        await expect(video).toHaveCSS("color", await page.locator(".ed-root").evaluate(el => getComputedStyle(el).color));
+        await body.locator("p").last().click();
+        await page.getByRole("button", { name: "Insert", exact: true }).click();
+        await page.getByRole("button", { name: "Code block" }).click();
+        await page.keyboard.insertText('const destination = "The north side of the harbour";');
+        const picker = page.getByLabel("Code language");
+        await expect(picker).toBeVisible();
+        await expect.poll(() => picker.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          const code = el.closest(".ed-code")!;
+          return rect.bottom <= code.querySelector("pre")!.getBoundingClientRect().top && rect.top >= code.getBoundingClientRect().top;
+        })).toBe(true);
+        await page.screenshot({ path: info.outputPath(appearance.theme + "-blocks.png") });
+      }
+    });
+
     test("a divider on the last line survives saving, reopening and publishing", async ({ admin, site, page }, info) => {
       await page.goto(admin.origin + "/ctrl/posts/new");
       await page.getByRole("textbox", { name: "Title", exact: true }).fill("Crossing the river");

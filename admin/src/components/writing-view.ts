@@ -23,7 +23,7 @@ const gap = ["margin-top", "margin-bottom"];
 
 // Sample the same markup the public renderer uses. Never import theme selectors or
 // positioning into admin. Toolbar placement, touch targets and focus stay independent.
-function articleStyles(sheet: CSSStyleSheet, marker: HTMLElement): void {
+function articleStyles(sheet: CSSStyleSheet, marker: HTMLElement): string {
   const doc = marker.ownerDocument;
   const apply = (selector: string, source: Element, properties: string[]) => {
     const computed = getComputedStyle(source);
@@ -65,7 +65,7 @@ function articleStyles(sheet: CSSStyleSheet, marker: HTMLElement): void {
   const line = sample.querySelector("hr")!;
   marker.before(...samples);
   try {
-    apply(".ed-prose", samples[1]!, type);
+    const prose = apply(".ed-prose", samples[1]!, type);
     for (const [selector, source, props] of rules) apply(selector, source, props);
     // The hit area is part of the surrounding whitespace, not an extra blank line.
     const hr = getComputedStyle(line);
@@ -73,6 +73,7 @@ function articleStyles(sheet: CSSStyleSheet, marker: HTMLElement): void {
     wrapper.marginBlockStart = Math.max(0, parseFloat(hr.marginTop) - 16) + "px";
     wrapper.marginBlockEnd = Math.max(0, parseFloat(hr.marginBottom) - 16) + "px";
     if (parseFloat(hr.borderTopWidth) > 0) apply(".ed-prose div:not(.ProseMirror-selectednode) > hr", line, ["border-top"]);
+    return prose.color;
   } finally {
     for (const el of samples) el.remove();
   }
@@ -143,10 +144,11 @@ export class WritingView {
             if (rule.type === CSSRule.FONT_FACE_RULE) sheet.insertRule(rule.cssText, sheet.cssRules.length);
           }
         }
-        articleStyles(sheet, marker);
+        const ink = articleStyles(sheet, marker);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter(item => item !== this.sheet), sheet];
         this.sheet = sheet;
         const width = marker.getBoundingClientRect().width || 652;
+        this.article.style.setProperty("--ed-ink", ink);
         this.article.style.setProperty("--ed-column", width + "px");
         this.article.style.backgroundColor = surface(marker);
         this.article.classList.add("ed-themed");
@@ -173,6 +175,7 @@ export class WritingView {
     this.sheet = undefined;
     this.article.classList.remove("ed-themed", "ed-tight");
     this.article.style.removeProperty("--ed-column");
+    this.article.style.removeProperty("--ed-ink");
     this.article.style.removeProperty("background-color");
   }
 

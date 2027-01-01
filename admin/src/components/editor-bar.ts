@@ -1,12 +1,12 @@
-// The editor's own top bar (Editor mockup): the site mark back to the list, where the entry lives,
+// The editor's own top bar (Editor mockup): a way back, where the entry lives,
 // the save state, Publish, More options and the person's avatar.
 
 import { type Child, h, replace, uid } from "../dom";
-import { href } from "../router";
+import { icon } from "../icons";
 import { session } from "../session";
 import type { SaveState } from "./editor-autosave";
 import { moreDots } from "./editor-icons";
-import { avatar, siteMark } from "./ui";
+import { avatar } from "./ui";
 
 export interface MenuEntry {
   label: string;
@@ -19,9 +19,7 @@ export interface MenuEntry {
 }
 
 export interface BarOptions {
-  listPath: string;
-  listName: string;
-  onBack: (event: MouseEvent) => void;
+  onBack: () => void;
   onPublish: () => void;
   menuEntries: () => MenuEntry[];
 }
@@ -79,8 +77,6 @@ function moreMenu(entries: () => MenuEntry[]): { element: HTMLElement; close: ()
 }
 
 export function editorBar(options: BarOptions): Bar {
-  const config = session.config;
-  const title = config?.siteTitle ?? "Site";
   const place = h("span", { class: "ed-place" });
   const dot = h("span", { class: "ed-save-dot", "aria-hidden": "true" });
   const saveText = h("span", {});
@@ -94,7 +90,7 @@ export function editorBar(options: BarOptions): Bar {
     h(
       "div",
       { class: "ed-bar-side" },
-      h("a", { class: "ed-back", href: href(options.listPath), "aria-label": `${title}, back to ${options.listName}`, onclick: options.onBack }, siteMark(title, config?.iconUrl ?? null)),
+      h("button", { type: "button", class: "ed-back", onclick: options.onBack }, icon("back", 16), "Back"),
       place,
       save,
     ),

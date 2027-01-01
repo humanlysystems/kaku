@@ -4,9 +4,9 @@
 import { onlyPhotos, photoSources, readBody } from "../../../src/content/body";
 import { api, ApiError } from "../api";
 import { h, replace, uid } from "../dom";
-import { navigateFromHere, router } from "../router";
+import { hasAdminHistory, navigateFromHere, router, screenGuard } from "../router";
 import { can, session } from "../session";
-import { WritingView } from "./writing-view";
+import { fitHeight, WritingView } from "./writing-view";
 import { Autosave, type SaveState } from "./editor-autosave";
 import { type Bar, editorBar, type MenuEntry } from "./editor-bar";
 import { type AiStatus, WriteWithAi } from "./editor-ai";
@@ -69,12 +69,6 @@ interface StepResult {
   scheduledCopy?: FrozenCopy | null;
 }
 
-/** Sizes a textarea to its text; the height is the one value set from script, as it depends on the text. */
-function fitHeight(field: HTMLTextAreaElement): void {
-  field.style.height = "auto";
-  field.style.height = `${field.scrollHeight}px`;
-}
-
 /** A textarea that grows with its text, for the title and subtitle. */
 function growingField(className: string, value: string, attributes: Record<string, string>, onEnter: () => void): HTMLTextAreaElement {
   const field = h("textarea", { class: className, rows: 1, value, ...attributes });
@@ -116,7 +110,7 @@ export class EditorSession {
     this.showPlace();
   }
   private readonly keydown = (event: KeyboardEvent) => this.onKey(event);
-  /** Whether the working copy differs from what visitors see, for "changes not published yet". */
+  /** Whether the working copy differs from what visitors see, for the private save status. */
   private unpublishedChanges: boolean;
   /** The schedule's frozen copy; typing here after scheduling marks it as left behind. */
   private scheduledCopy: FrozenCopy | null;
@@ -136,16 +130,8 @@ export class EditorSession {
     this.unpublishedChanges = this.liveCopy?.editedSince === true;
     this.scheduledCopy = data.scheduledCopy ?? null;
     this.revisionCount = data.revisionCount;
-    const listPath = this.type === "page" ? "/pages" : "/posts";
     this.bar = editorBar({
-      listPath,
-      listName: this.type === "page" ? "pages" : "posts",
-      onBack: (event) => {
-        if (!this.autosave.unsaved) return;
-        event.preventDefault();
-        const go = navigateFromHere();
-        void this.autosave.flush().then(() => go(listPath));
-      },
+      onBack: () => void this.leaveEditor(),
       onPublish: () => void this.openPublish(),
       menuEntries: () => this.menuEntries(),
     });
@@ -186,14 +172,35 @@ export class EditorSession {
       onError: (error) => toast(errorMessage(error), "error"),
     });
     this.root = h("div", { class: "ed-root" });
-    this.writing = new WritingView(this.article, this.titleField, this.subtitleField, body, this.entry.id, () => this.autosave.flush());
-    this.bar.element.querySelector(".ed-bar-end")!.prepend(this.writing.toggle);
+    this.writing = new WritingView(this.article, this.titleField, this.subtitleField, this.entry.id);
     this.ai = features.ai ? this.writeWithAi(data.entry.id, features.ai) : null;
     document.addEventListener("keydown", this.keydown);
     this.showSave("saved");
     this.showPlace();
     this.setMode("edit");
     this.writing.start();
+  }
+
+  private leaving = false;
+
+  private async leaveEditor(): Promise<void> {
+    if (this.leaving) return;
+    this.leaving = true;
+    const here = screenGuard();
+    const mode = this.mode;
+    try {
+      if (!(await uploadsReady()) || !here() || !(await this.autosave.flush())) return;
+      if (!here() || mode !== this.mode || !session.me) return;
+      if (hasAdminHistory()) return history.back();
+      // Edit on the public site opens a new document. Only return to the same site's source article.
+      if (document.referrer && new URL(location.href).searchParams.get("view") === "site") {
+        const source = new URL(document.referrer);
+        if (source.origin === location.origin && source.pathname === this.address()) return location.replace(source.href);
+      }
+      await navigateFromHere()(this.type === "page" ? "/pages" : "/posts", { replace: true });
+    } finally {
+      this.leaving = false;
+    }
   }
 
   // ----- saving -----
@@ -238,7 +245,9 @@ export class EditorSession {
 
   private showSave(state: SaveState): void {
     const changesWaiting = this.entry.status === "published" && this.unpublishedChanges;
-    this.bar.setSave(state, changesWaiting ? "Saved · changes not published yet" : "Saved");
+    const label = this.scheduledCopy?.editedSince ? "Saved · scheduled copy unchanged"
+      : changesWaiting ? "Saved privately" : "Saved";
+    this.bar.setSave(state, label);
     this.updatePublishButton();
   }
 
@@ -249,7 +258,7 @@ export class EditorSession {
 
   private updatePublishButton(): void {
     const hidden = this.mode === "revisions" || this.mode === "conflict";
-    const label = this.entry.status === "published" ? "Publish changes" : "Publish";
+    const label = this.entry.scheduled_for ? "Manage schedule" : this.entry.status === "published" ? "Review changes" : "Publish";
     this.bar.setPublish(hidden ? null : label, this.autosave.current === "conflict");
   }
 
@@ -277,7 +286,6 @@ export class EditorSession {
     if (this.isLeft || this.isReplacing) return;
     const resumeWriting = mode === "edit" && this.mode !== "edit" && this.root.isConnected;
     this.publishClosed();
-    if (mode !== "edit") this.writing.pause();
     this.mode = mode;
     this.bar.closeMenu();
     // Write with AI belongs to the writing view; other views close it.
@@ -289,7 +297,7 @@ export class EditorSession {
     this.root.classList.toggle("ed-root-revisions", mode === "revisions");
     this.updatePublishButton();
     if (mode === "edit") {
-      if (resumeWriting) this.writing.resume();
+      if (resumeWriting) this.writing.refresh();
       this.updateDocumentTitle();
       // The article is out of the page while another view shows, so a field filled then (a restored
       // revision, a reloaded conflict) measured 0 px high. Measure again now it is back.
@@ -367,7 +375,6 @@ export class EditorSession {
     const live = this.entry.status === "published";
     const entries: MenuEntry[] = [
       { label: "Preview", run: () => void this.preview() },
-      this.writing.typeChoice(),
       { label: "Revisions", detail: this.revisionCount ? String(this.revisionCount) : undefined, run: () => void this.openRevisions() },
     ];
     if (live) entries.push({ label: "Copy link", run: () => void this.copyLink() });
@@ -550,7 +557,7 @@ export class EditorSession {
 
   // ----- publishing -----
 
-  /** Opens a scheduled post on its schedule, where the list of posts links to. */
+  /** Opens the explicit Manage schedule shortcut. */
   openSchedule(): void {
     if (this.entry.scheduled_for) void this.openPublish();
   }
@@ -589,6 +596,7 @@ export class EditorSession {
         sections: this.sections,
         fromMedia: () => pickFromMedia("Choose a cover"),
         upload: (isWanted) => this.upload(IMAGE_TYPES, isWanted),
+        onExit: () => void this.leaveEditor(),
         onClose: () => {
           this.showPlace();
           this.backToEditing();
@@ -680,8 +688,9 @@ export class EditorSession {
     this.stillOpen(opened, action);
     const result = await this.autosave.during((version) => api.post<StepResult>(`/entries/${this.entry.id}/publish`, { version, scheduledFor, ...(publishedAt ? { publishedAt } : {}) }));
     // The server schedules a post given a date in the future.
+    const updated = this.entry.status === "published" && !result.scheduledFor && result.live;
     this.settle(result, result.scheduledFor ? "schedule" : "publish");
-    toast(result.scheduledFor ? "Scheduled." : publishedMessage(result.live));
+    toast(result.scheduledFor ? "Scheduled." : updated ? "Changes are live." : publishedMessage(result.live));
   }
 
   private async cancelSchedule(): Promise<void> {

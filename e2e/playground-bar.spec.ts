@@ -40,7 +40,10 @@ for (const width of WIDTHS) {
     await page.goto(`${admin.origin}/ctrl/posts/new`);
     await addBar(page);
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("A post");
+    await expect(page.locator(".pg-bar")).toHaveCSS("position", "static");
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page.locator(".ed-pub-main").click({ trial: true, timeout: 3_000 });
+    if (width > 760) await expect(page.locator(".pg-bar")).toHaveCSS("position", "static");
+    else await expect(page.locator(".pg-bar")).toBeHidden();
   });
 }

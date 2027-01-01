@@ -83,6 +83,9 @@ export async function mayLeave(): Promise<boolean> {
  */
 const positionOf = (state: unknown): number => (typeof (state as { position?: unknown } | null)?.position === "number" ? (state as { position: number }).position : 0);
 
+/** Only step back when this tab has a previous admin screen. */
+export const hasAdminHistory = (): boolean => positionOf(history.state) > 0;
+
 /** Adds a history entry for an admin address. Every push in the admin goes through here. */
 export const pushAddress = (url: string): void => history.pushState({ position: positionOf(history.state) + 1 }, "", url);
 

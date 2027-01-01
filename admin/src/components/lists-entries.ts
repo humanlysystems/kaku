@@ -169,6 +169,7 @@ function actionsCell(config: EntryListConfig, row: EntryRow, reload: () => Promi
       href: href(config.editPath(row)),
       ...(openHere ? { onPick: (event: MouseEvent) => (event.preventDefault(), void run(dots, () => openHere(row))) } : {}),
     },
+    ...(config.type === "post" && row.scheduled_for ? [{ label: "Manage schedule", href: href(`${config.editPath(row)}?open=schedule`) }] : []),
     ...(row.status === "published" ? [{ label: "View on site", href: row.live_path, newTab: true }] : []),
     { label: "Move to trash", danger: true, onPick: () => void run(dots, () => moveToTrash(config, row, reload)) },
   ]);

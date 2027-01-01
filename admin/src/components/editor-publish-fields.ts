@@ -55,7 +55,7 @@ function followFallback(input: HTMLInputElement | HTMLTextAreaElement, value: Fo
 export function underlineField(label: string, options: FollowingValue & { hint: string; big?: boolean }): { element: HTMLElement; refresh: () => void } {
   const id = uid("field");
   const hintId = `${id}-hint`;
-  const input = h("input", { id, class: ["ed-u", options.big ? "ed-u-big" : "ed-u-small"], type: "text", maxlength: options.max, "aria-describedby": hintId });
+  const input = h("textarea", { id, class: ["ed-u", "ed-u-area", options.big ? "ed-u-big" : "ed-u-small"], rows: 2, maxlength: options.max, "aria-describedby": hintId });
   const refresh = followFallback(input, options);
   return { element: h("div", { class: "fld" }, h("label", { for: id }, label), input, h("span", { class: "hint", id: hintId }, options.hint)), refresh };
 }

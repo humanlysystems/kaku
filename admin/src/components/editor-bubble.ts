@@ -82,6 +82,9 @@ class BubbleView {
       }),
     );
     this.element = h("div", { class: "ed-bubble", role: "toolbar", "aria-label": "Format selection", hidden: true }, this.buttons, this.linkForm);
+    this.buttons.addEventListener("focusout", () => setTimeout(() => {
+      if (!this.view.isDestroyed && !this.linkMode) this.update();
+    }));
     view.dom.parentElement?.appendChild(this.element);
     this.update();
   }
@@ -143,7 +146,7 @@ class BubbleView {
     const { selection } = this.view.state;
     if (this.linkMode) return true;
     if (selection.empty || !(selection instanceof TextSelection) || selection.$from.parent.type === codeBlock) return false;
-    return this.view.hasFocus();
+    return this.view.hasFocus() || this.element.contains(document.activeElement);
   }
 
   private show(): void {
@@ -155,9 +158,13 @@ class BubbleView {
     const end = this.view.coordsAtPos(to);
     const box = container.getBoundingClientRect();
     const half = this.element.offsetWidth / 2;
-    const middle = (start.left + (start.top === end.top ? end.right : start.left)) / 2 - box.left;
-    this.element.style.left = `${Math.min(Math.max(middle, half), box.width - half)}px`;
-    this.element.style.top = `${start.top - box.top - this.element.offsetHeight - BUBBLE_GAP}px`;
+    const middle = (start.left + (start.top === end.top ? end.right : start.left)) / 2;
+    const left = Math.max(half + 8, Math.min(middle, document.documentElement.clientWidth - half - 8));
+    const above = start.top - this.element.offsetHeight - BUBBLE_GAP;
+    const below = above < 0 && end.bottom + BUBBLE_GAP + this.element.offsetHeight <= window.innerHeight;
+    this.element.classList.toggle("ed-bubble-below", below);
+    this.element.style.left = `${left - box.left}px`;
+    this.element.style.top = `${(below ? end.bottom + BUBBLE_GAP : Math.max(0, above)) - box.top}px`;
   }
 
   update(): void {

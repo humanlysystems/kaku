@@ -9,7 +9,7 @@ import { ellipsis, InputRule, inputRules, smartQuotes } from "prosemirror-inputr
 import { keymap } from "prosemirror-keymap";
 import { type Node as ProseNode, type NodeType, Slice } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
-import { type Command, EditorState, type Plugin, Selection, TextSelection } from "prosemirror-state";
+import { type Command, EditorState, NodeSelection, type Plugin, Selection, TextSelection } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import { bodyFromText, PASTED_STYLE, readBody, storedBody } from "../../../src/content/body";
 import { videoLink } from "../../../src/lib/video-links";
@@ -78,12 +78,24 @@ const toCell = (step: 1 | -1): Command => (state, dispatch) => {
   return true;
 };
 
+/** Move the caret out of a selected block without deleting it or moving focus to the editor. */
+function clearBlockSelection(view: EditorView, target?: Node): boolean {
+  const { selection } = view.state;
+  if (!(selection instanceof NodeSelection) || (target && view.nodeDOM(selection.from)?.contains(target))) return false;
+  view.dispatch(view.state.tr.setSelection(Selection.near(selection.$to)));
+  return true;
+}
+
+const closePanels = (view: EditorView): boolean => Boolean(bubbleFor(view)?.close() || insertFor(view)?.close() || clearBlockSelection(view));
+
 function editorKeymap(): Plugin {
   const hardBreak = chainCommands(exitCode, (state, dispatch) => {
     dispatch?.(state.tr.replaceSelectionWith(NODES.hard_break.create()).scrollIntoView());
     return true;
   });
   return keymap({
+    // ProseMirror consumes Escape before the document-level shortcuts run.
+    Escape: (_state, _dispatch, view) => !!view && closePanels(view),
     "Mod-z": undo,
     "Shift-Mod-z": redo,
     "Mod-y": redo,
@@ -202,6 +214,31 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
       if (transaction.docChanged) options.onChange();
     },
   });
+  // A narrow column, a font change or the video form can change the size of an open toolbar.
+  const insert = insertFor(view)!;
+  // Blank space and a second tap in the same paragraph need not cause a blur or a new selection.
+  const dismissOutside = (event: Event) => {
+    const target = event.target;
+    if (!view.dom.isConnected || target === view.dom && event.type === "focusin") return;
+    if (!(target instanceof Element) || target.closest("dialog") || insert.element.contains(target)) return;
+    insert.drop();
+    clearBlockSelection(view, target);
+  };
+  document.addEventListener("click", dismissOutside, true);
+  document.addEventListener("focusin", dismissOutside, true);
+  let frame = 0;
+  const reposition = () => {
+    if (view.isDestroyed || !view.dom.isConnected) return;
+    insert.update();
+    bubbleFor(view)?.update();
+    options.mount.style.setProperty("--ed-insert-height", `${insert.element.offsetHeight}px`);
+  };
+  const resize = new ResizeObserver(() => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(reposition);
+  });
+  resize.observe(view.dom);
+  resize.observe(insert.element);
   return {
     view,
     body: () => storedBody(view.state.doc),
@@ -218,7 +255,13 @@ export function createProseEditor(options: ProseEditorOptions): ProseEditor {
       return count;
     },
     insertText: (text) => view.dispatch(view.state.tr.replaceSelection(textSlice(text)).scrollIntoView()),
-    closePanels: () => Boolean(bubbleFor(view)?.close()) || Boolean(insertFor(view)?.close()),
-    destroy: () => view.destroy(),
+    closePanels: () => closePanels(view),
+    destroy: () => {
+      document.removeEventListener("click", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside, true);
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      view.destroy();
+    },
   };
 }

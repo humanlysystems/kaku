@@ -164,6 +164,9 @@ export class GalleryEditor {
       if (event.key === "Enter" && !event.isComposing) event.preventDefault();
     });
     const picture = h("div", { class: "ed-gallery-picture" }, h("img", { src: image.src, alt: image.alt, loading: "lazy" }), grip, remove);
+    picture.addEventListener("click", (event) => {
+      if (event.target === picture || event.target instanceof HTMLImageElement) this.host.select?.();
+    });
     // While the photo is dragged its place shows an empty slot with this line instead of its caption.
     const movingLabel = h("span", { class: "ed-gallery-moving-label", "aria-hidden": "true" }, `Moving photo ${number}`);
     const figure = h("figure", { class: "ed-gallery-item" }, picture, caption, movingLabel);

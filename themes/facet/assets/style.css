@@ -190,7 +190,7 @@ main { flex: 1; }
   .entry-body::before { left: calc(50% - 11px); }
   .entry-body:not(.has-contents)::after { display: none; }
   .entry-aside { border-right: 0; border-bottom: 1px solid var(--line); padding: 32px var(--gutter); }
-  .entry-body > .prose { grid-column: 1; padding: 40px var(--gutter) 56px; margin: 0 auto; }
+  .entry-body > .prose { grid-column: 1; width: 100%; padding: 40px var(--gutter) 56px; margin: 0 auto; }
   .post-foot, .post-comments { padding-left: var(--gutter); padding-right: var(--gutter); }
 }
 @media (max-width: 640px) {

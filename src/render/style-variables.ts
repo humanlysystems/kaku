@@ -88,6 +88,10 @@ export function fontFaces(faces: readonly FontFaceSource[]): string {
 /** The box around every table of a text (src/render/body.ts). It stands here so that uploaded themes have it as well. */
 const TABLE_SCROLL = ".table-scroll{overflow-x:auto}\n";
 
+// An author-inserted break separates text. Reserve the theme's faint lines for decorative borders.
+// Explicit line colours from Appearance are applied after this default.
+const ARTICLE_DIVIDER = ".prose hr{display:block;width:100%;height:0;background:none;opacity:1;color:inherit;border:0;border-top:1px solid currentColor}\n";
+
 /**
  * CSS variables from Style settings; themes read these instead of fixed values:
  * --accent, --accent-on-dark, --font-heading, --font-body, --text-align and --text-hyphens (justified
@@ -101,5 +105,5 @@ export function styleVariables(appearance: StyleSettings, manifest: { accentsOnD
   const photos = photosOf(appearance);
   const frame = FRAME_WIDTH[photos.frame];
   const justify = appearance.textAlign === "justify" ? `@media (min-width: ${JUSTIFY_FROM_PX}px){:root{--text-align:justify;--text-hyphens:auto;}}\n` : "";
-  return `${fontFaces(faces)}:root{--accent:${accent};${onDark ? `--accent-on-dark:${onDark};` : ""}--font-heading:${quoteFont(appearance.headingFont)};--font-body:${quoteFont(appearance.bodyFont)};--text-align:left;--text-hyphens:manual;--photo-frame-colour:${FRAME_COLOUR[photos.frameColour]};--photo-frame-side:${frame.side};--photo-frame-bottom:${frame.bottom};}\n${justify}${TABLE_SCROLL}${styleRules(manifest.style, appearance.styles, appearance.mode)}`;
+  return `${fontFaces(faces)}:root{--accent:${accent};${onDark ? `--accent-on-dark:${onDark};` : ""}--font-heading:${quoteFont(appearance.headingFont)};--font-body:${quoteFont(appearance.bodyFont)};--text-align:left;--text-hyphens:manual;--photo-frame-colour:${FRAME_COLOUR[photos.frameColour]};--photo-frame-side:${frame.side};--photo-frame-bottom:${frame.bottom};}\n${justify}${TABLE_SCROLL}${ARTICLE_DIVIDER}${styleRules(manifest.style, appearance.styles, appearance.mode)}`;
 }

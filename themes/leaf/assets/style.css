@@ -162,7 +162,7 @@ main { flex: 1; padding-top: 40px; padding-bottom: 112px; }
   .intro { display: flex; flex-direction: column; margin-bottom: 0; }
   .row-link { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .row-text { grid-column: 1; grid-row: 2; }
-  .post { display: flex; flex-direction: column; }
+  .post { display: flex; flex-direction: column; align-items: stretch; }
   .post > * { max-width: 100%; }
   .entry-head { display: flex; flex-direction: column-reverse; gap: 24px; }
   .entry-words { position: static; }

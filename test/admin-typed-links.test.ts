@@ -8,7 +8,7 @@ import { plain } from "./body";
 
 const { body } = installFakeDocument();
 Object.assign((globalThis as unknown as { document: object }).document, { querySelector: () => null, querySelectorAll: () => [], activeElement: null });
-Object.assign(globalThis, { HTMLElement: FakeElement, window: globalThis });
+Object.assign(globalThis, { HTMLElement: FakeElement, window: globalThis, ResizeObserver: class { observe() {} disconnect() {} } });
 
 /** What the stand-in shares with the tests. */
 interface View {
@@ -80,7 +80,10 @@ describe("an address being typed", () => {
     expect(link.hidden).toBe(true);
     labelled(mount, "Embed a video link").click();
     expect(video.hidden).toBe(false);
+    const url = video.querySelector("input")!;
+    url.value = "https://old.example/video";
     editor.load(plain("A third text"));
     expect(video.hidden).toBe(true);
+    expect(url.value).toBe("");
   });
 });

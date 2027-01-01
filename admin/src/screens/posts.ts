@@ -6,8 +6,7 @@ import { statusPill } from "../components/ui";
 import { h } from "../dom";
 import { href, type Screen } from "../router";
 
-/** A scheduled post opens on its schedule. */
-const editPath = (row: EntryRow): string => (row.scheduled_for ? `/posts/${row.id}?open=schedule` : `/posts/${row.id}`);
+const editPath = (row: EntryRow): string => `/posts/${row.id}`;
 
 /** The section's name from Appearance; authors cannot read it, so they see the address part. */
 const sectionName = (row: EntryRow, lookups: ListLookups): string => (row.section ? (lookups.sections.find((section) => section.path === row.section)?.name ?? row.section.replace(/^\//, "")) : "");
@@ -48,7 +47,7 @@ const screen: Screen = {
         editPath,
         filters: true,
         columns: COLUMNS,
-        note: "Posts are listed newest first: drafts by their last edit, scheduled posts by the time they are set for. A scheduled post opens on its schedule, where it can be moved, cancelled or published now. A pinned post shows first in its section and on the home page; here it keeps its place by date.",
+        note: "Posts are listed newest first: drafts by their last edit, scheduled posts by the time they are set for. Open a post to edit it. Choose Manage schedule to change the time, include edits or cancel a scheduled post. A pinned post shows first in its section and on the home page; here it keeps its place by date.",
       },
       context,
     ),

@@ -76,12 +76,12 @@ test("the cover of a published post is replaced", async ({ site, admin, page, co
   await expect.poll(cover).toBeTruthy();
   const before = await cover();
   await page.goto(`${site.origin}/ctrl/posts/${id}`);
-  await page.getByRole("button", { name: "Publish changes" }).click();
+  await page.getByRole("button", { name: "Review changes" }).click();
   await page.getByRole("button", { name: "Change cover" }).click();
   await page.getByRole("menuitem", { name: "Choose from Media" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /second/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.locator(".ed-pub-main").click();
+  await page.getByRole("button", { name: "Update live post" }).click();
   await expect.poll(cover).not.toBe(before);
   expect(second).toBeTruthy();
 });

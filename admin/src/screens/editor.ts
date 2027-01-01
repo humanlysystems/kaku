@@ -9,7 +9,7 @@ import type { EntryResponse, EntryType, PostSection } from "../components/editor
 import { supportProvider } from "../components/integrations-types";
 import { errorMessage, linkButton, notice, skeleton } from "../components/ui";
 import { h, replace } from "../dom";
-import { adminPath, navigateFromHere, type Screen } from "../router";
+import { adminPath, navigateFromHere, replaceAddress, type Screen } from "../router";
 import { can } from "../session";
 
 let active: EditorSession | null = null;
@@ -68,7 +68,13 @@ async function open(holder: HTMLElement, id: string, listPath: string, onSchedul
     holder.replaceWith(active.root);
     active.focus();
     void features.then(([sections, options]) => { if (active === opened) opened.setFeatures(sections, options); });
-    if (onSchedule) active.openSchedule();
+    if (onSchedule) {
+      // The shortcut is a one-time action. Reloading after returning to the text must stay there.
+      const url = new URL(location.href);
+      url.searchParams.delete("open");
+      replaceAddress(url.href);
+      active.openSchedule();
+    }
   } catch (error) {
     replace(holder, failedView(error, listPath));
   }

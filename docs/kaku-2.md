@@ -2,7 +2,7 @@
 
 ## Write and preview
 
-Use **New post** or resume a draft from Dashboard. Posts and pages share a writing view with optional website typography and an **Edit in site** view. The second view uses a script-disabled, sandboxed theme preview for layout. The editor owns the actual controls, selection, undo stack and autosave in both views. Use Preview for a final visual check, especially with a custom theme. A template that omits the article body falls back to the writing view.
+Posts and pages open in the same editor from the dashboard and the public site. The editor uses the active theme’s article styles. Choose **More › Preview** to see the full page. Edits to published work save privately. Choose **Review changes**, then **Update live post** or **Update live page** to show them to readers.
 
 Signed-in writers get shortcuts on public documents. Kaku checks the session, the published entry ID and the author's capabilities before adding the controls to a private response. Cached anonymous HTML contains neither controls nor drafts.
 

@@ -4,7 +4,7 @@
 
 import { Fragment, type Node as ProseNode, Slice } from "prosemirror-model";
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
+import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { videoLink } from "../../../src/lib/video-links";
 import { bodySchema, MARKS, NODES } from "./editor-document";
 import { GALLERY_MAX_IMAGES, galleryImage } from "./editor-gallery";
@@ -67,8 +67,7 @@ export function insertAtPlace(state: EditorState, place: Place, blocks: ProseNod
 }
 
 /** The empty top-level paragraph the cursor sits in, as its start position, or null. */
-function emptyLineAt(view: EditorView): number | null {
-  const { selection } = view.state;
+function emptyLineAt({ selection }: EditorState): number | null {
   const { $from } = selection;
   if (!selection.empty || $from.depth !== 1 || $from.parent.type !== nodes.paragraph || $from.parent.content.size > 0) return null;
   return $from.before();
@@ -95,22 +94,23 @@ class InsertView {
     // not focus buttons on click, so without this the editor's blur would hide the menu mid-click.
     const keepFocus = (event: MouseEvent) => event.preventDefault();
     this.toggle = h("button", { type: "button", class: "ed-ins-toggle", "aria-label": "Insert", "aria-expanded": "false", onmousedown: keepFocus, onclick: () => this.setOpen(!this.open) }, editorIcon("plus", 16, 2));
-    const action = (label: string, iconName: EditorIconName | null, run: () => void) =>
-      h("button", { type: "button", "aria-label": label, title: label, onmousedown: keepFocus, onclick: run }, iconName ? editorIcon(iconName) : h("span", { class: "ed-ins-dots", "aria-hidden": "true" }, "···"));
-    this.supportButton = action("Support block", "support", () => this.replaceLine([nodes.support.create(), nodes.paragraph.create()]));
+    const action = (label: string, caption: string, iconName: EditorIconName, run: () => void) =>
+      h("button", { type: "button", "aria-label": label, title: label, onmousedown: keepFocus, onclick: run },
+        h("span", { class: "ed-ins-icon", "aria-hidden": "true" }, editorIcon(iconName, 18)), caption);
+    this.supportButton = action("Support block", "Support", "support", () => this.replaceLine([nodes.support.create(), nodes.paragraph.create()]));
     this.actions = h(
       "div",
       { class: "ed-ins-actions", hidden: true },
-      action("Image from Media", "image", () => void this.insertMedia(this.sources.fromMedia)),
-      action("Gallery", "gallery", () => void this.insertGallery()),
-      action("Upload a file", "upload", () => void this.insertMedia(this.sources.upload)),
-      action("Embed a video link", "video", () => this.showEmbedField()),
-      action("Code block", "code", () => this.replaceLine([nodes.code_block.create()], true)),
-      h("button", { type: "button", "aria-label": "Table", title: "Table", onmousedown: keepFocus, onclick: () => {
+      action("Image from Media", "Image", "image", () => void this.insertMedia(this.sources.fromMedia)),
+      action("Gallery", "Gallery", "gallery", () => void this.insertGallery()),
+      action("Upload a file", "Upload", "upload", () => void this.insertMedia(this.sources.upload)),
+      action("Embed a video link", "Video", "video", () => this.showEmbedField()),
+      action("Code block", "Code", "code", () => this.replaceLine([nodes.code_block.create()], true)),
+      action("Table", "Table", "table", () => {
         const row = (type: typeof nodes.table_cell) => nodes.table_row.create(null, [type.createAndFill()!, type.createAndFill()!]);
         this.replaceLine([nodes.table.create(null, [row(nodes.table_header), row(nodes.table_cell)]), nodes.paragraph.create()]);
-      } }, "▦"),
-      action("Divider", null, () => this.replaceLine([nodes.horizontal_rule.create(), nodes.paragraph.create()])),
+      }),
+      action("Divider", "Divider", "divider", () => this.replaceLine([nodes.horizontal_rule.create(), nodes.paragraph.create()])),
       this.supportButton,
     );
     this.embedInput = h("input", { type: "url", class: ["inp", "ed-ins-input"], dataset: { unsent: "" }, placeholder: "Paste a YouTube or Vimeo link", "aria-label": "Video link", autocomplete: "off" });
@@ -124,6 +124,9 @@ class InsertView {
       this.view.focus();
     });
     this.element = h("div", { class: "ed-ins", role: "toolbar", "aria-label": "Insert", hidden: true }, h("div", { class: "ed-ins-row" }, this.toggle, this.actions), this.embedForm);
+    this.element.addEventListener("focusout", () => setTimeout(() => {
+      if (!this.view.isDestroyed && !document.querySelector("dialog[open]")) this.update();
+    }));
     view.dom.parentElement?.appendChild(this.element);
     this.update();
   }
@@ -148,12 +151,14 @@ class InsertView {
     this.toggle.classList.toggle("ed-ins-open", open);
     this.actions.hidden = !open;
     this.embedForm.hidden = true;
+    this.embedInput.value = "";
     this.embedError.hidden = true;
+    this.embedInput.removeAttribute("aria-invalid");
   }
 
-  /** Closes the menu with what is typed in it: another text took the place of the one it was for. */
+  /** Dismiss without taking focus from the next field or reopening the keyboard. */
   drop(): void {
-    this.setOpen(false);
+    if (this.open || !this.embedForm.hidden) this.setOpen(false);
   }
 
   /** Closes the menu; true when it was open, so Escape stops here. */
@@ -167,6 +172,8 @@ class InsertView {
   private showEmbedField(): void {
     this.embedForm.hidden = false;
     this.embedInput.value = "";
+    this.embedInput.removeAttribute("aria-invalid");
+    this.embedError.hidden = true;
     this.embedInput.focus();
   }
 
@@ -228,12 +235,15 @@ class InsertView {
   private replaceLine(blocks: ProseNode[], cursorInside = false): void {
     const { state } = this.view;
     const remembered = this.linePos !== null && this.linePos < state.doc.content.size ? state.doc.nodeAt(this.linePos) : null;
-    const line = remembered && remembered.type === nodes.paragraph && remembered.content.size === 0 ? this.linePos! : emptyLineAt(this.view);
+    const line = remembered && remembered.type === nodes.paragraph && remembered.content.size === 0 ? this.linePos! : emptyLineAt(this.view.state);
     // An empty paragraph is two positions wide: its opening and closing token.
+    // Between paragraphs the next line is already writable. Avoid a second blank line below the divider.
+    const continueBelow = line !== null && blocks[0]?.type === nodes.horizontal_rule && state.doc.nodeAt(line + 2)?.type === nodes.paragraph;
+    if (continueBelow) blocks = blocks.slice(0, 1);
     const tr = line === null ? state.tr.replaceSelection(new Slice(Fragment.from(blocks), 0, 0)) : state.tr.replaceWith(line, line + 2, blocks);
     const start = line ?? tr.selection.from;
     const end = start + blocks.reduce((size, block) => size + block.nodeSize, 0);
-    const cursor = cursorInside ? start + 1 : end - 1;
+    const cursor = cursorInside ? start + 1 : continueBelow ? end + 1 : end - 1;
     tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(cursor, tr.doc.content.size))));
     this.view.dispatch(tr.scrollIntoView());
     this.setOpen(false);
@@ -242,7 +252,7 @@ class InsertView {
 
   update(): void {
     const focusHere = this.element.contains(document.activeElement);
-    const line = this.view.hasFocus() || focusHere ? emptyLineAt(this.view) : null;
+    const line = this.view.hasFocus() || focusHere ? emptyLineAt(this.view.state) : null;
     if (line === null && !(this.open && focusHere)) {
       this.element.hidden = true;
       if (this.open) this.setOpen(false);
@@ -310,6 +320,11 @@ export function insertPlugin(sources: InsertSources): Plugin {
       return insert;
     },
     props: {
+      // Reserve space only on the active empty line, without modifying the saved document.
+      decorations(state) {
+        const line = emptyLineAt(state);
+        return line === null ? null : DecorationSet.create(state.doc, [Decoration.node(line, line + 2, { class: "ed-insert-line" })]);
+      },
       handlePaste: (view, event) => insertImages(view, event.clipboardData?.files, sources),
       handleDrop: (view, event) => insertImages(view, event.dataTransfer?.files, sources, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos),
       handleDOMEvents: {

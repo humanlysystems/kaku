@@ -45,15 +45,15 @@ test("edits to a published post stay private until they are published", async ({
   await page.keyboard.type(" And salt.");
   await expect(page.getByRole("status").filter({ hasText: /^Saved/ })).toBeVisible();
   await visitorDoesNotSee(site.origin, "/bread", "And salt.");
-  await page.getByRole("button", { name: "Publish changes" }).click();
-  await page.locator(".ed-pub-main").click();
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page.getByRole("button", { name: "Update live post" }).click();
   await visitorSees(site.origin, "/bread", "And salt.");
 });
 
-test("a late time zone cannot move Publish changes away from the pointer", async ({ site, admin, page }) => {
+test("a late time zone cannot move Update live post away from the pointer", async ({ site, admin, page }) => {
   const id = await admin.write({ type: "post", title: "Date check", text: "Original words" });
   await page.goto(`${site.origin}/ctrl/posts/${id}`);
-  const open = page.getByRole("button", { name: "Publish changes" });
+  const open = page.getByRole("button", { name: "Review changes" });
   await expect(open).toBeVisible();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });

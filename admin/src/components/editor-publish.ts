@@ -61,6 +61,7 @@ export interface PublishOptions {
   /** `isWanted` turns false once another cover, or none, was chosen: publishing does not wait for that file. */
   upload: (isWanted: () => boolean) => Promise<MediaItem | null>;
   onClose: () => void;
+  onExit: () => void;
   /** Closes the step after it published or scheduled, unless the person went back to writing meanwhile. */
   onDone: () => void;
   /**
@@ -472,7 +473,7 @@ export function mainAction(options: Pick<PublishOptions, "entry">, timing: Pick<
   const { entry } = options;
   if (entry.status === "published") {
     return {
-      label: "Publish changes",
+      label: entry.type === "page" ? "Update live page" : "Update live post",
       send: () => {
         // undefined (inputs invalid) must stay distinct from null (date unchanged): turning it into
         // null would publish a cleared date as the old one.
@@ -602,7 +603,7 @@ function actionsArea(options: StepOptions, menuPlace: MenuPlace | null, zone: Pr
         publish,
         // Pages are not scheduled (PublishPage mockup); a date in Publish time schedules on its own (PublishDatePast).
         entry.type === "post" && !choosingDate ? button(isLive ? "Schedule changes" : "Schedule", () => void showChooser(null), { kind: "btn2", extraClass: "ed-pub-second" }) : null,
-        h("button", { type: "button", class: "ed-link-button", onclick: options.onClose }, "Back to editing"),
+        h("button", { type: "button", class: "ed-link-button", onclick: options.onClose }, "Keep editing"),
       ),
     );
   }
@@ -666,13 +667,18 @@ function settingsColumn(options: StepOptions, menus: Menus | null, onSection: ()
     pin?.refresh();
     onSection();
   };
-  const head = h("div", { class: "ed-pub-head" }, h("h1", { class: "ed-pub-h1" }, isPost ? (isLive ? "Publish changes" : "Publish") : "Publish page"), status);
+  const review = isLive && !entry.scheduled_for;
+  const heading = entry.scheduled_for ? "Manage schedule" : review ? "Review changes" : isPost ? "Publish" : "Publish page";
+  const head = h("div", { class: "ed-pub-head" },
+    h("h1", { class: "ed-pub-h1" }, heading), status,
+    review ? h("p", { class: "ed-pub-status" }, `Your edits stay private until you update the live ${entry.type}.`) : null,
+  );
   const actions = actionsArea(options, menuPlace, zone, timing);
   const element = h(
     "section",
     { class: ["ed-pub-col", "ed-pub-settings"] },
     head,
-    dateFields,
+    entry.scheduled_for ? actions : dateFields,
     isPost ? sectionAndCategory(options, categories, onSectionChange) : null,
     isPost ? format : null,
     pin?.element,
@@ -709,7 +715,7 @@ function settingsColumn(options: StepOptions, menus: Menus | null, onSection: ()
           (value) => fields({ width: value as PageWidth }),
         ),
     search.element,
-    actions,
+    entry.scheduled_for ? null : actions,
     isPost ? null : h("p", { class: "ed-pub-note" }, "Pages have no section, category, tags or date, and are not scheduled."),
   );
   const refreshForCopy = () => {
@@ -759,7 +765,7 @@ export function publishPanel(given: PublishOptions): HTMLElement {
   const columns = h("div", { class: "ed-pub-cols" });
   let parts: HTMLElement[] = [];
   const isActions = (part: Element) => part.classList.contains("ed-pub-actions-area");
-  // Of the buttons only the way to a schedule is held, as "Back to editing" is one of them. A card with a date and a time is a form of its own.
+  // Keep the way back to editing available while a change is sent. A card with a date and a time is a form of its own.
   const fields = () => parts.flatMap((part) => (isActions(part) ? [...part.querySelectorAll<HTMLElement>(".ed-sched-card, .ed-pub-second")] : [part]));
   const holding = async (step: () => Promise<void>) => {
     const free = hold(fields());
@@ -783,7 +789,18 @@ export function publishPanel(given: PublishOptions): HTMLElement {
   const panel = h(
     "div",
     { class: "ed-pub" },
-    h("button", { type: "button", class: "ed-pub-close", "aria-label": "Close and keep editing", onclick: options.onClose }, icon("close", 22)),
+    h("div", { class: "ed-pub-nav" },
+      h("button", { type: "button", class: "ed-pub-close", onclick: options.onClose }, icon("back", 16), "Back to editing"),
+      h("button", { type: "button", class: "ed-pub-close", onclick: async () => {
+        const valid = await addressReady();
+        if (!options.isLatest() || !panel.isConnected) return;
+        if (valid) return options.onExit();
+        const address = panel.querySelector<HTMLInputElement>(".ed-slug-input");
+        const details = address?.closest("details");
+        if (details) details.open = true;
+        address?.focus();
+      } }, "Close editor", icon("close", 16)),
+    ),
     columns,
   );
   const draw = (menus: Menus | null) => {

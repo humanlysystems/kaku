@@ -36,7 +36,8 @@ body:has(#app .ap-save-bar:not([inert])) .pg-bar { visibility: hidden; }
 @media (max-width: 900px) {
   body:has(#app .st) .pg-bar { visibility: hidden; }
 }
-@media (max-width: 760px) {
-  body:has(#app .ed-pub-one) .pg-bar { visibility: hidden; }
-}
+/* Let the footer follow the editor so it cannot cover the text or the publish form. */
+body:has(#app .ed-root)::after { content: none; }
+body:has(#app .ed-root) .pg-bar { position: static; transform: none; width: fit-content; max-width: calc(100% - 24px); margin: 12px auto 24px; }
+body:has(#app .ed-pub-cols > .ed-pub-actions-area) .pg-bar { display: none; }
 @media print { .pg-bar { display: none; } }

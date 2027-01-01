@@ -8,6 +8,7 @@
 // path> (a redirect added by hand or by an import, with where it points), fonts (the uploaded fonts of
 // the site version Make live brought back, until other fonts are chosen).
 
+import { historyBinds, historyRows } from "./bulk";
 import { fontFamiliesOf, fontsInUse } from "../fonts/fonts";
 import { nowIso } from "../lib/time";
 import type { BuildInput, PublicSettings } from "../render/input";
@@ -133,6 +134,16 @@ async function makeLiveStatements(db: D1Database, reader: StateReader, siteVersi
   const current = (await reader.get("settings")) as PublishedSettings | undefined;
   return [
     ...MAKE_LIVE_CLEARS.map((prefix) => deletePrefixStatement(db, prefix, seq)),
+    ...(input.history
+      ? [
+          db
+            .prepare(
+              `INSERT INTO published_state(key,value_json,op_seq)
+      SELECT 'entry:' || entry_id,json_quote(publication_id),? FROM (${historyRows}) WHERE ${watermarkHolds}`,
+            )
+            .bind(seq, ...historyBinds(input.history), String(seq)),
+        ]
+      : []),
     ...[...makeLiveState(input, current)].map(([key, value]) => setStatement(db, key, value, seq)),
   ];
 }

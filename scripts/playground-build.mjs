@@ -1,5 +1,5 @@
 // Prepares playground/.build: the static files the playground Worker serves (Kaku's and its own) and
-// the database schema as one string, since a copy makes its own tables. Run after `npm run build`.
+// the ordered migrations, so a copy can also survive a Worker deployment. Run after `npm run build`.
 
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
@@ -11,5 +11,5 @@ cpSync(new URL("../playground/assets/", import.meta.url), new URL("assets/", bui
 
 const migrations = new URL("../migrations/", import.meta.url);
 const files = readdirSync(migrations).filter((name) => name.endsWith(".sql")).sort();
-const schema = files.map((name) => readFileSync(new URL(name, migrations), "utf8")).join("\n");
-writeFileSync(new URL("schema.ts", build), `export const SCHEMA = ${JSON.stringify(schema)};\n`);
+const steps = files.map((name) => ({ version: Number(name.split("_")[0]), sql: readFileSync(new URL(name, migrations), "utf8") }));
+writeFileSync(new URL("schema.ts", build), `export const MIGRATIONS = ${JSON.stringify(steps)};\n`);

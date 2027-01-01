@@ -440,8 +440,16 @@ function timingFields(options: OpenStep, zone: Promise<Zone>, timing: Timing): H
   // Publishing moves a post whose address was changed, so nothing is said to stay then.
   const staying = () => (`/${draft.slug}` === options.address ? `${siteHost()}${options.address}` : null);
   timing.addressChanged = () => timing.dated?.addressIs(staying());
+  const live = liveDate(entry);
+  if (live) {
+    // The published date includes a time zone and an address hint. Reserve
+    // its actual wrapping height so a late /me cannot move Publish under a click.
+    const pending = publishedDateField(live, { zone: session.siteTimeZone ?? "UTC", isSite: !!session.siteTimeZone }, staying()).element;
+    pending.inert = true;
+    pending.style.visibility = "hidden";
+    holder.append(pending);
+  }
   void zone.then((found) => {
-    const live = liveDate(entry);
     if (live) {
       timing.dated = publishedDateField(live, found, staying(), () => timing.redraw());
       replace(holder, timing.dated.element);

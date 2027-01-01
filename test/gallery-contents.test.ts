@@ -119,7 +119,7 @@ describe("contents list in render data", () => {
   });
 
   it("gives a post with 3 or more headings its list, unless the post turns it off", async () => {
-    const spy = vi.spyOn(themeFor("minimal"), "entry");
+    const spy = vi.spyOn(await themeFor("minimal"), "entry");
     await renderSite(input(), async () => null);
     const contents = new Map(spy.mock.calls.map(([, entry]) => [(entry as PublishedEntry).path, (entry as PublishedEntry).contents]));
     expect(contents.get("/three")?.map((item) => item.id)).toEqual(["one", "two", "three"]);

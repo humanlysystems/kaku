@@ -37,7 +37,11 @@ const feedLink = (site: SiteData, post: PublishedEntry): string => {
 };
 
 export function atomFeed(site: SiteData, posts: PublishedEntry[], builtAt: string, feed: FeedInfo = siteFeed(site)): string {
-  const updated = posts[0]?.updatedAt ?? builtAt;
+  const parts = atomParts(site, posts[0]?.updatedAt ?? builtAt, feed);
+  return parts.start + posts.map(parts.item).join("") + parts.end;
+}
+
+export function atomParts(site: SiteData, updated: string, feed: FeedInfo = siteFeed(site)) {
   const entry = (post: PublishedEntry) => {
     // The id stays the entry's own address, which no other entry has, wherever its link goes.
     const id = `${site.origin}${post.path}`;
@@ -45,11 +49,16 @@ export function atomFeed(site: SiteData, posts: PublishedEntry[], builtAt: strin
     return `<entry><title>${xml(post.title)}</title><link href="${xml(feedLink(site, post))}"/><id>${xml(id)}</id><published>${post.publishedAt}</published><updated>${post.updatedAt}</updated><author><name>${xml(feedAuthor(site, post))}</name></author>${content}</entry>`;
   };
   const page = `${site.origin}${feed.pagePath === "/" ? "/" : feed.pagePath}`;
-  return `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>${xml(feed.title)}</title>${site.tagline ? `<subtitle>${xml(site.tagline)}</subtitle>` : ""}<link href="${xml(page)}"/><link rel="self" href="${xml(site.origin + feed.selfPath)}"/><id>${xml(page)}</id><updated>${updated}</updated>${posts.map(entry).join("")}</feed>\n`;
+  return { start: `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>${xml(feed.title)}</title>${site.tagline ? `<subtitle>${xml(site.tagline)}</subtitle>` : ""}<link href="${xml(page)}"/><link rel="self" href="${xml(site.origin + feed.selfPath)}"/><id>${xml(page)}</id><updated>${updated}</updated>`, item: entry, end: `</feed>\n` };
 }
 
 /** RSS 2.0, with the full text in content:encoded when Settings › Reading asks for it. */
 export function rssFeed(site: SiteData, posts: PublishedEntry[], builtAt: string, feed: FeedInfo = siteFeed(site, "/rss.xml")): string {
+  const parts = rssParts(site, posts[0]?.updatedAt ?? builtAt, feed);
+  return parts.start + posts.map(parts.item).join("") + parts.end;
+}
+
+export function rssParts(site: SiteData, updated: string, feed: FeedInfo = siteFeed(site, "/rss.xml")) {
   const rfc822 = (iso: string) => new Date(iso).toUTCString();
   const item = (post: PublishedEntry) => {
     const url = `${site.origin}${post.path}`;
@@ -57,7 +66,7 @@ export function rssFeed(site: SiteData, posts: PublishedEntry[], builtAt: string
     const full = site.reading.feedContent === "full" ? `<content:encoded>${xml(post.html.toString())}</content:encoded>` : "";
     return `<item><title>${xml(post.title)}</title><link>${xml(link)}</link><guid isPermaLink="${link === url}">${xml(url)}</guid><pubDate>${rfc822(post.publishedAt)}</pubDate><dc:creator>${xml(feedAuthor(site, post))}</dc:creator><description>${xml(feedSummary(post))}</description>${full}</item>`;
   };
-  return `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${xml(feed.title)}</title><link>${xml(site.origin + feed.pagePath)}</link><description>${xml(site.tagline || site.title)}</description><language>${xml(site.language)}</language><lastBuildDate>${rfc822(posts[0]?.updatedAt ?? builtAt)}</lastBuildDate><atom:link href="${xml(site.origin + feed.selfPath)}" rel="self" type="application/rss+xml"/>${posts.map(item).join("")}</channel></rss>\n`;
+  return { start: `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${xml(feed.title)}</title><link>${xml(site.origin + feed.pagePath)}</link><description>${xml(site.tagline || site.title)}</description><language>${xml(site.language)}</language><lastBuildDate>${rfc822(updated)}</lastBuildDate><atom:link href="${xml(site.origin + feed.selfPath)}" rel="self" type="application/rss+xml"/>`, item: item, end: `</channel></rss>\n` };
 }
 
 export function sitemapXml(site: SiteData, htmlPaths: string[], entries: PublishedEntry[]): string {

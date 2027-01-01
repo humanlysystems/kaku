@@ -13,7 +13,7 @@ import { SEARCH_MARKER } from "../src/render/search";
 import { renderSite, themeScriptNames } from "../src/render/site";
 import { templateTheme } from "../src/theme-format/theme";
 import { BUNDLED_THEMES } from "../themes/bundled.generated";
-import { THEMES } from "../themes/index";
+import { themeFor } from "../themes/index";
 import sharedPhotosCss from "../themes/shared/photos.css?raw";
 import sharedPhotoViewer from "../themes/shared/photo-viewer.js?raw";
 import minimalPhotosCss from "../themes/minimal/assets/photos.css?raw";
@@ -112,12 +112,14 @@ describe("A template theme without search.html or author.html", () => {
   /** Draws with Minimal's files minus search.html and author.html, the way an uploaded theme may come. */
   async function withoutSearchAndAuthor<T>(run: () => Promise<T>): Promise<T> {
     const { search: _search, author: _author, ...templates } = BUNDLED_THEMES.minimal.templates;
-    const bundled = THEMES.minimal;
-    THEMES.minimal = templateTheme({ ...BUNDLED_THEMES.minimal, templates });
+    const minimal = await themeFor("minimal");
+    const bundled = { ...minimal };
+    delete minimal.author;
+    Object.assign(minimal, templateTheme({ ...BUNDLED_THEMES.minimal, templates }));
     try {
       return await run();
     } finally {
-      THEMES.minimal = bundled;
+      Object.assign(minimal, bundled);
     }
   }
 

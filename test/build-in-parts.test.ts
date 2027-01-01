@@ -130,6 +130,8 @@ describe("a page that is gone from storage", () => {
   it("is drawn again after the first visit that misses it", async () => {
     const versionId = await live();
     const { key } = (await readVersionList(env, versionId))!.paths["/part-7"]!;
+    // Pre-cutover installations must repair their static copy before the reader is ready.
+    await env.DB.prepare("DELETE FROM reader_head").run();
     await env.MEDIA.delete(key);
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect((await call("/part-7")).status).toBe(503);

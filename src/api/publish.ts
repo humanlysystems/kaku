@@ -17,6 +17,7 @@ import { rateLimit } from "../limiter";
 import type { Router } from "../http/router";
 import { placeholderSlug } from "../lib/paths";
 import { randomId } from "../lib/crypto";
+import { compareHistory, historyBinds, historyRows, restoreHistory } from "../publisher/bulk";
 import { publisherStub, recordOp, sendJob, sendJobAndWait } from "../publisher/ops";
 import { restoreAdminStatements, takenSection, type TakenSection } from "../publisher/restore";
 import { PRIVACY_PATH } from "../render/privacy";
@@ -68,9 +69,10 @@ async function answer(context: ApiContext, outcome: PublishOutcome, more: Record
   }
   // Editors can acknowledge the committed D1 revision immediately. A job
   // receipt, never a timer, tells them when a visitor can read that revision.
-  const deferred = context.request.headers.get("Prefer") === "respond-async" && !!outcome.jobId;
+  const immediate = !!outcome.immediate;
+  const deferred = immediate || (context.request.headers.get("Prefer") === "respond-async" && !!outcome.jobId);
   if (deferred) context.ctx.waitUntil(sendJob(context.env, outcome.jobId));
-  const live = deferred ? false : await sendJobAndWait(context.env, outcome.jobId);
+  const live = deferred ? immediate : await sendJobAndWait(context.env, outcome.jobId);
   return json({ ...more, version: outcome.version, live, job: outcome.jobId, ...(await entryState(context.env.DB, outcome.entry)) });
 }
 
@@ -183,10 +185,17 @@ async function siteVersionDiff(context: ApiContext, params: Record<string, strin
   ]);
   if (!targetInput) throw notFound("That site version is no longer kept.");
   const shown = await shownEntries(db, targetInput);
-  const diff = await publisherStub(context.env).makeLiveDiff(targetRow.id, liveId, shown.map((entry) => entry.entryId));
+  const history = liveInput?.history || targetInput.history ? await compareHistory(db, liveInput, targetInput) : null;
+  const diff =
+    history ??
+    (await publisherStub(context.env).makeLiveDiff(
+      targetRow.id,
+      liveId,
+      shown.map((entry) => entry.entryId),
+    ));
   if (!diff) throw notFound("That site version is no longer kept.");
   const menus = liveInput ? await changedMenus(db, liveInput, targetInput) : [];
-  const changes = entryChanges(liveInput?.entries ?? [], shown);
+  const changes = history?.entries ?? entryChanges(liveInput?.entries ?? [], shown);
   const homePages = [liveInput, targetInput].map((input) => input && homePageId(input)).filter((id): id is string => id !== null);
   const titleOf = await entryTitles(db, [...changes.map((one) => one.entryId), ...homePages]);
   const settings = liveInput ? settingsChanges(liveInput, targetInput, { entry: (id) => titleOf.get(id), theme: await themeNames(db, liveInput, targetInput) }) : { lines: [], others: [] };
@@ -210,7 +219,11 @@ async function themeNames(db: D1Database, ...inputs: BuildInput[]): Promise<(key
 
 /** The entries a kept site version brings back: one whose entry is in the trash or deleted for good stays off the site. */
 async function shownEntries(db: D1Database, input: BuildInput): Promise<BuildInput["entries"]> {
-  const { results } = await db.prepare("SELECT id FROM entries WHERE deleted_at IS NULL").all<{ id: string }>();
+  if (!input.entries.length) return [];
+  const { results } = await db
+    .prepare("SELECT id FROM entries WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(input.entries.map((e) => e.entryId)))
+    .all<{ id: string }>();
   const present = new Set(results.map((row) => row.id));
   return input.entries.filter((entry) => present.has(entry.entryId));
 }
@@ -221,6 +234,17 @@ async function shownEntries(db: D1Database, input: BuildInput): Promise<BuildInp
  */
 async function hidesPrivacyPolicy(db: D1Database, input: BuildInput): Promise<boolean> {
   if (!(await policyHolds(db, PRIVACY_PATH))) return false;
+  if (
+    input.history &&
+    (await db
+      .prepare(
+        `SELECT 1 FROM (${historyRows}) h JOIN entry_publications p ON p.id=h.publication_id
+      WHERE json_extract(p.data_json,'$.path')=? LIMIT 1`,
+      )
+      .bind(...historyBinds(input.history), PRIVACY_PATH)
+      .first())
+  )
+    return true;
   return input.settings.reading.sections.some((section) => section.path === PRIVACY_PATH) || (await shownEntries(db, input)).some((entry) => entry.path === PRIVACY_PATH);
 }
 
@@ -256,7 +280,12 @@ async function makeLive(context: ApiContext, params: Record<string, string>): Pr
   // Clean-up can let go of the version since it was read above: then nothing changes.
   const stillKept = { sql: "EXISTS (SELECT 1 FROM site_versions WHERE id = ?)", binds: [target.id] };
   const recorded = recordOp(db, { kind: "make_live", siteVersionId: target.id }, `make_live:${target.id}:${randomId()}`, session.user.id, stillKept);
-  const [asked] = await db.batch([...recorded.statements, ...followMakeLiveStatements(db, input.entries, stillKept), ...(await restoreAdminStatements(context.env, input, session.user.id, stillKept)), auditFor(context, { action: "make_live", target: target.id, outcome: "done" }, { sql: stillKept.sql, bindings: stillKept.binds })]);
+  const [asked] = await db.batch([
+    ...recorded.statements,
+    ...(input.history ? restoreHistory(db, input.history, stillKept) : followMakeLiveStatements(db, input.entries, stillKept)),
+    ...(await restoreAdminStatements(context.env, input, session.user.id, stillKept)),
+    auditFor(context, { action: "make_live", target: target.id, outcome: "done" }, { sql: stillKept.sql, bindings: stillKept.binds }),
+  ]);
   if (!asked?.meta.changes) throw notFound("That site version is no longer kept.");
   const live = await sendJobAndWait(context.env, recorded.jobId);
   return json({ ok: true, live, job: recorded.jobId, scheduled: await scheduledEntries(db) }, 202);

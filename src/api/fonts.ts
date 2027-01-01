@@ -65,7 +65,7 @@ async function uploadFont(context: ApiContext): Promise<Response> {
   if (declared > UPLOAD_BODY_BYTES) throw badRequest(`Each font file may be at most ${FONT_LIMITS.fileBytes / 1024 / 1024} MB.`);
   const contentType = context.request.headers.get("Content-Type") ?? "";
   if (!contentType.startsWith("multipart/form-data")) throw badRequest("Send the font as a form with its files.");
-  const bytes = await readCapped(context.request.body, UPLOAD_BODY_BYTES).catch((error: unknown) => {
+  const bytes = await readCapped(context.request.body, UPLOAD_BODY_BYTES, context.request.headers.get("Content-Length")).catch((error: unknown) => {
     throw error instanceof MediaError ? badRequest(`Each font file may be at most ${FONT_LIMITS.fileBytes / 1024 / 1024} MB.`) : error;
   });
   await requireStillSignedIn(context);

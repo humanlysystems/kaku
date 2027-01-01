@@ -39,11 +39,12 @@ describe("publishing", () => {
     await settleSite();
   });
 
-  it("says so when it is not on the site yet, after a bounded wait", async () => {
+  it("serves the committed post even when the backup publisher is held", async () => {
     const release = await holdPublisher();
     const entry = await ready("speed-held");
     const startedAt = Date.now();
-    expect((await publish(entry)).live).toBe(false);
+    expect((await publish(entry)).live).toBe(true);
+    expect((await call("/speed-held")).status).toBe(200);
     expect(Date.now() - startedAt).toBeLessThan(PUBLISH.liveWaitMs + 1500);
     await release();
     await settleSite();

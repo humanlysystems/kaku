@@ -158,7 +158,11 @@ async function updateStage(context: ApiContext): Promise<Response> {
   requireCapability(context, "write_own");
   const asked = new URL(context.request.url).searchParams.get("job") ?? "";
   if (asked) {
-    const receipt = await context.env.DB.prepare(`SELECT status, activated_version_id FROM publish_jobs WHERE id = ?`).bind(asked).first<{ status: string; activated_version_id: string | null }>();
+    const receipt = await context.env.DB.prepare(
+      `SELECT CASE WHEN j.status IN ('waiting','building') AND j.op_seq<=h.seq THEN 'done' ELSE j.status END status, COALESCE(j.activated_version_id,h.revision) activated_version_id FROM publish_jobs j LEFT JOIN reader_head h ON h.id=1 WHERE j.id = ?`,
+    )
+      .bind(asked)
+      .first<{ status: string; activated_version_id: string | null }>();
     if (receipt?.status === "done" && receipt.activated_version_id) return json({ stage: "live", version: receipt.activated_version_id });
     if (receipt?.status === "superseded") {
       const newer = await context.env.DB.prepare("SELECT status FROM publish_jobs WHERE status != 'superseded' ORDER BY op_seq DESC LIMIT 1").first<string>("status");

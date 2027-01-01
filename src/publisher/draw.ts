@@ -65,7 +65,7 @@ const toBytes = (body: string | Uint8Array): Uint8Array => (typeof body === "str
  * Runs `work` on every item, PUBLISH.uploadsAtOnce at a time, until `isOver`. After a failure nothing new starts, and the
  * error is thrown once the work under way has ended, so nothing is written after this returns.
  */
-export async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Promise<void>, isOver: () => boolean): Promise<void> {
+export async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Promise<void>, isOver: () => boolean, concurrency: number = PUBLISH.uploadsAtOnce): Promise<void> {
   let next = 0;
   const lane = async () => {
     try {
@@ -75,7 +75,7 @@ export async function eachAtOnce<T>(items: readonly T[], work: (item: T) => Prom
       throw error;
     }
   };
-  const failed = (await Promise.allSettled(Array.from({ length: PUBLISH.uploadsAtOnce }, lane))).find((result) => result.status === "rejected");
+  const failed = (await Promise.allSettled(Array.from({ length: concurrency }, lane))).find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
 }
 

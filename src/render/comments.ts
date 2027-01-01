@@ -91,7 +91,9 @@ export function commentThreads(stored: readonly StoredComment[], maxDepth: numbe
   for (const comment of stored) {
     const parent = comment.parentId && ids.has(comment.parentId) ? comment.parentId : comment.parentId ? undefined : null;
     if (parent === undefined) continue;
-    byParent.set(parent, [...(byParent.get(parent) ?? []), comment]);
+    const siblings = byParent.get(parent);
+    if (siblings) siblings.push(comment);
+    else byParent.set(parent, [comment]);
   }
   const build = (parentId: string | null, depth: number): CommentView[] =>
     (byParent.get(parentId) ?? []).flatMap((comment): CommentView[] => {

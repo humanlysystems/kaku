@@ -66,7 +66,11 @@ export function searchTools(): SearchTools {
   }
 
   function stemWord(word: string): string {
-    const plain = fold(word).replace(/['’]s$/, "");
+    return stemFolded(fold(word));
+  }
+
+  function stemFolded(word: string): string {
+    const plain = word.replace(/['’]s$/, "");
     // Short words are left alone, so "is", "was" and "news" keep their meaning.
     if (plain.length <= 3) return plain;
     if (plain.endsWith("ies") && plain.length > 4) return `${plain.slice(0, -3)}y`;
@@ -81,7 +85,22 @@ export function searchTools(): SearchTools {
 
   function stemsOf(text: string, maxWords: number): string {
     const stems = new Set<string>();
-    for (const word of wordsOf(text).slice(0, maxWords)) stems.add(stemWord(word));
+    // Stop scanning at the same word budget even on long articles with
+    // repeated words. Never collect the entire token list first.
+    const value = fold(text);
+    // A word and its separator take at least two code units, except for
+    // the last word. On short input a single match avoids one result object
+    // per token and cannot exceed the word budget.
+    if (value.length <= Math.min(4096, maxWords * 2)) {
+      for (const word of value.match(WORD) ?? []) stems.add(stemFolded(word));
+      return [...stems].join(" ");
+    }
+    const words = new RegExp(WORD);
+    for (let n = 0; n < maxWords; n++) {
+      const match = words.exec(value);
+      if (!match) break;
+      stems.add(stemFolded(match[0]));
+    }
     return [...stems].join(" ");
   }
 

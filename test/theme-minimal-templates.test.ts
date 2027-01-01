@@ -166,7 +166,7 @@ describe("Template data against the theme reference", () => {
   };
 
   it("hands every page of the sample sites exactly the fields the reference lists", async () => {
-    const theme = themeFor("minimal");
+    const theme = await themeFor("minimal");
     const { manifest } = theme;
     const calls = { home: vi.spyOn(theme, "home"), entry: vi.spyOn(theme, "entry"), section: vi.spyOn(theme, "section"), tag: vi.spyOn(theme, "tag"), notFound: vi.spyOn(theme, "notFound"), author: vi.spyOn(theme, "author"), search: vi.spyOn(theme, "search") };
     for (const build of [...Object.values(GOLDEN_SITES), () => buildInput(SHARING)]) await renderSite(build(), async () => null);

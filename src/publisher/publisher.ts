@@ -6,10 +6,12 @@
 // cleaning) with a runner id and a lease in this object's storage, and checks it between its steps,
 // always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there.
 
+import { SweepMarks } from "./sweep-marks";
+import { presentation } from "./snapshot";
 import { secondaryKey } from "./secondary";
 import { DurableObject } from "cloudflare:workers";
 import { DAY_MS, HOUR_MS, KEEP, MINUTE_MS, PUBLISH } from "../config";
-import { randomId } from "../lib/crypto";
+import { randomId, sha256Hex } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
 import { type DraftRef, readAppearanceDraft } from "../db/appearance-drafts";
 import { LAST_ERASE_KEY } from "../db/site-state";
@@ -18,11 +20,12 @@ import type { BuildInput } from "../render/input";
 import type { VideoServices } from "../render/videos";
 import { assetLoader, listedKeys, objectStore, readBuildSource, readStoredInput, readVersionList, storeVersion } from "./build";
 import { validateDesign, readContent } from "./serve";
-import { bulkRemainder, buildPosts, finishPosts } from "./bulk";
+import { activateReader, retireReaders, stageReader, type Ready } from "./reader-index";
+import { bulkRemainder } from "./bulk";
 import { increment, patch } from "./incremental";
 import { catalogKeys } from "./catalog";
-import { comparableList, directory, readStoredList } from "./build";
-import { designOnly, designInput, prepareDesign, storeDesign } from "./design";
+import { comparableList, directory, readStoredDesign } from "./build";
+import { assetInputs, designOnly, designInput, prepareDesign, preparedFor, storeDesign, validationKey, type PreparedDesign } from "./design";
 import { drawSite } from "./draw";
 import { DrawnFiles } from "./drawn";
 import { APPLIED_GROUPS_SQL, GROUP_IN_PROGRESS_SQL, HELD_FROM_SQL } from "./holds";
@@ -45,6 +48,7 @@ interface Phase {
 }
 
 interface Activation {
+  reader?: Ready;
   versionId: string;
   generation: number;
   appliedSeq: number;
@@ -84,6 +88,7 @@ interface Candidate {
   due: number;
 }
 /** The looks drawn in the last hour, and when each was asked for. */
+const DESIGN_KEY = "prepared-design";
 const PREPARED_KEY = "prepared-looks";
 const OPS_PER_RUN = 200;
 // Runs cut short in a row before the Publisher builds anyway, so a backlog that keeps growing past one
@@ -108,6 +113,7 @@ const SILENT_ADDRESSES_PREFIX = "silent-addresses:";
 const SWEPT_KEY = "objects-swept-at";
 /** The unheld addresses that redirected in a kept site version when the lists were last read. */
 const REDIRECTING_KEY = "redirecting-addresses";
+const ADDRESS_CURSOR = "address-scan-after";
 const ENDED_HOLD_SQL = `path_holds.holder_kind = 'publication' AND NOT EXISTS (SELECT 1 FROM entry_publications p WHERE p.id = path_holds.holder_id)
   AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'redirect:' || path_holds.path)`;
 const UNHELD_OWNER_SQL = `path_owners.owner_kind = 'entry' AND NOT EXISTS (SELECT 1 FROM path_holds h WHERE h.path = path_owners.path)
@@ -267,8 +273,12 @@ export class Publisher extends DurableObject<Env> {
     const due = chosen ? now : now + PUBLISH.prepareAfterMs;
     const [set, own] = [await this.ctx.storage.getAlarm(), this.ctx.storage.kv.get<Candidate>(CANDIDATE_KEY)?.due];
     this.ctx.storage.kv.put<Candidate>(CANDIDATE_KEY, { id: randomId(), userId, draft, chosen, askedAt: now, due });
-    // A run that is set already looks for the candidate at its end; bringing a retry forward would use up its attempts.
-    if (set === null || set === own || (set > due && this.ctx.storage.kv.get<Activation>(ACTIVATION_KEY)?.bulk)) await this.ctx.storage.setAlarm(due);
+    // A chosen look can preempt a cleanup alarm, including an expired lease
+    // alarm. Leave a failed build's retry interval intact.
+    if (set === null || set === own) return this.ctx.storage.setAlarm(due);
+    if (!chosen && !(set > due && this.ctx.storage.kv.get<Activation>(ACTIVATION_KEY)?.bulk)) return;
+    const retry = await this.env.DB.prepare("SELECT 1 FROM publish_jobs WHERE status='waiting' AND attempts>0 LIMIT 1").first();
+    if (!retry && this.candidate()?.due === due) await this.ctx.storage.setAlarm(due);
   }
 
   private candidate(): Candidate | undefined {
@@ -285,7 +295,8 @@ export class Publisher extends DurableObject<Env> {
     const draft = now - candidate.askedAt < PUBLISH.prepareWithinMs ? await readAppearanceDraft(this.env.DB, candidate.userId, candidate.draft) : null;
     if (!draft || !(candidate.chosen || this.mayPrepare(candidate))) return drop();
     try {
-      const input = await designInput(this.env, (await this.readPointer()).pointer, 0);
+      const { pointer } = await this.readPointer();
+      const input = await designInput(this.env, pointer, 0);
       const { theme } = draft.appearance;
       Object.assign(input, await changesInTheme(this.env.DB, input, theme, await manifestForKey(this.env.DB, theme), draft));
       this.enter(runnerId, "building");
@@ -293,8 +304,23 @@ export class Publisher extends DurableObject<Env> {
       const over = Date.now() + PUBLISH.drawMs;
       const objects = objectStore(this.env, (hash) => this.objectName(hash), (key) => drawn.isStored(key));
       const isOver = () => this.isAskedToRun || !isCurrent() || Date.now() >= over;
-      const site = await prepareDesign(this.env, input, drawn, objects, () => this.check(runnerId), isOver);
-      if (site) drop();
+      const site = await prepareDesign(this.env, input, drawn, objects, () => this.check(runnerId), isOver, true);
+      if (site) {
+        const { assets, stylesheets, assetUrls } = site;
+        const prepared: PreparedDesign = { assets, stylesheets, assetUrls,
+          signature: await sha256Hex(assetInputs(site.input)), expires: now + PUBLISH.prepareWithinMs };
+        if (pointer.contentId && pointer.versionId && !isOver()) {
+          const prior = await readStoredDesign(this.env, pointer.versionId);
+          if (!isOver()) {
+            site.changes = prior?.directory ? await directory(this.env, prior.directory) : prior?.changes;
+            await validateDesign(this.env, pointer.contentId, site);
+            prepared.validated = await validationKey(pointer, input);
+          }
+        }
+        this.check(runnerId);
+        if (isCurrent() && JSON.stringify(prepared).length <= 32768) this.ctx.storage.kv.put(DESIGN_KEY, prepared);
+        drop();
+      }
     } catch (error) {
       if (error instanceof LeaseLost) throw error;
       // The save draws what is missing, and reports the failure if there is one.
@@ -364,7 +390,7 @@ export class Publisher extends DurableObject<Env> {
       await this.env.DB.prepare(APPLIED_GROUPS_SQL).bind(applied).run();
     }
     this.ctx.storage.kv.put<number>(SHORT_RUNS_KEY, defer ? shortRuns : 0);
-    const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ?").bind(applied).all<{ id: string }>();
+    const { results: jobs } = defer ? { results: [] } : await this.env.DB.prepare("SELECT id FROM publish_jobs WHERE status IN ('waiting', 'building') AND op_seq <= ? LIMIT 1").bind(applied).all<{ id: string }>();
     try {
       if (jobs.length > 0 && !(await this.buildAndSwitch(runnerId, applied))) {
         // The next run reads the site afresh, so a change made meanwhile is in it, and draws only what is left.
@@ -468,7 +494,9 @@ export class Publisher extends DurableObject<Env> {
       const shared = styleOnly || !!change;
       // A retry may have applied all operations before it stopped. Reconcile even
       // at the same watermark, but never scan entries for a design or idle alarm.
-      const remainder = shared ? undefined : await bulkRemainder(this.env, this.ctx.storage, applied, read);
+      const remainder = shared ? undefined : await bulkRemainder(db, applied);
+      const reader = await stageReader(this.env, applied, () => Date.now() >= over);
+      if (reader === null) return false;
       const source = shared ? null : await readBuildSource(this.env, null, remainder);
       const input = source?.input ?? change?.after ?? await designInput(this.env, pointer, applied);
       await db
@@ -491,7 +519,11 @@ export class Publisher extends DurableObject<Env> {
         return key;
       };
       if (remainder && site?.content && site.design) {
-        const catalog = await buildPosts(this.env, this.ctx.storage, applied, remainder, site.content, read, put, isOver);
+        const catalog = site.content.catalog;
+        if (catalog) {
+          catalog.bulk = true;
+          catalog.indexed = true;
+        }
         if (!catalog) site = null;
         else {
           site.design.changes = catalog;
@@ -500,23 +532,42 @@ export class Publisher extends DurableObject<Env> {
           site.content.context = catalog.updated ?? site.content.context;
         }
       }
-      const design = !source ? await prepareDesign(this.env, input, drawn, objects, checkRunner, isOver) : null;
+      // The reader already serves this revision. Archive the exact presentation at
+      // the applied watermark without rebuilding a validated, immutable asset set.
+      const previous = change?.design ?? (styleOnly && pointer.versionId ? await readStoredDesign(this.env, pointer.versionId) : undefined);
+      const reuse = previous && assetInputs(previous.input) === assetInputs(presentation(input));
+      const prepared = shared && !reuse ? this.ctx.storage.kv.get<PreparedDesign>(DESIGN_KEY) : undefined;
+      const ready = await preparedFor(prepared, input, drawn);
+      const design = source ? null : reuse ? { ...previous, input: presentation(input) }
+        : ready ?? await prepareDesign(this.env, input, drawn, objects, checkRunner, isOver);
       if (design && pointer.contentId) {
         if (change) {
-          design.changes = await patch(change, read, put);
-          design.directory = !change.ids.length && change.directory ? change.directory : await put(design.changes);
-          await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
+          design.changes = change.index.catalog?.indexed ? change.index.catalog : await patch(change, read, put);
+          design.directory = (!change.ids.length || design.changes.indexed) && change.directory ? change.directory : await put(design.changes);
+          if (change.index.catalog?.indexed) {
+            await db.prepare(`INSERT OR IGNORE INTO site_version_publications(version_id,publication_id)
+              SELECT ?,json_extract(value_json,'$') FROM published_state WHERE key IN (SELECT 'entry:'||value FROM json_each(?))`)
+              .bind(versionId, JSON.stringify(change.ids)).run();
+          } else await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
         } else if (pointer.versionId) {
-          const previous = await readStoredList(this.env, pointer.versionId);
-          if (!previous) throw new Error("Missing active release");
-          design.changes = previous.design?.changes;
-          design.directory = previous.design?.directory;
+          design.changes = previous?.changes;
+          design.directory = previous?.directory;
         }
-        await validateDesign(this.env, pointer.contentId, design);
+        const checked = ready && styleOnly && prepared?.validated && prepared.validated === await validationKey(pointer, input);
+        if (!reuse && !checked) {
+          if (!design.changes && design.directory) design.changes = await directory(this.env, design.directory);
+          await validateDesign(this.env, pointer.contentId, design);
+        }
         checkRunner();
         await storeDesign(this.env, versionId, pointer.contentId, design);
       } else if (site) {
-        if (remainder) await db.prepare("INSERT INTO site_version_publications (version_id, publication_id) SELECT ?, json_extract(value_json, '$') FROM published_state WHERE key >= 'entry:' AND key < 'entry;'").bind(versionId).run();
+        if (remainder)
+          await db
+            .prepare(
+              "INSERT INTO publication_intervals(root_id,entry_id,publication_id,from_seq) SELECT ?, substr(key,7), json_extract(value_json,'$'), ? FROM published_state WHERE key >= 'entry:' AND key < 'entry;'",
+            )
+            .bind(versionId, applied)
+            .run();
         await recordPublications(db, versionId, input.entries.map((entry) => entry.publicationId));
         checkRunner();
         await storeVersion(this.env, versionId, input, site, objects, drawn, checkRunner);
@@ -527,10 +578,10 @@ export class Publisher extends DurableObject<Env> {
       }
       this.enter(runnerId, "switching");
       const next: LivePointer = { contentId: shared ? pointer.contentId : versionId, appliedSeq: input.appliedSeq, onDemand: shared || delivery === "hybrid", generation: pointer.generation + 1, versionId, activationId: randomId(), adminPath: input.adminPath, origin: input.origin, drawnBy: RENDERER_REVISION };
-      const activation: Activation = { versionId, generation: next.generation, appliedSeq: input.appliedSeq,
+      const activation: Activation = { reader, versionId, generation: next.generation, appliedSeq: input.appliedSeq,
         ...(change?.ids.length ? { edits: { root: pointer.contentId!, ids: change.ids } } : {}),
         bulk: !!(design?.changes?.bulk || site?.design?.changes?.bulk),
-        secondary: !!(design?.directory || site?.design?.directory) && !this.env.SITE_COPY };
+        secondary: false };
       // Kept before the write, so a stop right after it does not make the next run build and switch once more.
       this.ctx.storage.kv.put<Switching>(SWITCHING_KEY, { ...activation, activationId: next.activationId });
       if (!(await this.writePointer(runnerId, next, etag))) {
@@ -538,7 +589,7 @@ export class Publisher extends DurableObject<Env> {
         continue;
       }
       this.recordActivation(activation);
-      finishPosts(this.ctx.storage);
+      this.ctx.storage.kv.delete("post-collection-progress");
       if (shared) this.ctx.storage.kv.delete(CANDIDATE_KEY);
       await this.markLive(activation);
       // The summary is written once the version is live, so Site versions never has to work it out
@@ -599,6 +650,7 @@ export class Publisher extends DurableObject<Env> {
     const db = this.env.DB;
     const now = nowIso();
     await db.batch([
+      ...activateReader(db, activation.reader),
       ...this.publicationChanges(activation),
       db.prepare("UPDATE site_versions SET status = 'replaced' WHERE status = 'live' AND id != ?").bind(activation.versionId),
       db.prepare("UPDATE site_versions SET status = 'live', secondary_pending = ?, generation = ?, live_at = COALESCE(live_at, ?), error = NULL WHERE id = ?").bind(activation.secondary ? 1 : 0, activation.generation, now, activation.versionId),
@@ -667,21 +719,21 @@ export class Publisher extends DurableObject<Env> {
    * leave R2 within the 30-day grace below.
    */
   private async outdatedVersions(): Promise<string[]> {
-    const [versions, erase, awaited] = await this.env.DB.batch<Record<string, unknown>>([
-      this.env.DB.prepare("SELECT id, started_at, status, content_id FROM site_versions WHERE status IN ('live', 'replaced') ORDER BY started_at DESC"),
-      this.env.DB.prepare("SELECT value FROM site_state WHERE key = ?").bind(LAST_ERASE_KEY),
-      this.env.DB.prepare(AWAITED_VERSIONS_SQL),
-    ]);
-    // A Make live that waits, behind an import for one, reads its version when its turn comes. It is built from the
-    // entries there and today's comments, so an erase since then does not bring erased data back.
-    const isAwaited = new Set((awaited?.results ?? []).map((row) => row.id));
-    const lastErase = (erase?.results[0]?.value as string | undefined) ?? "";
-    const since = isoBefore(KEEP.siteVersionDays * DAY_MS);
-    const isKept = (row: { id: string; started_at: string; status: string }, index: number) =>
-      row.status === "live" || isAwaited.has(row.id) || (row.started_at >= lastErase && (index < KEEP.siteVersions || row.started_at >= since));
-    const rows = (versions?.results ?? []) as { id: string; started_at: string; status: string; content_id: string | null }[];
-    const roots = new Set(rows.filter(isKept).map((row) => row.content_id));
-    return rows.filter((row, index) => !isKept(row, index) && !roots.has(row.id)).map((row) => row.id);
+    // Keep roots referenced by surviving overlays. Delete overlays first so
+    // even a partial pass cannot leave a release without its content.
+    const { results } = await this.env.DB.prepare(`WITH ranked AS (
+        SELECT id,status,started_at,content_id,row_number() OVER (ORDER BY started_at DESC,id DESC) n
+          FROM site_versions WHERE status IN ('live','replaced')
+      ), retained AS (
+        SELECT id,content_id FROM ranked WHERE status='live' OR id IN (${AWAITED_VERSIONS_SQL})
+          OR (started_at >= coalesce((SELECT value FROM site_state WHERE key=?),'') AND (n<=? OR started_at>=?))
+      )
+      SELECT id FROM ranked WHERE status='replaced'
+      AND id NOT IN (SELECT id FROM retained)
+      AND id NOT IN (SELECT content_id FROM retained WHERE content_id IS NOT NULL)
+      ORDER BY content_id IS NULL,started_at,id LIMIT 128`)
+      .bind(LAST_ERASE_KEY, KEEP.siteVersions, isoBefore(KEEP.siteVersionDays * DAY_MS)).all<{id:string}>();
+    return results.map(row=>row.id);
   }
 
   /**
@@ -721,36 +773,48 @@ export class Publisher extends DurableObject<Env> {
    */
   private async cleanUp(runnerId: string): Promise<void> {
     this.enter(runnerId, "cleaning");
+    // A large restore can take hundreds of retirement batches. Run the
+    // history and path-hold sweep only once after the last slice.
+    if (await retireReaders(this.env.DB)) {
+      if (!this.isAskedToRun) await this.ctx.storage.setAlarm(Date.now() + 1000);
+      return;
+    }
     await this.deleteVersions(runnerId, await this.outdatedVersions());
-    // Every version that is still there keeps what it is drawn with, whatever its age is by now: Make live accepts it.
-    const { results: left } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE status IN ('live', 'replaced')").all<{ id: string }>();
-    const kept = left.map((row) => row.id);
     await this.settleAbandonedVersions(runnerId);
-    await this.prunePublications(runnerId, kept);
-    await this.deleteRemovedFonts(runnerId, kept);
-    await this.deleteRemovedThemeVersions(runnerId, kept);
+    await this.prunePublications(runnerId);
+    await this.deleteRemovedFonts(runnerId);
+    await this.deleteRemovedThemeVersions(runnerId);
     const isSweepDue = Date.now() - (this.ctx.storage.kv.get<number>(SWEPT_KEY) ?? 0) >= PUBLISH.sweepEveryMs;
     const unheld = await this.unheldAddresses(runnerId);
     const known = new Set(this.ctx.storage.kv.get<string[]>(REDIRECTING_KEY));
     if (!isSweepDue && unheld.every((path) => known.has(path))) return;
-    const inUse = await this.readKeptVersions(runnerId, kept, !!unheld.length);
+    const inUse = await this.readKeptVersions(runnerId, new Set(unheld));
     // A run that has not read every version yet lets go of none, and the next one reads on.
     if (inUse.knowsEveryAddress) await this.releaseAddresses(runnerId, unheld, inUse.redirected);
     if (isSweepDue && (await this.sweepObjects(runnerId, inUse.objects))) this.ctx.storage.kv.put(SWEPT_KEY, Date.now());
   }
 
+  private async *keptVersions() {
+    let cursor = "";
+    for (;;) {
+      const rows = await this.env.DB.prepare("SELECT id,content_id FROM site_versions WHERE status IN ('live','replaced') AND id>? ORDER BY id LIMIT 64")
+        .bind(cursor).all<{id:string;content_id:string|null}>();
+      yield* rows.results;
+      if (rows.results.length < 64) return;
+      cursor = rows.results.at(-1)!.id;
+    }
+  }
+
   /** The objects the kept site versions list, and the addresses that redirect in one of them. */
-  private async readKeptVersions(runnerId: string, kept: string[], unheldAliases: boolean): Promise<{ objects: Set<string>; redirected: Set<string>; knowsEveryAddress: boolean }> {
-    const objects = new Set<string>();
+  private async readKeptVersions(runnerId: string, candidates: Set<string>): Promise<{ objects: SweepMarks; redirected: Set<string>; knowsEveryAddress: boolean }> {
+    const objects = new SweepMarks(this.ctx.storage.sql, () => this.check(runnerId));
     const redirected = new Set<string>();
     let silentReads = 0;
     let knowsEveryAddress = true;
     // Content roots are kept for as long as an overlay references them. Only
     // the overlay's new assets can differ, so scan each route tree once.
-    const { results } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE content_id IS NOT NULL AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(kept)).all<{ id: string }>();
-    const overlays = new Set(results.map((row) => row.id));
-    for (const versionId of kept) {
-      if (overlays.has(versionId)) {
+    for await (const {id:versionId,content_id} of this.keptVersions()) {
+      if (content_id) {
         const stored = await this.env.MEDIA.get(versionListKey(versionId));
         if (!stored) throw new Error("An appearance release is missing during cleanup.");
         const { design } = await stored.json<{ design: import("./snapshot").Design }>();
@@ -762,9 +826,9 @@ export class Publisher extends DurableObject<Env> {
         for (const key of catalogKeys(design.changes)) objects.add(key);
         if (design.changes?.updated) {
           objects.add(design.changes.updated);
-          if (unheldAliases) {
+          if (candidates.size) {
             const context = await readContent(this.env)<import("./snapshot").ContentContext>(design.changes.updated);
-            for (const path of Object.values(context.aliases ?? {}).flat()) redirected.add(path);
+            for (const path of Object.values(context.aliases ?? {}).flat()) if (candidates.has(path)) redirected.add(path);
           }
         }
         this.check(runnerId);
@@ -780,11 +844,12 @@ export class Publisher extends DurableObject<Env> {
         silent = (input?.redirects ?? []).map((redirect) => redirect.from).filter((path) => !list?.redirects[path]);
         this.ctx.storage.kv.put(silentKey, silent);
       }
-      if (silent) for (const path of silent) redirected.add(path);
-      else knowsEveryAddress = false;
+      if (silent) {
+        for (const path of silent) if (candidates.has(path)) redirected.add(path);
+      } else knowsEveryAddress = false;
       if (!list) continue;
       for (const key of listedKeys(list)) objects.add(key);
-      for (const path of Object.keys(list.redirects)) redirected.add(path);
+      for (const path of Object.keys(list.redirects)) if (candidates.has(path)) redirected.add(path);
     }
     return { objects, redirected, knowsEveryAddress };
   }
@@ -793,7 +858,7 @@ export class Publisher extends DurableObject<Env> {
    * Mark and sweep: an object no kept site version lists is deleted once it was stored more than 30 days ago. Each deletion
    * is recorded here before it is sent and settled when R2 answers. Answers false when some are left for the next run.
    */
-  private async sweepObjects(runnerId: string, marked: ReadonlySet<string>): Promise<boolean> {
+  private async sweepObjects(runnerId: string, marked: SweepMarks): Promise<boolean> {
     const cutoff = Date.now() - OBJECT_GRACE_MS;
     let deletions = 0;
     let cursor: string | undefined;
@@ -815,16 +880,16 @@ export class Publisher extends DurableObject<Env> {
    * the uploaded fonts its heading and body fonts used), so Make live always finds them. A version recorded before site_versions.fonts_json existed has
    * NULL there and keeps every removed font until it is no longer kept. The row goes once its files do.
    */
-  private async deleteRemovedFonts(runnerId: string, kept: string[]): Promise<void> {
+  private async deleteRemovedFonts(runnerId: string): Promise<void> {
     const { results } = await this.env.DB.prepare(
       `SELECT r.id, r.styles_json FROM removed_fonts r
        WHERE NOT EXISTS (
-         SELECT 1 FROM site_versions v WHERE v.id IN (SELECT value FROM json_each(?1))
+         SELECT 1 FROM site_versions v WHERE v.status IN ('live','replaced')
            AND (v.fonts_json IS NULL OR EXISTS (SELECT 1 FROM json_each(v.fonts_json) used WHERE used.value = r.id))
        )
-       LIMIT ?2`,
+       LIMIT ?`,
     )
-      .bind(JSON.stringify(kept), CLEANUP_DELETES_PER_RUN)
+      .bind(CLEANUP_DELETES_PER_RUN)
       .all<{ id: string; styles_json: string }>();
     for (const font of results) {
       this.check(runnerId);
@@ -839,16 +904,16 @@ export class Publisher extends DurableObject<Env> {
    * Make live on a kept site version always finds its theme. A site version recorded before that
    * column existed has NULL there and keeps every removed version until it is no longer kept.
    */
-  private async deleteRemovedThemeVersions(runnerId: string, kept: string[]): Promise<void> {
+  private async deleteRemovedThemeVersions(runnerId: string): Promise<void> {
     const { results } = await this.env.DB.prepare(
       `SELECT r.id, r.theme_id FROM removed_theme_versions r
        WHERE NOT EXISTS (
-         SELECT 1 FROM site_versions v WHERE v.id IN (SELECT value FROM json_each(?1))
+         SELECT 1 FROM site_versions v WHERE v.status IN ('live','replaced')
            AND (v.theme IS NULL OR v.theme = 'uploaded-' || r.theme_id || '-' || r.id)
        )
-       LIMIT ?2`,
+       LIMIT ?`,
     )
-      .bind(JSON.stringify(kept), CLEANUP_DELETES_PER_RUN)
+      .bind(CLEANUP_DELETES_PER_RUN)
       .all<{ id: string; theme_id: string }>();
     for (const version of results) {
       this.check(runnerId);
@@ -878,9 +943,8 @@ export class Publisher extends DurableObject<Env> {
    * stored build input. A version whose input is gone cannot be made live again (Make live reads
    * it), so it needs no publication and is marked recorded with none.
    */
-  private async recordOlderVersions(runnerId: string, kept: string[]): Promise<void> {
-    if (kept.length === 0) return;
-    const { results } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE publications_recorded = 0 AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(kept)).all<{ id: string }>();
+  private async recordOlderVersions(runnerId: string): Promise<void> {
+    const { results } = await this.env.DB.prepare("SELECT id FROM site_versions WHERE publications_recorded = 0 AND status IN ('live','replaced') LIMIT 32").all<{ id: string }>();
     for (const { id } of results) {
       const input = await readStoredInput(this.env, id);
       this.check(runnerId);
@@ -898,8 +962,8 @@ export class Publisher extends DurableObject<Env> {
    * every kept site version's publications are recorded, so a version built before the record
    * existed never loses one. Bounded per run; the next run takes the rest.
    */
-  private async prunePublications(runnerId: string, kept: string[]): Promise<void> {
-    await this.recordOlderVersions(runnerId, kept);
+  private async prunePublications(runnerId: string): Promise<void> {
+    await this.recordOlderVersions(runnerId);
     const db = this.env.DB;
     // A version left building by a lost lease never goes live (the next run builds afresh), so only
     // live and replaced versions must be recorded before anything is pruned.
@@ -915,7 +979,8 @@ export class Publisher extends DurableObject<Env> {
            AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key = 'entry:' || p.entry_id AND json_extract(s.value_json, '$') = p.id)
            AND NOT EXISTS (SELECT 1 FROM published_state s WHERE s.key >= 'schedule:' AND s.key < 'schedule;' AND json_extract(s.value_json, '$.publicationId') = p.id)
            AND NOT EXISTS (SELECT 1 FROM site_ops o WHERE o.seq > (SELECT CAST(value_json AS INTEGER) FROM published_state WHERE key = ?) AND json_extract(o.payload_json, '$.publicationId') = p.id)
-           AND NOT EXISTS (SELECT 1 FROM publication_intervals i JOIN site_versions v ON v.content_id = i.root_id
+           AND NOT EXISTS (SELECT 1 FROM reader_entries r WHERE r.publication=p.id)
+           AND NOT EXISTS (SELECT 1 FROM publication_intervals i JOIN site_versions v ON (v.content_id = i.root_id OR v.id = i.root_id)
              WHERE i.publication_id = p.id AND v.status IN ('live','replaced') AND v.applied_seq >= i.from_seq AND (i.until_seq IS NULL OR v.applied_seq < i.until_seq))
            AND NOT EXISTS (SELECT 1 FROM site_version_publications r JOIN site_versions v ON v.id = r.version_id WHERE r.publication_id = p.id AND (v.status IN ('live', 'replaced') OR (v.status = 'building' AND v.started_at >= ?)))
          LIMIT ?`,
@@ -934,8 +999,12 @@ export class Publisher extends DurableObject<Env> {
 
   /** The addresses held only by publications that are gone, or by nothing. */
   private async unheldAddresses(runnerId: string): Promise<string[]> {
-    const { results } = await this.env.DB.prepare(`SELECT path FROM path_holds WHERE ${ENDED_HOLD_SQL} UNION SELECT path FROM path_owners WHERE ${UNHELD_OWNER_SQL}`).all<{ path: string }>();
+    const cursor = this.ctx.storage.kv.get<string>(ADDRESS_CURSOR) ?? "";
+    const { results } = await this.env.DB.prepare(`SELECT path FROM path_holds WHERE (${ENDED_HOLD_SQL}) AND path>?1
+      UNION SELECT path FROM path_owners WHERE (${UNHELD_OWNER_SQL}) AND path>?1 ORDER BY path LIMIT ?2`)
+      .bind(cursor,ADDRESS_RELEASE_BATCH).all<{path:string}>();
     this.check(runnerId);
+    this.ctx.storage.kv.put(ADDRESS_CURSOR, results.length === ADDRESS_RELEASE_BATCH ? results.at(-1)!.path : "");
     return results.map(({ path }) => path);
   }
 

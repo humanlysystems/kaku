@@ -102,18 +102,18 @@ describe("a visitor at a location that already showed the site", () => {
   it("finds the admin at its new address only", async () => {
     await warm("/ctrl");
     const { settings } = (await (await call("/ctrl/api/settings", { cookie })).json()) as { settings: { security: Record<string, unknown> } };
-    const before = await pointer();
-    await env.MEDIA.put(POINTER_KEY, JSON.stringify({ ...before, adminPath: "/desk" }));
+    await env.DB.prepare("UPDATE reader_head SET admin='/desk'").run();
     try {
       expect(settings.security.adminPath).toBe("/ctrl");
       for (const visit of [near, far]) expect([(await visit("/desk")).status, (await visit("/ctrl")).status]).toEqual([200, 404]);
     } finally {
-      await env.MEDIA.put(POINTER_KEY, JSON.stringify(before));
+      await env.DB.prepare("UPDATE reader_head SET admin='/ctrl'").run();
     }
   });
 });
 
-describe("the live pointer", () => {
+describe("the legacy live pointer before D1 cutover", () => {
+  beforeAll(async () => { await settleSite(); await env.DB.prepare("DELETE FROM reader_head").run(); });
   const pointerReads = async (visit: Location, path: string): Promise<number> => {
     const get = vi.spyOn(env.MEDIA, "get");
     try {

@@ -1,8 +1,6 @@
-// The live pointer, `site/live.json`: which site version visitors see, plus the admin address, so
-// routing a request never needs D1. Each request that depends on it reads it from R2 once and hands
-// it on, so everything in one answer comes from one site version. R2 answers with the newest write
-// wherever it is asked, and a copy kept anywhere else would let one location show an earlier version
-// after the admin said the change was live. The files a version lists never change and are held for good.
+// site/live.json is the conditional archive receipt. It also routes legacy
+// requests until the D1 reader has finished its initial conversion. Afterwards
+// reader_head can be ahead of this receipt while backups run in the background.
 
 import { DEFAULT_ADMIN_PATH } from "../config";
 

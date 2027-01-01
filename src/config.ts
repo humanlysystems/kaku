@@ -166,11 +166,33 @@ export const THEME_UPLOAD_LIMITS = {
 
 /** Site search: the /search page and the index built into each site version. */
 /** How much of the entries' texts a build holds in memory, in characters: far below the 128 MB a Worker has for everything. */
+// The heap budget is measured in the local Worker, never inferred from
+// these limits. The cache charges include an estimate for decoded objects.
+const MiB = 1024 * 1024;
+export const MEMORY = {
+  concurrentReaders: 4,
+  concurrentPreviews: 1,
+  themeMetadata: MiB / 2,
+  themes: 2.5 * MiB,
+  routeData: 2 * MiB,
+  publications: 768 * 1024,
+  textFacts: 256 * 1024,
+  designs: MiB / 2,
+  assetNames: MiB / 2,
+  htmlCopy: MiB / 4,
+  // D1 serialises these rows again in transit. Budget for the publication,
+  // escaped JSON, parsed body and search terms coexisting during conversion.
+  conversionBatch: 48 * 1024,
+  articleBatch: MiB / 8,
+  directoryBlock: MiB / 4,
+  sweepMarks: MiB / 2,
+} as const;
+
 export const TEXT_LIMITS = {
   /** Texts as the database has them, read for the pages being drawn. */
-  readChars: 8 * 1024 * 1024,
+  readChars: 1 * 1024 * 1024,
   /** The same texts drawn as HTML and as plain words. */
-  drawnChars: 12 * 1024 * 1024,
+  drawnChars: 1 * 1024 * 1024,
 } as const;
 
 export const SEARCH_LIMITS = {
@@ -276,11 +298,11 @@ export const AUTOSAVE_DELAY_MS = 500;
 
 export const PUBLISH = {
   /** Files a build stores at the same time: the most requests a Worker may have waiting for an answer at once. */
-  uploadsAtOnce: 6,
+  uploadsAtOnce: 2,
   /** Paths per route file in a site version's list. */
   routeFilePaths: 2000,
   /** Route files held in Worker memory, in bytes. */
-  routeCacheBytes: 8 * 1024 * 1024,
+  routeCacheBytes: MEMORY.routeData,
   /** How long the answer to Publish waits for visitors to get it. A larger site takes longer, and the answer says so. */
   liveWaitMs: 2_500,
   /** How long one run draws before it hands over to the next: well inside the 30 seconds of CPU time an alarm has, and an operation that waits is applied in between. */

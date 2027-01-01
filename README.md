@@ -10,7 +10,7 @@ Kaku (kah-koo, Japanese for "to write"), by Humanly Systems, is a publishing sys
 
 Write a post or page in the writing view, or choose **Edit in site** to work inside its layout. Both views share one draft. Use **More › Use website typography** to bring your theme’s type into the writing view. When signed in, open a published article and choose **Edit** or **+ Write**. Visitors see only published work.
 
-Kaku 2.0 stores content and appearance separately in R2. Once the first snapshot is ready, changing the title, theme, colour or font reuses the published content. Ordinary post updates replace the affected records and lists without rebuilding every page. Sign-in uses passkeys, with emailed codes for people who have not added one. 39 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
+Kaku 2.0 serves published content and appearance from D1. After conversion, publishing a post or changing the title, theme, colour or font updates what visitors see in the same database transaction. A Worker renders each page on demand. Site history and assets use D1 and R2. Sign-in uses passkeys, with emailed codes for people who have not added one. 39 themes ship with it, among them Minimal, Night, Iki, Ma and Satori. Comments, a contact form and spam checks are built in, and an AI model (Workers AI, or your own key for Claude, OpenAI, Grok, Gemini, Ollama Cloud or an OpenAI-compatible server) is used only when you set one up.
 
 ## Install
 

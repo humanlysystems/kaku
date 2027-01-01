@@ -156,7 +156,7 @@ const extensionOf = (name: string): string => {
 /** Inflates raw deflate data, stopping as soon as the output passes `cap`. Null when it does. */
 async function inflateCapped(packed: Uint8Array, cap: number): Promise<Uint8Array | null> {
   const reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
-  const chunks: Uint8Array[] = [];
+  const output = new Uint8Array(cap);
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -166,15 +166,9 @@ async function inflateCapped(packed: Uint8Array, cap: number): Promise<Uint8Arra
       await reader.cancel();
       return null;
     }
-    chunks.push(value);
+    output.set(value, total - value.byteLength);
   }
-  const joined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return joined;
+  return output.subarray(0,total);
 }
 
 /** The entry's data, located through its local header, whose name and extra lengths can differ from the directory's. */

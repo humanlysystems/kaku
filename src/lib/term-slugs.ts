@@ -45,6 +45,6 @@ export const isHolder = (term: { slug: string; name: string }): boolean => loses
 /** The stored terms that hold the plain slugs of these names. Holders are never added or removed, so a read before a save stays true. */
 export async function slugHolders(db: D1Database, kind: TermKind, names: readonly string[]): Promise<SlugHolders> {
   if (names.length === 0) return new Map();
-  const { results } = await db.prepare("SELECT slug, name FROM terms WHERE kind = ? AND slug IN (SELECT value FROM json_each(?))").bind(kind, JSON.stringify([...new Set(names.map(plainSlug))])).all<{ slug: string; name: string }>();
+  const { results } = await db.prepare("SELECT slug, name FROM terms WHERE kind = ? AND slug IN (SELECT value FROM json_each(?))").bind(kind, JSON.stringify([...new Set([...new Set(names)].map(plainSlug))])).all<{ slug: string; name: string }>();
   return new Map(results.filter(isHolder).map((row) => [row.slug, row.name] as const));
 }

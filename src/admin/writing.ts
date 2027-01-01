@@ -18,11 +18,11 @@ export function mayShowTools(request: Request) {
   return request.method === "GET" && request.headers.get("Accept")?.includes("text/html") && request.headers.get("Cookie")?.includes(SESSION.cookieName + "=");
 }
 
-export async function withWritingTools(request: Request, env: Env, page: Response, path: string, admin: string, versionId: string | null): Promise<Response> {
+export async function withWritingTools(request: Request, env: Env, page: Response, path: string, admin: string, versionId: string | null, publishedId?: string | null): Promise<Response> {
   if (page.status !== 200 || !page.headers.get("Content-Type")?.startsWith("text/html")) return page;
   const who = await readSession(env.DB, request);
   if (!who || mustAddPasskey(who, OWNER_PASSKEY_GRACE_MS) || !can(who.user.role, "write_own")) return page;
-  const id = versionId && (await matchPath(env, versionId, path))?.object?.page?.editableId;
+  const id = publishedId ?? (versionId && (await matchPath(env, versionId, path))?.object?.page?.editableId);
   const row = id ? await env.DB.prepare(`SELECT id, type, created_by FROM entries
     WHERE id = ? AND deleted_at IS NULL AND status = 'published' AND type IN ('page','post')`)
     .bind(id).first<{ id: string; type: string; created_by: string }>() : null;

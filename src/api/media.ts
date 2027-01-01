@@ -55,7 +55,7 @@ async function upload(context: ApiContext): Promise<Response> {
   const place = () => uploadPrefix(context, params.get("place") ?? "library", params.get("entry") ?? "");
   // Asked before the file so a refusal does not wait for it, and again once it has arrived.
   await place();
-  const bytes = await readCapped(context.request.body).catch(asMediaError);
+  const bytes = await readCapped(context.request.body, undefined, context.request.headers.get("Content-Length")).catch(asMediaError);
   await requireStillSignedIn(context);
   const prefix = await place();
   const row = await storeUpload(context.env, bytes, filename, prefix, session.user.id).catch(asMediaError);
@@ -84,7 +84,7 @@ async function downloadOriginal(context: ApiContext, params: Record<string, stri
 async function uploadVariant(context: ApiContext, params: Record<string, string>): Promise<Response> {
   requireCapability(context, "upload_media");
   await mediaToChange(context, params.id);
-  const bytes = await readCapped(context.request.body).catch(asMediaError);
+  const bytes = await readCapped(context.request.body, undefined, context.request.headers.get("Content-Length")).catch(asMediaError);
   await requireStillSignedIn(context);
   const media = await mediaToChange(context, params.id);
   const widths = await storeVariant(context.env, media, Number(params.width), bytes).catch(asMediaError);

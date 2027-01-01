@@ -31,6 +31,7 @@ interface SiteVersion {
 
 /** GET /site-versions/:id/diff: what making a version live changes, by public path. */
 interface VersionDiff {
+  total?: number;
   added: string[];
   removed: string[];
   changed: string[];
@@ -215,6 +216,8 @@ function diffLines(diff: VersionDiff, name: string): string[] {
   const others = diff.removed.filter((path) => !gone.has(path)).length + [...diff.added, ...diff.changed].filter((path) => !shown.has(path)).length;
   const menus = diff.menus.map((menu) => (menu.savedAt ? `The ${menu.location} menu goes back to the one from ${dayAndTime.format(new Date(menu.savedAt))}.` : `The ${menu.location} menu goes back to how it was in ${name}.`));
   const lines = [...named.slice(0, DIFF_LINES_NAMED), ...menus];
+  if (diff.total && diff.total > diff.entries.length)
+    lines.push(`Showing ${diff.entries.length} of ${diff.total} entry changes. Restoring this version applies all of them.`);
   const unnamed = others + Math.max(0, named.length - DIFF_LINES_NAMED);
   if (unnamed) lines.push(`${unnamed} other ${unnamed === 1 ? "page or file changes" : "pages and files change"} with them, such as lists, tag pages and feeds.`);
   if (!lines.length && !diff.entries.length) lines.push(`Every page is the same in ${name} as on the site now.`);

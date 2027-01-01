@@ -74,6 +74,7 @@ async function runDailyCleanup(env: Env, scheduledTime: number): Promise<void> {
   const logged = (event: string) => (error: unknown) => console.error(JSON.stringify({ event, error: error instanceof Error ? error.message : "unknown" }));
   await removeOrphanFiles(env, scheduledTime).catch(logged("orphan_sweep_failed"));
   await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString()).catch(logged("checked_versions_cleanup_failed"));
+  await env.DB.prepare("DELETE FROM export_directory WHERE created < ?").bind(Math.floor((scheduledTime - DAY_MS)/1000)).run().catch(logged("export_directory_cleanup_failed"));
   await removeOrphanThemeFiles(env, scheduledTime - DAY_MS).catch(logged("theme_files_cleanup_failed"));
   await recordMonthlySeoScore(env, scheduledTime).catch(logged("seo_score_record_failed"));
 }

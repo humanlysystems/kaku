@@ -3,6 +3,7 @@
 // entry only if its version still matches and stamps a new save id; every later statement runs only
 // where the entry carries that save id, so a stale request changes nothing.
 
+import { slugHolders } from "../lib/term-slugs";
 import { randomId } from "../lib/crypto";
 import { nowIso } from "../lib/time";
 import type { PublicationData } from "../render/input";
@@ -13,7 +14,7 @@ import { entryLabels, type EntryRow } from "./entries";
  * `entry` is the entry as the step left it, read in the same transaction, or the one that was found published: someone
  * else may change it right after.
  */
-export type PublishOutcome = { ok: true; version: number; jobId: string | null; entry: EntryRow } | { ok: false; reason: "stale" | "not_published" | "not_scheduled" } | { ok: false; reason: "already_published"; entry: EntryRow };
+export type PublishOutcome = { ok: true; immediate?: boolean; version: number; jobId: string | null; entry: EntryRow } | { ok: false; reason: "stale" | "not_published" | "not_scheduled" } | { ok: false; reason: "already_published"; entry: EntryRow };
 
 export interface Actor {
   userId: string;
@@ -67,9 +68,14 @@ export const auditStatement = (db: D1Database, action: string, entryId: string, 
   db.prepare(`INSERT INTO audit_log (id, user_id, action, target, outcome, ip_prefix, user_agent, at) SELECT ?, ?, ?, ?, 'done', ?, ?, ? WHERE ${guard.sql}`).bind(randomId(), actor.userId, action, entryId, actor.ipPrefix, actor.userAgent, now, ...guard.binds);
 
 async function runGuarded(db: D1Database, entryId: string, saveId: string, statements: D1PreparedStatement[], jobId: string | null): Promise<PublishOutcome> {
-  const results = await db.batch<EntryRow>([...statements, db.prepare("SELECT * FROM entries WHERE id = ? AND save_id = ?").bind(entryId, saveId)]);
-  const entry = results.at(-1)?.results[0];
-  return entry ? { ok: true, version: entry.version, jobId, entry } : { ok: false, reason: "stale" };
+  const results = await db.batch<EntryRow & { visible: number }>([
+    ...statements,
+    db.prepare("SELECT e.*, EXISTS(SELECT 1 FROM reader_head WHERE revision=?) visible FROM entries e WHERE id=? AND save_id=?").bind(jobId, entryId, saveId),
+  ]);
+  const saved = results.at(-1)?.results[0];
+  if (!saved) return { ok: false, reason: "stale" };
+  const { visible, ...entry } = saved;
+  return { ok: true, ...(visible ? { immediate: true } : {}), version: entry.version, jobId, entry };
 }
 
 /**
@@ -90,7 +96,7 @@ export async function publishNow(db: D1Database, entry: EntryRow, expectedVersio
   const firstDated = datedAt !== null && entry.published_at === null;
   const data = await publicationData(db, entry, actor.userName, datedAt ?? entry.published_at ?? now, firstDated ? datedAt : (unchangedSince ?? now));
   const op: SiteOp = { kind: "publish", entryId: entry.id, publicationId };
-  const recorded = recordOp(db, op, `publish:${publicationId}`, actor.userId, guard);
+  const recorded = recordOp(db, op, `publish:${publicationId}`, actor.userId, guard, data, Object.fromEntries(await slugHolders(db, "tag", data.tags)));
   return runGuarded(db, entry.id, saveId, [
     db
       .prepare(
@@ -232,7 +238,21 @@ export async function dispatchDueSchedules(db: D1Database, now: string, limit: n
     const saveId = randomId();
     const guard = savedGuard(row.id, saveId);
     const op: SiteOp = { kind: "due_publish", entryId: row.id, publicationId: row.scheduled_publication_id, revision: row.schedule_revision };
-    const recorded = recordOp(db, op, `due:${row.id}:${row.scheduled_publication_id}:${row.schedule_revision}`, null, guard);
+    const stored = await db
+      .prepare("SELECT data_json FROM entry_publications WHERE id=? AND entry_id=?")
+      .bind(row.scheduled_publication_id, row.id)
+      .first<string>("data_json");
+    if (!stored) continue;
+    const copy = JSON.parse(stored) as PublicationData;
+    const recorded = recordOp(
+      db,
+      op,
+      `due:${row.id}:${row.scheduled_publication_id}:${row.schedule_revision}`,
+      null,
+      guard,
+      copy,
+      Object.fromEntries(await slugHolders(db, "tag", copy.tags)),
+    );
     await db.batch([
       db
         .prepare(

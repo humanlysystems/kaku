@@ -265,7 +265,9 @@ export interface BodyOptions {
 export function renderBody(body: Node, lookup: MediaLookup, support: PublicSupportLink | null = null, options: BodyOptions = {}): RenderedBody {
   const context: RenderContext = { lookup, support, copyButtons: options.copyButtons ?? false, headingIds: new Set(), mayColour: colourAllowance(), contents: [] };
   const text = bodyText(body);
-  const words = text.split(/\s+/).filter(Boolean).length;
+  const word = /\S+/g;
+  let words = 0;
+  while (word.test(text)) words++;
   const shown = children(body).filter((block) => block.type.name !== "paragraph" || block.content.size > 0);
   const blocks = children(body).map((block) => blockHtml(block, context)).join("");
   return {

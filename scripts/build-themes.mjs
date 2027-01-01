@@ -1,7 +1,7 @@
 // Builds the bundled themes. A Worker has no file system, so each themes/<name>/ folder in the
 // template format (theme.json, templates/, assets/) is read here, checked with the same code that
 // checks an uploaded theme (src/theme-format/compile.ts), and written into themes/bundled.generated.ts,
-// which the Worker imports. A mistake in a bundled template fails the build with its file and line.
+// used by the offline reference tests. The Worker loads one compiled asset at a time. A mistake in a bundled template fails the build with its file and line.
 // The theme's fonts, pictures and scripts go to public/_kaku/themes/<name>/ (see bundledAssetFolder), where the Publisher copies them
 // into each site version, themes/fonts.generated.ts lists the fonts every theme can use, and the starter theme's REFERENCE.txt is written from the theme schema. The
 // starter theme's folder is also zipped to public/_kaku/starter-theme.zip for Download starter theme.
@@ -26,6 +26,7 @@ const check = process.argv.includes("--check");
 
 const run = (path) => runnerImport(join(root, path), { root, configFile: false, logLevel: "error" });
 const load = async (path) => (await run(path)).module;
+const { TEMPLATE_NAMES, TEMPLATE_FALLBACK } = await load("src/theme-format/schema.ts");
 const { bundledAssetFolder, compileTheme } = await load("src/theme-format/compile.ts");
 const { referenceText } = await load("src/theme-format/reference.ts");
 const { ZipWriter } = await load("src/export/zip.ts");
@@ -104,7 +105,7 @@ const referencePath = join(themesFolder, STARTER, "REFERENCE.txt");
  */
 async function revisionText() {
   const { dependencies } = await run("src/render/site.ts");
-  const hash = createHash("sha256");
+  const hash = createHash("sha256").update(moduleText);
   // runnerImport only lists imports. The entry point and the snapshot format also
   // determine whether an existing release can be reused after an upgrade.
   const sources = new Set([...dependencies, join(root, "src/render/site.ts"), ...["snapshot", "catalog", "blocks"].map((name) => join(root, `src/publisher/${name}.ts`))]);
@@ -131,7 +132,62 @@ writeIfChanged(fontsModule, fontsText);
 writeIfChanged(referencePath, reference);
 // After the themes module, which is one of the files it covers.
 writeIfChanged(revisionModule, await revisionText());
+const compiled = join(root, "public", "_kaku", "compiled");
+const { assetPath, themeCss, fontFamiliesInCss } = await load("src/render/site.ts");
+// Store just the transitive closure of each view. Template source locations
+// are useful at compile time but the runtime interpreter never consults them.
+// Charge the uncompressed payload even when the asset binding omits its length.
+// Write the size once at build time so each cache miss needs only one decode.
+function sized(data) {
+  const json = JSON.stringify(data, (key, value) => key === "at" ? undefined : value);
+  return '{"bytes":' + (Buffer.byteLength(json) + 32) + ',' + json.slice(1);
+}
+function program(bundle, names) {
+  const templates = {}, partials = Object.create(null);
+  function visit(nodes) {
+    for (const node of nodes) {
+      if (node.type === "partial" && Object.hasOwn(bundle.partials, node.name) && !partials[node.name]) {
+        partials[node.name] = bundle.partials[node.name];
+        visit(partials[node.name].nodes);
+      }
+      if (node.type === "if" || node.type === "each") {
+        visit(node.then ?? node.body);
+        visit(node.otherwise);
+      }
+    }
+  }
+  for (let name of names) {
+    while (!bundle.templates[name] && TEMPLATE_FALLBACK[name]) name = TEMPLATE_FALLBACK[name];
+    if (!bundle.templates[name]) throw Error("Missing required template " + name);
+    templates[name] = bundle.templates[name];
+    visit(templates[name].nodes);
+  }
+  return sized({ templates, partials });
+}
+mkdirSync(compiled, { recursive: true });
+for (const file of readdirSync(compiled)) {
+  if (!templateThemes.includes(file.replace(/\.json$/, ""))) rmSync(join(compiled,file),{recursive:true,force:true});
+}
 for (const name of templateThemes) {
+  const bundle = bundles[name];
+  const assets = new Map();
+  for (const file of Object.keys(bundle.assets)) {
+    assets.set(file, await assetPath(file, readFileSync(join(themesFolder, name, "assets", file))));
+  }
+  const css = themeCss(name, bundle, assets);
+  const stylesheet = await assetPath("theme.css", new TextEncoder().encode(css));
+  const folder = join(compiled, name);
+  mkdirSync(folder, {recursive:true});
+  writeIfChanged(join(compiled, name + ".json"), sized({
+    manifest: bundle.manifest, assets: bundle.assets, scripts: bundle.scripts,
+    paths: { assets: Object.fromEntries(assets), stylesheet, families: fontFamiliesInCss(bundle.css), source: "/_kaku/compiled/" + name + "/site.css" },
+  }));
+  writeIfChanged(join(folder,"site.css"),css);
+  writeIfChanged(join(folder,"source.css"),bundle.css);
+  writeIfChanged(join(folder,"all.json"),program(bundle,TEMPLATE_NAMES));
+  for (const view of TEMPLATE_NAMES) {
+    if (view !== "base") writeIfChanged(join(folder,view + ".json"),program(bundle,["base","not-found",view]));
+  }
   const target = join(root, "public", bundledAssetFolder(name));
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });

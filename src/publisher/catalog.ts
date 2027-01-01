@@ -18,6 +18,7 @@ interface Membership { id: string; section: string | null }
 interface List { rows: Table; sections: Record<string, number> }
 export interface Catalog {
   bulk?: boolean;
+  indexed?: boolean;
   providers: { youtube: number; vimeo: number };
   lists: Record<string, List>;
   copies: Table;

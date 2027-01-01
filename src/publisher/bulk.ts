@@ -1,58 +1,89 @@
-// Initial conversion and repair use the very same index writer as a publish.
-// Read a bounded, keyset-paginated batch of frozen posts. Each checkpoint names
-// immutable R2 leaves and the last included ID. It is never a public pointer.
+// Large history roots retain their frozen copies by sequence in D1. The R2
+// archive contains settings and theme assets, never a second post catalogue.
 import { settleEntries } from "./state";
-import { readInput } from "./build";
-import { updateCatalog, type Catalog } from "./catalog";
-import type { ContentIndex } from "./snapshot";
-import type { Put, Reader } from "./blocks";
-import { RENDERER_REVISION } from "../../themes/revision.generated";
+import type { BuildInput } from "../render/input";
 
-const SCAN = 512;
-const PAGE = "SELECT substr(s.key,7) AS id, length(CAST(p.data_json AS BLOB)) AS bytes FROM published_state s JOIN entry_publications p ON p.id=json_extract(s.value_json,'$') JOIN entries e ON e.id=substr(s.key,7) WHERE s.key > ? AND s.key < 'entry;' AND e.type='post' ORDER BY s.key LIMIT ?";
-export async function bulkRemainder(env: Env, storage: DurableObjectStorage, sequence: number, read: Reader) {
-  const prior = storage.kv.get<string>(checkpoint);
-  const resume = prior ? await read<Progress>(prior) : null;
-  if (resume?.sequence === sequence && resume.renderer === RENDERER_REVISION) return resume.remainder;
-  const db = env.DB;
-  await settleEntries(db);
-  if (!await db.prepare("SELECT 1 FROM published_state WHERE key >= 'entry:' AND key < 'entry;' LIMIT 1 OFFSET 4096").first()) return;
-  const other = await db.prepare("SELECT substr(s.key,7) AS id FROM published_state s JOIN entries e ON e.id=substr(s.key,7) WHERE s.key >= 'entry:' AND s.key < 'entry;' AND e.type != 'post'").all<{id: string}>();
-  return other.results.map((item) => item.id);
+// The legacy static archive is only useful for small installations. Bound
+// both the number of routes and bytes, including unusually large articles.
+export async function needsIndex(db: D1Database) {
+  const row = await db
+    .prepare(
+      `SELECT count(*) n, sum(length(CAST(p.data_json AS BLOB))) bytes,
+    (EXISTS(SELECT 1 FROM comments LIMIT 1 OFFSET 128) OR
+     EXISTS(SELECT 1 FROM media LIMIT 1 OFFSET 256) OR
+     EXISTS(SELECT 1 FROM users LIMIT 1 OFFSET 128) OR
+     EXISTS(SELECT 1 FROM terms LIMIT 1 OFFSET 512)) large FROM
+    (SELECT value_json FROM published_state WHERE key >= 'entry:' AND key < 'entry;' LIMIT 65) s
+    JOIN entry_publications p ON p.id=json_extract(s.value_json,'$')`,
+    )
+    .first<{ n: number; bytes: number; large: number }>();
+  return !!row && (row.large === 1 || row.n > 64 || row.bytes > 512 * 1024);
 }
 
-interface Progress { remainder: string[]; sequence: number; renderer: string; last: string; catalog: Catalog }
-const checkpoint = "post-collection-progress";
-
-export async function buildPosts(env: Env, storage: DurableObjectStorage, sequence: number, remainder: string[], index: ContentIndex, read: Reader, put: Put, over: () => boolean) {
-  const saved = storage.kv.get<string>(checkpoint);
-  const old = saved ? await read<Progress>(saved) : null;
-  const resume = old?.sequence === sequence && old.renderer === RENDERER_REVISION ? old : null;
-  let last = resume?.last ?? "";
-  let catalog = resume?.catalog ?? index.catalog!;
-  let pages = 0;
-  do {
-    const rows = (await env.DB.prepare(PAGE).bind("entry:" + last, SCAN).all<{ id: string; bytes: number }>()).results;
-    const ids: string[] = [];
-    let bytes = 0;
-    for (const row of rows) {
-      if (ids.length && bytes + row.bytes > 2 * 1024 * 1024) break;
-      ids.push(row.id);
-      bytes += row.bytes;
-    }
-    if (!ids.length) return catalog;
-    const input = await readInput(env, null, null, ids);
-    if (input.appliedSeq !== sequence || input.entries.length !== ids.length) throw new Error("Changed bulk snapshot");
-    const current = { ...index, context: catalog.updated ?? index.context, catalog };
-    catalog = await updateCatalog(current, { ...input, entries: [] }, input, ids, read, put);
-    catalog.bulk = true;
-    last = ids.at(-1)!;
-    if (ids.length === rows.length && rows.length < SCAN) return catalog;
-    const key = await put({ remainder, sequence, renderer: RENDERER_REVISION, last, catalog } satisfies Progress);
-    storage.kv.put(checkpoint, key);
-  } while (++pages < 8 && !over());
-  return null;
+export async function bulkRemainder(db: D1Database, sequence: number) {
+  const resume = await db.prepare("SELECT 1 FROM reader_stage WHERE id=1 AND seq=?").bind(sequence).first();
+  if (!resume) await settleEntries(db);
+  if (!(await needsIndex(db))) return;
+  return [];
 }
-export function finishPosts(storage: DurableObjectStorage) {
-  storage.kv.delete(checkpoint);
+
+export interface History {
+  root: string;
+  seq: number;
+}
+export const historyRows = `SELECT i.entry_id,i.publication_id FROM publication_intervals i
+  JOIN entries e ON e.id=i.entry_id AND e.deleted_at IS NULL
+  WHERE i.root_id=? AND i.from_seq<=? AND (i.until_seq IS NULL OR i.until_seq>?)`;
+export const historyBinds = ({ root, seq }: History) => [root, seq, seq];
+
+// Keep the original path guards, scheduled versions and drafts. Only the
+// published pointer moves. An erased or trashed entry is excluded in SQL.
+export function restoreHistory(db: D1Database, history: History, guard: { sql: string; binds: readonly unknown[] }) {
+  return [
+    db
+      .prepare(
+        `UPDATE entries SET status='published',published_publication_id=b.publication_id,
+      published_at=coalesce(json_extract(p.data_json,'$.published_at'),entries.published_at)
+      FROM (${historyRows}) b JOIN entry_publications p ON p.id=b.publication_id
+      WHERE entries.id=b.entry_id AND entries.published_publication_id IS NOT b.publication_id AND ${guard.sql}`,
+      )
+      .bind(...historyBinds(history), ...guard.binds),
+    db
+      .prepare(
+        `UPDATE entries SET status=CASE WHEN scheduled_publication_id IS NULL THEN 'draft' ELSE 'scheduled' END,
+      published_publication_id=NULL WHERE published_publication_id IS NOT NULL AND id NOT IN
+      (SELECT entry_id FROM (${historyRows})) AND ${guard.sql}`,
+      )
+      .bind(...historyBinds(history), ...guard.binds),
+  ];
+}
+
+export async function compareHistory(db: D1Database, live: BuildInput | null, target: BuildInput) {
+  const source = (input: BuildInput | null) =>
+    input?.history
+      ? { sql: historyRows, binds: historyBinds(input.history) }
+      : {
+          sql: "SELECT json_extract(value,'$[0]') entry_id,json_extract(value,'$[1]') publication_id FROM json_each(?)",
+          binds: [JSON.stringify(input?.entries.map((e) => [e.entryId, e.publicationId]) ?? [])],
+        };
+  const before = source(live),
+    after = source(target);
+  // Two outer joins can scan an unindexed materialised table for each entry.
+  // Fold each side into one pair per entry and load only changed copies.
+  const rows = await db
+    .prepare(
+      `WITH prior AS (${before.sql}), goal AS (${after.sql}),
+    copies AS (SELECT entry_id,publication_id prior_id,NULL goal_id FROM prior
+      UNION ALL SELECT entry_id,NULL,publication_id FROM goal),
+    delta AS (SELECT entry_id,coalesce(max(goal_id),max(prior_id)) publication_id,
+      CASE WHEN max(prior_id) IS NULL THEN 'comes' WHEN max(goal_id) IS NULL THEN 'goes' ELSE 'text' END change
+      FROM copies GROUP BY entry_id HAVING max(prior_id) IS NOT max(goal_id))
+    SELECT d.entry_id entryId,d.change,json_extract(p.data_json,'$.path') path,
+      CASE WHEN d.change='text' THEN json_extract(p.data_json,'$.updated_at') END textFrom,
+      COUNT(*) OVER() total FROM delta d JOIN entry_publications p ON p.id=d.publication_id ORDER BY d.entry_id LIMIT 100`,
+    )
+    .bind(...before.binds, ...after.binds)
+    .all<{ entryId: string; change: "comes" | "text" | "goes"; path: string; textFrom: string | null; total: number }>();
+  const paths = (kind: string) => rows.results.filter((r) => r.change === kind).map((r) => r.path);
+  return { entries: rows.results, added: paths("comes"), changed: paths("text"), removed: paths("goes"), total: rows.results[0]?.total ?? 0 };
 }

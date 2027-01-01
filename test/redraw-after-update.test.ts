@@ -15,6 +15,8 @@ const redraws = async () => (await env.DB.prepare("SELECT status FROM publish_jo
 
 /** Makes the live site one that another version drew, or one from before the pointer named a version. */
 async function drawnBy(other: string | undefined): Promise<void> {
+  // A 1.x installation has no active database reader yet.
+  await env.DB.prepare("DELETE FROM reader_head").run();
   const { drawnBy: _current, ...rest } = await pointer();
   await env.MEDIA.put(POINTER_KEY, JSON.stringify(other ? { ...rest, drawnBy: other } : rest));
   forgetPointer();

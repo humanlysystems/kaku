@@ -6,11 +6,12 @@
 import { catalogKeys, type Change } from "./catalog";
 import { type Row } from "./blocks";
 import { packsFor, type Design } from "./snapshot";
+import { cachedPublications, settingsOf } from "./reader-cache";
 import { livePointer } from "./pointer";
 import { ADDRESS_KEY } from "../db/site-state";
 import { DEFAULT_SETTINGS, type SettingsGroups, type SettingsGroup } from "../db/settings";
 import { sha256Hex } from "../lib/crypto";
-import { isHolder } from "../lib/term-slugs";
+import { isHolder, slugHolders } from "../lib/term-slugs";
 import { nowIso } from "../lib/time";
 import { type BuildInput, type MediaInfo, type PublicationData, type PublicSettings, publicEmailSettings, publicIntegrationSettings, type StoredComment } from "../render/input";
 import type { AssetLoader, PreviewSource } from "../render/site";
@@ -20,7 +21,7 @@ import { drawSite, keysOnly, type BuildSource, type DrawnSite, type ObjectStore 
 import { emptyMemory, type DrawnFiles } from "./drawn";
 import type { SiteOp } from "./ops";
 import { applyKeptByMakeLive, CUSTOM_REDIRECT_PREFIX, KEPT_BY_MAKE_LIVE_SQL, MAKE_LIVE_CLEARS, makeLiveState, ORDER_KEY, type PublishedSettings, RESTORED_FONTS_KEY, WATERMARK_KEY } from "./state";
-import { authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
+import { publicSlugs, authorSlugs, PROFILE_COLUMNS, type ProfileRow, type StoredProfile, storedProfile } from "../content/profiles";
 import { type FontStyle, keyForFontSource, type UploadedFont } from "../fonts/fonts";
 import { loaderKeyForSource } from "../theme-upload/load";
 import { buildInputKey, isVersionIndex, OBJECT_PREFIX, splitRoutes, versionListKey, type RouteFile, type StoredVersionList, type VersionIndex, type VersionList } from "./version";
@@ -178,15 +179,18 @@ export async function readPreviewInput(env: Env, draftOf: string | null = null):
 }
 
 /** What the site's stylesheets are made from, read without any entry. */
-export async function readStyleInput(env: Env): Promise<Pick<BuildInput, "settings" | "fonts">> {
-  const [state, settings, fonts] = await env.DB.batch([
+export async function readStyleInput(env: Env, immediatePreview = true): Promise<Pick<BuildInput, "settings" | "fonts">> {
+  const [state, settings, fonts, immediate] = await env.DB.batch([
     env.DB.prepare("SELECT key, value_json FROM published_state WHERE key IN ('settings', ?)").bind(RESTORED_FONTS_KEY),
     env.DB.prepare(SETTINGS_SQL),
     env.DB.prepare(FONTS_SQL),
+    env.DB.prepare("SELECT settings FROM reader_head WHERE seq>COALESCE((SELECT CAST(value_json AS INTEGER) FROM published_state WHERE key='applied_seq'),0)"),
   ]);
   const published = new Map(((state?.results ?? []) as StateRow[]).map((row) => [row.key, JSON.parse(row.value_json) as unknown]));
   return {
-    settings: shownSettings(published.get("settings") as PublishedSettings | undefined, adminSettings((settings?.results ?? []) as StateRow[])),
+    settings: immediatePreview && immediate?.results[0]
+      ? JSON.parse((immediate.results[0] as { settings: string }).settings)
+      : shownSettings(published.get("settings") as PublishedSettings | undefined, adminSettings((settings?.results ?? []) as StateRow[])),
     fonts: buildFonts(published.get(RESTORED_FONTS_KEY) as UploadedFont[] | undefined, (fonts?.results ?? []) as FontRow[]),
   };
 }
@@ -198,8 +202,9 @@ const FONTS_SQL = "SELECT id, family, styles_json, bytes FROM fonts ORDER BY fam
 const shownSettings = (published: PublishedSettings | undefined, admin: SettingsGroups): PublicSettings => (published ? withFormChecks({ ...publicExtras(admin), ...published.settings }, admin) : pickPublic(admin));
 
 /** The comments visitors see on the entries that `entries` selects. A deleted comment's name and text are blanked here too, so they never reach the build input. */
-const shownCommentsSql = (entries: string): string =>
-  `SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (${entries}) ORDER BY created_at, id`;
+export const COMMENT_PAGE = 48;
+const shownCommentsSql = (entries: string, filter = ""): string =>
+  `SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (${entries}) ${filter} ORDER BY created_at, id`;
 
 /** The entry's text where the input leaves it out: asked for by published copy and entry. */
 type TextOf = (publicationId: string, entryId: string) => string;
@@ -222,38 +227,72 @@ export async function draftMedia(db: D1Database, entry: string, cover: string | 
 
 const mediaItem = (row: MediaRow): MediaInfo => ({ id: row.id, url: `/${row.r2_key}`, alt: row.alt, width: row.width, height: row.height, variants: JSON.parse(row.variants_json) as number[], mime: row.mime });
 
-export async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: LeftOut | null, selected?: string[]): Promise<BuildInput> {
+// Restrict the order map to the project being read. A post never needs to
+// materialise the full list of project IDs, even during a conversion.
+export const PROJECT_POSITION = `CASE WHEN e.type='project' THEN
+  (SELECT json_extract(value_json,'$.'||json_quote(e.id)) FROM published_state WHERE key='order') END AS position`;
+
+export async function readInput(env: Env, goingBackTo: BuildInput | null, leftOut: LeftOut | null, selected?: string[], reader?: import("./reader-index").ReaderHead, commentEntry: string | null = null, commentPage = 1): Promise<BuildInput> {
   const db = env.DB;
-  const commentsOf = leftOut?.commentsOf;
+  const commentsOf = reader ? commentEntry : leftOut?.commentsOf;
+  const cache = reader && selected?.length ? cachedPublications(env, reader.slot, selected) : null;
+  const dataSql = cache?.known.size ? "CASE WHEN p.id NOT IN (SELECT value FROM json_each(?)) THEN p.data_json END"
+    : leftOut ? "json_remove(p.data_json, '$.body_json')" : "p.data_json";
   const listOf = (ids: string[] | undefined, published: string) => ({ sql: ids ? "SELECT value FROM json_each(?)" : published, binds: ids ? [JSON.stringify(ids)] : [] });
   const selection = selected ? "SELECT 'entry:' || value FROM json_each(?)" : "";
   const shownEntries = selected ? { sql: "SELECT value FROM json_each(?)", binds: [JSON.stringify(selected)] } : listOf(goingBackTo?.entries.map((entry) => entry.entryId), "SELECT substr(key, 7) FROM published_state WHERE key LIKE 'entry:%'");
-  const shownCopies = selected ? { sql: `SELECT json_extract(value_json, '$') FROM published_state WHERE key IN (${selection})`, binds: shownEntries.binds } : listOf(goingBackTo?.entries.map((entry) => entry.publicationId), "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'");
-  const [state, publications, media, settings, menus, comments, people, fonts, scriptThemes, codedTags, address, waiting] = await db.batch([
-    selected ? db.prepare(`SELECT key, value_json FROM published_state WHERE key IN ('settings','menus',?,?,?)
+  const shownCopies =
+    reader && selected
+      ? { sql: "SELECT publication FROM reader_entries WHERE slot=? AND entry IN (SELECT value FROM json_each(?))", binds: [reader.slot, JSON.stringify(selected)] }
+      : selected
+        ? { sql: `SELECT json_extract(value_json, '$') FROM published_state WHERE key IN (${selection})`, binds: shownEntries.binds }
+        : listOf(
+            goingBackTo?.entries.map((entry) => entry.publicationId),
+            "SELECT json_extract(value_json, '$') FROM published_state WHERE key LIKE 'entry:%'",
+          );
+  const writers = `SELECT coalesce(json_extract(p.data_json,'$.author_id'),e.created_by)
+    FROM entry_publications p LEFT JOIN entries e ON e.id=p.entry_id WHERE p.id IN (${shownCopies.sql})`;
+  const [state, publications, media, comments, people, fonts, scriptThemes, codedTags, settings, menus, address, waiting] = await db.batch([
+    reader ? db.prepare(`SELECT key,value_json FROM published_state WHERE key=?
+      UNION ALL SELECT 'redirect:'||path,json_quote(entry) FROM reader_redirects WHERE slot=? AND entry IN (SELECT value FROM json_each(?))`)
+      .bind(RESTORED_FONTS_KEY, reader.slot, JSON.stringify(selected ?? [])) :
+    selected ? db.prepare(`SELECT key, value_json FROM published_state WHERE key IN ('settings','menus',?,?)
       UNION ALL SELECT key,value_json FROM published_state WHERE key >= 'redirect:' AND key < 'redirect;' AND value_json IN (SELECT json_quote(value) FROM json_each(?))`)
-      .bind(ORDER_KEY, WATERMARK_KEY, RESTORED_FONTS_KEY, JSON.stringify(selected)) : db.prepare("SELECT key, value_json FROM published_state"),
+      .bind(WATERMARK_KEY, RESTORED_FONTS_KEY, JSON.stringify(selected)) : db.prepare("SELECT key, value_json FROM published_state"),
     // An entry's author never changes (docs/design.md, "Data model"), so publications from before
     // author_id existed take it from the entry.
-    db.prepare(`SELECT p.id, ${leftOut ? "json_remove(p.data_json, '$.body_json')" : "p.data_json"} AS data_json, length(p.data_json) AS size, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (${shownCopies.sql})`).bind(...shownCopies.binds),
+    db.prepare(`SELECT p.id, ${dataSql} AS data_json, ${leftOut?.sizes ? "length(p.data_json)" : "0"} AS size, ${selected ? PROJECT_POSITION : "NULL AS position"}, e.created_by FROM entry_publications p LEFT JOIN entries e ON e.id = p.entry_id WHERE p.id IN (${shownCopies.sql})`)
+      .bind(...(cache?.known.size ? [JSON.stringify([...cache.known.keys()])] : []), ...shownCopies.binds),
     selected
       ? db.prepare(`SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL AND id IN
         (SELECT media_id FROM media_refs WHERE ref_kind = 'publication' AND ref_id IN (${shownCopies.sql})
-         UNION SELECT photo_media_id FROM users WHERE photo_media_id IS NOT NULL
+         UNION SELECT photo_media_id FROM users WHERE photo_media_id IS NOT NULL AND id IN (${writers})
          UNION SELECT json_extract(value_json,'$.settings.general.iconMediaId') FROM published_state WHERE key='settings'
-         UNION SELECT json_extract(value_json,'$.settings.seo.shareImageMediaId') FROM published_state WHERE key='settings')`).bind(...shownCopies.binds)
+         UNION SELECT json_extract(value_json,'$.settings.seo.shareImageMediaId') FROM published_state WHERE key='settings')`).bind(...shownCopies.binds, ...shownCopies.binds)
       : db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
-    db.prepare(SETTINGS_SQL),
-    db.prepare("SELECT location, items_json FROM menus"),
-    db.prepare(shownCommentsSql(commentsOf === undefined ? shownEntries.sql : "SELECT ?")).bind(...(commentsOf === undefined ? shownEntries.binds : [commentsOf])),
-    // Everyone's slug is worked out together, so the build reads every profile and keeps only the authors'.
-    db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users`),
+    reader && commentEntry ? db.prepare(`WITH RECURSIVE visible AS (
+      SELECT id FROM comments WHERE entry_id=? AND status IN ('approved','deleted') ORDER BY created_at,id LIMIT ? OFFSET ?
+    ), thread(id) AS (
+      SELECT id FROM visible UNION SELECT c.parent_id FROM comments c JOIN thread t ON t.id=c.id
+      WHERE c.parent_id IS NOT NULL AND c.entry_id=? AND c.status IN ('approved','deleted')
+    )
+    ${shownCommentsSql("SELECT ?", "AND id IN (SELECT id FROM thread)")}`)
+      .bind(commentEntry, COMMENT_PAGE, (commentPage-1)*COMMENT_PAGE, commentEntry, commentEntry)
+      : db.prepare(shownCommentsSql(commentsOf === undefined ? shownEntries.sql : "SELECT ?")).bind(...(commentsOf === undefined ? shownEntries.binds : [commentsOf])),
+    selected ? db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users WHERE id IN (${writers})`).bind(...shownCopies.binds)
+      : db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users`),
     db.prepare(FONTS_SQL),
     // An uploaded theme's scripts load only while its switch is on; turning it off takes them off the next build.
     db.prepare("SELECT id FROM uploaded_themes WHERE scripts_enabled = 1 ORDER BY id"),
     // The tags whose plain slug may not spell their name; the rest need no look-up (src/lib/term-slugs.ts).
-    db.prepare("SELECT slug, name FROM terms WHERE kind = 'tag' AND (name GLOB '*[^ -~]*' OR name GLOB '*[+#]*' OR slug = 'untitled')"),
-    db.prepare("SELECT value FROM site_state WHERE key = ?").bind(ADDRESS_KEY),
+    selected ? db.prepare("SELECT 1 WHERE 0") : db.prepare("SELECT slug, name FROM terms WHERE kind = 'tag' AND (name GLOB '*[^ -~]*' OR name GLOB '*[+#]*' OR slug = 'untitled')"),
+    // A reader already has the public settings, menus and address. Avoid
+    // fetching or parsing private admin settings on the anonymous path.
+    ...(reader ? [] : [
+      db.prepare(SETTINGS_SQL),
+      db.prepare("SELECT location, items_json FROM menus"),
+      db.prepare("SELECT value FROM site_state WHERE key = ?").bind(ADDRESS_KEY),
+    ]),
     ...(goingBackTo ? [db.prepare(KEPT_BY_MAKE_LIVE_SQL)] : []),
   ]);
   const stateRows = (state?.results ?? []) as StateRow[];
@@ -264,38 +303,44 @@ export async function readInput(env: Env, goingBackTo: BuildInput | null, leftOu
     for (const [key, value] of makeLiveState(goingBackTo, stateMap.get("settings") as PublishedSettings | undefined)) stateMap.set(key, value);
   }
   const recordsUnder = (prefix: string) => [...stateMap].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ from: key.slice(prefix.length), value: value as string }));
-  const admin = adminSettings((settings?.results ?? []) as StateRow[]);
+  const admin = reader ? DEFAULT_SETTINGS : adminSettings((settings?.results ?? []) as StateRow[]);
   const publishedSettings = stateMap.get("settings") as PublishedSettings | undefined;
   const menuRows = (menus?.results ?? []) as { location: string; items_json: string }[];
   const adminMenus = { header: [] as MenuLink[], footer: [] as MenuLink[] };
   for (const row of menuRows) if (row.location === "header" || row.location === "footer") adminMenus[row.location] = JSON.parse(row.items_json) as MenuLink[];
 
   const positions = (stateMap.get(ORDER_KEY) as Record<string, number> | undefined) ?? {};
-  const entries = ((publications?.results ?? []) as { id: string; data_json: string; size: number; created_by: string | null }[]).map((row) => {
-    const data = JSON.parse(row.data_json) as PublicationData;
+  const entries = ((publications?.results ?? []) as { id: string; data_json: string; size: number; position: number | null; created_by: string | null }[]).map((row) => {
+    const data = cache?.known.get(row.id) ?? JSON.parse(row.data_json) as PublicationData;
+    if (cache && row.data_json) cache.remember(row.id,data,row.data_json.length);
     const authorId = data.author_id ?? row.created_by;
-    const entry = { ...data, menu_order: positions[data.entryId] ?? data.menu_order, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
+    const entry = { ...data, ...(cache ? {tags: data.tags.slice()} : {}), menu_order: row.position ?? positions[data.entryId] ?? data.menu_order, ...(authorId ? { author_id: authorId } : {}), publicationId: row.id };
     leftOut?.sizes?.set(row.id, row.size);
     // Not enumerable, so the stored build input has no texts: it names the published copies, which keep them.
     return leftOut ? Object.defineProperty(entry, "body_json", { get: () => leftOut.textOf(row.id, data.entryId), enumerable: false }) : entry;
   });
+  const profiles = (people?.results ?? []) as ProfileRow[];
+  if (selected && profiles.some(p => !p.author_slug)) {
+    const slugs = await publicSlugs(db);
+    for (const p of profiles) p.author_slug ??= slugs.get(p.id) ?? null;
+  }
   const mediaMap: Record<string, MediaInfo> = {};
   for (const row of (media?.results ?? []) as MediaRow[]) {
     mediaMap[row.id] = mediaItem(row);
   }
   return {
-    appliedSeq: Number(stateMap.get(WATERMARK_KEY) ?? 0),
-    builtAt: nowIso(),
-    origin: (address?.results as { value: string }[] | undefined)?.[0]?.value ?? env.SITE_ORIGIN ?? (await livePointer(env)).origin,
-    adminPath: publishedSettings?.adminPath ?? admin.security.adminPath,
-    settings: shownSettings(publishedSettings, admin),
-    menus: (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
+    appliedSeq: reader?.seq ?? Number(stateMap.get(WATERMARK_KEY) ?? 0),
+    builtAt: reader?.changed ?? nowIso(),
+    origin: reader?.origin ?? (address?.results as { value: string }[] | undefined)?.[0]?.value ?? env.SITE_ORIGIN ?? (await livePointer(env)).origin,
+    adminPath: reader?.admin ?? publishedSettings?.adminPath ?? admin.security.adminPath,
+    settings: reader ? settingsOf(reader) : shownSettings(publishedSettings, admin),
+    menus: reader ? JSON.parse(reader.menus) : (stateMap.get("menus") as BuildInput["menus"] | undefined) ?? adminMenus,
     entries,
-    authors: authorProfiles((people?.results ?? []) as ProfileRow[], entries),
+    authors: authorProfiles(profiles, entries),
     media: mediaMap,
     redirects: recordsUnder("redirect:").map(({ from, value }) => ({ from, entryId: value })),
     customRedirects: recordsUnder(CUSTOM_REDIRECT_PREFIX).map(({ from, value }) => ({ from, to: value })),
-    heldTagSlugs: Object.fromEntries(((codedTags?.results ?? []) as { slug: string; name: string }[]).filter(isHolder).map((row) => [row.slug, row.name] as const)),
+    heldTagSlugs: selected ? Object.fromEntries(await slugHolders(db, "tag", entries.flatMap(e => e.tags))) : Object.fromEntries(((codedTags?.results ?? []) as { slug: string; name: string }[]).filter(isHolder).map((row) => [row.slug, row.name] as const)),
     comments: ((comments?.results ?? []) as CommentRow[]).map(toStoredComment),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     fonts: buildFonts(stateMap.get(RESTORED_FONTS_KEY) as UploadedFont[] | undefined, (fonts?.results ?? []) as FontRow[]),
@@ -336,7 +381,7 @@ function joined(chunks: Iterable<Uint8Array>, length: number): Uint8Array {
 }
 
 /** A long file up to this size is put together in memory; a longer one is sent as a stream. */
-const WHOLE_FILE_BYTES = 4 * 1024 * 1024;
+const WHOLE_FILE_BYTES = 1 * 1024 * 1024;
 
 /**
  * The site's objects in R2, each stored under a name from its content and once. `inStorage` says which are there already.
@@ -397,6 +442,14 @@ export async function directory(env: Env, key: string) {
   return object.json<import("./catalog").Catalog>();
 }
 
+// Static releases have a valid manifest with no design overlay. Only a
+// missing manifest is an error. Avoid following a shared content pointer.
+export async function readStoredDesign(env: Env, versionId: string) {
+  const object = await env.MEDIA.get(versionListKey(versionId));
+  if (!object) throw new Error("Missing active release");
+  return (await object.json<{ design?: Design }>()).design;
+}
+
 /** What `site/versions/<id>.json` holds: an index of route files, or a whole list written before them. */
 export async function readStoredList(env: Env, versionId: string): Promise<StoredVersionList | null> {
   const object = await env.MEDIA.get(versionListKey(versionId));
@@ -421,7 +474,7 @@ export async function readRouteFile(env: Env, key: string): Promise<RouteFile> {
   return (await object.json()) as RouteFile;
 }
 
-const ROUTE_READS_AT_ONCE = 8;
+const ROUTE_READS_AT_ONCE = 2;
 
 /** A site version's whole list, every route file loaded. Used to compare site versions and to clean up. */
 export async function readVersionList(env: Env, versionId: string): Promise<VersionList | null> {
@@ -471,6 +524,7 @@ export async function readStoredInput(env: Env, versionId: string): Promise<Buil
   if ("contentId" in stored && !base) return null;
   const input = "contentId" in stored ? { ...await base!.json<BuildInput>(), ...stored.overrides } : stored;
   if (!catalog) return input;
+  if (catalog.indexed) return { ...input, history: { root: "contentId" in stored ? stored.contentId : versionId, seq: input.appliedSeq } };
   const entries = new Map(input.entries.map((entry) => [entry.entryId, entry]));
   const comments = new Map<string, NonNullable<BuildInput["comments"]>>();
   for (const row of input.comments ?? []) {
@@ -508,9 +562,8 @@ export async function readStoredInput(env: Env, versionId: string): Promise<Buil
 }
 
 /** Reads Kaku's static files (theme fonts) through the assets binding, and uploaded fonts and themes from R2. */
-export const assetLoader =
-  (env: Env): AssetLoader =>
-  async (source) => {
+export const assetLoader = (env: Env): AssetLoader => {
+  const load: AssetLoader = async (source) => {
     const uploaded = keyForFontSource(source) ?? loaderKeyForSource(source);
     if (uploaded) {
       const object = await env.MEDIA.get(uploaded);
@@ -519,3 +572,6 @@ export const assetLoader =
     const response = await env.ASSETS.fetch(new Request(`https://assets.invalid${source}`));
     return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
   };
+  load.deploymentAssets = true;
+  return load;
+};

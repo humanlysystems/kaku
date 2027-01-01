@@ -1,3 +1,6 @@
+import { previews } from "../lib/render-capacity";
+import { readerHead } from "../publisher/reader-index";
+import { readerPage } from "../publisher/reader-page";
 // The draft preview at <admin>/preview/:entryId: the entry's working copy drawn by the live theme
 // with the live settings, through the same render code as the Publisher. It is opened in a new tab
 // from the editor, so every answer is a small HTML page rather than the API's JSON.
@@ -140,6 +143,10 @@ export function keepLinksInPreview(page: string, adminPath: string, look: Previe
 }
 
 export async function serveThemePreview(request: Request, env: Env, adminPath: string, target: PreviewLook & { sitePath: string }): Promise<Response> {
+  return previews.run(() => serveThemePreviewPage(request, env, adminPath, target), request.signal);
+}
+
+async function serveThemePreviewPage(request: Request, env: Env, adminPath: string, target: PreviewLook & { sitePath: string }): Promise<Response> {
   const session = await previewer(request, env, adminPath, "menus_theme");
   if (session instanceof Response) return session;
   if (!(await rateLimit(env, "preview", [{ user: session.user.id }]))) return messagePage(429, "Too many previews", "Too many previews in the last hour. Wait a while and try again.");
@@ -158,15 +165,28 @@ export async function serveThemePreview(request: Request, env: Env, adminPath: s
   }
   const path = target.sitePath;
   const prefix = previewStylesheetPrefix(adminPath, target);
-  const version = (await livePointer(env)).versionId;
+  const head = await readerHead(env.DB);
+  const version = head ? null : (await livePointer(env)).versionId;
   const match = version ? await matchPath(env, version, path) : null;
   const window = match?.object?.page;
   const resized = changes.settings.reading.sections.some((section, i) => section.perPage !== style.settings.reading.sections[i]?.perPage);
   let page;
-  if (match?.content && window && !resized) {
+  if (head) {
+    const current = await readerPage(env, head, path, { ...style, ...changes });
+    page = await renderPagePreview(withoutThemeScripts(current.input), path, prefix, assetLoader(env), {
+      path,
+      window: current.window,
+      facts: current.facts,
+      preview: true,
+    });
+  } else if (match?.content && window && !resized) {
     const { input, facts } = await pageInput(match.content, { input: { ...match.design?.input, ...style, ...changes } }, path, window, readContent(env));
     page = await renderPagePreview(withoutThemeScripts(input), path, prefix, assetLoader(env), {
-      path, window, facts, preview: true, design: { stylesheets: [], assetUrls: {} },
+      path,
+      window,
+      facts,
+      preview: true,
+      design: { stylesheets: [], assetUrls: {} },
     });
   } else {
     // Before the first snapshot, or when a new page size changes the window.
@@ -181,6 +201,10 @@ const entryAuthorName = async (db: D1Database, entry: EntryRow): Promise<string>
   (await db.prepare("SELECT name FROM users WHERE id = ?").bind(entry.created_by).first<{ name: string }>())?.name ?? "";
 
 export async function servePreview(request: Request, env: Env, adminPath: string, entryId: string): Promise<Response> {
+  return previews.run(() => servePreviewPage(request, env, adminPath, entryId), request.signal);
+}
+
+async function servePreviewPage(request: Request, env: Env, adminPath: string, entryId: string): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
   // Each preview reads the site's entries without their texts and draws a page, so one person cannot run it without bound.
@@ -199,10 +223,20 @@ export async function servePreview(request: Request, env: Env, adminPath: string
   const working = await publicationData(env.DB, entry, await entryAuthorName(env.DB, entry), entry.published_at ?? entry.scheduled_for ?? now, now);
   const editing = new URL(request.url).searchParams.has("writing");
   const draw = (input: import("../render/input").BuildInput) => renderEntryPreview(withoutThemeScripts(input), { ...working, publicationId: `preview:${entry.id}` }, previewStylesheetPrefix(adminPath), assetLoader(env), editing ? [] : [previewLogOutPath(adminPath)], editing);
-  const version = (await livePointer(env)).versionId;
+  const head = await readerHead(env.DB);
+  const version = head ? null : (await livePointer(env)).versionId;
   const route = version && (await matchPath(env, version, entry.public_path));
   let page;
-  if (route && route.content) {
+  if (head) {
+    const [{ input }, media, style] = await Promise.all([
+      readerPage(env, head, entry.public_path),
+      draftMedia(env.DB, entry.id, working.cover_media_id),
+      readStyleInput(env),
+    ]);
+    Object.assign(input, style);
+    Object.assign(input.media, media);
+    page = await draw(input);
+  } else if (route && route.content) {
     // Writing needs the article layout, a few neighbours and the current
     // cover. Keep the replacement working copy out of all immutable caches.
     const window = route.object?.page ?? { ids: [], section: working.section ?? undefined };
@@ -223,6 +257,10 @@ export async function servePreview(request: Request, env: Env, adminPath: string
  * preview links the current ones.
  */
 export async function servePreviewStylesheet(request: Request, env: Env, adminPath: string, path: string, look: PreviewLook | null): Promise<Response> {
+  return previews.run(() => servePreviewStylesheetPage(request, env, adminPath, path, look), request.signal);
+}
+
+async function servePreviewStylesheetPage(request: Request, env: Env, adminPath: string, path: string, look: PreviewLook | null): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
   const live = withoutThemeScripts(await readStyleInput(env));

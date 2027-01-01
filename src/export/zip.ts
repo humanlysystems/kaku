@@ -13,6 +13,8 @@
 
 import { crc32 } from "../lib/crc32";
 
+import { MEMORY } from "../config";
+
 const LOCAL_HEADER = 0x04034b50;
 const DATA_DESCRIPTOR = 0x08074b50;
 const CENTRAL_HEADER = 0x02014b50;
@@ -173,9 +175,17 @@ export function encodeLocalHeader(name: Uint8Array, time: number, day: number, z
   return bytes;
 }
 
+export interface DirectoryStore {
+  put(part: number, bytes: Uint8Array): Promise<void>;
+  get(part: number): Promise<Uint8Array>;
+}
+
 export class ZipWriter {
   private offset: number;
-  private readonly records: CentralRecord[] = [];
+  private count = 0;
+  private parts = 0;
+  private directory: Uint8Array[] = [];
+  private directoryBytes = 0;
   private readonly encoder = new TextEncoder();
 
   /**
@@ -185,13 +195,14 @@ export class ZipWriter {
   constructor(
     private readonly writer: WritableStreamDefaultWriter<Uint8Array>,
     private readonly startOffset = 0,
+    private readonly store?: DirectoryStore,
   ) {
     this.offset = startOffset;
   }
 
   /** Files written so far, for the log when an export stops early. */
   get filesWritten(): number {
-    return this.records.length;
+    return this.count;
   }
 
   /** Bytes written so far, counted from `startOffset`. */
@@ -219,23 +230,43 @@ export class ZipWriter {
       await this.write(content);
     } else {
       const reader = content.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        crc = crc32(value, crc);
-        size += value.length;
-        await this.write(value);
-      }
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          crc = crc32(value, crc);
+          size += value.length;
+          await this.write(value);
+        }
+      } catch (error) {
+        await reader.cancel(error).catch(() => undefined);
+        throw error;
+      } finally { reader.releaseLock(); }
     }
     await this.write(encodeDataDescriptor(crc, size, zip64));
-    this.records.push({ name, crc, size, offset, time, day, zip64 });
+    const header = encodeCentralHeader({ name, crc, size, offset, time, day, zip64 });
+    this.count++;
+    this.directory.push(header);
+    this.directoryBytes += header.length;
+    if (this.store && this.directoryBytes >= MEMORY.directoryBlock) {
+      const block = new Uint8Array(this.directoryBytes);
+      let pos = 0;
+      for (const bytes of this.directory) {
+        block.set(bytes,pos);
+        pos += bytes.length;
+      }
+      await this.store.put(this.parts++, block);
+      this.directory = [];
+      this.directoryBytes = 0;
+    }
   }
 
   /** Writes the central directory and closes the stream. */
   async finish(): Promise<void> {
     const start = this.offset;
-    for (const record of this.records) await this.write(encodeCentralHeader(record));
-    await this.write(encodeEnd(this.records.length, start, this.offset - start, this.offset));
+    if (this.store) for (let i=0;i<this.parts;i++) await this.write(await this.store.get(i));
+    for (const bytes of this.directory) await this.write(bytes);
+    await this.write(encodeEnd(this.count, start, this.offset - start, this.offset));
     await this.writer.close();
   }
 

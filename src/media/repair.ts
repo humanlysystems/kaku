@@ -38,6 +38,10 @@ interface Findings {
 async function checkFile(env: Env, media: MediaRow): Promise<Findings | null> {
   const stored = await env.MEDIA.get(media.r2_key);
   if (!stored) return null;
+  if (stored.size > MEDIA_LIMITS.maxBytes) {
+    await stored.body.cancel();
+    return null;
+  }
   const bytes = new Uint8Array(await stored.arrayBuffer());
   try {
     const sniffed = sniffMedia(bytes);

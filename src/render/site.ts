@@ -5,7 +5,7 @@
 
 import { CONTENTS_MIN_HEADINGS, GENERATED_PATHS, NOTES_PATH, SEARCH_LIMITS } from "../config";
 import { plainExcerpt } from "../lib/excerpt";
-import { html, raw } from "../lib/html";
+import { html, raw, type SafeHtml } from "../lib/html";
 import { isReservedPath, slugify, tagPath } from "../lib/paths";
 import { termSlug } from "../lib/term-slugs";
 import { sha256Hex } from "../lib/crypto";
@@ -35,7 +35,8 @@ import type { StoredComment } from "./input";
 import { projectIconId } from "../content/entries";
 import { socialLabel, socialUrl } from "./social";
 import type { SocialNetwork } from "../db/settings";
-import { THEMES, themeFor } from "../../themes/index";
+import type { TemplateName } from "../theme-format/schema";
+import { bundledName, bundledPaths, bundledStyle, isBundled, themeFor, type ThemeStyle } from "../../themes/index";
 import { loadUploadedTheme } from "../theme-upload/load";
 import { DEFAULT_FEED_ITEMS } from "../config";
 import { authorPath, type SocialHandles, type StoredProfile, websiteUrl } from "../content/profiles";
@@ -105,10 +106,11 @@ export interface PageDesign {
 }
 
 export interface SinglePage {
+  navigation?: SafeHtml[];
   path: string;
   window: PageWindow;
   facts: CollectionFacts;
-  design: PageDesign;
+  design?: PageDesign;
   preview?: boolean;
 }
 
@@ -166,18 +168,26 @@ const isTagged = (type: PublicationData["type"]): boolean => type === "post" || 
 /** The slug of each tag, as the save that stored the tag chose it. */
 function tagSlugger(input: BuildInput): (name: string) => string {
   const holders = new Map(Object.entries(input.heldTagSlugs ?? {}));
-  return (name) => termSlug("tag", name, holders);
+  const slugs = new Map<string, string>();
+  return name => {
+    const known = slugs.get(name);
+    if (known !== undefined) return known;
+    const slug = termSlug("tag", name, holders);
+    slugs.set(name, slug);
+    return slug;
+  };
 }
 
 /** How many published posts, notes and projects carry each tag, by slug, with the name the first of them used. */
-function tagCounts(input: BuildInput): Map<string, { name: string; count: number }> {
+function tagCounts(input: BuildInput, slugOf = tagSlugger(input)): Map<string, { name: string; count: number }> {
   const counts = new Map<string, { name: string; count: number }>();
-  const slugOf = tagSlugger(input);
   for (const publication of input.entries) {
     if (!isTagged(publication.type)) continue;
     for (const name of new Set(publication.tags)) {
       const slug = slugOf(name);
-      counts.set(slug, { name: counts.get(slug)?.name ?? name, count: (counts.get(slug)?.count ?? 0) + 1 });
+      const seen = counts.get(slug);
+      if (seen) seen.count++;
+      else counts.set(slug, { name, count: 1 });
     }
   }
   return counts;
@@ -243,76 +253,115 @@ function projectGalleryCover(fields: Record<string, unknown>, lookup: (url: stri
  */
 function withLayoutCovers(theme: Theme, section: SectionInfo, listed: PublishedEntry[]): PublishedEntry[] {
   if (section.type !== "project" || layoutOf(theme.manifest, section)?.kind !== "photo") return listed;
-  // Copied by description, so the copy still draws the entry's text only when a page shows it.
-  return listed.map((entry) => Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(entry), cover: { get: () => entry.photoCover, enumerable: true } }) as PublishedEntry);
+  // Keep the lazy text and photo getters on the original entry.
+  return listed.map(entry => Object.create(entry, { cover: { value: entry.photoCover, enumerable: true } }) as PublishedEntry);
 }
 
-/**
- * An entry as themes see it. What comes from its text is worked out when a page first asks for it: a preview draws
- * one page, and most entries appear on it as a title or not at all.
- */
-function toEntry(publication: BuildInput["entries"][number], input: BuildInput, texts: EntryTexts, counts: ReadonlyMap<string, { count: number }>, slugOf: (name: string) => string): PublishedEntry {
-  const fields = parseFields(publication.fields_json);
-  const isNote = publication.type === "note";
-  const body = () => texts.bodyOf(publication);
-  const facts = () => texts.factsOf(publication);
-  const firstPhoto = () => facts().photos.reduce<MediaRef | null>((found, src) => found ?? texts.picture(src), null);
-  const format = formatOf(publication, fields);
-  const ownCover = mediaRef(ownValue(input.media, publication.cover_media_id ?? (publication.type === "project" ? (projectIconId(publication.fields_json) ?? "") : "")));
-  const explicitCover = mediaRef(ownValue(input.media, publication.cover_media_id ?? ""));
-  const galleryCover = publication.type === "project" ? projectGalleryCover(fields, texts.picture) : null;
-  // The Publish step stores the post's cover style as fields.cover and a page's width as fields.width.
-  // A photo post hides its cover on its own page; lists show the cover, else its first photo.
-  const coverStyle = format === "photo" ? "none" : fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
-  const pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
-  const coverCaption = typeof fields.coverCaption === "string" ? fields.coverCaption.trim() : "";
-  const stored = publication.author_id ? input.authors?.[publication.author_id] : undefined;
-  const profile = stored ? authorProfile(stored, input) : undefined;
-  return {
-    id: publication.entryId,
-    type: publication.type,
-    path: publication.path,
-    section: publication.section,
-    // A note has no title; its opening words stand in for one in feeds, search, link previews and the page's <title>.
-    get title() { return isNote ? facts().noteTitle || "Note" : publication.title || "Untitled"; },
-    subtitle: publication.subtitle,
-    get html() { return body().html; },
-    get text() { return body().text; },
-    get onlyPhotos() { return facts().onlyPhotos; },
-    format,
-    get firstPhoto() { return firstPhoto(); },
-    get photoCount() { return facts().photos.length; },
-    gallery: publication.type === "project" ? projectGallery(fields, texts.picture) : raw(""),
-    excerpt: publication.excerpt,
-    // A project without a cover shows its icon, so themes have one image field to draw.
-    get cover() { return ownCover ?? (format === "photo" ? firstPhoto() : null); },
-    get photoCover() { return publication.type === "project" ? (explicitCover ?? galleryCover ?? ownCover) : (ownCover ?? (format === "photo" ? firstPhoto() : null)); },
-    coverStyle,
-    coverCaption,
-    pageWidth,
-    seoTitle: publication.seo_title,
-    seoDescription: publication.seo_description,
-    previewTitle: publication.preview_title,
-    previewDescription: publication.preview_description,
-    fields,
-    tags: publication.tags.map((name) => tagRef(name, slugOf(name), counts)),
-    category: publication.category ? { kind: "category", name: publication.category, slug: slugify(publication.category, 60), path: null } : null,
-    // The name as it is now; publications keep the name from when they were published, for older site versions.
-    author: profile?.name || publication.author,
-    ...(profile ? { authorProfile: profile } : {}),
-    publishedAt: publication.published_at,
-    updatedAt: publication.updated_at,
-    pinned: publication.pinned === 1,
-    menuOrder: publication.menu_order,
-    get readingMinutes() { return facts().readingMinutes; },
-    // The Publish step's switch is fields.contents; left unset, a post with enough headings shows the list.
-    get contents() { return publication.type === "post" && fields.contents !== false && facts().contents.length >= CONTENTS_MIN_HEADINGS ? facts().contents : []; },
-  };
+// A list may use only the titles. Share the lazy accessors between entries
+// instead of creating a separate closure and descriptor for each field.
+// Template data is still built by entryData, which exposes only public fields.
+const sourcePublication = Symbol("publication");
+const entryTexts = Symbol("texts");
+class PublicationView implements PublishedEntry {
+  private readonly [sourcePublication]: BuildInput["entries"][number];
+  private readonly [entryTexts]: EntryTexts;
+  readonly id;
+  readonly type;
+  readonly path;
+  readonly section;
+  readonly subtitle;
+  readonly format;
+  readonly gallery;
+  readonly excerpt;
+  readonly coverStyle: PublishedEntry["coverStyle"];
+  readonly coverCaption;
+  readonly pageWidth: PublishedEntry["pageWidth"];
+  readonly seoTitle;
+  readonly seoDescription;
+  readonly previewTitle;
+  readonly previewDescription;
+  readonly fields;
+  readonly tags;
+  readonly category: TermRef | null;
+  readonly author;
+  readonly authorProfile?: AuthorProfile;
+  readonly publishedAt;
+  readonly updatedAt;
+  readonly pinned;
+  readonly menuOrder;
+  private readonly ownCover;
+  private readonly projectCover;
+
+  constructor(
+    publication: BuildInput["entries"][number],
+    input: BuildInput,
+    texts: EntryTexts,
+    counts: ReadonlyMap<string, { count: number }>,
+    slugOf: (name: string) => string,
+    profiles: Map<string, AuthorProfile>,
+  ) {
+    this[sourcePublication] = publication;
+    this[entryTexts] = texts;
+    this.id = publication.entryId;
+    this.type = publication.type;
+    this.path = publication.path;
+    this.section = publication.section;
+    this.subtitle = publication.subtitle;
+    const fields = this.fields = parseFields(publication.fields_json);
+    this.format = formatOf(publication, fields);
+    const project = this.type === "project";
+    const cover = mediaRef(ownValue(input.media, publication.cover_media_id ?? ""));
+    this.ownCover = project && publication.cover_media_id == null ? mediaRef(ownValue(input.media, projectIconId(publication.fields_json) ?? "")) : cover;
+    this.projectCover = project ? cover ?? projectGalleryCover(fields, texts.picture) ?? this.ownCover : null;
+    this.gallery = project ? projectGallery(fields, texts.picture) : raw("");
+    this.excerpt = publication.excerpt;
+    this.coverStyle = this.format === "photo" ? "none" : fields.cover === "inline" || fields.cover === "none" ? fields.cover : "full";
+    this.pageWidth = fields.width === "wide" || fields.width === "full" ? fields.width : "standard";
+    this.coverCaption = typeof fields.coverCaption === "string" ? fields.coverCaption.trim() : "";
+    this.seoTitle = publication.seo_title;
+    this.seoDescription = publication.seo_description;
+    this.previewTitle = publication.preview_title;
+    this.previewDescription = publication.preview_description;
+    this.tags = publication.tags.map(name => tagRef(name, slugOf(name), counts));
+    this.category = publication.category ? { kind: "category", name: publication.category, slug: slugify(publication.category, 60), path: null } : null;
+    const id = publication.author_id;
+    const profile = id && input.authors?.[id];
+    if (profile) {
+      this.authorProfile = profiles.get(id) ?? authorProfile(profile, input);
+      profiles.set(id, this.authorProfile);
+    }
+    this.author = this.authorProfile?.name || publication.author;
+    this.publishedAt = publication.published_at;
+    this.updatedAt = publication.updated_at;
+    this.pinned = publication.pinned === 1;
+    this.menuOrder = publication.menu_order;
+  }
+
+  private get facts() { return this[entryTexts].factsOf(this[sourcePublication]); }
+  get title() { return this.type === "note" ? this.facts.noteTitle || "Note" : this[sourcePublication].title || "Untitled"; }
+  get html() { return this[entryTexts].bodyOf(this[sourcePublication]).html; }
+  get text() { return this[entryTexts].bodyOf(this[sourcePublication]).text; }
+  get onlyPhotos() { return this.facts.onlyPhotos; }
+  get photoCount() { return this.facts.photos.length; }
+  get firstPhoto() {
+    for (const src of this.facts.photos) {
+      const picture = this[entryTexts].picture(src);
+      if (picture) return picture;
+    }
+    return null;
+  }
+  get cover() { return this.ownCover ?? (this.format === "photo" ? this.firstPhoto : null); }
+  get photoCover() { return this.type === "project" ? this.projectCover : this.cover; }
+  get readingMinutes() { return this.facts.readingMinutes; }
+  get contents() {
+    if (this.type !== "post" || this.fields.contents === false) return [];
+    const { contents } = this.facts;
+    return contents.length >= CONTENTS_MIN_HEADINGS ? contents : [];
+  }
 }
 
-function siteData(input: BuildInput): SiteData {
+function siteData(input: BuildInput, counts = tagCounts(input), tags?: SiteData["tags"]): SiteData {
   const { general, reading, seo, appearance, privacy } = input.settings;
-  const counts = tagCounts(input);
   return {
     title: general.title,
     tagline: general.tagline,
@@ -325,7 +374,7 @@ function siteData(input: BuildInput): SiteData {
     menus: input.menus,
     appearance,
     reading: { postsPerPage: reading.postsPerPage, readingTime: reading.readingTime, feedContent: reading.feedContent, feedItems: reading.feedItems ?? DEFAULT_FEED_ITEMS, sections: reading.sections },
-    tags: [...counts].sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name)).map(([slug, { name }]) => tagRef(name, slug, counts)),
+    tags: tags ?? [...counts].sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name)).map(([slug, { name }]) => tagRef(name, slug, counts)),
     seo: { noindex: seo.noindex, googleVerification: seo.googleVerification, bingVerification: seo.bingVerification },
     dateFormat: general.dateFormat,
     timeZone: general.timeZone,
@@ -356,14 +405,19 @@ const DATE_OPTIONS: Record<SiteData["dateFormat"], Intl.DateTimeFormatOptions> =
   "yyyy-MM-dd": { year: "numeric", month: "2-digit", day: "2-digit" },
 };
 
+// DateTimeFormat also owns native ICU data. Reuse only the current pair.
+let lastDateFormat: { locale: string; zone: string; format: Intl.DateTimeFormat } | undefined;
 export function dateFormatter(site: SiteData): (iso: string) => string {
   const locale = site.dateFormat === "MMMM d, yyyy" ? "en-US" : site.dateFormat === "yyyy-MM-dd" ? "en-CA" : "en-GB";
+  const previous = lastDateFormat;
+  if (previous && previous.locale === locale && previous.zone === site.timeZone) return (iso) => previous.format.format(new Date(iso));
   let format: Intl.DateTimeFormat;
   try {
     format = new Intl.DateTimeFormat(locale, { ...DATE_OPTIONS[site.dateFormat], timeZone: site.timeZone });
   } catch {
     format = new Intl.DateTimeFormat(locale, { ...DATE_OPTIONS[site.dateFormat], timeZone: "UTC" });
   }
+  lastDateFormat = { locale, zone: site.timeZone, format };
   return (iso) => format.format(new Date(iso));
 }
 
@@ -556,32 +610,60 @@ function listHead(site: SiteData, title: string, path: string, crumbs: { name: s
 
 type Files = Map<string, PlannedFile>;
 
-const assetPath = async (name: string, bytes: Uint8Array): Promise<string> => `${ASSET_PREFIX}${(await sha256Hex(bytes)).slice(0, HASHED_NAME_CHARS)}${name.includes(".") ? name.slice(name.lastIndexOf(".")) : ""}`;
+export const assetPath = async (name: string, bytes: Uint8Array): Promise<string> => `${ASSET_PREFIX}${(await sha256Hex(bytes)).slice(0, HASHED_NAME_CHARS)}${name.includes(".") ? name.slice(name.lastIndexOf(".")) : ""}`;
 
 /** A file named by its content: the name says everything it is made from. */
 const contentNamed = (path: string, contentType: string, draw: PlannedFile["draw"]): PlannedFile => ({ contentType, immutable: true, madeFrom: () => path, texts: [], draw });
 
-/** The first comment-enabled article can arrive after an empty shell is
- * published. Keep both small scripts available to every on-demand release. */
+async function sharedScripts(input: BuildInput, site: SiteData, files: Files) {
+  const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
+  // Copy link and Share… need a script; a page whose theme drew them says so in its result.
+  const shareScript = input.settings.reading.sharing?.enabled ? await hashedAsset(files, "share.js", SHARE_SCRIPT, SCRIPT_TYPE) : undefined;
+  // The live search script loads only on pages whose theme drew the search box; without it the box's
+  // button is a plain link to the results page.
+  const searchScript = site.search ? await hashedAsset(files, "search.js", LIVE_SEARCH_SCRIPT, SCRIPT_TYPE) : undefined;
+  const pageAssets = await kakuPageAssets(files);
+  return {visitorScript, shareScript, searchScript, pageAssets};
+}
+
+/** A backup or a CSS request only needs the design's files, never a route plan. */
+export async function planDesign(input: BuildInput, loadAsset: AssetLoader, memory: BuildMemory) {
+  const files: Files = new Map();
+  const site = siteData(input);
+  const theme = await styleOf(input, loadAsset, !loadAsset.deploymentAssets);
+  const { stylesheets, assetUrls } = await themeFiles(theme, input, site, files, loadAsset, memory);
+  await sharedScripts(input, site, files);
+  await includeEntryScripts(files);
+  return { files, design: { stylesheets, assetUrls: Object.fromEntries(assetUrls) } };
+}
+
+/** A note or comment-enabled post may arrive after an empty release. */
 export async function includeEntryScripts(files: Files) {
+  await hashedAsset(files, "copy.js", COPY_SCRIPT, SCRIPT_TYPE);
   await hashedAsset(files, "relative-time.js", RELATIVE_TIME_SCRIPT, SCRIPT_TYPE);
   await hashedAsset(files, "form-draft.js", FORM_DRAFT_SCRIPT, SCRIPT_TYPE);
 }
 
+// These are constant scripts shipped with the renderer. A page only needs
+// their URLs. Encode and hash a script once per isolate.
+const scripts = new Map<string, { body: string; path: string; bytes: Uint8Array }>();
 async function hashedAsset(files: Files, name: string, body: string, contentType: string): Promise<string> {
-  const bytes = new TextEncoder().encode(body);
-  const path = await assetPath(name, bytes);
+  const previous = contentType === SCRIPT_TYPE ? scripts.get(name) : undefined;
+  const known = previous?.body === body ? previous : null;
+  const bytes = known?.bytes ?? new TextEncoder().encode(body);
+  const path = known?.path ?? await assetPath(name, bytes);
+  if (!known && contentType === SCRIPT_TYPE && scripts.size < 12 && bytes.length <= 64 * 1024) scripts.set(name,{body,path,bytes});
   files.set(path, contentNamed(path, contentType, () => bytes));
   return path;
 }
 
 /** Copies one of the theme's files or a font. One whose address is known from an earlier build is read only when it has to be stored again. Null when it is missing. */
-async function copiedAsset(files: Files, name: string, source: string, contentType: string, loadAsset: AssetLoader, memory: BuildMemory | null): Promise<string | null> {
-  const known = memory?.assetPathOf(source);
+async function copiedAsset(files: Files, name: string, source: string, contentType: string, loadAsset: AssetLoader, memory: BuildMemory | null, compiled?: string): Promise<string | null> {
+  const known = compiled ?? memory?.assetPathOf(source);
   const bytes = known ? null : await loadAsset(source);
   if (!known && !bytes) return null;
   const path = known ?? (await assetPath(name, bytes!));
-  memory?.keepAssetPath(source, path);
+  if (!compiled) memory?.keepAssetPath(source, path);
   files.set(path, contentNamed(path, contentType, async () => {
     const read = bytes ?? await loadAsset(source);
     if (!read) throw new Error(`${source} is missing.`);
@@ -591,20 +673,22 @@ async function copiedAsset(files: Files, name: string, source: string, contentTy
 }
 
 /** The theme's stylesheet with its name (DocumentAssets.theme) and each asset(name) pointing at its address, or at nothing when the asset is missing. */
-const themeCss = (name: string, theme: Theme, assetUrls: ReadonlyMap<string, string>): string =>
+export const themeCss = (name: string, theme: Pick<Theme,"css">, assetUrls: ReadonlyMap<string, string>): string =>
   `:root{--kaku-theme:${name};}\n` +
   theme.css.replace(/asset\(([a-z0-9._/-]+)\)/gi, (_match, name: string) => (assetUrls.has(name) ? `url("${assetUrls.get(name)}")` : "local(none)"));
 
 /** The part of the build input that stylesheets are made from. */
 export type StyleInput = Pick<BuildInput, "settings" | "fonts" | "uploadedThemeScripts">;
 
+export const fontFamiliesInCss = (css: string) => [...css.matchAll(/@font-face\s*\{[^}]*?font-family:\s*"([^"]+)"/g)].map((match) => match[1]);
+
 /**
  * The font files the site's style needs and the theme's own stylesheet does not have, each with the
  * address it is copied from: the owner's uploads, and fonts that ship with another theme.
  */
-function addedFaces(input: StyleInput, theme: Theme): FontFaceSource[] {
+function addedFaces(input: StyleInput, theme: ThemeStyle): FontFaceSource[] {
   const uploads = new Map((input.fonts ?? []).map((font) => [font.family, font]));
-  const inTheme = new Set([...theme.css.matchAll(/@font-face\s*\{[^}]*?font-family:\s*"([^"]+)"/g)].map((match) => match[1]));
+  const inTheme = new Set(bundledPaths(theme)?.families ?? fontFamiliesInCss(theme.css));
   return fontFamiliesOf(input.settings.appearance).flatMap((family): FontFaceSource[] => {
     const upload = uploads.get(family);
     if (upload) return upload.styles.map((style) => ({ family, weight: FACE_OF[style].weight, slant: FACE_OF[style].style, url: fontSource(upload.id, style) }));
@@ -613,10 +697,13 @@ function addedFaces(input: StyleInput, theme: Theme): FontFaceSource[] {
 }
 
 /** Copies the theme's files, the uploaded fonts in use and the stylesheets into the site version and returns the stylesheet links. */
-async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files: Files, loadAsset: AssetLoader, memory: BuildMemory | null): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
+async function themeFiles(theme: ThemeStyle, input: BuildInput, site: SiteData, files: Files, loadAsset: AssetLoader, memory: BuildMemory | null): Promise<{ stylesheets: string[]; assetUrls: Map<string, string> }> {
   const assetUrls = new Map<string, string>();
+  const compiled = loadAsset.deploymentAssets ? bundledPaths(theme) : undefined;
   for (const [name, asset] of Object.entries(theme.assets)) {
-    const path = await copiedAsset(files, name, asset.source, asset.contentType, loadAsset, memory);
+    // Deployed files are content-addressed at build time. A reader only
+    // fetches the bytes of the one file actually requested.
+    const path = await copiedAsset(files, name, asset.source, asset.contentType, loadAsset, memory, compiled?.assets[name]);
     // A missing font leaves the CSS fallback stack in charge rather than failing the whole build.
     if (path) assetUrls.set(name, path);
   }
@@ -626,8 +713,14 @@ async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files
     const path = await copiedAsset(files, `${face.slant === "normal" ? face.weight : face.slant}.woff2`.replace(/ /g, "-"), face.url, "font/woff2", loadAsset, memory);
     if (path) faces.push({ ...face, url: path });
   }
-  const css = themeCss(nameOf(theme, input), theme, assetUrls);
-  return { stylesheets: [await hashedAsset(files, "theme.css", css, "text/css; charset=utf-8"), await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest, faces), "text/css; charset=utf-8")], assetUrls };
+  const css = () => themeCss(nameOf(theme, input), theme, assetUrls);
+  const sheet = compiled?.stylesheet ?? await hashedAsset(files, "theme.css", css(), "text/css; charset=utf-8");
+  if (compiled) files.set(sheet, contentNamed(sheet, "text/css; charset=utf-8", async () => {
+    const bytes = await loadAsset(compiled.source);
+    if (!bytes) throw Error("Missing compiled stylesheet " + compiled.source);
+    return bytes;
+  }));
+  return { stylesheets: [sheet, await hashedAsset(files, "style.css", styleVariables(site.appearance, theme.manifest, faces), "text/css; charset=utf-8")], assetUrls };
 }
 
 /**
@@ -638,7 +731,7 @@ async function themeFiles(theme: Theme, input: BuildInput, site: SiteData, files
  * drawn under one theme never picks up a stylesheet rendered for another.
  */
 export async function previewStylesheets(input: StyleInput, prefix: string, loadAsset: AssetLoader = noAssets): Promise<Map<string, string>> {
-  const theme = await themeOf(input, loadAsset);
+  const theme = await styleOf(input, loadAsset, true);
   const assetUrls = new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source]));
   const sheets = new Map<string, string>();
   // The preview links uploaded fonts where Kaku serves them, as it links the theme's fonts.
@@ -649,7 +742,7 @@ export async function previewStylesheets(input: StyleInput, prefix: string, load
 }
 
 /** Reads one of Kaku's static files; null when it is missing. */
-export type AssetLoader = (source: string) => Promise<Uint8Array | null>;
+export type AssetLoader = ((source: string) => Promise<Uint8Array | null>) & { deploymentAssets?: boolean };
 
 /** A loader with no files, for renders that never meet an uploaded theme, such as tests of bundled themes. */
 const noAssets: AssetLoader = async () => null;
@@ -659,13 +752,34 @@ const noAssets: AssetLoader = async () => null;
  * site's own bucket, or a bundled theme. An uploaded version whose files are gone falls back the way
  * an unknown name does in themeFor.
  */
-async function themeOf(input: StyleInput, loadAsset: AssetLoader): Promise<Theme> {
+async function styleOf(input: StyleInput, loadAsset: AssetLoader, raw: boolean): Promise<ThemeStyle> {
   const name = input.settings.appearance.theme;
-  return (await loadUploadedTheme(name, loadAsset, input.uploadedThemeScripts ?? [])) ?? themeFor(name);
+  return isBundled(name) ? bundledStyle(name, raw) : themeOf(input, loadAsset);
+}
+
+function viewFor(input: BuildInput, entries: PublishedEntry[], path: string): TemplateName {
+  if (path === "/") {
+    const shows = homeShowsOf(input.settings.reading);
+    if (shows.kind === "latest" && input.settings.reading.sections.some(s => s.type === "post" && s.path === shows.section)) return "list";
+    return staticHomeEntry(input, entries) ? "page" : "home";
+  }
+  const own = entries.find(e => e.path === path);
+  if (own) return own.type;
+  if (path === SEARCH_PATH) return "search";
+  if (path === PRIVACY_PATH) return "page";
+  if (path === NOTES_PATH || path.startsWith(NOTES_PATH + "/page/")) return "notes";
+  if (path.startsWith("/author/")) return "author";
+  if (path.startsWith("/tag/")) return "tag";
+  return "list";
+}
+
+async function themeOf(input: StyleInput, loadAsset: AssetLoader, view?: TemplateName): Promise<Theme> {
+  const name = input.settings.appearance.theme;
+  return (await loadUploadedTheme(name, loadAsset, input.uploadedThemeScripts ?? [])) ?? themeFor(name, view);
 }
 
 /** The setting value of the theme that draws: the site's own, unless its files are gone and themeFor stood in. */
-const nameOf = (theme: Theme, input: StyleInput): string => Object.entries(THEMES).find(([, bundled]) => bundled === theme)?.[0] ?? input.settings.appearance.theme;
+const nameOf = (theme: ThemeStyle, input: StyleInput): string => bundledName(theme) ?? input.settings.appearance.theme;
 
 /** What every page of one render shares: the site, its theme files and the entries as themes see them. */
 interface RenderBase {
@@ -690,18 +804,19 @@ interface RenderBase {
 }
 
 /** Where a render's theme files come from: stored with the site version, or served for the preview. */
-type ThemeSource = { kind: "build"; loadAsset: AssetLoader; memory: BuildMemory | null } | { kind: "preview"; prefix: string; loadAsset: AssetLoader };
+type ThemeSource = { kind: "build"; loadAsset: AssetLoader; memory: BuildMemory | null } | { kind: "preview"; prefix: string; loadAsset: AssetLoader; view?: TemplateName };
 
 /** The data every template receives: the site, its published entries and its sections with their totals. */
-export function renderData(input: BuildInput, textStore: TextStore | null = null): Pick<RenderBase, "site" | "entries" | "sections" | "texts"> {
-  const site = siteData(input);
+export function renderData(input: BuildInput, textStore: TextStore | null = null, facts?: CollectionFacts): Pick<RenderBase, "site" | "entries" | "sections" | "texts"> {
+  const slugOf = tagSlugger(input);
+  const counts = tagCounts(input, slugOf);
+  const site = siteData(input, counts, facts?.tags);
   const byUrl = new Map(Object.values(input.media).map((media) => [media.url, media]));
   const texts = new EntryTexts(byUrl, mediaRef, input.settings.integrations?.support ?? null, textStore);
   texts.values.set(TAGS_READ, () => JSON.stringify(site.tags));
-  const counts = tagCounts(input);
-  const slugOf = tagSlugger(input);
-  const entries = input.entries.map((publication) => toEntry(publication, input, texts, counts, slugOf));
-  const sections = input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "", total: sectionEntries(section, entries).length, feedPath: feedPathOf(section.path) }));
+  const profiles = new Map<string, AuthorProfile>();
+  const entries = input.entries.map((publication) => new PublicationView(publication, input, texts, counts, slugOf, profiles));
+  const sections = input.settings.reading.sections.map(({ description, ...section }) => ({ ...section, sectionDescription: description ?? "", total: facts ? facts.totals[section.path] ?? 0 : sectionEntries(section, entries).length, feedPath: feedPathOf(section.path) }));
   return { site, entries, sections, texts };
 }
 
@@ -735,17 +850,18 @@ export function followMovedEntries(menu: MenuLink[], input: BuildInput, entries:
 async function renderBase(input: BuildInput, source: ThemeSource, single?: SinglePage): Promise<RenderBase> {
   const files: Files = new Map();
   const memory = source.kind === "build" ? source.memory : null;
-  const { site: stored, entries, sections, texts } = renderData(input, memory?.texts);
+  const { site: stored, entries, sections, texts } = renderData(input, memory?.texts, single?.facts);
   const site: SiteData = { ...stored, menus: { header: followMovedEntries(stored.menus.header, input, entries), footer: followMovedEntries(stored.menus.footer, input, entries) } };
   if (single) {
-    site.tags = single.facts.tags;
     const counts = new Map(site.tags.map((tag) => [tag.slug, tag.count]));
     for (const entry of entries) for (const tag of entry.tags) tag.count = counts.get(tag.slug) ?? tag.count;
-    for (const section of sections) section.total = single.facts.totals[section.path] ?? 0;
   }
-  const theme = await themeOf(input, source.loadAsset);
+  const view = source.loadAsset.deploymentAssets
+    ? single ? viewFor(input, entries, single.path) : source.kind === "preview" ? source.view : undefined
+    : undefined;
+  const theme = await themeOf(input, source.loadAsset, view);
   const { stylesheets, assetUrls } =
-    single && source.kind === "build" ? { stylesheets: single.design.stylesheets, assetUrls: new Map(Object.entries(single.design.assetUrls)) } : source.kind === "build"
+    single?.design && source.kind === "build" ? { stylesheets: single.design.stylesheets, assetUrls: new Map(Object.entries(single.design.assetUrls)) } : source.kind === "build"
       ? await themeFiles(theme, input, site, files, source.loadAsset, memory)
       : { stylesheets: [...(await previewStylesheets(input, source.prefix, source.loadAsset)).keys()], assetUrls: new Map(Object.entries(theme.assets).map(([name, asset]) => [name, asset.source])) };
   const neighboursOf = neighbours(entries);
@@ -899,13 +1015,7 @@ export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory
   // renderDocument adds the beacon to every page when the token is set, so every page needs the policy that allows it.
   // Google Analytics likewise: any page may load it, after Accept or at once.
   const analyticsFlags = { ...(site.webAnalyticsToken ? { analytics: true } : {}), ...(site.googleAnalyticsId ? { googleAnalytics: true } : {}) };
-  const visitorScript = site.googleAnalyticsId || site.cookieNotice ? await hashedAsset(files, "visitor.js", VISITOR_SCRIPT, SCRIPT_TYPE) : undefined;
-  // Copy link and Share… need a script; a page whose theme drew them says so in its result.
-  const shareScript = input.settings.reading.sharing?.enabled ? await hashedAsset(files, "share.js", SHARE_SCRIPT, SCRIPT_TYPE) : undefined;
-  // The live search script loads only on pages whose theme drew the search box; without it the box's
-  // button is a plain link to the results page.
-  const searchScript = site.search ? await hashedAsset(files, "search.js", LIVE_SEARCH_SCRIPT, SCRIPT_TYPE) : undefined;
-  const pageAssets = await kakuPageAssets(files);
+  const {visitorScript, shareScript, searchScript, pageAssets} = await sharedScripts(input, site, files);
   // loadUploadedTheme already leaves out the scripts of an uploaded theme whose owner has not turned
   // them on, so whatever scripts the theme still carries here are allowed to load.
   const themeScripts = themeScriptNames(theme, true).flatMap((name) => contextFor("/").asset(name) || []);
@@ -919,7 +1029,7 @@ export async function planSite(input: BuildInput, loadAsset: AssetLoader, memory
     const context = contextFor(path, sectionPath);
     const rendered = render(context);
     const showsCopy = copyScript && rendered.body.toString().includes("data-copy") ? [copyScript] : [];
-    return renderDocument(context, head, rendered, { theme: nameOf(theme, input), stylesheets, ...scriptsFor(rendered, [...scripts, ...showsCopy]), visitorScript });
+    return renderDocument(context, head, rendered, { theme: nameOf(theme, input), stylesheets, ...scriptsFor(rendered, [...scripts, ...showsCopy]), visitorScript, navigation: single?.path === path ? single.navigation : undefined });
   };
   const page: PageWriter = (path, make, { madeFrom, texts = [], forms = false, scripts = [], sectionPath = null, noindex = false, window }) => {
     windows.set(path, window ?? { ids: [] });
@@ -1303,7 +1413,7 @@ export async function renderPagePreview(input: BuildInput, path: string, stylesh
  */
 export async function renderEntryPreview(input: BuildInput, working: PublicationData & { publicationId: string }, stylesheetPrefix: string, loadAsset: AssetLoader = noAssets, headScripts: string[] = [], editing = false): Promise<RenderedFile> {
   const substituted: BuildInput = { ...input, entries: [...input.entries.filter((publication) => publication.entryId !== working.entryId), working] };
-  const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix, loadAsset });
+  const base = await renderBase(substituted, { kind: "preview", prefix: stylesheetPrefix, loadAsset, view: working.type });
   const entry = base.entries.find((candidate) => candidate.id === working.entryId);
   if (!entry) throw new Error("The previewed entry is missing from its own build input.");
   const view = entryView(substituted, base, entry, (substituted.comments ?? []).filter((comment) => comment.entryId === entry.id), "none");

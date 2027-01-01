@@ -6,6 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PUBLISH } from "../src/config";
 import type { Section, SettingsGroups } from "../src/db/settings";
 import { randomId } from "../src/lib/crypto";
+import * as design from "../src/publisher/design";
+import * as serve from "../src/publisher/serve";
 import { publisherStub } from "../src/publisher/ops";
 import { POINTER_KEY } from "../src/publisher/pointer";
 import type { Publisher } from "../src/publisher/publisher";
@@ -85,7 +87,18 @@ describe("a look that is being tried", () => {
     expect(await (await call("/ahead-1")).text()).not.toContain('data-theme="journal"');
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM site_versions WHERE status != 'replaced' AND status != 'live'").first("n")).toBe(0);
 
-    expect(await saveLook(look)).toEqual([]);
+    const ready = await runInDurableObject(publisher, (_, state) => state.storage.kv.get<design.PreparedDesign>("prepared-design"));
+    expect(ready?.validated).toBeTruthy();
+    const prepare = vi.spyOn(design, "prepareDesign");
+    const validate = vi.spyOn(serve, "validateDesign");
+    try {
+      expect(await saveLook(look)).toEqual([]);
+      expect(prepare).not.toHaveBeenCalled();
+      expect(validate.mock.calls.length).toBe(0);
+    } finally {
+      prepare.mockRestore();
+      validate.mockRestore();
+    }
     expect(await live()).not.toBe(before);
   });
 
@@ -95,8 +108,13 @@ describe("a look that is being tried", () => {
     await drawTried();
     await publishEntry(cookie, "post", "after-the-look");
     await settleSite();
-    const stored = await saveLook(look);
-    expect(stored).toEqual([]);
+    const validate = vi.spyOn(serve, "validateDesign");
+    try {
+      expect(await saveLook(look)).toEqual([]);
+      expect(validate).toHaveBeenCalledOnce();
+    } finally {
+      validate.mockRestore();
+    }
     expect((await call("/after-the-look")).status).toBe(200);
   });
 
@@ -162,12 +180,35 @@ describe("a look that is being tried", () => {
     Object.assign(PUBLISH, { prepareAfterMs: 600_000, preparedPerHour: 0 });
     const draft = await tryLook(await lookIn("night", { footerText: "Looked at" }));
     const before = await drawnFiles();
-    // The same person then chooses it. Nothing here moves the alarm: the Publisher starts by itself.
+    // A delayed cleanup alarm must not hold up an explicitly chosen theme.
+    await runInDurableObject(publisher, (_, state) => state.storage.setAlarm(Date.now() + 120_000));
+    // The same person then chooses it. The Publisher must start by itself.
     const chosen = await lookIn("folio", { footerText: "Chosen", styles: { light: { palette: { page: "#FFCAAB" }, parts: {} } } });
     expect((await call(`/ctrl/api/appearance/preview/${draft}`, { method: "PUT", cookie, body: { ...chosen, menus: { header: [], footer: [] }, chosen: true } })).status).toBe(200);
     await vi.waitFor(async () => expect(await candidate()).toBeUndefined(), 10_000);
     expect(await drawnFiles()).toBeGreaterThan(before);
     expect(await saveLook(chosen)).toEqual([]);
+  });
+
+  it("leaves a failed backup's retry alarm alone when a theme is chosen", async () => {
+    await settleSite();
+    const job = await env.DB.prepare("SELECT id FROM publish_jobs WHERE status='done' AND attempts=0 LIMIT 1").first<string>("id");
+    expect(job).toBeTruthy();
+    await env.DB.prepare("UPDATE publish_jobs SET status='waiting',attempts=1 WHERE id=?").bind(job).run();
+    try {
+      await runInDurableObject(publisher, async (instance: Publisher, state) => {
+        const retryAt = Date.now() + 120_000;
+        await state.storage.setAlarm(retryAt);
+        try {
+          await instance.prepare("test-owner", { id: randomId(), revision: 1 }, true);
+          expect(await state.storage.getAlarm()).toBe(retryAt);
+        } finally {
+          await state.storage.deleteAlarm();
+        }
+      });
+    } finally {
+      await env.DB.prepare("UPDATE publish_jobs SET status='done',attempts=0 WHERE id=?").bind(job).run();
+    }
   });
 
   it("that fails to draw is reported to the log and never as a failed update", async () => {

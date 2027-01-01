@@ -68,6 +68,38 @@ export function authorSlugs(rows: readonly Pick<ProfileRow, "id" | "name" | "aut
   return slugs;
 }
 
+// Only legacy users without a slug need the collision algorithm. Page
+// identity columns and check reserved slugs in batches via the unique index.
+export async function publicSlugs(db: D1Database) {
+  const generated = new Map<string,string>();
+  const used = new Set<string>();
+  let cursor = "", created = "";
+  for (;;) {
+    const page = await db.prepare(`SELECT id,name,created_at FROM users
+        WHERE author_slug IS NULL AND (created_at,id)>(?,?) ORDER BY created_at,id LIMIT 128`)
+      .bind(created,cursor).all<{id:string;name:string;created_at:string}>();
+    if (!page.results.length) break;
+    const bases = page.results.map(row=>row.name.trim() ? slugify(row.name,PROFILE_LIMITS.authorSlugChars) : FALLBACK_SLUG);
+    const {results} = await db.prepare("SELECT author_slug FROM users WHERE author_slug IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(bases)).all<{author_slug:string}>();
+    for (const row of results) used.add(row.author_slug);
+    for (const [i,row] of page.results.entries()) {
+      const base = bases[i]!;
+      let candidate = base;
+      for (let suffix = 2; used.has(candidate); suffix++) {
+        candidate = withSuffix(base,suffix);
+        if (!used.has(candidate) && await db.prepare("SELECT 1 FROM users WHERE author_slug=?").bind(candidate).first()) used.add(candidate);
+      }
+      generated.set(row.id,candidate);
+      used.add(candidate);
+      cursor = row.id;
+      created = row.created_at;
+    }
+    if (page.results.length<128) break;
+  }
+  return generated;
+}
+
 /** Social handles from the stored JSON, keeping only known networks with text. */
 export function parseSocial(json: string): SocialHandles {
   let stored: unknown;

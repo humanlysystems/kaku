@@ -1,9 +1,12 @@
+import { beginWork } from "../lib/workload";
 // Serves the public site from the live site version. A request comes with the live pointer, loads that
 // site version's index and the one route file its path falls in (both never change, so they are held
 // in memory for good, within a byte budget), matches the path and streams the object. Pages answer
 // `no-cache` with the object's hash as ETag, so an unchanged page costs a 304; theme files are
 // content-named and cached for a year.
 
+import { ByteCache } from "../lib/byte-cache";
+import { forgetReader } from "./reader-cache";
 import { discovery } from "./secondary";
 import { liveIndex, queryIndex } from "./search";
 import { SEARCH_INDEX_PATH } from "../render/search";
@@ -11,7 +14,7 @@ import { lookup } from "./catalog";
 import { RENDERER_REVISION } from "../../themes/revision.generated";
 import { rateLimit } from "../limiter";
 import { clientIp } from "../http/request";
-import { PUBLISH } from "../config";
+import { MEMORY, PUBLISH } from "../config";
 import { isoBefore, nowIso } from "../lib/time";
 import { PUBLIC_HEADERS, publicPageHeaders } from "../http/headers";
 import { publisherStub, recordOp, recordRedraw, sendJob } from "./ops";
@@ -26,25 +29,9 @@ import { isVersionIndex, OBJECT_PREFIX, routeFor, type ListedObject, type Listed
  * Indexes keyed by site version and route files keyed by object name share one budget. Route files
  * are content-named, so one held for the previous site version serves the next one too.
  */
-const held = new Map<string, { value: object; bytes: number }>();
-let heldBytes = 0;
-
-/** Keeps the value in memory, dropping the oldest ones past the budget. Map order is insertion order. */
+const held = new ByteCache<object>(PUBLISH.routeCacheBytes, 256, "routeCacheBytes");
 function remember(cacheKey: string, value: object): void {
-  const bytes = JSON.stringify(value).length;
-  // A key stored twice (two loads that both missed) would otherwise count its bytes twice for good.
-  const replaced = held.get(cacheKey);
-  if (replaced) {
-    held.delete(cacheKey);
-    heldBytes -= replaced.bytes;
-  }
-  held.set(cacheKey, { value, bytes });
-  heldBytes += bytes;
-  for (const [key, entry] of held) {
-    if (heldBytes <= PUBLISH.routeCacheBytes || key === cacheKey) break;
-    held.delete(key);
-    heldBytes -= entry.bytes;
-  }
+  held.set(cacheKey, value, JSON.stringify(value).length * 4 + cacheKey.length * 2 + 96);
 }
 
 /**
@@ -70,7 +57,7 @@ async function joinLoad(pending: Promise<object | null>, waitMs: number): Promis
 
 async function cached<T extends object>(cacheKey: string, load: () => Promise<T | null>): Promise<T | null> {
   const entry = held.get(cacheKey);
-  if (entry) return entry.value as T;
+  if (entry) return entry as T;
   const pending = loading.get(cacheKey);
   const waitMs = pending ? SHARED_LOAD_WAIT_MS - (Date.now() - pending.startedAt) : 0;
   if (pending && waitMs > 0) {
@@ -84,7 +71,7 @@ async function cached<T extends object>(cacheKey: string, load: () => Promise<T 
     }),
     startedAt: Date.now(),
   };
-  loading.set(cacheKey, own);
+  if (loading.size < 64 || pending) loading.set(cacheKey, own);
   try {
     return await own.promise;
   } finally {
@@ -96,15 +83,12 @@ async function cached<T extends object>(cacheKey: string, load: () => Promise<T 
 export function forgetSite(env: Pick<Env, "SITE_COPY">): void {
   const prefix = siteKey(env);
   if (!prefix) return;
-  for (const [key, entry] of held) {
-    if (!key.startsWith(prefix)) continue;
-    held.delete(key);
-    heldBytes -= entry.bytes;
-  }
+  held.deletePrefix(prefix);
+  forgetReader(prefix);
 }
 
 /** The bytes the held values count against the budget. Used by tests. */
-export const heldListBytes = (): number => heldBytes;
+export const heldListBytes = (): number => held.bytes;
 
 export interface Match {
   content?: ContentIndex;
@@ -130,7 +114,7 @@ export async function matchPath(env: Env, versionId: string, path: string): Prom
 }
 
 /** How many route files are read at once. */
-const ROUTE_READS_AT_ONCE = 8;
+const ROUTE_READS_AT_ONCE = 2;
 
 /** The paths among `paths` that a site version answers, with a page or a redirect. Each route file is read once. */
 export async function servedPaths(env: Env, versionId: string, paths: readonly string[]): Promise<Set<string>> {
@@ -209,7 +193,7 @@ const THEME_FILE_TYPES: Record<string, string> = {
  * their objects stay in R2 until the Publisher's clean-up deletes them, and the name is the content
  * hash, so the object is the right one whichever version listed it. Null once it is gone.
  */
-async function retainedThemeFile(request: Request, env: Env, path: string): Promise<Response | null> {
+export async function retainedThemeFile(request: Request, env: Env, path: string): Promise<Response | null> {
   const match = THEME_FILE.exec(path);
   const expectedType = match ? THEME_FILE_TYPES[match[2]!] : undefined;
   if (!match || !expectedType) return null;
@@ -279,7 +263,7 @@ const redrawAsked = new Map<string, { activationId: string; at: number }>();
  * again by the Publisher (PUBLISH.redrawAttempts), without another visit or a publish. It runs beside
  * the answer: a database problem here never reaches a visitor.
  */
-async function requestRedraw(env: Env, activationId: string): Promise<void> {
+export async function requestRedraw(env: Env, activationId: string): Promise<void> {
   const asked = redrawAsked.get(siteKey(env));
   if (asked?.activationId === activationId && Date.now() - asked.at < PUBLISH.redrawWindowMs) return;
   redrawAsked.set(siteKey(env), { activationId, at: Date.now() });
@@ -339,11 +323,14 @@ async function renderRoute(env: Env, content: ContentIndex, design: Design, rout
 /** Validate the same data and renderer readers use before exposing a design.
  * A failed draw leaves the previous release live. */
 export async function validateDesign(env: Env, root: string, design: Design) {
-  const match = await matchPath(env, root, "/");
-  if (!match?.content || !match.object?.page) throw new Error("Missing homepage in the content snapshot.");
-  const catalog = design.changes;
-  const content = catalog ? { ...match.content, context: catalog.updated ?? match.content.context, catalog } : match.content;
-  await renderRoute(env, content, design, "/", match.object.page, false);
+  const endWork = beginWork("validate");
+  try {
+    const match = await matchPath(env, root, "/");
+    if (!match?.content || !match.object?.page) throw new Error("Missing homepage in the content snapshot.");
+    const catalog = design.changes;
+    const content = catalog ? { ...match.content, context: catalog.updated ?? match.content.context, catalog } : match.content;
+    await renderRoute(env, content, design, "/", match.object.page, false);
+  } finally { endWork?.(); }
 }
 
 /** Render one route against a single immutable release. Cache only the anonymous
@@ -371,7 +358,7 @@ export async function servePage(request: Request, env: Env, ctx: ExecutionContex
     const { page, bytes } = await renderRoute(env, content, design, route, object?.page ?? { ids: [] }, !object, ctx);
     const headers = { ...publicPageHeaders(page), "Content-Type": page.contentType, ETag: `"${await sha256Hex(bytes)}"`, "Cache-Control": "public, max-age=86400" };
     const result = new Response(bytes, { headers });
-    ctx.waitUntil(cache.put(cacheKey.href, result.clone()).catch(() => undefined));
+    if (bytes.byteLength <= MEMORY.htmlCopy) ctx.waitUntil(cache.put(cacheKey.href, new Response(bytes, { headers })).catch(() => undefined));
     return respond(result);
   } catch (error) {
     console.error("Public render failed", versionId, error);
@@ -441,5 +428,4 @@ export async function servePublic(request: Request, env: Env, ctx: ExecutionCont
 export const forgetLists = (): void => {
   held.clear();
   loading.clear();
-  heldBytes = 0;
 };

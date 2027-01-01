@@ -20,6 +20,7 @@ export interface HeadInfo {
 }
 
 export interface DocumentAssets {
+  navigation?: SafeHtml[];
   /** The setting value of the theme that drew the page: lowercase letters, digits and hyphens. The page says it and so does the theme's stylesheet, so a page with another theme's styles can be told from a right one. */
   theme: string;
   /** Stylesheets in order: the theme's, then the one generated from Style settings. */
@@ -103,7 +104,7 @@ ${assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)
 </head>
 <body class="${[rendered.bodyClass, ...styleClasses(appearance)].filter(Boolean).join(" ")}">
 ${cookieNotice(context.site)}${rendered.body}${analyticsBeacon(context.site.webAnalyticsToken)}
-</body>
+${assets.navigation}</body>
 </html>
 `.toString();
 }

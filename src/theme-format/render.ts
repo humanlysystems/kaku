@@ -37,7 +37,10 @@ function field(value: unknown, name: string): unknown {
   return isPlainObject(value) && Object.hasOwn(value, name) ? value[name] : undefined;
 }
 
-const walk = (start: unknown, segments: readonly string[]): unknown => segments.reduce<unknown>((value, segment) => field(value, segment), start);
+function walk(value: unknown, segments: readonly string[], offset = 0): unknown {
+  for (let i = offset; i < segments.length; i++) value = field(value, segments[i]!);
+  return value;
+}
 
 /** A value with no match is undefined, and prints nothing. */
 export function lookup(path: PathReference, frame: Frame): unknown {
@@ -47,10 +50,10 @@ export function lookup(path: PathReference, frame: Frame): unknown {
     return path.variable === "index" ? loop.index : path.variable === "first" ? loop.index === 0 : loop.index === loop.length - 1;
   }
   if (path.kind === "this") return walk(frame.scopes.at(-1), path.segments);
-  const [first, ...rest] = path.segments;
+  const first = path.segments[0];
   for (let depth = frame.scopes.length - 1; depth >= 0; depth--) {
     const scope = frame.scopes[depth];
-    if (first !== undefined && isPlainObject(scope) && Object.hasOwn(scope, first)) return walk(scope[first], rest);
+    if (first !== undefined && isPlainObject(scope) && Object.hasOwn(scope, first)) return walk(scope[first], path.segments, 1);
   }
   return undefined;
 }
@@ -86,22 +89,21 @@ function written(value: unknown, escape: Escape): string {
 }
 
 class Renderer {
-  private readonly output: string[] = [];
-  private length = 0;
+  // Preserve the article as a string fragment while the outer template wraps it.
+  private output = "";
   private steps = 0;
 
   constructor(private readonly environment: RenderEnvironment) {}
 
   run(template: ParsedTemplate, data: unknown): SafeHtml {
     this.nodes(template.nodes, { scopes: [data], loop: null }, template.file, 0);
-    return new SafeHtml(this.output.join(""));
+    return new SafeHtml(this.output);
   }
 
   private write(text: string, file: string): void {
     if (!text) return;
-    this.length += text.length;
-    if (this.length > MAX_OUTPUT_CHARS) throw new TemplateRenderError(file, `The page renders to more than ${MAX_OUTPUT_CHARS} characters.`);
-    this.output.push(text);
+    if (this.output.length + text.length > MAX_OUTPUT_CHARS) throw new TemplateRenderError(file, `The page renders to more than ${MAX_OUTPUT_CHARS} characters.`);
+    this.output += text;
   }
 
   /** Counts one node or one loop turn, so even a loop that writes nothing has a cost. */
@@ -133,10 +135,16 @@ class Renderer {
       case "each": {
         const list = lookup(node.path, frame);
         if (!Array.isArray(list) || list.length === 0) return this.nodes(node.otherwise, frame, file, partialDepth);
-        list.forEach((item, index) => {
+        // The interpreter is synchronous. Reuse the inner frame, preserving
+        // the parent loop and scope for nested blocks and partials.
+        const inner = { scopes: [...frame.scopes, undefined], loop: { index: 0, length: list.length } };
+        for (let index = 0; index < list.length; index++) {
+          if (!(index in list)) continue;
           this.step(file);
-          this.nodes(node.body, { scopes: [...frame.scopes, item], loop: { index, length: list.length } }, file, partialDepth);
-        });
+          inner.scopes[frame.scopes.length] = list[index];
+          inner.loop.index = index;
+          this.nodes(node.body, inner, file, partialDepth);
+        }
         return;
       }
       case "partial":

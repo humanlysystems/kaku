@@ -50,6 +50,33 @@ test("edits to a published post stay private until they are published", async ({
   await visitorSees(site.origin, "/bread", "And salt.");
 });
 
+test("a late time zone cannot move Publish changes away from the pointer", async ({ site, admin, page }) => {
+  const id = await admin.write({ type: "post", title: "Date check", text: "Original words" });
+  await page.goto(`${site.origin}/ctrl/posts/${id}`);
+  const open = page.getByRole("button", { name: "Publish changes" });
+  await expect(open).toBeVisible();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/ctrl/api/me", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await open.click();
+    const publish = page.locator(".ed-pub-main");
+    await publish.scrollIntoViewIfNeeded();
+    const before = await publish.boundingBox();
+    expect(before).not.toBeNull();
+    release();
+    await expect(page.getByRole("group", { name: "Published date" })).toBeVisible();
+    const after = await publish.boundingBox();
+    expect(after).not.toBeNull();
+    expect(Math.abs(after!.y - before!.y)).toBeLessThan(before!.height / 2);
+  } finally {
+    release();
+  }
+});
+
 test("a post can be scheduled, moved to another time and taken off the schedule", async ({ site, admin, page }) => {
   const id = await admin.write({ type: "post", title: "Later on", publish: false });
   const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);

@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { manifestFor } from "../../themes/manifests";
-import type { ThemeName } from "../../src/db/settings";
+import { THEME_NAMES } from "../../src/db/settings";
 
 import { call, ORIGIN, start, visit } from "./start";
 
@@ -19,7 +19,7 @@ describe("every theme in the playground", () => {
     const copy = env.COPIES.getByName(cookie.split("=")[1]!.split(".")[0]!);
     const get = (path: string) => call(path, { headers: { ...visit, Cookie: cookie } });
     const report: string[] = [];
-    for (const theme of ["minimal", "night", "iki", "ma", "satori"] as ThemeName[]) {
+    for (const theme of THEME_NAMES) {
       const manifest = manifestFor(theme);
       const switched = await call("/ctrl/api/appearance", {
         method: "PUT",
@@ -34,6 +34,7 @@ describe("every theme in the playground", () => {
       expect(projectPath, `${theme} links Field Chair`).toBeDefined();
       expect((await get(projectPath!)).status, `${theme} ${projectPath}`).toBe(200);
       const home = await (await get("/")).text();
+      expect(home).toContain(`data-theme="${theme}"`);
       const blocks = manifest.homeDefault.map((entry) => entry.split(":")[0]!);
       const positions = blocks.map((kind) => home.indexOf(MARKS[kind]!));
       report.push(`${theme}: ${blocks.map((kind, index) => `${kind}@${positions[index]}`).join(" ")}`);

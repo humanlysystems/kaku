@@ -25,8 +25,13 @@ export function coversText(covers: readonly SearchType[]): string {
   return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? "");
 }
 
-/** The excerpt a result shows: the entry's own, or the start of its text cut at a word. */
-const excerptOf = (entry: PublishedEntry): string => plainExcerpt(entry.excerpt || entry.text, SEARCH_LIMITS.excerptChars);
+/** Shared by the archived search index and the D1 reader. */
+export function searchText(title:string, subtitle:string, excerpt:string, text:string, tags: readonly string[]) {
+  return {
+    e: plainExcerpt(excerpt || text, SEARCH_LIMITS.excerptChars),
+    w: tools.stemsOf(`${title} ${subtitle} ${excerpt} ${text} ${tags.join(" ")}`, SEARCH_LIMITS.wordsPerEntry),
+  };
+}
 
 /** The label under a result's title, as the results list writes it (MinimalSearchResults mockup). */
 function sectionLabel(entry: PublishedEntry, sections: readonly SectionInfo[]): string {
@@ -49,8 +54,7 @@ export function searchIndexFile(entries: readonly PublishedEntry[], sections: re
     p: entry.path,
     s: sectionLabel(entry, sections),
     d: isDated(entry) ? formatDate(entry.publishedAt) : "",
-    e: excerptOf(entry),
-    w: tools.stemsOf(`${entry.title} ${entry.subtitle} ${entry.excerpt} ${entry.text} ${entry.tags.map((tag) => tag.name).join(" ")}`, SEARCH_LIMITS.wordsPerEntry),
+    ...searchText(entry.title, entry.subtitle, entry.excerpt, entry.text, entry.tags.map((tag) => tag.name)),
   });
   // The list of entries is the last field, so the text ends with the end of the list and of the index.
   const end = "]}";

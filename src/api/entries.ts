@@ -264,8 +264,9 @@ function nextWorkingCopy(session: Session, entry: EntryRow, body: Body, postSect
 
 /** Tags and category from the request; either one left out keeps its stored value. Posts, notes and projects take tags; only posts have a category. */
 async function nextLabels(db: D1Database, entry: EntryRow, body: Body): Promise<EntryLabels> {
-  const current = await entryLabels(db, entry.id);
   if (!TAGGED_TYPES.includes(entry.type)) return { tags: [], category: null };
+  const current = body.tags === undefined || (entry.type === "post" && body.category === undefined)
+    ? await entryLabels(db, entry.id) : { tags: [], category: null };
   const tags = body.tags === undefined ? current.tags : stringList(body, "tags", { maxItems: ENTRY_LIMITS.tagsPerPost, maxLength: 60 }).map((tag) => tag.trim()).filter(Boolean);
   if (entry.type !== "post") return { tags, category: null };
   const category = body.category === undefined ? current.category : body.category === null ? null : text(body, "category", { max: 60, optional: true }) || null;
@@ -294,10 +295,9 @@ async function projectKinds(context: ApiContext): Promise<Response> {
 async function saveEntry(context: ApiContext, params: Record<string, string>): Promise<Response> {
   const { session, entry } = await loadEditable(context, params.id);
   const body = asBody(await readJson(context.request, SAVE_BODY_BYTES));
-  const postSections = await postSectionPaths(context.env.DB);
+  const [postSections, labels] = await Promise.all([postSectionPaths(context.env.DB), nextLabels(context.env.DB, entry, body)]);
   const expectedVersion = int(body, "version", { min: 1, max: Number.MAX_SAFE_INTEGER }) ?? 0;
   const next = nextWorkingCopy(session, entry, body, postSections);
-  const labels = await nextLabels(context.env.DB, entry, body);
   if (next.slug !== entry.slug) {
     const check = await checkSlug(context.env.DB, next.slug, entry.id, context.adminPath);
     if (!check.ok) throw conflict(check.reason, { field: "slug", suggestion: check.suggestion });

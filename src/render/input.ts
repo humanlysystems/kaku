@@ -146,6 +146,7 @@ export interface StoredComment {
 }
 
 export interface BuildInput {
+  history?: { root: string; seq: number };
   remoteSearch?: boolean;
   appliedSeq: number;
   builtAt: string;

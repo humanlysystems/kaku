@@ -3,6 +3,7 @@
 // written; the Publisher applies them strictly in number order. See docs/design.md, "Building a site
 // version" and "Scheduling and undo".
 
+import { readerWrite } from "./reader-index";
 import { PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
 import { isoBefore, nowIso } from "../lib/time";
@@ -94,11 +95,23 @@ export interface RecordedOp {
  * Statements that record an operation and its job. With a guard, both rows are written only when the
  * guard holds, so a refused change records nothing. The idempotency key makes a repeated request a no-op.
  */
-export function recordOp(db: D1Database, op: SiteOp, idempotencyKey: string, userId: string | null, guard?: Guard): RecordedOp {
+export function recordOp(
+  db: D1Database,
+  op: SiteOp,
+  idempotencyKey: string,
+  userId: string | null,
+  guard?: Guard,
+  copy?: import("../render/input").PublicationData,
+  heldTagSlugs?: Record<string, string>,
+): RecordedOp {
   const now = nowIso();
   const where = guard ? `WHERE ${guard.sql}` : "WHERE 1";
   const statements = [
-    db.prepare(`INSERT INTO site_ops (kind, idempotency_key, payload_json, created_by, created_at) SELECT ?, ?, ?, ?, ? ${where} ON CONFLICT (idempotency_key) DO NOTHING`).bind(op.kind, idempotencyKey, JSON.stringify(op), userId, now, ...(guard?.binds ?? [])),
+    db
+      .prepare(
+        `INSERT INTO site_ops (kind, idempotency_key, payload_json, created_by, created_at) SELECT ?, ?, ?, ?, ? ${where} ON CONFLICT (idempotency_key) DO NOTHING`,
+      )
+      .bind(op.kind, idempotencyKey, JSON.stringify(op), userId, now, ...(guard?.binds ?? [])),
   ];
   const jobKind = JOB_KIND[op.kind];
   if (!jobKind) return { statements, jobId: null };
@@ -109,12 +122,21 @@ export function recordOp(db: D1Database, op: SiteOp, idempotencyKey: string, use
   const siteVersionId = op.kind === "make_live" ? op.siteVersionId : null;
   statements.push(
     db
-      .prepare(`INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ?${isShared ? ` AND ${NO_WAITING_JOB_OF_KIND}` : ""} ON CONFLICT (idempotency_key) DO NOTHING`)
+      .prepare(
+        `INSERT INTO publish_jobs (id, op_seq, idempotency_key, kind, entry_id, publication_id, site_version_id, status, created_at, updated_at) SELECT ?, seq, idempotency_key, ?, ?, ?, ?, 'waiting', ?, ? FROM site_ops WHERE idempotency_key = ?${isShared ? ` AND ${NO_WAITING_JOB_OF_KIND}` : ""} ON CONFLICT (idempotency_key) DO NOTHING`,
+      )
       .bind(jobId, jobKind, entryId, publicationId, siteVersionId, now, now, idempotencyKey, ...(isShared ? [op.kind] : [])),
   );
+  statements.push(...readerWrite(db, op, jobId, now, copy, heldTagSlugs, isShared ? idempotencyKey : undefined));
   if (op.kind === "make_live") {
     // Make live is a barrier: builds asked for before it are covered by it, not run on their own.
-    statements.push(db.prepare("UPDATE publish_jobs SET status = 'superseded', updated_at = ? WHERE status = 'waiting' AND op_seq < (SELECT seq FROM site_ops WHERE idempotency_key = ?)").bind(now, idempotencyKey));
+    statements.push(
+      db
+        .prepare(
+          "UPDATE publish_jobs SET status = 'superseded', updated_at = ? WHERE status = 'waiting' AND op_seq < (SELECT seq FROM site_ops WHERE idempotency_key = ?)",
+        )
+        .bind(now, idempotencyKey),
+    );
   }
   return { statements, jobId };
 }

@@ -129,7 +129,7 @@ async function checkUpload(context: ApiContext): Promise<Response> {
   const session = requireThemeOwner(context);
   if (!(await rateLimit(context.env, "upload", [{ ip: context.ip }, { email: session.user.email }]))) throw tooMany();
   if (Number(context.request.headers.get("Content-Length") ?? "0") > THEME_UPLOAD_LIMITS.zipBytes) throw badRequest(TOO_LARGE);
-  const zip = await readCapped(context.request.body, THEME_UPLOAD_LIMITS.zipBytes).catch((error: unknown) => {
+  const zip = await readCapped(context.request.body, THEME_UPLOAD_LIMITS.zipBytes, context.request.headers.get("Content-Length")).catch((error: unknown) => {
     throw error instanceof MediaError ? badRequest(error.message === "The upload was empty." ? "Choose a theme zip." : TOO_LARGE) : error;
   });
   // The zip may have taken a while to arrive: check the person and the 10 minutes again before storing anything.

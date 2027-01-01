@@ -273,8 +273,10 @@ export async function saveWorkingCopy(db: D1Database, entry: EntryRow, next: Wor
       .bind(randomId(), userId, meta.action, entry.id, meta.ipPrefix, meta.userAgent, now, entry.id, saveId),
     ...(meta.alongside?.(guard, [entry.id, saveId]) ?? []),
   ];
-  await db.batch(statements);
-  const saved = await db.prepare("SELECT version FROM entries WHERE id = ? AND save_id = ?").bind(entry.id, saveId).first<{ version: number }>();
+  // Read the receipt inside the same transaction. Another tab may save the next revision immediately.
+  const results = await db.batch<{ version: number }>([...statements,
+    db.prepare("SELECT version FROM entries WHERE id = ? AND save_id = ?").bind(entry.id, saveId)]);
+  const saved = results.at(-1)?.results[0];
   if (!saved && pathChanged) {
     // The claim insert ran before the guarded update; drop it if this entry did not end up there.
     await db.batch(releaseWorkingStatements(db, entry.id, newPath).slice(1));

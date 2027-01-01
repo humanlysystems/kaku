@@ -34,6 +34,7 @@ async function signIn(origin: string, email: string, role: "owner" | "editor"): 
 /** The site as its owner has it before a domain is connected. */
 async function startAt(origin: string): Promise<void> {
   await settleSite();
+  await env.DB.prepare("DELETE FROM reader_head").run();
   const { origin: _drawnAt, ...pointer } = (await (await env.MEDIA.get(POINTER_KEY))!.json()) as { origin?: string };
   await env.MEDIA.put(POINTER_KEY, JSON.stringify(pointer));
   forgetPointer();
@@ -134,6 +135,7 @@ it("still knows the address when a restored database lacks it", async () => {
 
 it("redirects www at once on a site updated from 1.2, and draws it once at the address its config names", async () => {
   await env.DB.prepare("DELETE FROM site_state WHERE key = ?").bind(ADDRESS_KEY).run();
+  await env.DB.prepare("DELETE FROM reader_head").run();
   const { origin: _drawnAt, ...older } = (await (await env.MEDIA.get(POINTER_KEY))!.json()) as { origin?: string };
   await env.MEDIA.put(POINTER_KEY, JSON.stringify(older));
   forgetPointer();

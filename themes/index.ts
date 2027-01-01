@@ -1,52 +1,75 @@
-// The bundled themes, compiled into the Worker. Each is in the template format, read from
-// ./bundled.generated.ts (written by scripts/build-themes.mjs), and sits behind the Theme interface.
-
-import type { ThemeName } from "../src/db/settings";
+// The menu uses only manifests. Design preparation needs asset paths and
+// font families. A single page adds just its template and referenced partials.
+import { MEMORY } from "../src/config";
+import { THEME_NAMES, type ThemeName } from "../src/db/settings";
+import { ByteCache } from "../src/lib/byte-cache";
+import { beginWork } from "../src/lib/workload";
 import type { Theme } from "../src/render/types";
+import type { ThemeBundle } from "../src/theme-format/compile";
+import type { TemplateName } from "../src/theme-format/schema";
 import { templateTheme } from "../src/theme-format/theme";
-import { BUNDLED_THEMES } from "./bundled.generated";
 
-const minimal = templateTheme(BUNDLED_THEMES.minimal);
-const night = templateTheme(BUNDLED_THEMES.night);
-const satori = templateTheme(BUNDLED_THEMES.satori);
-const iki = templateTheme(BUNDLED_THEMES.iki);
-const ma = templateTheme(BUNDLED_THEMES.ma);
-const wall = templateTheme(BUNDLED_THEMES["wall"]);
-const stage = templateTheme(BUNDLED_THEMES["stage"]);
-const frontPage = templateTheme(BUNDLED_THEMES["front-page"]);
-const gazette = templateTheme(BUNDLED_THEMES["gazette"]);
-const interview = templateTheme(BUNDLED_THEMES["interview"]);
-const journal = templateTheme(BUNDLED_THEMES["journal"]);
-const panel = templateTheme(BUNDLED_THEMES["panel"]);
-const reference = templateTheme(BUNDLED_THEMES["reference"]);
-const initial = templateTheme(BUNDLED_THEMES["initial"]);
-const rail = templateTheme(BUNDLED_THEMES["rail"]);
-const folio = templateTheme(BUNDLED_THEMES["folio"]);
-const quireTheme = templateTheme(BUNDLED_THEMES["quire"]);
-const mountTheme = templateTheme(BUNDLED_THEMES["mount"]);
-const folderTheme = templateTheme(BUNDLED_THEMES["folder"]);
-const trailTheme = templateTheme(BUNDLED_THEMES["trail"]);
-const postcardTheme = templateTheme(BUNDLED_THEMES["postcard"]);
-const silverTheme = templateTheme(BUNDLED_THEMES["silver"]);
-const leafTheme = templateTheme(BUNDLED_THEMES["leaf"]);
-const patchTheme = templateTheme(BUNDLED_THEMES["patch"]);
-const paneTheme = templateTheme(BUNDLED_THEMES["pane"]);
-const totemTheme = templateTheme(BUNDLED_THEMES["totem"]);
-const spreadTheme = templateTheme(BUNDLED_THEMES["spread"]);
-const marginTheme = templateTheme(BUNDLED_THEMES["margin"]);
-const deskTheme = templateTheme(BUNDLED_THEMES["desk"]);
-const duskTheme = templateTheme(BUNDLED_THEMES["dusk"]);
-const facetTheme = templateTheme(BUNDLED_THEMES["facet"]);
-const bylineTheme = templateTheme(BUNDLED_THEMES["byline"]);
-const squareTheme = templateTheme(BUNDLED_THEMES["square"]);
-const graphiteTheme = templateTheme(BUNDLED_THEMES["graphite"]);
-const tackTheme = templateTheme(BUNDLED_THEMES["tack"]);
-const indexTheme = templateTheme(BUNDLED_THEMES["index"]);
-const corridorTheme = templateTheme(BUNDLED_THEMES["corridor"]);
-const arcanaTheme = templateTheme(BUNDLED_THEMES["arcana"]);
-const dashlineTheme = templateTheme(BUNDLED_THEMES["dashline"]);
+interface Paths {
+  assets: Record<string, string>;
+  stylesheet: string;
+  families: string[];
+  source: string;
+}
+export type ThemeStyle = Pick<Theme, "manifest" | "assets" | "css">;
+type Metadata = Pick<ThemeBundle, "manifest" | "assets" | "scripts"> & { paths: Paths; bytes: number };
+type Program = Pick<ThemeBundle, "templates" | "partials"> & { bytes: number };
+const paths = new WeakMap<ThemeStyle, Paths>();
+const names = new WeakMap<ThemeStyle, ThemeName>();
+const metadata = new ByteCache<Metadata>(MEMORY.themeMetadata, 3, "metadataBytes");
+const loaded = new ByteCache<Theme>(MEMORY.themes, 4, "themesBytes");
+export const bundledPaths = (theme: ThemeStyle) => paths.get(theme);
+export const bundledName = (theme: ThemeStyle) => names.get(theme);
+export const isBundled = (name: string): name is ThemeName => THEME_NAMES.some(key => key === name);
 
-export const THEMES: Record<ThemeName, Theme> = { minimal, night, iki, ma, satori, wall, stage, "front-page": frontPage, gazette, interview, journal, panel, reference, initial, rail, folio, "index": indexTheme, "tack": tackTheme, "graphite": graphiteTheme, "square": squareTheme, "byline": bylineTheme, "facet": facetTheme, "dusk": duskTheme, "desk": deskTheme, "margin": marginTheme, "spread": spreadTheme, "totem": totemTheme, "pane": paneTheme, "patch": patchTheme, "leaf": leafTheme, "silver": silverTheme, "postcard": postcardTheme, "trail": trailTheme, "folder": folderTheme, "mount": mountTheme, "quire": quireTheme, "corridor": corridorTheme, "arcana": arcanaTheme, "dashline": dashlineTheme };
+async function asset(path: string) {
+  const { env } = await import("cloudflare:workers");
+  const response = await env.ASSETS.fetch("https://assets.invalid/_kaku/compiled/" + path);
+  if (!response.ok) throw Error("Missing compiled theme asset " + path);
+  return response;
+}
 
-/** The theme for a setting value; an unknown name falls back to Minimal rather than failing a build. */
-export const themeFor = (name: string): Theme => THEMES[name as ThemeName] ?? minimal;
+async function details(name: ThemeName) {
+  const known = metadata.get(name);
+  if (known) return known;
+  const response = await asset(name + ".json");
+  const data = await response.json<Metadata>();
+  metadata.set(name, data, data.bytes * 10 + 512);
+  return data;
+}
+
+function identify<T extends ThemeStyle>(theme: T, name: ThemeName, data: Metadata) {
+  names.set(theme, name);
+  paths.set(theme, data.paths);
+  return theme;
+}
+
+export async function bundledStyle(name: ThemeName, rawCss: boolean): Promise<ThemeStyle> {
+  const data = await details(name);
+  const css = rawCss ? await (await asset(name + "/source.css")).text() : "";
+  return identify({ manifest: data.manifest, assets: data.assets, css }, name, data);
+}
+
+export async function themeFor(requested: string, view?: TemplateName): Promise<Theme> {
+  const name = isBundled(requested) ? requested : "minimal";
+  const key = name + "/" + (view ?? "all");
+  const cached = loaded.get(key);
+  if (cached) return cached;
+  const end = beginWork("decode");
+  try {
+    const data = await details(name);
+    const response = await asset(key + ".json");
+    const program = await response.json<Program>();
+    const css = view ? "" : await (await asset(name + "/source.css")).text();
+    const theme = identify(templateTheme({ ...data, ...program, css }), name, data);
+    // Include a charge for metadata even if it outlives its catalogue entry.
+    loaded.set(key, theme, program.bytes * 12 + css.length * 2 + data.bytes * 10 + 512);
+    return theme;
+  } finally {
+    end?.();
+  }
+}

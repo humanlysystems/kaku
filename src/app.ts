@@ -1,3 +1,7 @@
+import { readerHead } from "./publisher/reader-index";
+import { requestRedraw } from "./publisher/serve";
+import { RENDERER_REVISION } from "../themes/revision.generated";
+import { serveReader } from "./publisher/reader";
 // Routes one request: Kaku's assets, the admin API, the admin app, media, or the public site.
 
 import { addressRedirect, atAddress, keepVisitedAddress } from "./address";
@@ -76,6 +80,32 @@ export async function handleRequest(request: Request, workerEnv: Env, ctx: Execu
   if (path.startsWith(UPLOADED_THEME_PREFIX)) return (await serveUploadedThemeFile(request, env, url.pathname)) ?? notFoundPage();
   const themeFile = await serveKnownThemeFile(request, env, path);
   if (themeFile) return themeFile;
+  let head;
+  try {
+    head = await readerHead(env.DB);
+  } catch (error) {
+    console.error("Reading the published revision failed", error);
+    return unavailable();
+  }
+  if (head) {
+    if (head.renderer !== RENDERER_REVISION) ctx.waitUntil(requestRedraw(env, head.revision));
+    const redirect = addressRedirect(url, head.origin);
+    if (redirect) return withHeaders(redirect, PUBLIC_HEADERS);
+    if (head.origin !== url.origin) ctx.waitUntil(keepVisitedAddress(workerEnv, url.origin, await livePointer(env)));
+    if (isUnderPath(path, head.admin)) return handleAdmin(request, env, ctx, url, head.admin, path);
+    const writing = mayShowTools(request);
+    const fresh = writing ? new Request(request) : request;
+    if (writing) fresh.headers.delete("If-None-Match");
+    try {
+      const page = await serveReader(fresh, env, ctx, path, head);
+      if (!writing) return page;
+      const entry = await env.DB.prepare("SELECT entry FROM reader_entries WHERE slot=? AND path=?").bind(head.slot, path).first<string>("entry");
+      return withWritingTools(request, env, page, path, head.admin, null, entry).catch(() => page);
+    } catch (error) {
+      console.error("Reading published page failed", error);
+      return unavailable();
+    }
+  }
   let live: LivePointer;
   try {
     live = await livePointer(env);

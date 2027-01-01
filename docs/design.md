@@ -27,7 +27,7 @@ The screen designs are in [design/](design/README.md).
 
 ## Architecture
 
-One Worker answers every request. Public pages come from pre-rendered files in R2; the admin and its API read and write D1. Public pages never read D1 once the first site version exists, so a database problem cannot take them down. A file under `/media` is checked against the library in D1, so that a trashed one is no longer served.
+One Worker answers public and admin requests. D1 holds drafts and the authoritative public revision separately. The Worker serves anonymous HTML from a revision-specific cache or renders it on demand. R2 holds assets and recovery records. A D1 outage can interrupt public requests. Media requests also check the library in D1 so trashed files stop serving.
 
 ```mermaid
 flowchart LR
@@ -45,22 +45,23 @@ flowchart LR
   visitor --> public
   cron --> renderer
   owner --> api
-  public == reads ==> r2
+  public == revision and published rows ==> d1
+  public -- assets and legacy pages --> r2
   renderer -- writes on publish --> r2
   renderer --> d1
   api --> d1
   api --> services
 ```
 
-The Worker serves anonymous pages from a frozen release in R2. Media availability, signed-in writing controls and form submissions use D1.
+The Publisher advances the archive independently. The public site can be ahead of its latest saved version.
 
 | Part | Cloudflare product | What it does |
 | --- | --- | --- |
 | `kaku` Worker | Workers (TypeScript) | Serves public pages, `/media/*`, `/ctrl` and `/ctrl/api/*` |
 | Admin app | Workers static assets | The `/ctrl` screens: plain TypeScript and CSS built with Vite, no framework |
 | `<site>-db` | D1 | Posts, pages, projects, published copies, site version history, users, sessions, messages, redirects, audit log |
-| `<site>-media` | R2 | Uploaded images, every site version’s pages, and the live pointer |
-| `Publisher` | Durable Object (SQLite) | Builds site versions one at a time and switches the live pointer |
+| `<site>-media` | R2 | Uploaded images, immutable assets, recovery records and the archive pointer |
+| `Publisher` | Durable Object (SQLite) | Records backups, applies bulk operations and coordinates index conversion |
 | Publish, mail and checks queues | Queues | Hand a publish or rebuild job to the Publisher when the request could not, send mail, and run the spam checks, translations and imports, with retries |
 | `Limiter` | Durable Object (SQLite) | Rate limits for sign-in, codes, the public forms, uploads, publishing, previews, AI and email changes |
 | Sign-in and contact mail | Email Service (`send_email`) | Sign-in codes, invites, notices of a new device or a changed email, and notices of contact messages and waiting comments |
@@ -80,14 +81,14 @@ Each release names a complete public site. The active release changes in one con
 | `site/inputs/<id>.json` | Build input or the content ID and presentation overrides used for recovery |
 | `site/versions/<id>.json` | Route index or the content ID, selected design and immutable collection directory |
 | `site/discovery/<id>.json` | Optional release-specific feeds and cached discovery files |
-| `site/live.json` | Active generation, release, content root, renderer revision, applied operation sequence, address and admin path |
+| `site/live.json` | Archived generation, release, content root, renderer revision, applied operation sequence, address and admin path |
 
 ### A visitor’s request
 
-1. Read the current pointer. Pin that release for the response.
-2. Resolve its index and the route file containing the URL. Release indexes and immutable data share a bounded in-memory cache.
-3. For a page, use cached anonymous HTML or render its window of entries from frozen packs. Static pages and immutable files stream from R2. The browser revalidates page HTML using an ETag.
-4. For an unmatched address, check redirects and retained theme files, then serve the release’s own 404.
+1. Read the public revision, admin path, address, theme and menus from the singleton `reader_head` in D1. During first conversion the previous release still serves from R2.
+2. For an anonymous page, check the cache for this site, renderer, revision and path. On a miss, resolve the route and bounded page window from `reader_entries` and `reader_members`. Only published copies supply text.
+3. Recheck the revision after rendering. If it changed, retry before returning or caching the result. Browsers revalidate HTML using an ETag. Apply signed-in tools to a private response afterwards.
+4. For an unmatched address check redirects and retained theme files, then serve the theme’s 404.
 
 ### Drafts never reach visitors
 
@@ -97,18 +98,11 @@ Each release names a complete public site. The active release changes in one con
 
 ### Building a site version
 
-One `Publisher` Durable Object per site builds site versions one at a time. Every change to what is published (publish, unpublish, schedule, Make live, the order of the projects, the alt text of a picture in use, and changes to menus and settings) is recorded in the same D1 transaction as a numbered site\_ops row holding the complete change, which never changes afterwards. Only the Publisher writes what visitors get, meaning each entry’s published publication and the published menus, settings and redirects, which are kept apart from the admin’s own copies. It applies operations strictly in number order, moving an applied\_seq watermark in the same batch as each one, and an operation whose number is not the next one does nothing, so applying one twice is harmless. Only one runner works at a time: the Publisher holds a single phase record (idle, building, switching or cleaning) with a runner id and a lease, changes it in one storage transaction, and re-checks the runner id between its steps, always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there. Clean-up records each deletion in the Publisher’s storage before sending it, and no build may start or take over while a sent deletion is unresolved. A deletion ends in one of two recorded states: done, when R2 answers that very request, or retired. If a deletion times out, fails or is retried, or the Publisher restarts and finds a deletion sent with no recorded answer, the object name is retired for good, whatever a later check shows. Either state releases the build gate; a page with that content is written under a new key generation instead, so no late deletion can ever hit a live object.
+Each ordinary publish, edit or withdrawal changes public rows and the revision inside its guarded transaction. SQLite triggers maintain list counts, membership and full-text search. Title, appearance and menu edits update the head without scanning posts. A pending bulk operation prevents later changes overtaking it.
 
-1. The request that recorded the job wakes the Publisher, which sets its alarm for the run. If that call fails, the Queue delivers the job and retries. Jobs that wait together are built as one site version, and a job that arrives during a build gets the next run, before any clean-up. Publish and Make live wait up to 2.5 seconds for their job, and their answer says whether visitors have the change; the admin says “Published.” only then, and otherwise adds that the site updates in a moment. The D1 row is the record, not the message: every 5 minutes the Cron Trigger re-sends jobs still waiting after 2 minutes and jobs whose build lease has run out, so a lost send, a crash or an expired message loses nothing. Each operation (publish, unpublish, rebuild, Make live) has its own idempotency key. The live pointer names the renderer that drew the site: a hash of the source files that draw pages, bundled themes included. After an update that changes any of them, the first visit to a page finds another renderer there and asks for one rebuild beside its answer, so theme and page changes reach visitors without a publish; that visitor gets the stored page, and no draft is published. At most 3 such rebuilds are recorded in 10 minutes, so two versions of Kaku answering side by side do not redraw each other’s pages without end.
-2. Resolve all operations since the live release. Presentation and title changes can reuse the content directory. A post change replaces the affected leaves of the article, path, list and search indexes. Large or incompatible batches, structural changes and renderer updates use a new snapshot.
-3. Store immutable changes, verify the pending presentation and save its recovery input. A version refers directly to its content root. The publisher records the sequences at which changed copies enter and leave the site, so cleanup protects each version that still uses them.
-4. Prepare the activation record and save it in the Publisher before switching. The Worker can recover an interrupted switch by comparing the recorded activation with the R2 pointer.
-5. It replaces `site/live.json` with a conditional write that only succeeds if the live site version is still the one it started from.
-6. The pointer holds a generation number, the site version and an activation id, and the switch is an R2 write conditioned on the old pointer’s ETag. R2 returns nothing rather than throwing when that condition fails; the build is then redone against the new live site version. The Publisher records the activation in its own storage, then marks the jobs and site version in D1. If a step fails before the switch, the live site is untouched; if D1 fails after it, the Publisher brings D1 in line with the pointer on its next run. A failed job is tried again by the Publisher’s own alarm, after 1, 2, 5, 15, 60 and 240 minutes. A change somebody saved is tried 3 times and the rebuild after an update 7 times; then the job shows on the Dashboard as failed, with the error and Retry. The first build writes the first pointer. Activating any site version, an old one included, always takes a new generation number.
+The Publisher Durable Object serialises background jobs. A queue and alarms retry interrupted work. For a first conversion, bulk restore or other change requiring a fresh index, the Publisher fills a private slot in batches using a durable cursor. It records its intended activation before conditionally updating the R2 archive pointer, then marks the version in D1 and switches the reader slot in one batch. An older job cannot overwrite a more recent public revision. Retired slots are reclaimed in batches.
 
-After activation, a queue consumer prepares feeds and discovery files for the current version. The scheduled dispatcher retries unfinished work. A delayed job cannot write another release's files. A request with no cached file reads the matching release directly.
-
-A failed activation leaves the last complete release visible. A missing data pack on a cache miss yields a temporary failure and requests repair.
+For larger versions the archive keeps settings and references a D1 history root. Publication intervals identify the immutable copies visible at a sequence. Retention protects the root and its copies while kept versions refer to them. Previous R2 formats remain readable during migration and history recovery. See [publishing and recovery](kaku-2.md) for operating details.
 
 ### What each change alters
 
@@ -230,7 +224,7 @@ Each site has its own R2 bucket, and inside it each kind of file has its own pre
 | `media/library/` | Uploads made in Media, not tied to an entry | `media/library/2026-12/flags-0f6a…c2.jpg` |
 | `site/objects/` | Rendered pages and files, named by their content hash | `site/objects/9f2c…e1` |
 | `site/versions/` | Each site version’s index of its route files | `site/versions/4b7d…09.json` |
-| `site/live.json` | Which site version visitors see | One small file |
+| `site/live.json` | Latest archived version and legacy routing | One small file |
 
 - **Sizes.** The browser uploads the original, then 2000, 1200 and 600 px wide WebP copies of it, each only where the original is wider, so no paid image service is needed, and themes use `srcset`. The server does not rely on them: it reads each image’s size from its header, and if the copies are missing the original is served.
 - **Where a photo was taken.** The public file never says it. When a JPEG, PNG, WebP or AVIF holds a GPS position, the server blanks it, stores that file for visitors, and keeps the upload beside it as `<key>.original`, an address the site does not serve. Only signed-in people reach that one, with Download original in Media. A photo without a position is stored once. A PDF is stored as it came in.

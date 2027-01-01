@@ -110,12 +110,28 @@ const entryName = (entry: ExportEntry): string => `${entry.type}s/${entry.slug}`
 const COMMENTS_SQL = `SELECT id, parent_id AS replyTo, CASE status WHEN 'deleted' THEN '' ELSE name END AS name,
          CASE status WHEN 'deleted' THEN NULL ELSE email END AS email, CASE status WHEN 'deleted' THEN '' ELSE body END AS text,
          status, created_at AS createdAt
-  FROM comments WHERE entry_id = ? ORDER BY created_at, id`;
+  FROM comments WHERE entry_id = ? AND (created_at,id) > (?,?) ORDER BY created_at, id LIMIT 48`;
 
 async function writeComments(env: Env, zip: ZipWriter, entry: ExportEntry): Promise<void> {
-  const { results: comments } = await env.DB.prepare(COMMENTS_SQL).bind(entry.id).all<ExportComment>();
   const { type, title, public_path: path } = entry;
-  await zip.add(`comments/${entryName(entry)}.json`, new TextEncoder().encode(`${JSON.stringify({ entry: { type, title, path }, comments }, null, 2)}\n`));
+  const encoder = new TextEncoder();
+  let date = "", id = "";
+  await zip.add(`comments/${entryName(entry)}.json`,new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(encoder.encode('{"entry":'+JSON.stringify({type,title,path})+',"comments":[')); },
+    async pull(controller) {
+      const rows = await env.DB.prepare(COMMENTS_SQL).bind(entry.id,date,id).all<ExportComment>();
+      if (rows.results.length) {
+        controller.enqueue(encoder.encode((id ? "," : "")+JSON.stringify(rows.results).slice(1,-1)));
+        const last = rows.results.at(-1)!;
+        date = last.createdAt;
+        id = last.id;
+      }
+      if (rows.results.length < 48) {
+        controller.enqueue(encoder.encode("]}\n"));
+        controller.close();
+      }
+    },
+  }));
 }
 
 async function writeEntries(env: Env, zip: ZipWriter, checkAllowed: CheckAllowed): Promise<void> {
@@ -123,12 +139,15 @@ async function writeEntries(env: Env, zip: ZipWriter, checkAllowed: CheckAllowed
   let after = "";
   for (;;) {
     const { results } = await env.DB.prepare(
-      `SELECT e.id, e.type, e.status, e.slug, e.public_path, e.section, e.title, e.subtitle, e.excerpt, e.body_json, e.fields_json, e.seo_title, e.seo_description, e.preview_title, e.preview_description, e.pinned,
+      `WITH candidates AS (SELECT e.id,length(CAST(e.body_json AS BLOB))+length(CAST(e.fields_json AS BLOB)) size
+          FROM entries e WHERE e.deleted_at IS NULL AND NOT ${neverSavedSql("e")} AND e.id > ? ORDER BY e.id LIMIT ?),
+        sized AS (SELECT id,row_number() OVER (ORDER BY id) n,sum(size) OVER (ORDER BY id) bytes FROM candidates)
+       SELECT e.id, e.type, e.status, e.slug, e.public_path, e.section, e.title, e.subtitle, e.excerpt, e.body_json, e.fields_json, e.seo_title, e.seo_description, e.preview_title, e.preview_description, e.pinned,
               (SELECT name FROM users WHERE id = e.created_by) AS author, m.r2_key AS cover_key, e.published_at, e.scheduled_for, e.created_at, e.updated_at,
               COALESCE((SELECT json_group_array(json_object('kind', t.kind, 'name', t.name)) FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id), '[]') AS labels_json,
               EXISTS (SELECT 1 FROM comments c WHERE c.entry_id = e.id) AS has_comments
        FROM entries e LEFT JOIN media m ON m.id = e.cover_media_id
-       WHERE e.deleted_at IS NULL AND NOT ${neverSavedSql("e")} AND e.id > ? ORDER BY e.id LIMIT ?`,
+       WHERE e.id IN (SELECT id FROM sized WHERE n=1 OR bytes<=262144) ORDER BY e.id`,
     )
       .bind(after, ENTRY_PAGE)
       .all<ExportEntry>();
@@ -137,7 +156,7 @@ async function writeEntries(env: Env, zip: ZipWriter, checkAllowed: CheckAllowed
       await zip.add(`entries/${entryName(entry)}.html`, encoder.encode(entryPage(entry)), new Date(entry.updated_at));
       if (entry.has_comments) await writeComments(env, zip, entry);
     }
-    if (results.length < ENTRY_PAGE) return;
+    if (!results.length) return;
     after = results[results.length - 1]!.id;
   }
 }
@@ -170,7 +189,20 @@ async function writeMedia(env: Env, zip: ZipWriter, checkAllowed: CheckAllowed):
  * broken archive, so the log records the stage reached and how much was written.
  */
 export async function writeArchive(env: Env, writer: WritableStreamDefaultWriter<Uint8Array>, checkAllowed: CheckAllowed): Promise<void> {
-  const zip = new ZipWriter(writer);
+  const download = crypto.randomUUID();
+  let spilled = false;
+  const zip = new ZipWriter(writer, 0, {
+    async put(part, bytes) {
+      spilled = true;
+      await env.DB.prepare("INSERT INTO export_directory(download,part,header) VALUES(?,?,?)").bind(download,part,bytes).run();
+    },
+    async get(part) {
+      await checkAllowed();
+      const row = await env.DB.prepare("SELECT header FROM export_directory WHERE download=? AND part=?").bind(download,part).first<{header:number[] | ArrayBuffer}>();
+      if (!row) throw Error("Missing export directory block");
+      return new Uint8Array(row.header);
+    },
+  });
   // Every write reports the end of the stream already.
   writer.closed.catch(() => undefined);
   let stage = "settings";
@@ -193,6 +225,8 @@ export async function writeArchive(env: Env, writer: WritableStreamDefaultWriter
     );
     // A cancelled download has already errored the stream, so aborting it again can throw too.
     await writer.abort(error).catch(() => undefined);
+  } finally {
+    if (spilled) await env.DB.prepare("DELETE FROM export_directory WHERE download=?").bind(download).run();
   }
 }
 

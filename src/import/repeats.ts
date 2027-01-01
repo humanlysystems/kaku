@@ -63,7 +63,17 @@ async function sameTitles(db: D1Database, items: readonly ImportedItem[], recogn
     const row = last.get(seq);
     if (!row) return [];
     const { kind, title, status, date } = item;
-    return [{ seq, kind, title, status, date, comments: kind === "post" ? item.comments.length : 0, here: { entryId: row.id, title: row.title, isDraft: row.is_draft === 1, importedAt: row.created_at } }];
+    return [
+      {
+        seq,
+        kind,
+        title,
+        status,
+        date,
+        comments: kind === "post" ? item.comments.length : 0,
+        here: { entryId: row.id, title: row.title, isDraft: row.is_draft === 1, importedAt: row.created_at },
+      },
+    ];
   });
 }
 
@@ -73,21 +83,41 @@ async function sameTitles(db: D1Database, items: readonly ImportedItem[], recogn
  * identities were stored are recognised by title and original date.
  */
 export async function withoutEarlierImports(db: D1Database, parsed: ParsedExport): Promise<NewItems> {
-  const refs = await Promise.all(parsed.items.map((item) => sourceRef(parsed, item)));
-  const wanted = JSON.stringify(parsed.items.map((item, index) => ({ index, ref: refs[index], kind: item.kind, title: item.title || "(untitled)", date: item.date })));
-  const { results } = await db
-    .prepare(
-      `WITH wanted AS (SELECT value ->> 'index' AS at, value ->> 'ref' AS ref, value ->> 'kind' AS kind, value ->> 'title' AS title, value ->> 'date' AS date FROM json_each(?))
+  const refs: string[] = [];
+  for (let i = 0; i < parsed.items.length; i += 32) {
+    refs.push(...(await Promise.all(parsed.items.slice(i, i + 32).map((item) => sourceRef(parsed, item)))));
+  }
+  const results: { at: number; id: string; path: string }[] = [];
+  for (let start = 0; start < parsed.items.length; start += 64) {
+    const wanted = JSON.stringify(
+      parsed.items
+        .slice(start, start + 64)
+        .map((item, index) => ({ index: start + index, ref: refs[start + index], kind: item.kind, title: item.title || "(untitled)", date: item.date })),
+    );
+    const batch = await db
+      .prepare(
+        `WITH wanted AS (SELECT value ->> 'index' AS at, value ->> 'ref' AS ref, value ->> 'kind' AS kind, value ->> 'title' AS title, value ->> 'date' AS date FROM json_each(?))
        SELECT w.at, e.id, e.public_path AS path FROM wanted w JOIN import_items i ON i.source_ref = w.ref JOIN entries e ON e.id = i.entry_id WHERE i.added = 1 AND e.deleted_at IS NULL
        UNION
        SELECT w.at, e.id, e.public_path AS path FROM wanted w JOIN import_items i ON i.kind = w.kind AND i.title = w.title JOIN entries e ON e.id = i.entry_id
        WHERE i.source_ref IS NULL AND i.added = 1 AND e.deleted_at IS NULL AND e.published_at = w.date`,
-    )
-    .bind(wanted)
-    .all<{ at: number; id: string; path: string }>();
+      )
+      .bind(wanted)
+      .all<{ at: number; id: string; path: string }>();
+    results.push(...batch.results);
+  }
   const here = new Map(results.map((row) => [Number(row.at), row.path]));
   if (here.size === 0) return { parsed, refs, alreadyHere: [], mayBeHere: await sameTitles(db, parsed.items, []) };
   const items = parsed.items.filter((_, index) => !here.has(index));
   const menu = parsed.menu?.map((link) => relinked(link, parsed.items, items, here));
-  return { parsed: { ...parsed, items, ...(menu ? { menu } : {}) }, refs: refs.filter((_, index) => !here.has(index)), alreadyHere: parsed.items.filter((_, index) => here.has(index)).map((item) => item.title), mayBeHere: await sameTitles(db, items, results.map((row) => row.id)) };
+  return {
+    parsed: { ...parsed, items, ...(menu ? { menu } : {}) },
+    refs: refs.filter((_, index) => !here.has(index)),
+    alreadyHere: parsed.items.filter((_, index) => here.has(index)).map((item) => item.title),
+    mayBeHere: await sameTitles(
+      db,
+      items,
+      results.map((row) => row.id),
+    ),
+  };
 }

@@ -35,9 +35,13 @@ export async function isInLibrary(db: D1Database, mediaId: string): Promise<bool
 }
 
 /** Reads a request body up to the size limit, counting bytes as they stream in. */
-export async function readCapped(body: ReadableStream<Uint8Array> | null, maxBytes: number = MEDIA_LIMITS.maxBytes): Promise<Uint8Array> {
+export async function readCapped(body: ReadableStream<Uint8Array> | null, maxBytes: number = MEDIA_LIMITS.maxBytes, length: string | null = null): Promise<Uint8Array> {
   if (!body) throw new MediaError("The upload was empty.");
   const reader = body.getReader();
+  // A trusted limit, never a trusted Content-Length. A mismatch switches to
+  // the counted path without dropping the prefix or accepting extra bytes.
+  const declared = Number(length);
+  let buffer = Number.isSafeInteger(declared) && declared > 0 && declared <= maxBytes ? new Uint8Array(declared) : null;
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -48,9 +52,16 @@ export async function readCapped(body: ReadableStream<Uint8Array> | null, maxByt
       await reader.cancel();
       throw new MediaError(`Files may be at most ${Math.round(maxBytes / 1024 / 1024)} MB.`);
     }
-    chunks.push(value);
+    if (buffer && total <= buffer.length) buffer.set(value, total - value.length);
+    else {
+      if (buffer) chunks.push(buffer.subarray(0,total - value.length));
+      buffer = null;
+      chunks.push(value);
+    }
   }
   if (total === 0) throw new MediaError("The upload was empty.");
+  if (buffer) return buffer.subarray(0,total);
+  if (chunks.length === 1) return chunks[0]!;
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) bytes.set(chunk, offset), (offset += chunk.byteLength);

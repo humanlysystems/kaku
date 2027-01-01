@@ -15,7 +15,7 @@ import { isUnderPath, normalizePath, PathError } from "../../src/lib/paths";
 import { nowIso } from "../../src/lib/time";
 import { forgetPointer, livePointer } from "../../src/publisher/pointer";
 import { forgetSite } from "../../src/publisher/serve";
-import { SCHEMA } from "../.build/schema";
+import { ensureSchema } from "./schema";
 import { withBar } from "./bar";
 import { THEME_PREVIEW_SEGMENT } from "../../src/admin/preview";
 import { PLAYGROUND, type PlaygroundEnv } from "./env";
@@ -88,7 +88,6 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     this.kv.put(ENDS_AT, Date.now() + PLAYGROUND.lifeMs);
     await this.setNextAlarm();
     try {
-      this.ctx.storage.sql.exec(SCHEMA);
       this.ctx.storage.sql.exec(OBJECTS_TABLE);
       this.kv.put<CopySecrets>(SECRETS, { hash: randomToken(), session: "" });
       const site = this.siteEnv();
@@ -207,6 +206,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
    */
   private siteEnv(): Env {
     if (this.site) return this.site;
+    ensureSchema(this.ctx.storage);
     const { ASSETS, SITE_HOST, SITE_ORIGIN } = this.env;
     const site = {
       ASSETS,

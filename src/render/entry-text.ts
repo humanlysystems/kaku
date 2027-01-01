@@ -9,10 +9,10 @@
 import { TEXT_LIMITS } from "../config";
 import { photoSources, readBody } from "../content/body";
 import { noteLabel } from "../content/note";
-import { renderStoredBody, type RenderedBody } from "./body";
+import { renderBody, type RenderedBody } from "./body";
 import type { MediaInfo, PublicationData, PublicSupportLink } from "./input";
 import type { MediaRef } from "./types";
-import { videosInStoredBody, type VideoServices } from "./videos";
+import { videosInBody, type VideoServices } from "./videos";
 
 /** What a text says about its entry. It follows from the text alone, so it holds for as long as the published copy does. */
 export interface TextFacts extends Pick<RenderedBody, "onlyPhotos" | "readingMinutes" | "contents"> {
@@ -87,11 +87,11 @@ export class EntryTexts {
   }
 
   /** The entry's text as HTML and as plain words. */
-  bodyOf(copy: Copy): RenderedBody {
+  bodyOf(copy: Copy, parsed?: ReturnType<typeof readBody>): RenderedBody {
     const known = this.drawn.get(copy.publicationId);
     let drawn = known;
     if (!drawn) {
-      const { result, reads } = this.watch(() => renderStoredBody(copy.body_json, this.picture, this.support, { copyButtons: copy.type === "note" }));
+      const { result, reads } = this.watch(() => renderBody(parsed ?? readBody(copy.body_json), this.picture, this.support, { copyButtons: copy.type === "note" }));
       drawn = { body: result, reads };
     }
     for (const read of drawn.reads) this.note(read);
@@ -110,9 +110,9 @@ export class EntryTexts {
   factsOf(copy: Copy): TextFacts {
     const known = this.knownFacts(copy);
     if (known) return known;
-    const { result: body } = this.watch(() => this.bodyOf(copy));
     const doc = readBody(copy.body_json);
-    const facts: TextFacts = { onlyPhotos: body.onlyPhotos, readingMinutes: body.readingMinutes, contents: body.contents, photos: photoSources(doc), noteTitle: copy.type === "note" ? noteLabel(doc) : "", videos: videosInStoredBody(copy.body_json) };
+    const { result: body } = this.watch(() => this.bodyOf(copy, doc));
+    const facts: TextFacts = { onlyPhotos: body.onlyPhotos, readingMinutes: body.readingMinutes, contents: body.contents, photos: photoSources(doc), noteTitle: copy.type === "note" ? noteLabel(doc) : "", videos: videosInBody(doc) };
     if (this.isMissing(copy)) return facts;
     this.facts.set(copy.publicationId, facts);
     this.store?.keepFacts(copy.publicationId, facts);

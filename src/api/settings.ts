@@ -17,6 +17,7 @@ import { redirectRoutes } from "./redirects";
 import { DEFAULT_FEED_ITEMS, FEED_ITEM_CHOICES, MENU_LIMITS, NOTE_LIMITS, RESERVED_PATH_PREFIXES, SESSION } from "../config";
 import { warmHome } from "../publisher/serve";
 import { appearanceChange, menusChange, settingsChange } from "../publisher/site-changes";
+import { readerHead, visible } from "../publisher/reader-index";
 import { publisherStub, sendJob, sendJobAndWait } from "../publisher/ops";
 import { appearanceStyles } from "./appearance-styles";
 import { DEVICE_FONTS, isKakuFont, KAKU_FONTS } from "../fonts/catalogue";
@@ -442,7 +443,11 @@ async function readAll(context: ApiContext): Promise<Response> {
   // What the policy covers comes from the code that writes it, so the Privacy tab never guesses.
   let policyCovers;
   if (new URL(context.request.url).searchParams.get("policy") !== "0") {
-    const videos = mergeVideos(publishedVideos(await publicationsWithVideoLinks(context.env.DB)), videosInBody(bodyFromText(settings.privacy.ownText)));
+    const live = await readerHead(context.env.DB);
+    const videos = mergeVideos(
+      live ? { youtube: !!(live.videos & 1), vimeo: !!(live.videos & 2) } : publishedVideos(await publicationsWithVideoLinks(context.env.DB)),
+      videosInBody(bodyFromText(settings.privacy.ownText)),
+    );
     const facts = policyFacts({ ...settings, email: publicEmailSettings(settings.email), integrations: publicIntegrationSettings(settings.integrations) });
     policyCovers = { ...facts, videos: videos.youtube || videos.vimeo };
   }
@@ -565,8 +570,8 @@ async function saveGroup(context: ApiContext, params: Record<string, string>): P
     await refuseMissingPicture(context.env.DB, picture);
     throw error;
   }
-  await sendJob(context.env, change.jobId);
-  return json({ settings: value, job: change.jobId });
+  context.ctx.waitUntil(sendJob(context.env, change.jobId));
+  return json({ settings: value, job: change.jobId, live: await visible(context.env.DB, change.jobId) });
 }
 
 /**
@@ -677,13 +682,12 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   const session = requireCapability(context, "menus_theme");
   const db = context.env.DB;
   const { sections: sentSections, menus: sentMenus, ...sent } = asBody(await readJson(context.request, SETTINGS_BODY_BYTES));
-  const held = await holdSettings(db, "appearance");
-  const [uploadedFonts, heldManifest] = await Promise.all([uploadedFontFamilies(db), manifestForKey(db, held.value.theme)]);
+  const [held, uploadedFonts, heldReading] = await Promise.all([holdSettings(db, "appearance"), uploadedFontFamilies(db), holdSettings(db, "reading")]);
+  const heldManifest = await manifestForKey(db, held.value.theme);
   const value = await appearance(overStored(sent, withFittingStyles(held.value, heldManifest, uploadedFonts)), uploadedFonts, db);
   const manifest = await manifestForKey(db, value.theme);
   // A theme change also moves the section layouts, and a home page the owner never changed, in the same
   // save. What the owner chose in the theme being left is kept for when they return to it.
-  const heldReading = await holdSettings(db, "reading");
   const reading = heldReading.value;
   const switched = held.value.theme !== value.theme;
   const inTheme = switched ? readingInTheme(reading, { from: heldManifest, to: manifest, kept: (await readThemeChoices(db))[themeChoicesKey(value.theme)] }) : reading;
@@ -697,9 +701,13 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
   // Preserve the first explicit selection for the setup guide. After that a
   // duplicate click joins the outstanding update, or confirms the current one.
   if (held.stored && !readingChanged && sameValue(value, held.value) && menus.every((menu) => sameValue(menu.items, JSON.parse(menu.stored ?? "[]")))) {
-    const last = await db.prepare(`SELECT j.id, j.status, v.applied_seq >= j.op_seq AS visible
+    const last = await db
+      .prepare(
+        `SELECT j.id, j.status, COALESCE((SELECT seq FROM reader_head WHERE id=1),v.applied_seq) >= j.op_seq AS visible
       FROM publish_jobs j LEFT JOIN site_versions v ON v.status = 'live'
-      WHERE j.status != 'superseded' ORDER BY j.op_seq DESC LIMIT 1`).first<{ id: string; status: string; visible: number }>();
+      WHERE j.status != 'superseded' ORDER BY j.op_seq DESC LIMIT 1`,
+      )
+      .first<{ id: string; status: string; visible: number }>();
     if (last?.visible || last?.status === "building" || last?.status === "waiting") {
       return json({ ...saved, ...await menuFeedback(), live: !!last.visible, job: last.visible ? null : last.id });
     }
@@ -726,8 +734,10 @@ async function saveAppearance(context: ApiContext): Promise<Response> {
     await refuseRemovedFont(db, error, value, chosenUploads);
     throw error;
   }
-  const live = await sendJobAndWait(context.env, change.jobId);
-  if (live) context.ctx.waitUntil(warmHome(context.env, context.ctx));
+  const immediate = await visible(context.env.DB, change.jobId);
+  if (immediate) context.ctx.waitUntil(sendJob(context.env, change.jobId));
+  const live = immediate || await sendJobAndWait(context.env, change.jobId);
+  if (live && !immediate) context.ctx.waitUntil(warmHome(context.env, context.ctx));
   return json({ ...saved, ...await menuFeedback(), live, job: change.jobId });
 }
 
@@ -745,7 +755,9 @@ async function saveLayouts(context: ApiContext): Promise<Response> {
     ...change.statements,
     auditFor(context, { action: "layouts_saved", target: "reading", outcome: "done" }),
   ]);
-  const live = await sendJobAndWait(context.env, change.jobId);
+  const immediate = await visible(context.env.DB, change.jobId);
+  if (immediate) context.ctx.waitUntil(sendJob(context.env, change.jobId));
+  const live = immediate || await sendJobAndWait(context.env, change.jobId);
   return json({ sections, live, job: change.jobId });
 }
 
@@ -816,7 +828,9 @@ async function saveMenu(context: ApiContext, params: Record<string, string>): Pr
     ...change.statements,
     auditFor(context, { action: "menu_saved", target: location, outcome: "done" }),
   ]);
-  const live = await sendJobAndWait(context.env, change.jobId);
+  const immediate = await visible(context.env.DB, change.jobId);
+  if (immediate) context.ctx.waitUntil(sendJob(context.env, change.jobId));
+  const live = immediate || await sendJobAndWait(context.env, change.jobId);
   return json({ items, live, job: change.jobId });
 }
 

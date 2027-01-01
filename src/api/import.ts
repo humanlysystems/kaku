@@ -54,7 +54,7 @@ async function upload(context: ApiContext): Promise<Response> {
   if (declared > IMPORT_LIMITS.fileBytes) throw badRequest(capMessage);
   const running = await context.env.DB.prepare(`SELECT 1 FROM imports WHERE status IN ('running', 'stopping') LIMIT 1`).first();
   if (running) throw conflict("An import is already running. Wait until it finishes, or stop it, before importing another file.");
-  const bytes = await readCapped(context.request.body, IMPORT_LIMITS.fileBytes).catch((error: unknown) => {
+  const bytes = await readCapped(context.request.body, IMPORT_LIMITS.fileBytes, context.request.headers.get("Content-Length")).catch((error: unknown) => {
     throw error instanceof MediaError ? badRequest(error.message === "The upload was empty." ? "The file was empty." : capMessage) : error;
   });
   await requireStillSignedIn(context);
@@ -83,13 +83,15 @@ async function upload(context: ApiContext): Promise<Response> {
   for (const old of replaced) await forgetReadyImport(context.env, old.id);
   const statements = [
     db.prepare("INSERT INTO imports (id, source, file_name, file_bytes, status, found_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'ready', ?, ?, ?, ?)").bind(id, source, fileName, bytes.byteLength, JSON.stringify(found), session.user.id, now, now),
-    ...prepared.items.map((item, seq) =>
-      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted, photo_wall, source_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null, item.photoWall ? 1 : 0, fresh.refs[seq] ?? null),
-    ),
-    auditFor(context, { action: "import_uploaded", target: id, outcome: "done" }),
   ];
-  // D1 takes a limited number of statements per batch; items go in slices of a hundred.
-  for (let start = 0; start < statements.length; start += 100) await db.batch(statements.slice(start, start + 100));
+  for (const [seq,item] of prepared.items.entries()) {
+    statements.push(
+      db.prepare("INSERT INTO import_items (import_id, seq, kind, title, old_paths_json, changed, unreadable, drafted, photo_wall, source_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, seq, item.kind, item.title || "(untitled)", JSON.stringify(item.oldPaths), item.changed ? 1 : 0, item.unreadable ? 1 : 0, item.drafted ?? null, item.photoWall ? 1 : 0, fresh.refs[seq] ?? null),
+    );
+    if (statements.length === 100) await db.batch(statements.splice(0));
+  }
+  statements.push(auditFor(context, { action: "import_uploaded", target: id, outcome: "done" }));
+  await db.batch(statements);
   return json({ id }, 201);
 }
 

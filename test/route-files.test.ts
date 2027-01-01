@@ -55,13 +55,27 @@ const liveVersion = async () => (await env.DB.prepare("SELECT id FROM site_versi
 const storedIndex = async (versionId: string) => (await (await env.MEDIA.get(versionListKey(versionId)))!.json()) as VersionIndex;
 
 describe("route files", () => {
-  it("splits a site of more than 2,000 paths into route files and serves each path from its own", async () => {
+  it("serves more than 2,000 pages from D1 and keeps older split route files readable", async () => {
     const cookie = await signedInAs("routes@site.example", "owner");
     await seedPublishedPages();
     await publishEntry(cookie, "post", "route-trigger");
     await settleSite();
 
-    const versionId = await liveVersion();
+    const root = await liveVersion();
+    const release = await readStoredList(env, root) as VersionIndex;
+    expect(release.content?.catalog?.indexed).toBe(true);
+    expect(await env.DB.prepare("SELECT count(*) n FROM publication_intervals WHERE root_id=?").bind(root).first("n")).toBe(PAGES+1);
+    // A pre-upgrade backup can still span several files. Exercise the
+    // actual decoder with 2,100 legacy routes alongside the new D1 site.
+    const versionId = randomId();
+    const paths = Object.fromEntries(Array.from({length:PAGES},(_,i)=>["/bulk-"+String(i).padStart(4,"0"),{key:"site/objects/"+i,type:"text/html"}]));
+    const routes = [];
+    for (const {first,file} of splitRoutes(paths,{},PUBLISH.routeFilePaths)) {
+      const key = "site/objects/"+randomId();
+      await env.MEDIA.put(key, JSON.stringify(file));
+      routes.push({first,key});
+    }
+    await env.MEDIA.put(versionListKey(versionId), JSON.stringify({id:versionId,routes,notFound:release.notFound}));
     const index = await storedIndex(versionId);
     expect(index.routes.length).toBeGreaterThan(1);
     expect((index as unknown as { paths?: unknown }).paths).toBeUndefined();
@@ -89,6 +103,7 @@ describe("route files", () => {
     await env.MEDIA.delete(others.map((route) => route.key));
     forgetLists();
     try {
+      expect((await matchPath(env,versionId,target))?.object).toEqual(paths[target]);
       const page = await call(target);
       expect(page.status).toBe(200);
       expect(await page.text()).toContain("Bulk page 550");
@@ -105,7 +120,7 @@ describe("route files", () => {
     await publishEntry(cookie, "post", "route-second");
     await settleSite();
     const next = await readStoredList(env, await liveVersion()) as VersionIndex;
-    const reused = next.routes.filter((route) => index.routes.some((old) => old.key === route.key)).length;
+    const reused = next.routes.filter((route) => release.routes.some((old) => old.key === route.key)).length;
     expect(reused).toBeGreaterThan(0);
     expect((await call("/route-second")).status).toBe(200);
   }, 30_000); // builds 2,200 pages twice; under a full parallel run that passes the 5 s default
@@ -113,8 +128,12 @@ describe("route files", () => {
   it("reads a site version's index once when requests miss together, and counts its bytes once", async () => {
     await publishEntry(await signedInAs("routes-shared@site.example", "owner"), "post", "shared-load");
     await settleSite();
-    const id = await liveVersion();
+    const id = randomId();
     const indexKey = versionListKey(id);
+    const item = {key:"site/objects/"+randomId(),type:"text/html"};
+    const key = "site/objects/"+randomId();
+    await env.MEDIA.put(key, JSON.stringify({paths:{"/shared-load":item},redirects:{}}));
+    await env.MEDIA.put(indexKey, JSON.stringify({id, routes:[{first:"/shared-load",key}],notFound:item}));
     forgetLists();
     const single = await matchPath(env, id, "/shared-load");
     expect(single?.object).toBeDefined();
@@ -190,6 +209,8 @@ describe("route files", () => {
 
     const pointer = await env.MEDIA.get(POINTER_KEY);
     const original = await pointer!.text();
+    // This fixture predates the D1 reader.
+    await env.DB.prepare("DELETE FROM reader_head").run();
     await env.MEDIA.put(POINTER_KEY, JSON.stringify({ ...(JSON.parse(original) as object), versionId: legacyId }));
     forgetPointer();
     forgetLists();

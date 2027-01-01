@@ -111,7 +111,7 @@ function buildInput(sharing: SharingSettings | undefined): BuildInput {
 
 /** Renders the site and returns what the theme was handed for each entry page and section list. */
 async function renderedData(sharing: SharingSettings | undefined) {
-  const theme = themeFor("minimal");
+  const theme = await themeFor("minimal");
   const entrySpy = vi.spyOn(theme, "entry");
   const sectionSpy = vi.spyOn(theme, "section");
   const site = await renderSite(buildInput(sharing), async () => null);

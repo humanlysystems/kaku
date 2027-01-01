@@ -51,6 +51,11 @@
     "vitest": "4.1.12",
     "wrangler": "^4.176.0"
   },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.4"
+    }
+  },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.1",
     "@noble/post-quantum": "0.8.0",

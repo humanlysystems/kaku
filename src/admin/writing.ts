@@ -12,6 +12,10 @@ export const toolsStyle = () => new Response(`
 #kaku-writing a { all:unset; cursor:pointer; color:white; padding:0 15px; font:600 14px/40px system-ui,sans-serif; border-radius:24px; }
 #kaku-writing a:hover, #kaku-writing a:focus-visible { background:white; color:#1d1d1f; }
 #kaku-writing a:focus-visible { outline:3px solid #4086dc; }
+/* Let the last line scroll above the 50px toolbar, its 18px offset and an 8px gap. */
+@media screen {
+  body:has(> #kaku-writing)::after { content:""; display:block; height:calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
 @media print { #kaku-writing {display:none} }`, { headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
 
 export function mayShowTools(request: Request) {
@@ -30,7 +34,7 @@ export async function withWritingTools(request: Request, env: Env, page: Respons
   const edit = allowed ? html`<a href="${admin}/${row.type}s/${row.id}?view=site">Edit</a>` : "";
   const tools = html`<nav id="kaku-writing" aria-label="Writing">${edit}<a href="${admin}/posts/new">+ Write</a><a href="${admin}" aria-label="Dashboard">•••</a></nav>`;
   const result = new HTMLRewriter()
-    .on("head", { element: (element) => { element.append(`<link rel="stylesheet" href="${toolsPath}">`, { html: true }); } })
+    .on("head", { element: (element) => { element.append(`<link rel="stylesheet" href="${toolsPath}?v=2">`, { html: true }); } })
     .on("body", { element: (element) => { element.append(String(tools), { html: true }); } }).transform(page);
   result.headers.delete("ETag");
   result.headers.delete("Content-Length");

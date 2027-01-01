@@ -17,6 +17,6 @@
 <footer class="site-footer">
 <span class="folio-number" aria-hidden="true">i</span>
 <nav aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul class="footer-menu">{{#each menus.footer}}<li><a href="{{url}}"{{#if ariaCurrent}} aria-current="{{ariaCurrent}}"{{/if}}>{{label}}</a></li>{{/each}}{{> extra-links}}{{#if site.privacyLink}}<li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li>{{/if}}</ul></nav>
-<p class="footer-line"><span>{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.displayName}}.{{/if}}</span>{{#if site.showCredit}} <span>Built with Kaku.</span>{{/if}}</p>
+<p class="footer-line"><span>{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.displayName}}.{{/if}}</span>{{#if site.showCredit}} <span><a href="https://getkaku.org/" target="_blank" rel="noopener noreferrer"><u>Built with Kaku</u></a>.</span>{{/if}}</p>
 </footer>
 </div>

@@ -10,7 +10,7 @@ test("signed-in writers can open the editor from the site without leaking drafts
     expect(result?.headers()["cache-control"]).toContain("no-store");
     await page.getByRole("navigation", { name: "Writing" }).getByText("Edit").click();
     await page.waitForURL(`**/posts/${id}?view=site`);
-    await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+    await expect(page.locator(".ed-article")).toBeVisible();
     const body = page.getByRole("textbox", { name: "Post text" });
     await body.click();
     await page.keyboard.press("End");
@@ -27,27 +27,72 @@ test("signed-in writers can open the editor from the site without leaking drafts
   } finally { await reader.close(); }
 });
 
-test("the single editor uses the public article type and width at phone and desktop sizes", async ({ admin, site, page, browser }) => {
-  const id = await admin.write({ type: "post", title: "First light", text: "Early on the river" });
-  const reader = await browser.newPage();
-  try {
-    await visitorSees(site.origin, "/first-light", "Early on the river");
-    await reader.goto(site.origin + "/first-light");
-    await page.goto(site.origin + "/ctrl/posts/" + id);
-    await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Edit in site|Writing view/ })).toHaveCount(0);
-    await expect(page.locator('[contenteditable="true"].ed-prose')).toHaveCount(1);
-    for (const width of [390, 1280]) {
-      for (const tab of [reader, page]) await tab.setViewportSize({ width, height: 844 });
-      for (const [editor, published] of [[".ed-title", "main h1"], [".ed-prose p", "main .prose p"]] as const) {
-        const original = reader.locator(published).first();
-        const field = page.locator(editor).first();
-        for (const prop of ["font-family", "font-size", "line-height", "font-weight", "color"]) {
-          await expect(field).toHaveCSS(prop, await original.evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), prop));
+for (const width of [1280, 390]) {
+  test.describe(`writing layout at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
+
+    test("Preview shows the site theme without restyling the editor", async ({ admin, page }) => {
+      await admin.send("PUT", "/appearance", { theme: "iki", mode: "light", accent: "#A8432B", headingFont: "Bodoni Moda", bodyFont: "Lora" });
+      await page.goto(admin.origin + "/ctrl/posts/new");
+      const heading = page.locator(".ed-title");
+      await heading.fill("A walk by the sea");
+      await page.locator(".ed-prose").fill("We left at sunrise.");
+      await page.getByRole("button", { name: "More options" }).click();
+      const popup = page.waitForEvent("popup");
+      await page.getByRole("menuitem", { name: "Preview" }).click();
+      const preview = await popup;
+      try {
+        const title = preview.locator("main .post-title");
+        await expect(title).toHaveText("A walk by the sea");
+        await expect(title).toHaveCSS("text-align", width === 390 ? "left" : "center");
+        await expect(title).toHaveCSS("font-size", width === 390 ? "38px" : "68px");
+        await expect(preview.locator("main")).toContainText("We left at sunrise.");
+      } finally {
+        await preview.close();
+      }
+      await expect(heading).toHaveValue("A walk by the sea");
+      await expect(heading).toHaveCSS("text-align", /^(left|start)$/);
+      await expect(page.locator(".ed-prose")).toHaveText("We left at sunrise.");
+    });
+
+    test("new and published posts keep the original writing column across site themes", async ({ admin, page }, info) => {
+      const title = "Walking the coast path in five days";
+      const id = await admin.write({ type: "post", title, text: "I walked the coast in five stages." });
+      const previews: string[] = [];
+      page.on("request", request => {
+        if (new URL(request.url()).pathname.startsWith("/ctrl/preview/")) previews.push(request.url());
+      });
+      for (const appearance of [
+        { theme: "iki", mode: "light", accent: "#A8432B", headingFont: "Bodoni Moda", bodyFont: "Lora" },
+        { theme: "night", mode: "dark", accent: "#F97362", headingFont: "Playfair Display", bodyFont: "IBM Plex Sans" },
+      ]) {
+        await admin.send("PUT", "/appearance", appearance);
+        for (const post of ["new", id]) {
+          await page.goto(admin.origin + "/ctrl/posts/" + post);
+          const heading = page.locator(".ed-title");
+          await expect(heading).toHaveValue(post === "new" ? "" : title);
+          await expect(page.locator(".ed-prose[contenteditable=true]")).toHaveCount(1);
+          await expect(page.getByRole("button", { name: /Edit in site|Writing view/ })).toHaveCount(0);
+          await expect(page.locator("iframe.ed-theme-sample")).toHaveCount(0);
+          for (const size of [width, 320, width]) {
+            await page.setViewportSize({ width: size, height: 844 });
+            const phone = size <= 720;
+            for (const [selector, px] of [[".ed-title", phone ? 34 : 44], [".ed-subtitle", phone ? 20 : 24], [".ed-prose", phone ? 19 : 21]] as const) {
+              const field = page.locator(selector);
+              await expect(field).toHaveCSS("text-align", /^(left|start)$/);
+              await expect(field).toHaveCSS("font-family", /^Charter,/);
+              await expect(field).toHaveCSS("font-size", px + "px");
+              await expect.poll(() => field.evaluate(el => {
+                const { x, width } = el.getBoundingClientRect();
+                return [x, width];
+              })).toEqual(phone ? [16, size - 32] : [(size - 652) / 2, 652]);
+            }
+            await expect.poll(() => heading.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+          }
+          await page.screenshot({ path: info.outputPath(appearance.theme + (post === "new" ? "-new.png" : "-published.png")) });
         }
       }
-      const column = await reader.locator("main .prose p").first().evaluate(el => el.clientWidth);
-      await expect.poll(() => page.locator(".ed-prose").evaluate(el => el.clientWidth)).toBe(column);
-    }
-  } finally { await reader.close(); }
-});
+      expect(previews).toEqual([]);
+    });
+  });
+}

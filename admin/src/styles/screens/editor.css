@@ -84,7 +84,7 @@ body:has(.ed-root) { background: var(--panel); }
 .ed-prose pre { padding: 16px; border-radius: 8px; background: var(--muted-soft); font-family: var(--font-mono); font-size: 15px; line-height: 1.5; overflow-x: auto; }
 .ed-prose code { font-family: var(--font-mono); font-size: 0.82em; padding: 2px 4px; border-radius: 4px; background: var(--muted-soft); }
 .ed-prose pre code { padding: 0; background: transparent; font-size: inherit; }
-/* Keep a stable row for the language picker even on themes with no code padding. */
+/* Keep a stable row for the language picker above the first line of code. */
 .ed-code { position: relative; padding-top: 36px; }
 .ed-code-lang { position: absolute; top: 2px; right: 0; max-width: 100%; height: 30px; padding: 0 26px 0 10px; border: 1px solid var(--chip-line); border-radius: 13px; background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; appearance: none; field-sizing: content; font: 500 12px/1 var(--font-ui); color: var(--text-2); cursor: pointer; }
 .ed-code-lang:hover { color: var(--text); }
@@ -99,7 +99,7 @@ body:has(.ed-root) { background: var(--panel); }
 
 /* The wrapper supplies a generous hit area. The rule itself stays one pixel thick. */
 .ed-prose div:has(> hr) { padding-block: 16px; cursor: pointer; }
-.ed-prose hr { display: block; width: 100%; height: 0; border: 0; border-top: 1px solid currentColor; margin: 0; }
+.ed-prose hr { color: inherit; display: block; width: 100%; height: 0; border: 0; border-top: 1px solid currentColor; margin: 0; }
 .ed-prose .ProseMirror-selectednode:has(> hr) { outline: none; background: var(--ed-gold-wash); }
 .ed-prose .ProseMirror-selectednode > hr { border-top-color: var(--ed-gold); }
 @media (forced-colors: active) {
@@ -344,10 +344,10 @@ body:has(.ed-root) { background: var(--panel); }
 .ed-sk-cover { width: 100%; aspect-ratio: 3 / 2; border-radius: 0; }
 .ed-failed { max-width: 700px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 
-/* The theme or the writing drawer can take the left margin even on a wide screen. */
-:is(.ed-tight, .ed-root-ai) .ed-ins { left: auto; right: 0; max-width: 100%; align-items: flex-end; }
-:is(.ed-tight, .ed-root-ai) .ed-ins-row { flex-direction: row-reverse; }
-:is(.ed-tight, .ed-root-ai) .ed-ins-embed { margin-left: 0; max-width: 100%; }
+/* The writing drawer can take the left margin even on a wide screen. */
+.ed-root-ai .ed-ins { left: auto; right: 0; max-width: 100%; align-items: flex-end; }
+.ed-root-ai .ed-ins-row { flex-direction: row-reverse; }
+.ed-root-ai .ed-ins-embed { margin-left: 0; max-width: 100%; }
 @media (max-width: 900px) {
   .ed-ins { left: auto; right: 0; max-width: 100%; align-items: flex-end; }
   .ed-ins-row { flex-direction: row-reverse; gap: 6px; }
@@ -442,22 +442,7 @@ body:has(.ed-root) { background: var(--panel); }
 .ed-pick-item[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--focus); }
 .ed-pick-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* The theme supplies the article styles. Its sandbox never contains editing controls. */
-.ed-theme-sample { position: fixed; visibility: hidden; pointer-events: none; border: 0; inset: 0; width: 100%; height: 100%; }
-.ed-article.ed-themed { max-width: none; min-height: calc(100vh - 68px); padding-inline: 12px; align-items: center; }
-.ed-themed > :is(.ed-title-wrap, .ed-subtitle, .ed-body) { width: min(100%, var(--ed-column)); }
-.ed-themed .ed-side-label { display: none; }
-.ed-themed .ed-prose { display: flow-root; }
-/* Anything painted directly on the article needs its ink, even when the
-   admin and the theme use opposite colour schemes. Icons have their own fill. */
-.ed-themed :is(.ed-title, .ed-subtitle, .ed-caption, .ed-gallery-hint, .ed-gallery-moving-label),
-.ed-themed .ed-ins-actions button { color: var(--ed-ink); }
-.ed-themed :is(.ed-title, .ed-subtitle, .ed-caption)::placeholder { color: var(--ed-ink); opacity: .78; }
-.ed-themed .ed-ins-actions button:focus-visible { outline-color: var(--ed-ink); }
-.ed-article.ed-themed .ed-prose > :first-child { margin-top: 0; }
-.ed-article.ed-themed .ed-prose > :last-child { margin-bottom: 0; }
-.ed-body:not(:has(.ed-ins-open)) > .ed-prose:has(> p:only-child > br:only-child)::before { content:"Tell your story…"; position:absolute; pointer-events:none; color:var(--ed-ink, var(--text-3)); }
-.ed-themed .ed-prose::before { opacity: .78; }
+.ed-body:not(:has(.ed-ins-open)) > .ed-prose:has(> p:only-child > br:only-child)::before { content:"Tell your story…"; position:absolute; pointer-events:none; color:var(--text-3); }
 @media (max-width: 760px) {
   .ed-bar .ed-place, .ed-bar .avatar { display:none; }
   .ed-bar { padding:8px 12px; gap:6px; }

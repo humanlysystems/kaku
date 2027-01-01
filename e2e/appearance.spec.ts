@@ -123,16 +123,129 @@ test("two tabs each preview their own unsaved changes, and a quick walk through 
     await new Promise((resolve) => setTimeout(resolve, 600));
     await route.continue().catch(() => undefined);
   });
-  const themes = page.getByRole("navigation", { name: "Theme to preview" });
-  for (const label of ["Night", "Satori", "Iki"]) await themes.getByRole("link", { name: label, exact: true }).click();
+  for (const label of ["Night", "Satori", "Iki"]) {
+    await page.getByRole("link", { name: "Back to Appearance" }).click();
+    await page.getByRole("link", { name: "Preview " + label, exact: true }).click();
+  }
   const shown = () => page.frameLocator(".tp-frame").locator("html").getAttribute("data-theme");
   await expect.poll(shown).toBe("iki");
   await page.waitForTimeout(900);
   expect(await shown()).toBe("iki");
-  await expect(page.getByText("Previewing Iki")).toBeVisible();
+  await expect(page.locator(".tp-title")).toHaveText("Iki preview");
   await page.goBack();
-  await expect.poll(shown).toBe("satori");
+  await expect(page.getByRole("link", { name: "Preview Iki" })).toBeVisible();
 });
+
+for (const width of [1280, 390]) {
+  test.describe(`theme toolbar at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390 });
+
+    test("footer credit opens a new tab and can be hidden without losing the footer", async ({ page, admin, browser }, info) => {
+      await admin.write({ type: "post", title: "A quiet morning" });
+      await visitorSees(admin.origin, "/", "Built with Kaku");
+      const reader = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
+      try {
+        for (const who of [reader, page]) {
+          const context = who.context();
+          await context.route("https://getkaku.org/**", route => route.fulfill({ contentType: "text/html", body: "Kaku" }));
+          await who.goto(admin.origin + "/");
+          const credit = who.getByRole("link", { name: "Built with Kaku", exact: true });
+          await expect(credit).toHaveAttribute("href", "https://getkaku.org/");
+          const tools = who.locator("#kaku-writing");
+          if (who === page) {
+            await expect(tools).toBeVisible();
+            await who.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+            await expect.poll(() => credit.evaluate(link =>
+              document.getElementById("kaku-writing")!.getBoundingClientRect().top - link.getBoundingClientRect().bottom
+            )).toBeGreaterThanOrEqual(8);
+          } else {
+            await expect(tools).toHaveCount(0);
+            await expect(who.locator('link[href^="/_kaku/writing.css"]')).toHaveCount(0);
+          }
+          await who.screenshot({ path: info.outputPath(who === page ? "writer-footer.png" : "footer.png") });
+          const [tab] = await Promise.all([
+            context.waitForEvent("page"),
+            width === 390 ? credit.tap() : credit.click(),
+          ]);
+          await expect(tab).toHaveURL("https://getkaku.org/");
+          await expect(tab.locator("body")).toHaveText("Kaku");
+          expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+          await expect(who).toHaveURL(admin.origin + "/");
+          await tab.close();
+        }
+      } finally {
+        await reader.close();
+      }
+
+      await page.goto(admin.origin + "/ctrl/appearance/menus");
+      const toggle = page.getByRole("switch", { name: /Built with Kaku/ });
+      await expect(toggle).toBeChecked();
+      await page.locator(".ap-footer-text").fill("Words and photos");
+      await page.getByText("Show “Built with Kaku”", { exact: true }).click();
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await visitorSees(admin.origin, "/", "Words and photos");
+      await visitorDoesNotSee(admin.origin, "/", "Built with Kaku");
+      await page.reload();
+      await expect(toggle).not.toBeChecked();
+      await page.getByText("Show “Built with Kaku”", { exact: true }).click();
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await visitorSees(admin.origin, "/", "Built with Kaku");
+      await visitorSees(admin.origin, "/", "Words and photos");
+    });
+
+    test("one row keeps the selected theme, page, size and action in view", async ({ page, admin }, info) => {
+      await admin.write({ type: "post", title: "On the last train home" });
+      await page.goto(admin.origin + "/ctrl/appearance/preview/index");
+      const bar = page.getByRole("banner", { name: "Theme preview" });
+      const picker = bar.getByRole("combobox", { name: "Page" });
+      const phone = bar.getByRole("button", { name: "Phone" });
+      const desktop = bar.getByRole("button", { name: "Desktop" });
+      const action = bar.getByRole("button", { name: "Use theme" });
+      const back = bar.getByRole("link", { name: "Back to Appearance" });
+      const frame = page.frameLocator(".tp-frame").locator("html");
+      await expect(frame).toHaveAttribute("data-theme", "index");
+      await expect(bar.getByRole("link")).toHaveCount(1);
+      await expect(bar.locator(".tp-title")).toHaveText("Index preview");
+      await expect(action).toBeVisible();
+      const check = async (size: number) => {
+        await page.setViewportSize({ width: size, height: 844 });
+        await expect(bar).toHaveCSS("height", size <= 720 ? "54px" : "60px");
+        await expect.poll(() => bar.evaluate(el => {
+          const bounds = el.getBoundingClientRect();
+          const items = [...el.querySelectorAll("a, strong, select, button, .tp-active")].map(item => item.getBoundingClientRect());
+          return el.scrollWidth <= el.clientWidth && items.every((rect, i) =>
+            rect.left >= (items[i - 1]?.right ?? 0) && rect.right <= innerWidth && rect.top >= bounds.top && rect.bottom <= bounds.bottom);
+        })).toBe(true);
+      };
+      await check(width);
+      await page.screenshot({ path: info.outputPath("index.png") });
+      await picker.selectOption("/blog");
+      if (width === 390) await phone.tap();
+      else await phone.click();
+      await expect(phone).toHaveAttribute("aria-pressed", "true");
+      await expect(page).toHaveURL(/page=%2Fblog&screen=phone/);
+      await page.reload();
+      await expect(picker).toHaveValue("/blog");
+      await expect(phone).toHaveAttribute("aria-pressed", "true");
+      await expect(frame).toHaveAttribute("data-theme", "index");
+      await expect(action).toBeVisible();
+      await expect(page.locator(".tp-frame")).toHaveCSS("width", Math.min(390, width - 32) + "px");
+      await page.screenshot({ path: info.outputPath("phone.png") });
+      await desktop.click();
+      await expect(desktop).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator(".tp-frame")).toHaveCSS("width", width + "px");
+      await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+      for (const size of [320, 375, 720, 721, 1024, width]) await check(size);
+      await page.screenshot({ path: info.outputPath("dark.png") });
+      await back.click();
+      await expect(page).toHaveURL(admin.origin + "/ctrl/appearance");
+      await page.getByRole("link", { name: "Preview Minimal" }).click();
+      await expect(bar.getByText("Active", { exact: true })).toBeVisible();
+      await expect(action).toHaveCount(0);
+      await check(320);
+    });
+  });
+}
 
 test("a theme is drawn ahead of its save from its preview, from Use in the preview and from its card", async ({ site, admin, page }) => {
   await admin.write({ type: "post", title: "Bread" });
@@ -148,7 +261,7 @@ test("a theme is drawn ahead of its save from its preview, from Use in the previ
   await expect(page.frameLocator(".tp-frame").locator("html")).toHaveAttribute("data-theme", "night");
   expect(await page.locator(".tp-frame").getAttribute("src")).toMatch(/\/theme-preview\/night$/);
   await expect.poll(() => sent).toEqual([{ theme: "night", chosen: false }]);
-  await page.getByRole("button", { name: "Use Night" }).click();
+  await page.getByRole("button", { name: "Use theme" }).click();
   await expect(page.locator(".ap-save-bar")).toContainText("Night is not saved yet");
   await expect.poll(() => sent.slice(1)).toEqual([{ theme: "night", chosen: true }]);
   await page.getByRole("article", { name: "Journal theme", exact: true }).getByRole("button", { name: "Use this theme" }).click();

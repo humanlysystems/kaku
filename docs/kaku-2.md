@@ -2,7 +2,7 @@
 
 ## Write and preview
 
-Posts and pages open in the same editor from the dashboard and the public site. The editor uses the active theme’s article styles. Choose **More › Preview** to see the full page. Edits to published work save privately. Choose **Review changes**, then **Update live post** or **Update live page** to show them to readers.
+Posts and pages open in the same editor from the dashboard and the public site. The writing layout stays the same across themes. Choose **More › Preview** to see the full page in your site’s theme. Edits to published work save privately. Choose **Review changes**, then **Update live post** or **Update live page** to show them to readers.
 
 Signed-in writers get shortcuts on public documents. Kaku checks the session, the published entry ID and the author's capabilities before adding the controls to a private response. Cached anonymous HTML contains neither controls nor drafts.
 

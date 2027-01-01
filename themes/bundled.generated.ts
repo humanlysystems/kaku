@@ -1303,7 +1303,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -10172,7 +10172,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -21256,7 +21256,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": ". Built with Kaku"
+        "text": ". <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -21729,7 +21729,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -31521,7 +31521,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -41682,7 +41682,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -51934,7 +51934,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -62164,7 +62164,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -72455,7 +72455,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -82590,7 +82590,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " <span>Built with Kaku.</span>"
+        "text": " <span><a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>.</span>"
        }
       ],
       "otherwise": [],
@@ -91821,7 +91821,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -102086,7 +102086,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -112084,7 +112084,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -121124,7 +121124,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " · <a href=\"https://getkaku.org\">Built with Kaku</a>"
+        "text": " · <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -133296,7 +133296,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": "<br>Built with Kaku"
+        "text": "<br><a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -133333,7 +133333,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
         "escape": "url",
         "at": {
          "line": 16,
-         "column": 231
+         "column": 315
         }
        },
        {
@@ -133353,7 +133353,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
         "escape": "html",
         "at": {
          "line": 16,
-         "column": 257
+         "column": 341
         }
        },
        {
@@ -133364,7 +133364,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "otherwise": [],
       "at": {
        "line": 16,
-       "column": 194
+       "column": 278
       }
      },
      {
@@ -143454,7 +143454,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -153918,7 +153918,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -164679,7 +164679,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -175211,7 +175211,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -185039,7 +185039,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " · <a href=\"https://getkaku.org\">Built with Kaku</a>"
+        "text": " · <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -196783,7 +196783,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -207100,7 +207100,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " · Built with Kaku"
+        "text": " · <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -218371,7 +218371,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -228109,7 +228109,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " · Built with Kaku"
+        "text": " · <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -239693,7 +239693,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -249772,7 +249772,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " <span>Built with Kaku.</span>"
+        "text": " <span><a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>.</span>"
        }
       ],
       "otherwise": [],
@@ -260266,7 +260266,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -270501,7 +270501,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -280628,7 +280628,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -291328,7 +291328,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -301125,7 +301125,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -311364,7 +311364,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " · Built with Kaku"
+        "text": " · <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -322370,7 +322370,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -332522,7 +332522,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -342678,7 +342678,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -352060,7 +352060,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": ", built with Kaku"
+        "text": ", <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>built with Kaku</u></a>"
        }
       ],
       "otherwise": [],
@@ -360015,7 +360015,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -370521,7 +370521,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -380664,7 +380664,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": " Built with Kaku."
+        "text": " <a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a>."
        }
       ],
       "otherwise": [],
@@ -390822,7 +390822,7 @@ export const BUNDLED_THEMES: Record<"arcana" | "byline" | "corridor" | "dashline
       "then": [
        {
         "type": "text",
-        "text": "<li>Built with Kaku</li>"
+        "text": "<li><a href=\"https://getkaku.org/\" target=\"_blank\" rel=\"noopener noreferrer\"><u>Built with Kaku</u></a></li>"
        }
       ],
       "otherwise": [],

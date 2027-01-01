@@ -17,7 +17,7 @@
 <footer class="site-footer">
 <div class="footer-inner">
 <nav aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul class="footer-links">{{#if menus.footerIsMain}}{{> footer-menu}}{{> extra-links}}{{else}}{{> extra-links}}{{/if}}{{#if site.privacyLink}}<li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li>{{/if}}{{#unless menus.footerIsMain}}{{> footer-menu}}{{/unless}}</ul></nav>
-<p class="footer-line">{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.displayName}}.{{/if}}{{#if site.showCredit}} Built with Kaku.{{/if}}</p>
+<p class="footer-line">{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.displayName}}.{{/if}}{{#if site.showCredit}} <a href="https://getkaku.org/" target="_blank" rel="noopener noreferrer"><u>Built with Kaku</u></a>.{{/if}}</p>
 </div>
 </footer>
 </div>

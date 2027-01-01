@@ -8,5 +8,5 @@
 </div>
 </details>{{/if}}{{> kaku/search-box}}</div></header>
 <main id="main" class="main">{{content}}</main>
-<footer class="site-footer"><div class="footer-bar"><div class="footer-links">{{#if menus.footer}}<nav aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul>{{> footer-menu}}</ul></nav>{{/if}}{{#if site.social}}<ul class="social-links">{{> social-links}}</ul>{{/if}}{{#if site.privacyLink}}<ul><li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li></ul>{{/if}}</div><span class="footer-note">{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.title}}{{/if}}{{#if site.showCredit}} · Built with Kaku{{/if}}</span></div></footer>
+<footer class="site-footer"><div class="footer-bar"><div class="footer-links">{{#if menus.footer}}<nav aria-label="{{#if menus.footerIsMain}}Main{{else}}Footer{{/if}}"><ul>{{> footer-menu}}</ul></nav>{{/if}}{{#if site.social}}<ul class="social-links">{{> social-links}}</ul>{{/if}}{{#if site.privacyLink}}<ul><li><a href="{{site.privacyLink.url}}">{{site.privacyLink.label}}</a></li></ul>{{/if}}</div><span class="footer-note">{{#if site.footerText}}{{site.footerText}}{{else}}© {{site.year}} {{site.title}}{{/if}}{{#if site.showCredit}} · <a href="https://getkaku.org/" target="_blank" rel="noopener noreferrer"><u>Built with Kaku</u></a>{{/if}}</span></div></footer>
 </div>

@@ -5,7 +5,7 @@
 // no font or script from another site.
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, type ThemeName } from "../src/db/settings";
+import { DEFAULT_SETTINGS, THEME_NAMES, type ThemeName } from "../src/db/settings";
 import type { StoredProfile } from "../src/content/profiles";
 import type { BuildInput, PublicationData } from "../src/render/input";
 import { SEARCH_MARKER } from "../src/render/search";
@@ -94,6 +94,19 @@ function unframedPictures(main: string): string[] {
   }
   return unframed;
 }
+
+it.each(THEME_NAMES)("%s links each footer credit in a new tab and respects the site switch", async (theme) => {
+  const site = themedGoldenSites(theme).plain!();
+  const appearance = site.settings.appearance;
+  for (const showCredit of [true, false]) {
+    site.settings.appearance = { ...appearance, showCredit, footerText: "My own footer" };
+    const home = (await pagesOf(site)).get("/")!;
+    expect(home).toContain("My own footer");
+    const count = showCredit ? (theme === "corridor" ? 2 : 1) : 0;
+    expect(home.match(/built with kaku/gi) ?? []).toHaveLength(count);
+    expect(home.match(/<a href="https:\/\/getkaku\.org\/" target="_blank" rel="noopener noreferrer"><u>built with kaku<\/u><\/a>/gi) ?? []).toHaveLength(count);
+  }
+});
 
 describe.each(THEMES)("%s", (theme) => {
   it("draws the golden sample sites with one h1 a page, framed pictures and no outside fonts or scripts", async () => {

@@ -1,7 +1,5 @@
-// The theme preview (ThemePreview mockup), for owners and editors: the site's own published pages
-// drawn by any bundled or uploaded theme in a frame, with the themes along the top to flip through, a page
-// picker and a desktop or phone size. Nothing changes until Use <theme>, which takes the theme to the
-// Appearance draft, where the bar at the bottom saves it or takes it back.
+// Preview a single theme with the site's own pages. Use takes an installed theme
+// to the Appearance draft, where the writer can save or discard the change.
 
 import { api } from "../api";
 import { frameAddress, sendUnsavedChanges } from "../components/appearance-preview-draft";
@@ -40,28 +38,9 @@ function viewFrom(query: URLSearchParams): PreviewView {
   return { page: page.startsWith("/") && !page.startsWith("//") && page.length <= MAX_PAGE_PATH ? page : "/", phone: query.get("screen") === "phone" };
 }
 
-/** The themes as links; refresh keeps each link on the page and size shown and marks the active theme. */
-function themeSwitcher(current: ThemeDefinition): { element: HTMLElement; refresh: (view: PreviewView, active: ThemeName | null) => void } {
-  const items = allThemes().map((theme) => {
-    const dot = h("span", { class: "tp-active-dot", title: "Active", hidden: true });
-    const link = h("a", { class: "tp-seg-item", href: href(themePreviewPath(theme.name)), "aria-current": theme.name === current.name ? "page" : undefined }, theme.label, dot);
-    return { theme, link, dot };
-  });
-  return {
-    element: h("nav", { class: "tp-themes", "aria-label": "Theme to preview" }, h("span", { class: "tp-seg" }, items.map((item) => item.link))),
-    refresh(view, active) {
-      for (const { theme, link, dot } of items) {
-        link.href = href(themePreviewPath(theme.name, view));
-        dot.hidden = theme.name !== active;
-        link.setAttribute("aria-label", `${theme.label}${theme.name === active ? ", active" : ""}`);
-      }
-    },
-  };
-}
-
 function deviceSwitch(phone: boolean, choose: (phone: boolean) => void): HTMLElement {
   const choice = (isPhone: boolean, label: string) =>
-    h("button", { type: "button", class: "tp-seg-item tp-device", "aria-label": label, title: label, "aria-pressed": String(isPhone === phone), onclick: () => choose(isPhone) }, icon(isPhone ? "phone" : "desktop", 18));
+    h("button", { type: "button", class: "tp-device", "aria-label": label, title: label, "aria-pressed": String(isPhone === phone), onclick: () => choose(isPhone) }, icon(isPhone ? "phone" : "desktop", 18));
   return h("span", { class: "tp-seg", role: "group", "aria-label": "Screen size" }, choice(false, "Desktop"), choice(true, "Phone"));
 }
 
@@ -94,7 +73,6 @@ const screen: Screen = {
     if (!found) return h("main", { class: "screen" }, h("div", { class: "panel" }, emptyState("No such theme", "This theme is not on the site. It may have been deleted.")));
     const { theme, installed } = found;
     let view = viewFrom(context.query);
-    let active: ThemeName | null = null;
     /** Null until the server has the unsaved changes. */
     let look: string | null = null;
 
@@ -104,12 +82,7 @@ const screen: Screen = {
     const homeOption = h("option", { value: "/" }, "Home");
     const pagePicker = h("select", { class: "tp-page", "aria-label": "Page", dataset: { viewOnly: "" } }, homeOption);
     pagePicker.value = view.page;
-    const switcher = themeSwitcher(theme);
-    const keepInAddress = () => {
-      replaceAddress(href(themePreviewPath(theme.name, view)));
-      switcher.refresh(view, active);
-    };
-    switcher.refresh(view, active);
+    const keepInAddress = () => replaceAddress(href(themePreviewPath(theme.name, view)));
 
     const showPage = (page: string) => {
       if (![...pagePicker.options].some((option) => option.value === page)) pagePicker.append(h("option", { value: page }, page));
@@ -120,7 +93,7 @@ const screen: Screen = {
       if (look) frame.src = frameAddress(look, view.page);
       keepInAddress();
     });
-    // A link followed inside the frame moves the picker and the address along, so a theme switch keeps that page.
+    // A link followed inside the frame moves the picker and the address along, so reloading keeps that page.
     frame.addEventListener("load", () => {
       const page = look && pageOfFrame(look, frame);
       if (!page || page === view.page || page.length > MAX_PAGE_PATH) return;
@@ -136,16 +109,18 @@ const screen: Screen = {
       keepInAddress();
     });
     const actionHolder = h("span", { class: "tp-action" });
-    const useButton = h("button", { type: "button", class: "btn tp-use", onclick: () => void navigate(`/appearance?use=${theme.name}`) }, `Use ${theme.label}`);
+    const useButton = h("button", { type: "button", class: "tp-use", "aria-label": "Use theme", title: `Use ${theme.label}`, onclick: () => void navigate(`/appearance?use=${theme.name}`) }, "Use", h("span", {}, " theme"));
     const messageHolder = h("div", { class: "tp-message" });
 
     const bar = h(
       "header",
-      { class: "tp-bar" },
-      h("a", { class: "tp-back", href: href("/appearance") }, icon("back", 18), "Appearance"),
-      h("span", { class: "tp-title" }, h("strong", {}, `Previewing ${theme.label}`), h("small", {}, "Your site, your posts. Nothing changes until you use it.")),
-      switcher.element,
-      h("span", { class: "tp-tools" }, pagePicker, sizes, actionHolder),
+      { class: "tp-bar", "aria-label": "Theme preview" },
+      h("div", { class: "tp-identity" },
+        h("a", { class: "tp-back", href: href("/appearance"), "aria-label": "Back to Appearance" }, icon("back", 18), h("span", {}, "Appearance")),
+        h("strong", { class: "tp-title", title: theme.label }, theme.label, h("span", {}, " preview")),
+      ),
+      h("div", { class: "tp-tools" }, h("label", { class: "tp-picker" }, pagePicker, icon("chevronDown", 15)), sizes),
+      actionHolder,
     );
 
     // The frame waits for the unsaved changes, so it never shows the page without them first.
@@ -159,8 +134,7 @@ const screen: Screen = {
     Promise.all([api.get<{ appearance: { theme: ThemeName } }>("/appearance"), api.get<{ pages: PreviewPage[] }>("/appearance/preview-pages")])
       .then(([appearance, listed]) => {
         if (!context.isCurrent()) return;
-        active = appearance.appearance.theme;
-        switcher.refresh(view, active);
+        const active = appearance.appearance.theme;
         pagePicker.replaceChildren(...listed.pages.map((page) => h("option", { value: page.path }, page.label)));
         showPage(view.page);
         // An uploaded version that is checked but not installed has nothing to use yet.

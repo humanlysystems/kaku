@@ -20,7 +20,7 @@ for (const width of [1280, 390]) {
         const path = site.origin + "/ctrl/" + type + "s";
         await page.goto(path);
         await rowAction(page, title, "Edit");
-        await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+        await expect(page.locator(".ed-article")).toBeVisible();
         const body = page.locator(".ed-prose");
         await expect(body).toHaveText("Original copy");
         await expect(page.locator(".ed-pub")).toHaveCount(0);
@@ -62,7 +62,7 @@ for (const width of [1280, 390]) {
         });
         await visitorSees(site.origin, path, "Original words");
         await page.goto(site.origin + "/ctrl/" + type + "s/" + id);
-        await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+        await expect(page.locator(".ed-article")).toBeVisible();
         const body = page.locator(".ed-prose");
         await body.click();
         await page.keyboard.press("ControlOrMeta+a");
@@ -90,13 +90,13 @@ for (const width of [1280, 390]) {
         await update.click();
         await visitorSees(site.origin, path, "New words");
         await expect(page.locator(".ed-save")).toHaveText("Saved");
-        expect(samples).toBe(1);
+        expect(samples).toBe(0);
       }
     });
 
     test("the insert controls make room on their own line and close cleanly", async ({ admin, page }, info) => {
       await page.goto(admin.origin + "/ctrl/posts/new");
-      await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+      await expect(page.locator(".ed-article")).toBeVisible();
       const body = page.locator(".ed-prose");
       const placeholder = () => body.evaluate(el => getComputedStyle(el, "::before").content);
       const insert = page.getByRole("button", { name: "Insert", exact: true });
@@ -201,15 +201,17 @@ for (const width of [1280, 390]) {
         await admin.send("PUT", "/appearance", appearance);
         await page.goto(admin.origin + "/ctrl/posts/new");
         await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
-        await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+        await expect(page.locator(".ed-article")).toBeVisible();
         const body = page.locator(".ed-prose");
-        const ink = await body.evaluate(el => getComputedStyle(el).color);
-        await expect.poll(() => page.locator(".ed-subtitle").evaluate(el => getComputedStyle(el, "::placeholder").color)).toBe(ink);
-        await expect.poll(() => body.evaluate(el => getComputedStyle(el, "::before").color)).toBe(ink);
+        const ink = await page.locator(".ed-root").evaluate(el => getComputedStyle(el).color);
+        await expect(body).toHaveCSS("color", ink);
+        const muted = colorScheme === "dark" ? "rgb(161, 161, 166)" : "rgb(99, 99, 102)";
+        await expect.poll(() => page.locator(".ed-subtitle").evaluate(el => getComputedStyle(el, "::placeholder").color)).toBe(muted);
+        await expect.poll(() => body.evaluate(el => getComputedStyle(el, "::before").color)).toBe(muted);
         await body.click();
         await page.getByRole("button", { name: "Insert", exact: true }).click();
         const label = page.getByRole("button", { name: "Divider", exact: true });
-        await expect(label).toHaveCSS("color", ink);
+        await expect(label).toHaveCSS("color", await page.locator(".ed-back").evaluate(el => getComputedStyle(el).color));
         await label.hover();
         await expect(label).toHaveCSS("color", ink);
         await page.screenshot({ path: info.outputPath(appearance.theme + ".png") });
@@ -239,7 +241,7 @@ for (const width of [1280, 390]) {
     test("a divider on the last line survives saving, reopening and publishing", async ({ admin, site, page }, info) => {
       await page.goto(admin.origin + "/ctrl/posts/new");
       await page.getByRole("textbox", { name: "Title", exact: true }).fill("Crossing the river");
-      await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+      await expect(page.locator(".ed-article")).toBeVisible();
       const body = page.locator(".ed-prose");
       await body.click();
       await page.keyboard.type("First bank");
@@ -252,13 +254,13 @@ for (const width of [1280, 390]) {
       await page.keyboard.press("ControlOrMeta+s");
       await expect(page.locator(".ed-save")).toHaveText("Saved");
       await page.reload();
-      await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+      await expect(page.locator(".ed-article")).toBeVisible();
       await expect(body.locator("hr")).toBeVisible();
       await body.locator("p").last().click();
       await expect(body).toBeFocused();
       await expect.poll(() => body.evaluate(el => getComputedStyle(el.closest(".ed-body")!, "::after").content)).toBe("none");
       await page.screenshot({ path: info.outputPath("editor-divider.png") });
-      const rule = await body.locator("hr").evaluate(el => getComputedStyle(el).borderTop);
+      await expect(body.locator("hr")).toHaveCSS("border-top-color", await body.evaluate(el => getComputedStyle(el).color));
       await page.getByRole("button", { name: "Publish", exact: true }).click();
       await page.getByRole("button", { name: "Publish now", exact: true }).click();
       await visitorSees(site.origin, "/crossing-the-river", /First bank[\s\S]*<hr>[\s\S]*Second bank/);
@@ -266,7 +268,7 @@ for (const width of [1280, 390]) {
       const line = page.locator("main hr").first();
       await expect(line).toBeVisible();
       await expect(line).not.toHaveCSS("border-top-width", "0px");
-      await expect(line).toHaveCSS("border-top", rule);
+      await expect(line).toHaveCSS("border-top-style", "solid");
       await expect(line).toHaveCSS("opacity", "1");
       await expect(line).toHaveCSS("border-top-color", await line.evaluate(el => getComputedStyle(el.parentElement!).color));
       await page.screenshot({ path: info.outputPath("public-divider.png") });
@@ -274,7 +276,7 @@ for (const width of [1280, 390]) {
 
     test("formatting, article layout and publish fields stay usable when the column changes", async ({ admin, page }, info) => {
       await page.goto(admin.origin + "/ctrl/posts/new");
-      await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+      await expect(page.locator(".ed-article")).toBeVisible();
       const body = page.locator(".ed-prose");
       const title = page.getByRole("textbox", { name: "Title", exact: true });
       await title.fill("Long mornings in the early summer before the city wakes up");
@@ -297,7 +299,7 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width: 320, height: 780 });
       await expect.poll(() => title.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
       await page.setViewportSize({ width, height: 844 });
-      await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+      await expect(page.locator(".ed-article")).toBeVisible();
       await body.click();
       await page.keyboard.press("ControlOrMeta+End");
       await page.keyboard.press("Enter");
@@ -324,7 +326,7 @@ for (const width of [1280, 390]) {
     test("the media picker, gallery, code and table do not cover neighbouring blocks", async ({ admin, page }) => {
       await admin.upload("sky.jpg", await page.screenshot({ type: "jpeg" }));
       await page.goto(admin.origin + "/ctrl/pages/new");
-      await expect(page.locator(".ed-article.ed-themed")).toBeVisible();
+      await expect(page.locator(".ed-article")).toBeVisible();
       const body = page.locator(".ed-prose");
       const open = async (name: string) => {
         await page.getByRole("button", { name: "Insert", exact: true }).click();

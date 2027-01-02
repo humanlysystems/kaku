@@ -5,7 +5,7 @@ import { COSE_ALG, PASSKEY_ALGORITHMS } from "../src/auth/cose";
 import { createSession } from "../src/auth/sessions";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "../src/auth/webauthn";
 import { emailHash } from "../src/forms/common";
-import { DAY_MS, OWNER_PASSKEY_GRACE_MS, RATE_LIMITS, SESSION } from "../src/config";
+import { DAY_MS, OWNER_PASSKEY_GRACE_MS, RATE_LIMITS, SESSION, SIGN_IN_CODE } from "../src/config";
 import { approximatePlace } from "../src/http/request";
 import { rateLimit } from "../src/limiter";
 import { base64UrlDecode, randomId, sha256Hex } from "../src/lib/crypto";
@@ -62,8 +62,15 @@ describe("WebAuthn ceremonies", () => {
 describe("sign-in over the API", () => {
   it("gives the same answer for invited and unknown addresses and mails only the invited", async () => {
     await addUser("known@site.example", "editor");
-    const known = await call("/ctrl/api/auth/code", { body: { email: "Known@Site.example", turnstileToken: "t" } });
-    const unknown = await call("/ctrl/api/auth/code", { body: { email: "nobody@site.example", turnstileToken: "t" } });
+    const request = async (email: string) => {
+      const start = Date.now();
+      const result = await call("/ctrl/api/auth/code", { body: { email, turnstileToken: "t" } });
+      expect(result.status).toBe(200);
+      expect(Date.now() - start).toBeGreaterThanOrEqual(SIGN_IN_CODE.minResponseMs);
+      return result;
+    };
+    const known = await request("Known@Site.example");
+    const unknown = await request("nobody@site.example");
     expect(await known.json()).toEqual(await unknown.json());
     expect(await latestCode("known@site.example")).toMatch(/^\d{6}$/);
     expect(await latestCode("nobody@site.example")).toBeNull();

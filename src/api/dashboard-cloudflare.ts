@@ -4,6 +4,7 @@
 // dashboard does not spend the token's GraphQL allowance (300 queries in 5 minutes); on workers.dev,
 // where the Cache API does nothing, every load asks Cloudflare.
 
+import { logFailure } from "../lib/log";
 import { readSettings } from "../db/settings";
 import { HttpError, json, tooMany } from "../http/respond";
 import type { Router } from "../http/router";
@@ -124,7 +125,7 @@ async function cloudflareRow(context: ApiContext): Promise<Response> {
   // Awaited, so the next load already sees the room this one gave back. A refund that fails only
   // leaves the units to age out within the window; the answer still goes out.
   await refundLimit(context.env, "cloudflareQueries", subject, reserved - caller.queries, reservation.at).catch((error: unknown) =>
-    console.error(JSON.stringify({ event: "cloudflare_refund_failed", error: error instanceof Error ? error.message : "unknown" })),
+    logFailure("cloudflare_refund_failed", error),
   );
   if (visitors.status === "rejected") throw visitors.reason;
   if (usage.status === "rejected") throw usage.reason;

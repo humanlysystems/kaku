@@ -6,6 +6,7 @@
 // so memory stays flat however large the library is. An archive past 4 GB or 65,535 files is written
 // as ZIP64 (src/export/zip.ts), so no site is too large for one export.
 
+import { type ExportStage, logFailure } from "../lib/log";
 import { neverSavedSql } from "../content/entries";
 import { SESSION } from "../config";
 import { auditFor, requireCapability, requireRecentSignIn, requireStillSignedIn, type ApiContext } from "./context";
@@ -205,7 +206,7 @@ export async function writeArchive(env: Env, writer: WritableStreamDefaultWriter
   });
   // Every write reports the end of the stream already.
   writer.closed.catch(() => undefined);
-  let stage = "settings";
+  let stage: ExportStage = "settings";
   try {
     const encoder = new TextEncoder();
     await zip.add("settings.json", encoder.encode(`${JSON.stringify(await readAllSettings(env.DB), null, 2)}\n`));
@@ -220,11 +221,9 @@ export async function writeArchive(env: Env, writer: WritableStreamDefaultWriter
     stage = "directory";
     await zip.finish();
   } catch (error) {
-    console.error(
-      JSON.stringify({ event: "export_cut_short", stage, files: zip.filesWritten, bytes: zip.bytesWritten, message: error instanceof Error ? error.message : String(error) }),
-    );
+    logFailure("export_cut_short", error, { stage, files: zip.filesWritten, bytes: zip.bytesWritten });
     // A cancelled download has already errored the stream, so aborting it again can throw too.
-    await writer.abort(error).catch(() => undefined);
+    await writer.abort(new Error("Export stopped.")).catch(() => undefined);
   } finally {
     if (spilled) await env.DB.prepare("DELETE FROM export_directory WHERE download=?").bind(download).run();
   }

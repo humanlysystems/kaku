@@ -3,6 +3,7 @@
 // WOFF2 files; regular is required. Each file is checked here before it is stored, whatever the browser
 // said about it.
 
+import { logFailure } from "../lib/log";
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireStillSignedIn } from "./context";
 import { FONT_LIMITS } from "../config";
@@ -119,7 +120,7 @@ async function deleteFontFiles(env: Env, keys: string[]): Promise<void> {
   try {
     await env.MEDIA.delete(keys);
   } catch (error) {
-    console.error(JSON.stringify({ event: "font_files_left", keys, message: error instanceof Error ? error.message : String(error) }));
+    logFailure("font_files_left", error, { count: keys.length });
   }
 }
 

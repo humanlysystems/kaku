@@ -259,9 +259,12 @@ describe("playground", () => {
     const everyone = env.LIMITER.getByName("copy:all");
     const started = () => runInDurableObject(everyone, (_limiter, state) => state.storage.kv.get<number[]>("hits")?.length ?? 0);
     const before = await started();
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.spyOn(PlaygroundCopy.prototype, "begin").mockRejectedValueOnce(new Error("No room"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Fail inside the RPC so the runtime never has to report the private exception.
+    vi.spyOn(PlaygroundCopy.prototype as unknown as { make(): Promise<void> }, "make").mockRejectedValueOnce(new Error("No room"));
     const failed = await submitStart("203.0.113.25");
+    expect(JSON.stringify(log.mock.calls)).toContain("playground_start_failed");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("No room");
     expect(failed.headers.get("Set-Cookie")).toBeNull();
     expect(await started()).toBe(before);
     expect((await submitStart("203.0.113.25")).status).toBe(303);

@@ -93,7 +93,8 @@ describe("export", () => {
       await writeArchive(env, stream.getWriter(), () => Promise.resolve());
       const line = logged.mock.calls.map(([message]) => String(message)).find((message) => message.includes("export_cut_short"));
       expect(line).toBeTruthy();
-      expect(JSON.parse(line!)).toMatchObject({ event: "export_cut_short", stage: "menus", files: 1, message: "download cancelled" });
+      expect(JSON.parse(line!)).toMatchObject({ event: "export_cut_short", stage: "menus", files: 1 });
+      expect(line).not.toContain("download cancelled");
     } finally {
       logged.mockRestore();
     }

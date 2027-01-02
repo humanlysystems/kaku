@@ -1,3 +1,4 @@
+import { logFailure } from "./lib/log";
 import { readerHead } from "./publisher/reader-index";
 import { requestRedraw } from "./publisher/serve";
 import { RENDERER_REVISION } from "../themes/revision.generated";
@@ -84,7 +85,7 @@ export async function handleRequest(request: Request, workerEnv: Env, ctx: Pick<
   try {
     head = await readerHead(env.DB);
   } catch (error) {
-    console.error("Reading the published revision failed", error);
+    logFailure("published_revision_read_failed", error);
     return unavailable();
   }
   if (head) {
@@ -102,7 +103,7 @@ export async function handleRequest(request: Request, workerEnv: Env, ctx: Pick<
       const entry = await env.DB.prepare("SELECT entry FROM reader_entries WHERE slot=? AND path=?").bind(head.slot, path).first<string>("entry");
       return withWritingTools(request, env, page, path, head.admin, null, entry).catch(() => page);
     } catch (error) {
-      console.error("Reading published page failed", error);
+      logFailure("published_page_read_failed", error);
       return unavailable();
     }
   }

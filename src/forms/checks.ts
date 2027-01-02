@@ -3,6 +3,7 @@
 // These run from the checks queue after the visitor has their answer (src/forms/checks-queue.ts), and
 // again from the cron for items no check could answer, so nothing here throws.
 
+import { logFailure } from "../lib/log";
 import { auditStatement } from "../db/audit";
 import { readSettings, type SettingsGroups } from "../db/settings";
 import { runChecks, translateMessage } from "../checks/run";
@@ -111,7 +112,7 @@ export async function checkComment(env: Env, commentId: string, sender: SenderMe
     // null score (src/checks/run.ts), which is how the cron finds it to try again.
     if (verdict.score !== null) await db.prepare("UPDATE comments SET spam_score = ? WHERE id = ? AND status = 'waiting'").bind(verdict.score, comment.id).run();
   } catch (error) {
-    console.error(JSON.stringify({ event: "comment_check_failed", id: commentId, error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("comment_check_failed", error);
   }
 }
 
@@ -149,7 +150,7 @@ export async function checkMessage(env: Env, messageId: string, sender: SenderMe
     }
     return true;
   } catch (error) {
-    console.error(JSON.stringify({ event: "message_check_failed", id: messageId, error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("message_check_failed", error);
     return false;
   }
 }

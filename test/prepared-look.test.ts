@@ -217,7 +217,8 @@ describe("a look that is being tried", () => {
     const refusing = vi.spyOn(env.MEDIA, "put").mockRejectedValue(new Error("R2 is unavailable"));
     await drawTried();
     refusing.mockRestore();
-    expect(logged).toHaveBeenCalledWith("Drawing a look ahead of its save failed", expect.any(Error));
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("look_render_failed"));
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("R2 is unavailable");
     logged.mockRestore();
     expect(await candidate()).toBeUndefined();
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM publish_jobs WHERE status = 'failed' OR attempts > 0").first("n")).toBe(0);

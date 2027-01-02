@@ -60,7 +60,7 @@ export const SESSION = {
   personHeader: "X-Kaku-Person",
 } as const;
 
-export const SIGN_IN_CODE = { digits: 6, ttlMs: 10 * MINUTE_MS, maxAttempts: 5 } as const;
+export const SIGN_IN_CODE = { digits: 6, minResponseMs: 200, ttlMs: 10 * MINUTE_MS, maxAttempts: 5 } as const;
 export const CHALLENGE_TTL_MS = 5 * MINUTE_MS;
 export const INVITE_TTL_MS = 24 * HOUR_MS;
 /** How long the link that confirms a new sign-in email works. */

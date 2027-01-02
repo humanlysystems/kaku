@@ -2,6 +2,7 @@
 // requests until the D1 reader has finished its initial conversion. Afterwards
 // reader_head can be ahead of this receipt while backups run in the background.
 
+import { logFailure } from "../lib/log";
 import { DEFAULT_ADMIN_PATH } from "../config";
 
 export const POINTER_KEY = "site/live.json";
@@ -61,7 +62,7 @@ export async function livePointer(env: Env): Promise<LivePointer> {
     return keepNewest(env, await readPointer(env));
   } catch (error) {
     const last = lastPointer(env);
-    console.error(JSON.stringify({ event: "live_pointer_read_failed", generationShown: last?.generation ?? null, error: String(error) }));
+    logFailure("live_pointer_read_failed", error, { generationShown: last?.generation ?? null });
     if (last) return last;
     throw new PointerUnavailable("The live pointer could not be read.");
   }

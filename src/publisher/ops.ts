@@ -3,6 +3,7 @@
 // written; the Publisher applies them strictly in number order. See docs/design.md, "Building a site
 // version" and "Scheduling and undo".
 
+import { logFailure } from "../lib/log";
 import { readerWrite } from "./reader-index";
 import { PUBLISH } from "../config";
 import { randomId } from "../lib/crypto";
@@ -172,11 +173,11 @@ export async function sendJob(env: Env, jobId: string | null): Promise<void> {
   try {
     await publisherStub(env).wake();
   } catch (wakeError) {
-    console.error(JSON.stringify({ message: "publisher wake failed; the queue retries it", jobId, error: String(wakeError) }));
+    logFailure("publisher_wake_failed", wakeError);
     try {
       await env.PUBLISH_QUEUE.send({ jobId } satisfies PublishMessage);
     } catch (error) {
-      console.error(JSON.stringify({ message: "publish queue send failed; the cron re-sends it", jobId, error: String(error) }));
+      logFailure("publish_queue_send_failed", error);
     }
   }
 }
@@ -190,7 +191,7 @@ export async function sendJobAndWait(env: Env, jobId: string | null): Promise<bo
   try {
     return await publisherStub(env).whenLive(jobId, PUBLISH.liveWaitMs);
   } catch (error) {
-    console.error(JSON.stringify({ message: "waiting for the publisher failed", jobId, error: String(error) }));
+    logFailure("publisher_wait_failed", error);
     await sendJob(env, jobId);
     return false;
   }

@@ -7,6 +7,7 @@
 // which keeps the form from signing up someone else's address. The call goes through fetchBounded,
 // so it has a time limit, follows no redirect and reads a bounded answer.
 
+import { logFailure } from "../lib/log";
 import { fetchBounded, ProviderError } from "../ai/http";
 import { readIntegrationKey } from "../ai/keys";
 
@@ -33,8 +34,7 @@ export async function subscribeToButtondown(key: string, email: string): Promise
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
     if (error.status === 400 || error.status === 409 || error.status === 422) return "subscribed";
-    // The message never holds the key or the address (see ProviderError).
-    console.error(JSON.stringify({ event: "newsletter_signup_failed", status: error.status, message: error.message }));
+    logFailure("newsletter_signup_failed", error, { status: error.status });
     return "failed";
   }
 }

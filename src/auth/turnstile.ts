@@ -1,6 +1,7 @@
 // Server-side Turnstile check. A missing secret fails closed: the form it protects is refused rather
 // than accepted without a bot check.
 
+import { logFailure } from "../lib/log";
 import { HttpError } from "../http/respond";
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -29,7 +30,7 @@ async function siteverify(form: FormData, fetcher: typeof fetch): Promise<Siteve
     if (result && typeof result === "object" && !fault) return result;
     console.error(JSON.stringify({ event: "turnstile_unreachable", error: fault ?? "bad_answer" }));
   } catch (error) {
-    console.error(JSON.stringify({ event: "turnstile_unreachable", error: error instanceof Error ? error.name : "unknown" }));
+    logFailure("turnstile_unreachable", error);
   }
   return null;
 }

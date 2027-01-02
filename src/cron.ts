@@ -3,6 +3,7 @@
 // waiting comments and new messages, deletes what the design keeps only for a while, and once a day
 // records the month's SEO score for the dashboard to compare with.
 
+import { logFailure } from "./lib/log";
 import { endLapsedSessionsStatement } from "./auth/session-limits";
 import { DAY_MS, FORMS, KEEP, MINUTE_MS, PUBLISH, THEME_UPLOAD_LIMITS } from "./config";
 import { readSettings } from "./db/settings";
@@ -35,12 +36,12 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
   if (await maintenanceOn(env)) return console.log(JSON.stringify({ event: "cron_skipped", reason: "maintenance" }));
   // Erasing comes before the Publisher is woken, so the site versions it rules out go in the same run.
   // A failure must not stop publishing; the next day's run erases what this one missed.
-  if (daily) await eraseDiscarded(env).catch((error: unknown) => console.error(JSON.stringify({ event: "erase_discarded_failed", error: error instanceof Error ? error.message : "unknown" })));
+  if (daily) await eraseDiscarded(env).catch((error: unknown) => logFailure("erase_discarded_failed", error));
   // The daily clean-up runs once a day, so a failure in this tick's other work must not skip it; the
   // error still ends the run after it, and the next tick tries that work again.
   try {
     await dispatchPublishing(env, daily);
-    await redispatchStalledImports(env).catch((error: unknown) => console.error(JSON.stringify({ event: "import_redispatch_failed", error: error instanceof Error ? error.message : "unknown" })));
+    await redispatchStalledImports(env).catch((error: unknown) => logFailure("import_redispatch_failed", error));
     await DB.batch([
       DB.prepare("DELETE FROM sign_in_codes WHERE (used_at IS NOT NULL OR expires_at < ?) AND created_at < ?").bind(now, isoBefore(KEEP.usedCodesDays * DAY_MS)),
       DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(now),
@@ -58,8 +59,8 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
     // A mail failure must not stop the clean-up below; the next run tries again. New messages are
     // also announced from the checks queue; this covers a queue send that failed.
     const { adminPath } = await livePointer(env);
-    await notifyWaitingComments(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "comments_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
-    await notifyNewMessages(env, adminPath).catch((error: unknown) => console.error(JSON.stringify({ event: "message_notify_failed", error: error instanceof Error ? error.message : "unknown" })));
+    await notifyWaitingComments(env, adminPath).catch((error: unknown) => logFailure("comments_notify_failed", error));
+    await notifyNewMessages(env, adminPath).catch((error: unknown) => logFailure("message_notify_failed", error));
     // Entries first: a picture only they used is free to go once its own time is over.
     await purgeExpiredEntries(env.DB);
     await deleteUnusedDrafts(env.DB);
@@ -71,7 +72,7 @@ export async function runCron(env: Env, scheduledTime: number = Date.now()): Pro
 
 /** Each clean-up step runs even when an earlier one fails; the next daily run tries a failed one again. */
 async function runDailyCleanup(env: Env, scheduledTime: number): Promise<void> {
-  const logged = (event: string) => (error: unknown) => console.error(JSON.stringify({ event, error: error instanceof Error ? error.message : "unknown" }));
+  const logged = (event: string) => (error: unknown) => logFailure(event, error);
   await removeOrphanFiles(env, scheduledTime).catch(logged("orphan_sweep_failed"));
   await removeStaleCheckedVersions(env, new Date(scheduledTime - THEME_UPLOAD_LIMITS.pendingKeepMs).toISOString()).catch(logged("checked_versions_cleanup_failed"));
   await env.DB.prepare("DELETE FROM export_directory WHERE created < ?").bind(Math.floor((scheduledTime - DAY_MS)/1000)).run().catch(logged("export_directory_cleanup_failed"));

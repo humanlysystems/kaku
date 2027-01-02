@@ -6,6 +6,7 @@
 // nothing, and a sealed value moved to another row's name fails to open. The API never returns a
 // stored value; it reports only that one exists.
 
+import { logFailure } from "../lib/log";
 import type { SqlCondition } from "../db/audit";
 import { KEY_CACHE_LIMIT } from "../lib/crypto";
 import { nowIso } from "../lib/time";
@@ -61,7 +62,7 @@ export async function openSecret(hashSecret: string | undefined, name: string, s
     return decoder.decode(plaintext);
   } catch (error) {
     // A wrong key or a tampered row reads as missing; the message never includes the stored bytes.
-    console.error(JSON.stringify({ event: "integration_key_unreadable", name, error: error instanceof Error ? error.name : "unknown" }));
+    logFailure("integration_key_unreadable", error);
     return null;
   }
 }

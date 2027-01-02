@@ -2,6 +2,7 @@
 // it. The copy itself is in copy.ts; this part holds the visitor's cookie, starts copies and answers
 // when there is none.
 
+import { logFailure } from "../../src/lib/log";
 import { isAssetPath } from "../../src/app";
 import { readCookie } from "../../src/auth/sessions";
 import { ADMIN_HEADERS, PUBLIC_HEADERS, withHeaders } from "../../src/http/headers";
@@ -118,10 +119,13 @@ async function startCopy(request: Request, env: PlaygroundEnv): Promise<Response
     return refusal("daily", newCopies.windowMs / 1000, env);
   }
   const copyName = randomToken();
+  let started = false;
   try {
-    await copyFor(env, copyName).begin();
+    started = await copyFor(env, copyName).begin();
   } catch (error) {
-    console.error(JSON.stringify({ event: "playground_start_failed", message: error instanceof Error ? error.message : String(error) }));
+    logFailure("playground_start_failed", error);
+  }
+  if (!started) {
     await Promise.all([network.refund(1, chargedAt), everyone.refund(1, chargedAt)]);
     return noticePage("failed", { siteKey: env.TURNSTILE_SITE_KEY });
   }
@@ -172,7 +176,7 @@ export default {
     try {
       return await route(request, env);
     } catch (error) {
-      console.error(JSON.stringify({ event: "playground_error", message: error instanceof Error ? error.message : String(error) }));
+      logFailure("playground_error", error);
       return noticePage("failed");
     }
   },

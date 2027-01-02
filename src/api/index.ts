@@ -1,6 +1,7 @@
 // The admin API under <admin>/api. Every request is checked for its origin when it changes data,
 // for a session unless the route is a sign-in step, and for a pending passkey setup.
 
+import { logFailure } from "../lib/log";
 import { accountRoutes, PASSKEY_SETUP_ROUTES, PUBLIC_ACCOUNT_ROUTES } from "./account";
 import { authRoutes, PUBLIC_API_ROUTES } from "./auth";
 import { entryRoutes, SAVE_BODY_BYTES } from "./entries";
@@ -126,6 +127,6 @@ async function recordRefusal(context: ApiContext, apiPath: string): Promise<void
     if (!(await rateLimit(context.env, "refusalRecord", [{ user: context.session.user.id }]))) return;
     await auditFor(context, { action: "permission", target: `${method} ${apiPath}`.slice(0, REFUSED_TARGET_CHARS), outcome: "refused" }).run();
   } catch (error) {
-    console.error(JSON.stringify({ event: "refusal_audit_failed", message: error instanceof Error ? error.message : String(error) }));
+    logFailure("refusal_audit_failed", error);
   }
 }

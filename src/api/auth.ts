@@ -2,6 +2,7 @@
 // is invited, and failures are written to the audit log, those over a
 // limit or stopped by the bot check only so many an hour.
 
+import { logFailure } from "../lib/log";
 import { type ApiContext, auditFor, requestMeta } from "./context";
 import { issueSignInCode, redeemWithinLimit } from "../auth/codes";
 import { acceptInvite } from "../auth/invites";
@@ -9,7 +10,7 @@ import { finishSignIn, type SignInAssertion, signInOptions } from "../auth/passk
 import { clearedSessionCookie, createSession, endSessionStatement, readCookie, sessionCookie, type SignInProof } from "../auth/sessions";
 import { isTurnstileUnavailable, verifyTurnstile } from "../auth/turnstile";
 import { WebAuthnError } from "../auth/webauthn";
-import { HOUR_MS, MINUTE_MS, RATE_LIMITS, SESSION } from "../config";
+import { HOUR_MS, MINUTE_MS, RATE_LIMITS, SESSION, SIGN_IN_CODE } from "../config";
 import { emailHash } from "../forms/common";
 import { readSettings } from "../db/settings";
 import { rateLimit, underLimit } from "../limiter";
@@ -35,7 +36,7 @@ async function startSession(context: ApiContext, userId: string, proof: SignInPr
   const confirmed = proof.method === "passkey" && proof.confirms ? context.session : null;
   const action = confirmed ? "reauth" : "sign_in";
   // The notice is a courtesy; a problem with it must not undo a sign-in whose code or invite is spent.
-  const noticeFailed = (error: unknown) => (console.error(JSON.stringify({ event: "new_device_notice_failed", message: error instanceof Error ? error.message : String(error) })), null);
+  const noticeFailed = (error: unknown) => (logFailure("new_device_notice_failed", error), null);
   // Looked up before there is a session from this browser, and sent only once there is one.
   const noticeTo = confirmed ? null : await newDeviceNoticeTo(context, userId).catch(noticeFailed);
   const old = readCookie(context.request, SESSION.cookieName);
@@ -91,16 +92,23 @@ async function requestCode(context: ApiContext): Promise<Response> {
     await recordCapped(context, "sign_in_code", "bot_check");
     throw error;
   }
-  const account = await accountFor(context, address);
-  // The network counts first, so a paused one cannot use up an address's three codes. Both refusals
-  // read the same, and every address is counted, so neither says which limit it was or who is invited.
-  if (!(await rateLimit(context.env, "codeRequest", [{ ip: context.ip }])) || !(await rateLimit(context.env, "codeRequest", [{ email: address }]))) {
-    await recordCapped(context, "sign_in_code", "rate_limited", account);
-    throw codesPaused(CODES_PAUSED);
+  // Start before the first account lookup. Overlap the work with a common response
+  // floor, including refusals. Slow storage can still exceed the floor.
+  const earliestResponse = new Promise<void>((resolve) => setTimeout(resolve, SIGN_IN_CODE.minResponseMs));
+  try {
+    const account = await accountFor(context, address);
+    // The network counts first, so a paused one cannot use up an address's three codes. Both refusals
+    // read the same, and every address is counted, so neither says which limit it was or who is invited.
+    if (!(await rateLimit(context.env, "codeRequest", [{ ip: context.ip }])) || !(await rateLimit(context.env, "codeRequest", [{ email: address }]))) {
+      await recordCapped(context, "sign_in_code", "rate_limited", account);
+      throw codesPaused(CODES_PAUSED);
+    }
+    const mailed = await issueSignInCode(context.env, address, (work) => context.ctx.waitUntil(work));
+    await auditFor(context, { userId: account.userId, action: "sign_in_code", target: account.suffix, outcome: mailed ? "done" : "refused" }).run();
+    return json(SAME_ANSWER);
+  } finally {
+    await earliestResponse;
   }
-  const mailed = await issueSignInCode(context.env, address, (work) => context.ctx.waitUntil(work));
-  await auditFor(context, { userId: account.userId, action: "sign_in_code", target: account.suffix, outcome: mailed ? "done" : "refused" }).run();
-  return json(SAME_ANSWER);
 }
 
 /** Who an audit row about an address is about: the account, or the address's keyed hash when it has none. */

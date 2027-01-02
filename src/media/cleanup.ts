@@ -2,6 +2,7 @@
 // day R2 files under media/ that are older than a day and have no row are removed. Those come from
 // an upload whose row failed after the file was written.
 
+import { logFailure } from "../lib/log";
 import { DAY_MS, KEEP, MEDIA_LIMITS } from "../config";
 import { isoBefore } from "../lib/time";
 import { originalKey, purgeMedia, variantKey } from "./store";
@@ -19,7 +20,7 @@ export async function purgeExpiredTrash(env: Env): Promise<void> {
     .all<{ id: string; r2_key: string; variants_json: string }>();
   for (const row of results) {
     // A failed object delete puts its row back (purgeMedia); the rest of the batch and of the cron run go on.
-    await purgeMedia(env, row, cutoff).catch((error: unknown) => console.error(JSON.stringify({ event: "media_purge_failed", media: row.id, error: error instanceof Error ? error.message : "unknown" })));
+    await purgeMedia(env, row, cutoff).catch((error: unknown) => logFailure("media_purge_failed", error));
   }
 }
 

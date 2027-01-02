@@ -3,6 +3,7 @@
 // request (publishing, mail, the Cron Trigger) and the full addresses inside stored pages use the one
 // kept in site_state, which follows the domain the owner connects.
 
+import { logFailure } from "./lib/log";
 import { PUBLISH } from "./config";
 import { ADDRESS_KEY, claimSiteState, readSiteState } from "./db/site-state";
 import { livePointer, type LivePointer, siteKey } from "./publisher/pointer";
@@ -74,7 +75,7 @@ export async function keepVisitedAddress(env: Env, origin: string, live: LivePoi
     if (live.origin !== origin) await drawAt(env, origin, live);
   } catch (error) {
     looked.delete(siteKey(env));
-    console.error(JSON.stringify({ event: "address_not_kept", error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("address_not_kept", error);
   }
 }
 

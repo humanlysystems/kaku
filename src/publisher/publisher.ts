@@ -6,6 +6,7 @@
 // cleaning) with a runner id and a lease in this object's storage, and checks it between its steps,
 // always before it switches the pointer or deletes an object, so a runner whose lease has passed stops there.
 
+import { logFailure } from "../lib/log";
 import { SweepMarks } from "./sweep-marks";
 import { presentation } from "./snapshot";
 import { secondaryKey } from "./secondary";
@@ -324,7 +325,7 @@ export class Publisher extends DurableObject<Env> {
     } catch (error) {
       if (error instanceof LeaseLost) throw error;
       // The save draws what is missing, and reports the failure if there is one.
-      console.error("Drawing a look ahead of its save failed", error);
+      logFailure("look_render_failed", error);
       drop();
     }
     if (this.candidate() && !this.isAskedToRun) await this.ctx.storage.setAlarm(Math.max(Date.now(), this.candidate()!.due));
@@ -594,7 +595,7 @@ export class Publisher extends DurableObject<Env> {
       await this.markLive(activation);
       // The summary is written once the version is live, so Site versions never has to work it out
       // on a page load; a failure here leaves it null and the list fills it in on its next load.
-      await fillSummaries(this.env.DB, [{ id: versionId, generation: next.generation, applied_seq: input.appliedSeq, status: "live", summary: null }]).catch((error) => console.error("Site version summary failed", error));
+      await fillSummaries(this.env.DB, [{ id: versionId, generation: next.generation, applied_seq: input.appliedSeq, status: "live", summary: null }]).catch((error) => logFailure("version_summary_failed", error));
       return true;
     }
     throw new Error("The live site kept changing during the build.");
@@ -677,15 +678,15 @@ export class Publisher extends DurableObject<Env> {
   }
 
   private async recordFailure(error: unknown): Promise<void> {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(JSON.stringify({ message: "site version build failed", error: message }));
+    const message = "Site version build failed";
+    logFailure("version_build_failed", error);
     const now = nowIso();
     const db = this.env.DB;
     await db.batch([
-      db.prepare("UPDATE site_versions SET status = 'failed', error = ? WHERE status = 'building'").bind(message.slice(0, 500)),
+      db.prepare("UPDATE site_versions SET status = 'failed', error = ? WHERE status = 'building'").bind(message),
       db
         .prepare(`UPDATE publish_jobs SET attempts = attempts + 1, error = ?, lease_until = NULL, status = CASE WHEN attempts + 1 >= CASE WHEN ${IS_REDRAW_SQL} THEN ? ELSE ? END THEN 'failed' ELSE 'waiting' END, updated_at = ? WHERE status IN ('waiting', 'building')`)
-        .bind(message.slice(0, 500), PUBLISH.redrawAttempts, PUBLISH.maxAttempts, now),
+        .bind(message, PUBLISH.redrawAttempts, PUBLISH.maxAttempts, now),
     ]);
     // A job that came during this run has no attempts yet; it still waits, since the build it needs just failed.
     const waiting = await db.prepare("SELECT MIN(attempts) AS attempts FROM publish_jobs WHERE status = 'waiting'").first<{ attempts: number | null }>();
@@ -1036,7 +1037,7 @@ export class Publisher extends DurableObject<Env> {
       await this.env.MEDIA.delete(key);
     } catch (error) {
       // An unclear answer may still delete the object later; the name is never used again.
-      console.error(JSON.stringify({ message: "object deletion failed; name retired", key, error: String(error) }));
+      logFailure("object_deletion_failed", error);
       this.retire(key);
     }
     this.ctx.storage.kv.delete(record);

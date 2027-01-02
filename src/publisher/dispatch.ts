@@ -1,6 +1,7 @@
 // Getting work to the Publisher when the request that asked for it could not (sendJob in ops.ts). The
 // publish queue only carries nudges; publish_jobs rows are the record, so the Cron Trigger re-sends what a lost message or a crashed run left behind.
 
+import { logFailure } from "../lib/log";
 import { prepareSecondary } from "./secondary";
 import { PUBLISH } from "../config";
 import { dispatchDueSchedules } from "../content/publish";
@@ -21,7 +22,7 @@ export async function handlePublishBatch(batch: MessageBatch<PublishMessage>, en
     if (ids.size) await prepareSecondary(env, ids);
     batch.ackAll();
   } catch (error) {
-    console.error(JSON.stringify({ message: "publisher wake failed; the queue retries", error: String(error) }));
+    logFailure("publisher_wake_failed", error);
     batch.retryAll();
   }
 }

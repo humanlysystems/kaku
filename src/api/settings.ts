@@ -2,6 +2,7 @@
 // Each group is rebuilt field by field from the request, so an unknown or mistyped field is refused
 // rather than stored.
 
+import { logFailure } from "../lib/log";
 import type { ApiContext } from "./context";
 import { endLapsedSessionsStatement } from "../auth/session-limits";
 import { endCodeSessionsStatements } from "../auth/sessions";
@@ -808,7 +809,7 @@ async function keepPreviewDraft(context: ApiContext, params: Record<string, stri
     menus: { header: boundedMenu(menus.header), footer: boundedMenu(menus.footer) },
   });
   // Only a head start for the save, so a preview never waits for it or fails with it.
-  context.ctx.waitUntil(publisherStub(context.env).prepare(session.user.id, { id, revision }, body.chosen === true).catch((error) => console.error("Preparing a look failed", error)));
+  context.ctx.waitUntil(publisherStub(context.env).prepare(session.user.id, { id, revision }, body.chosen === true).catch((error) => logFailure("look_prepare_failed", error)));
   return json({ revision });
 }
 

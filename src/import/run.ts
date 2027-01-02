@@ -10,6 +10,7 @@
 // publish step. That step first holds the Publisher (src/publisher/holds.ts), so no wake or cron run
 // makes part of the import live early, and the hold is released with the run's last write.
 
+import { logFailure } from "../lib/log";
 import { startsWithSql } from "../db/search";
 import { FORMS, IMPORT_LIMITS, MENU_LIMITS } from "../config";
 import { createDraft, entryLabels, type EntryRow, getEntry, LIVE_PATH_SQL, saveWorkingCopy, type WorkingCopy } from "../content/entries";
@@ -116,7 +117,7 @@ export async function queueImport(env: Env, importId: string, delaySeconds = 0):
   try {
     await env.CHECKS_QUEUE.send({ task: "import", importId } satisfies ImportTaskMessage, delaySeconds ? { delaySeconds } : undefined);
   } catch (error) {
-    console.error(JSON.stringify({ event: "import_queue_send_failed", importId, error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("import_queue_send_failed", error);
   }
 }
 
@@ -678,7 +679,7 @@ export async function runImportTask(env: Env, importId: string): Promise<void> {
   } catch (error) {
     // What the failed unit counted is dropped with it: the next message does the unit again and counts it then.
     const kept = { ...(JSON.parse(run.progress_json) as ImportProgress), failures: progress.failures + 1 };
-    console.error(JSON.stringify({ event: "import_task_failed", importId, step: run.step, failures: kept.failures, error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("import_task_failed", error, { failures: kept.failures });
     if (kept.failures >= MAX_FAILURES) return finish(env, importId, leaseId, "failed", kept, "The import stopped after repeated errors. What was imported is kept.");
     await env.DB.prepare("UPDATE imports SET progress_json = ?, lease_id = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND lease_id = ?").bind(JSON.stringify(kept), nowIso(), importId, leaseId).run();
     return queueImport(env, importId, RETRY_DELAY_SECONDS);

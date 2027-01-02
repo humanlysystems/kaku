@@ -3,6 +3,7 @@
 // record; the queue message carries only its id. Bodies can hold sign-in codes and invite links, so
 // a body is blanked as soon as it is sent, and the Cron Trigger deletes rows after a day.
 
+import { logFailure } from "../lib/log";
 import type { SqlCondition } from "../db/audit";
 import { KEEP, DAY_MS } from "../config";
 import { readSettings } from "../db/settings";
@@ -24,12 +25,15 @@ export interface MailQueueMessage {
   outboxId: string;
 }
 
+// Subjects are a single header line. Also apply this at delivery for mail queued by older Workers.
+const subjectLine = (subject: string): string => subject.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim();
+
 /** With `onlyIf`, the row is written only while the condition holds; delivery skips a mail that has no row. */
 export function outboxInsert(db: D1Database, mail: OutgoingMail, onlyIf: SqlCondition = { sql: "1", bindings: [] }): { id: string; statement: D1PreparedStatement } {
   const id = randomId();
   const statement = db
     .prepare(`INSERT INTO mail_outbox (id, kind, to_address, subject, body_text, related_id, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${onlyIf.sql}`)
-    .bind(id, mail.kind, mail.to, mail.subject, mail.text, mail.relatedId ?? null, nowIso(), ...onlyIf.bindings);
+    .bind(id, mail.kind, mail.to, subjectLine(mail.subject), mail.text, mail.relatedId ?? null, nowIso(), ...onlyIf.bindings);
   return { id, statement };
 }
 
@@ -48,7 +52,7 @@ export async function nudgeMailQueue(env: Env, outboxIds: string[]): Promise<voi
   try {
     await env.MAIL_QUEUE.sendBatch(outboxIds.map((outboxId) => ({ body: { outboxId } })));
   } catch (error) {
-    console.error(JSON.stringify({ event: "mail_queue_send_failed", message: error instanceof Error ? error.message : String(error) }));
+    logFailure("mail_queue_send_failed", error);
   }
 }
 
@@ -88,11 +92,11 @@ export async function deliverOutboxMail(env: Env, outboxId: string): Promise<voi
     RETURNING id, kind, to_address, subject, body_text, status, related_id`).bind(until, outboxId, nowIso()).first<OutboxRow>();
   if (!row || row.status !== "queued") return;
   try {
-    await env.EMAIL.send({ from: { email: senderAddress(env.SITE_HOST, env.MAIL_DOMAIN), name: "Kaku" }, to: row.to_address, subject: row.subject, text: row.body_text });
-  } catch (error) {
-    const message = error instanceof Error ? error.message.slice(0, 300) : "Send failed";
+    await env.EMAIL.send({ from: { email: senderAddress(env.SITE_HOST, env.MAIL_DOMAIN), name: "Kaku" }, to: row.to_address, subject: subjectLine(row.subject), text: row.body_text });
+  } catch {
+    const message = "Send failed";
     await env.DB.prepare("UPDATE mail_outbox SET attempts = attempts + 1, error = ?, sending_until = NULL WHERE id = ? AND sending_until = ?").bind(message, row.id, until).run();
-    throw error;
+    throw new Error(message);
   }
   const statements = [env.DB.prepare(`UPDATE mail_outbox SET status = 'sent', sent_at = ?, ${BLANK_CONTENT}, error = NULL, sending_until = NULL WHERE id = ? AND sending_until = ?`).bind(nowIso(), row.id, until)];
   if (row.kind === "invite" && row.related_id) statements.push(env.DB.prepare("UPDATE invites SET delivery_status = 'sent' WHERE id = ? AND EXISTS (SELECT 1 FROM mail_outbox WHERE id = ? AND status = 'sent')").bind(row.related_id, row.id));
@@ -120,7 +124,7 @@ async function countSentMail(env: Env, kind: MailKind): Promise<void> {
     const bump = "INSERT INTO monthly_counts (month, name, count) VALUES (?, ?, 1) ON CONFLICT (month, name) DO UPDATE SET count = count + 1";
     await env.DB.batch([env.DB.prepare(bump).bind(monthKey(timeZone), sentMailCountName(kind)), env.DB.prepare(bump).bind(monthKey("UTC"), SENT_MAIL_UTC_COUNT)]);
   } catch (error) {
-    console.error(JSON.stringify({ event: "mail_count_failed", kind, message: error instanceof Error ? error.message : String(error) }));
+    logFailure("mail_count_failed", error);
   }
 }
 
@@ -136,7 +140,7 @@ export async function handleMailBatch(batch: MessageBatch<MailQueueMessage>, env
       await deliverOutboxMail(env, message.body.outboxId);
       message.ack();
     } catch (error) {
-      console.error(JSON.stringify({ event: "mail_send_failed", outboxId: message.body.outboxId, attempt: message.attempts, message: error instanceof Error ? error.message : String(error) }));
+      logFailure("mail_send_failed", error, { attempt: message.attempts });
       if (message.attempts >= 3) {
         await markOutboxFailed(env, message.body.outboxId);
         message.ack();

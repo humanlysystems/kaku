@@ -1,6 +1,6 @@
-// Response builders and the typed error that API handlers throw. Users see the message; the detail
-// stays in the logs.
+// Response builders and the typed error that API handlers throw. Only explicit HTTP errors expose their message.
 
+import { logFailure } from "../lib/log";
 import type { SafeHtml } from "../lib/html";
 
 export class HttpError extends Error {
@@ -34,7 +34,7 @@ export function htmlResponse(body: SafeHtml | string, status = 200, headers: Rec
 
 export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) return json({ error: error.code, message: error.message, ...error.extra }, error.status);
-  console.error(JSON.stringify({ event: "unhandled_error", message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined }));
+  logFailure("unhandled_error", error);
   return json({ error: "server_error", message: "Something went wrong. Try again." }, 500);
 }
 

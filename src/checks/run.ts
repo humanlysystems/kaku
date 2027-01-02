@@ -2,6 +2,7 @@
 // Akismet and translation. They run away from the visitor's request (in the checks queue or the cron), and
 // none of them ever throws: a provider that fails leaves the item unchecked, and it waits for a person.
 
+import { logFailure } from "../lib/log";
 import { readSettings } from "../db/settings";
 import { activeConnection } from "../ai/config";
 import { completeChat, type ModelConnection } from "../ai/client";
@@ -14,11 +15,6 @@ type SingleOutcome = { label: "spam" | "unsure" | "clean"; score: number } | { l
 
 const switchFor = (kind: CheckedKind): "comments" | "messages" => (kind === "comment" ? "comments" : "messages");
 
-function logFailure(event: string, detail: Record<string, unknown>, error: unknown): void {
-  // Provider errors carry fixed messages; nothing from the checked text or a key reaches the log.
-  console.error(JSON.stringify({ event, ...detail, error: error instanceof Error ? error.message : "unknown" }));
-}
-
 export async function runChecks(env: Env, input: CheckInput): Promise<CheckVerdict> {
   try {
     const integrations = await readSettings(env.DB, "integrations");
@@ -29,7 +25,7 @@ export async function runChecks(env: Env, input: CheckInput): Promise<CheckVerdi
     if (integrations.akismet[switchFor(input.kind)] && input.ip !== "") outcomes.push(await akismetOutcome(env, input));
     return combineOutcomes(outcomes);
   } catch (error) {
-    logFailure("checks_failed", { kind: input.kind, id: input.id }, error);
+    logFailure("checks_failed", error);
     return { label: "unchecked", score: null };
   }
 }
@@ -56,7 +52,7 @@ async function aiSpamOutcome(env: Env, input: CheckInput): Promise<SingleOutcome
     const answer = (await askForSpamVerdict(env, connection, input)) ?? (await askForSpamVerdict(env, connection, input));
     return answer ?? { label: "failed" };
   } catch (error) {
-    logFailure("ai_spam_check_failed", { kind: input.kind, id: input.id, provider: connection.provider }, error);
+    logFailure("ai_spam_check_failed", error);
     return { label: "failed" };
   }
 }
@@ -71,7 +67,7 @@ async function akismetOutcome(env: Env, input: CheckInput): Promise<SingleOutcom
   try {
     return await akismetCheck(env, key, input);
   } catch (error) {
-    logFailure("akismet_check_failed", { kind: input.kind, id: input.id }, error);
+    logFailure("akismet_check_failed", error);
     return { label: "failed" };
   }
 }
@@ -96,7 +92,7 @@ export async function translateMessage(env: Env, text: string): Promise<Translat
     }
     return null;
   } catch (error) {
-    logFailure("translation_failed", {}, error);
+    logFailure("translation_failed", error);
     return null;
   }
 }
@@ -108,6 +104,6 @@ export async function reportToAkismet(env: Env, input: CheckInput, verdict: "spa
     const key = await readAkismetKey(env);
     if (key) await akismetSubmit(env, key, input, verdict);
   } catch (error) {
-    logFailure("akismet_report_failed", { kind: input.kind, id: input.id, verdict }, error);
+    logFailure("akismet_report_failed", error);
   }
 }

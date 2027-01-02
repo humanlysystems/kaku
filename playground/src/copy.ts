@@ -2,6 +2,7 @@
 // and its limits. Nothing in it is shared with another copy, and deleting the object's storage
 // deletes everything the visitor wrote.
 
+import { logFailure, taskFailure } from "../../src/lib/log";
 import { DurableObject } from "cloudflare:workers";
 import { handleRequest } from "../../src/app";
 import { createSession, SESSION_COOKIE_PAIR } from "./session";
@@ -73,10 +74,20 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
    * Makes the copy: the tables, the sample site and its first build. Leaves nothing behind when it
    * fails. Nothing else runs in the object meanwhile, so an alarm never builds a half-made copy.
    */
-  async begin(): Promise<void> {
+  async begin(): Promise<boolean> {
     this.isBeingMade = true;
     try {
-      await this.ctx.blockConcurrencyWhile(() => this.make());
+      // Catch inside the object. A rejected RPC can expose the original exception
+      // in the runtime's logs before the caller can handle it.
+      return await this.ctx.blockConcurrencyWhile(async () => {
+        try {
+          await this.make();
+          return true;
+        } catch (error) {
+          logFailure("playground_start_failed", error);
+          return false;
+        }
+      });
     } finally {
       this.isBeingMade = false;
     }
@@ -166,7 +177,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
       try {
         await this.publisherOf(site).alarm();
       } catch (error) {
-        console.error(JSON.stringify({ event: "playground_build_failed", message: error instanceof Error ? error.message : String(error) }));
+        logFailure("playground_build_failed", error);
         // A build that failed because the copy ended meanwhile asks for nothing: a write now would
         // bring storage back with no end left to delete it.
         if (this.isOpen()) this.kv.put(BUILD_AT, Date.now() + BUILD_RETRY_MS);
@@ -174,7 +185,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     }
     if ((this.kv.get<number>(CRON_AT) ?? Infinity) <= now) {
       this.kv.put(CRON_AT, now + CRON_EVERY_MS);
-      await runCron(site, now).catch((error: unknown) => console.error(JSON.stringify({ event: "playground_cron_failed", message: error instanceof Error ? error.message : String(error) })));
+      await runCron(site, now).catch((error: unknown) => logFailure("playground_cron_failed", error));
     }
     await this.setNextAlarm();
   }
@@ -224,7 +235,7 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
   }
 
   private executionContext(): Pick<ExecutionContext, "waitUntil"> {
-    return { waitUntil: work => this.ctx.waitUntil(work) };
+    return { waitUntil: (work) => this.ctx.waitUntil(work.catch((error) => taskFailure("background_task_failed", error))) };
   }
 
   private tooFull(request: Request): Response | null {

@@ -6,6 +6,7 @@
 // The queue is a nudge, not the record. A send that fails leaves the item with a null spam score,
 // which the cron re-checks (src/cron.ts), and the cron sends any notification still owed.
 
+import { logFailure } from "../lib/log";
 import { maintenanceOn } from "../publisher/maintenance";
 import { livePointer } from "../publisher/pointer";
 import { runImportTask } from "../import/run";
@@ -27,7 +28,7 @@ export async function queueChecks(env: Env, tasks: ChecksQueueMessage[]): Promis
   try {
     await env.CHECKS_QUEUE.sendBatch(tasks.map((body) => ({ body })));
   } catch (error) {
-    console.error(JSON.stringify({ event: "checks_queue_send_failed", tasks: tasks.map((task) => task.task), error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("checks_queue_send_failed", error, { count: tasks.length });
   }
 }
 
@@ -54,7 +55,7 @@ export async function handleChecksBatch(batch: MessageBatch<ChecksQueueMessage>,
       await runTask(env, message.body);
       message.ack();
     } catch (error) {
-      console.error(JSON.stringify({ event: "checks_task_failed", task: message.body.task, attempt: message.attempts, error: error instanceof Error ? error.message : "unknown" }));
+      logFailure("checks_task_failed", error, { attempt: message.attempts });
       message.retry({ delaySeconds: 30 * message.attempts });
     }
   }

@@ -1,6 +1,7 @@
 // Your account (every role) and Users (owners): name, admin theme, passkeys, sessions, invites,
 // roles and log out everywhere.
 
+import { logFailure } from "../lib/log";
 import { type ApiContext, auditFor, requireCapability, requireRecentSignIn, requireSession } from "./context";
 import { OWNER_PASSKEY_GRACE_MS, ROLES, type Role } from "../config";
 import { recordCapped } from "./auth";
@@ -110,7 +111,7 @@ async function noticeSignInChange(context: ApiContext, to: string, subject: stri
   try {
     await queueMail(context.env, { kind: "new_device", to, subject, text: message });
   } catch (error) {
-    console.error(JSON.stringify({ event: "sign_in_notice_failed", message: error instanceof Error ? error.message : String(error) }));
+    logFailure("sign_in_notice_failed", error);
   }
 }
 

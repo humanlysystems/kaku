@@ -1,6 +1,7 @@
 // Emailed six-digit sign-in codes. Known and unknown addresses get the same answer and the same
 // work: a lookup and a stored code. Only a code for an account allowed to use codes is mailed.
 
+import { logFailure } from "../lib/log";
 import { refundLimit, reserveLimit } from "../limiter";
 import { SIGN_IN_CODE } from "../config";
 import { readSettings, type SettingsGroups } from "../db/settings";
@@ -67,26 +68,25 @@ export async function issueSignInCode(env: Env, email: string, defer: (work: Pro
   const code = randomDigits(SIGN_IN_CODE.digits);
   const [user, security] = await Promise.all([findUserForCode(db, email), readSettings(db, "security")]);
   // The person is signed in, so nothing is given away here, and a code nobody was sent would pass for one that can be entered.
-  if (confirmsSession && !(user && mayUseCodes(user, security))) return false;
+  const eligible = user !== null && mayUseCodes(user, security);
+  if (confirmsSession && !eligible) return false;
   const now = nowIso();
   const statements = [
     db.prepare("UPDATE sign_in_codes SET used_at = ? WHERE email_hash = ? AND used_at IS NULL").bind(now, pool),
     db.prepare("INSERT INTO sign_in_codes (id, email_hash, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)").bind(randomId(), pool, await codeHash(env, pool, code), isoAfter(SIGN_IN_CODE.ttlMs), now),
   ];
-  let outboxId: string | null = null;
-  if (user && mayUseCodes(user, security)) {
-    const mail = outboxInsert(db, {
-      kind: "sign_in_code",
-      to: email,
-      ...(confirmsSession ? CONFIRM_MAIL(code) : SIGN_IN_MAIL(code)),
-    });
-    statements.push(mail.statement);
-    outboxId = mail.id;
-  }
+  // Keep the batch shape identical. The guard prevents storing mail for an
+  // ineligible address, even temporarily.
+  const mail = outboxInsert(db, {
+    kind: "sign_in_code",
+    to: email,
+    ...(confirmsSession ? CONFIRM_MAIL(code) : SIGN_IN_MAIL(code)),
+  }, { sql: "?", bindings: [eligible ? 1 : 0] });
+  statements.push(mail.statement);
   await db.batch(statements);
   // A failed send leaves the row queued; the cron sends it again after a few minutes.
-  if (outboxId) defer(env.MAIL_QUEUE.send({ outboxId }).catch((error: unknown) => console.error(JSON.stringify({ event: "mail_queue_send_failed", message: error instanceof Error ? error.message : String(error) }))));
-  return outboxId !== null;
+  if (eligible) defer(env.MAIL_QUEUE.send({ outboxId: mail.id }).catch((error: unknown) => logFailure("mail_queue_send_failed", error)));
+  return eligible;
 }
 
 /** Whether a code that confirms it's you, sent for this session, can still be entered. */
@@ -152,7 +152,7 @@ async function holdAndRedeem(env: Env, email: string, code: string, confirmsSess
     // try counted until it ages out, and never replaces the answer: a right code is spent by now.
     if (!guessed)
       await refundLimit(env, "codeFailure", { email }, 1, held.at).catch((error: unknown) =>
-        console.error(JSON.stringify({ event: "code_refund_failed", error: error instanceof Error ? error.message : "unknown" })),
+        logFailure("code_refund_failed", error),
       );
   }
 }

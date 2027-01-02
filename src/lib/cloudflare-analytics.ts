@@ -4,6 +4,7 @@
 // its own tools; the API is still marked beta for some datasets, so every caller expects a dataset to
 // fail on its own and shows what the others returned.
 
+import { logFailure } from "./log";
 import { readIntegrationKey } from "../ai/keys";
 import { fetchBounded, ProviderError } from "../ai/http";
 
@@ -62,7 +63,7 @@ export async function graphql<T>(caller: CloudflareCaller, query: string, variab
   }
   if (parsed.errors?.length || !parsed.data || !Array.isArray((parsed.data as { viewer?: { accounts?: unknown } }).viewer?.accounts)) {
     // Logged for the Worker's log, without the token; the admin gets a plain sentence.
-    console.error(JSON.stringify({ event: "cloudflare_graphql_failed", errors: (parsed.errors ?? []).map((one) => String(one.message ?? "").slice(0, 200)) }));
+    logFailure("cloudflare_graphql_failed", undefined, { count: parsed.errors?.length ?? 0 });
     const denied = (parsed.errors ?? []).some((one) => /auth|permission|not authorized|access/i.test(one.message ?? ""));
     throw new CloudflareApiError(denied ? "Cloudflare refused the token for this account. Check the account ID and that the token has Account Analytics: Read." : "Cloudflare could not answer this question.");
   }

@@ -79,6 +79,8 @@ npm run deploy
 
 `npm run deploy` builds the admin, applies new migrations and deploys, with no separate database step. A copy made by the button does not follow new releases on its own: merge them into it, and Cloudflare deploys the result. Migrations keep what is stored, but some rename a column or build a table again, so an older Worker usually does not run on a newer database.
 
+If you keep your own `wrangler.jsonc`, add `"redact_query_string": true` inside `"observability"` when updating to 2.0.2. This removes query strings from request URLs in Worker logs and traces. You can leave logging disabled.
+
 ### Go back
 
 To restore content or a theme, open **Settings › Site versions** and review the changes before choosing **Make live**. This keeps the current software in place.

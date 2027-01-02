@@ -4,6 +4,7 @@
 // each with a sign-in in the last 10 minutes: an uploaded theme's scripts run on the site's own origin,
 // where they could act for a signed-in owner.
 
+import { logFailure } from "../lib/log";
 import type { ApiContext } from "./context";
 import { auditFor, requireCapability, requireRecentSignIn, requireStillSignedIn } from "./context";
 import { THEME_UPLOAD_LIMITS } from "../config";
@@ -139,7 +140,7 @@ async function checkUpload(context: ApiContext): Promise<Response> {
   const checked = await checkThemeZip(zip, name).catch((error: unknown) => {
     // A crash in the checker is Kaku's fault, not the theme's: log it and show a refused check
     // rather than a bare error, so the owner sees which upload failed and that nothing was kept.
-    console.error(JSON.stringify({ event: "theme_check_crashed", error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("theme_check_crashed", error);
     return uncheckedTheme(zip, name);
   });
   if (!checked.bundle) {

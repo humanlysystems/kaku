@@ -1,3 +1,4 @@
+import { logFailure } from "../lib/log";
 import { beginWork } from "../lib/workload";
 // Serves the public site from the live site version. A request comes with the live pointer, loads that
 // site version's index and the one route file its path falls in (both never change, so they are held
@@ -161,7 +162,7 @@ export async function serveObject(request: Request, env: Env, object: ListedObje
   if (status === 200 && request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
   const body = await env.MEDIA.get(object.key);
   if (!body) {
-    console.error(JSON.stringify({ message: "listed object missing", key: object.key }));
+    logFailure("listed_object_missing");
     return unavailable();
   }
   return new Response(request.method === "HEAD" ? null : body.body, { status, headers });
@@ -272,7 +273,7 @@ export async function requestRedraw(env: Env, activationId: string): Promise<voi
     if (jobId) await sendJob(env, jobId);
   } catch (error) {
     redrawAsked.delete(siteKey(env));
-    console.error(JSON.stringify({ event: "redraw_request_failed", error: error instanceof Error ? error.message : "unknown" }));
+    logFailure("redraw_request_failed", error);
   }
 }
 
@@ -286,7 +287,7 @@ async function reportMissing(env: Env, key: string): Promise<void> {
   for (const [reported, at] of reportedMissing) if (now - at >= PUBLISH.redrawWindowMs) reportedMissing.delete(reported);
   if (reportedMissing.has(name)) return;
   reportedMissing.set(name, now);
-  await publisherStub(env).replaceMissing(key).catch((error: unknown) => console.error(JSON.stringify({ event: "missing_object_report_failed", error: String(error) })));
+  await publisherStub(env).replaceMissing(key).catch((error: unknown) => logFailure("missing_object_report_failed", error));
 }
 
 /** Read immutable packs for either a public page or an authenticated preview.
@@ -361,7 +362,7 @@ export async function servePage(request: Request, env: Env, ctx: Pick<ExecutionC
     if (bytes.byteLength <= MEMORY.htmlCopy) ctx.waitUntil(cache.put(cacheKey.href, new Response(bytes, { headers })).catch(() => undefined));
     return respond(result);
   } catch (error) {
-    console.error("Public render failed", versionId, error);
+    logFailure("public_render_failed", error);
     return unavailable();
   }
 }
@@ -375,7 +376,7 @@ export async function warmHome(env: Env, ctx: Pick<ExecutionContext, "waitUntil"
     const match = await matchPath(env, versionId, "/");
     if (match?.design) await servePage(new Request(origin, { method: "HEAD" }), env, ctx, match, "/", versionId);
   } catch (error) {
-    console.error("Homepage warmup failed", error);
+    logFailure("homepage_warmup_failed", error);
   }
 }
 

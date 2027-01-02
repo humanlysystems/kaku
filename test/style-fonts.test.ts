@@ -326,10 +326,22 @@ describe("saving a font while it is removed", () => {
       const family = `Racing ${round}`;
       const { font } = (await (await upload(cookie, fontForm(family, { regular: woff2() }))).json()) as { font: { id: string } };
       const current = await readAppearance(cookie);
-      const [saved] = await Promise.all([saveAppearance(cookie, { ...current, bodyFont: family }), call(`/ctrl/api/appearance/fonts/${font.id}`, { method: "DELETE", cookie })]);
-      const after = await readAppearance(cookie);
-      expect(after.bodyFont, `round ${round}, save answered ${saved.status}`).not.toBe(family);
-      expect([200, 400]).toContain(saved.status);
+      const remove = () => call(`/ctrl/api/appearance/fonts/${font.id}`, { method: "DELETE", cookie });
+      const [saved, removed] = await Promise.all([saveAppearance(cookie, { ...current, bodyFont: family }), remove()]);
+      const present = () => env.DB.prepare("SELECT family FROM fonts WHERE id = ?").bind(font.id).first<string>("family");
+      if (removed.status === 409) {
+        // The save picked a previously unused font after the delete read the settings.
+        // The guarded delete must leave both the selection and the actual font intact.
+        expect(saved.status).toBe(200);
+        expect(await present()).toBe(family);
+        expect((await readAppearance(cookie)).bodyFont).toBe(family);
+        expect((await remove()).status).toBe(200);
+      } else {
+        expect(removed.status).toBe(200);
+        expect([200, 400]).toContain(saved.status);
+      }
+      expect(await present()).toBeNull();
+      expect((await readAppearance(cookie)).bodyFont, `round ${round}, save answered ${saved.status}`).not.toBe(family);
     }
   });
 });

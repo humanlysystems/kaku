@@ -203,6 +203,13 @@ const shownSettings = (published: PublishedSettings | undefined, admin: Settings
 
 /** The comments visitors see on the entries that `entries` selects. A deleted comment's name and text are blanked here too, so they never reach the build input. */
 export const COMMENT_PAGE = 48;
+// Only approved replies reachable through public ancestors participate in
+// pagination. Deleted ancestors are context and never consume a page slot.
+export const PUBLIC_COMMENTS = `WITH RECURSIVE public(id,entry_id,status,created_at) AS (
+  SELECT id,entry_id,status,created_at FROM comments WHERE entry_id=? AND parent_id IS NULL AND status IN ('approved','deleted')
+  UNION ALL SELECT c.id,c.entry_id,c.status,c.created_at FROM public p
+    JOIN comments c ON c.entry_id=p.entry_id AND c.parent_id=p.id WHERE c.status IN ('approved','deleted')
+)`;
 const shownCommentsSql = (entries: string, filter = ""): string =>
   `SELECT id, entry_id, parent_id, CASE WHEN status = 'deleted' THEN '' ELSE name END AS name, CASE WHEN status = 'deleted' THEN '' ELSE body END AS body, user_id IS NOT NULL AS by_user, created_at, status = 'deleted' AS deleted FROM comments WHERE status IN ('approved', 'deleted') AND entry_id IN (${entries}) ${filter} ORDER BY created_at, id`;
 
@@ -270,8 +277,8 @@ export async function readInput(env: Env, goingBackTo: BuildInput | null, leftOu
          UNION SELECT json_extract(value_json,'$.settings.general.iconMediaId') FROM published_state WHERE key='settings'
          UNION SELECT json_extract(value_json,'$.settings.seo.shareImageMediaId') FROM published_state WHERE key='settings')`).bind(...shownCopies.binds, ...shownCopies.binds)
       : db.prepare("SELECT id, r2_key, alt, width, height, variants_json, mime FROM media WHERE trashed_at IS NULL"),
-    reader && commentEntry ? db.prepare(`WITH RECURSIVE visible AS (
-      SELECT id FROM comments WHERE entry_id=? AND status IN ('approved','deleted') ORDER BY created_at,id LIMIT ? OFFSET ?
+    reader && commentEntry ? db.prepare(`${PUBLIC_COMMENTS}, visible AS (
+      SELECT id FROM public WHERE status='approved' ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?
     ), thread(id) AS (
       SELECT id FROM visible UNION SELECT c.parent_id FROM comments c JOIN thread t ON t.id=c.id
       WHERE c.parent_id IS NOT NULL AND c.entry_id=? AND c.status IN ('approved','deleted')

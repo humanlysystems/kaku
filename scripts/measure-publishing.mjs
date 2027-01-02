@@ -160,7 +160,7 @@ try {
   }
   if (stress) {
     const start = Date.now();
-    await Promise.all([["/seed-2","Reply 000000"],["/seed-2?comments=3","Reply 000119"],["/author/writer-1","Seed story 0"],["/tag/harbour","Seed story 0"]]
+    await Promise.all([["/seed-2","Reply 000119"],["/seed-2?comments=3","Reply 000000"],["/author/writer-1","Seed story 0"],["/tag/harbour","Seed story 0"]]
       .map(([path,proof])=>first(path,proof,start,4000)));
     if (count > 128) await first("/tag/harbour?tags=2","Previous tags",Date.now(),3000);
     console.log(JSON.stringify({action:"concurrent",startedAt:start,ack:Date.now()-start}));
@@ -212,6 +212,24 @@ try {
       const result={action,ack,live:Date.now()-startedAt,startedAt};
       console.log(JSON.stringify(result));
       readings.push(result);
+    }
+  }
+  if (process.argv.includes("--exports")) {
+    for (const path of ["/llms.txt", "/llms-full.txt"]) {
+      const start = Date.now();
+      const response = await fetch(origin + path);
+      if (!response.ok) throw Error(path + " returned " + response.status);
+      const readyMs = Date.now() - start;
+      let bytes = 0, posts = 0, tail = "";
+      const decoder = new TextDecoder();
+      for await (const chunk of response.body) {
+        bytes += chunk.length;
+        const lines = (tail + decoder.decode(chunk, { stream: true })).split("\n");
+        tail = lines.pop();
+        for (const line of lines) if (/^Seed story \d+$/.test(line)) posts++;
+      }
+      if (posts !== count) throw Error(path + " exported " + posts + " of " + count);
+      console.log(JSON.stringify({ path, posts, bytes, readyMs, totalMs: Date.now() - start }));
     }
   }
   for (const action of new Set(readings.map((r) => r.action))) {

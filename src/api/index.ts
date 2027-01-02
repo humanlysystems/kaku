@@ -74,7 +74,7 @@ async function receiveJson(request: Request): Promise<Request> {
   return new Request(request, { body: await readTextCapped(request, SAVE_BODY_BYTES) });
 }
 
-export async function handleApi(incoming: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, apiPath: string): Promise<Response> {
+export async function handleApi(incoming: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, url: URL, adminPath: string, apiPath: string): Promise<Response> {
   if (isChangeMethod(incoming.method)) assertSameOrigin(incoming, env.SITE_ORIGIN);
   const match = router.match(incoming.method, apiPath);
   if (match === "method_not_allowed") throw new HttpError(405, "method_not_allowed", "That method is not allowed here.");

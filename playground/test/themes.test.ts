@@ -1,4 +1,4 @@
-// Every theme, in one copy, switched the way Appearance switches it: each page of the sample site opens,
+// Every theme, switched the way Appearance switches it: each page of the sample site opens,
 // and the home page comes in the order the theme declares.
 
 import { env } from "cloudflare:workers";
@@ -14,12 +14,16 @@ const MARKS: Record<string, string> = { intro: "I write about slow mornings", la
 const PAGES = ["/", "/journal", "/essays", "/work", "/notes-on-slow-mornings", "/about", "/now", "/contact"];
 
 describe("every theme in the playground", () => {
-  it("opens every page and sets the home page out in the theme's order", async () => {
-    const cookie = await start("203.0.113.40");
+  // Each copy has one visitor network. Keep this fast matrix inside its
+  // public render budget even when every request misses the cache.
+  const perCopy = 15;
+  const groups = Array.from({length: Math.ceil(THEME_NAMES.length / perCopy)}, (_, i) => i);
+  it.each(groups)("opens every page and checks home order in theme group %i", async (group) => {
+    const cookie = await start("203.0.113." + (40 + group));
     const copy = env.COPIES.getByName(cookie.split("=")[1]!.split(".")[0]!);
     const get = (path: string) => call(path, { headers: { ...visit, Cookie: cookie } });
     const report: string[] = [];
-    for (const theme of THEME_NAMES) {
+    for (const theme of THEME_NAMES.slice(group * perCopy, (group + 1) * perCopy)) {
       const manifest = manifestFor(theme);
       const switched = await call("/ctrl/api/appearance", {
         method: "PUT",

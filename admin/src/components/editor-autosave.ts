@@ -1,4 +1,4 @@
-// Autosave (docs/design.md, "Editor and content format"): half a second after typing stops, the working
+// Autosave (docs/design.md, "Editor and content format"): two seconds after typing stops, the working
 // copy is sent with the version it was based on. A save that lost the race comes back as 409
 // stale_version and the editor offers to compare; nothing is retried behind the person's back.
 
@@ -6,7 +6,7 @@ import { api, ApiError } from "../api";
 import { workChanged } from "../idle";
 
 /** Same value as AUTOSAVE_DELAY_MS on the server's config. */
-export const AUTOSAVE_DELAY_MS = 500;
+export const AUTOSAVE_DELAY_MS = 2_000;
 
 export type SaveState = "saved" | "pending" | "saving" | "failed" | "conflict";
 

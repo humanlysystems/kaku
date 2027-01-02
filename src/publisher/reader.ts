@@ -30,11 +30,10 @@ const designs = new ByteCache<PageDesign>(MEMORY.designs, 8, "designsBytes");
 const assets = new ByteCache<string>(MEMORY.assetNames, 512, "assetNamesBytes");
 const remember = (name: string, path: string) => assets.set(name, path, 2 * (name.length + path.length) + 96);
 
-async function draw(request: Request, env: Env, head: ReaderHead, path: string, cache: (bytes: Uint8Array) => void) {
+async function draw(request: Request, env: Env, head: ReaderHead, path: string, cache: (bytes: Uint8Array) => void, url: URL) {
   const endWork = beginWork("read");
   try {
     const settings = settingsOf(head);
-    const url = new URL(request.url);
     const file = (body: BodyInit, type: string) => new Response(body, { headers: { ...NO_CACHE, "Content-Type": type + "; charset=utf-8" } });
     if (path === "/rss" || path === "/feed") return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: "/rss.xml" } });
     if (path === "/sitemap.xml") {
@@ -118,7 +117,7 @@ async function draw(request: Request, env: Env, head: ReaderHead, path: string, 
       body = body.replace(SEARCH_MARKER, () => String(searchPageHtml(data)));
     }
     const bytes = typeof body === "string" ? encode.encode(body) : body;
-    if (page && bytes.byteLength <= MEMORY.htmlCopy) cache(bytes);
+    if (bytes.byteLength <= MEMORY.htmlCopy) cache(bytes);
     return new Response(bytes, {
       status: page ? 200 : 404,
       headers: {
@@ -131,25 +130,106 @@ async function draw(request: Request, env: Env, head: ReaderHead, path: string, 
   } finally { endWork?.(); }
 }
 
-// A fresh primary read chooses the cache namespace. No mutable URL or negative
-// result is ever looked up without a revision. Writes racing a cache miss
-// invalidate the in-progress render before it can enter the cache.
-export async function serveReader(request: Request, env: Env, ctx: ExecutionContext, path: string, initial: ReaderHead) {
+// Anonymous HTML only varies on these page numbers. Omit tracking parameters
+// from both the cache key and the links generated inside a cached page.
+function publicQuery(path: string, url: URL, download: boolean) {
+  const params = new URLSearchParams();
+  if (path === "/sitemap.xml") {
+    const part = url.searchParams.get("part");
+    if (part !== null) params.set("part", part);
+  } else if (!download) {
+    for (const key of ["comments", "tags"]) {
+      const n = Number(url.searchParams.get(key));
+      if (Number.isSafeInteger(n) && n > 1 && n <= 1_000_000) params.set(key, String(n));
+    }
+  }
+  if (path === SEARCH_PATH || path === SEARCH_INDEX_PATH) {
+    const q = url.searchParams.get("q");
+    if (q !== null) params.set("q", q);
+  }
+  return params;
+}
+
+// Complete a download before sending HTTP 200. Keep small files in memory.
+// For larger files use the revision-specific cache as a bounded-memory spool.
+// No client reads a partly generated file or needs the database after handoff.
+async function completeFile(response: Response, key: string, save: (bytes: Uint8Array) => void) {
+  const reader = response.body!.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) {
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      save(bytes);
+      return new Response(bytes, { headers: response.headers });
+    }
+    size += value.byteLength;
+    chunks.push(value);
+    if (size > MEMORY.exportBatch) break;
+  }
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      chunks.length = 0;
+    },
+    async pull(controller) {
+      const next = await reader.read();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    cancel: () => reader.cancel(),
+  });
+  const copy = new Response(body, { headers: response.headers });
+  copy.headers.set("Cache-Control", "public, max-age=86400");
+  try {
+    await caches.default.put(key, copy);
+    const file = await caches.default.match(key);
+    if (file) return new Response(file.body, { headers: response.headers });
+  } catch {
+    await reader.cancel().catch(() => undefined);
+  }
+  return unavailable();
+}
+
+// A fresh primary read chooses the cache namespace. Writes racing a miss
+// invalidate the complete result, including negative results and downloads.
+export async function serveReader(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, path: string, initial: ReaderHead) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
   const url = new URL(request.url);
   if (url.pathname.length > 1 && url.pathname.endsWith("/"))
     return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: path + url.search } });
-  const cacheable = !url.search && !path.startsWith("/_kaku/") && !path.endsWith(".txt") && path !== SEARCH_INDEX_PATH;
+  const bulk = path === "/llms.txt" || path === "/llms-full.txt" || path === "/sitemap.xml" || (path === SEARCH_INDEX_PATH && !url.searchParams.has("q"));
+  const download = bulk || path === "/rss.xml" || path.endsWith("/feed.xml");
+  const params = publicQuery(path, url, download);
+  url.search = params.toString();
+  const cacheable = !params.has("q") && !path.startsWith("/_kaku/");
   let head = initial;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const name = await hash(JSON.stringify([siteKey(env), RENDERER_REVISION, head.revision, path]));
+    const name = await hash(JSON.stringify([siteKey(env), RENDERER_REVISION, head.revision, path, url.search]));
     const key = url.origin + "/_kaku/rendered/" + name;
     const hit = cacheable ? await caches.default.match(key).catch(() => undefined) : undefined;
     let content: Uint8Array | undefined;
-    const response =
-      hit ??
-      (await readers.run(() => draw(request, env, head, path, bytes => { content = bytes; }), request.signal));
-    if (!hit) {
+    const save = (bytes: Uint8Array) => { content = bytes; };
+    let response = hit;
+    if (!response) {
+      if (attempt === 0 && !(await rateLimit(env, bulk ? "publicExport" : "publicRender", [{ ip: clientIp(request) }])))
+        return new Response("Too many requests", { status: 429, headers: { ...NO_CACHE, "Retry-After": "60" } });
+      try {
+        response = await readers.run(async () => {
+          const result = await draw(request, env, head, path, save, url);
+          if (download && result.ok && result.body && !content) return completeFile(result, key, save);
+          return result;
+        }, request.signal);
+      } catch (error) {
+        if (!download) throw error;
+        response = unavailable();
+      }
       const next = await env.DB.prepare("SELECT revision FROM reader_head WHERE id=1").first<string>("revision");
       if (next !== head.revision) {
         await response.body?.cancel();
@@ -158,9 +238,9 @@ export async function serveReader(request: Request, env: Env, ctx: ExecutionCont
         head = current;
         continue;
       }
-      if (cacheable && content && response.status === 200) {
-        const copy = new Response(content, { headers: response.headers });
-        copy.headers.set("Cache-Control", "public, max-age=86400");
+      if (cacheable && content && (response.status === 200 || response.status === 404)) {
+        const copy = new Response(content, { status: response.status, headers: response.headers });
+        copy.headers.set("Cache-Control", response.status === 404 ? "public, max-age=60" : "public, max-age=86400");
         ctx.waitUntil(caches.default.put(key, copy).catch(() => undefined));
       }
     }

@@ -917,6 +917,7 @@ function entryView(input: BuildInput, base: RenderBase, entry: PublishedEntry, s
   // Without a key the bot check is not drawn: a preview has nobody to check.
   const turnstileSiteKey = formUse === "open" ? (input.turnstileSiteKey ?? "") : "";
   const found = commentsData(entry, stored, commentSettings, turnstileSiteKey, Date.parse(input.builtAt), formChecks?.comments, aiProvider);
+  if (found && input.commentTotal !== undefined) found.count = input.commentTotal;
   const comments = found && formUse === "none" ? { ...found, open: false } : found;
   const contactForm = formUse !== "none" && entry.path === CONTACT_PAGE_PATH && entry.type === "page" && input.settings.email?.contactForm ? contactFormData(turnstileSiteKey, input.settings.general.contactEmail, formChecks?.messages, aiProvider) : undefined;
   const page = () => {

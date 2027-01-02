@@ -87,7 +87,7 @@ A Worker from the 1.x series cannot read a 2.0 release that references shared co
 
 ## Lost every passkey
 
-Anyone who can reach the Cloudflare account can print a new owner invite:
+Anyone who can reach the Cloudflare account can print a one-time owner invite valid for one hour.
 
 ```bash
 node bin/kaku.mjs reset-owner --email you@example.com

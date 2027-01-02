@@ -116,6 +116,9 @@ export const RATE_LIMITS = {
   codeFailure: { limit: 100, windowMs: 30 * DAY_MS },
   /** Site searches per visitor network. Each search reads the whole index, so anonymous callers are capped. */
   search: { limit: 60, windowMs: MINUTE_MS },
+  /** Per network, on cache misses only. Whole-site downloads use a separate budget. */
+  publicRender: { limit: 240, windowMs: MINUTE_MS },
+  publicExport: { limit: 12, windowMs: MINUTE_MS },
 } as const;
 export type RateLimitName = keyof typeof RATE_LIMITS;
 
@@ -184,6 +187,7 @@ export const MEMORY = {
   // escaped JSON, parsed body and search terms coexisting during conversion.
   conversionBatch: 48 * 1024,
   articleBatch: MiB / 8,
+  exportBatch: MiB / 2,
   directoryBlock: MiB / 4,
   sweepMarks: MiB / 2,
 } as const;
@@ -294,7 +298,7 @@ export const FORMS = {
 
 export const LLMS_SUMMARY_CHARS = 300;
 export const ADMIN_PAGE_SIZES = [10, 25, 50, 100] as const;
-export const AUTOSAVE_DELAY_MS = 500;
+export const AUTOSAVE_DELAY_MS = 2_000;
 
 export const PUBLISH = {
   /** Files a build stores at the same time: the most requests a Worker may have waiting for an answer at once. */

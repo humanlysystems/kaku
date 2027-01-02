@@ -1,10 +1,11 @@
+import { readBody, bodyText } from "../content/body";
 import { MEMORY, SEARCH_LIMITS } from "../config";
 import { escapeHtml } from "../lib/html";
 import { DEFAULT_SETTINGS } from "../db/settings";
 import { cleanQuery } from "../search/index";
 import { searchTools, type SearchIndex, type SearchIndexEntry } from "../search/tools";
 import { dateFormatter, renderData } from "../render/site";
-import { atomParts, rssParts, type FeedInfo, llmsFull, llmsIndex } from "../render/generated";
+import { atomParts, rssParts, type FeedInfo, fullTextItem, llmsFull, llmsIndex } from "../render/generated";
 import type { ReaderHead } from "./reader-index";
 import { settingsOf } from "./reader-cache";
 import { authors, loadEntries } from "./reader-page";
@@ -243,36 +244,43 @@ export async function sitemap(env: Env, head: ReaderHead, part: string | null) {
   return stream(urls());
 }
 
+// Use the indexed public title (including note labels) and the frozen
+// publication. Text downloads need no page templates, media or tag lookups.
 export async function* exportText(env: Env, head: ReaderHead, full: boolean) {
   const { site } = renderData(await loadEntries(env, head, []));
+  const opening = llmsIndex(site, "", []);
+  const separator = llmsFull(site, []).between;
   yield full ? site.title : llmsIndex(site, settingsOf(head).seo.llmsSummary, []);
-  const groups = new Set<string>();
-  let cursor = "";
-  for (;;) {
-    const rows = await env.DB.prepare("SELECT entry FROM reader_entries WHERE slot=? AND entry>? AND standalone=1 ORDER BY entry LIMIT 48")
-      .bind(head.slot, cursor)
-      .all<{ entry: string }>();
-    if (!rows.results.length) {
-      await checkRevision(env, head);
-      break;
-    }
-    cursor = rows.results.at(-1)!.entry;
-    for await (const entries of batches(
-      env,
-      head,
-      rows.results.map((row) => row.entry),
-    )) {
+  for (const type of ["post", "note", "page", "project"] as const) {
+    if (full && type === "project") continue;
+    let cursor = "";
+    for (;;) {
+      // Bound the result by both count and bytes. A large article travels
+      // alone. The short index never transfers article bodies to the Worker.
+      const rows = await env.DB.prepare(`WITH batch AS (
+        SELECT e.entry,e.publication,${full ? "length(CAST(p.data_json AS BLOB))" : "0"} AS bytes
+        FROM reader_entries e ${full ? "JOIN entry_publications p ON p.id=e.publication" : ""}
+        WHERE e.slot=?1 AND e.kind=?2 AND e.standalone=1 AND e.entry>?3 ORDER BY e.entry LIMIT 256
+      ), sizes AS (
+        SELECT entry,publication,sum(bytes) OVER (ORDER BY entry) AS size,row_number() OVER (ORDER BY entry) AS pos FROM batch
+      )
+      SELECT b.entry,e.path,json_extract(e.search,'$.t') AS title,json_extract(p.data_json,'$.excerpt') AS excerpt
+        ${full ? `,e.modified AS updatedAt,json_extract(p.data_json,'$.body_json') AS body,
+          coalesce(nullif(u.name,''),json_extract(p.data_json,'$.author')) AS author` : ""}
+      FROM sizes b JOIN reader_entries e ON e.slot=?1 AND e.entry=b.entry
+      JOIN entry_publications p ON p.id=b.publication
+      ${full ? "LEFT JOIN entries a ON a.id=b.entry LEFT JOIN users u ON u.id=coalesce(json_extract(p.data_json,'$.author_id'),a.created_by)" : ""}
+      WHERE b.pos=1 OR b.size<=${MEMORY.exportBatch} ORDER BY b.entry`)
+        .bind(head.slot, type, cursor)
+        .all<{ entry: string; path: string; title: string; excerpt: string; body: string; updatedAt: string; author: string }>();
+      if (!rows.results.length) break;
       if (full) {
-        const file = llmsFull(site, entries);
-        for (const p of file.pieces) yield file.between + p.draw();
-      } else
-        for (const type of ["post", "note", "page", "project"]) {
-          const items = entries.filter((e) => e.type === type);
-          if (!items.length) continue;
-          const text = llmsIndex(site, "", items).slice(llmsIndex(site, "", []).length);
-          yield groups.has(type) ? "\n" + text.slice(text.indexOf("\n\n") + 2) : text;
-          groups.add(type);
-        }
+        yield rows.results.map(row => separator + fullTextItem(site, { ...row, text: bodyText(readBody(row.body)) })).join("");
+      } else {
+        const text = llmsIndex(site, "", rows.results.map(row => ({ ...row, type }))).slice(opening.length);
+        yield cursor ? "\n" + text.slice(text.indexOf("\n\n") + 2) : text;
+      }
+      cursor = rows.results.at(-1)!.entry;
     }
   }
   if (full) yield "\n";

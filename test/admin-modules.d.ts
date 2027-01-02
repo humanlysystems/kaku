@@ -572,6 +572,7 @@ declare module "#admin/components/reauth" {
 }
 
 declare module "#admin/components/editor-autosave" {
+  export const AUTOSAVE_DELAY_MS: number;
   export class Autosave {
     constructor(options: { entryId: string; version: number; collect: () => object; onState: () => void; onSaved: () => void; onConflict: () => void; onError: () => void });
     version: number;

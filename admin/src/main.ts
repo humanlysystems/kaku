@@ -16,7 +16,6 @@ import { otherPersonHandler, signedOutHandler } from "./signed-out";
 import { applyTheme, currentTheme, loadConfig, loadCounts, loadMe, PASSKEY_STEP_PATH, passkeySetupPath, session } from "./session";
 import { confirmDialog, toast } from "./components/ui";
 import { loadMaintenance } from "./components/maintenance";
-import { pendingCode } from "./components/pending-code";
 import { mountScreen, redrawRail, refreshMaintenanceNotice } from "./shell";
 
 const PUBLIC_PATHS = ["/login", "/login/code", "/invite", "/confirm-email"];
@@ -147,7 +146,12 @@ async function start(): Promise<void> {
   apiConfig.onNeedsPasskey = () => void askForPasskey().catch(() => undefined);
   apiConfig.onMaintenance = () => void loadMaintenance().then(refreshMaintenanceNotice);
   applyTheme("auto");
-  pendingCode();
+  // Remove any pending address left by an earlier version.
+  try {
+    sessionStorage.removeItem("kaku-sign-in-code");
+  } catch {
+    // Storage is disabled in this browser.
+  }
   interceptLinks(app);
 
   router.clear = () => replace(app);

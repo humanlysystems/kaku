@@ -94,8 +94,9 @@ export function robotsTxt(site: SiteData, seo: SettingsGroups["seo"]): string {
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** llms.txt: the site's name and summary, then every entry's title, address and excerpt as plain text. */
-export function llmsIndex(site: SiteData, summary: string, entries: PublishedEntry[]): string {
-  const listing = (entry: PublishedEntry) => [oneLine(entry.title), `${site.origin}${entry.path}`, ...(entry.excerpt ? [oneLine(entry.excerpt)] : []), ""];
+type IndexEntry = Pick<PublishedEntry, "title" | "path" | "excerpt" | "type">;
+export function llmsIndex(site: SiteData, summary: string, entries: IndexEntry[]): string {
+  const listing = (entry: IndexEntry) => [oneLine(entry.title), `${site.origin}${entry.path}`, ...(entry.excerpt ? [oneLine(entry.excerpt)] : []), ""];
   const group = (heading: string, type: PublishedEntry["type"]) => {
     const listed = entries.filter((entry) => entry.type === type);
     return listed.length ? [`${heading}:`, "", ...listed.flatMap(listing)] : [];
@@ -116,10 +117,13 @@ export interface PiecedFile {
 
 export const wholeText = (file: PiecedFile): string => `${file.before}${file.pieces.map((piece) => piece.draw()).join(file.between)}${file.after}`;
 
+export function fullTextItem(site: SiteData, entry: Pick<PublishedEntry, "title" | "path" | "author" | "updatedAt" | "excerpt" | "text">): string {
+  return [entry.title, `${site.origin}${entry.path}`, `By ${entry.author || site.ownerName || site.title}, updated ${entry.updatedAt.slice(0, 10)}`, "", ...(entry.excerpt ? [entry.excerpt, ""] : []), entry.text].join("\n");
+}
+
 export function llmsFull(site: SiteData, entries: PublishedEntry[]): PiecedFile {
   const listed = entries.filter((entry) => entry.type !== "project");
-  const draw = (entry: PublishedEntry) => [entry.title, `${site.origin}${entry.path}`, `By ${entry.author || site.ownerName || site.title}, updated ${entry.updatedAt.slice(0, 10)}`, "", ...(entry.excerpt ? [entry.excerpt, ""] : []), entry.text].join("\n");
-  return { before: listed.length > 0 ? `${site.title}${ENTRY_SEPARATOR}` : site.title, between: ENTRY_SEPARATOR, after: "\n", pieces: listed.map((entry) => ({ entry, draw: () => draw(entry) })) };
+  return { before: listed.length > 0 ? `${site.title}${ENTRY_SEPARATOR}` : site.title, between: ENTRY_SEPARATOR, after: "\n", pieces: listed.map((entry) => ({ entry, draw: () => fullTextItem(site, entry) })) };
 }
 
 /** security.txt needs a contact; without a contact email the file is left out. Its last day counts from the start of the month, so builds in one month write the same file. */

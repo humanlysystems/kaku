@@ -3,12 +3,13 @@
 import { publicSlugs } from "../content/profiles";
 import { DEFAULT_FEED_ITEMS, NOTES_PATH, SEARCH_LIMITS } from "../config";
 import { homeShowsOf } from "../db/settings";
+import type { MenuLink } from "../render/types";
 import type { BuildInput } from "../render/input";
 import type { CollectionFacts, PageWindow } from "../render/site";
 import { parseFields } from "../render/entry-fields";
 import { CONTACT_PAGE_PATH } from "../render/comments";
 import { isBundled } from "../../themes/index";
-import { COMMENT_PAGE, readInput } from "./build";
+import { COMMENT_PAGE, PUBLIC_COMMENTS, readInput } from "./build";
 import { settingsOf } from "./reader-cache";
 import type { ReaderHead } from "./reader-index";
 
@@ -49,6 +50,7 @@ export async function readerPage(env: Env, head: ReaderHead, path: string, previ
       .bind(slot, name, n, skip);
   const home = path === "/" ? homeShowsOf(reading) : null;
   const homeLists = home ? [...reading.sections.map((s) => (s.type === "project" ? "projects" : s.path)), NOTES_PATH] : [];
+  if (home && homeLists.includes("projects")) homeLists.push("active-projects");
   const primary = [list, "feed", NOTES_PATH, ...reading.sections.map((s) => (s.type === "project" ? "projects" : s.path))];
   const pageOf = (param: string) => {
     const n = Number(query.get(param));
@@ -65,7 +67,11 @@ export async function readerPage(env: Env, head: ReaderHead, path: string, previ
       !isBundled(theme) ||
       theme === "wall" ||
       (path === "/" && (theme === "journal" || theme === "reference")));
-  const [counts, route, records, contact, aliases, ...homeRows] = await db.batch([
+  // Resolve just the published menu URLs, even on pages that did not load
+  // the destination article. A reclaimed path wins over an old redirect.
+  const menus: BuildInput["menus"] = preview?.menus ?? JSON.parse(head.menus);
+  const urls = (links: MenuLink[]): string[] => links.flatMap(link => [link.url, ...urls(link.children)]);
+  const [counts, route, records, contact, aliases, moved, ...homeRows] = await db.batch([
     db
       .prepare("SELECT * FROM reader_counts WHERE slot=? AND list IN (SELECT value FROM json_each(?)) ORDER BY list,section")
       .bind(slot, JSON.stringify(primary)),
@@ -78,6 +84,11 @@ export async function readerPage(env: Env, head: ReaderHead, path: string, previ
       WHERE r.slot=? AND r.path=? AND e.standalone=1 UNION ALL SELECT path,target FROM reader_links WHERE slot=? AND path=?`,
       )
       .bind(slot, path, slot, path),
+    db.prepare(`SELECT r.path,e.path target FROM reader_redirects r
+      JOIN reader_entries e ON e.slot=r.slot AND e.entry=r.entry AND e.standalone=1
+      WHERE r.slot=? AND r.path IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM reader_entries t WHERE t.slot=r.slot AND t.path=r.path)`)
+      .bind(slot, JSON.stringify([...urls(menus.header), ...urls(menus.footer)])),
     ...homeLists.map((name) => top(name, Math.max(20, reading.sections.find((s) => s.path === name)?.perPage ?? reading.postsPerPage))),
   ]);
   const facts: CollectionFacts = { home: {}, latest: {}, tags: [], totals: {}, notes: 0, contact: !!contact?.results.length };
@@ -115,8 +126,14 @@ export async function readerPage(env: Env, head: ReaderHead, path: string, previ
     if (own.kind === "post") window.section = own.section;
     const group = own.kind === "note" ? NOTES_PATH : own.kind === "project" ? "projects" : own.section;
     if (group && own.kind !== "page") {
-      const adjacent = (newer: boolean) =>
-        db
+      const adjacent = (newer: boolean) => own.kind === "project"
+        ? db.prepare(`SELECT m.entry FROM reader_members m
+            JOIN reader_entries e ON e.slot=m.slot AND e.entry=m.entry AND e.standalone=1
+            WHERE m.slot=? AND m.list='projects' AND m.priority ${newer ? "<" : ">"}
+              (SELECT priority FROM reader_members WHERE slot=? AND list='projects' AND entry=?)
+            ORDER BY m.priority ${newer ? "DESC" : "ASC"} LIMIT 1`)
+            .bind(slot, slot, own.entry)
+        : db
           .prepare(
             `SELECT entry FROM reader_members WHERE slot=? AND list=? AND
         (dated,entry) ${newer ? ">" : "<"} (?,?) ORDER BY dated ${newer ? "ASC" : "DESC"},entry ${newer ? "ASC" : "DESC"} LIMIT 1`,
@@ -145,15 +162,19 @@ export async function readerPage(env: Env, head: ReaderHead, path: string, previ
   window.ids = [...new Set(window.ids)];
   const commentId = own?.standalone && ["post", "note"].includes(own.kind) && reading.comments?.enabled ? own.entry : null;
   const input = Object.assign(await loadEntries(env, head, validFeed ? [] : window.ids, commentId, commentPage), preview);
+  if (moved!.results.length) {
+    const paths = new Map((moved!.results as { path: string; target: string }[]).map(row => [row.path, row.target]));
+    const follow = (link: MenuLink): MenuLink => ({ ...link, url: paths.get(link.url) ?? link.url, children: link.children.map(follow) });
+    input.menus = { header: menus.header.map(follow), footer: menus.footer.map(follow) };
+  }
   // The templates that list all tags get a bounded directory. Other pages
   // only need the counts for terms actually used by the selected entries.
   const navigation: { key: "tags" | "comments"; page: number; more: boolean }[] = [];
   const article = commentId ? input.entries.find((e) => e.entryId === commentId) : undefined;
   if (commentId && article && parseFields(article.fields_json).comments !== false && (commentPage > 1 || (input.comments?.length ?? 0) >= COMMENT_PAGE)) {
-    const more = !!(await db
-      .prepare("SELECT 1 FROM comments WHERE entry_id=? AND status IN ('approved','deleted') ORDER BY created_at,id LIMIT 1 OFFSET ?")
-      .bind(commentId, commentPage * COMMENT_PAGE)
-      .first());
+    input.commentTotal = await db.prepare(`${PUBLIC_COMMENTS} SELECT count(*) AS total FROM public WHERE status='approved'`)
+      .bind(commentId).first<number>("total") ?? 0;
+    const more = input.commentTotal > commentPage * COMMENT_PAGE;
     if (more || commentPage > 1) navigation.push({ key: "comments", page: commentPage, more });
   }
   if (!feed && (showTags || input.entries.some((e) => e.tags.length))) {

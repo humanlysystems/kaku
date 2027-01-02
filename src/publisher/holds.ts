@@ -3,12 +3,13 @@
 // first of them the import places a hold at the next operation number; the Publisher applies nothing
 // numbered from there on until the hold is released, which the import does in the same statement
 // batch that marks it finished. Operations are applied strictly in order, so anyone else's change
-// recorded meanwhile waits for the import too; the publish step takes minutes, not hours.
+// recorded meanwhile waits for the import too. A withdrawal hides the public copy immediately.
+// The publisher still records it in sequence when the hold ends.
 //
 // A hold counts only while its import is still running or stopping, so an import that ended without
 // releasing it, for whatever reason, never stops the site from publishing. It also stops counting
 // HOLD_LIMIT_MINUTES after the last progress update, so an import stuck in the running state cannot hold back every
-// publish and unpublish on the site for good.
+// publication on the site for good.
 //
 // Once a hold is released the Publisher applies the import's operations in runs of a limited size;
 // the released row keeps the group's last operation number, and the Publisher builds nothing while the

@@ -11,7 +11,7 @@ import { forbidden, needsRecentSignIn, unauthorized } from "../http/respond";
 export interface ApiContext {
   request: Request;
   env: Env;
-  ctx: ExecutionContext;
+  ctx: Pick<ExecutionContext, "waitUntil">;
   url: URL;
   adminPath: string;
   session: Session | null;

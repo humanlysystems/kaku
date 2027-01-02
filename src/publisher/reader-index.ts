@@ -52,8 +52,11 @@ function rowsFor(copies: Copy[], holders: ReadonlyMap<string, string>, paths = n
     if (copy.type === "post" || copy.type === "note") lists.set("feed", [0]);
     if (copy.type === "note") lists.set("/notes", [copy.pinned ? 0 : 1]);
     if (copy.type === "post" && copy.author_id) lists.set("author:" + copy.author_id, [0]);
-    if (copy.type === "project") lists.set("projects", [copy.menu_order]);
-    else if (copy.section) lists.set(copy.section, [copy.pinned ? 0 : 1]);
+    if (copy.type === "project") {
+      lists.set("projects", [copy.menu_order]);
+      const status = parseFields(copy.fields_json).status;
+      if (status !== "paused" && status !== "archived") lists.set("active-projects", [copy.menu_order]);
+    } else if (copy.section) lists.set(copy.section, [copy.pinned ? 0 : 1]);
     if (copy.type !== "page") for (const name of copy.tags) lists.set(pathFor(name), [0, name]);
     let video = NO_VIDEOS;
     const standalone = hasOwnPage({ type: copy.type, fields: parseFields(copy.fields_json) });
@@ -117,7 +120,9 @@ export function readerWrite(
   const edits: string[] = [];
   const values: string[] = [];
   if (op.kind === "settings") {
-    if (!op.designOnly && !op.titleOnly && !op.groups?.includes("appearance")) return [];
+    // Pagination, home blocks and section layouts are interpreted at read time.
+    const readingOnly = op.groups?.length === 1 && op.groups[0] === "reading";
+    if (!readingOnly && !op.designOnly && !op.titleOnly && !op.groups?.includes("appearance")) return [];
     const groups = op.groups ?? Object.keys(op.settings);
     const pairs: string[] = [];
     for (const name of groups)
@@ -147,6 +152,12 @@ export function readerWrite(
       )
       .bind(job, now, ...values, sharedKey ?? job, RENDERER_REVISION),
   ];
+  if (op.kind === "unpublish") {
+    // A withdrawal must also invalidate cached pages when a hold or an older
+    // job prevents advancing seq. Leave the sequence gap for the publisher.
+    statements.push(db.prepare(`UPDATE reader_head SET revision=?,changed=? WHERE id=1 AND
+      EXISTS (SELECT 1 FROM publish_jobs WHERE id=? AND op_seq>reader_head.seq)`).bind(job, now, job));
+  }
   if (op.kind === "redirect") {
     if (op.to === null) statements.push(db.prepare(`DELETE FROM reader_links WHERE slot=${active} AND path=? AND ${accepted}`).bind(op.from, job));
     else statements.push(db.prepare(`INSERT OR REPLACE INTO reader_links SELECT ${active},?,? WHERE ${accepted}`).bind(op.from, op.to, job));
@@ -286,6 +297,11 @@ export async function stageReader(env: Env, seq: number, over: () => boolean): P
 export function activateReader(db: D1Database, ready?: Ready) {
   if (!ready) return [];
   return [
+    // The private slot may have been built before a withdrawal. Apply any
+    // newer removals inside the swap transaction, including held operations.
+    db.prepare(`DELETE FROM reader_entries WHERE slot IN
+      (SELECT slot FROM reader_stage WHERE slot=? AND seq=?) AND entry IN
+      (SELECT entry_id FROM publish_jobs WHERE op_seq>? AND kind='unpublish')`).bind(ready.slot, ready.seq, ready.seq),
     db
       .prepare(
         "INSERT OR IGNORE INTO reader_retired SELECT slot FROM reader_head WHERE seq<=? AND slot<>? AND EXISTS(SELECT 1 FROM reader_stage WHERE slot=?)",

@@ -1,11 +1,9 @@
-// The address typed for an emailed code, kept in this tab while the person fetches the code from their
-// mail. It is forgotten when the code expires, whichever screen is open then: the tab may be on a
-// shared computer. main.ts asks for it at start, which drops one that expired while the tab was closed
-// or on another page.
+// Keep the address only while this sign-in page is open. Never persist an
+// email address on disk or copy it to a newly opened tab.
 
 import type { ScreenContext } from "../router";
 
-const PENDING_KEY = "kaku-sign-in-code";
+let current: PendingCode | null = null;
 /** How long an emailed code works; the address typed for it is not kept in the tab for longer. */
 const PENDING_MS = 10 * 60_000;
 
@@ -22,7 +20,7 @@ let expiry: number | undefined;
 
 export function forgetPendingCode(): void {
   window.clearTimeout(expiry);
-  sessionStorage.removeItem(PENDING_KEY);
+  current = null;
 }
 
 function forgetOnTime(pending: PendingCode): void {
@@ -32,13 +30,13 @@ function forgetOnTime(pending: PendingCode): void {
 
 export function rememberPendingCode(address: string, paused: string | null): void {
   const pending: PendingCode = { address, paused, at: Date.now() };
-  sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+  current = pending;
   forgetOnTime(pending);
 }
 
 /** The code sign-in this tab is in the middle of, or null when there is none or its code has expired. */
 export function pendingCode(): PendingCode | null {
-  const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? "null") as PendingCode | null;
+  const pending = current;
   if (pending && timeLeft(pending) > 0) {
     forgetOnTime(pending);
     return pending;

@@ -738,14 +738,16 @@ export class EditorSession {
     if (!ok) return;
     const opened = this.publishOpened;
     let linkedFrom: string[] = [];
+    let pending = false;
     try {
       await this.oneStep(async () => {
         await this.saveFirst("unpublished");
-        const result = await this.autosave.during((version) => api.post<StepResult & { linkedFrom: string[] }>(`/entries/${this.entry.id}/unpublish`, { version }));
+        const result = await this.autosave.during((version) => api.post<StepResult & { linkedFrom: string[]; job: string | null }>(`/entries/${this.entry.id}/unpublish`, { version }));
         linkedFrom = result.linkedFrom;
+        pending = !!result.job && !result.live;
         this.settle(result, "unpublish");
       });
-      toast(`Unpublished. It is back in Drafts.${stillLinked(linkedFrom)}`);
+      toast(`${pending ? "Back in Drafts. Removal from the site is pending." : "Unpublished. It is back in Drafts."}${stillLinked(linkedFrom)}`);
       this.closePublish(opened);
     } catch (error) {
       toast(errorMessage(error), "error");

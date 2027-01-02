@@ -291,7 +291,7 @@ async function reportMissing(env: Env, key: string): Promise<void> {
 
 /** Read immutable packs for either a public page or an authenticated preview.
  * Draft text is added after this boundary and never enters the shared cache. */
-export function readContent(env: Env, ctx?: ExecutionContext) {
+export function readContent(env: Env, ctx?: Pick<ExecutionContext, "waitUntil">) {
   return async <T extends object>(key: string) => {
     const value = await cached<T>(siteKey(env) + "content:" + key, async () => {
       const stored = await env.MEDIA.get(key);
@@ -306,7 +306,7 @@ export function readContent(env: Env, ctx?: ExecutionContext) {
   };
 }
 
-async function renderRoute(env: Env, content: ContentIndex, design: Design, route: string, window: NonNullable<ListedObject["page"]>, missing: boolean, ctx?: ExecutionContext) {
+async function renderRoute(env: Env, content: ContentIndex, design: Design, route: string, window: NonNullable<ListedObject["page"]>, missing: boolean, ctx?: Pick<ExecutionContext, "waitUntil">) {
   const { input, facts, videos } = await pageInput(content, design, route, window, readContent(env, ctx));
   if (content.catalog?.bulk) input.remoteSearch = true;
   const plan = await planSite(input, assetLoader(env), {
@@ -335,7 +335,7 @@ export async function validateDesign(env: Env, root: string, design: Design) {
 
 /** Render one route against a single immutable release. Cache only the anonymous
  * document, never request data, search results, previews or editor controls. */
-export async function servePage(request: Request, env: Env, ctx: ExecutionContext, match: Match, path: string, versionId: string): Promise<Response> {
+export async function servePage(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, match: Match, path: string, versionId: string): Promise<Response> {
   const { content, design, object } = match;
   const listed = object ?? match.notFound;
   const status = object ? 200 : 404;
@@ -368,7 +368,7 @@ export async function servePage(request: Request, env: Env, ctx: ExecutionContex
 
 /** Warm the anonymous homepage in the saving region. A concurrent activation
  * selects its own immutable cache key. A cache failure never changes the receipt. */
-export async function warmHome(env: Env, ctx: ExecutionContext): Promise<void> {
+export async function warmHome(env: Env, ctx: Pick<ExecutionContext, "waitUntil">): Promise<void> {
   try {
     const { versionId, origin, onDemand } = await livePointer(env);
     if (!versionId || !origin || !onDemand) return;
@@ -380,7 +380,7 @@ export async function warmHome(env: Env, ctx: ExecutionContext): Promise<void> {
 }
 
 /** Answers a public request: page, then an old address kept as a redirect, then the 404 page. */
-export async function servePublic(request: Request, env: Env, ctx: ExecutionContext, path: string, rawPath: string, { versionId, activationId, drawnBy }: LivePointer): Promise<Response> {
+export async function servePublic(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, path: string, rawPath: string, { versionId, activationId, drawnBy }: LivePointer): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
   // A trailing slash goes to the address without one, so each page has one address.
   if (rawPath.length > 1 && rawPath.endsWith("/")) return new Response(null, { status: 301, headers: { ...NO_CACHE, Location: path } });

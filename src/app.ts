@@ -51,7 +51,7 @@ export const isAssetPath = (path: string): boolean => ASSET_PATHS.some((prefix) 
 const notFoundPage = () =>
   htmlResponse(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Not found</title><p>There is no page at this address.</p></html>`, 404, { ...PUBLIC_HEADERS, "Cache-Control": "no-cache" });
 
-export async function handleRequest(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
+export async function handleRequest(request: Request, workerEnv: Env, ctx: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const url = new URL(request.url);
   const toHttps = addressRedirect(url);
   if (toHttps) return withHeaders(toHttps, PUBLIC_HEADERS);
@@ -133,7 +133,7 @@ export async function handleRequest(request: Request, workerEnv: Env, ctx: Execu
   return servePublic(request, env, ctx, path, url.pathname, live);
 }
 
-async function handleAdmin(request: Request, env: Env, ctx: ExecutionContext, url: URL, adminPath: string, path: string): Promise<Response> {
+async function handleAdmin(request: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, url: URL, adminPath: string, path: string): Promise<Response> {
   try {
     const apiPrefix = `${adminPath}/api`;
     if (isUnderPath(path, apiPrefix)) return withHeaders(await handleApi(request, env, ctx, url, adminPath, path.slice(apiPrefix.length) || "/"), ADMIN_HEADERS);

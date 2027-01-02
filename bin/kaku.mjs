@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { connectedDomain, EMAIL, firstOwnerSql, parseJsonc } from "./deploy-config.mjs";
 
-const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+const INVITE_TTL_MS = 60 * 60 * 1000;
 /** Where `npm run dev` serves the site. */
 const LOCAL_ORIGIN = "http://localhost:8787";
 
@@ -98,7 +98,7 @@ function resetOwner(args) {
     local,
     { configFile },
   );
-  console.log(`One-time owner invite for ${email}, valid for 24 hours:\n\n  ${origin}${adminPath}/invite#${token}\n\nOpen it, then add a passkey.`);
+  console.log(`One-time owner invite for ${email}, valid for 1 hour:\n\n  ${origin}${adminPath}/invite#${token}\n\nOpen it, then add a passkey.`);
 }
 
 /**

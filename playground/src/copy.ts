@@ -223,8 +223,8 @@ export class PlaygroundCopy extends DurableObject<PlaygroundEnv> {
     return site;
   }
 
-  private executionContext(): ExecutionContext {
-    return { waitUntil: (work: Promise<unknown>) => this.ctx.waitUntil(work), passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
+  private executionContext(): Pick<ExecutionContext, "waitUntil"> {
+    return { waitUntil: work => this.ctx.waitUntil(work) };
   }
 
   private tooFull(request: Request): Response | null {

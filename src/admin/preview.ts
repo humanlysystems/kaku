@@ -143,13 +143,13 @@ export function keepLinksInPreview(page: string, adminPath: string, look: Previe
 }
 
 export async function serveThemePreview(request: Request, env: Env, adminPath: string, target: PreviewLook & { sitePath: string }): Promise<Response> {
-  return previews.run(() => serveThemePreviewPage(request, env, adminPath, target), request.signal);
-}
-
-async function serveThemePreviewPage(request: Request, env: Env, adminPath: string, target: PreviewLook & { sitePath: string }): Promise<Response> {
   const session = await previewer(request, env, adminPath, "menus_theme");
   if (session instanceof Response) return session;
   if (!(await rateLimit(env, "preview", [{ user: session.user.id }]))) return messagePage(429, "Too many previews", "Too many previews in the last hour. Wait a while and try again.");
+  return previews.run(() => serveThemePreviewPage(session, request, env, adminPath, target), request.signal);
+}
+
+async function serveThemePreviewPage(session: Session, request: Request, env: Env, adminPath: string, target: PreviewLook & { sitePath: string }): Promise<Response> {
   const manifest = await previewManifest(env.DB, target.theme);
   if (!manifest) return messagePage(404, "Not found", "This theme is not on the site. It may have been deleted.");
   const draft = await draftOf(env.DB, session.user.id, target);
@@ -201,10 +201,6 @@ const entryAuthorName = async (db: D1Database, entry: EntryRow): Promise<string>
   (await db.prepare("SELECT name FROM users WHERE id = ?").bind(entry.created_by).first<{ name: string }>())?.name ?? "";
 
 export async function servePreview(request: Request, env: Env, adminPath: string, entryId: string): Promise<Response> {
-  return previews.run(() => servePreviewPage(request, env, adminPath, entryId), request.signal);
-}
-
-async function servePreviewPage(request: Request, env: Env, adminPath: string, entryId: string): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
   // Each preview reads the site's entries without their texts and draws a page, so one person cannot run it without bound.
@@ -217,6 +213,10 @@ async function servePreviewPage(request: Request, env: Env, adminPath: string, e
     if (error instanceof HttpError) return messagePage(403, "No preview", "You do not have permission to preview this.");
     throw error;
   }
+  return previews.run(() => servePreviewPage(entry, request, env, adminPath), request.signal);
+}
+
+async function servePreviewPage(entry: EntryRow, request: Request, env: Env, adminPath: string): Promise<Response> {
   // The build input carries the published settings, menus, entries and comments, plus the current
   // media, so a cover uploaded since the last publish shows too.
   const now = nowIso();
@@ -257,12 +257,12 @@ async function servePreviewPage(request: Request, env: Env, adminPath: string, e
  * preview links the current ones.
  */
 export async function servePreviewStylesheet(request: Request, env: Env, adminPath: string, path: string, look: PreviewLook | null): Promise<Response> {
-  return previews.run(() => servePreviewStylesheetPage(request, env, adminPath, path, look), request.signal);
-}
-
-async function servePreviewStylesheetPage(request: Request, env: Env, adminPath: string, path: string, look: PreviewLook | null): Promise<Response> {
   const session = await previewer(request, env, adminPath);
   if (session instanceof Response) return session;
+  return previews.run(() => servePreviewStylesheetPage(session, request, env, adminPath, path, look), request.signal);
+}
+
+async function servePreviewStylesheetPage(session: Session, request: Request, env: Env, adminPath: string, path: string, look: PreviewLook | null): Promise<Response> {
   const live = withoutThemeScripts(await readStyleInput(env));
   const manifest = look && (await previewManifest(env.DB, look.theme));
   const draft = look && (await draftOf(env.DB, session.user.id, look));

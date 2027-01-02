@@ -101,7 +101,7 @@ export async function queryIndex(env: Env, object: ListedObject, catalog: Catalo
 }
 
 /** Answers /search?q=…; null when the live site version has no search page, so the caller serves its 404. */
-export async function serveSearch(request: Request, env: Env, url: URL, { versionId }: LivePointer, ctx: ExecutionContext): Promise<Response | null> {
+export async function serveSearch(request: Request, env: Env, url: URL, { versionId }: LivePointer, ctx: Pick<ExecutionContext, "waitUntil">): Promise<Response | null> {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { ...NO_CACHE, Allow: "GET, HEAD" } });
   if (!versionId) return null;
   const [page, indexFile] = await Promise.all([matchPath(env, versionId, SEARCH_PATH), matchPath(env, versionId, SEARCH_INDEX_PATH)]);
